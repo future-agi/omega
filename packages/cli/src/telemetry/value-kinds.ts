@@ -119,7 +119,7 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   fork framework get-started getstarted git glance goal handoff handover hardware-cursor health heapdump help history home hooks ide image ime
   import indicator init insights install-github-app install-slack-app instructions ios keybindings keymap keys language last last-reply
   learn learned left links lint load loading login logout loop ls m1 m1-blockers m1-progress m1-release map map-refresh manage mcp memories
-  memory mention menu merge-task messaging messaging-setup messaging-status migrate mobile mode model models modelswitch
+  memory mention menu merge-task message-box messaging messaging-setup messaging-status migrate mobile mode model models modelswitch
   motion new next next-step notifications notify-status now offload onboard onboarding output-style overview parity passes
   paste pause perm-profile permission-mode permission-profile permissions personality pin plan platforms plugin plugins
   powerup pr pr-comments pr_comments presence privacy privacy-settings proactive processes profile profiles progress project-instructions

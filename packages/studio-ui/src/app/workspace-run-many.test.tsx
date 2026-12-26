@@ -143,4 +143,34 @@ describe("workspace Run several inputs", () => {
     expect(controls(host!.tree, "run-many-start")).toHaveLength(0);
     expect(sent).toHaveLength(0);
   });
+
+  const order = {
+    type: "object", required: ["customer", "items"], properties: {
+      customer: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+      items: { type: "array", items: { type: "string" } }, note: { type: "string" }
+    }
+  };
+  it.each([
+    ["[1,2]", "Line 1: The input must be an object."],
+    ['{"customer":"Nora"}', "Line 1: /customer must be an object. The input needs items."],
+    ['{"customer":{"name":"Nora"},"items":["cup"]}\n\n{"customer":{"name":5},"items":[]}', "Line 3: /customer/name must be a string."],
+    ["{}", "Line 1: The input needs customer. The input needs items."]
+  ])("Run several inputs names what is wrong in a line the agent's fields refuse, and starts nothing: %s", async (lines, words) => {
+    mount({ inputSchema: order }); await openSheet();
+    expect(text()).toContain("Entry takes an object with customer, items, note (optional).");
+    await type(lines);
+    expect(text()).toContain(words);
+    expect(controls(host!.tree, "run-many-start")).toHaveLength(0);
+    await type('{"customer":{"name":"Nora"},"items":["cup"]}');
+    await start();
+    expect(sent.map((request) => request.body.runs)).toEqual([[{ entry: "entry", input: { customer: { name: "Nora" }, items: ["cup"] } }]]);
+  });
+
+  it("Run several inputs takes any JSON for an agent that declares no fields", async () => {
+    mount({ inputSchema: null }); await openSheet();
+    expect(controls(host!.tree, "run-many-takes")).toHaveLength(0);
+    await type('[1,2]\n"three"');
+    await start();
+    expect(sent[0]!.body.runs.map((run) => run.input)).toEqual([[1, 2], "three"]);
+  });
 });

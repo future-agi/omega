@@ -9,7 +9,8 @@ export const DEFAULT_CLIENT_MODEL_TOTAL_TIMEOUT_MS = 600_000;
 /**
  * The `totalTimeoutMs` to pass to a provider the CLI builds: the caller's value, else `OMEGA_MODEL_TOTAL_TIMEOUT_MS` in
  * `env`, else {@link DEFAULT_CLIENT_MODEL_TOTAL_TIMEOUT_MS}, raised to the call's idle limit (`idleTimeoutMs`) when that
- * is longer, so the default does not cut a silence the idle limit allows. 0 or less turns the limit off. When the limit
+ * is longer, so the default does not cut a silence the idle limit allows. The default counts from the last word of an
+ * answer: one that still comes in goes on. 0 or less turns the limit off. When the limit
  * passes, the call fails with the `TimeoutError` that names `totalTimeoutMs`, and the retry wrapper's rules decide
  * whether it is sent again.
  */
@@ -18,7 +19,22 @@ export function clientModelTotalTimeoutMs(explicit?: number, env?: Readonly<Reco
   const raw = (env ?? process.env).OMEGA_MODEL_TOTAL_TIMEOUT_MS?.trim();
   const fromEnv = raw === undefined || raw === "" ? undefined : Number(raw);
   if (fromEnv !== undefined && !Number.isNaN(fromEnv)) return fromEnv;
-  return typeof idleTimeoutMs === "number" && Number.isFinite(idleTimeoutMs) && idleTimeoutMs > DEFAULT_CLIENT_MODEL_TOTAL_TIMEOUT_MS
+  const byDefault = typeof idleTimeoutMs === "number" && Number.isFinite(idleTimeoutMs) && idleTimeoutMs > DEFAULT_CLIENT_MODEL_TOTAL_TIMEOUT_MS
     ? idleTimeoutMs
     : DEFAULT_CLIENT_MODEL_TOTAL_TIMEOUT_MS;
+  nobodysLimits.add(byDefault);
+  return byDefault;
+}
+
+/** The limits that nobody chose. Core reads them under the same symbol (model-answer-line.ts) and lets words prolong them. */
+const nobodysLimits = ((globalThis as Record<symbol, unknown>)[
+  Symbol.for("omega.model-call.limits-nobody-set")
+] ??= new Set<number>()) as Set<number>;
+
+/** `provider`, for core's `withModelProviderOperationDeadline` to go around: that ends silence then, and not a long answer. */
+export function endingOnlySilence<T extends object>(provider: T): T {
+  return Object.defineProperty(provider, Symbol.for("omega.model-call.deadline-for-silence"), {
+    value: true,
+    configurable: true,
+  });
 }

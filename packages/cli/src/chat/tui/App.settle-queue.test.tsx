@@ -8,6 +8,7 @@
  *     come back into the composer as editable text, so nothing is lost and nothing fires later
  *     behind the user's back.
  */
+import { EMPTY_WHILE_IT_WORKS } from "./message-box.test-helper.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -168,11 +169,11 @@ describe("settle lane — Ctrl-C and Esc hold the queue the same way", () => {
     const turnQueue = createTuiTurnQueue();
     const { controller, submitted, emit } = createSettleController(turnQueue, "ready");
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(EMPTY_WHILE_IT_WORKS));
     stdin.write("queued follow-up");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("queued follow-up"));
     stdin.write("\r");
@@ -207,7 +208,7 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
     stdin.write("long job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(EMPTY_WHILE_IT_WORKS));
 
     // `/schedule every 30s …` firing three times during one long turn.
     fire!("check the build");
@@ -293,11 +294,11 @@ describe("DX8-CORE-03 local stop restores held input", () => {
     const steerer = controller as unknown as { steer(text: string): TuiSteerAck; takePendingSteers(): string[] };
     const take = vi.spyOn(steerer, "takePendingSteers");
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(EMPTY_WHILE_IT_WORKS));
     stdin.write("queued follow-up");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("queued follow-up"));
     stdin.write("\r");

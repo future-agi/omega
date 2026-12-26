@@ -10,9 +10,9 @@
  * (`--session-messaging`) also keeps a bounded, secret-redacted copy of its latest prompt and reply, and only
  * `omega sessions inspect` from the same workspace shows it; the listings leave it out.
  */
-import { execFileSync } from "../own-programs.js";
-import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "../own-programs.js"; import { hasGit } from "./repository-on-disk.js";
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
@@ -155,10 +155,55 @@ export interface RegisterLiveSessionInput {
 }
 
 /**
+ * The folders a chat was started in, one small file for each under the Omega home, newest first by its date. The trust log
+ * knows only folders that somebody answered for; the list of chats in other folders also wants the others. It allows nothing.
+ */
+const CHAT_FOLDERS_AT_MOST = 300;
+const chatFoldersDir = (env: NodeJS.ProcessEnv): string => path.join(connectHomeDir(env), "chat-folders");
+
+function noteChatFolder(workspace: string, env: NodeJS.ProcessEnv): void {
+  const folder = path.resolve(workspace);
+  const file = path.join(chatFoldersDir(env), `${createHash("sha256").update(folder).digest("hex").slice(0, 16)}.json`);
+  try {
+    mkdirSync(chatFoldersDir(env), { recursive: true, mode: 0o700 });
+    writeFileSync(file, `${JSON.stringify({ folder })}\n`, { mode: 0o600 });
+  } catch {
+    // The chat works without it; its folder is only missing in the list of another one.
+  }
+}
+
+export function notedChatFolders(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  const dir = chatFoldersDir(env);
+  try {
+    return readdirSync(dir)
+      .filter((name) => /^[0-9a-f]{16}\.json$/u.test(name))
+      .map((name) => ({ file: path.join(dir, name), at: lstatSync(path.join(dir, name)).mtimeMs }))
+      .sort((left, right) => right.at - left.at)
+      .filter(({ file }, index) => {
+        if (index < CHAT_FOLDERS_AT_MOST) return true;
+        rmSync(file, { force: true }); // the notes of long ago go, so that they never add up
+        return false;
+      })
+      .flatMap(({ file }) => {
+        try {
+          const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+          const folder = read !== null && typeof read === "object" ? ownField(read as { readonly folder?: unknown }, "folder") : undefined;
+          return typeof folder === "string" ? [folder] : [];
+        } catch {
+          return [];
+        }
+      });
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Write this chat's entry and return the handle that keeps it current. Never throws: a chat whose Omega home
  * cannot be written runs exactly as before and is simply missing from the live view.
  */
 export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessionHandle {
+  noteChatFolder(input.workspace, input.env ?? process.env);
   const env = input.env ?? process.env;
   const pid = input.pid ?? process.pid;
   const now = input.now ?? (() => new Date());
@@ -393,7 +438,7 @@ function realFolder(folder: string): string {
 /** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
 function checkoutRoot(folder: string): string | undefined {
   for (let at = folder; ; at = path.dirname(at)) {
-    if (existsSync(path.join(at, ".git"))) return at;
+    if (hasGit(at)) return at;
     if (path.dirname(at) === at) return undefined;
   }
 }

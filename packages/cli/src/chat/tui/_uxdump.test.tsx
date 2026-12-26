@@ -100,7 +100,7 @@ describe("UX DUMP", () => {
         { name: "/schedule", summary: "schedule a task" },
         { name: "/mcp", summary: "manage MCP servers" },
       ];
-      dump("5. COMPOSER — slash menu open ('/')", render(<Composer theme={T} value="/" onChange={() => {}} onSubmit={() => {}} history={[]} busy={false} commands={entries.map(e => e.name)} commandEntries={entries} columns={W} placeholder="type a task, or /help" />).lastFrame());
+      dump("5. COMPOSER — slash menu open ('/')", render(<Composer theme={T} value="/" onChange={() => {}} onSubmit={() => {}} history={[]} busy={false} commands={entries.map(e => e.name)} commandEntries={entries} columns={W} placeholder="What should we do?" />).lastFrame());
     }
 
     // 6. Command palette

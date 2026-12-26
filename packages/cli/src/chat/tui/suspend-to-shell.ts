@@ -1,5 +1,5 @@
 import { execFileSync } from "../../own-programs.js";
-import { MOUSE_ENABLE, MOUSE_DISABLE } from "./mouse.js";
+import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_DISABLE, MOUSE_ENABLE } from "./mouse.js";
 import {
   disableKeyboardEnhance,
   enableKeyboardEnhance,
@@ -40,6 +40,8 @@ export interface SuspendTuiToShellOptions {
   readonly holdFrames: (held: boolean) => void;
   readonly fullscreen?: boolean;
   readonly mouseEnabled?: boolean;
+  /** The mouse also reports the moves of a held button. */
+  readonly marking?: boolean;
   readonly onResume: () => void;
   readonly process?: TuiSuspendProcess;
   /** Default: {@link shellCanResume}. */
@@ -137,7 +139,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE);
     enableKeyboardEnhance(stdout);
     if (options.mouseEnabled === true) {
-      writeTtyControlSequence(stdout, MOUSE_ENABLE);
+      writeTtyControlSequence(stdout, options.marking === true ? MARKING_ENABLE : MOUSE_ENABLE);
     }
     options.setRawMode(true);
     options.holdFrames(false);
@@ -150,7 +152,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     disableKeyboardEnhance(stdout);
     writeTtyControlSequence(stdout, BRACKETED_PASTE_DISABLE);
     if (options.mouseEnabled === true) {
-      writeTtyControlSequence(stdout, MOUSE_DISABLE);
+      writeTtyControlSequence(stdout, options.marking === true ? MARKING_DISABLE : MOUSE_DISABLE);
     }
     if (options.fullscreen === true) {
       writeTtyControlSequence(stdout, ALT_SCREEN_DISABLE);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Box, renderToString } from "ink";
 import { Terminal } from "@xterm/headless";
+import { isSetUp } from "../set-up.js";
 import { installTuiLifecycleCleanup, shouldOnboard } from "./entry.js";
 import { MessageLine } from "./components/MessageLine.js";
 import { ProcessPanel } from "./components/ProcessPanel.js";
@@ -11,22 +12,17 @@ import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
-const configuredLaunch = shouldOnboard as unknown as (
-  args: readonly string[], env: NodeJS.ProcessEnv, demo: boolean, completed: boolean,
-  dismissed: boolean, remote: boolean, globalCredential: boolean,
-  saved?: { readonly backend?: string; readonly model?: string },
-) => boolean;
+/** Whether a start with these arguments and this saved model opens the first questions. */
+const opensFirstQuestions = async (args: readonly string[], saved: { readonly backend?: string; readonly model?: string }): Promise<boolean> =>
+  shouldOnboard(args, { isSetUp: await isSetUp({ args, env: { OMEGA_HOME: "/tmp/omega-g3-no-credentials" }, saved }) });
 
 describe("G3 CT-03 completed local setup", () => {
-  const env = { OMEGA_HOME: "/tmp/omega-g3-no-credentials" };
-  it.each(["ollama", "lmstudio"])("CT-03: completed %s setup bypasses the first-run chooser", (backend) => {
-    expect(configuredLaunch([], env, false, true, false, false, false, { backend, model: "fixture-local" })).toBe(false);
+  it.each(["ollama", "lmstudio"])("CT-03: a chosen model of %s goes straight into the chat", async (backend) => {
+    expect(await opensFirstQuestions([], { backend, model: "fixture-local" })).toBe(false);
   });
-  it("CT-03: explicit onboarding and incomplete saved routes still recover", () => {
-    expect(configuredLaunch(["--onboarding"], env, false, true, false, false, false, { backend: "ollama", model: "fixture-local" })).toBe(true);
-    expect(configuredLaunch([], env, false, false, false, false, false, { backend: "ollama", model: "fixture-local" })).toBe(true);
-    expect(configuredLaunch([], env, false, true, false, false, false, { backend: "ollama" })).toBe(true);
-    expect(configuredLaunch([], env, false, true, false, false, false, { backend: "openai", model: "fixture" })).toBe(true);
+  it("CT-03: the tour still opens when it is asked for, and a saved company without its key asks how to connect", async () => {
+    expect(await opensFirstQuestions(["--onboarding"], { backend: "ollama", model: "fixture-local" })).toBe(true);
+    expect(await opensFirstQuestions([], { backend: "openai", model: "fixture" })).toBe(true);
   });
 });
 
@@ -74,7 +70,7 @@ for (const columns of [50, 60, 80]) {
         try {
           bytes.push("shell history\r\n\x1b[?1049hchat frame");
           lifecycle.cleanup();
-          bytes.push("session saved — resume: omega chat --continue\r\n");
+          bytes.push('Saved. "omega chat --continue" goes on here.\r\n');
           lifecycle.cleanup();
           const output = bytes.join("");
           expect(output.indexOf("renderer stopped")).toBeGreaterThanOrEqual(0);
@@ -83,7 +79,7 @@ for (const columns of [50, 60, 80]) {
           await new Promise<void>((resolve) => terminal.write(output, resolve));
           const screen = Array.from({ length: terminal.buffer.active.length }, (_, i) => terminal.buffer.active.getLine(i)?.translateToString(true)).join("\n");
           expect(screen).toContain("shell history");
-          expect(screen).toContain("session saved");
+          expect(screen).toContain("Saved. ");
         } finally { lifecycle.dispose(); terminal.dispose(); }
       });
     });

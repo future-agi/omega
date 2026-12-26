@@ -32,7 +32,8 @@ const readsNoFiles = ([command = "", ...more]: readonly string[]): boolean =>
 export type OwnGit = "open" | "looking" | "closed";
 
 const isHere = (place: string): boolean => isOnThisComputer(place);
-function isThere(place: string): boolean {
+/** Whether something has this name. A link is not followed. */
+export function isThere(place: string): boolean {
   try {
     return lstatSync(place, { throwIfNoEntry: false }) !== undefined;
   } catch {

@@ -51,6 +51,17 @@ beforeEach(() => {
     tag: "npm version patch --no-git-tag-version && git push --follow-tags",
     pushes: "git push --dry-run",
     web: "npm run deploy -w apps/web",
+    "db:reset": "psql -c 'drop table orders'",
+    "db:fresh": "npm run db:reset && npm run seed",
+    "test:db": "dropdb --if-exists shop_test && createdb shop_test && vitest run",
+    "test:far": "dropdb -h db.example.com shop_test",
+    down: "docker compose down -v",
+    prerelease: "npm run db:reset",
+    release: "echo done",
+    stops: "kill $(lsof -ti:3000); vite",
+    unsure: "kubectl $ACTION delete -f <(cat $FILE",
+    acme: "acme deploy",
+    "gh-pages": "mkdir -p build/gh-pages",
   });
   scripts("apps/web/package.json", { deploy: "wrangler deploy", release: "changeset publish" });
   put(
@@ -61,6 +72,84 @@ beforeEach(() => {
     "scripts/deploy.sh",
     '#!/bin/bash\nset -e\n# first the build\nfor env in "$@"; do\n  kubectl apply -f "$env.yaml"\ndone\n',
   );
+  put("parts/Makefile", "include deploy.mk\n-include ../gone.mk\nbuild:\n\techo build\n");
+  put("parts/deploy.mk", "deploy:\n\tkubectl apply -f k8s.yaml\n");
+  put(
+    "composer.json",
+    JSON.stringify({
+      scripts: {
+        test: "phpunit",
+        fresh: ["@php artisan migrate:fresh", "echo done"],
+        all: ["@test", "@fresh"],
+        "post-install-cmd": "vercel --prod",
+      },
+    }),
+  );
+  put(
+    "Taskfile.yml",
+    [
+      "version: '3'",
+      "vars:",
+      "  deploy: vercel --prod",
+      "tasks:",
+      "  default: echo hello",
+      "  build:",
+      "    desc: vercel --prod is another task",
+      "    cmds:",
+      "      - go build ./...",
+      "  deploy:",
+      "    deps: [build]",
+      "    cmds:",
+      "      - vercel --prod",
+      "  ship:",
+      "    cmds:",
+      "      - task: deploy",
+      "  first:",
+      "    deps:",
+      "      - build",
+      "      - task: deploy",
+      "  short: 'vercel --prod'",
+      "  long:",
+      "    cmds:",
+      "      - cmd: |",
+      "          echo go",
+      "          vercel --prod",
+      "",
+    ].join("\n"),
+  );
+  put("more/Taskfile.yml", "includes:\n  docs: ./docs\ntasks:\n  build: go build\n");
+  put(
+    "den/deno.json",
+    '{"tasks":{"deploy":"vercel --prod","dev":"deno run main.ts","all":{"dependencies":["deploy"]}}}',
+  );
+  put("alike/Taskfile.yml", ALIKE);
+  put("flow/Taskfile.yml", "tasks: {deploy: {cmds: [vercel --prod]}}\n");
+  put(
+    "alike/Makefile",
+    "a b:\n\t$(MAKE) c\nc:\n\tvercel --prod\nlong:\n\tFILES=" +
+      "x".repeat(2_100) +
+      " vercel --prod\n",
+  );
+  put("alike/package.json", "\uFEFF" + JSON.stringify({ scripts: { test: "vercel --prod" } }));
+  put(
+    "comments/deno.jsonc",
+    '{\n  // the page\n  "tasks": { "deploy": "vercel --prod", /* one */ "dev": "vite", },\n}',
+  );
+  put("odd/deno.jsonc", "{ tasks");
+  for (let at = 0; at < 130; at += 1)
+    put(`chain/s${at}.sh`, at === 129 ? "vercel --prod\n" : `sh s${at + 1}.sh\n`);
+  for (let at = 0; at < 500; at += 1) put(`chain/t${at}.sh`, `sh t${at + 1}.sh\n`);
+  scripts("compose/package.json", {
+    same: "docker compose -p shop up -d && vitest; docker compose -p shop down -v",
+    other: "docker compose up -d; docker compose -p prod down -v",
+    there: "docker compose up -d; docker --context prod compose down -v",
+    host: "PGHOST=db.example.com dropdb shop_test",
+  });
+  put("both/Makefile", "deploy:\n\tvercel --prod\n");
+  put("both/justfile", "test:\n\techo test\n");
+  put("large/deploy.sh", `echo a\n${"# a\n".repeat(60_000)}vercel --prod\n`);
+  put("large/package.json", `{"scripts":{"test":"vitest"},"x":"${"a".repeat(210_000)}"}`);
+  scripts("late/package.json", { postversion: "npm publish", prepare: "npm publish" });
   put("infra/all.make", "apply:\n\tterraform apply -auto-approve\n");
   put("a b/deploy it.sh", "vercel --prod\n");
   put("a b/npm.cmd", "");
@@ -78,9 +167,67 @@ afterEach(() => {
 const VERCEL = "this can change things on another computer (vercel to production)";
 const KUBECTL = "this can change things on another computer (kubectl apply)";
 const PUSH = "this publishes something (docker push)";
+const PSQL = "this deletes data outside this project (psql)";
+const FRESH = "this can change or delete what is in a database (artisan migrate:fresh)";
+const PUBLISH = "this publishes something (npm publish)";
+const DOWN = "this deletes data outside this project (docker compose down)";
+/** The same task in the forms that people write. */
+const ALIKE = `version: "3"
+tasks:
+  row: vercel --prod
+  list:
+    - vercel --prod
+  folded:
+    desc: the page
+    cmds:
+      - >-
+        vercel
+        --prod
+      - echo done
+  goes-on:
+    cmds:
+      - vercel
+        --prod
+  back:
+    cmds:
+      - |
+        vercel \\
+          --prod
+  flow: { cmds: [echo go, vercel --prod] }
+  both:
+    cmds: ["echo go", "vercel --prod"]
+  keys:
+    aliases: [other-name]
+    vars:
+      A: b
+    cmds:
+      - cmd: echo go
+        silent: true
+      - cmd: vercel --prod
+        ignore_error: true
+  deps-list:
+    deps:
+      - quiet
+      - task: row
+        vars: { A: b }
+  defer:
+    cmds:
+      - defer: vercel --prod
+  quiet:
+    desc: vercel --prod is another task
+    summary: |
+      vercel --prod
+    vars: { A: vercel --prod }
+    cmds:
+      - task: silent
+        vars: { A: b }
+      - echo done
+  silent: { cmds: [echo hello], silent: true }
+`;
+const UNREAD = "Omega cannot read everything this line will run";
 
 describe("the scripts that a line starts", () => {
-  it.each([
+  it.each<readonly [string, string]>([
     ["npm run deploy", VERCEL],
     ["npm run --silent deploy", VERCEL],
     ["npm run-script deploy", VERCEL],
@@ -130,6 +277,58 @@ describe("the scripts that a line starts", () => {
     ["pnpm --filter web release", "this publishes something (changeset publish)"],
     ["npx turbo run release", "this publishes something (changeset publish)"],
     ["npm run web", VERCEL],
+    ["npm run db:reset", PSQL],
+    ["npm run db:fresh", PSQL],
+    ["npm run release", PSQL],
+    ["npm run test:far", "this deletes data outside this project (dropdb)"],
+    ["npm run down", "this deletes data outside this project (docker compose down)"],
+    ["npm run unsure", UNREAD],
+    ["n''pm run deploy", VERCEL],
+    ["m\ake push", PUSH],
+    ["c''omposer fresh", FRESH],
+    ...["sh s0.sh", "sh t0.sh"].map(
+      (line) => [`cd chain && ${line}`, line === "sh s0.sh" ? VERCEL : UNREAD] as const,
+    ),
+    ...["other", "there"].map((name) => [`npm --prefix compose run ${name}`, DOWN] as const),
+    ["npm --prefix compose run host", "this deletes data outside this project (dropdb)"],
+    ...[
+      "row",
+      "list",
+      "folded",
+      "goes-on",
+      "back",
+      "flow",
+      "both",
+      "keys",
+      "deps-list",
+      "defer",
+    ].map((name) => [`cd alike && task ${name}`, VERCEL] as const),
+    ["cd alike && task other-name", UNREAD],
+    ...["make a", "make b", "make long", "npm t", "npm it"].map(
+      (line) => [`cd alike && ${line}`, VERCEL] as const,
+    ),
+    ["make -Calike b", VERCEL],
+    ["cd late && npm ver patch", "this publishes something (git push)"],
+    ["cd comments && deno task deploy", VERCEL],
+    ["cd odd && deno task page", UNREAD],
+    ["npm run acme", "Omega does not know what this does (acme deploy)"],
+    ["make -C parts deploy", KUBECTL],
+    ["cd parts && make rollout", UNREAD],
+    ["composer fresh", FRESH],
+    ["composer run fresh", FRESH],
+    ["composer run-script all", FRESH],
+    ["composer install --no-dev", VERCEL],
+    ["task deploy", VERCEL],
+    ["task ship", VERCEL],
+    ["task first", VERCEL],
+    ["task short", VERCEL],
+    ["task long", VERCEL],
+    ["go-task build deploy", VERCEL],
+    ["cd more && task docs:deploy", UNREAD],
+    ["cd den && deno task deploy", VERCEL],
+    ["cd den && deno task all", VERCEL],
+    ["cd large && ./deploy.sh", UNREAD],
+    ["cd large && npm test", UNREAD],
   ])("asks before %s", (line, why) => {
     const found = farActOfScripts(line, root);
     if (line === "npm run web" || line === "cd apps/web && npm run deploy")
@@ -150,6 +349,25 @@ describe("the scripts that a line starts", () => {
     "npm run round",
     "npm run nothing",
     "npm run pushes",
+    "npm run test:db",
+    "npm run gh-pages",
+    "npm run stops",
+    "composer test",
+    "composer validate",
+    "task",
+    "task build",
+    "task --list",
+    "task deploy --dry",
+    "cd den && deno task dev",
+    "deno run main.ts",
+    "cd parts && make build",
+    "cd late && npm test",
+    "cd both && just test",
+    "cd comments && deno task dev",
+    "cd alike && task quiet",
+    "cd alike && task -o group quiet",
+    "npm --prefix compose run same",
+    "cd both && just",
     "npm ls deploy",
     "npm --silent view deploy",
     "yarn why deploy",
@@ -170,6 +388,53 @@ describe("the scripts that a line starts", () => {
     "ls scripts",
   ])("does not ask because of %s", (line) => {
     expect(farActOfScripts(line, root)).toBeUndefined();
+  });
+
+  it("asks before a task of a Taskfile in a form that it does not read", () => {
+    expect(farActOfScripts("task deploy", path.join(root, "flow"))).toBe(UNREAD);
+  });
+
+  it.each([
+    [
+      "Taskfile",
+      "Taskfile.yml",
+      "task t0",
+      (at: number) => `  t${at}:\n    deps: [t${at + 1}]\n`,
+      "tasks:\n",
+    ],
+    ["Makefile", "Makefile", "make t0", (at: number) => `t${at}:\n\t$(MAKE) t${at + 1}\n`, ""],
+  ] as const)(
+    "reads a %s once, however many of its own parts call each other",
+    (_name, file, line, part, head) => {
+      put(`once/${file}`, head + Array.from({ length: 6_000 }, (_, at) => part(at)).join(""));
+      const started = performance.now();
+      expect(farActOfScripts(line, path.join(root, "once"))).toBe(UNREAD);
+      expect(performance.now() - started).toBeLessThan(3_000);
+    },
+  );
+
+  it("does not stand still at a Makefile with very many large parts, and asks", () => {
+    const parts = Array.from({ length: 40 }, (_, at) => `include p${at}.mk`).join("\n");
+    put("parts40/Makefile", `${parts}\n`);
+    for (let at = 0; at < 40; at += 1)
+      put(`parts40/p${at}.mk`, `${parts}\n${"a: b\n".repeat(20_000)}`);
+    const started = performance.now();
+    expect(farActOfScripts("make deploy", path.join(root, "parts40"))).toBe(UNREAD);
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
+  it("sees what npm runs by itself around its own commands", () => {
+    const late = path.join(root, "late");
+    for (const line of ["npm version patch", "npm ci", "npm install", "pnpm i", "yarn"])
+      expect(farActOfScripts(line, late), line).toBe(PUBLISH);
+    for (const line of [
+      "npm test",
+      "npm version",
+      "npm version --json",
+      "npm ls version",
+      "npm view version",
+    ])
+      expect(farActOfScripts(line, late), line).toBeUndefined();
   });
 
   it("looks at no path of another computer before anybody has said yes", () => {

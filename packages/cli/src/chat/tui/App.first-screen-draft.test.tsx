@@ -1,4 +1,5 @@
 /** What was typed on the first screen of the chat stays when the app takes over, whatever an earlier chat left unsent. */
+import { messageBoxText } from "./message-box.test-helper.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
@@ -71,15 +72,8 @@ async function open(
     />,
   );
   const frame = (): string => view.lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("│ ›"));
-  const box = (): string => {
-    const row =
-      frame()
-        .split("\n")
-        .filter((line) => line.includes("│ ›"))
-        .at(-1) ?? "";
-    return (/│ ›(.*)│/u.exec(row)?.[1] ?? "").replace("▍", "").trim();
-  };
+  await vi.waitFor(() => expect(frame()).toMatch(/^❯ /mu));
+  const box = (): string => messageBoxText(frame());
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {
       view.stdin.write(key);

@@ -1038,6 +1038,26 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(await filesIn()).toEqual(["keep.txt"]);
   });
 
+  it("a member's own limit stands still while its card waits: two cards answered later than that apply both files", async () => {
+    const at = terminal(() => {
+      setTimeout(() => at.type("o\r"), 3_500);
+      return undefined;
+    });
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+      ["--member-timeout", "3", "--max-seconds", "60"],
+    );
+    // One for each member, and the one that applies the files.
+    expect(at.cards).toHaveLength(3);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(code).toBe(0);
+    expect(await filesIn()).toEqual(["alpha.txt", "beta.txt", "keep.txt"]);
+  });
+
   describe.each(["fixed", "tree"])("with nobody to answer, on --route %s", (route) => {
     it("a refused write and command: no card, nothing changes here, and the run still delivers", async () => {
       const results: string[] = [];
@@ -1108,18 +1128,21 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     },
   );
 
-  it("--member-timeout ends a member that waits at its card, before the run's own limit", async () => {
+  it("--member-timeout does not end a member that waits at its card: the run's own limit does", async () => {
     const at = terminal(() => undefined);
     const { code, report } = await run(membersThatCall({ only: [write("a.txt", "a\n")] }), at, [
       "--route",
       "fixed",
       "--member-timeout",
       "2",
+      "--max-seconds",
+      "7",
     ]);
-    expect(at.cards.length).toBeGreaterThan(0);
+    expect(at.cards).toHaveLength(1);
     expect(at.cards.some(isEndCard)).toBe(false);
     expect(code).toBe(1);
     expect(report.deliverable).toBe(false);
+    expect(report.terminatedBy).toBe("stopped at the 7 s time limit (--max-seconds)");
     expect(await filesIn()).toEqual(["keep.txt"]);
   }, 60_000);
 

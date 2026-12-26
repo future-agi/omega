@@ -129,8 +129,13 @@ export function extractWebFetchTargets(toolName: string, args: unknown): readonl
   return [];
 }
 
+/** So long an address is asked about before each of its parts is looked at. */
+const LONGEST_ADDRESS = 8_000;
+
 export function targetHasHighEntropyOrSensitivePayload(target: WebFetchEgressTarget): boolean {
   const fragment = ownField(target, "fragment");
+  const inQuery = target.queryEntries.reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  if ((target.pathname?.length ?? 0) + (fragment?.length ?? 0) + inQuery > LONGEST_ADDRESS) return true;
   const inFragment = fragment === undefined ? [] : [...new URLSearchParams(fragment)];
   for (const [key, value] of [...target.queryEntries, ...inFragment]) {
     if (regExpTest(SENSITIVE_QUERY_KEY_RE, key) && value.trim().length >= 6) {
@@ -141,8 +146,9 @@ export function targetHasHighEntropyOrSensitivePayload(target: WebFetchEgressTar
     }
   }
   if (target.pathname !== undefined) {
-    for (const segment of splitLiteral(target.pathname, "/")) {
-      if (carriesKey(segment)) {
+    const segments = splitLiteral(target.pathname, "/");
+    for (const [at, segment] of segments.entries()) {
+      if (carriesKey(segment, at === segments.length - 1)) {
         return true;
       }
     }

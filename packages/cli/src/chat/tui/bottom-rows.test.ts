@@ -61,6 +61,15 @@ describe("the permission level at the bottom", () => {
     expect(row(80, { mode })).toBe(`${words} · 62% context left`);
   });
 
+  it("says how many answers stand beside it, where the level would say too much, and drops that first", () => {
+    expect(row(80, { mode: "default", allowedInChat: 1 })).toBe("asks first, 1 allowed · 62% context left");
+    expect(row(32, { mode: "default", allowedInChat: 1 })).toBe("asks first · 62% context left");
+    // The yes to all edits is in the words of the level.
+    expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe("asks before commands · 62% context left");
+    expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe("asks before commands, 2 allowed · 62% context left");
+    expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe("rarely asks · 62% context left");
+  });
+
   it("stands out only when everything is allowed", () => {
     const loud = ["default", "auto-edit", "plan", "read-only", "full-access"].filter(
       (mode) => levelPart({ mode }).tone === "warn",

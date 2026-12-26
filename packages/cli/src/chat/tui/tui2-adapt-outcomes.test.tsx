@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { AUTH_METHODS, orderAuthMethods } from "./components/AuthOverlay.js";
+import { connectMethods } from "./components/AuthOverlay.js";
+import { FIELD_HINT } from "./components/choice-hint.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createDemoTuiController } from "./mock-controller.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
@@ -25,36 +26,30 @@ function mount(controller: ChatTuiController, onboarding = false) {
     keymapStore={{ load: () => ({}), save: () => {} }} detectReusableLogins={() => ["codex"]} />);
 }
 async function menu(stdin: { write(s: string): void }, lastFrame: () => string | undefined) {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
   stdin.write("/login");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/login"));
   await tick(); await new Promise((r) => setTimeout(r, 80));
   if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
-  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter (?:chooses|sends)/iu));
   await new Promise((r) => setTimeout(r, COMPOSER_ALT_ENTER_MS + 10)); stdin.write("\r");
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key")); await tick();
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect a model")); await tick();
 }
 function controller(extra: Partial<ChatTuiController> = {}): ChatTuiController {
   return { start(h) { h.onStatus({ busy: false, statusLabel: "ready" }); }, stop() {}, submit() {}, interrupt() {}, resolveApproval() {}, ...extra };
 }
 
 describe("TUI2 adaptation: supported auth surface", () => {
-  it("the default and detected-editor menus offer API key, Subscription/OAuth, Console, Gateway, and reuse", () => {
-    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse", "own-address"]);
-    expect(orderAuthMethods("Continue with your Copilot login").map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway", "own-address"]);
+  it("with and without a login that was found, every way in is offered, and a found one by its own line", () => {
+    expect(connectMethods().map((m) => m.method)).toEqual(["oauth", "apikey", "own-address", "gateway"]);
+    expect(connectMethods([{ vendor: "github-copilot", source: "file" }]).map((m) => m.method)).toEqual(["oauth", "apikey", "reuse-github-copilot", "own-address", "gateway"]);
   });
   it("a detected Codex store does not claim a newly detected editor login", async () => {
     const { stdin, lastFrame } = mount(controller()); await menu(stdin, lastFrame);
-    expect(lastFrame() ?? "").toContain("1. Use an API key");
-    expect(lastFrame() ?? "").toContain("2. Continue with your ChatGPT (Codex) login");
-    expect(lastFrame() ?? "").toContain("3. Sign in with a subscription / OAuth");
-    expect(lastFrame() ?? "").toContain("4. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").toContain("5. Future AGI AI Gateway");
-    // The detected login relabels the reuse row; there is no second, generic reuse row.
-    expect(lastFrame() ?? "").not.toContain("Reuse existing login");
-    expect(lastFrame() ?? "").not.toMatch(/Continue with your (GitHub )?Copilot/);
+    expect(lastFrame() ?? "").toMatch(/Use a login found on this computer: Codex\s*$/m);
+    expect(lastFrame() ?? "").not.toContain("Copilot");
   });
-  for (const choice of ["1", "4"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
+  for (const choice of ["2", "3", "4", "5"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
     const demo = createDemoTuiController({ schedule: (fn) => fn() });
     const calls: string[] = [];
     const wrapped: ChatTuiController = { ...demo,
@@ -64,21 +59,22 @@ describe("TUI2 adaptation: supported auth surface", () => {
     };
     const { stdin, lastFrame } = mount(wrapped); await menu(stdin, lastFrame); stdin.write(choice);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the demo signs nothing in"));
-    expect(lastFrame() ?? "").not.toMatch(/opening your browser|enter an API key|looking for a saved login/);
+    expect(lastFrame() ?? "").not.toMatch(/opening your browser|Enter saves|Its address|looking for a saved login/);
     expect(calls).toEqual([]);
   });
   it("API-key refusal shows the controller reason", async () => {
     const { stdin, lastFrame } = mount(controller({ loginApiKey: async () => ({ ok: false, reason: "synthetic provider refused this key" }) }));
-    await menu(stdin, lastFrame); stdin.write("1");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key")); await tick();
+    await menu(stdin, lastFrame); stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(FIELD_HINT)); await tick();
     stdin.write("synthetic-example-value"); await tick(); stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Which company is this key from?")); await new Promise((r) => setTimeout(r, 60)); stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("synthetic provider refused this key."));
     expect(lastFrame() ?? "").not.toContain("Saving the key couldn't complete");
   });
   it("onboarding displays the refused model's reason", async () => {
     const c = controller({ start(h) { h.onModelOptions([{ vendor: "groq", label: "Groq", defaultModel: "fixture", configured: true, via: "connect" }]); h.onStatus({ busy: false }); }, completeOnboarding: () => ({ ok: false, reason: "synthetic setup refusal" }) });
     const { stdin, lastFrame } = mount(c, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup")); await tick(); stdin.write("\r");
+    for (const step of ["step 1/", "step 2/", "❯ Groq"]) { await vi.waitFor(() => expect(lastFrame() ?? "").toContain(step)); await tick(); stdin.write("\r"); }
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("synthetic setup refusal."));
     expect(lastFrame() ?? "").not.toContain("No model connected yet");
   });

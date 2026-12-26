@@ -19,6 +19,10 @@ export interface TerminalInputGuardHookOptions {
   readonly onListenerError?: (error: unknown) => void;
   /** An SGR mouse report; return true to consume it (see TerminalInputGuardOptions.onMouse). */
   readonly onMouse?: (event: string) => boolean;
+  /** See {@link TerminalInputGuardOptions.onCopy}. */
+  readonly onCopy?: () => boolean;
+  /** See {@link TerminalInputGuardOptions.onKey}. */
+  readonly onKey?: () => void;
   /** Would Alt+`ch` act right now? False splits a merged ESC + `ch` into Esc then `ch` (rule 6). */
   readonly metaChordIsLive?: (ch: string) => boolean;
   /** See {@link TerminalInputGuardOptions.takesText}. */
@@ -58,6 +62,8 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onExit: () => latest.current.onExit(),
       onArmed: () => latest.current.onArmed?.(),
       onMouse: (event) => latest.current.onMouse?.(event) === true,
+      onCopy: () => latest.current.onCopy?.() === true,
+      onKey: () => latest.current.onKey?.(),
       metaChordIsLive: (ch) => latest.current.metaChordIsLive?.(ch) ?? true,
       takesText: () => latest.current.takesText?.() === true,
     });

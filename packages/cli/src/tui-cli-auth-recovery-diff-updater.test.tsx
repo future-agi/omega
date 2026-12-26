@@ -240,7 +240,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     const frameTypo = app.lastFrame() ?? "";
     expect(frameTypo).toContain("Unsupported vendor");
     expect(frameTypo).toContain("Supported vendors:");
-    expect(frameTypo).not.toContain("Use an API key");
+    expect(frameTypo).not.toContain("Paste an API key");
 
     // /login gemini resolves alias to canonical google
     app.stdin.write("/login gemini\r");

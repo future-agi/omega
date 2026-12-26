@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The chat surface is made of glyphs: `›` in the composer, `▍` for the caret, `⏎ send` in the footer,
+ * The chat surface is made of glyphs: `❯` in the composer, `▍` for the caret, `✓` and `✗` before a step,
  * `—` and `·` all over the copy, and box-drawing rules around every card. A tool that rewrites one of
  * these files through a non-UTF-8 codec flattens every one of them — and it does it SILENTLY, because
  * the mangled bytes still parse as TypeScript. It landed once (commit 30709fb6 turned 233 lines across

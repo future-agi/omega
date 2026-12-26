@@ -121,7 +121,7 @@ async function launchAndPressEnter(args: readonly string[], env: NodeJS.ProcessE
   const tty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
   const input = vi.spyOn(process, "stdin", "get").mockReturnValue(stdin as never);
   const output = vi.spyOn(process.stdout, "write").mockImplementation((text) => {
-    if (String(text).includes("Enter yes"))
+    if (String(text).includes("❯ Use it"))
       setTimeout(() => stdin.emit("data", Buffer.from("\r")), ENV_KEY_UNSEEN_MS + 100);
     return true;
   });

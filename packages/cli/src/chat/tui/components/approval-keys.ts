@@ -125,8 +125,19 @@ export function notYet(key: string, shownMs: number): string {
     : `${key} came again too soon: let go, wait a moment, then press it once`;
 }
 
-/** Said about a digit that went on in the message of somebody who was typing: how it answers the card after all. */
-export const wentIntoMessage = (key: string): string => `${key} went into your message: press ${key} again`;
+/**
+ * Said about a digit of somebody who was writing a message: it does not answer alone, and `way` is how it is given after all.
+ * `inMessage`: it went on in that message.
+ */
+export const youWereTyping = (key: string, way: string, inMessage = false): string =>
+  inMessage ? `${key} went into your message. ${way}` : `You were typing. ${way}`;
+
+/** How the row `steps` below the marked one is chosen: a row that was chosen by an arrow is meant for the card. */
+export const arrowWay = (steps: number): string => {
+  if (steps === 0) return "Backspace, then Enter";
+  const times = Math.abs(steps);
+  return `arrow ${steps > 0 ? "down" : "up"}${times === 1 ? "" : ` ${times} times`}, then Enter`;
+};
 
 /** What the card says about a key that it did not use. `keys` names the keys that answer it. */
 export function keyNotUsedNotice(key: string, why: KeyNotUsed, keys: string): string {
@@ -138,6 +149,8 @@ export function keyNotUsedNotice(key: string, why: KeyNotUsed, keys: string): st
       return `${it} was typed while the chat was stopped: press it again`;
     case "arrow":
       return "the arrow came too early and moved nothing: press it again, then Enter";
+    case "side":
+      return "left and right choose nothing while your message waits: use up and down";
     case "held":
       return `${it} is held down or came too fast: let go, wait a moment, then press it once`;
     case "typing":

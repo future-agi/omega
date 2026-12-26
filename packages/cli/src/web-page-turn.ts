@@ -16,6 +16,7 @@ import {
 import { shownCommand } from "./chat/interactive-verification.js";
 import {
   createRefusedAnswers,
+  goesOnLine,
   type RefusedAnswer,
   type RefusedAnswers,
 } from "./chat/refused-answer.js";
@@ -43,10 +44,15 @@ export interface WebPageText {
 
 /**
  * The text of one turn. What the model wrote before a tool call stays, with an empty line after it. A draft that the
- * runtime takes back leaves the text, except when the run failed: then what was written stays, and the page marks it.
+ * runtime takes back leaves the text, except when the run failed: then what was written stays, and the page marks it. An answer
+ * after which the agent goes on by itself is handed to `goesOn` with why: it is shown for itself, once for the same words.
  */
-export function createWebPageText(show: (text: string) => void): WebPageText {
+export function createWebPageText(
+  show: (text: string) => void,
+  goesOn: (earlier: { readonly answer: string; readonly note: string }) => void = () => undefined,
+): WebPageText {
   let text = "";
+  let shownForItself = "";
   /** Where the text of the model call that runs now begins. */
   let from = 0;
   let turn: number | undefined;
@@ -77,6 +83,16 @@ export function createWebPageText(show: (text: string) => void): WebPageText {
           (typeof taken === "number" && turn !== undefined && taken !== turn)
         )
           return;
+        const reason = streamRetractionReason(event.metadata);
+        const note = goesOnLine(reason);
+        const draft = text.slice(from).trim();
+        if (note !== undefined && draft !== "" && draft !== shownForItself) {
+          shownForItself = draft;
+          goesOn({ answer: text, note });
+          here.getStore()?.refused.wentOn(text, reason); // what the page shows, the model knows too
+          text = "";
+          return next();
+        }
         text = text.slice(0, from);
         isNewCall = true;
         show(text);
@@ -150,10 +166,10 @@ export interface WebPageTurnListener {
   readonly onChecking?: (isChecking: boolean) => void;
 }
 
-/** Runs a turn of a page. The note and the shown answers come at its end, however it ends. */
+/** Runs a turn of a page. The note and the shown answers come at its end, however it ends. `run` gets the {@link RefusedAnswers.goOnAfterCut} for its options. */
 export async function inPageTurn<T>(
   listener: WebPageTurnListener,
-  run: () => Promise<T>,
+  run: (goOnAfterCut: object) => Promise<T>,
 ): Promise<T> {
   const turn = {
     needed: new Set<string>(),
@@ -161,7 +177,7 @@ export async function inPageTurn<T>(
     onChecking: (isChecking: boolean): void => listener.onChecking?.(isChecking),
   };
   try {
-    return await here.run(turn, run);
+    return await here.run(turn, run, turn.refused.goOnAfterCut);
   } finally {
     if (turn.needed.size > 0) listener.onNote(needsAYesLine([...turn.needed]));
     listener.onShown(turn.refused.takeRows());

@@ -21,6 +21,9 @@ import {
   outsideWorkspacePathForCommand,
   summarizeShellHeredocs
 } from "./approval-gate.js";
+import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import type { ChatConfirmRequest } from "./types.js";
+import type { TuiApprovalRequest } from "./tui/types.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import { MessageLine } from "./tui/components/MessageLine.js";
@@ -91,15 +94,18 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       })
     );
     await new Promise((r) => setTimeout(r, 600));
-    // Early approval must allow nothing: it opens the whole change
+    // Early approval must allow nothing: no yes stands there, and its key opens the whole change
+    expect(lastFrame() ?? "").toMatch(/Show the rest first, \d+ more lines/u);
+    expect(lastFrame() ?? "").not.toMatch(/^ *(?:❯ )?Yes\b/mu);
     stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
-    expect(lastFrame() ?? "").toContain("the whole change · lines 1–");
+    expect(lastFrame() ?? "").toContain("+VALUE_001 = 1");
+    expect(lastFrame() ?? "").toMatch(/Show the next (?:\d+ lines|line), \d+ (?:is|are) left/u);
     expect(lastFrame() ?? "").toContain("Nothing has run yet");
 
     // Page to the end; a digit right behind those keys is no consent
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 20 && !(lastFrame() ?? "").includes("VALUE_090 = 90"); i += 1) {
       stdin.write(" ");
       await new Promise((r) => setTimeout(r, 25));
     }
@@ -107,6 +113,7 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
+    expect(lastFrame() ?? "").toContain("too early: press 1 again in a moment");
     // Back on the card (warning and options on screen), the review unlocks approve once
     stdin.write("q");
     await new Promise((r) => setTimeout(r, 40));
@@ -116,7 +123,7 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     unmount();
   });
 
-  it("says up front on long command cards that lines are hidden and which key shows them", async () => {
+  it("says up front on long command cards how many lines are hidden, and the first choice shows them", async () => {
     const longCmd = Array.from({ length: 40 }, (_, i) => `echo "line_${i + 1}"`).join("\n");
     const { lastFrame, unmount } = render(
       React.createElement(ApprovalOverlay, {
@@ -133,9 +140,144 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       })
     );
     await new Promise((r) => setTimeout(r, 40));
-    const card = (lastFrame() ?? "").replace(/[\s║]+/gu, " ");
-    expect(card).toMatch(/… \+\d+ more lines .*(?:ctrl-o shows the whole command|v to view)/u);
+    const card = (lastFrame() ?? "").replace(/\s+/gu, " ");
+    const shown = card.match(/echo "line_\d+"/gu)?.length ?? 0;
+    expect(shown).toBeGreaterThan(0);
+    expect(card).toContain(`Show the rest first, ${40 - shown} more lines`);
+    expect(card).not.toMatch(/\bYes\b/u);
     expect(card).not.toContain("to unlock approve");
+    unmount();
+  });
+
+  /** Every text in a call, however deep it stands. */
+  const saysIn = (value: unknown): readonly string[] =>
+    typeof value === "string" ? [value] : typeof value === "object" && value !== null ? Object.values(value).flatMap(saysIn) : [];
+  const BROWSER_CALLS = {
+    browser_fill_form: {
+      fields: [
+        { selector: "#iban", type: "text", value: "DE89 3704" },
+        { label: "Country", name: "country-of-payment", type: "select", selectBy: "value", value: "de" },
+        { ref: "e214", type: "text", value: "Invoice 17" }
+      ],
+      submit: { ref: "e299" }
+    },
+    browser_type: { selector: "#card-number", text: "4111", timeoutMs: 5000 }
+  };
+  /** What the gate of the chat asks about a call of Omega's browser, as the drawn card gets it. */
+  const cardOfCall = async (toolName: string, args: Record<string, unknown>): Promise<TuiApprovalRequest> => {
+    const asked: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { workspace: process.cwd(), confirm: async (request) => { asked.push(request); return false; } },
+      true, new NoopSandbox() as never, false, () => [], undefined, undefined, () => "default", undefined, () => true
+    );
+    await approve(asBuiltInCall({
+      id: "ap-1", callId: "call-1", toolName, arguments: args, reason: "test approval", risk: "high",
+      annotations: { readOnly: false, destructive: true, openWorld: true, risk: "high" }
+    } as unknown as ToolApprovalRequest));
+    const card = asked[0]!;
+    return {
+      id: "ap-1", command: card.command, risk: String(card.risk), origin: "foreground", kind: "tool-call", fromLocalGate: true,
+      ...(card.factor !== undefined ? { factor: card.factor } : {}),
+      ...(card.detail !== undefined ? { detail: card.detail } : {}),
+      ...(card.yes !== undefined ? { yes: card.yes } : {}),
+      allowedDecisions: ["deny", "once", ...(card.grants ?? [])]
+    };
+  };
+  it.each([
+    ["browser_fill_form", 100, 30],
+    ["browser_type", 100, 30],
+    // Too few rows for the question: the older small card stands there.
+    ["browser_fill_form", 60, 6],
+    ["browser_type", 60, 6]
+  ] as const)("every field of a %s call can be read on the card at %ix%i, and reading it answers nothing", async (toolName, columns, rows) => {
+    const args = BROWSER_CALLS[toolName];
+    const decisions: string[] = [];
+    const { stdin, lastFrame, unmount } = render(
+      React.createElement(ApprovalOverlay, {
+        theme: defaultTuiTheme,
+        columns,
+        rows,
+        request: await cardOfCall(toolName, args),
+        onDecide: (decision) => { decisions.push(decision); }
+      })
+    );
+    await new Promise((r) => setTimeout(r, 700));
+    // Both have room there, so every line of them stands on the card. The fields that the tool gets are behind it.
+    expect((lastFrame() ?? "").includes("Show the whole text")).toBe(rows > 6);
+    expect(lastFrame() ?? "").not.toContain("Show the rest first");
+    let seen = lastFrame() ?? "";
+    stdin.write("v"); await keyAlone();
+    for (let page = 0; page < 20; page += 1) {
+      seen += `\n${lastFrame() ?? ""}`;
+      stdin.write(" ");
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    // A narrow window breaks a text into rows, so spaces and ends of rows do not count.
+    const all = seen.replace(/\s+/gu, "");
+    for (const said of saysIn(args)) expect(all, said).toContain(said.replace(/\s+/gu, ""));
+    expect(decisions).toEqual([]);
+    unmount();
+  });
+
+  // A yes that is kept would cover only the very same text, so it is not offered for what is written into a page.
+  it.each([
+    ["browser_type", { selector: "#q", text: "omega" }, ["Yes", "❯ No", "Show the whole text"], []],
+    ["browser_fill_form", { fields: [{ label: "Country", type: "text", value: "de" }] }, ["Yes", "❯ No", "Show the whole text"], []],
+    ["browser_click", { selector: "#buy" }, ["Yes", "❯ No", "Yes, also after I close Omega"], ["always"]]
+  ] as const)("a yes that is kept stands on no card that writes into a web page, and its key gives none: %s", async (toolName, args, choices, given) => {
+    const request = await cardOfCall(toolName, args);
+    // The gate would keep one for each of the three.
+    expect(request.allowedDecisions).toContain("always");
+    const decisions: string[] = [];
+    const { stdin, lastFrame, unmount } = render(
+      React.createElement(ApprovalOverlay, {
+        theme: defaultTuiTheme, columns: 100, rows: 30, request, onDecide: (decision) => { decisions.push(decision); }
+      })
+    );
+    await new Promise((r) => setTimeout(r, 1_200));
+    const lines = (lastFrame() ?? "").split("\n").map((line) => line.trim());
+    expect(lines.filter((line) => /^(?:❯ )?(?:Yes|No|Show)\b/u.test(line))).toEqual(choices);
+    // The key only moves the mark, to a choice that stands there, however often it comes.
+    for (let press = 0; press < 2; press += 1) {
+      stdin.write("3"); await keyAlone();
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    expect(decisions).toEqual([]);
+    expect(lastFrame() ?? "").toMatch(given.length === 0 ? /^ *❯ No *$/mu : /^ *❯ Yes, also after I close Omega *$/mu);
+    // Enter chooses what is marked, and what is kept takes a second one.
+    for (let press = 0; press < 2 && given.length > 0; press += 1) {
+      expect(decisions).toEqual([]);
+      stdin.write("\r");
+      await new Promise((r) => setTimeout(r, 1_300));
+    }
+    expect(decisions).toEqual(given);
+    unmount();
+  }, 20_000);
+
+  it("Down stops at the last choice that stands on the card, and Enter does what is marked there", async () => {
+    const decisions: string[] = [];
+    const { stdin, lastFrame, unmount } = render(
+      React.createElement(ApprovalOverlay, {
+        theme: defaultTuiTheme,
+        columns: 100,
+        rows: 30,
+        request: {
+          id: "ap-note", command: "npm install", risk: "moderate", origin: "foreground", fromLocalGate: true,
+          // The note is only in the whole text, and the card does not offer that as a choice.
+          yes: { place: "shop", again: "don't ask again for npm install in this chat", brief: "npm install", note: "It covers exactly this command." },
+          allowedDecisions: ["deny", "once", "session"]
+        },
+        onDecide: (decision) => { decisions.push(decision); }
+      })
+    );
+    await new Promise((r) => setTimeout(r, 1_200));
+    expect(lastFrame() ?? "").not.toContain("Show the whole text");
+    for (let downs = 0; downs < 5; downs += 1) stdin.write("\u001b[B");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(lastFrame() ?? "").toMatch(/^ *❯ Yes, always for npm install in this chat *$/mu);
+    stdin.write("\r");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(decisions).toEqual(["session"]);
     unmount();
   });
 });

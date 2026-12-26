@@ -25,6 +25,8 @@ import { STUDIO_BOUNDARY_DISCLOSURE, type LoadedWorkerProject, type StudioWorker
 import type { StudioWorkerEntry, StudioWorkerProject, StudioWorkerStoreMethod, StudioWorkerTarget } from "./messages.js";
 import { refuseHostCodeUnderLayoutH } from "./layout-h.js";
 import { typeScriptLoadError } from "./typescript.js";
+import { workerProjectEnv } from "./worker-env.js";
+import { STUDIO_PROVIDERS } from "../keys/providers.js";
 import { studioCarriedAgents } from "../team/carried.js";
 import type { StudioSecretValues } from "../http/redaction.js";
 
@@ -99,9 +101,11 @@ export function createProtectedWorkerEntries(
             (name: StudioWorkerStoreMethod): boolean => typeof (selected as unknown as Record<string, unknown>)[name] === "function"));
         }
       }
+      const keyEnv: Record<string, string> | undefined = workerProjectEnv(STUDIO_PROVIDERS.flatMap((provider) => provider.variables));
       const description: StudioWorkerProject = {
         name: project.name, root: project.root, source: project.source, secretValues: [...project.secretValues],
         ...(project.exactSecretValues === undefined ? {} : { exactSecretValues: [...project.exactSecretValues] }),
+        ...(keyEnv === undefined ? {} : { keyEnv }),
         ...(project.skippedConfigs === undefined ? {} : { skippedConfigs: project.skippedConfigs.map((item) => ({ ...item })) }),
         entries: descriptions,
         // Read after the manifest env was applied: on means this worker sends traces to Future AGI.

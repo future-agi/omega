@@ -63,7 +63,7 @@ describe("story: session picker copy (render)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain(`${long.slice(0, 59)}…`);
     expect(frame).not.toContain(long.slice(0, 60));
-    expect(frame).toContain("resume a session");
+    expect(frame).toContain("Open a saved chat");
     expect(frame).toContain("Enter chooses · Esc back");
   });
 
@@ -71,7 +71,7 @@ describe("story: session picker copy (render)", () => {
     const { lastFrame } = render(
       <SessionPicker theme={defaultTuiTheme} sessions={[]} now={NOW} onResume={() => {}} onCancel={() => {}} />
     );
-    expect(lastFrame() ?? "").toContain("no past sessions yet — they're saved as you chat.");
+    expect(lastFrame() ?? "").toContain("There are no saved chats yet.");
   });
 });
 
@@ -87,15 +87,14 @@ describe("story: session picker copy (ChatApp /sessions)", () => {
     const { lastFrame, stdin } = renderApp(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/sessions");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("resume a session"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Open a saved chat"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Fix payment bug");
-    expect(frame).toContain("12 turns");
-    expect(frame).toContain("1 turn");
-    expect(frame).toContain("● current");
-    expect(frame).toContain("Enter chooses · Esc back");
+    expect(frame).toContain("12 messages");
+    expect(frame).toContain("1 message");
+    expect(frame).toContain("this chat");
   });
 
   it("without listSessions, /sessions says the list is unavailable instead of opening an empty picker", async () => {
@@ -103,9 +102,9 @@ describe("story: session picker copy (ChatApp /sessions)", () => {
     const { lastFrame, stdin } = renderApp(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/sessions");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session list unavailable"));
-    expect(lastFrame() ?? "").not.toContain("resume a session");
+    expect(lastFrame() ?? "").not.toContain("Open a saved chat");
   });
 });

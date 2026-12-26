@@ -550,7 +550,10 @@ describe("F-123 — no default release server: a bundle install makes no network
     const background = captureOut(env);
     expect(await runUpdateCommand(["--check", "--background"], background.io, REGISTRY)).toBe(0);
     expect(background.text()).toBe("");
-    expect(fetchSpy.mock.calls.map((call) => String(call[0]))).toEqual(["https://registry.npmjs.org/%40futureagi%2Fomega/latest"]);
+    expect(fetchSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+      "https://registry.npmjs.org/%40futureagi%2Fomega/latest",
+      "https://registry.npmjs.org/@futureagi/omega/-/omega-0.2.0.tgz", // is its file there? A HEAD request
+    ]);
     expect(formatRollbackInstruction(decideRollback(REGISTRY, { version: "0.1.0", priorVersion: "0.0.9" }))).toContain("npm i -g @futureagi/omega@0.0.9");
   });
 

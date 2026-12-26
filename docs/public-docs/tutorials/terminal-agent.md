@@ -103,7 +103,7 @@ Start the chat in the project on the `echo` backend, which needs no key and repe
 omega chat --backend echo
 ```
 
-In a terminal, `omega chat` opens its full-screen interface. The first time it runs in a directory, it asks whether you trust the directory's files, because a README or source file can carry instructions aimed at the model. The card opens on **run reduced**. Press ↑ to highlight **trust this directory**, then Enter: the directory is trusted and the choice is saved under `~/.omega/directory-trust/`, so later launches here do not ask. Space switches **remember** off, and then the answer is for this session only. Enter alone, on **run reduced**, runs the directory reduced, and later steps then ask before each command that does more than look. To trust the directory without the card, run `omega permissions trust-directory trusted` in it before you start the chat and answer `y`. On a Linux host that restricts unprivileged user namespaces, a note about the network sandbox also prints above the prompt. It concerns `omega init` projects, not this tutorial. Then type:
+In a terminal, `omega chat` opens its full-screen interface. The first time it runs in a directory, it asks whether you trust the directory's files, because a README or source file can carry instructions aimed at the model. **Yes** is marked. Press Enter: the directory is trusted and the choice is saved under `~/.omega/directory-trust/`, so later launches here do not ask. The other answer, **Not now, ask me before every step**, runs the directory reduced, and later steps then ask before each command that does more than look. To trust the directory without the card, run `omega permissions trust-directory trusted` in it before you start the chat and answer `y`. On a Linux host that restricts unprivileged user namespaces, a note about the network sandbox also prints above the prompt. It concerns `omega init` projects, not this tutorial. Then type:
 
 <!-- include: examples/docs/tutorials/terminal-agent/sessions/1-first-turn.txt -->
 ```text
@@ -128,7 +128,7 @@ The chat keeps its state in the project, under `.omega/`: governed memory in `ch
 
 <details><summary>Source</summary>
 
-The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:731-776`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:878-890`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
+The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:700-745`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:878-890`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
 
 </details>
 
@@ -251,7 +251,7 @@ The scripted model answers the line with three tool calls, then a sentence. The 
 
 <details><summary>Source</summary>
 
-An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:253-292`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2587-2630`, `packages/cli/src/chat/approval-gate.ts:2638-2647`, `packages/cli/src/chat/approval-gate.ts:276`). The full-screen card also offers all edits in the folder for the rest of the chat (`packages/cli/src/chat/edit-yes.ts`), and denies on Esc (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:856-857`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:878-882`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:82-85`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:897-970`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:85-90`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:742-761`).
+An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:253-292`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2612-2656`, `packages/cli/src/chat/approval-gate.ts:2664-2673`, `packages/cli/src/chat/approval-gate.ts:276`). The full-screen card also offers all edits in the folder for the rest of the chat (`packages/cli/src/chat/edit-yes.ts`), and denies on Esc (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:955-956`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:878-882`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:82-85`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:898-971`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:97-102`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:742-761`).
 
 </details>
 
@@ -286,7 +286,7 @@ The full-screen interface sends such a line to the model as a normal turn, so th
 
 <details><summary>Source</summary>
 
-The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:192-230`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:501-526`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:400-405`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:61`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:72-99`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:41-44`, `packages/cli/src/chat/help-text.ts:64`). Line mode stores the convention (`packages/cli/src/chat-command.ts:3304-3321`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:4913-4927`).
+The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:192-230`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:501-526`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:455-460`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:61`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:72-99`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:41-44`, `packages/cli/src/chat/help-text.ts:64`). Line mode stores the convention (`packages/cli/src/chat-command.ts:3320-3337`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:5254-5268`).
 
 </details>
 
@@ -320,7 +320,7 @@ This researcher searched the code and left an artifact-only result: it reported 
 
 <details><summary>Source</summary>
 
-The two sub-agents and their instructions: `packages/cli/src/chat/subagents.ts:33-51`. A read-only sub-agent keeps only the tools annotated read-only whose claim counts ([Read-only tool sets](../chat/approvals-and-safety.md#read-only-tool-sets)): `packages/cli/src/chat/subagents.ts:82-91`. A lane may run only its sub-agent's tools: `packages/cli/src/chat/background-runtime.ts:1256-1257`.
+The two sub-agents and their instructions: `packages/cli/src/chat/subagents.ts:33-51`. A read-only sub-agent keeps only the tools annotated read-only whose claim counts ([Read-only tool sets](../chat/approvals-and-safety.md#read-only-tool-sets)): `packages/cli/src/chat/subagents.ts:82-91`. A lane may run only its sub-agent's tools: `packages/cli/src/chat/background-runtime.ts:1281-1282`.
 
 </details>
 
@@ -389,7 +389,7 @@ In the full-screen interface, the plan appears as a checklist under the prompt, 
 
 <details><summary>Source</summary>
 
-The plan's node fields, roles and lanes are `packages/cli/src/chat/task-tree-tool.ts:30-60`, with at most 8 nodes (`packages/cli/src/chat/task-tree-tool.ts:91`), turned into `createAgentOrchestrationPlan` (`packages/cli/src/chat/task-tree-tool.ts:1-3`). `run_task_tree` "does not re-plan, merge, or claim verification" (`packages/cli/src/chat/task-tree-run/tool.ts:21-26`). A coder lane checks out a worktree on its own branch (`packages/cli/src/chat/background-worktrees.ts:207-221`) from `HEAD`, or a task-tree lane from its dependencies' work (`packages/cli/src/chat/background-worktrees.ts:206`, `packages/cli/src/chat/background-worktrees.ts:227`), gets the session's permission mode (`packages/cli/src/chat/background-runtime.ts:1150-1153`), and waits for merge review (`packages/cli/src/chat/background-merge-review.ts:13-34`). The merge turn's instructions: `packages/cli/src/chat/background-tasks.ts:1300-1349`. On a task-tree route, the chat issues the `run_task_tree` call before the model answers (`packages/cli/src/chat/workflow-organism-entry-provider.ts:218-254`). A task-tree call goes to the approval gate (`packages/cli/src/chat/approval-gate.ts:890-896`), which skips prompting in trusted directories after a request this turn or session approval (`packages/cli/src/chat/approval-gate.ts:495-502`). What counts as asking: `packages/cli/src/chat/approval-orchestration.ts:259-270`. The full-screen interface passes that this-turn consent (`packages/cli/src/chat/tui/live-controller.ts:7729`); line mode does not. The plan checklist's marks come from receipts (`packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`); the team board is `packages/cli/src/chat/tui/team-draw.ts:1-4`; ⌃A is `packages/cli/src/chat/tui/keybindings.ts:57-58`. The elastic team runs core's `runElasticSociety` (`packages/cli/src/society/elastic-turn.ts:466`), and `elastic` is the default route (`packages/cli/src/chat/task-tree-route-schema.ts:8-10`).
+The plan's node fields, roles and lanes are `packages/cli/src/chat/task-tree-tool.ts:30-60`, with at most 8 nodes (`packages/cli/src/chat/task-tree-tool.ts:91`), turned into `createAgentOrchestrationPlan` (`packages/cli/src/chat/task-tree-tool.ts:1-3`). `run_task_tree` "does not re-plan, merge, or claim verification" (`packages/cli/src/chat/task-tree-run/tool.ts:21-26`). A coder lane checks out a worktree on its own branch (`packages/cli/src/chat/background-worktrees.ts:207-221`) from `HEAD`, or a task-tree lane from its dependencies' work (`packages/cli/src/chat/background-worktrees.ts:206`, `packages/cli/src/chat/background-worktrees.ts:227`), gets the session's permission mode (`packages/cli/src/chat/background-runtime.ts:1174-1177`), and waits for merge review (`packages/cli/src/chat/background-merge-review.ts:13-34`). The merge turn's instructions: `packages/cli/src/chat/background-tasks.ts:1304-1353`. On a task-tree route, the chat issues the `run_task_tree` call before the model answers (`packages/cli/src/chat/workflow-organism-entry-provider.ts:218-254`). A task-tree call goes to the approval gate (`packages/cli/src/chat/approval-gate.ts:890-897`), which skips prompting in trusted directories after a request this turn or session approval (`packages/cli/src/chat/approval-gate.ts:495-502`). What counts as asking: `packages/cli/src/chat/approval-orchestration.ts:310-321`. The full-screen interface passes that this-turn consent (`packages/cli/src/chat/tui/live-controller.ts:5738`); line mode does not. The plan checklist's marks come from receipts (`packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`); the team board is `packages/cli/src/chat/tui/team-draw.ts:1-4`; ⌃A is `packages/cli/src/chat/tui/keybindings.ts:57-58`. The elastic team runs core's `runElasticSociety` (`packages/cli/src/society/elastic-turn.ts:466`), and `elastic` is the default route (`packages/cli/src/chat/task-tree-route-schema.ts:8-10`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:383-388`), and `--continue` resumes it in a fresh process. `--continue[=title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:679-706`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:437-443`), and `--continue` resumes it in a fresh process. `--continue[=title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:680-707`).
 
 </details>
 
@@ -534,7 +534,7 @@ To work through the steps by hand, start the chat with a backend from step 2 and
 
 <details><summary>Source</summary>
 
-Background lanes skip the verifier unless `OMEGA_BACKGROUND_LANE_VERIFY=1` (`packages/cli/src/chat/background-runtime.ts:1208-1212`). Kernel shell-write confinement covers Linux 5.13+ Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-499`).
+Background lanes skip the verifier unless `OMEGA_BACKGROUND_LANE_VERIFY=1` (`packages/cli/src/chat/background-runtime.ts:1232-1236`). Kernel shell-write confinement covers Linux 5.13+ Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-499`).
 
 </details>
 

@@ -123,7 +123,7 @@ describe("ElicitationForm keys", () => {
       await press("\t");
       await press("\r");
       expect(on.submit).not.toHaveBeenCalled();
-      expect(frame()).toContain("read the question, then press Enter again");
+      expect(frame()).toContain("Nothing is sent yet: read it, then press Enter again.");
       readable();
       await press("\r");
       expect(on.submit).toHaveBeenCalledTimes(1);
@@ -252,10 +252,10 @@ describe("ElicitationForm keys", () => {
       const { on, press, frame } = await open(false);
       await press(text);
       expect(on.stray.mock.calls.flat().join("")).toContain(start);
-      expect(frame()).toContain("Tab");
+      expect(frame()).toContain("Press Down to answer");
       readable();
       await press("\r");
-      expect(frame()).toContain("Enter did not answer");
+      expect(frame()).toContain("Enter sent nothing");
       expect(on.submit).not.toHaveBeenCalled();
     },
   );

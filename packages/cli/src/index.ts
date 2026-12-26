@@ -20,11 +20,11 @@
 import "./programs-from-path.js"; import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
-import { paintStartupProgress } from "./startup-progress.js";
+import { paintStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-if (isMainModule() && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder)
+if (isMainModule()) process.argv.splice(2, process.argv.length, ...(asChat(process.argv.slice(2)) ?? process.argv.slice(2))); if (isMainModule() && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder); from here on `omega` alone at a terminal is `omega chat`, and the flags of the chat need no `chat`
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
  *

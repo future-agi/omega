@@ -30,6 +30,8 @@ export interface StudioDevHumanInput {
   readonly runnable: ReadonlySet<string>;
   /** Line 3's first half (dev-models.ts `modelsLine`). */
   readonly models: string;
+  /** Said when a model's key is in the project's .env, which omega dev does not read by itself (dev-env-file.ts). */
+  readonly envFile?: string;
   /** The models of the project that their provider ends, a line for each (dev-ending-models.ts). */
   readonly ending?: readonly string[];
   readonly storePath: string;
@@ -80,8 +82,8 @@ export function projectLines(project: StudioDevHumanInput["project"], runnable: 
 /** One line for an agent that loaded but that the server cannot run: why, and the fix. */
 export function cannotRunLine(label: string, kind: string): string {
   return `${label} can't run here: ${kind === "agent"
-    ? "nothing to chat with it on; export app (createOmega) beside it."
-    : "its module exports no app (createOmega) to run it with."}`;
+    ? "nothing to chat with it on; export app beside it, as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio, agents: [agent] });"
+    : "its module exports no app to run it with; export one as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio });"}`;
 }
 
 /** One line for an agent that did not load: what is wrong (its first line) and the fix, when there is one. */
@@ -105,6 +107,7 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
     ...(input.keyFromVariable === true ? [keyVariableLine(input.url)] : []),
     ...projectLines(input.project, input.runnable),
     `${input.models} · conversations are kept in ${store} on this machine`,
+    ...(input.envFile === undefined ? [] : [input.envFile]),
     ...(input.ending ?? []),
     `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])

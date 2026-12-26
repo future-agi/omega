@@ -102,10 +102,10 @@ const THEME_CHOICES: readonly SlashArgChoice[] = TUI_THEME_NAMES.map((name) => (
 }));
 
 const MODE_CHOICES: readonly SlashArgChoice[] = [
-  { value: "default", summary: "balanced permissions" },
-  { value: "auto-edit", summary: "edit autonomously within normal gates" },
-  { value: "plan", summary: "plan before taking actions" },
-  { value: "full-access", summary: "maximum local autonomy under configured safety", fillFirst: true }
+  { value: "default", summary: "asks before edits and most commands" },
+  { value: "auto-edit", summary: "edits without asking" },
+  { value: "plan", summary: "only plans, changes nothing" },
+  { value: "full-access", summary: "rarely asks", fillFirst: true }
 ];
 
 // Exactly the sources import-config.ts `detectImportSources` can actually read — nothing else is offered.
@@ -276,6 +276,28 @@ export function slashArgSourcesWithOverrides(
   const source: SlashArgSources = (command) => overrides[command] ?? base?.(command);
   lastWithOverrides = { key, base, source };
   return source;
+}
+
+/** What of each command is in use now, for the commands whose values are settings. */
+export function slashArgInUse(
+  command: string,
+  now: { readonly effort?: string | undefined; readonly mode?: string | undefined; readonly model?: string | undefined; readonly theme?: string | undefined; readonly vim: boolean },
+): string | undefined {
+  switch (command) {
+    case "/effort":
+      return now.effort;
+    case "/mode":
+    case "/permission-mode":
+      return now.mode;
+    case "/model":
+      return now.model;
+    case "/theme":
+      return now.theme;
+    case "/vim":
+      return now.vim ? "on" : "off";
+    default:
+      return undefined;
+  }
 }
 
 /** All choices for a command (empty when the command has no picker). */

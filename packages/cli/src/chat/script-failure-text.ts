@@ -102,7 +102,7 @@ function causeIn190(message: string) {
 /** The reply on one line, with every key masked. */
 function detailIn190(message: string): string {
   const shown = (text: string) =>
-    truncateText(safeTuiDetailText(text, Number.MAX_SAFE_INTEGER), 300);
+    truncateText(safeTuiDetailText(text, Number.MAX_SAFE_INTEGER, "masked"), 300); // it often ends in a log
   const flat = oneLine(message);
   // Only a line that ends with `}` can match; asked first, a long text without one takes no time.
   const body = flat.endsWith("}") ? /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat) : null;

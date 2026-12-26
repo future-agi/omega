@@ -1065,7 +1065,7 @@ describe("outside text on consent, trust and listing screens", () => {
     async ({ show, wraps, warns }) => {
       const shown = await show(OUTSIDE);
       expect(withoutColour(shown).replaceAll(ZWSP, warns === true ? "" : ZWSP)).not.toMatch(UNSEEN);
-      if (warns === true) expect(shown).toContain("Hidden characters found");
+      if (warns === true) expect(shown).toMatch(/Hidden characters found|It holds characters that cannot be seen/u);
       expect(rowsOf(shown)).not.toContain(ADDED_LINE);
       expect(shown).toContain("start");
       const plain = await show("start");
@@ -1187,7 +1187,7 @@ describe("the trust card in a window of any height", () => {
     const drawn = (): string[] =>
       withoutColour(view.lastFrame() ?? "")
         .split("\n")
-        .map((row) => row.replace(/^\u2502 | *\u2502$/gu, "").trimEnd());
+        .map((row) => row.replace(/^\u2502 | *\u2502$/gu, "").replace(/^ {2}(?=[/\u2026\u21b3])/u, "").trimEnd());
     return {
       onDecide,
       drawn,
@@ -1220,9 +1220,10 @@ describe("the trust card in a window of any height", () => {
       shown = card.folder(),
       text = drawn.join("\n");
     expect(drawn.length, text).toBeLessThan(rows);
-    expect(text).toMatch(/rust check/u);
-    expect(text).toContain("Enter");
-    expect(text).toMatch(/run reduced/iu);
+    expect(text).toMatch(/rust the folder/u);
+    expect(text).toMatch(/^[ \u276f]*Yes/mu);
+    expect(text).toMatch(/^[ \u276f]*Not now/mu);
+    if (rows > 17) expect(text).toContain("Enter"); // below that, what a yes allows comes before the keys
     const name = path.basename(dir),
       cut = /\u2026\(\+(\d+) characters\)\u2026/u.exec(shown);
     if (cut === null) {
@@ -1278,9 +1279,8 @@ describe("the trust card in a window of any height", () => {
     const card = await open(dir);
     card.size(80, 24);
     await card.press("p");
-    expect(card.drawn().join("\n")).toContain("would load if trusted");
+    expect(card.drawn().join("\n")).toContain("Hide what the folder brings");
     expectWhole(card, dir, 24);
-    expect(card.drawn().join("\n")).toMatch(/\+\d+ more rows/u);
     for (const [columns, rows] of [
       [40, 24],
       [40, 12],
@@ -1294,7 +1294,7 @@ describe("the trust card in a window of any height", () => {
     card.size(40, 4);
     await card.press(UP, UP);
     expect(card.drawn().join("\n")).toContain("Window too small to trust");
-    expect(card.drawn().join("\n")).toContain("Selected: run reduced");
+    expect(card.drawn().join("\n")).toContain("\u276f Not now");
     card.size(80, 24);
     await card.press("h", "\r");
     expectWhole(card, dir, 24);
@@ -1306,13 +1306,13 @@ describe("the trust card in a window of any height", () => {
     card.size(40, 3);
     expect(card.drawn().join("\n")).toContain("Window too small to trust");
     await card.press(UP, UP);
-    expect(card.drawn().join("\n")).toContain("Selected: run reduced");
+    expect(card.drawn().join("\n")).toContain("\u276f Not now");
     card.size(40, 12);
     expect(card.drawn().join("\n")).not.toContain("Window too small");
     await card.press(UP);
-    expect(card.drawn().join("\n")).toContain("Selected: trust this directory");
+    expect(card.drawn().join("\n")).toContain("\u276f Yes");
     card.size(40, 3);
-    expect(card.drawn().join("\n")).toContain("Selected: run reduced");
+    expect(card.drawn().join("\n")).toContain("\u276f Not now");
     await card.press("\r");
     expect(card.onDecide.mock.calls).toEqual([
       [{ kind: "decide", decision: "reduced", remember: false }],
@@ -1340,10 +1340,10 @@ describe("the trust card in a window of any height", () => {
     card.size(40, 12);
     await new Promise((done) => setTimeout(done, 700)); // Space counts once the card has been shown a while
     await card.press(UP, " ");
-    expect(card.drawn().join("\n")).toContain("Remember: on");
+    expect(card.drawn().join("\n")).toContain("This answer is kept for the next time.");
     card.size(40, 3);
     card.size(40, 12);
-    expect(card.drawn().join("\n")).toContain("Remember: off");
+    expect(card.drawn().join("\n")).toContain("This answer counts for this chat only.");
   });
 
   it("a cut name keeps four characters at each end, or is not shown", () => {

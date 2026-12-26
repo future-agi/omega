@@ -47,17 +47,17 @@ beforeEach(() => noAnswerBefore()); // the card of the test before was answered 
 describe("the card after a sign-in ended", () => {
   it("opens on not now, names who pays, and a number with Enter chooses", async () => {
     const { onChoose, frame, press } = card();
-    expect(frame()).toContain("1 Sign in to Claude again, and send your message");
-    expect(frame()).toContain(`2 ${PAID}, and send your message`);
-    expect(frame()).toContain("❯ 3 Not now (your message goes back to the input)");
-    expect(frame()).toContain("↑/↓ or a number, then ⏎");
+    expect(frame()).toContain("Sign in to Claude again, and send your message");
+    expect(frame()).toContain(`${PAID}, and send your message`);
+    expect(frame()).toContain("❯ Not now (your message goes back to the input)");
+    expect(frame()).toContain("Enter chooses · Esc back");
     await pause(READABLE_MS);
     await press("1");
     await pause(ALONE_MS);
-    expect(frame()).toContain("❯ 1 Sign in to Claude again");
+    expect(frame()).toContain("❯ Sign in to Claude again");
     await press("2"); // another number changes the choice
     await pause(ALONE_MS);
-    expect(frame()).toContain(`❯ 2 ${PAID}`);
+    expect(frame()).toContain(`❯ ${PAID}`);
     expect(onChoose).not.toHaveBeenCalled();
     await press("\r");
     expect(onChoose).toHaveBeenCalledExactlyOnceWith(choices[1]);
@@ -82,7 +82,7 @@ describe("the card after a sign-in ended", () => {
       { kind: "not-now", label: "Not now" },
     ];
     const { onChoose, frame, press } = card(1, instead);
-    expect(frame()).toContain("❯ 1 Go on with b, and send your message");
+    expect(frame()).toContain("❯ Go on with b, and send your message");
     await pause(READABLE_MS);
     await press("\r");
     expect(onChoose).toHaveBeenCalledExactlyOnceWith(instead[0]);
@@ -125,8 +125,8 @@ describe("the card after a sign-in ended", () => {
       { kind: "not-now", label: "Not now" },
     ];
     const { onChoose, frame } = card(1, busy, undefined, waitsMs);
-    expect(frame()).toContain("❯ 1 Wait and try again 2 Go on with OpenAI");
-    expect(frame()).toMatch(/esc not now · after \d+ s it waits by itself/u);
+    expect(frame()).toContain("❯ Wait and try again Go on with OpenAI");
+    expect(frame()).toMatch(/Esc back · after \d+ s it waits by itself/u);
     await pause(waitsMs + 100);
     expect(onChoose).toHaveBeenCalledExactlyOnceWith(busy[0]);
     const touched = card(1, busy, undefined, waitsMs);
@@ -134,7 +134,7 @@ describe("the card after a sign-in ended", () => {
     await touched.press("\u001b[B");
     await pause(500);
     expect(touched.onChoose).not.toHaveBeenCalled();
-    expect(touched.frame()).toContain(`❯ 2 ${PAID}`);
+    expect(touched.frame()).toContain(`❯ ${PAID}`);
     expect(touched.frame()).not.toContain("by itself");
     const again = card(1, [{ kind: "again", label: "Wait and try again" }, ...busy.slice(1)], undefined, waitsMs);
     await pause(waitsMs + 100);
@@ -150,8 +150,8 @@ describe("the card after a sign-in ended", () => {
 
   it("speaks of every message that waits, and of none when none does", () => {
     for (const [waits, words] of [
-      [2, "3 Not now (your messages go back to the input)"],
-      [0, "3 Not now ↑/↓"],
+      [2, "Not now (your messages go back to the input)"],
+      [0, "Not now Enter chooses"],
     ] as const)
       expect(card(waits).frame()).toContain(words);
   });
@@ -172,7 +172,7 @@ describe("the card after a sign-in ended", () => {
     await press("\r");
     expect(onChoose).not.toHaveBeenCalled();
     expect(typed.join("")).toBe("2 plus 2 is what?");
-    expect(frame()).toContain("❯ 3 Not now");
+    expect(frame()).toContain("❯ Not now");
     await pause(ALONE_MS);
     await press("\r");
     expect(onChoose).not.toHaveBeenCalledWith(choices[1]);

@@ -212,7 +212,7 @@ describe("omega chat --no-tui", () => {
 
 describe("the full-screen chat's trust card", () => {
   const open = [
-    ["wait", "Enter", 120],
+    ["wait", "Not now", 120],
     ["quiet", 1.5, 20],
   ] as const satisfies readonly Step[];
   const args = ["chat", "--backend", "echo", "--no-onboarding"];
@@ -220,8 +220,9 @@ describe("the full-screen chat's trust card", () => {
   function expectWhole(screen: readonly string[], name: string): void {
     const text = screen.join("\n"),
       shown = compact(screen.map((row) => row.replace(/\u2502/gu, "")));
-    expect(text).toMatch(/rust check/u);
-    expect(text).toMatch(/run reduced/u);
+    expect(text).toMatch(/Do you trust the folder/u);
+    expect(text).toMatch(/\u276f Yes/u);
+    expect(text).toMatch(/Not now/u);
     expect(text).not.toContain("Window too small");
     if (shown.includes(`/${name.replaceAll("\u0001", "\\u0001")}`)) return;
     expect(shown, text).toMatch(/\u2026\/start.*\u2026\(\+\d+characters\)\u2026.*leaf1/u);
@@ -273,8 +274,8 @@ describe("the full-screen chat's trust card", () => {
     ] as const;
     const tiny = await run([["resize", 40, 4], ...keys]);
     expect(tiny.screen.join("\n")).toContain("Window too small to trust");
-    expect(tiny.screen.join("\n")).toContain("Selected: run reduced");
+    expect(tiny.screen.join("\n")).toContain("\u276f Not now");
     const holds = await run([["resize", 40, 12], ...keys]);
-    expect(holds.screen.join("\n")).toContain("Selected: trust this directory");
+    expect(holds.screen.join("\n")).toContain("\u276f Yes");
   }, 300_000);
 });

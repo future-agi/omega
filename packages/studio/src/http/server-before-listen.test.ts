@@ -121,7 +121,9 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the optional `societyApprovers` option (who may control a society; omitted: `local` under omega dev, none otherwise): its field and its state field. The previous pin was 371dbf68.
     // Plus the visitors' door of dev --tunnel (asked for and answered under two symbols, in no public type): the second listener with its listen and
     // close, and the fixed list a visitor's request is held to before the gate (auth/visitors.ts). The previous pin was 028eeccf.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("96522e80431d8667f334171e76680f27c7b9e76dd3c49d285e8b5a5f7f8ae7ed");
+    // Plus the project's own model keys, counted at the start and after each reload (keys/project-keys.ts): the import and two
+    // calls. The previous pin was 96522e80.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("4cb0ac72298628049afd60cd16c86a2731167c8903d4267cb975c8f39002c941");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

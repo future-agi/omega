@@ -1,3 +1,4 @@
+import { partGoals } from "./delegate-parts.js";
 import { createHash } from "node:crypto";
 import { modelStreamStallStatusOf, screenToolResultSecrets, type JsonObject, type JsonValue, type ModelStreamEvent, type RunOutput, type ToolCall, type ToolResult } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
@@ -106,7 +107,7 @@ function renderToolCallCard(call: ToolCall, person: boolean): string {
   }
   if (isDelegateName(call.name)) {
     const task = stringArg(call.arguments, "task") ?? stringArg(call.arguments, "objective") ?? stringArg(call.arguments, "prompt");
-    return renderBoxHeader(call.name === "delegate_to_society" ? "society" : "delegate", "medium", task ?? "delegated task");
+    return renderBoxHeader(call.name === "delegate_to_society" ? "society" : "delegate", "medium", task ?? (partGoals(call.arguments).join("; ") || "delegated task"));
   }
   if (call.name === "file_write") {
     return renderBoxHeader("edit", "high", target);

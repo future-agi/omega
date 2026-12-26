@@ -6,6 +6,7 @@
 
 import { discoverStudioProject } from "@omega/studio";
 import type { StudioDevArgs } from "./dev-command.js";
+import { projectEnvFileLine } from "./dev-env-file.js";
 import { studioDevHumanLines } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE } from "./dev-key.js";
 import { listenForDevKeys } from "./dev-keys-input.js";
@@ -47,6 +48,7 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
   const models = projectModels(
     projectModelSpecs(server.project), credentialNames(process.env, declaredEnvNames(root)), inheritedModelEnv(args), server.project
   );
+  const envFile = projectEnvFileLine(server.project);
   const opener = studioOpener(root, server.pageUrl);
   // The browser gets the whole link; the terminal, which masks the value of OMEGA_STUDIO_TOKEN, the plain address.
   const keyFromVariable = handle.key.origin === "environment";
@@ -61,7 +63,7 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
   for (const line of studioDevHumanLines({
     url: server.url, pageUrl: shownUrl, opened, project: server.project, runnable,
     models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
-    ending: endingModelLines(projectModelSpecs(server.project)),
+    ending: endingModelLines(projectModelSpecs(server.project)), ...(envFile === undefined ? {} : { envFile }),
     storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
     ...(keyFromVariable ? { keyFromVariable } : { keyFile: STUDIO_KEY_FILE.split("\\").join("/"), keyShared: handle.key.shared === true }),

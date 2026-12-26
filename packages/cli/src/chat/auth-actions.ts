@@ -91,7 +91,7 @@ export interface AuthActionResult {
  *   - Claude Code: its existing login can be reused read-only through `/login`.
  *   - GitHub Copilot: its editor login can be reused from the local apps.json file.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
- *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
+ *     `google` profile), or a Google key stored with `/login` → "Paste an API key"; the line says which
  *     applies. It names variables only, never a value.
  */
 export function foundLoginHint(agentId: string, env: Readonly<Record<string, string | undefined>> = {}): string {
@@ -105,7 +105,7 @@ export function foundLoginHint(agentId: string, env: Readonly<Record<string, str
     if ((env.GEMINI_API_KEY ?? "").trim() !== "") {
       return "GEMINI_API_KEY is set: Omega's Gemini chat (omega chat --backend google) reads it as it is; nothing to import";
     }
-    const setIt = "set GEMINI_API_KEY, or add a Google key with /login → Use an API key";
+    const setIt = "set GEMINI_API_KEY, or add a Google key with /login → Paste an API key";
     return (env.GOOGLE_API_KEY ?? "").trim() !== ""
       ? "GOOGLE_API_KEY is set: Omega's Gemini chat (omega chat --backend google) uses it while GEMINI_API_KEY is not set and no Google key is saved"
       : `its Google login is not imported: ${setIt}`;
@@ -298,3 +298,13 @@ import { providerKeyFileNames, readProviderKeyFile } from "../connect/key-file.j
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
 import { incompleteApiKeyReason } from "../auth/pasted-api-key.js";
 import { asNewSignIn } from "../connect/shared-renewal.js";
+
+/** The models that the company names for this key, or undefined when it does not tell them in time. A key that was just saved is asked for once. */
+export async function modelsOfKey(vendor: string, key: string, env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): Promise<readonly string[] | undefined> {
+  const v = vendor.trim().toLowerCase();
+  // Under a test runner only a service that the test itself brings is asked.
+  if (!isApiKeyVendor(v) || (fetchImpl === fetch && env.VITEST !== undefined)) return undefined;
+  const { modelsForKey } = await import("../connect/model-list-refresh.js");
+  const listed = await modelsForKey({ vendor: v, baseUrl: VENDOR_PROFILES[v].baseUrl ?? "", key }, env, fetchImpl).catch(() => undefined);
+  return listed !== undefined && listed.length > 0 ? listed : undefined;
+}

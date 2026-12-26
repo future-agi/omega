@@ -71,7 +71,7 @@ describe("what was reached", () => {
     vi.advanceTimersByTime(6_000);
     expect(screen(tally)).toEqual([
       expect.stringMatching(/^● Checking the changes · \d+s · Esc stops$/u),
-      "✓ Found the cause: the session cookie was set twice",
+      "· Found the cause: the session cookie was set twice",
       "✓ Changed login.ts and session.ts",
       "› Running npm test · 12s",
     ]);
@@ -90,7 +90,7 @@ describe("what was reached", () => {
     says(tally, "I found the cause: the clock is behind.");
     expect(above(tally).slice(1)).toEqual([
       "✓ Read clock.ts",
-      "✓ Found the cause: the clock is behind",
+      "· Found the cause: the clock is behind",
     ]);
   });
 
@@ -158,7 +158,7 @@ describe("what was reached", () => {
       says(tally, `I found the ${one} fault.`);
       run(tally, read(`${one}.ts`));
     }
-    expect(above(tally).slice(1)).toEqual(["✓ Found the second fault", "✓ Found the third fault"]);
+    expect(above(tally).slice(1)).toEqual(["· Found the second fault", "· Found the third fault"]);
     tally.fitTo({ columns: 59, rows: 40, calm: false, key: true });
     expect(screen(tally)).toHaveLength(2);
     tally.fitTo({ columns: 100, rows: 15, calm: false, key: true });

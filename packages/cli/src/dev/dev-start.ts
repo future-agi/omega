@@ -13,14 +13,14 @@ import {
   type StudioDevEvent, type StudioProject, type StudioProjectWatcher, type StudioReloadMode, type StudioServerHandle, type StudioServerOptions, type StudioWorkerTarget,
   type StudioWorkflowFixture
 } from "@omega/studio";
-import { studioTraceDirectory } from "@omega/studio";
+import { studioTraceDirectory } from "@omega/studio"; import { watchQueuedRuns } from "./queued-runs-found.js";
 import { DEV_RUN_EVENTS, serveDevRoutes, startDevRunEvents, type ServeDevRoutes } from "@omega/agent-server";
 import { validateOperatorObservation, type StudioDevArgs } from "./dev-command.js";
 import type { DevObservation, ObservationCode, ObservationError } from "./dev-observation.js";
 import { ensureOmegaIgnored, projectStudioKey, type StudioProjectKey } from "./dev-key.js";
 import { removeStaleStudioOpenPage } from "./dev-open.js";
 import { DEFAULT_STUDIO_PORT, startOnFreePort } from "./dev-port.js";
-import { retentionFailureLine, tracingChangeLine } from "./dev-print.js";
+import { queuedRunsFoundLines, queuedRunsLeftLine, retentionFailureLine, tracingChangeLine } from "./dev-print.js";
 import { problemLine } from "./dev-human-print.js";
 import { writeStudioTokenFile } from "./token-file.js";
 
@@ -188,7 +188,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     target, root, reload: args.reload, startupMode: "dev", ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
     ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off"
   });
-  let devStore: StudioDevStore | undefined;
+  let devStore: StudioDevStore | undefined, stopQueued: (() => void) | undefined;
   let runEvents: { stop(): Promise<void> } | undefined;
   let server: StudioServerHandle | undefined;
   let originPolicy: StudioOriginPolicy | undefined;
@@ -207,7 +207,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     const legacyRuns = LegacyStudioRuns.find(args.legacyStorePath);
     // One key per project (OD-1 b): a bookmarked tab keeps working when omega dev starts again; --new-key replaces it.
     key = projectStudioKey(root, { rotate: args.newKey });
-    const opened = devStore;
+    const opened = devStore; if (options.print !== undefined) stopQueued = watchQueuedRuns(opened, (found) => { for (const line of queuedRunsFoundLines(found, args.queuedRunsOnRestart)) options.print!(line); });
     // Studio's own port (4191, else the next free one a browser opens) unless --port names one.
     if (Object.hasOwn(args, "tunnel") && args.tunnel === true) {
       originPolicy = new StudioOriginPolicy(args.allowOrigins, (Object.hasOwn(args, "embedOrigins") ? args.embedOrigins : undefined) ?? []);
@@ -292,7 +292,8 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     closePromise = (async () => {
       for (const signal of STOP_SIGNALS) process.off(signal, stop);
       watcher?.close();
-      stopLines?.();
+      stopLines?.(); stopQueued?.();
+      if (serving.ownedQueuedRunCount > 0) options.print?.(queuedRunsLeftLine(serving.ownedQueuedRunCount, args.queuedRunsOnRestart));
       // A failed bounded shutdown can leave an in-flight store operation. Do not dispose
       // that store underneath it; surface the incomplete shutdown through close and wait.
       removeTokenExport?.();

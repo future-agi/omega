@@ -13,7 +13,7 @@ import {
 import type { StudioPresetDeclarations } from "./types.js";
 import type { BridgeSource } from "@omega/studio-adapter-bridge";
 import { noRunnableGraph, skippedConfig } from "./langgraph-refusal.js";
-import { discoverNodeBridge, discoverPythonBridge, importedLangGraphBridge, type LangGraphHttpApp, type LangGraphSelection } from "./foreign-sources.js";
+import { discoverNodeBridge, discoverPythonBridge, importedLangGraphBridge, type LangGraphHttpApp, type LangGraphSelection, type RefusedGraph } from "./foreign-sources.js";
 
 export const STUDIO_FALLBACK_FILES = [
   { file: "omega.workflow.json", id: "workflow", kind: "workflow" },
@@ -84,12 +84,16 @@ export function discoverStudioProject(
   // A root langgraph.json opens without a manifest. Unreadable env inputs report an error; a skipped config
   // records a reason and a fix for the caller.
   const skippedConfigs: StudioSkippedConfig[] = [];
+  const refusedGraphs: RefusedGraph[] = [];
   const imported = declarations.length === 0 && existsSync(path.join(root, LANGGRAPH_CONFIG_FILE))
-    ? importedLangGraphBridge(root, [{ format: "langgraph", path: `./${LANGGRAPH_CONFIG_FILE}` }], "skip", (skipped) => skippedConfigs.push(skipped), options.acceptedLangGraphSettings) : undefined;
+    ? importedLangGraphBridge(root, [{ format: "langgraph", path: `./${LANGGRAPH_CONFIG_FILE}` }], "skip", (skipped, graph) => { skippedConfigs.push(skipped); if (graph !== undefined) refusedGraphs.push(graph); }, options.acceptedLangGraphSettings) : undefined;
+  // A graph of a JavaScript langgraph.json that cannot run is listed as an entry that says why, beside the ones that do.
+  const listed = (graphs: readonly RefusedGraph[]): StudioEntryDeclarationSource[] => graphs.map(({ id, skipped }) =>
+    ({ type: "invalid", id, module: `./${LANGGRAPH_CONFIG_FILE}`, message: `${skipped.reason} Fix: ${skipped.fix}` }));
+  // The file is right and a graph of it is being written: the project keeps its list also when no graph compiles just now.
+  if (refusedGraphs.some(({ typo }) => typo)) return { root, name: path.basename(root), source: "fallback", declarations: listed(refusedGraphs) };
   if (imported !== undefined) {
-    // A graph of a JavaScript langgraph.json that cannot run is listed as an entry that says why, beside the ones that do.
-    const refused = (imported.refused ?? []).map(({ id, skipped }): StudioEntryDeclarationSource =>
-      ({ type: "invalid", id, module: `./${LANGGRAPH_CONFIG_FILE}`, message: `${skipped.reason} Fix: ${skipped.fix}` }));
+    const refused = listed(imported.refused ?? []);
     return {
       root: imported.bridge.cwd, name: path.basename(root), source: "fallback", declarations: [...declarations, ...refused], bridges: imported.bridges ?? [imported.bridge],
       ...(imported.selection === undefined ? {} : { langgraphSelection: imported.selection }),

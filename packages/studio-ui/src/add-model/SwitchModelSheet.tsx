@@ -9,7 +9,7 @@ import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { ownAddress } from "./add-model-state.js";
 import { giveSessionKey, MODEL_KEYS_CAPABILITY, readKeyLabels, readKeySources, type KeySource } from "./model-access.js";
-import { useModelChoice } from "../presets/useModelChoice.js";
+import { readModels, useModelChoice } from "../presets/useModelChoice.js";
 import { isEchoModel, REAL_MODEL_OPTIONS } from "../story/echo-model.js";
 
 export interface SwitchModelSheetProps {
@@ -60,6 +60,9 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
   const applyModel = async (modelId: string) => {
     if (entryId !== undefined && entryId !== "") {
       choice.choose(modelId);
+      // Read again, now with the key: from here on every new chat of this agent starts with the model, the first one too.
+      // An entry whose models were not read has no single agent to give one to.
+      if (choice.models !== undefined) await readModels(connection, entryId);
     }
     if (threadId !== undefined) {
       try { await connection.call((api) => api.updateThread(threadId, { model: modelId })); } catch { /* next-run choice still applies */ }
@@ -137,7 +140,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
         <div className="help-sheet-body">
           <p className="muted">
             This project is currently using the built-in <code>echo</code> stub, which runs offline and simply repeats your
-            message. Switch to a real model below for live answers.
+            message. Switch to a real model below for live answers. New chats with this agent use it too, in this browser.
           </p>
 
           {(readyOptions.length > 0 || extraAvailable.length > 0) && (

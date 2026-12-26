@@ -215,7 +215,7 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
     const page = await call(web);
     report.page = { status: page.status, contentType: page.contentType, hasChatForm: page.text.includes("/api/conversation") };
 
-    // Two short questions. A task whose tools change something (a file write, a command) also gets an
+    // Two short questions. A message that asks for it ("write the file and double-check it") also gets an
     // adversarial verifier call on the same model; see the README's limits.
     report.turn1 = (await chat(web, "Hi! What can you help me with?")).json;
     report.turn2 = await chatStream(web, "What was my first message?");

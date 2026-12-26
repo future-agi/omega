@@ -34,7 +34,7 @@ export async function serveRunStream(context: StudioRouteContext, runId: string)
   if (!writer.start()) return;
   writer.onEnd(followStudioRunClient(state, runId));
   // The stored events are the stream's opening frames: a long answer makes their sum exceed the writer's queue bound, which
-  // only applies again once the reader has caught up with them (sse-writer.ts).
+  // counts only what is sent after them (sse-writer.ts).
   let opening = true;
   const follower = followStudioRun(state, runId, after, {
     event: (seq, event) => {

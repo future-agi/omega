@@ -397,13 +397,13 @@ function isAssignmentWord(word: ShellWord, plainSh: boolean): boolean {
 
 /**
  * For the scripts that a line gives to a shell or to `eval`, and the line around them: a process substitution behind a redirect (`< <(ls) wc`) is
- * the file of that redirect, not the next word.
+ * the file of that redirect, not the next word. `every`: behind each kind of redirect.
  */
-export function withFilesOfRedirects(tokens: readonly ShellToken[]): readonly ShellToken[] {
+export function withFilesOfRedirects(tokens: readonly ShellToken[], every = false): readonly ShellToken[] {
   const out: ShellToken[] = [];
   for (const token of tokens) {
     const last = out[out.length - 1];
-    if (last?.kind === "redirect" && last.target === undefined && OPENS_A_FILE.has(last.op) && token.kind === "word" && token.parts[0]?.kind === "process-sub") out[out.length - 1] = { ...last, target: token };
+    if (last?.kind === "redirect" && last.target === undefined && (every || OPENS_A_FILE.has(last.op)) && token.kind === "word" && token.parts[0]?.kind === "process-sub") out[out.length - 1] = { ...last, target: token };
     else out.push(token);
   }
   return out;

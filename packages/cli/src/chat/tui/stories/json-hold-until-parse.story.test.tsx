@@ -79,7 +79,7 @@ describe("story: JSON hold-until-parse", () => {
     expect(frame).not.toMatch(/\bjson\b/);
   });
 
-  it("StreamingAssistant snaps a complete JSON document with a trailing newline into a json card", () => {
+  it("StreamingAssistant snaps a complete JSON document with a trailing newline into code", () => {
     const complete = '{\n  "TUI_DEPTH_JSON_NEEDLE": true\n}\n';
     expect(splitStreamForRender(complete).pending).toBe("");
     const { lastFrame } = render(
@@ -91,8 +91,7 @@ describe("story: JSON hold-until-parse", () => {
       />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("TUI_DEPTH_JSON_NEEDLE");
-    expect(frame).toMatch(/\bjson\b/);
+    expect(frame).toContain('"TUI_DEPTH_JSON_NEEDLE": true');
   });
 
   it("StreamingAssistant snaps complete JSON as soon as it parses, even without a trailing newline", () => {
@@ -107,7 +106,6 @@ describe("story: JSON hold-until-parse", () => {
       />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("TUI_DEPTH_JSON_NEEDLE");
-    expect(frame).toMatch(/\bjson\b/);
+    expect(frame).toContain('"TUI_DEPTH_JSON_NEEDLE": true');
   });
 });

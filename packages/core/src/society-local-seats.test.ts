@@ -6,7 +6,7 @@ import {
   type SocietyCandidate,
   type SocietyRole,
 } from "./society-emergence.js";
-import { createLocalSeats, LOCAL_SEATS } from "./society-local-seats.js";
+import { createLocalSeats, GIVEN_SEATS, LOCAL_SEATS } from "./society-local-seats.js";
 import { deriveRosterRolesFromCandidates } from "./society-roster-roles.js";
 import { createMockDecompositionProvider } from "./society-runtime.js";
 
@@ -64,13 +64,11 @@ describe("seats found without a bid for every role and member", () => {
             () => `${WORDS[below(WORDS.length)]!} ${WORDS[below(WORDS.length)]!}`,
           ),
         ),
-      ].map(
-        (name): SocietyRole => ({
-          name,
-          description: roster(1, below, 12)[0]!.capabilities,
-          required: below(3) === 0,
-        }),
-      );
+      ].map((name): SocietyRole => ({
+        name,
+        description: roster(1, below, 12)[0]!.capabilities,
+        required: below(3) === 0,
+      }));
       const input: FormSocietyInput = {
         goal: "Plan the release",
         candidates,
@@ -192,5 +190,60 @@ describe("seats found without a bid for every role and member", () => {
       }
     };
     expect(await textsRead(200)).toBeLessThanOrEqual(await textsRead(20));
+  });
+});
+
+describe("seats that the host gives", () => {
+  const member = (id: string): SocietyCandidate => ({ id, name: id, capabilities: "explore" });
+  const role = (name: string): SocietyRole => ({ name, description: name, required: true });
+  const given = (seats: [string, string][], roles: string[], members: string[]) => {
+    const generate = vi.fn(async () => ({ content: '{"score":50}' }));
+    const input = {
+      goal: "look up the shops",
+      roles: roles.map(role),
+      candidates: members.map(member),
+      provider: { id: "asks", supports: ["text" as const], generate },
+      [GIVEN_SEATS]: new Map(seats),
+    };
+    return { generate, plan: formSociety(input as unknown as FormSocietyInput) };
+  };
+
+  it("are taken as they are, and nobody is asked", async () => {
+    // By their names the two would sit the other way round.
+    const { generate, plan } = given(
+      [
+        ["b", "a"],
+        ["a", "b"],
+      ],
+      ["a", "b"],
+      ["a", "b"],
+    );
+    const { status, assignments, bids } = await plan;
+    expect(status).toBe("formed");
+    expect(assignments.map((seat) => [seat.roleName, seat.candidateId])).toEqual([
+      ["a", "b"],
+      ["b", "a"],
+    ]);
+    expect(bids).toEqual([]);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("are left alone by a team that has other roles, or not these members, or one member twice", async () => {
+    for (const [seats, roles, members] of [
+      [[["a", "a"]], ["a", "other"], ["a", "b"]],
+      [[["a", "gone"]], ["a"], ["a"]],
+      [
+        [
+          ["a", "a"],
+          ["b", "a"],
+        ],
+        ["a", "b"],
+        ["a", "b"],
+      ],
+    ] as [[string, string][], string[], string[]][]) {
+      const { generate, plan } = given(seats, roles, members);
+      await plan;
+      expect(generate).toHaveBeenCalled();
+    }
   });
 });

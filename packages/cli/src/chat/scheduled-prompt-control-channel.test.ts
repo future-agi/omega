@@ -35,7 +35,7 @@ function plantDue(workspaceRoot: string, prompts: readonly string[]): void {
   mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
   const now = Date.now();
   const tasks: ScheduledTask[] = prompts.map((prompt, index) => ({
-    id: `sch_ctl_${index}`, prompt, trigger: { kind: "once", at: now - 1_000 }, status: "pending", createdAt: now - 60_000, fireCount: 0
+    id: `sch_ctl_${index}`, prompt, trigger: { kind: "once", at: now - 1_000 }, status: "pending", createdAt: now - 60_000, fireCount: 0, ranAt: "provider"
   }));
   writeFileSync(path.join(workspaceRoot, ".omega", "scheduled-tasks.json"), `${JSON.stringify(tasks, null, 2)}\n`);
 }

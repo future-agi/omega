@@ -16,7 +16,7 @@ import {
  * (scripts/tui-e2e/discovery_pty.py), on a fresh machine with the offline echo model: no key, no network.
  *
  * Before this change the tab read "node" for the whole session. Now the process is named omega, and the
- * chat titles the tab "omega · <project>", then "omega · <task>" after the first message, follows /title,
+ * chat titles the tab "omega · <project>", then "● <task>" and "✓ <task>" after the first message, follows /title,
  * /clear and /new, and gives the terminal its own title back at exit.
  */
 
@@ -71,7 +71,7 @@ type Step = readonly [string, ...(string | number)[]];
 
 /** The composer is up: the trust and setup screens are answered by flags, so this is the first screen. */
 const READY: readonly Step[] = [
-  ["wait", "type a task, or /help", 150],
+  ["wait", "What should we do?", 150],
   ["quiet", 1.5, 20],
 ];
 
@@ -178,12 +178,12 @@ function titles(text: string): { readonly title: string; readonly at: number }[]
   );
 }
 
-/** The first title equal to `expected` (with or without the busy marker) at or after `from`. */
+/** The first title with the name `expected`, whatever stands before it, at or after `from`. */
 function titleAfter(text: string, expected: string, from: number): number {
   const found = titles(text).find(
     (entry) =>
       entry.at >= from &&
-      (entry.title === expected || entry.title === `${TERMINAL_TITLE_BUSY_MARKER}${expected}`),
+      ["omega · ", TERMINAL_TITLE_BUSY_MARKER, "✓ "].some((sign) => entry.title === `${sign}${expected}`),
   );
   expect(
     found,
@@ -214,22 +214,23 @@ describe("the terminal title of the full-screen chat (real PTY, offline echo mod
     const push = text.indexOf(TERMINAL_TITLE_PUSH);
     expect(push).toBeGreaterThanOrEqual(0);
     expect(text.startsWith(`${TERMINAL_TITLE_PUSH}${ESC}]0;omega · work${BEL}`, push)).toBe(true);
-    const task = titleAfter(text, "omega · fix the flaky login test", push);
-    const manual = titleAfter(text, "omega · Release prep", task);
-    const untitled = titleAfter(text, "omega · fix the flaky login test", manual + 1);
+    const task = titleAfter(text, "fix the flaky login test", push);
+    const manual = titleAfter(text, "Release prep", task);
+    const untitled = titleAfter(text, "fix the flaky login test", manual + 1);
     // The bare /clear (the App's own view clear) starts the heading over; the next message names the task.
-    const cleared = titleAfter(text, "omega · work", untitled + 1);
-    const next = titleAfter(text, "omega · add retries to the webhook sender", cleared + 1);
-    titleAfter(text, "omega · work", next + 1);
+    const cleared = titleAfter(text, "work", untitled + 1);
+    const next = titleAfter(text, "add retries to the webhook sender", cleared + 1);
+    titleAfter(text, "work", next + 1);
 
-    // Every title the session wrote starts with omega; nothing else retitled the terminal.
+    // The answers were done, and each title of the session names the chat; nothing else retitled the terminal.
     const all = titles(text);
+    expect(all.map((entry) => entry.title)).toContain("✓ fix the flaky login test");
     expect(
       all
         .slice(0, -1)
         .every(
           (entry) =>
-            entry.title.startsWith("omega") || entry.title.startsWith(TERMINAL_TITLE_BUSY_MARKER),
+            ["omega", TERMINAL_TITLE_BUSY_MARKER, "✓ "].some((sign) => entry.title.startsWith(sign)),
         ),
     ).toBe(true);
 

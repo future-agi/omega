@@ -17,7 +17,7 @@
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { providerFailureWords } from "../auth-error-hint.js";
-import { chatFailedTurnOf } from "../session-controls.js"; import { withoutTeamResults } from "../team-results.js"; import { typedWords } from "../steer-delivery.js";
+import { chatFailedTurnOf } from "../session-controls.js"; import { withoutTeamResults } from "../team-results.js"; import { endOfTurn, withoutWorkList } from "../turn-work-done.js"; import { turnToGoOn } from "../../chat-steering.js"; import { typedWords } from "../steer-delivery.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -71,6 +71,7 @@ export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): st
  */
 export function resumedConversationMessages(messages: readonly Message[], rowTurns?: readonly ResumedSummarySpan[]): TuiMessage[] {
   const out: TuiMessage[] = [];
+  const goesOnAt = turnToGoOn(messages)?.at;
   messages.forEach((message, index) => {
     if (message.role !== "user" && message.role !== "assistant") return;
     if (typeof message.content !== "string" || message.content.trim().length === 0) return;
@@ -86,8 +87,15 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
+    const end = message.role === "assistant" && failedTurn === undefined ? endOfTurn(withoutTeamResults(message.content), index === goesOnAt) : undefined;
+    if (end !== undefined) {
+      // How the turn ended is a notice, not something that Omega said.
+      if (end.said !== "") out.push({ id, role: "assistant", text: end.said });
+      out.push({ id: `${id}-end`, role: "system", text: end.line });
+      return;
+    }
     const words = failedTurn === undefined ? undefined : providerFailureWords(failedTurn);
-    const row = message.role === "assistant" ? withoutTeamResults(message.content) : typedWords(message.content);
+    const row = message.role === "assistant" ? withoutWorkList(withoutTeamResults(message.content), index === goesOnAt) : typedWords(message.content);
     const steered = message.role === "user" && row !== message.content;
     const text = words === undefined ? row : row.replace(failedTurn!.error, () => words);
     out.push({ id, role: message.role, text, ...(steered ? { steered: true as const } : {}), ...(failedTurn !== undefined ? { failedTurn } : {}) });

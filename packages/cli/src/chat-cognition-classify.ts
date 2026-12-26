@@ -183,7 +183,7 @@ export function cognitionFactorReason(factor: string): string {
     case "git_destructive_local":
       return "destructively resets or cleans the local git state";
     case "unknown_destructive_shape":
-      return "a destructive command shape (mass delete / in-place wipe / raw write) — gated conservatively";
+      return "deletes or wipes something, maybe many files at once";
     case "file_edit":
       return "a file edit — review the diff before it lands";
     default:

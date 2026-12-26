@@ -15,15 +15,16 @@ const contexts = new WeakMap<object, any>();
 const failure = () => ({ kind: 'error', message: 'Agent execution failed', code: 'adapter_failed' });
 const plain = (value: any) => value !== null && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
-function check(condition: unknown) {
-  if (!condition) throw new Error('Unsupported LangGraph execution');
+/** `refusal`: why a graph cannot be taken as it is (load-failure.mjs has the words). */
+function check(condition: unknown, refusal?: string) {
+  if (!condition) throw Object.assign(new Error('Unsupported LangGraph execution'), refusal === undefined ? {} : { refusal });
 }
 function supported(agent: any) {
   check([agent.checkpointer, agent.config?.configurable?.__pregel_checkpointer]
-    .every(value => value === undefined || value === false));
+    .every(value => value === undefined || value === false), 'own_checkpointer');
   check([agent.interruptBefore, agent.interruptAfter, agent.config?.interruptBefore, agent.config?.interruptAfter]
-    .every(value => value === undefined || Array.isArray(value) && value.length === 0));
-  check(agent.userInterrupt === undefined && agent.config?.interrupt === undefined);
+    .every(value => value === undefined || Array.isArray(value) && value.length === 0), 'own_pauses');
+  check(agent.userInterrupt === undefined && agent.config?.interrupt === undefined, 'own_pauses');
 }
 function text(content: any, strict: boolean) {
   if (typeof content === 'string') return content;
@@ -36,28 +37,41 @@ function text(content: any, strict: boolean) {
   return result;
 }
 
-export async function find(module: Record<string, any>) {
-  // Resolve only these SDK ESM exports, relative to the actual project module.
-  const require = createRequire(module.__file__);
-  async function load(name: string, subpath: string) {
+/**
+ * The SDK as this project's module has it, resolved from its file: the ESM build, and the CommonJS build beside it when a file of the
+ * project was loaded as CommonJS (package.json says "type": "commonjs") and required it. Each build has classes of its own.
+ */
+async function sdksOf(moduleFile: string) {
+  const require = createRequire(moduleFile);
+  async function build(name: string, subpath: string, condition: 'import' | 'require') {
     const file = require.resolve(`${name}/package.json`);
     const bytes = await readFile(file, 'utf8');
     check(bytes.length <= 1048576);
-    const target = JSON.parse(bytes).exports?.[subpath]?.import?.default;
+    const target = JSON.parse(bytes).exports?.[subpath]?.[condition]?.default;
+    if (condition === 'require' && typeof target !== 'string') return undefined;
     check(typeof target === 'string' && target.startsWith('./'));
     const destination = resolve(dirname(file), target);
     const within = relative(dirname(file), destination);
     check(within !== '..' && !within.startsWith('..' + sep));
-    return import(pathToFileURL(destination).href);
+    return destination;
   }
-  const { CompiledStateGraph, MemorySaver, isInterrupted } = await load('@langchain/langgraph', '.');
-  const { HumanMessage, AIMessage, AIMessageChunk } = await load('@langchain/core', './messages');
-  const sdk = { HumanMessage, AIMessage, AIMessageChunk, MemorySaver, isInterrupted };
+  const sdk = ({ CompiledStateGraph, MemorySaver, isInterrupted }: any, { HumanMessage, AIMessage, AIMessageChunk }: any) =>
+    ({ CompiledStateGraph, HumanMessage, AIMessage, AIMessageChunk, MemorySaver, isInterrupted });
+  const [graph, messages] = [await build('@langchain/langgraph', '.', 'import'), await build('@langchain/core', './messages', 'import')];
+  const sdks = [sdk(await import(pathToFileURL(graph!).href), await import(pathToFileURL(messages!).href))];
+  const [required, beside] = [await build('@langchain/langgraph', '.', 'require'), await build('@langchain/core', './messages', 'require')];
+  if (required !== undefined && beside !== undefined && require.cache[required] !== undefined) sdks.push(sdk(require(required), require(beside)));
+  return sdks;
+}
+
+export async function find(module: Record<string, any>) {
+  const sdks = await sdksOf(module.__file__);
   const seen = new Set<object>();
   const found = [];
   for (const name of Object.keys(module).sort()) {
     const agent = module[name];
-    if (name.startsWith('_') || !(agent instanceof CompiledStateGraph) || seen.has(agent)) continue;
+    const sdk = sdks.find(({ CompiledStateGraph }) => agent instanceof CompiledStateGraph);
+    if (name.startsWith('_') || sdk === undefined || seen.has(agent)) continue;
     supported(agent);
     seen.add(agent);
     contexts.set(agent, sdk);
@@ -68,6 +82,14 @@ export async function find(module: Record<string, any>) {
     } });
   }
   return found;
+}
+
+/** Why an export that is asked for by its name is no graph that `find` takes. */
+export function refusalOf(agent: any) {
+  if (typeof agent === 'function') return 'factory';
+  const kind = agent?.constructor?.name;
+  if (typeof agent?.compile === 'function' && typeof agent?.addNode === 'function') return 'not_compiled';
+  return kind === 'CompiledStateGraph' || kind === 'CompiledGraph' ? 'other_copy' : 'kind_mismatch';
 }
 
 // The binary snapshot preserves SDK byte arrays and undefined tuple slots.

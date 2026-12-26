@@ -9,28 +9,54 @@ import type { TuiApprovalRequest } from "./tui/types.js";
 
 /** Long enough for a busy machine; each wait ends as soon as the screen shows what it waits for. */
 const WAIT = { timeout: 20_000, interval: 5 } as const;
-/** What the first yes says below the change that it opened. This card is read to its end, so no yes counts before that. */
+/** What stands below the change that was opened. This card is read to its end, so no yes stands there before that. */
 const NOT_YET = "Nothing has run yet";
+/** A yes as a line of its own, marked or not. */
+const A_YES = /^ *(?:❯ )?Yes\b/mu;
 type View = ReturnType<typeof render>;
 
 const shows = (view: View, text: string): Promise<void> =>
   vi.waitFor(() => expect(view.lastFrame()).toContain(text), WAIT);
-/** The first line of the full view's page, or 0 while the choice is shown. */
-const firstLine = (view: View): number =>
-  Number(/ · lines (\d+)–/u.exec(view.lastFrame() ?? "")?.[1] ?? 0);
+/** Which line of the change stands first in the opened text, or 0 while the card is shown. The text begins below the question and an empty row. */
+const firstLine = (view: View, card: TuiApprovalRequest): number => {
+  const frame = view.lastFrame() ?? "";
+  const top = frame.split("\n")[2] ?? "";
+  const lines = card.detail!.replace(/^@@ new file · (.*) @@$/mu, "New file, $1").split("\n");
+  return frame.includes(NOT_YET) ? lines.findIndex((line) => line !== "" && top.includes(line)) + 1 : 0;
+};
 
-/** In the whole change that the first yes opened: pages with Space until the last line is on screen, and goes back to the choice. */
-async function pageToEnd(view: View, lastMarker: string): Promise<void> {
-  expect(firstLine(view)).toBe(1);
+/** In the whole change that the first key opened: pages with Space until the last line is on screen, and goes back to the choice. */
+async function pageToEnd(view: View, card: TuiApprovalRequest, lastMarker: string): Promise<void> {
+  expect(firstLine(view, card)).toBe(1);
   for (let step = 0; step < 40 && !(view.lastFrame() ?? "").includes(lastMarker); step += 1) {
-    const from = firstLine(view);
+    expect(view.lastFrame()).toMatch(/Show the next (?:\d+ lines|line), \d+ (?:is|are) left/u);
+    expect(view.lastFrame()).not.toMatch(A_YES);
+    const from = firstLine(view, card);
     view.stdin.write(" ");
-    await vi.waitFor(() => expect(firstLine(view)).toBeGreaterThan(from), WAIT);
+    await vi.waitFor(() => expect(firstLine(view, card)).toBeGreaterThan(from), WAIT);
   }
   expect(view.lastFrame()).toContain(lastMarker);
+  expect(view.lastFrame()).toMatch(A_YES);
   view.stdin.write("q");
-  await vi.waitFor(() => expect(firstLine(view)).toBe(0), WAIT);
+  await vi.waitFor(() => expect(firstLine(view, card)).toBe(0), WAIT);
   vi.advanceTimersByTime(2_000);
+}
+
+/** What the row of the yes for the chat says, and with a small first letter the line below the choices. */
+const FOR_THE_CHAT = "es, and all edits in this folder in this chat";
+/** Gives the yes of this key. That of 2 holds longer, so the key only marks it, and an Enter chooses it once the mark has stood there for a second. */
+async function answerWith(view: View, key: "1" | "2", onDecide: () => void): Promise<void> {
+  view.stdin.write(key);
+  if (key === "1") return;
+  await shows(view, `Enter: y${FOR_THE_CHAT}`);
+  expect((view.lastFrame() ?? "").split("\n").map((line) => line.trim())).toContain(`❯ Y${FOR_THE_CHAT}`);
+  // The mark stands there since the key was pressed, and the key waited 0.7 s to be alone.
+  vi.advanceTimersByTime(100);
+  view.stdin.write("\r");
+  await shows(view, `Not chosen yet. Enter: y${FOR_THE_CHAT}`);
+  expect(onDecide).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1_500);
+  view.stdin.write("\r");
 }
 
 function makeWriteCard(
@@ -107,15 +133,17 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           const lastMarker = `VALUE_${String(lines).padStart(3, "0")}`;
           const initiallyVisible = (view.lastFrame() ?? "").includes(lastMarker);
           if (!initiallyVisible) {
-            // Early approval must allow nothing while hidden lines remain.
+            // Early approval must allow nothing while hidden lines remain: no yes stands there, and its key shows the change.
+            expect(view.lastFrame()).toMatch(/Show the rest first, \d+ more lines/u);
+            expect(view.lastFrame()).not.toMatch(A_YES);
             view.stdin.write(key);
             await shows(view, NOT_YET);
             expect(onDecide).not.toHaveBeenCalled();
-            await pageToEnd(view, lastMarker);
+            await pageToEnd(view, card, lastMarker);
           }
-          view.stdin.write(key);
+          await answerWith(view, key, onDecide);
           await vi.waitFor(() => expect(onDecide).toHaveBeenCalled(), WAIT);
-          expect(onDecide).toHaveBeenCalledWith(expectedDecision);
+          expect(onDecide.mock.calls).toEqual([[expectedDecision]]);
         } finally {
           view.unmount();
           vi.useRealTimers();
@@ -145,7 +173,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       await shows(view, NOT_YET);
       expect(onDecide).not.toHaveBeenCalled();
 
-      await pageToEnd(view, "VALUE_100");
+      await pageToEnd(view, card, "VALUE_100");
       view.stdin.write("1");
       await vi.waitFor(() => expect(onDecide).toHaveBeenCalled(), WAIT);
       expect(onDecide).toHaveBeenCalledWith("once");
@@ -158,10 +186,11 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
   it("skips no page of the full view when keys come faster than it is drawn", async () => {
     ownPromptTime();
     const onDecide = vi.fn();
+    const card = makeWriteCard(200);
     const view = render(
       <ApprovalOverlay
         theme={defaultTuiTheme}
-        request={makeWriteCard(200)}
+        request={card}
         columns={120}
         rows={40}
         onDecide={onDecide}
@@ -176,24 +205,32 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       await keyAlone(); // the card counts its time from the frame on the screen
       vi.advanceTimersByTime(2_000);
       view.stdin.write("v");
-      await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
+      await vi.waitFor(() => expect(firstLine(view, card)).toBe(1), WAIT);
       look();
-      const pages = [firstLine(view)];
+      const pages = [firstLine(view, card)];
       while (!seen.has("VALUE_200") && pages.length < 40) {
         view.stdin.write(" ");
         view.stdin.write(" ");
-        await vi.waitFor(() => expect(firstLine(view)).toBeGreaterThan(pages.at(-1)!), WAIT);
+        await vi.waitFor(() => expect(firstLine(view, card)).toBeGreaterThan(pages.at(-1)!), WAIT);
         look();
-        pages.push(firstLine(view));
+        pages.push(firstLine(view, card));
       }
       expect(seen.size).toBe(200);
-      // Three arrow keys in one go, as one turn of a mouse wheel sends them, still move three lines.
+      // Three arrow keys in one go move the mark from "No" to the first choice, and not the page. They answer nothing.
+      expect(view.lastFrame()).toContain("❯ No");
       view.stdin.write("\u001b[A");
       view.stdin.write("\u001b[A");
       view.stdin.write("\u001b[A");
-      await vi.waitFor(() => expect(firstLine(view)).toBe(pages.at(-1)! - 3), WAIT);
+      await vi.waitFor(() => expect(view.lastFrame()).toContain("❯ Yes"), WAIT);
+      expect(firstLine(view, card)).toBe(pages.at(-1));
+      // Three times k in one go still moves three lines.
+      view.stdin.write("k");
+      view.stdin.write("k");
+      view.stdin.write("k");
+      await vi.waitFor(() => expect(firstLine(view, card)).toBe(pages.at(-1)! - 3), WAIT);
+      expect(onDecide).not.toHaveBeenCalled();
       view.stdin.write("q");
-      await vi.waitFor(() => expect(firstLine(view)).toBe(0), WAIT);
+      await vi.waitFor(() => expect(firstLine(view, card)).toBe(0), WAIT);
       view.stdin.write("1");
       await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"), WAIT);
     } finally {

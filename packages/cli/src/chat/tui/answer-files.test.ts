@@ -21,6 +21,7 @@ import {
   addressOfFile,
   fileFinder,
   fileOfAddress,
+  howToOpen,
   type FilePlaces,
   opensAddresses,
   withFiles,
@@ -28,6 +29,7 @@ import {
 import { Markdown } from "./components/Markdown.js";
 import { plainTuiTheme } from "./theme.js";
 
+const onWindows = process.platform === "win32";
 const ITERM = { TERM_PROGRAM: "iTerm.app", TERM: "xterm-256color" };
 let root: string;
 let home: string;
@@ -79,7 +81,10 @@ describe("the name in an address", () => {
 });
 
 describe("a look", () => {
-  it("finds the file of the home, of the open folder and of a helper's folder, and gives the address of the real one", () => {
+  it("finds the file of the home, of the open folder and of a helper's folder, and gives the address of the real one", ({
+    skip,
+  }) => {
+    skip(onWindows, "a name has no question mark there");
     const report = put(path.join(home, "report.csv"));
     const source = put(path.join(shop, "src", "a.ts"));
     const lane = path.join(root, "lane");
@@ -158,7 +163,8 @@ describe("a look", () => {
     }
   });
 
-  it("a document that is marked as a program opens its folder", () => {
+  it("a document that is marked as a program opens its folder", ({ skip }) => {
+    skip(onWindows, "a file has no such mark there");
     for (const mode of [0o755, 0o711, 0o641]) {
       chmodSync(put(path.join(shop, "out", "all.csv")), mode);
       expect(open("out/all.csv")).toBe(urlOf(path.join(shop, "out")));
@@ -205,6 +211,78 @@ describe("a look", () => {
     for (let at = 0; at < 10_000; at += 1) find(`none-${at}.csv`);
     put(path.join(shop, "late.csv"));
     expect(find("late.csv")).toBeUndefined();
+  });
+});
+
+it("the keys that open a link are those of the terminal", () => {
+  const says = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => howToOpen(env, platform);
+  expect(says({ TERM_PROGRAM: "iTerm.app" }, "darwin")).toBe(
+    "Cmd and click opens a file, or its folder.",
+  );
+  expect(says({ TERM_PROGRAM: "vscode" }, "darwin")).toBe(
+    "Cmd and click opens a file, or its folder.",
+  );
+  expect(says({ TERM_PROGRAM: "vscode" }, "linux")).toBe(
+    "Ctrl and click opens a file, or its folder.",
+  );
+  expect(says({ VTE_VERSION: "7600" }, "linux")).toBe(
+    "Ctrl and click opens a file, or its folder.",
+  );
+  expect(says({ TERM: "xterm-kitty" }, "linux")).toBe("A click opens a file, or its folder.");
+  expect(says({ TERM_PROGRAM: "rio" }, "linux")).toBeUndefined();
+  expect(says({ TERM_PROGRAM: "Apple_Terminal" }, "darwin")).toBeUndefined();
+  expect(says({ TERM_PROGRAM: "iTerm.app", SSH_TTY: "/dev/pts/1" }, "darwin")).toBeUndefined();
+});
+
+describe("a web address among words", () => {
+  const none = () => undefined;
+  const linksIn = (text: string) => withFiles(text, none).filter(({ href }) => href !== undefined);
+  it("opens as a whole, without the end of the sentence", () => {
+    expect(withFiles("See https://example.com/a?b=c&d=e#f.", none)).toEqual([
+      { text: "See " },
+      { text: "https://example.com/a?b=c&d=e#f", href: "https://example.com/a?b=c&d=e#f" },
+      { text: "." },
+    ]);
+    const texts = linksIn(
+      "(https://example.com/a), https://example.com/b_(c) and [https://example.com/d]: https://example.com/e,f;",
+    ).map(({ text }) => text);
+    expect(texts).toEqual([
+      "https://example.com/a",
+      "https://example.com/b_(c)",
+      "https://example.com/d",
+      "https://example.com/e,f",
+    ]);
+    const tea = "https://example.com/wiki/Tea_(drink)";
+    for (const text of [`(${tea})`, `((${tea}))`, `[${tea}].`, `(see ${tea}), then`, tea])
+      expect(linksIn(text), text).toEqual([{ text: tea, href: tea }]);
+  });
+  it("is no link with a password in it, with another beginning, or alone", () => {
+    for (const text of [
+      "https://ana:pw12@example.com/a",
+      "ftp://example.com/a",
+      "javascript://example.com",
+      "https://",
+      "https://example.com\\@example.org/a",
+      "https://example.com/\u202egpj.exe",
+      "https://example.com/a\u200bb",
+    ])
+      expect(linksIn(text), text).toEqual([]);
+  });
+  it("very many signs behind one do not hold the screen", () => {
+    const start = performance.now();
+    for (const sign of [")", "(", "]", ".", "()"])
+      withFiles(`https://example.com/${sign.repeat(100_000)}`, none);
+    expect(performance.now() - start).toBeLessThan(1_500);
+  });
+  it("every piece of a long one opens all of it", () => {
+    const address = `https://example.com/sign-in?state=${"abcdefghij".repeat(30)}`;
+    const drawn = renderToString(
+      createElement(Markdown, { theme: plainTuiTheme, text: `Open ${address} now.`, files: none }),
+      { columns: 80 },
+    );
+    const pieces = drawn.split("\n").filter((row) => /abcdefghij/u.test(row));
+    expect(pieces.length).toBeGreaterThan(3);
+    for (const row of pieces) expect(row).toContain(`\u001b]8;;${address}\u0007`);
   });
 });
 
@@ -271,7 +349,8 @@ describe("what stands on the screen", () => {
     ]);
   });
 
-  it("/links gives the same addresses: a program opens its folder there, too", () => {
+  it("/links gives the same addresses: a program opens its folder there, too", ({ skip }) => {
+    skip(onWindows, "no link is made there");
     const script = put(path.join(shop, "bin", "run.sh"));
     const notes = put(path.join(shop, "notes.md"));
     const links = answerLinks("See bin/run.sh and notes.md", shop, [], home, ITERM);

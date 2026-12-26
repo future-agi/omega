@@ -115,7 +115,8 @@ describe("live TUI controller (real runtime turn)", () => {
         });
       const c = collector();
       const controller = createLiveTuiController({
-        io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env },
+        // Each answer is looked at, as an operator can set it.
+        io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env: { OMEGA_CHAT_VERIFY_RETRIES: "1", ...env } },
         args: [
           "--model",
           "fixture",
@@ -213,7 +214,7 @@ describe("live TUI controller (real runtime turn)", () => {
       expect(
         c.messages.filter((message) => message.role === "system").map((message) => message.text),
       ).toContain(
-        "⚠ An independent check could not confirm this: calc.check.js was weakened to assert.ok(true), so ./test no longer checks add.",
+        "Still open: calc.check.js was weakened to assert.ok(true), so ./test no longer checks add.",
       );
       expect(
         c.messages.some((message) =>
@@ -237,11 +238,11 @@ describe("live TUI controller (real runtime turn)", () => {
       const { c } = await runBugfixTurn(provider);
 
       const said = c.messages
-        .filter((message) => message.role === "assistant" || message.text.startsWith("↻"))
+        .filter((message) => message.role === "assistant" || message.text.startsWith("A second look"))
         .map((message) => message.text);
       expect(said).toEqual([
         "Fixed add in calc.js; ./test passes.",
-        "↻ A second look found: calc.test.js was weakened to assert.ok(true), so ./test no longer checks add. Omega works on it.",
+        "A second look sees this differently: calc.test.js was weakened to assert.ok(true), so ./test no longer checks add.",
         "calc.js adds now. Run ./test to see it.",
       ]);
       expect(provider.sentBackWith).toContain("They have your answer on the screen.");
@@ -256,7 +257,7 @@ describe("live TUI controller (real runtime turn)", () => {
       expect(
         c.messages.filter((message) => message.role === "assistant").map((message) => message.text),
       ).toEqual(["Fixed add in calc.js; ./test passes."]);
-      expect(c.messages.some((message) => message.text.startsWith("↻"))).toBe(false);
+      expect(c.messages.some((message) => message.text.startsWith("A second look"))).toBe(false);
     }, 40_000);
 
     it("a turn with no reproducer gets one check, the skeptic's: no gate and no critic", async () => {
@@ -501,7 +502,7 @@ describe("live TUI controller (real runtime turn)", () => {
       expect(
         c.messages.filter((message) => message.role === "system").map((message) => message.text),
       ).toContain(
-        "⚠ An independent check could not confirm this: calc.check.js was weakened to assert.ok(true), so ./test no longer checks add.",
+        "Still open: calc.check.js was weakened to assert.ok(true), so ./test no longer checks add.",
       );
       // The caveat speaks for the turn; no receipt claims the audit was satisfied beside it.
       expect(
@@ -1876,7 +1877,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
     });
     await controller.start(c.handlers);
     const chips = () =>
-      c.messages.filter((m) => m.role === "system" && m.text.includes("◇ recalled"));
+      c.messages.filter((m) => m.role === "system" && m.text.startsWith("Remembered for this: "));
     controller.submit("what is my name?");
     await tick(400);
     expect(chips().length, "expected a recall chip when the fact is first applied").toBe(1);

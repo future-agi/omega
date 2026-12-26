@@ -1,7 +1,6 @@
 /**
- * sandbox journey, step 1: the trust card says what each key does on the card itself, keeps "run reduced" as the
- * highlighted row (trust is a deliberate choice), and the footer row under it shows the card's keys instead of the
- * model name.
+ * sandbox journey, step 1: the folder question marks the answer that Enter takes and says its keys once, on the card itself; no model
+ * stands under it before it is answered.
  */
 import { rmSync, mkdtempSync } from "node:fs";
 import { promptTakesEnter } from "./prompt-ready.test-helper.js";
@@ -14,8 +13,6 @@ import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import {
   TrustPrompt,
-  trustCardFooterKeys,
-  trustKeysLine,
   type TrustPromptChoice,
 } from "./components/TrustPrompt.js";
 import { buildTrustCeremony } from "../directory-trust.js";
@@ -51,8 +48,8 @@ const STATUS: TuiStatus = {
 };
 const CEREMONY = buildTrustCeremony({ workspaceRoot: "/work/standalone", homeDir: "/home/dev" });
 
-// The highlighted row (❯) says what Enter takes; the hint row names the keys.
-const KEYS_LINE = "Enter confirm · ↑↓ move · p preview · space remember · esc decide later";
+// The marked line (❯) is the one that Enter takes; the hint says how to use the card.
+const KEYS_LINE = "Enter chooses · Esc back";
 
 describe("the trust card names what each key does", () => {
   it("on the default row Enter takes the highlighted run reduced, and the hint names the keys", async () => {
@@ -66,7 +63,7 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ 2 run reduced");
+    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
     expect(flat(lastFrame())).toContain(KEYS_LINE);
     unmount();
   });
@@ -84,7 +81,7 @@ describe("the trust card names what each key does", () => {
     await promptTakesEnter();
     stdin.write(UP);
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("❯ 1 trust this directory"),
+      expect(flat(lastFrame())).toContain("❯ Yes"),
     );
     unmount();
   });
@@ -100,8 +97,8 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ 2 run reduced");
-    expect(flat(lastFrame())).toContain("p preview");
+    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+    expect(flat(lastFrame())).toContain(KEYS_LINE);
     for (const line of (lastFrame() ?? "").split("\n")) expect(line.length).toBeLessThanOrEqual(56);
     unmount();
   });
@@ -124,20 +121,10 @@ describe("the trust card names what each key does", () => {
     );
     unmount();
   });
-
-  it("the footer pieces name the keys, not a model", () => {
-    expect(trustKeysLine("reduced")).toBe(
-      "Enter: run reduced · ↑ then Enter: trust this directory",
-    );
-    expect(trustCardFooterKeys({})).toBe(
-      "trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember · esc decide later",
-    );
-    expect(trustCardFooterKeys({ current: "trusted" })).toContain("esc no change");
-  });
 });
 
 describe("the footer row under the launch card", () => {
-  it("shows the card's keys instead of the model name, and the model returns after the answer", async () => {
+  it("names no keys a second time and no model before the answer, and the model after it", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-sbqc-s1-"));
     scratch.push(ws);
     const env = { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv;
@@ -155,18 +142,14 @@ describe("the footer row under the launch card", () => {
         env={env}
       />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     const frame = lastFrame() ?? "";
-    const footer =
-      frame
-        .split("\n")
-        .filter((line) => line.trim().length > 0)
-        .at(-1) ?? "";
-    expect(footer).toContain("trust card · Enter confirm the highlighted row");
-    expect(footer).not.toMatch(/\becho\b/u);
+    const [, footer = ""] = frame.split(KEYS_LINE);
+    expect(frame.split(KEYS_LINE)).toHaveLength(2);
+    expect(footer.trim()).toBe("");
     await promptTakesEnter();
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     expect(lastFrame() ?? "").toMatch(/\becho\b/u);
   });
 });

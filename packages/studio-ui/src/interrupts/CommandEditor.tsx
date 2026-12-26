@@ -51,6 +51,7 @@ export function CommandEditor({ id, nodes, sendPairs, draft, onChange }: Command
           ))}
           <button type="button" className="link-button" data-testid="command-goto-add"
             onClick={() => onChange({ ...draft, goto: [...draft.goto, { send: false, node: nodes[0]!, arg: "" }] })}>Add a node to go to</button>
+          {draft.goto.length > 0 && <p className="muted" data-testid="command-goto-words">The graph's own next step runs too, beside the nodes you name.</p>}
         </div>
       )}
       <div className="command-part">

@@ -108,7 +108,7 @@ export function ratingBesideGit(
 
 /** What the yes for the chat covers, for a card of git commands only. */
 export const yesToGit = (place: string): Pick<CardYes, "again" | "brief" | "note"> => ({
-  again: `don't ask again for git commands that lose nothing in ${place}, in this chat`,
+  again: `don't ask again for git commands that lose nothing in ${place}, ${UNTIL_CLOSED}`,
   brief: "git commands that lose nothing",
   note: "Covered: add and taking it back, commit, mv, a new branch, tag and fetch. A push, another branch, files that hold secrets, and whatever can lose work still ask each time.",
 });
@@ -129,7 +129,8 @@ export function answerForGitWork(
   line: string,
   key: string,
 ): CommandAnswer {
-  const no = { keys: [key], label: line.length > 60 ? `${line.slice(0, 57)}...` : line };
+  const label = line.length > 60 ? `${line.slice(0, 57)}...` : line;
+  const no = { keys: [key], label, line: { key, label } };
   if (git.says.length === 0) return { ...answer, no };
   const { place } = answer.card;
   return {
@@ -149,3 +150,4 @@ const DRY_CLEAN =
  */
 export const dryClean = (line: string): string | undefined =>
   line.length < 4_000 && DRY_CLEAN.test(line) ? "git clean -n" : undefined;
+import { UNTIL_CLOSED } from "./kept-families.js";

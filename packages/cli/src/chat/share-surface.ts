@@ -24,6 +24,7 @@ import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
 import { loadSavedWorkflowFile, userWorkflowsDir } from "./saved-workflows.js";
 import { typedWords } from "./steer-delivery.js";
+import { withoutWorkList } from "./turn-work-done.js";
 
 export const CHAT_SHARE_PROTOCOL = "omega-chat-share/v1";
 export const CHAT_SHARE_WORKFLOW_PROTOCOL = "omega-chat-share-workflow/v1";
@@ -141,7 +142,7 @@ export function renderChatShareHtml(input: {
   for (const message of input.messages) {
     if (message.role !== "user" && message.role !== "assistant") continue;
     const content = contentToText(message.content);
-    const text = (message.role === "user" ? typedWords(content) : content).trim();
+    const text = (message.role === "user" ? typedWords(content) : withoutWorkList(content, false)).trim();
     if (text.length === 0) continue;
     if (message.role === "user") turns += 1;
     rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text))}</pre></section>`);

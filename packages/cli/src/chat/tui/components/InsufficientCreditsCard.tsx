@@ -1,7 +1,7 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
 import type { WithTheme } from "../types.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { ChoiceScreen } from "./ChoiceScreen.js";
 
 export interface InsufficientCreditsInfo {
   readonly balanceUsd: number;
@@ -18,75 +18,44 @@ export interface InsufficientCreditsCardProps extends WithTheme {
   readonly onSwitchByok?: () => void;
 }
 
-/**
- * Graceful inline HTTP 402 Insufficient Credits card rendered directly inside the Omega TUI.
- * Replaces raw HTTP/stack-trace errors with remaining balance, clickable top-up URL, and BYOK fallback hints.
- */
-export function InsufficientCreditsCard({
-  theme,
-  info,
-  columns,
-  onDismiss,
-  onRefreshCredits,
-  onSwitchByok
-}: InsufficientCreditsCardProps) {
-  useInput((ch, key) => {
-    if (key.escape || (key.ctrl && ch === "c")) {
-      onDismiss?.();
-      return;
-    }
-    if (ch === "r" || ch === "R") {
-      onRefreshCredits?.();
-      return;
-    }
-    if (ch === "b" || ch === "B") {
-      onSwitchByok?.();
-    }
-  }, { isActive: onDismiss !== undefined || onRefreshCredits !== undefined || onSwitchByok !== undefined });
-
-  const safeUrl = sanitizeLinkUrl(info.topUpUrl);
-  const bal = `$${Math.max(0, info.balanceUsd).toFixed(4)}`;
-  const req = info.requiredUsd > 0 ? `$${info.requiredUsd.toFixed(4)}` : undefined;
-  const maxWidth = boundedOverlayWidth(columns, 110);
-
+/** A name in front of an address that can be clicked. */
+export function AddressRow({ theme, name, address }: WithTheme & { readonly name: string; readonly address: string }) {
+  const safe = sanitizeLinkUrl(address);
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.warn}
-      backgroundColor={theme.panel}
-      paddingX={2}
-      paddingY={1}
-      {...(maxWidth !== undefined ? { width: maxWidth } : {})}
+    <Text wrap="truncate-end">
+      <Text color={theme.muted}>{name}</Text>
+      <Text color={theme.accentBright}>{safe !== null ? osc8Link(address, safe) : address}</Text>
+    </Text>
+  );
+}
+
+/** The gateway wants more credit than there is: how much is left, where more is added, and the way with an own key. */
+export function InsufficientCreditsCard({ theme, info, columns, onDismiss, onRefreshCredits, onSwitchByok }: InsufficientCreditsCardProps) {
+  const has = Math.max(0, info.balanceUsd);
+  return (
+    <ChoiceScreen
+      theme={theme}
+      columns={columns}
+      title={has > 0 ? "Your credit is too small for this answer" : "Your credit is used up"}
+      notes={[`$${has.toFixed(4)} left${info.requiredUsd > 0 ? ` · this answer costs about $${info.requiredUsd.toFixed(4)}` : ""}`]}
+      lines={[
+        ...(onRefreshCredits !== undefined ? [{ value: "again" as const, words: "I have added credit, look again" }] : []),
+        ...(onSwitchByok !== undefined ? [{ value: "own" as const, words: "Use my own key or account" }] : []),
+        { value: "later" as const, words: "Not now" },
+      ]}
+      marked="later"
+      letters={{ r: "again", b: "own" }}
+      onChoose={(value) => {
+        if (value === "later") return onDismiss?.();
+        if (value === "own") return onSwitchByok?.();
+        onRefreshCredits?.();
+        return "stays";
+      }}
+      onBack={() => onDismiss?.()}
     >
-      <Box>
-        <Text color={theme.warn} bold>{"⚠ Insufficient Future AGI Gateway Credits (HTTP 402)"}</Text>
-      </Box>
-      <Box marginTop={1} flexDirection="column">
-        <Text wrap="wrap">
-          <Text color={theme.muted}>{"Remaining balance: "}</Text>
-          <Text color={theme.danger} bold>{bal}</Text>
-          {req !== undefined ? (
-            <>
-              <Text color={theme.muted}>{"   ·   Estimated turn cost: "}</Text>
-              <Text color={theme.text} bold>{req}</Text>
-            </>
-          ) : null}
-        </Text>
-        <Text wrap="wrap">
-          <Text color={theme.muted}>{"Top up credits   : "}</Text>
-          <Text color={theme.accentBright} underline bold>
-            {safeUrl !== null ? osc8Link(info.topUpUrl, safeUrl) : info.topUpUrl}
-          </Text>
-        </Text>
-        <Text wrap="wrap">
-          <Text color={theme.muted}>{"BYOK fallback    : "}</Text>
-          <Text color={theme.text}>{"run /login (or `omega login openai --api-key`) to use your own provider key"}</Text>
-        </Text>
-      </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"[r] refresh /credits · [b] open /login BYOK · [Esc] dismiss"}</Text>
+        <AddressRow theme={theme} name="Add credit  " address={info.topUpUrl} />
       </Box>
-    </Box>
+    </ChoiceScreen>
   );
 }

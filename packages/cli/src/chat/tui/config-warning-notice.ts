@@ -1,5 +1,5 @@
 import { createIdentifierSuffix } from "../../identifiers.js";
-import type { ChatConfigDiagnostic } from "../config.js";
+import { warningsToRead, type ChatConfigDiagnostic } from "../config.js";
 import type { ChatStartupRuntimeResolution } from "../startup-runtime.js";
 import type { TuiEventHandlers } from "./types.js";
 
@@ -11,8 +11,9 @@ const MAX_WARNINGS = 3;
  * file a warning sends you to is named in words.
  */
 export function configWarningNotice(
-  diagnostics: readonly ChatConfigDiagnostic[],
+  found: readonly ChatConfigDiagnostic[],
 ): string | undefined {
+  const diagnostics = warningsToRead(found);
   if (diagnostics.length === 0) return undefined;
   const more = diagnostics.length - MAX_WARNINGS;
   return [

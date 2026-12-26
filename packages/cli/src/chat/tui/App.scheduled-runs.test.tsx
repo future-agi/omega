@@ -51,6 +51,7 @@ const once = (id: string, extra: Partial<ScheduledTask> = {}): ScheduledTask => 
   status: "pending",
   fireCount: 0,
   createdAt: 0,
+  ranAt: "provider",
   trigger: { kind: "once", at: 1 },
   ...extra,
 });
@@ -208,10 +209,9 @@ it("names a run whose window was killed, once, and keeps its own mark only while
   expect(
     count(
       window.screen(),
-      "scheduled task lost was cut off: its window closed before the run ended.",
+      '"Describe fixture lost." was cut off: its window closed before the run ended.',
     ),
   ).toBe(1);
-  expect(window.screen()).toContain("Its prompt: Describe fixture lost.");
   expect(saved("lost")).not.toHaveProperty("takenBy");
   await sleep(2_500);
   // The running one and the waiting one would be named if this window were killed now.
@@ -266,7 +266,7 @@ function writesFirst(provider: ContextPressureProvider, prompts = 1): void {
   });
 }
 type Window = Awaited<ReturnType<typeof openWindow>>;
-const cardOpen = (window: Window): boolean => /esc (?:no|deny)/u.test(window.screen());
+const cardOpen = (window: Window): boolean => /❯ (?:Yes|No)\b/u.test(window.screen());
 async function sayYes(window: Window): Promise<void> {
   await sleep(1_500); // a card takes no key in its first moment
   window.stdin.write("1");
@@ -322,7 +322,7 @@ it("does not ask again once the card was answered", async () => {
   killedAtTheCard(file);
   release();
   const next = await openWindow(root);
-  await vi.waitFor(() => expect(next.screen()).toContain("scheduled task one was cut off"), WAIT);
+  await vi.waitFor(() => expect(next.screen()).toContain('"Describe fixture one." was cut off'), WAIT);
   await sleep(2_500);
   expect(next.sent()).toEqual([]);
   expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
@@ -347,8 +347,7 @@ it("asks again only about the one of two equal prompts that had no answer", asyn
   await vi.waitFor(() => expect(next.sent()).toEqual([prompt]), WAIT);
   await sleep(4_500); // two more ticks
   expect(next.sent()).toEqual([prompt]);
-  expect(next.screen()).toContain("scheduled task two did not run");
-  expect(next.screen()).not.toContain("scheduled task one");
+  expect(next.screen().match(/"Describe both fixtures\." did not run/gu)).toHaveLength(1);
   expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
 }, 90_000);
 
@@ -388,7 +387,7 @@ it("leaves a task that still waits its turn to the next window when the person c
   expect(saved("two")?.takenBy).toMatchObject([{ pid: process.pid }]);
   killedAtTheCard(file); // its process has ended
   const next = await openWindow(root);
-  await vi.waitFor(() => expect(next.screen()).toContain("scheduled task two was cut off"), WAIT);
+  await vi.waitFor(() => expect(next.screen()).toContain('"Describe fixture two." was cut off'), WAIT);
   expect(next.screen()).not.toContain("scheduled task one");
   expect(next.sent()).toEqual([]);
 }, 60_000);

@@ -107,7 +107,7 @@ export async function placesTheShellMakes(line: LineOfAShell): Promise<ReadonlyS
   for (const piece of pieces) written.add(sameName(path.resolve(piece)));
   const isSlashASign =
     regExpTest(SLASH_AS_SIGN, text) || line.words.some((word) => regExpTest(SLASH_OPTION, word));
-  if (isSlashASign) written.add(sameName(path.resolve("/")));
+  if (isSlashASign) written.add(sameName(path.resolve(cwd, "/")));
   const add = (place: string): void => {
     const first = regExpReplace(place, NEXT_PLACE, "");
     if (written.has(sameName(place)) || written.has(sameName(first))) return;

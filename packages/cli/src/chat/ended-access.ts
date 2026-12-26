@@ -344,13 +344,13 @@ export const keptWords = (messages: number): string =>
       ? " Your message is kept."
       : ` Your ${messages} messages are kept.`;
 
-/** ` Your message is back in the input.`, or how many are; nothing when none waited. */
+/** ` Your message is back in the box.`, or how many are; nothing when none waited. */
 export const backWords = (messages: number): string =>
   messages === 0
     ? ""
     : messages === 1
-      ? " Your message is back in the input."
-      : ` Your ${messages} messages are back in the input.`;
+      ? " Your message is back in the box."
+      : ` Your ${messages} messages are back in the box.`;
 
 /**
  * What to do when the {@link accessChoices} leave a person nothing but "Not now", so that there is nothing to ask: the key

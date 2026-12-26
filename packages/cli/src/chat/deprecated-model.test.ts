@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { foldModelsDevApi, isDeprecatedModel } from "../connect/models-dev.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { deprecatedModelNote } from "./deprecated-model.js";
-import { modelRowNote } from "./tui/components/ModelPicker.js";
+import { modelRowNotes } from "./tui/components/ModelPicker.js";
 import { modelRowsForVendor } from "./tui/model-catalog.js";
 
 const { defaultModel } = VENDOR_PROFILES.openai;
@@ -42,7 +42,7 @@ describe("a model that models.dev marks as deprecated", () => {
     );
     const row = rows.find(({ id }) => id === "gpt-4o");
     expect(row).toMatchObject({ isDeprecated: true });
-    expect(modelRowNote(row!, false)).toBe("  deprecated");
+    expect(modelRowNotes(row!)).toEqual(["deprecated"]);
     expect(rows.find(({ id }) => id === defaultModel)).not.toHaveProperty("isDeprecated");
   });
 

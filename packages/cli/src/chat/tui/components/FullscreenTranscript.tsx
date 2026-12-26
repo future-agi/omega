@@ -1,16 +1,26 @@
 import { Box, Text, type DOMElement } from "ink";
-import { memo, type ReactNode, type RefObject } from "react";
-import { fullscreenAboveHint, fullscreenBelowHint, type FullscreenWindow } from "../fullscreen-scroll.js";
-import type { WithTheme } from "../types.js";
+import { memo, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { belowLine } from "../fullscreen-scroll.js";
+import type { TuiMessage, WithTheme } from "../types.js";
 import { MessageLine } from "./MessageLine.js";
+import type { TipsBarProps } from "./TipsBar.js";
 
 export interface FullscreenTranscriptProps extends WithTheme {
-  readonly window: FullscreenWindow;
-  /** The whole elastic region (hints + viewport): the live block's budget treats it as not-chrome. */
+  /** The messages around what is seen, oldest first. */
+  readonly messages: readonly TuiMessage[];
+  /** Rows between them and the running answer, which then stands out of sight. */
+  readonly gap: number;
+  /** What is new under a chat that is not at its end; undefined at the end. */
+  readonly below: string | undefined;
+  /** Read for whether something stands in the message box. */
+  readonly draftStore: NonNullable<TipsBarProps["draftStore"]>;
+  /** False while a question or a list has the keys. */
+  readonly hasKeys: boolean;
+  /** The window and the line below it: the live block's budget treats it as not-chrome. */
   readonly regionRef: RefObject<DOMElement | null>;
-  /** The viewport box (its measured height is the page size). */
+  /** The window (its measured height is the page size). */
   readonly viewportRef: RefObject<DOMElement | null>;
-  /** The content column (each rendered message is measured through it). */
+  /** The column in the window (every message is measured through it). */
   readonly contentRef: RefObject<DOMElement | null>;
   readonly columns: number;
   /** Max tool-output lines per card (verbose mode passes a large value). */
@@ -18,45 +28,41 @@ export interface FullscreenTranscriptProps extends WithTheme {
   /** Render assistant replies as raw plain text (`--plain`). */
   readonly plain?: boolean;
   readonly progressGrouping?: boolean;
-}
-
-/** The transcript's first/last-row hints: one row each, whatever the width. */
-function Hint({ color, children }: { readonly color: string; readonly children: ReactNode }) {
-  return (
-    <Box paddingLeft={2} flexShrink={0}>
-      <Text color={color} wrap="truncate-end">{children}</Text>
-    </Box>
-  );
+  /** `/access on`: who speaks is said in words. */
+  readonly saysWho?: boolean;
+  /** The answer that is being written. */
+  readonly children?: ReactNode;
 }
 
 /**
- * F35 — the `--fullscreen` transcript. Its region takes whatever rows the fixed-height root has left
- * (flex-basis 0, so it never pushes the header, the live block or the composer) and holds the hints, so
- * a hint appearing never changes the live block's budget (which would move the region, which would
- * flip the hint...). Inside it the viewport is bottom-aligned and clipped, and the messages sit in an
- * ABSOLUTELY positioned column moved down by the scroll offset: out of flow, Yoga lays it out at its
- * natural height whatever the viewport's size (an in-flow column is measured "at most" the viewport's
- * height, and at one row it was squashed to it). So a message taller than the viewport loses whole rows
- * at the viewport's edges instead of being squashed onto fewer rows — which used to paint rows over each
- * other (every third code line, `Done.` on the code box's border). Nothing inside the column may clip on
- * its own (`overflow`): Ink applies only the innermost clip.
+ * The scrolling chat of `--fullscreen`. Its region takes whatever rows the fixed-height root has left (flex-basis 0,
+ * so it never pushes the composer). The messages and the running answer sit in an ABSOLUTELY positioned column: out of
+ * flow, Yoga lays it out at its natural height whatever the window's size, so a message taller than the window loses
+ * whole rows at the window's edges instead of being squashed onto fewer rows. `useFullscreenTranscript` puts the column
+ * to its place in every layout. Nothing inside the column may clip on its own (`overflow`): Ink applies only the
+ * innermost clip. And nothing here may be lower than its content (a fixed height, `flexShrink`): what stands above the
+ * window by its own height is not drawn at all, also when its text ran down into the window.
  */
-export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, window, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true }: FullscreenTranscriptProps) {
-  const above = fullscreenAboveHint(window);
-  const below = fullscreenBelowHint(window);
+export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, messages, gap, below, draftStore, hasKeys, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true, saysWho = false, children }: FullscreenTranscriptProps) {
+  const isWriting = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
   return (
-    <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden" {...(window.offset > 0 ? { minHeight: 3 } : {})}>
-      {above !== undefined ? <Hint color={theme.dim}>{above}</Hint> : null}
+    <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden">
       <Box ref={viewportRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden" justifyContent="flex-end">
-        <Box ref={contentRef} position="absolute" width={columns} flexDirection="column" marginBottom={-window.offset}>
-          {window.visible.map((message) => (
+        <Box ref={contentRef} position="absolute" width={columns} flexDirection="column">
+          {messages.map((message) => (
             <Box key={message.id} flexDirection="column" flexShrink={0}>
-              <MessageLine theme={theme} message={message} columns={columns} fullscreen {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} {...(!progressGrouping ? { progressGrouping: false } : {})} />
+              <MessageLine theme={theme} message={message} columns={columns} fullscreen {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} {...(!progressGrouping ? { progressGrouping: false } : {})} {...(saysWho ? { saysWho: true } : {})} />
             </Box>
           ))}
+          {gap > 0 ? <Box key="gap" height={gap} flexShrink={0} /> : null}
+          <Box key="running-answer" flexDirection="column" flexShrink={0}>{children}</Box>
         </Box>
       </Box>
-      {below !== undefined ? <Hint color={theme.accent}>{below}</Hint> : null}
+      {below !== undefined ? (
+        <Box paddingLeft={2} flexShrink={0}>
+          <Text color={theme.dim} wrap="truncate-end">{belowLine(below, !hasKeys ? "none" : isWriting ? "End" : "Enter")}</Text>
+        </Box>
+      ) : null}
     </Box>
   );
 });

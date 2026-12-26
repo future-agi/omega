@@ -111,8 +111,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(CLI))(
   "omega chat when its terminal closes (real PTY)",
   () => {
     it.each([
-      { name: "full-screen", args: [], wait: "Omega asks", trusted: true },
-      { name: "trust-card", args: [], wait: "trust card", trusted: false },
+      { name: "full-screen", args: [], wait: "It asks", trusted: true },
+      { name: "trust-card", args: [], wait: "Do you trust the folder", trusted: false },
       { name: "line-prompt", args: ["--classic"], wait: "▸", trusted: true },
       { name: "line-trust-question", args: ["--classic"], wait: "decide later:", trusted: false },
     ])(

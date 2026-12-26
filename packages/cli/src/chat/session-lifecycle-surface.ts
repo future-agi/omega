@@ -50,7 +50,16 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; impor
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js"; import { sessionOpenElsewhereNote } from "./live-sessions.js";
 
+export interface OpenedWhereItRan {
+  readonly line?: string;
+  readonly stays?: string;
+}
+
 export interface SessionLifecycleSlashCommandInput {
+  /** Called before the window goes on with another chat (words-of-chats.ts). */
+  readonly anotherChat?: () => void;
+  /** A copy of the chat is open now. */
+  readonly afterSwitchToFork?: () => void;
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
@@ -66,8 +75,15 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>; /** What memory keeps of a chat goes with it. */ readonly chatMemory?: ChatMemoryOfDelete; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
+  readonly afterDelete: () => Promise<void>; /** What the person allowed in the chat goes with it. */ readonly removeAnswers?: (recordId: string) => void; /** What memory keeps of a chat goes with it. */ readonly chatMemory?: ChatMemoryOfDelete; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
   readonly afterResume: (turns: number) => Promise<void>;
+  /** Goes on with the provider and model of the chat that `/resume` opened (session-route.ts), or answers with a line to say. */
+  readonly goOnWithRoute?: (route: SavedSessionRoute, sessionId: string) => Promise<string | undefined>;
+  /**
+   * Asked before `/resume` opens a chat. One that ran on a model of the person's own computer changes this chat to it first (`line`
+   * says so), or it stays closed and `stays` says why. Undefined for every other chat. `check`: changes nothing.
+   */
+  readonly openWhereItRan?: (route: SavedSessionRoute, sessionId: string, check: boolean) => Promise<OpenedWhereItRan | undefined>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
    * Merge the loaded session's durable task-tree receipts into the live session (returns how many were
@@ -157,7 +173,9 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
+        await keepSessionRouteInFork(input.sessionStore, base.recordId, fork.durableRunId!, runningChatEnvironment(input.workspaceRoot, input.io));
         switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        input.afterSwitchToFork?.();
         if (requestedTurn !== undefined) {
           input.history.splice(0, input.history.length, ...forkHistory);
           await input.afterFork?.(countTurns(forkHistory));
@@ -236,7 +254,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       await input.afterDelete();
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true, deletedAt });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt, taskTreeReceipts: [], workflowReceipt: null }); // the plans of teams, and how the last turn was routed
-      const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId)), memory = await input.chatMemory?.forget(activeSessionId, deletedAt, parsed.json), rest = await input.sessionStore.get(targetRecordId).catch(() => undefined); writeOut(input.io, formatDeleteReceipt({
+      const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId), input.removeAnswers), memory = await input.chatMemory?.forget(activeSessionId, deletedAt, parsed.json), rest = await input.sessionStore.get(targetRecordId).catch(() => undefined); writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
         sessionId: activeSessionId, left, memory, tasks: rest === undefined ? 0 : tasksThatStay(rest), wordsLeft: input.wordsLeft?.(activeSessionId, typed, rest?.createdAt),
@@ -325,14 +343,22 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         }));
         return;
       }
+      const opened = loaded.route === undefined ? undefined : await input.openWhereItRan?.(loaded.route, target, parsed.json);
+      if (opened?.stays !== undefined) {
+        writeOut(input.io, parsed.json
+          ? `${JSON.stringify({ resume: { ok: false, sessionId: target, reason: "stays_where_it_ran", detail: opened.stays } })}\n`
+          : `\n  ${opened.stays.replaceAll("\n", "\n  ")}\n`);
+        return;
+      }
       // W1-12: `/resume` SWITCHES the live session identity to the target — the transcript is
       // restored AND subsequent turns persist under the RESUMED id/record (the silent identity
       // fork, where continued turns saved under the old id, is dead).
       const previous = liveChatSessionRef(input.sessionStore) ?? { sessionId: input.sessionId, recordId: input.sessionRecordId };
       const switched = previous.sessionId !== target;
+      input.anotherChat?.();
       switchLiveChatSession(input.sessionStore, { sessionId: target, recordId: loaded.recordId });
       input.history.length = 0;
-      input.history.push(...loaded.history); adoptLoadedTranscript(input.sessionStore, loaded);
+      input.history.push(...adoptLoadedTranscript(input.sessionStore, loaded));
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
       const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
@@ -341,6 +367,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         writeOut(input.io, `\n  ↺ restored ${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} for this session, held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one.\n`);
       }
       await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
+      const routeLine = opened?.line ?? (parsed.json || loaded.route === undefined ? undefined : await input.goOnWithRoute?.(loaded.route, target));
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the
       // live operator state matches the session new turns now save to.
       await input.applySessionTitle?.(loaded.title);
@@ -359,7 +386,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
-      })); if (!parsed.json) for (const note of [loaded.unreadNote, switched ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined, loadedTurnsRemovedNote(loaded)]) if (note !== undefined) writeOut(input.io, `${note}\n`);
+      })); if (!parsed.json) for (const note of [loaded.unreadNote, switched ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined, loadedTurnsRemovedNote(loaded), routeLine]) if (note !== undefined) writeOut(input.io, `${note}\n`);
     }
   };
 }
@@ -1263,6 +1290,12 @@ function formatResumePicker(input: {
   ].join("\n");
 }
 
+/** `2 messages answered, 2 summarized, 1 failed`: how much of the chat is there. */
+function resumedTurns(input: { readonly turns: number; readonly turnCount?: TranscriptTurnCount }): string {
+  const answered = input.turnCount === undefined ? input.turns : answeredTurns(input.turnCount);
+  return `${answered} ${answered === 1 ? "message" : "messages"} answered${input.turnCount === undefined ? "" : failedTurnsSuffix(input.turnCount)}`;
+}
+
 function formatResumeReceipt(input: ResumeReceiptInput): string {
   const receipt = input.ok
     ? {
@@ -1311,18 +1344,11 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
   }
   return [
     "",
-    input.switched
-      ? `  ↺ switched to session ${input.sessionId} — new turns save there.`
-      : `  ↺ already in session ${input.sessionId} — reloaded its saved transcript.`,
-    input.turnCount === undefined ? `  Restored ${input.turns} turn(s).` : `  Restored ${answeredTurns(input.turnCount)} turn(s)${failedTurnsSuffix(input.turnCount)}.`,
-    ...(input.title !== undefined ? [`  Title: ${input.title}`] : []),
+    `  ${input.title === undefined ? "Your chat" : `"${input.title}"`} is ${input.switched ? "open" : "loaded"} again: ${resumedTurns(input)}.`,
     ...(input.taskTreeReceipts !== undefined
-      ? [`  Restored ${input.taskTreeReceipts} task-tree receipt(s) — continue parked work with /task-tree drive.`]
+      ? ["  Its plan is there too: /task-tree drive goes on with it."]
       : []),
-    ...(input.workflow !== undefined ? [
-      `  Prior workflow: ${formatWorkflowCockpitSummaryForUser(input.workflow)}`,
-      "  Workflow receipt cleared for resumed context."
-    ] : []),
+    ...(input.workflow !== undefined ? [`  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
     ""
   ].join("\n");
 }
@@ -1451,7 +1477,7 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
 function historyRowText(message: Message | undefined, labelled = true): string {
   if (message === undefined) return "";
   const text = historyText(message.content);
-  if (!isCompactionSummaryMessage(message)) return message.role === "user" ? typedWords(text) : text;
+  if (!isCompactionSummaryMessage(message)) return message.role === "user" ? typedWords(text) : withoutWorkList(text, false);
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();
   const body = sanitizeExternalTerminalText(readable).trim();
@@ -1809,12 +1835,13 @@ function formatLifecycleMissingArgumentError(
 interface SavedTracesLeft {
   readonly toolOutputsNotRemoved?: string;
   readonly searchIndexNotRemoved?: string;
+  readonly answersNotRemoved?: string;
   /** The past turns stay, and could not be marked as those of a deleted chat. */
   readonly pastTurnsNotMarked?: string;
 }
 
 /** Removes what the session store keeps beside the transcript: the long tool outputs, then the search index with pieces of the text. */
-async function removeSavedTraces(store: DurableRunStore, recordId: string, markTurnsDeleted: () => void): Promise<SavedTracesLeft> {
+async function removeSavedTraces(store: DurableRunStore, recordId: string, markTurnsDeleted: () => void, removeAnswers?: (recordId: string) => void): Promise<SavedTracesLeft> {
   const saved = store as { readonly removeToolOutputs?: (id: string) => Promise<void>; readonly dropSearchIndex?: () => Promise<void> };
   const failed = async (work: Promise<void> | undefined): Promise<string | undefined> => {
     try {
@@ -1827,10 +1854,12 @@ async function removeSavedTraces(store: DurableRunStore, recordId: string, markT
   const outputs = await failed(afterPendingToolOutputs(store, recordId, async () => { await saved.removeToolOutputs?.(recordId); }));
   const index = await failed(saved.dropSearchIndex?.());
   const turns = await failed(Promise.resolve().then(markTurnsDeleted));
+  const answers = await failed(Promise.resolve().then(() => removeAnswers?.(recordId)));
   return {
     ...(outputs !== undefined ? { toolOutputsNotRemoved: outputs } : {}),
     ...(index !== undefined ? { searchIndexNotRemoved: index } : {}),
-    ...(turns !== undefined ? { pastTurnsNotMarked: turns } : {})
+    ...(turns !== undefined ? { pastTurnsNotMarked: turns } : {}),
+    ...(answers !== undefined ? { answersNotRemoved: answers } : {})
   };
 }
 
@@ -1841,6 +1870,9 @@ function savedTracesLeftLines(left: SavedTracesLeft, sessionId: string): string[
       : []),
     ...(left.searchIndexNotRemoved !== undefined
       ? [`  The search index of the saved chats could not be removed (${left.searchIndexNotRemoved}) and still holds pieces of the deleted text. Delete the file search-index.json in the folder of the saved chats.`]
+      : []),
+    ...(left.answersNotRemoved !== undefined
+      ? [`  What you allowed in this chat could not be removed from Omega's own folder (${left.answersNotRemoved}), so it can hold again when this chat is opened. Delete the folder chat-answers there.`]
       : []),
     ...(left.pastTurnsNotMarked !== undefined
       ? [`  The records of its past turns could not be marked (${left.pastTurnsNotMarked}), so a new chat can still recall them until you delete them.`]
@@ -1880,3 +1912,5 @@ import { restoreBackgroundArtifacts, restoreBackgroundTaskRecords } from "./sess
 import { chatMemoryFields, chatMemoryLines, type ForgottenChat } from "./deleted-chat-memory.js";
 import { TOOL_OUTPUT_DIRECTORY, afterPendingToolOutputs, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { typedWords } from "./steer-delivery.js";
+import { keepSessionRouteInFork, type SavedSessionRoute } from "./session-route.js";
+import { runningChatEnvironment } from "./startup-runtime.js"; import { withoutWorkList } from "./turn-work-done.js";

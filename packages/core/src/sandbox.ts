@@ -375,7 +375,7 @@ function queryGit(root: string, args: readonly string[], options: { readonly tim
  */
 function gitFailure(root: string, result: SpawnSyncReturns<Buffer>, query: string): string | undefined {
   let directory = root;
-  while (!existsSync(path.join(directory, ".git"))) {
+  while (!isGitThere(path.join(directory, ".git"))) {
     if (directory === path.dirname(directory)) return undefined;
     directory = path.dirname(directory);
   }
@@ -8330,7 +8330,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
 }
 
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
-import "./own-git.js"; import { GitWorkRunner } from "./sandbox-git-work.js"; import { withHiddenSignInNote } from "./sandbox-hidden-sign-ins.js"; import { quotedPathPieces, readsGitObjects, WORD_BREAK } from "./shell-line-paths.js";
+import { isThere as isGitThere } from "./own-git.js"; import { GitWorkRunner } from "./sandbox-git-work.js"; import { withHiddenSignInNote } from "./sandbox-hidden-sign-ins.js"; import { quotedPathPieces, readsGitObjects, WORD_BREAK } from "./shell-line-paths.js";
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
 import { createForbiddenNameTest, forbiddenNamesInCommands } from "./forbidden-names.js";
 

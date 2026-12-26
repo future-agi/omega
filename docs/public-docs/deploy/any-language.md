@@ -117,7 +117,7 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 
 - Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:231-289`.
 - Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:810-952`.
-- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1462-1498`.
+- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1467-1503`.
 
 </details>
 
@@ -163,7 +163,7 @@ Return a JSON object with `protocol` set to `omega-bridge/1`, an `agent` object 
 <details>
 <summary>Source</summary>
 
-- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1068-1247`.
+- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1073-1252`.
 
 </details>
 
@@ -211,7 +211,7 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <details>
 <summary>Source</summary>
 
-- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1333-1460`.
+- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1338-1465`.
 - Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:571-687`.
 - Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:204-277`.
 

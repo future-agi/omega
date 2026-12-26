@@ -84,6 +84,22 @@ describe("the provider that nobody typed for a chat", () => {
     120_000,
   );
 
+  it.each([
+    ["--backend", ["--backend", "groq"], true],
+    ["--model", ["--model", "groq/m"], true],
+    ["neither", ["--session", "one"], false],
+    ["--model auto", ["--model", "auto"], false],
+  ])("the start says by %s where the chat goes: %s", async (_name, args, chosen) => {
+    const own = await startedWith(undefined);
+    own.startedWithArgs(args);
+    own.startedWithArgs(ON_GROQ); // filled in, as the full screen hands them to its chat
+    expect(own.isChosenStart("groq")).toBe(chosen);
+    // The next chat of /cd or /restart: nobody typed what it starts with.
+    const next = await startedWith("1");
+    next.startedWithArgs(ON_GROQ);
+    expect(next.isChosenStart("groq")).toBe(false);
+  });
+
   it("holds automatic choice only when its key was not refused", async () => {
     const { automaticPin } = await startedWith("1");
     expect(automaticPin("groq", new Set())).toBe("groq");

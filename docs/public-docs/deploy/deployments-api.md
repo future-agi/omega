@@ -38,9 +38,9 @@ There is no route that lists revisions on their own: they come with the deployme
   "name": "support-bot",
   "bundle": {
     "format": "tar+gzip",
-    "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
-    "contentSha256": "9b94c08f181b1a017d681dd90181e291085b6fb34a6b1b74d2a9cbd3d609cbf5",
-    "size": 779,
+    "sha256": "13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71",
+    "contentSha256": "42062c9de52e171c6229e2d98e0fc3df1dbe6c3f073b16d326c076cb256bc848",
+    "size": 888,
     "data": "<the tar.gz, base64>"
   },
   "env": {},
@@ -142,7 +142,7 @@ A deployment's `status` is `queued`, `building`, `deploying`, `live` or `failed`
       "liveAt": "2026-11-02T09:04:00.000Z",
       "failedAt": null,
       "bundle": {
-        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "sha256": "13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71",
         "files": 3
       }
     },
@@ -155,7 +155,7 @@ A deployment's `status` is `queued`, `building`, `deploying`, `live` or `failed`
       "liveAt": "2026-11-02T09:02:00.000Z",
       "failedAt": null,
       "bundle": {
-        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "sha256": "13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71",
         "files": 3
       }
     }
@@ -218,7 +218,7 @@ Each line is a `log` event whose data is `{ seq, at, line, source, revision }`; 
 ```text
 id: 1
 event: log
-data: {"seq":1,"at":"2026-11-02T09:01:00.000Z","line":"Received the bundle: 3 files, sha256 ade5e0974691","source":"build","revision":1}
+data: {"seq":1,"at":"2026-11-02T09:01:00.000Z","line":"Received the bundle: 3 files, sha256 13ac5a31192a","source":"build","revision":1}
 
 id: 2
 event: log
@@ -278,7 +278,7 @@ The body may also carry a `reason`. When another revision is live, or revision `
       "liveAt": "2026-11-02T09:04:00.000Z",
       "failedAt": null,
       "bundle": {
-        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "sha256": "13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71",
         "files": 3
       }
     },
@@ -291,7 +291,7 @@ The body may also carry a `reason`. When another revision is live, or revision `
       "liveAt": "2026-11-02T09:02:00.000Z",
       "failedAt": null,
       "bundle": {
-        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "sha256": "13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71",
         "files": 3
       }
     }

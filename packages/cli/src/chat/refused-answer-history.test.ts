@@ -52,6 +52,7 @@ class RefusedOnceProvider implements ModelProvider {
           this.checks === 1 ? "VERDICT: WRONG\nFLAW: it does not split yet" : "VERDICT: CORRECT",
       };
     }
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: MISSING" };
     if (text.includes(ASKED)) {
       this.conversation = request.messages.map((row) => `${row.role}: ${String(row.content)}`);
       return { content: "parser.js" };
@@ -115,14 +116,14 @@ async function chat(provider: ModelProvider) {
   const said: string[] = [];
   let settled = 0;
   const controller = createLiveTuiController({
-    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { ...process.env } },
+    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { ...process.env, OMEGA_CHAT_VERIFY_RETRIES: "1" } },
     args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
     workspaceRoot: workspace,
   });
   cleanup.push(() => controller.stop());
   await controller.start({
     onMessage: (message) => {
-      if (message.role === "assistant" || message.text.startsWith("↻ A second look"))
+      if (message.role === "assistant" || message.text.startsWith("A second look"))
         said.push(message.text);
     },
     onStreamDelta: () => {},
@@ -143,7 +144,7 @@ async function chat(provider: ModelProvider) {
   return { controller, said, settled: () => settled };
 }
 
-const LINE = "↻ A second look found: it does not split yet. Omega works on it.";
+const LINE = "A second look sees this differently: it does not split yet.";
 const ROW = `assistant: ${FIRST}\n\n[a check found something in this answer: it does not split yet. Omega went on working after it]`;
 
 describe("an answer that was refused stays in the conversation", () => {

@@ -233,8 +233,9 @@ export function askWhereGitLeads(ask: AskGitIs): void {
 }
 /** What git of Omega may do in the folder of this chat. `closed`: nothing until the person trusts it. `looking`: that is not known yet. */
 export const gitInFolder = (...asked: Parameters<AskGitIs>): ReturnType<AskGitIs> =>
-  ON_WINDOWS && trust.chat === true && trust.gitIs !== undefined && !trusted(asked[0])
-    ? trust.gitIs(...asked)
+  // Before core is loaded nobody knows where git would go.
+  ON_WINDOWS && trust.chat === true && !trusted(asked[0])
+    ? (trust.gitIs?.(...asked) ?? "looking")
     : "open";
 /** Whether git could go to another computer, as far as anybody knows: before core is loaded nobody does. For questions that come before the chat. */
 export const canLeadGitAway = (...asked: Parameters<AskGitIs>): boolean =>
@@ -327,18 +328,20 @@ export const programFile = (
  * computer. Who calls it goes on as in a folder without git.
  */
 function isGitClosed(command: unknown, rest: readonly unknown[]): boolean {
-  const { chat, gitIs } = trust;
-  if (!ON_WINDOWS || chat !== true || gitIs === undefined) return false;
+  if (!ON_WINDOWS || trust.chat !== true) return false;
   if (typeof command !== "string" || !/^git(?:\.exe)?$/iu.test(command)) return false;
-  const args = (rest.find(Array.isArray) ?? []) as readonly unknown[];
-  const cwd = rest.find(isOptions)?.cwd;
+  return gitWith(rest.find(Array.isArray) ?? [], rest.find(isOptions)?.cwd) !== "open";
+}
+/** What git may do that Omega starts in `cwd` with `args`: see {@link gitInFolder}. */
+export function gitWith(args: readonly unknown[], cwd?: unknown): ReturnType<AskGitIs> {
+  if (!ON_WINDOWS || trust.chat !== true) return "open";
   let at = typeof cwd === "string" ? win.resolve(cwd) : process.cwd();
   let n = 0;
   for (; n < args.length && String(args[n]).startsWith("-"); n += 1) {
     if (args[n] === "-C") at = win.resolve(at, String(args[n + 1]));
     if (args[n] === "-C" || args[n] === "-c") n += 1;
   }
-  return !trusted(at) && gitIs(at, args.slice(n).map(String)) !== "open";
+  return gitInFolder(at, args.slice(n).map(String));
 }
 
 /** What to start for `command`, and how its errors read: with the name it was started by. */

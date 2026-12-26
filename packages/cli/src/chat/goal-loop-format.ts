@@ -21,10 +21,12 @@ export function formatGoalTokens(n: number): string {
 const STOP_REASON_PHRASE: Record<GoalLoopStopReason, string> = {
   "objective-met": "objective met",
   "objective-unverified": "completion unverified (no acceptance receipt)",
+  "objective-unchecked": "the goal looks reached, but nobody could check it",
   blocked: "the model reported it's blocked and needs your input",
   "max-iterations": "reached the iteration budget",
   "token-budget": "reached the token budget",
   stalled: "stalled — no measurable progress",
+  "nothing-new": "five rounds changed nothing",
   "turn-failed": "the last turn failed",
   stopped: "you stopped it",
   interrupted: "you interrupted it (Esc)"
@@ -54,7 +56,15 @@ export function formatGoalLoopIteration(receipt: GoalLoopIterationReceipt): stri
   return `◈ goal iteration ${iteration} · ${formatGoalTokens(receipt.tokensThisIteration)} tokens this turn · ${total} · ${tail}`;
 }
 
+/** A goal that pauses says it in one sentence, with the way to go on. */
+const PAUSED: Partial<Record<GoalLoopStopReason, string>> = {
+  "objective-unchecked": "The goal looks reached, but nobody could check it: the model did not answer. /goal resume goes on.",
+  "nothing-new": "Five rounds changed nothing. /goal resume goes on."
+};
+
 export function formatGoalLoopStop(receipt: GoalLoopStopReceipt): string {
+  const paused = PAUSED[receipt.stopReason];
+  if (paused !== undefined) return paused;
   const iters = `${receipt.iterationsCompleted} iteration${receipt.iterationsCompleted === 1 ? "" : "s"}`;
   return `■ goal loop stopped — ${STOP_REASON_PHRASE[receipt.stopReason]} after ${iters} · ${formatGoalTokens(receipt.tokensSpent)} tokens`;
 }
@@ -62,6 +72,11 @@ export function formatGoalLoopStop(receipt: GoalLoopStopReceipt): string {
 /** Shown when `/goal stop` (or a status verb) runs with no loop active. */
 export function formatGoalLoopNotRunning(): string {
   return "no standing goal loop is running — start one with /goal run <objective> [--max-iterations N] [--max-tokens T]";
+}
+
+/** Shown when `/goal resume` finds no goal that is paused. */
+export function formatGoalLoopNothingToResume(): string {
+  return "No goal is paused. /goal run <objective> starts one.";
 }
 
 /** Status line for `/goal run` (bare) while a loop is active. */

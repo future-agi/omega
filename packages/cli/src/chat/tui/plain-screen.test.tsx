@@ -497,6 +497,19 @@ describe("the default view holds no words for the model, the planner or support"
   });
 });
 
+describe("signs in front of a row", () => {
+  it("go in the default view; the words, /verbose and what a command printed stay", () => {
+    const row = notice("⚠ The last test run failed: npm test\n  ↪ Your words went to Omega.", "verify-1");
+    expect(screenOf(row).split("\n").map((line) => line.trim()).filter((line) => line !== "")).toEqual([
+      "The last test run failed: npm test",
+      "Your words went to Omega.",
+    ]);
+    expect(screenOf(row, true)).toContain("⚠ The last test run failed: npm test");
+    expect(screenOf(notice("⚠ from the command", "sh-1"))).toContain("⚠ from the command");
+    expect(screenOf(notice("✗ npm test failed", "sys-2"))).toContain("✗ npm test failed");
+  });
+});
+
 describe("rows nobody asked for", () => {
   const unasked: readonly TuiMessage[] = [
     notice("Tool ran · result received", "evidence-3"),
@@ -526,13 +539,17 @@ describe("rows nobody asked for", () => {
     );
   });
 
-  it("take no space in the default view; /verbose and the pager show them", () => {
+  it("take no space in the default view; /verbose shows them, and the pager with r", () => {
     for (const message of unasked) {
       expect(screenOf(message)).toBe("");
       expect(screenOf(message, true)).toContain(message.text.slice(0, 40));
       const { entries } = buildTranscriptEntries([message], undefined);
-      const pager = pagerLines(entries, false).map((line) => line.text);
-      expect(pager.join("\n")).toContain(message.text);
+      const pager = (raw: boolean): string =>
+        pagerLines(entries, raw)
+          .map((line) => line.text)
+          .join("\n");
+      expect(pager(false)).toBe("");
+      expect(pager(true)).toContain(message.text);
     }
   });
 

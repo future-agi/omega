@@ -116,8 +116,9 @@ export function redactSensitiveText(text: string): string {
 }
 
 const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi;
+/** `~/.omega/kept/` holds the person's own files (kept-files.ts): they have to read where. */
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
-  /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
+  /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/(?!kept\/)[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
 
 /** What stands in place of a path such as `~/.ssh/id_rsa`. */
 export const HIDDEN_PATH = "[redacted-local-path]";

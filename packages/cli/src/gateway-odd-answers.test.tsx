@@ -95,13 +95,13 @@ describe("the credit card with an odd answer of the gateway", () => {
     const frame = await card(CREDITS);
     for (const text of [
       "(pro plan)",
-      "$12.00 USD",
-      "$3.00",
+      "$12.00 credit left",
+      "$3.00 spent",
       "https://example.com/top-up",
-      "2026-12-25 09:00:00",
+      "2026-12-25 09:00 ",
       "-$0.25",
       "openai/gpt-5.4",
-      "(bal $11.75)",
+      "$11.75 left",
     ])
       expect(frame).toContain(text);
   });
@@ -120,9 +120,8 @@ describe("the credit card with an odd answer of the gateway", () => {
     "monthlySpendUsd %s: the balance is shown and the spend is left out",
     async (_how, body) => {
       const frame = await card({ ...body, monthlyLimitUsd: 50 });
-      expect(frame).toContain("$12.00 USD");
-      expect(frame).toContain("$50.00");
-      expect(frame).not.toMatch(/Monthly spend|remaining/u);
+      expect(frame).toContain("$12.00 credit left");
+      expect(frame).toMatch(/^ *This month {2}the limit is \$50\.00 \(monthly cap\) *$/mu);
       expectReadable(frame);
     },
   );
@@ -133,6 +132,15 @@ describe("the credit card with an odd answer of the gateway", () => {
       await expect(credits(body)).rejects.toThrow(UNREADABLE);
     },
   );
+
+  it.each([
+    [-5, "No credit left, $5.00 owed"],
+    [0, "No credit left"],
+  ])("a balance of %d is said in words, not as credit", async (balanceUsd, words) => {
+    const frame = await card({ ...CREDITS, balanceUsd, transactions: [{ ...ROW, balanceAfterUsd: balanceUsd }] });
+    expect(frame.split("\n").map((line) => line.trim())).toContain(words);
+    expect(frame).not.toMatch(/\$5\.00 (?:credit )?left/u);
+  });
 
   it("reads the names with underscores, and keeps a type it does not know", async () => {
     const body = {
@@ -160,7 +168,7 @@ describe("the credit card with an odd answer of the gateway", () => {
       },
     ]);
     expect(await card(body)).toMatch(
-      /2026-12-25 09:00:00 {2}\+\$1\.00 {2}refund {2}\(bal \$13\.00\)/u,
+      /2026-12-25 09:00 {2}\+\$1\.00 {2}refund {2}\$13\.00 left/u,
     );
   });
 
@@ -172,7 +180,7 @@ describe("the credit card with an odd answer of the gateway", () => {
         monthlySpendUsd: "3",
         transactions: [{ ...ROW, amountUsd: "-0.25", balanceAfterUsd: "11.75" }],
       }),
-    ).toMatch(/\$12\.50 USD[\s\S]*\$3\.00[\s\S]*-\$0\.25[\s\S]*bal \$11\.75/u);
+    ).toMatch(/\$12\.50 credit left[\s\S]*\$3\.00 spent[\s\S]*-\$0\.25[\s\S]*\$11\.75 left/u);
   });
 
   it.each(
@@ -181,7 +189,7 @@ describe("the credit card with an odd answer of the gateway", () => {
     ),
   )("a transaction with %s %s", async (_field, _how, row) => {
     const frame = await card({ ...CREDITS, transactions: [null, 7, "words", [], row] });
-    expect(frame).toContain("$12.00 USD");
+    expect(frame).toContain("$12.00 credit left");
     expectReadable(frame);
   });
 

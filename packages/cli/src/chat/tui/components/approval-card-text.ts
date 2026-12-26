@@ -5,7 +5,7 @@ import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone
 import wrapAnsi from "wrap-ansi";
 import type { TuiApprovalDecision } from "../types.js";
 import type { CardYes } from "../../types.js";
-import { approvalRunsLines } from "../../approval-runs-lines.js";
+import { approvalAlwaysLine, approvalRunsLines } from "../../approval-runs-lines.js";
 
 /**
  * The approval card's text layout, kept pure so the rules are testable without mounting Ink.
@@ -532,17 +532,26 @@ export function approvalHeadline(kind: ApprovalCardKind): string {
   }
 }
 
+/** The task on a card about helpers, without Omega's own words in front of it: the headline says them in plain ones. */
+export function approvalTaskOnly(command: string): string {
+  return command.replace(
+    /^(?:Plan and run this as a task tree|Plan this as a task tree and start its background lanes|Delegate this to a team of (?:\d+ )?agents): /u,
+    ""
+  );
+}
+
 /** The headline of a card that knows the folder: what Omega wants to do, and where. */
 export function approvalHeadlineIn(kind: ApprovalCardKind, yes: CardYes): string {
   const wants = yes.title ?? (kind === "file_edit" ? "change a file" : "run a command");
-  return `⚠ Omega wants to ${wants}${yes.place === undefined ? "" : ` in ${yes.place}`}`;
+  const place = yes.place === undefined ? "" : ` in ${yes.place}`;
+  return yes.typed === true ? `⚠ You are about to run this${place}` : `⚠ Omega wants to ${wants}${place}`;
 }
 
 /** The lines under the headline: what the command runs, why it is asked about, and what a yes for the chat would mean here. */
 export function approvalYesLines(yes: CardYes): readonly string[] {
   return [
     ...approvalRunsLines(yes),
-    ...(yes.always !== undefined ? [`Always asks: ${yes.always}.`] : []),
+    ...(yes.always !== undefined ? [approvalAlwaysLine(yes)] : []),
     ...(yes.because !== undefined ? [`Omega asks because ${yes.because}.`] : []),
     ...(yes.again !== undefined ? (yes.beware ?? []) : [])
   ];
@@ -553,15 +562,19 @@ export function approvalYesLabel(option: TuiApprovalDecision, yes: CardYes, size
   if (option === "deny") return "no";
   if (option === "once") return size === "short" ? "yes" : (yes.once ?? "yes");
   if (size === "short") return option === "session" ? "yes, for this chat" : "yes, and keep it";
-  if (size === "brief") return option === "session" ? `in this chat: ${yes.brief ?? "the same"}` : "and keep it";
-  return option === "session" ? `yes, and ${yes.again ?? "don't ask again for this in this chat"}` : "yes, also after I close Omega";
+  if (size === "brief") {
+    const isUntilClosed = yes.again === undefined || yes.again.includes(UNTIL_CLOSED);
+    return option === "session" ? `${isUntilClosed ? UNTIL_CLOSED : "in this chat"}: ${yes.brief ?? "the same"}` : "and keep it";
+  }
+  return option === "session" ? `yes, and ${yes.again ?? `don't ask again for this ${UNTIL_CLOSED}`}` : "yes, also after I close Omega";
 }
 
 /** The line under the choices: what the answer for the chat covers besides, whatever is marked, so it is read before a key is pressed. */
 export function approvalYesGloss(option: TuiApprovalDecision, yes: CardYes): string {
   if (option === "always") return `${yes.note ?? "It covers exactly this command."} It is kept until you take it back with /permissions; press Enter twice.`;
   if (yes.again !== undefined && yes.note !== undefined) return yes.note;
-  return option === "deny" ? "nothing runs, and Omega looks for another way" : "this time only";
+  if (option !== "deny") return "this time only";
+  return yes.typed === true ? "nothing runs" : "nothing runs, and Omega looks for another way";
 }
 
 /** The small label above the card's main line. */
@@ -619,9 +632,8 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
   switch (kind) {
     case "orchestration-script-refusal":
     case "paid-route":
-      return undefined;
     case "orchestration":
-      return "tip: ask for a task tree in your message (or /workflow organism) and this step won't ask";
+      return undefined;
     case "orchestration-script":
       // Once is held until every line of the script was on screen.
       return "tip: once needs every line seen (v) · covers this exact script; a changed script asks again";
@@ -649,3 +661,4 @@ export function approvalScriptGloss(kind: ApprovalCardKind, option: TuiApprovalD
   if (option === "once") return "run this exact script one time · a changed or new script asks again";
   return undefined;
 }
+import { UNTIL_CLOSED } from "../../kept-families.js";

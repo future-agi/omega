@@ -2,6 +2,7 @@
 // turns and the prompt history. Evidence class: deterministic fixtures through the public CLI entries (chatCommand,
 // memoryCommand) with a scripted model, in temp folders. No network. Synthetic data only.
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -551,6 +552,12 @@ describe("the words of an erased chat that stay in local files", () => {
     expect(json).not.toHaveProperty("promptsLeft");
   }, 60_000);
 
+  /** A line as an earlier version stored it, also one with a key. */
+  const asBefore = (text: string): void => {
+    mkdirSync(path.dirname(prompts), { recursive: true });
+    appendFileSync(prompts, `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);
+  };
+
   it.each([
     ["looks like one", ["sk", "proj", "a1B2".repeat(12)].join("-")],
     ["is in a variable", "zebrafinch 42 door"],
@@ -562,7 +569,7 @@ describe("the words of an erased chat that stay in local files", () => {
       await chat([prompt], "--session", "s1");
       rmSync(turns);
       vi.stubEnv("SHOP_DOOR_API_KEY", undefined);
-      fileTuiInputHistoryStore(prompts).append(prompt);
+      asBefore(prompt);
       const { text } = await erase(...PROJECT, "--json");
       expect(JSON.parse(text)).toEqual(
         expect.objectContaining({ promptsLeft: 1, promptsLeftIn: prompts }),
@@ -623,7 +630,7 @@ describe("the words of an erased chat that stay in local files", () => {
       `and now a line of words with ${key("c3D4")}`,
       "please use tabs for this file too",
     ])
-      fileTuiInputHistoryStore(prompts).append(text);
+      asBefore(text);
     const json = JSON.parse((await erase(...PROJECT, "--json")).text) as object;
     expect(json).toEqual(expect.objectContaining({ promptsUnclear: 4 }));
     expect(json).not.toHaveProperty("promptsLeft");

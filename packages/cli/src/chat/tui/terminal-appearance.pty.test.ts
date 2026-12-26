@@ -17,7 +17,7 @@ import { afterAll, describe, expect, it } from "vitest";
  *   X12  theme `auto`, a link that answers 0.7 s late: the answer must not be typed into the prompt.
  *   X13  NO_COLOR=1: not one colour SGR in the whole byte stream.
  *   TERM=dumb: the terminal is never asked, so the launch never waits for an answer.
- *   ruling 272: an explicitly chosen (saved) theme is drawn in full, card fill included, when nothing
+ *   ruling 272: an explicitly chosen (saved) theme is drawn when nothing
  *        says which background the terminal has (no answer, or TERM=dumb with colour forced; a plain
  *        TERM=dumb launch writes no colour at all); with nothing chosen, `auto` keeps its fallback.
  */
@@ -201,36 +201,24 @@ function foregroundAt(raw: string, needle: string): string {
 
 const WHITE = "rgb:ffff/ffff/ffff";
 
-/**
- * The welcome card around the `OMEGA` wordmark, as the terminal received it: the colour of its edge,
- * every colour SGR it sets (sorted), and how many of its inner rows carry a fill.
- */
-function welcomeCard(raw: string): { readonly edge: string | undefined; readonly colours: string[]; readonly rows: number; readonly filled: number } {
-  const text = Buffer.from(raw, "latin1").toString("utf8");
-  const at = text.indexOf("OMEGA");
-  expect(at, "the welcome card reached the terminal").toBeGreaterThanOrEqual(0);
-  const top = text.lastIndexOf("\u256d", at); // its top-left corner
-  const end = text.indexOf("\n", text.indexOf("\u2570", at)); // the end of its bottom border's line
-  const card = text.slice(top, end < 0 ? undefined : end);
-  const rows = card.split("\n").slice(1, -1);
-  const colours = [...new Set([...card.matchAll(new RegExp(`${ESC}\\[((?:38|48);[0-9;]*)m`, "g"))].map((m) => m[1] ?? ""))].sort();
-  const edge = new RegExp(`${ESC}\\[([0-9;]*)m\u2502`).exec(rows[0] ?? "")?.[1];
-  return { edge, colours, rows: rows.length, filled: rows.filter((row) => row.includes(`${ESC}[48;`)).length };
-}
+/** Every colour that the first screen sets, sorted. */
+const startColours = (raw: string): string[] => [...new Set(coloursSet(raw).map(({ code }) => code))].sort();
 
-/** The welcome card's SGR codes per palette: edge and accents, muted, dim, and the fill when drawn in full. */
-const DARK_CARD = { edge: "38;2;77;157;255", colours: ["38;2;77;157;255", "38;2;167;167;167", "38;2;147;147;147", "48;2;23;23;23"].sort() };
-const LIGHT_CARD = { edge: "38;2;11;87;208", colours: ["38;2;11;87;208", "38;2;75;85;99", "38;2;106;106;106", "48;2;247;247;247"].sort() };
-const NEUTRAL_CARD = { edge: "38;2;47;124;246", colours: ["38;2;47;124;246", "38;2;26;111;245"].sort() }; // greys are the terminal's own text colour
+/** The accent of each palette, which marks the message box. */
+const [DARK, LIGHT, NEUTRAL] = ["38;2;77;157;255", "38;2;11;87;208", "38;2;26;111;245"] as const;
+/** The first screen's SGR codes per palette: that accent, the word in the empty box and the quiet rows. No row is filled. */
+const DARK_START = [DARK, "38;2;117;117;117", "38;2;167;167;167"].sort();
+const LIGHT_START = [LIGHT, "38;2;142;142;142", "38;2;75;85;99"].sort();
+const NEUTRAL_START = [NEUTRAL, "38;2;128;128;128"].sort(); // the quiet rows are in the terminal's own colour
 const SAVED = (theme: string): Record<string, string> => ({ "home/.omega/tui-preferences.json": `${JSON.stringify({ theme })}\n` });
-const FIRST_SCREEN = [["wait", "type a task", 150], ["sleep", 1]] as const;
+const FIRST_SCREEN = [["wait", "What should we do?", 150], ["sleep", 1]] as const;
 
 describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
   it("X02 — a fresh install on a white macOS Terminal asks the background and draws the answer in the terminal's own colour", async () => {
     const run = await drive({
       env: {},
       osc11: WHITE,
-      steps: [["wait", "type a task", 150], ["sleep", 1], ["send", "hello light"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "What should we do?", 150], ["sleep", 1], ["send", "hello light"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello light", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -250,15 +238,17 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
 
   it.each([["at once", 0], ["a second late", 1]])("an ordinary start asks once and waits for nothing; a light window that answers %s", async (_when, delay) => {
     const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor" }, osc11: WHITE, delay,
-      steps: [["wait", "type a task", 150], ["send", "hello"], ["sleep", 5]] });
+      steps: [["wait", "What should we do?", 150], ["send", "hello"], ["sleep", 5]] });
     expect(run.failedWait).toBeNull();
     expect([run.osc11Queries, run.da1Queries]).toEqual([1, 1]);
     const set = coloursSet(run.raw).map((colour) => colour.code);
     // The question goes out before the chat is loaded, so a quick answer is there for the first picture.
-    if (delay === 0) expect([set.includes(LIGHT_CARD.edge), set.includes(NEUTRAL_CARD.edge)]).toEqual([true, false]);
+    if (delay === 0) expect([set.includes(LIGHT), set.includes(NEUTRAL)]).toEqual([true, false]);
     expect(run.transcript).toContain("hello");
     expect(run.transcript).not.toMatch(/11;rgb|ffff|62;22/u);
-    expect(existsSync(path.join(run.home, ".omega", "tui-preferences.json"))).toBe(false);
+    // The settings keep the version of this start (whats-new.ts), and nothing of the answer: it counts for this start only.
+    const settings = path.join(run.home, ".omega", "tui-preferences.json");
+    expect(Object.keys(existsSync(settings) ? (JSON.parse(readFileSync(settings, "utf8")) as object) : {})).toEqual(["startedVersion"]);
   }, 300_000);
 
   it("X12 — theme auto over a link that answers 0.7 s late: the answer is never typed into the prompt or sent", async () => {
@@ -266,7 +256,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
       files: { "home/.omega/tui-preferences.json": "{\"theme\":\"auto\"}\n" },
       osc11: WHITE,
       delay: 0.7,
-      steps: [["wait", "type a task", 150], ["sleep", 1.5], ["send", "hello late"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "What should we do?", 150], ["sleep", 1.5], ["send", "hello late"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello late", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -279,7 +269,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
   it("X13 — NO_COLOR=1 writes not one colour SGR in the whole session", async () => {
     const run = await drive({
       env: { NO_COLOR: "1" },
-      steps: [["wait", "type a task", 150], ["sleep", 1], ["send", "hello mono"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "What should we do?", 150], ["sleep", 1], ["send", "hello mono"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello mono", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -292,7 +282,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     const run = await drive({
       env: { TERM: "dumb" },
       osc11: WHITE,
-      steps: [["wait", "type a task", 150], ["sleep", 1], ["send", "hello dumb"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "What should we do?", 150], ["sleep", 1], ["send", "hello dumb"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello dumb", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -302,25 +292,20 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     expect(run.transcript).toContain("Echo: hello dumb");
   }, 300_000);
 
-  it("ruling 272 — a saved `/theme dark` on a terminal that answers nothing: asked once, and the card is the full dark theme", async () => {
+  it("ruling 272 — a saved `/theme dark` on a terminal that answers nothing: asked once, and the screen is drawn in the dark theme", async () => {
     const run = await drive({ files: SAVED("dark"), env: { COLORTERM: "truecolor" }, da1: false, steps: FIRST_SCREEN });
     expect(run.failedWait).toBeNull();
     expect(run.osc11Queries).toBe(1); // asked; no OSC 11 and no DA1 answer, so the launch waited out its bound
     expect(run.da1Queries).toBe(1);
-    const card = welcomeCard(run.raw);
-    expect({ edge: card.edge, colours: card.colours }).toEqual(DARK_CARD); // was without its 48;2;23;23;23 fill
-    expect(card.rows).toBeGreaterThan(2);
-    expect(card.filled).toBe(card.rows); // was 0
+    expect(startColours(run.raw)).toEqual(DARK_START);
   }, 300_000);
 
-  it("ruling 272 — a saved `/theme dark` under TERM=dumb (never asked), colour forced: the card is the full dark theme", async () => {
+  it("ruling 272 — a saved `/theme dark` under TERM=dumb (never asked), colour forced: the screen is drawn in the dark theme", async () => {
     const run = await drive({ files: SAVED("dark"), env: { TERM: "dumb", FORCE_COLOR: "3" }, osc11: WHITE, steps: FIRST_SCREEN });
     expect(run.failedWait).toBeNull();
     expect(run.osc11Queries).toBe(0); // never asked, though this terminal would answer
     expect(run.da1Queries).toBe(0);
-    const card = welcomeCard(run.raw);
-    expect({ edge: card.edge, colours: card.colours }).toEqual(DARK_CARD);
-    expect(card.filled).toBe(card.rows); // was 0
+    expect(startColours(run.raw)).toEqual(DARK_START);
   }, 300_000);
 
   it("ruling 272 — a saved `/theme dark` under TERM=dumb without FORCE_COLOR: never asked, and no colour at all, as before", async () => {
@@ -331,23 +316,18 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     expect(colourCodes(run.raw)).toEqual([]); // chalk writes no colour under TERM=dumb unless FORCE_COLOR turns it on
   }, 300_000);
 
-  it("ruling 272 — a saved `/theme light` on a terminal that answers nothing: the card is the full light theme", async () => {
+  it("ruling 272 — a saved `/theme light` on a terminal that answers nothing: the screen is drawn in the light theme", async () => {
     const run = await drive({ files: SAVED("light"), env: { COLORTERM: "truecolor" }, da1: false, steps: FIRST_SCREEN });
     expect(run.failedWait).toBeNull();
     expect(run.osc11Queries).toBe(1);
-    const card = welcomeCard(run.raw);
-    expect({ edge: card.edge, colours: card.colours }).toEqual(LIGHT_CARD); // was without its 48;2;247;247;247 fill
-    expect(card.filled).toBe(card.rows); // was 0
+    expect(startColours(run.raw)).toEqual(LIGHT_START);
   }, 300_000);
 
-  it("control: a fresh install (no theme chosen) on a terminal that answers nothing keeps the neutral fallback, no fill anywhere", async () => {
+  it("control: a fresh install (no theme chosen) on a terminal that answers nothing keeps the neutral fallback", async () => {
     const run = await drive({ env: { COLORTERM: "truecolor" }, da1: false, steps: FIRST_SCREEN });
     expect(run.failedWait).toBeNull();
     expect(run.osc11Queries).toBe(1);
-    const card = welcomeCard(run.raw);
-    expect({ edge: card.edge, colours: card.colours }).toEqual(NEUTRAL_CARD);
-    expect(card.filled).toBe(0);
-    expect(coloursSet(run.raw).filter((c) => c.kind === "bg"), "no fill of any kind").toEqual([]);
+    expect(startColours(run.raw)).toEqual(NEUTRAL_START);
   }, 300_000);
 
   it("control: NO_COLOR with a saved `/theme dark` is never asked and writes not one colour SGR", async () => {

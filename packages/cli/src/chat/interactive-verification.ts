@@ -8,7 +8,7 @@
  * — after the file edit had already been written. The release posture (`alpha-parity-v1`: no
  * verified pass, no answer) is right for a benchmark; it is wrong for a person watching the work.
  *
- * The interactive policy:
+ * The interactive policy, for the messages that get a look at all (look-verdict.ts: a goal's round, or somebody asked for it):
  *  1. Verify only a run that CLAIMS EFFECTS — one that dispatched a tool which changes state or runs
  *     a command. A read-only answer is never sent to the skeptic, nor one from commands that only looked
  *     something up ({@link chatRunOnlyLooked}), nor is a conversational one —
@@ -32,7 +32,7 @@
  */
 import type { AdversarialVerifyToolCall, AdversarialVerifyTurnEvidence, RunInput, RunOutput } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import { safeTuiDetailText } from "./tui/error-safety.js"; import { asksForALook, type LookFor, namesNothing, personalCaveat, STILL_OPEN } from "./look-verdict.js"; import { isAHelperMissing } from "./team-notice.js"; import { CHAT_COMPLETION_AUDIT_ENV } from "./completion-audit-posture.js";
 
 export const CHAT_VERIFY_RETRIES_ENV = "OMEGA_CHAT_VERIFY_RETRIES";
 /** One repair: enough to fix a concrete flaw the skeptic names, never a multi-minute argument. */
@@ -149,6 +149,14 @@ export function chatTurnReviewEvidence(review: ChatTurnReview): AdversarialVerif
 export const OBSERVATIONAL_CACHE_WRITE_TOOLS: ReadonlySet<string> = new Set(["web_fetch", "web_fetch_many"]);
 
 /**
+ * Whether a call only looked something up. A team that the chat starts with `delegate_to_society` is declared as more than
+ * reading because it costs money and is asked about, but its helpers hold reading tools only (`memberSafeTools` in
+ * society/tool-member-runner.ts). So its answer is one that was looked up, as with `wide_research`.
+ */
+export const onlyLooks = (call: { readonly name: string; readonly readOnly?: boolean | undefined }): boolean =>
+  ownField(call, "readOnly") === true || OBSERVATIONAL_CACHE_WRITE_TOOLS.has(call.name) || call.name === "delegate_to_society";
+
+/**
  * `OMEGA_CHAT_VERIFY_RETRIES`: the interactive repair budget. Absent ⇒ {@link CHAT_VERIFY_RETRIES_DEFAULT}.
  * A present-but-unusable value is REFUSED rather than silently replaced — the same rule as
  * `--max-turns`: substituting a budget the operator did not ask for is how a knob comes to lie.
@@ -176,7 +184,7 @@ export function chatRunClaimsEffects(
   approvalRejections?: readonly { readonly toolName: string; readonly toolCallId: string }[],
 ): boolean {
   if (toolCalls === undefined) return true;
-  const effects = toolCalls.filter((call) => !call.readOnly && !OBSERVATIONAL_CACHE_WRITE_TOOLS.has(call.name));
+  const effects = toolCalls.filter((call) => !onlyLooks(call));
   if (effects.length === 0) return false;
   // ok:false alone proves nothing: a shell can fail after changing files. Only the runtime's
   // host approval-rejection census proves that execution was refused before an effect.
@@ -194,11 +202,18 @@ export function chatRunClaimsEffects(
 /** Rule 1 for commands: true when the surface saw each of the run's effectful calls and every one only read (`ls`, `wc -l`). */
 export function chatRunOnlyLooked(toolCalls: readonly AdversarialVerifyToolCall[] | undefined, review: ChatTurnReview | undefined): boolean {
   if (toolCalls === undefined || review?.readCommands === undefined) return false;
-  return review.readCommands >= toolCalls.filter((call) => !call.readOnly && !OBSERVATIONAL_CACHE_WRITE_TOOLS.has(call.name)).length;
+  return review.readCommands >= toolCalls.filter((call) => !onlyLooks(call)).length;
 }
 
 /** Rule 3's caveat for an answer whose skeptic was asked and could not answer, every time. */
 const VERIFIER_CALL_FAILED_CAVEAT = "⚠ Not verified: the independent check could not run (its model call failed)";
+
+/** Why a look was due, where the surface knows it: the person asked for it, or a round of a goal ends on it. */
+const LOOK_NOT_DONE: Readonly<Record<LookFor, string>> = {
+  asked: "The second look that you asked for could not be done: the model did not answer.",
+  goal: "The second look at this round could not be done: the model did not answer.",
+};
+const LOOK_NAMED_NOTHING = "The second look was not content, but it named nothing.";
 
 /**
  * The one short line a surface shows beside an answer the interactive verifier could not confirm,
@@ -209,21 +224,32 @@ const VERIFIER_CALL_FAILED_CAVEAT = "⚠ Not verified: the independent check cou
  * `metadata` can produce a caveat, and redacted/collapsed like any other model-written text shown in
  * the terminal.
  */
-export function formatVerificationCaveat(output: Pick<RunOutput, "metadata"> | undefined): string | undefined {
+export function formatVerificationCaveat(output: Pick<RunOutput, "metadata"> | undefined, due?: LookFor): string | undefined {
   const receipt = adversarialVerificationReceipt(output);
-  if (receipt?.status === "abstained") {
+  if (receipt === undefined) return undefined;
+  const status = ownField(receipt, "status");
+  if (due !== undefined && status === "abstained" && receipt.capability === "verifier_judgement") return LOOK_NOT_DONE[due];
+  if (status === "refuted" && namesNothing(ownField(receipt, "refutation"))) return LOOK_NAMED_NOTHING;
+  if (status === "abstained") {
     return receipt.capability === "verifier_judgement" && typeof receipt.retries === "number"
       ? VERIFIER_CALL_FAILED_CAVEAT
       : undefined;
   }
-  const claim = receipt?.claim;
-  if (receipt?.status !== "refuted" || typeof claim !== "string" || claim.trim().length === 0) return undefined;
+  const personal = status === "refuted" ? personalCaveat(ownField(receipt, "refutation"), due === "asked" && !isAHelperMissing(output)) : undefined;
+  if (personal !== undefined) return personal === "" ? undefined : safeTuiDetailText(personal);
+  const claim = receipt.claim;
+  if (status !== "refuted" || typeof claim !== "string" || claim.trim().length === 0) return undefined;
   return `⚠ ${safeTuiDetailText(claim)}`;
 }
 
-/** The one line about the check of a full-screen turn. `isRepair`: code that was tested was to be repaired, and was changed. */
-export function turnCheckCaveat(output: Pick<RunOutput, "metadata"> | undefined, isRepair: boolean): string | undefined {
-  return formatVerificationCaveat(output) ?? (isRepair && !chatSkepticJudgedRun(output) ? "⚠ Not verified: nobody looked at this change a second time." : undefined);
+/** Whether that line names something that is still open in what was made or changed. */
+export function saysStillOpen(output: Pick<RunOutput, "metadata"> | undefined): boolean {
+  return formatVerificationCaveat(output)?.startsWith(STILL_OPEN) === true;
+}
+
+/** The one line about the check of a full-screen turn, where one was due. `isRepair`: code that was tested was to be repaired, and was changed. */
+export function turnCheckCaveat(output: Pick<RunOutput, "metadata"> | undefined, isRepair: boolean, due?: LookFor): string | undefined {
+  return formatVerificationCaveat(output, due) ?? (isRepair && adversarialVerificationReceipt(output)?.capability === "verifier_judgement" ? "⚠ Not verified: nobody looked at this change a second time." : undefined);
 }
 
 /** A command of the turn as it may be shown and recorded: secrets masked, on one line, bounded. */
@@ -276,6 +302,10 @@ export interface ChatTurnReview {
   readonly hasChangedCode?: boolean;
   /** The person only took something back: a check would send the agent off to repair what was meant to go. */
   readonly takesBack?: boolean;
+  /** The last test run of the turn, when it failed. */
+  readonly failedTest?: string;
+  /** Whether a file of the folder was written in the turn (look-verdict.ts); absent when the surface cannot tell. */
+  readonly hasNewFiles?: boolean;
 }
 
 /** A turn that only takes something back is not checked. */
@@ -284,3 +314,17 @@ export const needsNoCheck = (review: ChatTurnReview | undefined): boolean => rev
 /** Whether a turn whose words read as conversation has something to check all the same: a failing test that passes now, or changed code. */
 export const hasWorkToCheck = (review: ChatTurnReview | undefined): boolean =>
   review?.evidence?.kind === "red-green" || review?.hasChangedCode === true;
+
+/** Whether each answer that claims work gets its look: where the operator has set how many repairs it may cost, or asks for the full audit. */
+const looksAtEachAnswer = (env: Readonly<Record<string, string | undefined>>): boolean =>
+  (env[CHAT_VERIFY_RETRIES_ENV] ?? "").trim() !== "" || env[CHAT_COMPLETION_AUDIT_ENV]?.trim().toLowerCase() === "always";
+
+/** Which answers a surface has looked at (look-verdict.ts), as the option of the check. Empty where each one is. */
+export const looksWhenAsked = (
+  env: Readonly<Record<string, string | undefined>>,
+  isGoalRound?: () => boolean,
+): { readonly lookFor?: (task: string) => LookFor | undefined } =>
+  looksAtEachAnswer(env) ? {} : { lookFor: (task) => (asksForALook(task) ? "asked" : isGoalRound?.() === true ? "goal" : undefined) };
+
+/** The inputs of background tasks that are looked at because the operator set `OMEGA_BACKGROUND_LANE_VERIFY=1`. */
+export const LOOKED_AT_RUNS = new WeakSet<RunInput>();

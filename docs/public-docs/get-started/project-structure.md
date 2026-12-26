@@ -118,7 +118,7 @@ dist/
 | --- | --- |
 | `.omega/` in the directory a command runs in | What commands write while they run: workflow runs, chat sessions and memory, releases, a sandbox workspace |
 | `~/.omega/` (or `OMEGA_HOME`) | Your credentials from `omega login`, user configuration, caches and the TUI's `chat-input-history.jsonl` (the lines you submit, trimmed, and drafts as typed; some lines are not saved) |
-| `.env` | Keys for a real model and real tools. Ignored by git; `.env.example` lists the names |
+| `.env` | Keys for a real model and real tools. Ignored by git; `.env.example` lists the names. No command reads it by itself: start with `omega --env-file .env dev` |
 
 Chat history and secrets: [see below](project-structure-reference.md#chat-history-is-not-screened-memory).
 

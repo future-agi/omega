@@ -6,7 +6,7 @@ import type { StudioForkPlan, StudioRunView } from "@omega/studio-protocol/clien
 import { FailureCard, type FailureCardProps } from "./FailureCard.js";
 
 const fixture = vi.hoisted(() => {
-  const api = { previewFork: vi.fn(), fork: vi.fn() };
+  const api = { previewFork: vi.fn(), fork: vi.fn(), entry: vi.fn() };
   return {
     api, connection: { call: <T,>(request: (client: typeof api) => T): T => request(api) }, generation: 0,
     host: undefined as CardHost | undefined
@@ -188,6 +188,48 @@ describe("a mounted rate-limit failure requires an explicit retry", () => {
     expect(card).toContain("place_order may have gone through. Check there first.");
     expect(card).toContain("Retry can run place_order a second time");
     expect(fixture.api.fork).not.toHaveBeenCalled();
+  });
+
+  it("names the key of another service that the step needs and the place that takes it, and no Retry that is not there", async () => {
+    const error = "Adapter execution failed: ValueError: No API key provided. Set the SEARCH_API_KEY environment variable.";
+    const failed = { nodeId: "draft", nodeKind: "agent", attempts: 1, declared: 1, step: 1, input: undefined, durationMs: 100, error };
+    const words = (card: CardHost) => renderToStaticMarkup(card.tree).replaceAll("&quot;", '"').replaceAll("&#x27;", "'");
+    fixture.api.entry.mockResolvedValue({ source: { module: "./langgraph.json", export: "needs" } });
+    fixture.api.previewFork.mockRejectedValue(new Error("Studio does not hold a native SDK checkpoint for this checkpoint"));
+    const graph = words(await mount({ failed }));
+    expect(fixture.api.entry).toHaveBeenCalledTimes(1);
+    expect(fixture.api.entry).toHaveBeenCalledWith("support");
+    expect(graph).toContain('data-cause="variable"');
+    expect(graph).toContain("This step needs SEARCH_API_KEY and does not have it.");
+    expect(graph).toContain(error);
+    expect(graph).toContain('add "SEARCH_API_KEY": "" to "env" in langgraph.json');
+    expect(graph).toContain("Then send it again.");
+    expect(graph).not.toMatch(/press Retry|The model could not be reached|model's key/);
+
+    // A step that can be retried says so, and an entry that cannot be read still gets the shell's words.
+    fixture.api.entry.mockRejectedValue(new Error("gone"));
+    fixture.api.previewFork.mockResolvedValue({ plan: PLAN });
+    const own = words(await mount({ failed }));
+    expect(own).toContain("Set SEARCH_API_KEY in the shell where you start omega dev and start it again. Then press Retry this step: the steps before it are reused.");
+
+    // The model's own key keeps its words, also where no Retry is on offer.
+    fixture.api.previewFork.mockRejectedValue(new Error("Studio does not hold a native SDK checkpoint for this checkpoint"));
+    const missing = { ...failed, error: "Agent execution failed: Error: No API key provided. Set the OPENAI_API_KEY environment variable." };
+    for (const source of [{ source: { module: "./langgraph.json" }, runtime: { language: "python" } }, { source: { module: "omega:node-discovery" }, runtime: { language: "node" } }]) {
+      fixture.api.entry.mockResolvedValue(source);
+      const model = words(await mount({ failed: missing }));
+      expect(model).toContain("The model could not be reached with the credentials this machine has.");
+      expect(model).toContain("Set the model's key for omega dev, then send it again.");
+    }
+    // A JavaScript graph gets it only when langgraph.json names it.
+    fixture.api.entry.mockResolvedValue({ source: { module: "./langgraph.json" }, runtime: { language: "node" } });
+    const script = words(await mount({ failed: missing }));
+    expect(script).toContain("The model could not be reached with the credentials this machine has.");
+    expect(script).toContain('Set OPENAI_API_KEY in the shell where you start omega dev, add "OPENAI_API_KEY": "" to "env" in langgraph.json');
+    // Nothing else reads the entry.
+    fixture.api.entry.mockClear();
+    await mount({ failed: { ...failed, error: "Request failed with status 401 Unauthorized" } });
+    expect(fixture.api.entry).not.toHaveBeenCalled();
   });
 
   it("cannot retry by itself after retry eligibility is revoked", async () => {

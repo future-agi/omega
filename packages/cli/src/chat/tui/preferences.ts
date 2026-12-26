@@ -1,4 +1,5 @@
 import { existsSync, writeFileSync } from "node:fs";
+import { versionIn } from "../../cli-version.js";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
@@ -47,6 +48,12 @@ export interface TuiPreferences {
   readonly stepsOpen?: boolean;
   /** The one line about the closed steps was said (run-words.ts, `stepsClosedNotice`). */
   readonly stepsClosedSaid?: boolean;
+  /** The one line about files that open with a click was said (run-words.ts, `clickNotice`). */
+  readonly clickSaid?: boolean;
+  /** `/message-box`: `bottom` keeps it there while the chat scrolls above it (absent: the terminal scrolls). */
+  readonly messageBox?: "bottom" | "end";
+  /** The version of the last start, for what is new since then (whats-new.ts). */
+  readonly startedVersion?: string;
   /** `/focus` answer-first transcript projection. */
   readonly focus?: boolean;
   /** W2-12 — animation motion level (one of {@link MOTION_LEVELS}). `off` = the `/access` calm surface. */
@@ -101,7 +108,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; focus?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; clickSaid?: boolean; startedVersion?: string; focus?: boolean; messageBox?: "bottom" | "end"; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -124,6 +131,16 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.stepsClosedSaid === "boolean") {
     out.stepsClosedSaid = input.stepsClosedSaid;
+  }
+  if (typeof input.clickSaid === "boolean") {
+    out.clickSaid = input.clickSaid;
+  }
+  if (input.messageBox === "bottom" || input.messageBox === "end") {
+    out.messageBox = input.messageBox;
+  }
+  const startedVersion = versionIn(input.startedVersion);
+  if (startedVersion !== undefined) {
+    out.startedVersion = startedVersion;
   }
   if (typeof input.focus === "boolean") {
     out.focus = input.focus;

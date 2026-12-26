@@ -1,6 +1,9 @@
+import { partGoals } from "./delegate-parts.js";
 import { builtInToolCallName, type JsonObject, type ToolApprovalRequest } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { OMEGA_TASK_TREE_ORGANISM_ENTRYPOINT_TOOLS } from "./task-tree-core-catalog.js";
+import { mayAskForHelpers, sentenceAsksForHelpers } from "./asks-for-helpers.js";
+import type { CardYes } from "./types.js";
 import { parseTaskTreeBackgroundContinuationPrompt, taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
 import {
   chatWorkflowTaskTreeContinuationControlMessage,
@@ -106,29 +109,59 @@ export function taskTreeOrchestrationSummary(request: ToolApprovalRequest): stri
   const task = stringArg(args, "task");
   const node = stringArg(args, "nodeId");
   const withTask = (lead: string): string => task !== undefined ? `${lead}: ${clipAtWord(task, SUMMARY_TASK_CHARS)}` : lead;
-  const withNode = (lead: string): string => node !== undefined ? `${lead} (node ${clipAtWord(node, 40)})` : lead;
+  const withNode = (lead: string): string => node !== undefined ? `${lead}: ${clipAtWord(node, 40)}` : lead;
   switch (String(request.toolName)) {
     case "run_task_tree":
       return withTask("Plan and run this as a task tree");
     case "dispatch_task_tree":
       return withTask("Plan this as a task tree and start its background lanes");
     case "drive_task_tree":
-      return withNode("Continue the task tree — run its next ready steps");
+      return withNode("Go on with the next parts of the plan");
     case "advance_task_tree":
-      return withNode("Advance the task tree — start its next ready lanes");
+      return withNode("Start helpers for the next parts of the plan");
     case "continue_task_tree":
-      return "Continue the task tree — start more of its background lanes";
+      return "Start more helpers for the parts of the plan that wait";
     case "run_task_tree_direct":
-      return withNode("Run the task tree's coordinator step");
+      return withNode("Do Omega's own part of the plan");
     case "run_task_tree_elastic":
-      return withNode("Run an elastic team on the task tree");
+      return withNode("Let a team of helpers work on the plan");
     case "run_task_tree_society":
-      return withNode("Run a delegated team on the task tree");
-    case "delegate_to_society":
-      return withTask("Delegate this to a team of agents");
+      return withNode("Let a team of helpers work on the plan");
+    case "delegate_to_society": {
+      const goals = task === undefined ? partGoals(args) : [];
+      return goals.length === 0
+        ? withTask("Delegate this to a team of agents")
+        : `Delegate this to a team of ${goals.length} agents: ${clipAtWord(goals.join("; "), SUMMARY_TASK_CHARS)}`;
+    }
     default:
-      return withTask("Run a task-tree step");
+      return withTask("Do a part of the plan");
   }
+}
+
+/** Calls that let helpers go on who were asked about before. */
+const GOES_ON: ReadonlySet<string> = new Set(["drive_task_tree", "advance_task_tree", "continue_task_tree"]);
+
+/** The card when nobody asked for helpers. `forTheChat`: a yes for the whole chat can be given here. */
+export function helpersCard(request: ToolApprovalRequest, forTheChat: boolean): CardYes {
+  // Who is to work on it, when the call says so: one task each, or one role each.
+  const named = ["children", "roles"].map((key) => ownField(request.arguments, key)).find(Array.isArray);
+  const count = named?.length ?? 0;
+  const helpers = count === 0 ? "helpers" : count === 1 ? "a helper" : `${count} helpers`;
+  const goesOn = GOES_ON.has(String(request.toolName)), part = stringArg(request.arguments, "nodeId");
+  const besides = Object.entries(request.arguments).filter(([name]) => name !== "nodeId").map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join("\n");
+  return {
+    title: goesOn ? `go on with ${part === undefined ? "the next parts" : `the part "${clipAtWord(part, 40)}"`} of its plan` : `let ${helpers} work on this`,
+    ...(goesOn ? { isSaid: true as const, ...(besides === "" ? {} : { fields: besides }) } : {}),
+    about: "task",
+    because: "helpers cost more than Omega alone",
+    ...(forTheChat
+      ? {
+        again: "don't ask again about helpers until you close Omega",
+        brief: "helpers",
+        note: "What a helper wants to change or run is still a question of its own.",
+      }
+      : {}),
+  };
 }
 
 /**
@@ -152,6 +185,13 @@ const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|cannot|never|without|not|no|
 const ORCHESTRATION_VERB = String.raw`\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b`;
 const ORCHESTRATION_VERB_PATTERN = new RegExp(ORCHESTRATION_VERB, "iu");
 
+/** Whether a sentence asks. `asked` is its part before a word that rules something out; empty when the sentence before it did. */
+type IsAsk = (asked: string, sentence: string) => boolean;
+const asksForOrchestration: IsAsk = (asked, sentence) => {
+  const verb = ORCHESTRATION_VERB_PATTERN.exec(asked);
+  return !sentence.includes("?") && verb !== null && ORCHESTRATION_OBJECT_PATTERN.test(asked.slice(verb.index + verb[0].length));
+};
+
 /**
  * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
  * ahead of the verb, in another sentence or in a question is not an ask ("A task tree is not what I want. Just do it").
@@ -159,11 +199,10 @@ const ORCHESTRATION_VERB_PATTERN = new RegExp(ORCHESTRATION_VERB, "iu");
  * sentence left open rules this whole sentence out. `ruledOut`: what stands after the negation. `negationOpen`: this
  * sentence leaves one open for the next.
  */
-function sentenceAsks(sentence: string, negated: boolean): { readonly asks: boolean; readonly ruledOut: string | undefined; readonly negationOpen: boolean } {
+function sentenceAsks(sentence: string, negated: boolean, isAsk: IsAsk): { readonly asks: boolean; readonly ruledOut: string | undefined; readonly negationOpen: boolean } {
   const negation = negated ? null : NEGATION_PATTERN.exec(sentence);
   const asked = negated ? "" : negation === null ? sentence : sentence.slice(0, negation.index);
-  const verb = ORCHESTRATION_VERB_PATTERN.exec(asked);
-  const asks = !sentence.includes("?") && verb !== null && ORCHESTRATION_OBJECT_PATTERN.test(asked.slice(verb.index + verb[0].length));
+  const asks = !negated && isAsk(asked, sentence);
   // A negation with no word after it before its sentence ends ("Do not.", "Don't, e.") has what it rules out after the
   // break, so it rules out the next sentence too; "No rush." ends with what it ruled out.
   const ruledOut = negated ? sentence : negation === null ? undefined : sentence.slice(negation.index + negation[0].length);
@@ -238,10 +277,22 @@ function introducedEnd(text: string, start: number): number {
 
 /** True only when the text asks for orchestration in orchestration words (see {@link ORCHESTRATION_OBJECT}). */
 export function orchestrationVocabularyRequested(text: string): boolean {
+  return anySentenceAsks(text, asksForOrchestration);
+}
+
+/**
+ * Did the person ask for helpers in this message, in words of any kind: a team, five agents, a swarm? The team that Omega
+ * then starts was asked for. For what a card says and skips only: how the message is worked on does not depend on it.
+ */
+export function helpersRequested(message: string): boolean {
+  return mayAskForHelpers(message) && anySentenceAsks(message, sentenceAsksForHelpers);
+}
+
+function anySentenceAsks(text: string, isAsk: IsAsk): boolean {
   let negated = false;
   for (let start = 0; start < text.length; ) {
     let end = sentenceEnd(text, start);
-    const read = sentenceAsks(text.slice(start, end), negated);
+    const read = sentenceAsks(text.slice(start, end), negated, isAsk);
     if (read.asks) return true;
     negated = read.negationOpen;
     // "Do not do the following:" rules out the list or the lines it introduces.

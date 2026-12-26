@@ -3,6 +3,7 @@ import type { ModelProvider, ModelRequest, TraceEvent } from "@omega/core";
 import { createChatModelSkepticVerifier } from "./omega-runtime.js";
 import {
   createRefusedAnswers,
+  createTakenBack,
   isSameAnswer,
   withoutSameAnswer,
   refusedAnswerLine,
@@ -32,6 +33,30 @@ it("the same answer is only the same text", () => {
     ["", ""],
   ] as const)
     expect(isSameAnswer(last, shown), last).toBe(false);
+});
+
+it("a text after which the agent goes on stays, with why below it; the same words again are not shown twice", () => {
+  const back = createTakenBack();
+  const cut = "Omega went on: the answer had reached the length limit of the model.";
+  const kept = "Row 1\nRow 2\nRo";
+  expect(back(1, "output_truncation", kept)).toEqual({ kept, line: cut });
+  expect(back(1, "output_truncation", `${kept}\n`)).toEqual({ line: "" });
+  expect(back(1, "output_truncation", "Row 1")).toEqual({ kept: "Row 1", line: cut });
+  expect(back(2, "output_truncation", "Row 1")).toEqual({ kept: "Row 1", line: cut });
+  expect(back(2, "completion_contract_unmet", " ")).toEqual({
+    line: "",
+  });
+  // It comes back at once, as it is or with what was found below it: nothing to say.
+  for (const reason of [
+    "adversarial_verify_refuted",
+    "verification_not_passed",
+    "canonical_response_changed",
+  ])
+    expect(back(3, reason, kept), reason).toEqual({ line: "" });
+  expect(back(3, "run_failed", kept).line).toBe(
+    "The unfinished reply was taken back (run_failed).",
+  );
+  expect(back(3, undefined, kept).line).toBe("The unfinished reply was taken back (unspecified).");
 });
 
 describe("a last answer that comes in pieces, behind a refused one", () => {
@@ -183,6 +208,55 @@ describe("a refused answer", () => {
     expect(answers.takeRows()).toEqual([]);
   });
 
+  it("an answer after which the agent went on by itself stands in the same rows, a long one with its first and last part", () => {
+    const { answers } = start();
+    answers.wentOn("Row 1, Row 2, Ro", "output_truncation");
+    answers.refused(game);
+    answers.observe(refusal(game.flaw, false));
+    answers.wentOn("See a.html.\n", "completion_contract_unmet");
+    const rows = answers.takeRows().map(({ role, content }) => `${role}: ${String(content)}`);
+    expect(rows[0]).toBe(
+      "assistant: Row 1, Row 2, Ro\n\n[this answer was cut off at the length limit of the model. Omega went on after it]",
+    );
+    expect(rows[1]).toContain("[a check found something in this answer: ");
+    expect(rows[2]).toBe(
+      "assistant: See a.html.\n\n[Omega was not done yet with this answer and went on working after it]",
+    );
+    expect(rows).toHaveLength(3);
+    const long = Array.from({ length: 9_000 }, (_, row) => `Row ${row + 1}`).join("\n");
+    answers.wentOn(long, "output_truncation");
+    const told = String(answers.takeRows()[0]!.content);
+    expect(told.length).toBeLessThan(11_300);
+    expect(told).toMatch(/^Row 1\nRow 2\n/u);
+    expect(told).toMatch(
+      /\nRow(?: \d+)?\n\n\[the middle of this answer is left out here; the person has read all of it\]\n\n/u,
+    );
+    expect(told).toMatch(/\nRow 9000\n\n\[this answer was cut off at the length limit/u);
+    // A text without a blank has at least its first part.
+    answers.wentOn("x".repeat(20_000), "output_truncation");
+    expect(String(answers.takeRows()[0]!.content)).toMatch(/^x{8000}\n\n\[the middle/u);
+    answers.wentOn("Row 1", "output_truncation");
+    answers.newTurn();
+    expect(answers.takeRows()).toEqual([]);
+  });
+
+  it("the model hears once for each cut text on the screen that it goes on where it stopped", () => {
+    const { answers } = start();
+    const told = (): unknown =>
+      (answers.goOnAfterCut as Record<symbol, () => unknown>)[
+        Symbol.for("omega.runtime.go-on-after-cut")
+      ]!();
+    expect(told()).toBeUndefined();
+    answers.wentOn("Row 1, Row 2, Ro", "output_truncation");
+    expect(told()).toMatch(/on the screen up to there\. Go on exactly where it stopped/u);
+    expect(told()).toBeUndefined();
+    answers.wentOn("See a.html.", "completion_contract_unmet");
+    expect(told()).toBeUndefined();
+    answers.wentOn("Row 1, Row 2, Ro", "output_truncation");
+    answers.newTurn();
+    expect(told()).toBeUndefined();
+  });
+
   it("has to say something", () => {
     const { answers } = start();
     expect(answers.refused({ answer: "  \n", flaw: "empty" })).toBe(false);
@@ -205,7 +279,7 @@ describe("a refused answer", () => {
 
   it("has one line below it, bounded, with no key in it", () => {
     expect(refusedAnswerLine("mul.js still adds")).toBe(
-      "↻ A second look found: mul.js still adds. Omega works on it.",
+      "A second look sees this differently: mul.js still adds.",
     );
     const key = ["sk", "ant", "api03", "not-a-real-key-0123456789abcdef"].join("-");
     const line = refusedAnswerLine(
@@ -218,7 +292,11 @@ describe("a refused answer", () => {
 });
 
 describe("the second model of a surface that shows a refused answer", () => {
-  const ask = async (reply: string, onRefused?: (refused: RefusedAnswer) => boolean) => {
+  const ask = async (
+    reply: string,
+    onRefused?: (refused: RefusedAnswer) => boolean,
+    more: object = {},
+  ) => {
     const requests: ModelRequest[] = [];
     const provider: ModelProvider = {
       id: "fixture",
@@ -245,6 +323,7 @@ describe("the second model of a surface that shows a refused answer", () => {
       task: "make add.js and mul.js",
       claimedSolution: "Made both.",
       toolCalls: [{ id: "1", name: "file_write", readOnly: false, ok: true }],
+      ...more,
     });
     return { verdict, prompt: String(requests[0]?.messages.at(-1)?.content) };
   };
@@ -270,6 +349,18 @@ describe("the second model of a surface that shows a refused answer", () => {
       "What they asked for and what they forbade before still holds.",
     );
     expect(verdict[SEND_BACK]).toContain("(a rule of Omega for this step, not of the person)");
+  });
+
+  it("reads an answer with the parts that the length limit cut, and hands over the last of them", async () => {
+    const refused: RefusedAnswer[] = [];
+    const parts = {
+      claimedSolution: "1. pear\n2. app" + "le\n3. plum",
+      [Symbol.for("omega.adversarial-verify.last-part")]: "le\n3. plum",
+    };
+    const show = (one: RefusedAnswer): boolean => refused.push(one) > 0;
+    const { prompt } = await ask(WRONG, show, parts);
+    expect(prompt).toContain("1. pear\n2. apple\n3. plum");
+    expect(refused).toEqual([{ answer: "le\n3. plum", flaw: "mul.js is missing" }]);
   });
 
   it("says when it begins to look and when it has ended, also when its call fails, and nothing when it does not look", async () => {

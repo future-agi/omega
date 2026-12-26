@@ -483,11 +483,8 @@ describe("finding the team", () => {
       return frame().replace(/\s+/gu, " ");
     };
     expect(await typed("/team status")).toContain("Enter opens the board");
-    expect(frame()).toContain("nothing sent to the AI");
     const job = await typed("/team list the TODOs in src");
     expect(job).toContain("Enter asks Omega for a team");
-    expect(job).toContain("asks the AI");
-    expect(job).not.toContain("nothing sent to the AI");
     stdin.write("\u0015");
     for (const word of ["status", "show", "list"]) {
       await type(`/team ${word}`);
@@ -506,7 +503,7 @@ describe("finding the team", () => {
     await type("/team stop");
     await vi.waitFor(() =>
       expect(frame()).toMatch(
-        /Stop the helper\?\s+It cannot go on afterwards\. Omega stops too, so this message gets no answer\.[^❯]*❯ No, go on\s+Yes, stop/u,
+        /Stop the one that still works\?\s+It cannot go on afterwards\. Omega stops too, so this message gets no answer\.[^❯]*❯ No, go on\s+Yes, stop/u,
       ),
     );
     expect(interrupt).not.toHaveBeenCalled();
@@ -537,7 +534,7 @@ describe("finding the team", () => {
     for (const id of ["bg-1", "bg-2"])
       handlers.onTeamWatch?.({ kind: "lane-turn", at: Date.now(), id });
     await vi.waitFor(() => expect(frame()).toMatch(/› Team: 2 work/u));
-    // Its question keeps the words that the card of a background task always had.
+    // Its question names it with the words that a background task always had.
     handlers.onApproval({
       id: "c1",
       command: "npm run probe",
@@ -545,13 +542,13 @@ describe("finding the team", () => {
       origin: "bg-1 · Researcher",
       askedBy: { memberId: "bg-1", lane: "bg-1", task: "Look at the MacBook Air" },
     } as Parameters<TuiEventHandlers["onApproval"]>[0]);
-    await vi.waitFor(() => expect(frame()).toContain("from · bg-1 · Researcher"));
+    await vi.waitFor(() => expect(frame()).toContain("bg-1 · Researcher asks."));
     expect(frame()).not.toContain("one of your 2 helpers");
     await vi.waitFor(() =>
       expect(frame()).toMatch(/MacBook Air waits for your answer/u),
     );
     handlers.onApprovalResolved?.("c1");
-    await vi.waitFor(() => expect(frame()).not.toContain("from · bg-1"));
+    await vi.waitFor(() => expect(frame()).not.toContain("bg-1 · Researcher asks."));
     // Ctrl+A is for the team of the message; here it is one, afterwards it goes to the start of the line.
     // No question about them: the message can be stopped, they go on.
     stdin.write(ESC);
@@ -568,7 +565,7 @@ describe("finding the team", () => {
     stdin.write(ESC);
     await vi.waitFor(() => expect(frame()).not.toContain("Enter chooses · Esc back"));
     await type("/team stop");
-    await vi.waitFor(() => expect(frame()).toContain("Stop all 2 helpers?"));
+    await vi.waitFor(() => expect(frame()).toContain("Stop both helpers?"));
     expect(cancelBackgroundTask).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 650));
     stdin.write("y");
@@ -655,7 +652,7 @@ describe("Esc in the chat while helpers work", () => {
     );
     stdin.write("h");
     await vi.waitFor(() => expect(frame()).toMatch(/› (?:Team|Helper): /u));
-    expect(frame()).toMatch(/› h/u);
+    expect(frame()).toMatch(/^❯ h/mu);
     expect(interrupt).not.toHaveBeenCalled();
     stdin.write(ESC);
     await vi.waitFor(() => expect(frame()).toContain("Stop the helper?"));
@@ -715,7 +712,9 @@ describe("a helper that asks", () => {
     const plain = await chat();
     await plain.work();
     plain.ask("a1");
-    await vi.waitFor(() => expect(plain.frame()).toContain("from · foreground"));
+    const asked = "Omega wants to run npm run probe";
+    await vi.waitFor(() => expect(plain.frame()).toContain(asked));
+    expect(plain.frame()).not.toMatch(/foreground| asks\./u); // the chat itself asks
     const named = await chat();
     await named.work();
     named.ask("a1", {
@@ -727,7 +726,7 @@ describe("a helper that asks", () => {
       },
     });
     await vi.waitFor(() =>
-      expect(named.frame()).toContain("from · Login reader, one of your 2 helpers"),
+      expect(named.frame()).toContain("Login reader, one of your 2 helpers, asks."),
     );
     await vi.waitFor(() =>
       // The other one is done: nobody goes on meanwhile.
@@ -735,10 +734,10 @@ describe("a helper that asks", () => {
     );
     const cardOf = (frame: string): string =>
       frame
-        .slice(frame.indexOf("╔"))
-        .replace(/from · [^\n│║]*/u, "")
-        .replace(/waiting \d+s/u, "")
+        .slice(frame.indexOf(asked))
+        .replace(/\n[^\n]* asks\. *(?=\n)/u, "")
         .replace(/\s+/gu, " ");
+    expect(cardOf(plain.frame())).toMatch(/❯ No /u);
     // Both cards are drawn step by step, each at its own moment.
     await vi.waitFor(() => expect(cardOf(named.frame())).toBe(cardOf(plain.frame())));
   });

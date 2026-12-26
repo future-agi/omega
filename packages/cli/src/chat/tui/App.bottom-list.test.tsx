@@ -107,7 +107,7 @@ describe("Down from the message", () => {
     await press(DOWN);
     await vi.waitFor(() =>
       expect(screen()).toMatch(
-        /Running now\n {2}❯ npm run dev · 12m\n {4}All steps of this chat\n {4}What Omega may do: asks first\n {4}62% context left\n\s*\n {2}Enter chooses · Esc back/u,
+        /Running now\n {2}❯ npm run dev · 12m\n {4}All steps of this chat\n {4}Files of this chat\n {4}What Omega may do: asks first\n {4}62% context left\n\s*\n {2}Enter chooses · Esc back/u,
       ),
     );
     expect(screen()).toMatch(
@@ -123,7 +123,7 @@ describe("Down from the message", () => {
     );
     await press(DOWN, ENTER);
     await vi.waitFor(() => expect(killed).toEqual(["job_1"]));
-    await vi.waitFor(() => expect(screen()).toContain("type a task"));
+    await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
     // The row knows at once that it is over.
     await vi.waitFor(() => expect(screen()).not.toMatch(/npm run dev, 12m/u), { timeout: 700 });
   });
@@ -153,12 +153,12 @@ describe("Down from the message", () => {
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press(ESC);
-    await vi.waitFor(() => expect(screen()).toMatch(/│ › fix the login/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/^❯ fix the login/mu));
     expect(screen()).not.toContain("Running now");
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press(DOWN, UP, UP);
-    await vi.waitFor(() => expect(screen()).toMatch(/│ › fix the login/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/^❯ fix the login/mu));
   });
 
   it("gives what is typed to the message", async () => {
@@ -166,31 +166,31 @@ describe("Down from the message", () => {
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press("h", "i");
-    await vi.waitFor(() => expect(screen()).toMatch(/│ › hi/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/^❯ hi/mu));
   });
 
   const START = "\u001b[200~";
   const END = "\u001b[201~";
   it.each<[how: string, before: string[], paste: string[], box: RegExp]>([
-    ["one row", [DOWN], [`${START}second words${END}`], /› second words/u],
+    ["one row", [DOWN], [`${START}second words${END}`], /❯ second words/u],
     [
       "behind what stands in the box",
       [..."fix ", DOWN],
       [`${START}second words${END}`],
-      /› fix second words/u,
+      /❯ fix second words/u,
     ],
-    ["in pieces", [DOWN], [START, "second", " words", END], /› second words/u],
-    ["three rows", [DOWN], [`${START}one\rtwo\r\n\tthree${END}`], /› one[\s│]+two[\s│]+three/u],
+    ["in pieces", [DOWN], [START, "second", " words", END], /❯ second words/u],
+    ["three rows", [DOWN], [`${START}one\rtwo\r\n\tthree${END}`], /❯ one[\s│]+two[\s│]+three/u],
     ["200 rows", [DOWN], [`${START}${"a row\r".repeat(200)}${END}`], /\[pasted 20\d lines/u],
-    ["without marks", [DOWN], ["one\rtwo\rthree"], /› one[\s│]+two[\s│]+three/u],
+    ["without marks", [DOWN], ["one\rtwo\rthree"], /❯ one[\s│]+two[\s│]+three/u],
     [
       "with a line end, while the mark is on Stop it",
       [DOWN, ENTER, DOWN],
       [`${START}one\r${END}`],
-      /› one/u,
+      /❯ one/u,
     ],
-    ["after Esc", [DOWN, ESC], [`${START}second words${END}`], /› second words/u],
-    ["whose end never comes", [DOWN], [`${START}second words`], /› second words/u],
+    ["after Esc", [DOWN, ESC], [`${START}second words${END}`], /❯ second words/u],
+    ["whose end never comes", [DOWN], [`${START}second words`], /❯ second words/u],
   ])("a paste goes to the message as it is: %s", async (_how, before, paste, box) => {
     const { screen, press, sent, killed } = await open([server()]);
     await press(...before);
@@ -212,7 +212,7 @@ describe("Down from the message", () => {
     await vi.waitFor(() => expect(screen()).toContain("Nothing runs beside this chat"));
     await press("row 2\r");
     await press(`three${END}`);
-    await vi.waitFor(() => expect(screen()).toMatch(/› one[\s│]+row 1[\s│]+row 2[\s│]+three/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/❯ one[\s│]+row 1[\s│]+row 2[\s│]+three/u));
     expect(sent).toEqual([]);
   });
 
@@ -225,7 +225,7 @@ describe("Down from the message", () => {
     await press("two\r");
     await new Promise((resolve) => setTimeout(resolve, 700));
     await press(`three${END}`);
-    await vi.waitFor(() => expect(screen()).toMatch(/› one[\s│]+two[\s│]+three/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/❯ one[\s│]+two[\s│]+three/u));
     expect(sent).toEqual([]);
   });
 
@@ -243,7 +243,7 @@ describe("Down from the message", () => {
     await vi.waitFor(() =>
       expect(screen()).toMatch(/Nothing runs beside this chat\n {2}❯ All steps of this chat/u),
     );
-    await press(DOWN, DOWN, ENTER);
+    await press(DOWN, DOWN, DOWN, ENTER);
     await vi.waitFor(() =>
       expect(screen()).toMatch(
         /62% context left\n {2}this model holds 200k tokens\n {2}this chat 49k\n {2}what Omega is told 9\.0k\n {2}its tools 18k\n {2}❯ Shorten the chat/u,
@@ -251,6 +251,42 @@ describe("Down from the message", () => {
     );
     await press(ENTER);
     await vi.waitFor(() => expect(slash).toEqual(["/compact"]));
+  });
+
+  it("goes back exactly one step with Esc: to this list, on the line the person came from", async () => {
+    const { screen, press } = await open([server()]);
+    await press(DOWN, DOWN, DOWN, DOWN, ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("What may Omega do without asking?"));
+    await press(ESC);
+    await vi.waitFor(() =>
+      expect(screen()).toMatch(/Running now\n[^❯]*❯ What Omega may do: asks first/u),
+    );
+    await press(UP, UP, ENTER);
+    await vi.waitFor(() => expect(screen()).not.toContain("Running now"));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).toMatch(/Running now\n[^❯]*❯ All steps of this chat/u));
+    await press(DOWN, DOWN, DOWN, ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("❯ Shorten the chat"));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).toMatch(/Running now\n[^❯]*❯ 62% context left/u));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).not.toContain("Running now"));
+  });
+
+  it("goes back to the message from a screen that was opened with its own key, also after one was opened from the list", async () => {
+    const { screen, press } = await open([server()]);
+    await press(DOWN, DOWN, ENTER);
+    await vi.waitFor(() => expect(screen()).not.toContain("Running now"));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).toContain("❯ All steps of this chat"));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).not.toContain("Running now"));
+    const message = screen();
+    await press("\u000f");
+    await vi.waitFor(() => expect(screen()).not.toBe(message));
+    await press(ESC);
+    await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+    expect(screen()).not.toContain("Running now");
   });
 
   it("keeps the mark on its line when something above it ends", async () => {

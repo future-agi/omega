@@ -26,10 +26,12 @@ export const repositoryOnDisk: OnDisk = (folder) =>
 /** The folder with a `.git`, whatever that is. It is not followed. */
 function folderWithGit(folder: string): { readonly top?: string } {
   for (let top = path.resolve(folder); ; top = path.dirname(top)) {
-    if (isThere(path.join(top, ".git"))) return { top };
+    if (hasGit(top)) return { top };
     if (path.dirname(top) === top) return {};
   }
 }
+/** Whether something in `folder` has the name `.git`: a folder, a file, or a link, which is not followed. */
+export const hasGit = (folder: string): boolean => isThere(path.join(folder, ".git"));
 function isThere(place: string): boolean {
   try {
     return lstatSync(place, { throwIfNoEntry: false }) !== undefined;

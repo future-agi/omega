@@ -15,6 +15,7 @@ import {
 } from "@omega/core";
 import { STUDIO_SUBAGENT_EVENT_KIND, StudioProtocolError, type StudioErrorCode } from "@omega/studio-protocol";
 import type { StudioAttemptCallsOption } from "../runs/executor.js";
+import type { StudioLateEventsOption } from "../runs/late-attempt.js";
 import type { StudioAttemptCalls } from "../tool-approvals/attempt-scope.js";
 import { sharingParts } from "../runs/checkpoint-difference.js";
 import { checkpointsInRow, checkpointTexts } from "../runs/checkpoint-rows.js";
@@ -30,7 +31,7 @@ export type StudioParentIpc = StudioIpc<StudioParentCalls, StudioWorkerCalls, St
 export interface StudioRemoteAttempt {
   readonly entryId: string;
   readonly input: AgentWorkflowRunInput["input"];
-  readonly options: (OmegaWorkflowRunOptions | OmegaWorkflowResumeOptions) & StudioAttemptCallsOption;
+  readonly options: (OmegaWorkflowRunOptions | OmegaWorkflowResumeOptions) & StudioAttemptCallsOption & StudioLateEventsOption;
   readonly from?: StudioWorkerResumePoint;
 }
 
@@ -244,7 +245,10 @@ export class StudioRemoteAttempts {
       const own = this.inflight.get(id)?.runId;
       this.inflight.delete(id);
       if (onEvent !== undefined || studioAskedRuns !== undefined) {
-        this.settled.set(id, { onEvent, runId: own, channel: ipc, askedRuns: studioAskedRuns });
+        // The attempt's own hook reaches the whole run, so it is kept only by the late one, until the run is stored.
+        const late = Object.hasOwn(attempt.options, "studioLateEvents") ? attempt.options.studioLateEvents : undefined;
+        if (onEvent !== undefined) late?.through(onEvent);
+        this.settled.set(id, { onEvent: late?.onEvent ?? onEvent, runId: own, channel: ipc, askedRuns: studioAskedRuns });
         while (this.settled.size > SETTLED_ATTEMPTS) this.settled.delete(this.settled.keys().next().value!);
       }
       if (this.inflight.size === 0) for (const resolve of [...this.idle]) { this.idle.delete(resolve); resolve(); }

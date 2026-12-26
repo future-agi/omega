@@ -63,8 +63,8 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
       ["--spend-warn"],
       ["--provider", "openai"],
       ["--moodel", "gpt-5"],
-      ["--continue"],
-      ["--session", "sess-1"],
+      ["--continue", "fix the login"],
+      ["--session"],
       ["--permission-profile", "strict"],
       ["--trust-directory", "trusted"],
       ["--full-access"],
@@ -187,7 +187,7 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     delete env["OMEGA_MANAGED_POLICY_CACHE_PATH"];
 
     for (const flag of CHAT_TUI_VALUE_FLAGS) {
-      if (FAST_BOOT_ALLOWED_VALUE_FLAGS.has(flag)) continue;
+      if (FAST_BOOT_ALLOWED_VALUE_FLAGS.has(flag) || flag === "--session") continue; // --session: first-screen-checked.test.tsx
       expect(hasOnlyFastBootAllowedArgs([flag, "val"]), flag).toBe(false);
       const handled = await tryRunFastChatTui([flag, "val"], {
         env,
@@ -198,7 +198,7 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     }
 
     for (const flag of CHAT_TUI_BOOL_FLAGS) {
-      if (FAST_BOOT_ALLOWED_BOOL_FLAGS.has(flag)) continue;
+      if (FAST_BOOT_ALLOWED_BOOL_FLAGS.has(flag) || flag === "--continue") continue; // --continue: first-screen-checked.test.tsx
       expect(hasOnlyFastBootAllowedArgs([flag]), flag).toBe(false);
       const handled = await tryRunFastChatTui([flag], {
         env,

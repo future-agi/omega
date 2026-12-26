@@ -5,7 +5,7 @@
  *
  * - (1) `/next` (an alias of /blockers) plus Enter runs it; the composer used to read it as half of `/next-step`
  *   and rewrite the line to `/now ` (Composer.tsx knownCommandTokens);
- * - (2) `/m1` and the other aliases no menu row matches show no false "No command /m1" panel;
+ * - (2) `/m1` and the other aliases no menu row matches show no false "There is no /m1";
  * - (9) no full-screen command card names a maintainer command in its example or next steps.
  *
  * The Composer rows are wired the way App wires it (`commands` from allSlashCommandNames, `commandEntries` from
@@ -141,7 +141,7 @@ describe("without OMEGA_MAINTAINER: no list offers a maintainer command, and typ
   });
 
   it.each(ALL_TYPED.map((token) => [token] as const))(
-    "%s: not in the menu catalog, bare / or Tab; Enter sends it as typed, idle and during a turn, with no 'No command' panel",
+    "%s: not in the menu catalog, bare / or Tab; Enter sends it as typed, idle and during a turn, and nothing says that it does not exist",
     async (token) => {
       expect(catalog.map((entry) => entry.name), "menu catalog").not.toContain(token);
       expect(names, "Tab completion names").not.toContain(token);
@@ -149,7 +149,7 @@ describe("without OMEGA_MAINTAINER: no list offers a maintainer command, and typ
 
       for (const busy of [false, true]) {
         const result = await enterInComposer(token, { catalog, names, unlisted }, busy);
-        expect(result.frame, `${token} busy=${busy}: the composer holding it`).not.toContain(`No command ${token}`);
+        expect(result.frame, `${token} busy=${busy}: the composer holding it`).not.toContain(`There is no ${token}`);
         expect(result.submitted, `${token} busy=${busy}: Enter`).toEqual([[token]]);
         expect(result.changed.filter(([value]) => value !== ""), `${token} busy=${busy}: the line was not rewritten`).toEqual([]);
       }
@@ -161,7 +161,7 @@ describe("without OMEGA_MAINTAINER: no list offers a maintainer command, and typ
 
   it("a half-typed user command runs the marked row (control)", async () => {
     const result = await enterInComposer("/mod", { catalog, names, unlisted });
-    expect(result.frame).toContain("❯ /model");
+    expect(result.frame).toContain("❯ model");
     expect(result.submitted).toEqual([["/model"]]);
   });
 
@@ -236,12 +236,12 @@ describe("without OMEGA_MAINTAINER, the real ChatApp: a maintainer alias typed i
   ] as const)("%s plus Enter reaches the chat registry as typed (%s)", async (line, why) => {
     const controller = recordingController();
     const { lastFrame, stdin } = renderApp(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write(line);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
     // Let the catalog effects settle and the slash panel paint before Enter.
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(lastFrame() ?? "").not.toContain(`No command ${line}`);
+    expect(lastFrame() ?? "").not.toContain(`There is no ${line}`);
     stdin.write("\r");
     await vi.waitFor(() => expect(controller.dispatched, `${line} (${why})`).toEqual([line]), { timeout: 3_000 });
     expect(controller.submitted, "nothing went to the model").toEqual([]);

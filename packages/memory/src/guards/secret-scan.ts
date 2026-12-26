@@ -75,15 +75,55 @@ function isInvisibleSecretCharCode(code: number): boolean {
   );
 }
 
+/**
+ * A text that a scan reads without some of its characters: the pieces that it keeps, and where each of them begins in what is
+ * read and in the text. One entry for a piece and none for a character: a command can print 32 MB.
+ */
+class KeptPieces {
+  readonly #text: string;
+  readonly #pieces: string[] = [];
+  readonly #readFrom: number[] = [];
+  readonly #textFrom: number[] = [];
+  #length = 0;
+
+  constructor(text: string) {
+    this.#text = text;
+  }
+
+  keep(start: number, end: number): void {
+    if (end <= start) return;
+    this.#pieces.push(this.#text.slice(start, end));
+    this.#readFrom.push(this.#length);
+    this.#textFrom.push(start);
+    this.#length += end - start;
+  }
+
+  joined(): string {
+    return this.#pieces.join("");
+  }
+
+  /** The place in the text of the character at `index` of what is read. */
+  origin(index: number): number {
+    let low = 0;
+    let high = this.#readFrom.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (this.#readFrom[middle]! <= index) low = middle;
+      else high = middle - 1;
+    }
+    return this.#textFrom[low]! + index - this.#readFrom[low]!;
+  }
+}
+
 let lastStripInput: string | undefined;
-let lastStripResult: { readonly clean: string; readonly origin?: readonly number[] } | undefined;
+let lastStripResult: { readonly clean: string; readonly origin?: KeptPieces } | undefined;
 
 /**
  * Strip invisible/zero-width Unicode characters while preserving a UTF-16 offset map back into `text`.
  * Fast-paths to the original string with zero allocations when no invisible character is present,
  * and caches the most recent scan input so multi-detector passes strip at most once per scan.
  */
-function stripInvisibleForSecretScan(text: string): { readonly clean: string; readonly origin?: readonly number[] } {
+function stripInvisibleForSecretScan(text: string): { readonly clean: string; readonly origin?: KeptPieces } {
   if (text === lastStripInput && lastStripResult !== undefined) {
     return lastStripResult;
   }
@@ -100,79 +140,47 @@ function stripInvisibleForSecretScan(text: string): { readonly clean: string; re
     lastStripResult = result;
     return result;
   }
-  const chunks: string[] = [];
-  const origin: number[] = [];
-  if (firstInvisible > 0) {
-    chunks.push(text.slice(0, firstInvisible));
-    for (let i = 0; i < firstInvisible; i += 1) {
-      origin.push(i);
-    }
-  }
-  let runStart = -1;
+  const kept = new KeptPieces(text);
+  let start = 0;
   for (let i = firstInvisible; i < text.length; i += 1) {
     if (isInvisibleSecretCharCode(text.charCodeAt(i))) {
-      if (runStart !== -1) {
-        chunks.push(text.slice(runStart, i));
-        runStart = -1;
-      }
-    } else {
-      if (runStart === -1) {
-        runStart = i;
-      }
-      origin.push(i);
+      kept.keep(start, i);
+      start = i + 1;
     }
   }
-  if (runStart !== -1) {
-    chunks.push(text.slice(runStart));
-  }
-  origin.push(text.length);
-  const result = { clean: chunks.join(""), origin };
+  kept.keep(start, text.length);
+  const result = { clean: kept.joined(), origin: kept };
   lastStripInput = text;
   lastStripResult = result;
   return result;
 }
 
-function mapSpanToOrigin(start: number, end: number, origin: readonly number[] | undefined): GuardSpan {
+function mapSpanToOrigin(start: number, end: number, origin: KeptPieces | undefined): GuardSpan {
   if (origin === undefined) {
     return { start, end };
   }
-  const rawStart = origin[start] ?? start;
-  const rawEnd = end > start ? (origin[end - 1] ?? end - 1) + 1 : rawStart;
-  return { start: rawStart, end: rawEnd };
+  const rawStart = origin.origin(start);
+  return { start: rawStart, end: end > start ? origin.origin(end - 1) + 1 : rawStart };
 }
 
+const isLineBreak = (code: number): boolean => code === 13 || code === 10;
+const isBlank = (code: number): boolean => code === 32 || code === 9;
+
 /**
- * Collapse line breaks (and surrounding spaces/tabs) into a contiguous view with a UTF-16 offset map back
- * into `text`, so secrets split across lines (such as multi-line JWTs) are still detected in linear time.
+ * `text` without its line breaks and the spaces and tabs around them, so secrets split across lines (such as multi-line
+ * JWTs) are still detected in linear time.
  */
-function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: string; readonly origin: readonly number[] } {
-  const chars: string[] = [];
-  const origin: number[] = [];
-  let i = 0;
-  while (i < text.length) {
-    const code = text.charCodeAt(i);
-    if (code === 13 || code === 10) {
-      // Backtrack any horizontal spaces/tabs immediately preceding the line break in O(1) per char.
-      while (chars.length > 0) {
-        const prev = chars[chars.length - 1];
-        if (prev !== " " && prev !== "\t") break;
-        chars.pop();
-        origin.pop();
-      }
-      // Skip the line break run and any leading indentation on the continuation line.
-      while (i < text.length) {
-        const next = text.charCodeAt(i);
-        if (next !== 13 && next !== 10 && next !== 32 && next !== 9) break;
-        i += 1;
-      }
-      continue;
-    }
-    chars.push(text[i]!);
-    origin.push(i);
-    i += 1;
+function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: string; readonly origin: KeptPieces } {
+  const kept = new KeptPieces(text);
+  for (let i = 0; i < text.length; ) {
+    const start = i;
+    while (i < text.length && !isLineBreak(text.charCodeAt(i))) i += 1;
+    let end = i;
+    if (i < text.length) while (end > start && isBlank(text.charCodeAt(end - 1))) end -= 1;
+    kept.keep(start, end);
+    while (i < text.length && (isLineBreak(text.charCodeAt(i)) || isBlank(text.charCodeAt(i)))) i += 1;
   }
-  origin.push(text.length);
-  return { collapsed: chars.join(""), origin };
+  return { collapsed: kept.joined(), origin: kept };
 }
 
 /** Build a detector from a regex whose every match is a finding, or every match that holds `mark`. */
@@ -202,6 +210,8 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp, mar
 }
 
 const JWT_COMPACT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
+/** How a JWT begins, with whatever {@link collapseLineBreaksForSecretScan} may take out of it. */
+const JWT_START_ACROSS_LINES = /e[ \t\r\n]*y[ \t\r\n]*J/;
 const JWT_SPACED_DOT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}\b/g;
 
 /**
@@ -231,7 +241,7 @@ const jwtDetector: GuardDetector = {
       if (match.index === undefined || value.length === 0) continue;
       record(mapSpanToOrigin(match.index, match.index + value.length, origin), value);
     }
-    if (clean.includes("\n") || clean.includes("\r")) {
+    if ((clean.includes("\n") || clean.includes("\r")) && regExpTest(JWT_START_ACROSS_LINES, clean)) {
       const { collapsed, origin: collapsedOrigin } = collapseLineBreaksForSecretScan(clean);
       for (const match of regExpMatchAll(collapsed, JWT_COMPACT_PATTERN)) {
         const value = match[0];

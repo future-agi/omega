@@ -44,7 +44,7 @@
       "packages/core/src/society-runtime.ts:6205-6210": [{ "text": "const rerunReason = durablePendingReruns.get(subtaskId);", "sha": "7cfb5852a43b" }],
       "packages/core/src/society-runtime.ts:6230-6280": [{ "text": "/**", "sha": "8df66e24159c" }],
       "packages/core/src/society-runtime.ts:6353-6377": [{ "text": "// DURABLE RESUME (opt-in): a subtask the queue file shows completed by an earlier run of this society,", "sha": "3d735c113bcf" }],
-      "packages/core/src/society-runtime.ts:6512-6527": [{ "text": "// DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the", "sha": "efc1cd8dca66" }, { "text": "// DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the", "sha": "efc1cd8dca66" }],
+      "packages/core/src/society-runtime.ts:6512-6527": [{ "text": "// DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the", "sha": "427ce7b1d51f" }, { "text": "// DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the", "sha": "427ce7b1d51f" }],
       "packages/core/src/society-runtime.ts:7373-7396": [{ "text": "// Build the durable-dispatch receipt: exactly what flowed through the plane, honestly counted.", "sha": "3a1d111cfed1" }]
     }
   }

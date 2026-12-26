@@ -5,6 +5,7 @@ import {
   TASK_TREE_ORCHESTRATION_TOOL_NAMES,
   clipAtWord,
   continuationPromptNamesCall,
+  helpersCard,
   isTaskTreeOrchestrationRequest,
   orchestrationVocabularyRequested,
   taskTreeOrchestrationRequested,
@@ -59,6 +60,22 @@ describe("task-tree orchestration identity", () => {
   });
 });
 
+describe("the card when a plan goes on", () => {
+  it("says in the headline what goes on, once, and keeps the rest of the call for the whole text", () => {
+    const next = helpersCard(request("drive_task_tree", { latest: true, maxSteps: 3 }), true);
+    expect(next).toMatchObject({ title: "go on with the next parts of its plan", isSaid: true, fields: "latest: true\nmaxSteps: 3" });
+    const one = helpersCard(request("advance_task_tree", { nodeId: "traffic" }), false);
+    expect(one).toMatchObject({ title: 'go on with the part "traffic" of its plan', isSaid: true });
+    expect(one).not.toHaveProperty("fields");
+    expect(helpersCard(request("run_task_tree", { task: "ship it" }), true)).not.toHaveProperty("isSaid");
+  });
+
+  it("names no task tree, lane or node", () => {
+    for (const name of ["drive_task_tree", "advance_task_tree", "continue_task_tree", "run_task_tree_direct", "run_task_tree_elastic", "run_task_tree_society"])
+      expect(taskTreeOrchestrationSummary(request(name, { nodeId: "traffic" }))).not.toMatch(/task[- ]tree|lane|node|elastic/iu);
+  });
+});
+
 describe("taskTreeOrchestrationSummary", () => {
   it("states the task in one line, clipped at a word boundary", () => {
     const summary = taskTreeOrchestrationSummary(request("run_task_tree", { task: `refactor\n\n the parser ${"and more words ".repeat(20)}` }));
@@ -66,6 +83,14 @@ describe("taskTreeOrchestrationSummary", () => {
     expect(summary).not.toContain("\n");
     expect(summary.endsWith("…")).toBe(true);
     expect(summary).not.toMatch(/\bwor…$/u);
+  });
+
+  it("says what a team is for when the model named its parts and no task", () => {
+    const children = ["MacBook Air M4", "Dell XPS 13", "ThinkPad X1"].map((name) => ({ id: name, goal: `Research the ${name}: price, weight and battery.` }));
+    const summary = taskTreeOrchestrationSummary(request("delegate_to_society", { children }, DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE));
+    expect(summary).toMatch(/^Delegate this to a team of 3 agents: Research the MacBook Air M4: price, weight and battery\.; Research the Dell/u);
+    expect(summary.length).toBeLessThan(220);
+    expect(taskTreeOrchestrationSummary(request("delegate_to_society", { children: [{ id: "x" }] }, DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE))).toBe("Delegate this to a team of agents");
   });
 
   it("says a delegation hands the task to a team", () => {

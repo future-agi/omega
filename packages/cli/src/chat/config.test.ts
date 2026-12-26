@@ -135,6 +135,22 @@ describe("chat config setup policy fields", () => {
     }
   });
 
+
+  it("saves the model that a person chose, in place of the one before, and leaves another provider of theirs", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chosen-model-"));
+    try {
+      const saved = (): unknown => JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"));
+      expect(persistDefaultUserChatBackend(home, "openai", "gpt-5.5", { onlyIfUnset: true, isChosen: true })).toBe(true);
+      expect(saved()).toMatchObject({ backend: "openai", model: "gpt-5.5" });
+      expect(persistDefaultUserChatBackend(home, "openai", "gpt-6.3-astra", { onlyIfUnset: true, isChosen: true })).toBe(true);
+      expect(saved()).toMatchObject({ backend: "openai", model: "gpt-6.3-astra" });
+      expect(persistDefaultUserChatBackend(home, "groq", "compound", { onlyIfUnset: true, isChosen: true })).toBe(false);
+      expect(saved()).toMatchObject({ backend: "openai", model: "gpt-6.3-astra" });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("a settings file made by the first login or setup has nothing to upgrade at the first chat", () => {
     const homeDir = makeWorkspace(), workspaceRoot = makeWorkspace();
     expect(persistDefaultUserChatBackend(homeDir, "openai", "gpt-5.4")).toBe(true);

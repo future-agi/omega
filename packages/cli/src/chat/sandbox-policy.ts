@@ -565,3 +565,33 @@ export function chatSkillFolders(root: string): string[] {
   const home = os.homedir();
   return [...new Set([...(home === "" ? [] : [path.join(home, ".omega")]), ...chatOmegaVaultPaths(root)])].map((folder) => path.join(folder, "skills"));
 }
+
+/**
+ * What a command of the chat could reach although it is held: a group of the person, such as docker, opens the socket of another
+ * program, and only root can take the group away from a command. The socket is hidden, but one that the program makes anew while
+ * the command runs is not, until core sees it and ends the command. Undefined where that is not so.
+ */
+export function commandReach(mount: SandboxMountNamespaceReport | undefined): string | undefined {
+  if (mount === undefined || !mount.enforced || mount.groupIsolation !== "exposed-groups") return undefined;
+  const mine = new Set(process.getgroups?.() ?? []);
+  const groups = new Set<string>();
+  for (const { path: socket } of mount.socketMechanisms ?? []) {
+    try {
+      const { gid, mode } = statSync(socket);
+      if (mine.has(gid) && (mode & 0o020) !== 0) groups.add(nameOfGroup(gid));
+    } catch { /* it is gone */ }
+  }
+  const names = [...groups].filter((name) => name !== "").sort();
+  const behind = names.length === 0 ? "one of your groups" : `your ${names.length === 1 ? "group" : "groups"} ${names.join(", ")}`;
+  return `If the program behind ${behind} starts again while a command runs, the command could reach it. Omega ends such a command when it sees that.`;
+}
+
+function nameOfGroup(gid: number): string {
+  try {
+    const line = readFileSync("/etc/group", "utf8").split("\n").find((one) => one.split(":")[2] === String(gid));
+    return /^[\w.-]{1,40}$/u.exec(line?.split(":")[0] ?? "")?.[0] ?? "";
+  } catch {
+    return "";
+  }
+}
+import { readFileSync, statSync } from "node:fs"; import type { SandboxMountNamespaceReport } from "@omega/core";

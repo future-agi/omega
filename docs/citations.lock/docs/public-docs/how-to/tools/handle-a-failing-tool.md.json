@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/handle-a-failing-tool.md": {
-      "packages/core/src/runtime-tool-result-screen.ts:431-441": [{ "text": "export function projectToolErrorForModel(", "sha": "b49729ad0c5c" }],
+      "packages/core/src/runtime-tool-result-screen.ts:453-463": [{ "text": "export function projectToolErrorForModel(", "sha": "b49729ad0c5c" }],
       "packages/core/src/runtime.ts:1699-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2389": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:7171-7201": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "6cb8d2b49e98" }],
-      "packages/core/src/runtime.ts:8617-8627": [{ "text": "};", "sha": "13cc0f424f2b" }],
-      "packages/core/src/runtime.ts:8628-8635": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:7175-7205": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "6cb8d2b49e98" }],
+      "packages/core/src/runtime.ts:8621-8631": [{ "text": "};", "sha": "13cc0f424f2b" }],
+      "packages/core/src/runtime.ts:8632-8639": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/tool-guards.ts:78-107": [{ "text": "export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {", "sha": "2a344827c369" }],
       "packages/core/src/tools.ts:785": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);", "sha": "6526a6642fe6" }],
       "packages/core/src/tools.ts:828-839": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "0db8917dc574" }],

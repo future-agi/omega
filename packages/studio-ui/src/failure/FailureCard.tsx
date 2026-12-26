@@ -13,7 +13,8 @@
 // it takes it from the box the turn was sent from too, until someone types there again (input/send-focus.ts, K5).
 // A model whose credentials were missing or refused gets Add a model as the card's primary (6.9, 6.16): the sheet opens,
 // and once it has a key (or another model) the step runs again, reusing the steps before it; Retry this step stays beside
-// it. The raw response of a provider that refused is never shown here (failure-cause.ts); Raw events keep it.
+// it. The raw response of a provider that refused is never shown here (failure-cause.ts); Raw events keep it. A step that needs
+// another service's key (a search, a database) names the variable and the place that takes it.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useEntryModel } from "../add-model/useEntryModel.js";
@@ -33,8 +34,9 @@ import { seconds, type RunLineInput } from "../story/run-line.js";
 import { ValueBlock } from "../story/ValueBlock.js";
 import { answerShape, answerText } from "../render/answer-shape.js";
 import { valueText } from "../render/SafeText.js";
-import { credentialsNext, failureCause, failureDisplayText } from "./failure-cause.js";
+import { credentialsNext, failureCause, failureDisplayText, LANGGRAPH_FILE, variableNext } from "./failure-cause.js";
 import { pendingRetry, retriesNewCode, retryCheckpoint, retryPlanLine } from "./retry-plan.js";
+import { useEntryOrigin } from "./useEntryOrigin.js";
 import { GatewayEvidencePanel } from "../gateway-evidence/GatewayEvidence.js";
 import "./failure.css";
 
@@ -101,6 +103,7 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
   const named = failureCause(rejected === undefined ? failed.error : undefined, failed.nodeKind, failed.model);
   const entryModel = useEntryModel(view.entryId, named.kind === "credentials" && named.model === undefined);
   const cause = entryModel === undefined ? named : failureCause(failed.error, failed.nodeKind, entryModel);
+  const origin = useEntryOrigin(view.entryId, cause.variable !== undefined);
   const modelGate = useModelGateContext();
   const checkpoint = retryCheckpoint(view.checkpoints, failed.nodeId);
   const [plan, setPlan] = useState<Plan>({ state: "loading" });
@@ -168,7 +171,13 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
   };
   // A server that reads credential status but takes no key (omega serve) is a deployment: its environment holds them.
   const capabilities = connection.info?.capabilities;
-  const next = cause.kind === "credentials" ? credentialsNext(canAdd, readsKeyStatus(capabilities) && !takesKeys(capabilities)) : cause.next;
+  const deployment = readsKeyStatus(capabilities) && !takesKeys(capabilities);
+  // The words never send a person to a Retry that is not there.
+  const retryOffered = canRetry && checkpoint !== undefined && plan.state !== "refused" && plan.state !== "unavailable";
+  // A JavaScript graph gets no key of the shell that langgraph.json does not name, a model's key neither.
+  const byName = cause.variable !== undefined && (cause.kind === "variable" || (!canAdd && origin?.language === "node" && LANGGRAPH_FILE.test(origin.module)));
+  const next = byName ? variableNext(cause.variable!, { module: origin?.module, deployment, canRetry: retryOffered })
+    : cause.kind === "credentials" ? credentialsNext(canAdd, deployment, retryOffered) : cause.next;
 
   // Enter does the card's primary: it takes focus once it can act (Add a model at once; Retry once its plan is in),
   // unless someone is typing. The box this turn was sent from, untouched since, is not someone typing (send-focus.ts, K5).
@@ -209,7 +218,7 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
             {given && <ValueBlock label="Given" text={givenText(failed.input)} />}
           </div>
         )}
-        {canRetry && checkpoint !== undefined && plan.state !== "refused" && plan.state !== "unavailable" && (
+        {retryOffered && (
           <div className="failure-actions">
             {canAdd && (
               <button ref={addButton} type="button" className="button" data-variant={filled ? "primary" : "secondary"} data-testid="failure-add-model"

@@ -6,7 +6,6 @@ import { InMemoryMemoryStore } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectChatConfigPath } from "../config.js";
 import { createLiveTuiController } from "./live-controller.js";
-import { askedPick } from "./setup-pick.js";
 import type { ChatTuiController, TuiModelOption, TuiStatus } from "./types.js";
 
 /** Setup in a chat whose start was refused starts that chat, and is complete only when it runs. No request leaves the test. */
@@ -72,7 +71,7 @@ async function launch(args: readonly string[], keys: Record<string, string> = KE
     env,
     sent,
     options: () => options,
-    offered: () => askedPick(options)?.vendor,
+    offered: () => options.find((option) => option.configured && option.asked !== undefined)?.vendor,
     labels: () => status.map((each) => each.statusLabel),
     saved: () => (existsSync(file) ? readFileSync(file, "utf8") : ""),
     say: async () => {

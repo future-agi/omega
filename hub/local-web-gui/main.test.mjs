@@ -179,7 +179,7 @@ async function startWriter(workspace, env) {
   return { writer, writerEndpoint };
 }
 
-test("a task that writes gets the adversarial verifier", async (t) => {
+test("a task that writes gets the adversarial verifier when it asks for a check, and no extra call otherwise", async (t) => {
   const workspace = tempDir("omega-web-writer-ws-");
   const env = webEnv({ OMEGA_HOME: tempDir("omega-web-writer-state-") });
   const skipReason = await seedWriterTrust(workspace, env, process.env.OMEGA_BIN);
@@ -187,7 +187,7 @@ test("a task that writes gets the adversarial verifier", async (t) => {
 
   const { writer, writerEndpoint } = await startWriter(workspace, env);
   try {
-    const reply = await chat(writer, "Write the build steps to NOTES.md");
+    const reply = await chat(writer, "Write the build steps to NOTES.md and double-check them");
     assert.equal(reply.status, 200);
     assert.equal(reply.json.reply, "Wrote the build steps to NOTES.md.");
     assert.equal(readFileSync(join(writer.workspace, "NOTES.md"), "utf8"), "Build with pnpm.\n");
@@ -199,6 +199,16 @@ test("a task that writes gets the adversarial verifier", async (t) => {
   } finally {
     await writer.stop();
     await writerEndpoint.close();
+  }
+
+  const plain = await startWriter(workspace, env);
+  try {
+    const reply = await chat(plain.writer, "Write the build steps to NOTES.md");
+    assert.equal(reply.json.reply, "Wrote the build steps to NOTES.md.");
+    assert.equal(plain.writerEndpoint.requests.length, 2, "nobody asked for a check: one call writes, one answers");
+  } finally {
+    await plain.writer.stop();
+    await plain.writerEndpoint.close();
   }
 });
 

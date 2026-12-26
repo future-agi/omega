@@ -63,7 +63,7 @@ describe("TUI full-access repair receipts", () => {
       const before = messages.length;
       controller.dispatchSlash!("/mode full-access");
       await vi.waitFor(() => {
-        expect(messages.slice(before).some((m) => m.role === "system" && m.text.includes("mode → FULL ACCESS"))).toBe(true);
+        expect(messages.slice(before).some((m) => m.role === "system" && m.text.includes("Omega now rarely asks: "))).toBe(true);
         expect(controller.permissionMode?.()).toBe("full-access");
       }, { timeout: 30_000 });
     }

@@ -2,6 +2,7 @@ import {
   createChatActivityIndicator,
   type ChatActivityIndicator,
 } from "../chat/activity-indicator.js";
+import { resolveStartOfChat } from "../chat/reopened-session-route.js";
 import {
   CHAT_STARTUP_RETRY_EXIT_CODE,
   runChatStartupRemediationShell,
@@ -121,10 +122,17 @@ export async function resolveChatCommandStartup(
   };
   // keylessScriptRefusal: a one-shot or --json launch never answers on the implicit echo; never the TUI
   const runtimeOptions = { keylessScriptRefusal: true, ...(startupActivityEnabled && options.oneShot !== true ? { onNotice } : {}) };
-  let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
+  let startup = await resolveStartOfChat(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined, accepted: readonly string[] | undefined;
   while (!startup.ok) {
     startupActivity.stop();
+    if (startup.staysWhereItRan !== undefined) {
+      const text = startup.staysWhereItRan;
+      if (startupJson) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_CHAT_STAYS_WHERE_IT_RAN", error: text })}\n`);
+      (io.stderr ?? process.stderr).write(`${text}\n`);
+      closeStartupInput(continuation);
+      return { kind: "exit", code: 1 };
+    }
     // A script launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
     const keylessDetail = startup.context.guidance?.detail;
     if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
@@ -163,7 +171,7 @@ export async function resolveChatCommandStartup(
     try {
       startupActivity.setLabel("starting omega chat", "loading backend");
       startupActivity.start();
-      startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
+      startup = await resolveStartOfChat(args, io, runtimeOptions);
     } catch (error) {
       // No session will take over the stream if re-resolution throws.
       closeStartupInput(continuation);

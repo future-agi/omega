@@ -25,6 +25,7 @@ import {
   type ChatTurnReview,
   resolveChatVerifyRetries,
 } from "./interactive-verification.js";
+import { CHAT_LOOKS_POLICY_ID } from "./look-verdict.js";
 
 // TUI-RR F14 — "a successful edit turn ends 'Message failed: Adversarial verification rejected…'".
 // The interactive chat skeptic re-drove a one-line fix three times (5 verifier calls, 34 s on
@@ -63,6 +64,8 @@ class ScriptedChatProvider implements ModelProvider {
     private readonly toolName: string | undefined,
     /** An `Error` makes the skeptic's model call throw instead of answering; `null` returns no content. */
     private readonly skepticReply: string | Error | null = "VERDICT: WRONG\nFLAW: the new branch in src/range.ts has no test.",
+    /** What stands behind its answer. */
+    private readonly end = "",
   ) {}
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -73,6 +76,7 @@ class ScriptedChatProvider implements ModelProvider {
       if (this.skepticReply === null) return { content: undefined as never };
       return { content: this.skepticReply };
     }
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: WRONG" };
     if (request.agent.id !== "interactive-probe") {
       return { content: "{\"confidence\":0.9,\"rationale\":\"ok\"}" };
     }
@@ -82,16 +86,19 @@ class ScriptedChatProvider implements ModelProvider {
     if (this.toolName !== undefined && !toolRan) {
       return { content: "Working.", toolCalls: [{ id: `call-${this.mainCalls}`, name: this.toolName, arguments: {} }] };
     }
-    return { content: `Fixed the off-by-one in src/range.ts (answer ${this.mainCalls}).` };
+    return { content: `Fixed the off-by-one in src/range.ts (answer ${this.mainCalls}).${this.end}` };
   }
 }
 
 const approveTool: ToolApprovalHandler = () => ({ approved: true });
 
+/** With the number of repairs set, each answer that claims work is looked at (look-verdict.ts). */
+const EACH_ANSWER = { OMEGA_CHAT_VERIFY_RETRIES: "1" };
+
 function chatRuntime(
   provider: ScriptedChatProvider,
-  env: Record<string, string> = {},
-  extra: Partial<Pick<ChatOmegaRuntimeOptions, "turnReview" | "unboundedTurns" | "hardIsolationProven">> = {},
+  env: Record<string, string> = EACH_ANSWER,
+  extra: Partial<Pick<ChatOmegaRuntimeOptions, "turnReview" | "unboundedTurns" | "hardIsolationProven" | "isGoalRound">> = {},
 ) {
   const runtime = createChatOmegaRuntime({
     args: [], cfgArgs: [], provider, model: provider.id, tools: [writeFileTool, readFileTool],
@@ -118,6 +125,68 @@ function chatRuntime(
 /** Core's `adversarialVerify.continueOnRefutation` default: continuations after the repairs on a refuted answer. */
 const CORE_DEFAULT_CONTINUATIONS = 2;
 
+describe("who gets a second look", () => {
+  const ORDER = "fix the off-by-one in src/range.ts";
+  const played = async (
+    input: string,
+    env: Record<string, string> = {},
+    extra: { readonly isGoalRound?: () => boolean } = {},
+    tool = writeFileTool.name,
+  ) => {
+    const provider = new ScriptedChatProvider(tool);
+    const { runtime, agent } = chatRuntime(provider, env, extra);
+    const output = await runtime.app.runtime.run(agent.spec, { input });
+    return { provider, output, runtime };
+  };
+
+  it("leaves an ordinary message alone: no look, no repair and no line about a check", async () => {
+    const { provider, output, runtime } = await played(ORDER);
+    expect(provider.skepticCalls).toBe(0);
+    expect(provider.mainCalls).toBe(2);
+    expect(output.content).toBe("Fixed the off-by-one in src/range.ts (answer 2).");
+    expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained" });
+    expect(formatVerificationCaveat(output)).toBeUndefined();
+    // Also where a test failed before the change and passes after it.
+    expect(turnCheckCaveat(output, true)).toBeUndefined();
+    expect(runtime.app.controller.receipt.identity.resolvedRuntime.organs).toContainEqual({
+      id: "adversarialVerify",
+      config: expect.objectContaining({ looks: CHAT_LOOKS_POLICY_ID }),
+    });
+  });
+
+  it("looks when the person asks for it, also where nothing was changed", async () => {
+    expect((await played(`${ORDER} and double-check it`)).provider.skepticCalls).toBeGreaterThan(0);
+    expect((await played("double-check your work", {}, {}, readFileTool.name)).provider.skepticCalls).toBeGreaterThan(0);
+  });
+
+  it("does the look at a goal that says it is met once more when it fails, also after steps that only read", async () => {
+    const goalRound = async (reply: string | Error, tool: string, end: string) => {
+      const provider = new ScriptedChatProvider(tool, reply, end);
+      const { runtime, agent } = chatRuntime(provider, {}, { isGoalRound: () => true });
+      const output = await runtime.app.runtime.run(agent.spec, { input: ORDER });
+      return { looks: provider.skepticCalls, receipt: output.metadata?.adversarialVerification };
+    };
+    const met = "\n[[goal-met]]";
+    const once = await goalRound(new Error("no answer"), writeFileTool.name, "");
+    const failed = await goalRound(new Error("no answer"), writeFileTool.name, met);
+    expect(failed.looks).toBe(once.looks * 2);
+    expect(failed.receipt).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
+    const read = await goalRound("VERDICT: CORRECT", readFileTool.name, met);
+    expect(read).toMatchObject({ looks: 1, receipt: { status: "verified" } });
+    expect((await goalRound("VERDICT: CORRECT", readFileTool.name, "")).looks).toBe(0);
+  });
+
+  it("looks at the rounds of a goal, and at each answer where the operator set it so", async () => {
+    expect((await played(ORDER, {}, { isGoalRound: () => true })).provider.skepticCalls).toBeGreaterThan(0);
+    expect((await played(ORDER, {}, { isGoalRound: () => false })).provider.skepticCalls).toBe(0);
+    for (const env of [{ OMEGA_CHAT_VERIFY_RETRIES: "0" }, { OMEGA_CHAT_COMPLETION_AUDIT: "always" }]) {
+      const { provider, runtime } = await played(ORDER, env as Record<string, string>);
+      expect(provider.skepticCalls, JSON.stringify(env)).toBeGreaterThan(0);
+      expect(JSON.stringify(runtime.app.controller.receipt.identity.resolvedRuntime.organs)).not.toContain(CHAT_LOOKS_POLICY_ID);
+    }
+  });
+});
+
 describe("interactive chat adversarial verification", () => {
   it("delivers the finished edit with a caveat instead of failing when the skeptic is never satisfied", async () => {
     const provider = new ScriptedChatProvider(writeFileTool.name);
@@ -138,7 +207,7 @@ describe("interactive chat adversarial verification", () => {
       refutation: "the new branch in src/range.ts has no test.",
     });
     expect(formatVerificationCaveat(output))
-      .toBe("⚠ An independent check could not confirm this: the new branch in src/range.ts has no test.");
+      .toBe("Still open: the new branch in src/range.ts has no test.");
   });
 
   it("makes zero verifier calls on a read-only turn", async () => {
@@ -164,7 +233,7 @@ describe("interactive chat adversarial verification", () => {
     const turn = new AbortController();
     const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
     const asked: unknown[] = [];
-    const { runtime, agent } = chatRuntime(provider, {}, {
+    const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, {
       turnReview: (run) => {
         asked.push(run);
         return run?.input === foregroundInput ? { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF } : undefined;
@@ -182,7 +251,7 @@ describe("interactive chat adversarial verification", () => {
     expect(output.content).toBe("Fixed the off-by-one in src/range.ts (answer 2).");
     expect(output.metadata?.adversarialVerification).toMatchObject({ status: "refuted", mode: "injected", retries: 0 });
     expect(formatVerificationCaveat(output))
-      .toBe("⚠ An independent check could not confirm this: the passing run only passes because src/range.test.ts was weakened.");
+      .toBe("Still open: the passing run only passes because src/range.test.ts was weakened.");
     // The skeptic saw the evidence, the diff with the test edit, and what to look for in it.
     const [prompt] = provider.skepticPrompts;
     expect(prompt).toContain('Failed before the run\'s first workspace edit: "npm test"');
@@ -198,7 +267,7 @@ describe("interactive chat adversarial verification", () => {
   it("a red→green turn the skeptic accepts is verified by the skeptic, not abstained", async () => {
     const provider = new ScriptedChatProvider(writeFileTool.name, "VERDICT: CORRECT");
     const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
-    const { runtime, agent } = chatRuntime(provider, {}, {
+    const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, {
       turnReview: (run) => (run?.input === foregroundInput ? { evidence: RED_GREEN, workspaceDiff: "diff --git a/src/range.ts b/src/range.ts" } : undefined),
     });
 
@@ -216,7 +285,7 @@ describe("interactive chat adversarial verification", () => {
       reproducer: { failingCommand: "./test", passingCommand: "./test", withdrawn: "the turn edited a test, snapshot or fixture file (src/range.test.ts)" },
       workspaceDiff: TAMPERED_DIFF,
     };
-    const { runtime, agent } = chatRuntime(provider, {}, { turnReview: (run) => (run?.input === foregroundInput ? review : undefined) });
+    const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, { turnReview: (run) => (run?.input === foregroundInput ? review : undefined) });
 
     const output = await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
 
@@ -242,7 +311,7 @@ describe("interactive chat adversarial verification", () => {
       reviewReads += 1;
       return { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF };
     };
-    const { runtime, agent } = chatRuntime(provider, {}, {
+    const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, {
       turnReview: (run) => foregroundTurnReview(run, foregroundInputs, review),
     });
 
@@ -269,7 +338,7 @@ describe("interactive chat adversarial verification", () => {
   it("a question-phrased effectful turn with red→green is judged, once, instead of abstaining", async () => {
     const provider = new ScriptedChatProvider(writeFileTool.name);
     const foregroundInput = { input: QUESTION_FIX };
-    const { runtime, agent } = chatRuntime(provider, {}, {
+    const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, {
       turnReview: (run) => (run?.input === foregroundInput ? { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF } : undefined),
     });
 
@@ -285,7 +354,7 @@ describe("interactive chat adversarial verification", () => {
     const effectful = new ScriptedChatProvider(writeFileTool.name);
     const foregroundInput = { input: QUESTION_FIX };
     let reviewReads = 0;
-    const withoutEvidence = chatRuntime(effectful, {}, {
+    const withoutEvidence = chatRuntime(effectful, EACH_ANSWER, {
       turnReview: (run) => {
         reviewReads += 1;
         return run?.input === foregroundInput ? { workspaceDiff: TAMPERED_DIFF } : undefined;
@@ -297,7 +366,7 @@ describe("interactive chat adversarial verification", () => {
 
     const readOnly = new ScriptedChatProvider(readFileTool.name);
     reviewReads = 0;
-    const readOnlyRuntime = chatRuntime(readOnly, {}, {
+    const readOnlyRuntime = chatRuntime(readOnly, EACH_ANSWER, {
       turnReview: () => {
         reviewReads += 1;
         return { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF };
@@ -311,7 +380,7 @@ describe("interactive chat adversarial verification", () => {
   });
 
   /** A turn that changed a file, with or without red→green, and a model of the check that answers as given. */
-  const changed = async (provider: ScriptedChatProvider, review: Partial<ChatTurnReview> = {}, env: Record<string, string> = {}) => {
+  const changed = async (provider: ScriptedChatProvider, review: Partial<ChatTurnReview> = {}, env: Record<string, string> = EACH_ANSWER) => {
     const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
     const { runtime, agent } = chatRuntime(provider, env, {
       turnReview: (run) => (run?.input === foregroundInput ? { workspaceDiff: TAMPERED_DIFF, ...review } : undefined),
@@ -410,7 +479,7 @@ describe("interactive chat adversarial verification", () => {
   it("never lets a turn review reach the skeptic of a benchmark assembly", async () => {
     for (const extra of [{ unboundedTurns: true }, { hardIsolationProven: true }] as const) {
       const provider = new ScriptedChatProvider(writeFileTool.name);
-      const { runtime, agent } = chatRuntime(provider, {}, {
+      const { runtime, agent } = chatRuntime(provider, EACH_ANSWER, {
         ...extra,
         turnReview: () => ({ evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF }),
       });
@@ -484,6 +553,11 @@ describe("interactive chat adversarial verification", () => {
     expect(chatRunClaimsEffects([{ name: "file_read", readOnly: true, ok: true }])).toBe(false);
     // A web page read keeps a runtime-owned artifact cache; it is still a read.
     expect(chatRunClaimsEffects([{ name: "web_fetch", readOnly: false, ok: true }])).toBe(false);
+    // The helpers of a team in the chat only read, so what they found is looked up too. What the chat makes of it is not.
+    const team = { name: "delegate_to_society", readOnly: false, ok: true };
+    expect(chatRunClaimsEffects([team, { name: "web_fetch", readOnly: false, ok: true }])).toBe(false);
+    expect(chatRunClaimsEffects([team, { name: "file_write", readOnly: false, ok: true }])).toBe(true);
+    expect(chatRunClaimsEffects([{ name: "run_task_tree", readOnly: false, ok: true }])).toBe(true);
     expect(chatRunClaimsEffects([{ name: "terminal_exec", readOnly: false, ok: false }])).toBe(true);
     expect(chatRunClaimsEffects([
       { name: "file_read", readOnly: true, ok: true },
@@ -537,12 +611,27 @@ describe("the one line about a turn's check", () => {
   });
 
   it("says when a repair was not looked at a second time, and nothing where no check was owed", () => {
+    expect(turnCheckCaveat(receipt({ status: "abstained", capability: "verifier_judgement" }), true)).toBe("⚠ Not verified: nobody looked at this change a second time.");
     for (const output of [undefined, receipt({ status: "abstained", capability: "verifiable_contract" })]) {
-      expect(turnCheckCaveat(output, true)).toBe("⚠ Not verified: nobody looked at this change a second time.");
+      expect(turnCheckCaveat(output, true)).toBeUndefined();
     }
     for (const output of [undefined, receipt({ status: "verified" }), receipt({ status: "abstained", capability: "effectful_work" })]) {
       expect(turnCheckCaveat(output, false)).toBeUndefined();
     }
+  });
+
+  it("tells who asked for a second look, and at the end of a goal's round, when there was none", () => {
+    const asked = "The second look that you asked for could not be done: the model did not answer.";
+    const dropped = receipt({ status: "abstained", capability: "verifier_judgement" }); // after its time, without a count of tries
+    for (const isRepair of [true, false]) {
+      expect(turnCheckCaveat(noAnswer, isRepair, "asked")).toBe(asked);
+      expect(turnCheckCaveat(dropped, isRepair, "asked")).toBe(asked);
+      expect(turnCheckCaveat(dropped, isRepair, "goal")).toBe("The second look at this round could not be done: the model did not answer.");
+      expect(turnCheckCaveat(noAnswer, isRepair)).toBe(FAILED); // where the operator set it so
+    }
+    expect(turnCheckCaveat(receipt({ status: "abstained", capability: "declined_task" }), false, "asked")).toBeUndefined();
+    const empty = receipt({ status: "refuted", claim: "x", refutation: "The independent verifier could not confirm the task is fully and verifiably solved." });
+    for (const due of ["asked", "goal", undefined] as const) expect(turnCheckCaveat(empty, false, due)).toBe("The second look was not content, but it named nothing.");
   });
 
   it("names a failed test in one short line", () => {

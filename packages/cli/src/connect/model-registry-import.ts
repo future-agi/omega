@@ -182,6 +182,18 @@ export function detectImportFormat(body: unknown): ImportFormat | undefined {
 }
 
 /** OpenAI-compatible `/v1/models` (also vLLM, LM Studio, Ollama's OpenAI layer, llama.cpp server). */
+/** Kinds of models that answer no chat, as services name them in `type`. */
+const NO_CHAT_KINDS = /^(?:image|embeddings?|moderation|rerank(?:er)?|audio|transcri(?:be|ption)|speech|tts|stt|video)$/iu;
+
+/** Whether the service itself says that the model gives no text back. What it does not say stays open. */
+function answersNoChat(entry: unknown): boolean {
+  const kind = own(entry, "type");
+  if (typeof kind === "string" && regExpTest(NO_CHAT_KINDS, kind)) return true;
+  if (own(own(entry, "capabilities"), "completion_chat") === false) return true;
+  const outputs = own(own(entry, "architecture"), "output_modalities") ?? own(entry, "output_modalities");
+  return Array.isArray(outputs) && outputs.length > 0 && !outputs.includes("text");
+}
+
 export function mapOpenAIModels(body: unknown, options: ImportOptions): ImportResult {
   const provider = options.provider;
   if (provider === undefined)
@@ -204,7 +216,12 @@ export function mapOpenAIModels(body: unknown, options: ImportOptions): ImportRe
       positiveInt(own(entry, "max_model_len")) ??
       positiveInt(own(entry, "context_length")) ??
       positiveInt(own(entry, "max_context_length"));
-    models.push({ id, provider, ...(contextWindow !== undefined ? { contextWindow } : {}) });
+    models.push({
+      id,
+      provider,
+      ...(contextWindow !== undefined ? { contextWindow } : {}),
+      ...(answersNoChat(entry) ? { hidden: true } : {}),
+    });
   }
   return finish("openai", provider, models, skipped, options);
 }
@@ -457,7 +474,8 @@ export interface ReadImportSourceOptions {
 
 export type ImportSourceRead =
   | { readonly ok: true; readonly body: unknown; readonly from: string }
-  | { readonly ok: false; readonly error: string };
+  /** `status`: what the server answered, when it did. */
+  | { readonly ok: false; readonly error: string; readonly status?: number };
 
 function urlProblem(raw: string, allowLoopbackHttp: boolean): string | undefined {
   let parsed: URL;
@@ -604,7 +622,12 @@ export async function readImportSource(
         url = new URL(location, url).toString();
         continue;
       }
-      if (!response.ok) return { ok: false, error: `the server answered HTTP ${response.status}` };
+      if (!response.ok)
+        return {
+          ok: false,
+          error: `the server answered HTTP ${response.status}`,
+          status: response.status,
+        };
       text = await readCapped(response);
       if (text === undefined)
         return {

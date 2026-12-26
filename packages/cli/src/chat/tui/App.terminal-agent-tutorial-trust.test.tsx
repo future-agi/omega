@@ -44,9 +44,9 @@ const STATUS: TuiStatus = {
 };
 
 /** The bytes a terminal sends for each key the page names. */
-const KEY_BYTES: Record<string, string> = { "↑": "\x1b[A", Space: " ", Enter: "\r" };
+const KEY_BYTES: Record<string, string> = { "↓": "\x1b[B", Enter: "\r" };
 /** What the card shows once it has taken a key. */
-const KEY_SHOWS: Record<string, string> = { "↑": "❯ 1 trust this directory", Space: "[x] remember (space)" };
+const KEY_SHOWS: Record<string, string> = { "↓": "❯ Not now, ask me before every step" };
 
 const flat = (frame: string | undefined): string => (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,7 +63,7 @@ function documentedTrustSentence(): string {
 
 /** The keys a sentence names, in the order it names them. */
 function keysIn(sentence: string): string[] {
-  return [...sentence.matchAll(/↑|\bSpace\b|\bEnter\b/gu)].map((match) => match[0]);
+  return [...sentence.matchAll(/↑|↓|\bSpace\b|\bEnter\b/gu)].map((match) => match[0]);
 }
 
 function freshProject(): { ws: string; env: NodeJS.ProcessEnv } {
@@ -84,7 +84,7 @@ async function pressOnLaunchCard(keys: readonly string[]): Promise<Array<{ decis
     <ChatApp controller={controller()} initialStatus={STATUS} columns={100}
       trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
   );
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
   // A person reads the card first; Space and Enter count only once the card could be read.
   await promptTakesEnter();
   for (const key of keys) {
@@ -95,17 +95,17 @@ async function pressOnLaunchCard(keys: readonly string[]): Promise<Array<{ decis
     if (shows !== undefined) await vi.waitFor(() => expect(flat(lastFrame())).toContain(shows), { timeout: 4_000 });
     await sleep(50); // the next key comes after the frame that shows this one
   }
-  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
   await sleep(50);
-  expect(flat(lastFrame())).not.toMatch(/trust check/i);
+  expect(flat(lastFrame())).not.toMatch(/do you trust the folder/i);
   const parsed = JSON.parse(readFileSync(directoryTrustStorePath(env), "utf8")) as { entries: Array<{ decision: string }> };
   return parsed.entries;
 }
 
 describe("terminal-agent tutorial — the trust-card keys the page documents", () => {
-  it("the page names ↑ and Enter: the answer is kept without another key", () => {
+  it("the page names Enter alone: Yes is marked, and the answer is kept without another key", () => {
     const sentence = documentedTrustSentence();
-    expect(keysIn(sentence)).toEqual(["↑", "Enter"]);
+    expect(keysIn(sentence)).toEqual(["Enter"]);
     const page = readFileSync(PAGE, "utf8");
     expect(page).not.toContain("Press Space to tick remember, then Enter to trust this project");
     expect(page).not.toContain("Enter alone trusts it for this session only");
@@ -117,8 +117,8 @@ describe("terminal-agent tutorial — the trust-card keys the page documents", (
     expect(entries.map((entry) => entry.decision)).toEqual(["trusted"]);
   });
 
-  it("control: Enter alone saves `reduced` (the card opens on run reduced)", async () => {
-    const entries = await pressOnLaunchCard(["Enter"]);
+  it("control: ↓ and Enter save the other answer", async () => {
+    const entries = await pressOnLaunchCard(["↓", "Enter"]);
     expect(entries.map((entry) => entry.decision)).toEqual(["reduced"]);
   });
 });

@@ -1,25 +1,13 @@
-import { Box, Text } from "ink";
+import { Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { modelPickerAction } from "./ModelPicker.js";
-import { truncateText } from "../../utils.js";
 import { useLiveState } from "../live-state.js";
 import { isListKey, usePickerInput } from "../picker-input.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { ChoiceView } from "./ChoiceScreen.js";
 
 /**
- * W4-02 — a generic LIVE-PREVIEW configurator overlay. Same bordered grammar as the model / session
- * pickers (ModelPicker / SessionPicker), but arrowing a row doesn't just highlight it — it PREVIEWS
- * the setting live in the running TUI (`onPreview`), so a `/theme`, `/skin`, or spinner pick is seen
- * before it is kept. Enter (or a 1-9 quick-pick) COMMITS the highlighted value (`onCommit`, which the
- * App wires to persist + a "(saved)" receipt); Esc RESTORES the value that was active when the overlay
- * opened (`onCancel`, which re-applies the snapshot) so trying a look is always free.
- *
- * Delight AS legibility: you see the look instead of reading a list of names and guessing. There is no
- * timer/animation here — the preview is the live app recolor (theme/skin) or a static glyph sample
- * (spinner) — so this overlay owns no motion primitive and never needs the motion module.
- *
- * A single `useInput` owner reusing the model picker's pure key machine (arrows move · Enter/1-9 select
- * · Esc cancel); the App mounts exactly one Configurator at a time, so there are no competing handlers.
+ * A look is chosen by seeing it: the marked line is applied at once (`onPreview`), Enter keeps it (`onCommit`), and Esc brings back the one
+ * that was there when the list opened (`onCancel`).
  */
 
 export interface ConfiguratorOption {
@@ -39,7 +27,7 @@ export interface ConfiguratorOption {
 }
 
 export interface ConfiguratorProps extends WithTheme {
-  /** Overlay heading, e.g. `"theme — live preview"`. */
+  /** The title of the list. */
   readonly title: string;
   readonly options: readonly ConfiguratorOption[];
   /** The value active when the overlay opened — the initial highlight AND the Esc-restore target. */
@@ -96,55 +84,27 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
     }
   });
 
-  const windowSize = maxRows !== undefined && maxRows > 0 && options.length > maxRows ? maxRows : options.length;
-  const maxStart = Math.max(0, options.length - windowSize);
-  const start = windowSize < options.length
-    ? Math.min(maxStart, Math.max(0, sel - Math.floor(windowSize / 2)))
-    : 0;
-  const visible = options.slice(start, start + windowSize);
-  const above = start;
-  const below = Math.max(0, options.length - (start + visible.length));
-  const width = boundedOverlayWidth(columns, 114);
-  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
-  const clip = (text: string, reserve = 0): string => contentWidth === undefined
-    ? text
-    : truncateText(text, Math.max(1, contentWidth - reserve));
-
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
-      <Text bold color={theme.accent} wrap="truncate-end">{clip(title)}</Text>
-      <Text color={theme.muted} wrap="truncate-end">{clip("live preview — arrow to try each · esc keeps the one you started with")}</Text>
-      <Box flexDirection="column" marginTop={1}>
-        {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more above`}</Text> : null}
-        {visible.map((opt, offset) => {
-          const i = start + offset;
-          const active = sel === i;
-          const isCurrent = opt.name === currentName;
-          return (
-            <Text key={opt.name}>
-              <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
-                {clip(`${i + 1}. ${opt.label}`, (opt.swatches?.length ?? 0) * 2 + (opt.detail !== undefined ? opt.detail.length + 2 : 0) + (opt.sample !== undefined ? opt.sample.length + 2 : 0) + (isCurrent ? 10 : 0))}
+    <ChoiceView
+      theme={theme}
+      title={title}
+      notes={["The screen shows each one while you look. Esc brings the old one back."]}
+      lines={options.map((opt) => ({
+        words: opt.label,
+        more: (
+          <>
+            {(opt.swatches ?? []).map((hex, at) => (
+              <Text key={at} color={hex}>
+                ██
               </Text>
-              {opt.swatches !== undefined && opt.swatches.length > 0 ? (
-                <>
-                  <Text>{"  "}</Text>
-                  {opt.swatches.map((hex, sIdx) => (
-                    <Text key={`${opt.name}-sw-${sIdx}`} color={hex}>{"██"}</Text>
-                  ))}
-                </>
-              ) : null}
-              {opt.detail !== undefined ? <Text color={theme.muted} wrap="truncate-end">{`  ${clip(opt.detail)}`}</Text> : null}
-              {opt.sample !== undefined ? <Text color={theme.dim} wrap="truncate-end">{`  ${clip(opt.sample)}`}</Text> : null}
-              {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
-            </Text>
-          );
-        })}
-        {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more below`}</Text> : null}
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip("↑/↓ preview · 1-9 quick · enter keep · esc restore")}</Text>
-      </Box>
-    </Box>
+            ))}
+            {[opt.sample, opt.detail, opt.name === currentName ? "· now" : undefined].filter((part) => part !== undefined).map((part, at) => (at === 0 && (opt.swatches ?? []).length === 0 ? part : `  ${part}`)).join("")}
+          </>
+        ),
+      }))}
+      marked={sel}
+      columns={columns}
+      room={maxRows !== undefined && maxRows > 0 ? maxRows : undefined}
+    />
   );
 }

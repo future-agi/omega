@@ -190,6 +190,8 @@ export async function eraseChatSessions(
       for (const file of savedToolOutputFiles(toolOutputRoot, sessionId, record)) await rm(file, { force: true });
       if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });
     }
+    // What a person allowed in the chat, in Omega's own folder.
+    for (const record of records) removeKeptAnswers(path.join(recordsDir, chatSessionRecordFileName(record.id)), process.env);
     // The derived search index names record ids: drop it, and the store rebuilds it from the remaining records.
     await rm(path.join(root, "search-index.json"), { force: true });
     // The single-file store an older chat wrote: its rows of these records go, the rest stay as they were.
@@ -516,3 +518,4 @@ function holdsAuthoredErasedTurn(other: readonly Message[], erased: readonly Mes
   );
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { removeKeptAnswers } from "./chat/session-tool-approvals.js";

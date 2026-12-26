@@ -175,6 +175,97 @@ export function firstSentence(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
 }
 
+/** What a part consists of: things that are there afterwards. That something was not tried or run is a finding, and the part is made. */
+const DOES =
+  "(?:accomplish|apply|build|carry out|change|complete|create|deliver|do|edit|finish|fix|fulfill?|implement|install|modify|perform|produce|repair|update|write(?! to))";
+const CANNOT =
+  "(?:cannot|can not|can['’]t|could not|couldn['’]t|did not manage to|(?:am|was) (?:unable to|not able to|not allowed to)|have not been able to)";
+/** A helper that says of itself that it could not do something; what it could not verify, find or confirm is a finding. */
+const COULD_NOT = [
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])I(?: (?:am|was|have|had)\\b[^.\\n]{0,80}? and)?(?: (?:still|therefore|also|currently))? ${CANNOT} (?:\\p{L}{1,20}ly )?${DOES}(?![\\p{L}\\p{N}])`,
+    "u",
+  ),
+  new RegExp(
+    `(?:(?<![\\p{L}\\p{N}])I['’]m (?:unable|not able|not allowed)|^\\W*(?:Sorry,? (?:but )?)?[Uu]nable) to ${DOES}(?![\\p{L}\\p{N}])`,
+    "u",
+  ),
+  // The word stands alone there: "Status: incomplete orders are shown in red" says something else.
+  /(?<!\p{L})(?:result|status|verdict|outcome)\s*:\s*(?:blocked|incomplete|not (?:completed?|done|possible|started))(?=\s*(?:[.,;:)!—–]|- |$))/iu,
+];
+/** In front of it: somebody else speaks ("the story says: as a guest I cannot create a list"). */
+const OTHERS_SPEAK =
+  /(?<!\bI (?:have )?)\b(?:says?|said|writes?|wrote|asks?|asked|states?|stated|reads|tells?|told|complains?|complained)\b|\b(?:authors?|buyers?|customers?|guests?|reviewers?|stor(?:y|ies)|tickets?|users?|visitors?)\b[^:]{0,40}:|\bas an? [\p{L}\p{N} -]{1,40},?\s*$/iu;
+/** Behind it: it did it in another way, or there was nothing left to do. */
+const WENT_ON = /, so (?:I|we)\b|\binstead\b|\bany(?:thing| ?more)\b/iu;
+/** Words that somebody else said: a quoted sentence, as long as it was. */
+const QUOTED = /[“„«"][^“”„«»"\n]*[”“»"]/gu;
+function isItsOwn(sentence: string, found: RegExpExecArray | null): boolean {
+  return (
+    found !== null &&
+    !OTHERS_SPEAK.test(sentence.slice(0, found.index)) &&
+    !WENT_ON.test(sentence.slice(found.index + found[0].length))
+  );
+}
+
+/** Of a very long result only the beginning is looked through. */
+const LOOKED_THROUGH = 60_000;
+
+/**
+ * The sentence in which a helper says that it could not do its part, or not all of it. Its run ended well, and without
+ * this its row would say "done" in front of "I cannot complete the requested repair". English only; code is left out.
+ */
+export function couldNotDo(text: string): string | undefined {
+  let isCode = false;
+  for (const line of text.slice(0, LOOKED_THROUGH).split("\n")) {
+    if (/^\s*(?:```|~~~)/u.test(line)) isCode = !isCode;
+    else if (
+      !isCode &&
+      !/^\s*>/u.test(line) &&
+      /\b(?:not|cannot|can['’]t|couldn['’]t|unable|blocked|incomplete)\b/iu.test(line)
+    ) {
+      const plain = line.replace(/\*\*|__|`/gu, "");
+      let at = 0;
+      for (const own of plain
+        .replace(QUOTED, (quote) => "x".repeat(quote.length))
+        .split(/(?<=[.!?;])(?=\s)/u)) {
+        if (COULD_NOT.some((said) => isItsOwn(own, said.exec(own))))
+          return plain
+            .slice(at, at + own.length)
+            .replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?/u, "")
+            .trim();
+        at += own.length;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** `**bold**`; not the ** of a path, and not one that stands alone. */
+const BOLD = /(?<![\p{L}\p{N}/*])\*\*(?=[^\s*/])([^*\n]*[^\s*/])\*\*(?![\p{L}\p{N}/*])/gu;
+
+/** Words as the chat shows them: without the signs of bold words, headings and code; code between fences is set in. */
+export function withoutSigns(text: string): string {
+  let isCode = false;
+  return text
+    .split("\n")
+    .flatMap((line) => {
+      if (/^\s*(?:```|~~~)/u.test(line)) {
+        isCode = !isCode;
+        return [];
+      }
+      return isCode
+        ? [`  ${line}`]
+        : [
+            line
+              .replace(/^ {0,3}#{1,6} +/u, "")
+              .replace(BOLD, "$1")
+              .replace(/(?<!`)`([^`\n]+)`(?!`)/gu, "$1"),
+          ];
+    })
+    .join("\n");
+}
+
 export function lineCount(text: string): number {
   return text === "" ? 0 : text.split("\n").filter((line) => line.trim() !== "").length;
 }

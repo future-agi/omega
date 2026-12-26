@@ -14,7 +14,7 @@
  * A failed turn's decorated error can carry the provider's raw message (an endpoint URL, say): the chat
  * gets only the fixed headline, and `onFailedTurn` receives the full text for the terminal.
  */
-import { createLiveTuiController } from "../chat/tui/live-controller.js";
+import { createLiveTuiController } from "../chat/tui/live-controller.js"; import { chatBegins } from "../chat/far-start.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import type { TuiEventHandlers } from "../chat/tui/types.js";
 import type { MessageSource } from "@omega/gateway";
@@ -47,7 +47,7 @@ export async function createChatTurnRunner(opts: {
   let lastSystem = "";
   let paused = "";
   let model = "";
-  let resolveTurn: ((reply: string) => void) | undefined;
+  let resolveTurn: ((reply: string) => void) | undefined; chatBegins(opts.io.env);
 
   // The full completion audit, never the interactive `proportional` one: nobody watches a DM turn,
   // and the reply below returns answer text, not separate system caveats. A refutation keeps its

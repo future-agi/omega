@@ -6,9 +6,10 @@
 // while the thread's run answers, Send is Stop. A message that has a checkpoint to replay from offers one quiet "Rerun from here" (chat/RerunFromHere.tsx),
 // except while the thread's run answers or waits at a pause. Where the entry view carries the state-edit flag, a person's
 // message that is the last message of a held root checkpoint offers "Edit" (chat/EditMessage.tsx, chat/bridge-edit.ts): the edited text
-// is written into the thread's state there (the thread-state route), under the same conditions as a rerun. A run
-// without messages, a stateless entry with no run, or a run still loading shows the graph alone, as before; a link to Chat
-// for such a run opens the graph.
+// is written into the thread's state there (the thread-state route), under the same conditions as a rerun. A run that
+// works, waits or failed has no messages of its own: Chat stays, with those of the turn before, then what was asked and how
+// the run stands (`turnBefore`). A run without messages in a thread that has none, a stateless entry with no run, or a run
+// still loading shows the graph alone, as before; a link to Chat for such a run opens the graph.
 // Chat's place in the URL is `view=transcript` (`view=chat` is already an agent's default, its absence).
 // Generative UI: each UI message of the run's state `ui` key (and, while the run answers, of its `ui` stream) is drawn in a
 // sandboxed frame (gen-ui/GenUiFrame.tsx) beneath the chat message its metadata.message_id names; one naming no message
@@ -16,7 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { keysReach } from "../app/modal-stack.js";
-import type { StudioChatImage, StudioEntry, StudioModeFrame, StudioRunView } from "@omega/studio-protocol/client";
+import type { StudioChatImage, StudioEntry, StudioModeFrame, StudioProjectState, StudioRunView } from "@omega/studio-protocol/client";
 import { EntryView, type EntryViewProps } from "../app/EntryView.js";
 import { useLoad } from "../app/hooks.js";
 import { useProject } from "../changes/ProjectProvider.js";
@@ -27,7 +28,7 @@ import { messageIndexOf, replayCheckpoints } from "./bridge-rerun.js";
 import { editPoints as editPointsOf, takesStateEdit, type EditPoint } from "./bridge-edit.js";
 import { EditMessage } from "./EditMessage.js";
 import { Composer } from "./Composer.js";
-import { bridgeRunMessages, langChainTranscript, messageIdOf, type LangChainChatItem } from "./langchain-messages.js";
+import { askedMessages, bridgeRunMessages, langChainTranscript, messageIdOf, runError, type LangChainChatItem } from "./langchain-messages.js";
 import { bridgeRunUi, ChatUiMessages, UiFrameStream } from "../gen-ui/ChatUi.js";
 import { entryUiOf, loadEntryUi } from "../gen-ui/load.js";
 import type { StudioEntryUi } from "../gen-ui/protocol.js";
@@ -36,6 +37,7 @@ import { ModeToggle } from "./ModeToggle.js";
 import { cancelWithUndo, runUndoable, takesStopAndUndo, undoTurn } from "../run/stop-undo.js";
 import { deploymentStopView, subscribeDeploymentStop } from "../deployment/stop-state.js";
 import { RerunFromHere } from "./RerunFromHere.js";
+import { StreamedWords } from "./StreamedWords.js";
 import { ToolCallRow } from "./ToolCallRow.js";
 import { Markdown } from "../render/Markdown.js";
 import "./chat.css";
@@ -61,8 +63,34 @@ export function BridgeChatScreen(props: EntryViewProps): ReactElement {
   const thisEntry = entry.state === "ready" && entry.value.id === props.entryId ? entry.value : undefined;
   const thisSchemas = schemas.state === "ready" && schemas.value.entryId === props.entryId ? schemas.value : undefined;
   const sendable = threadId !== undefined && takesSend(thisEntry, thisSchemas);
-  const view = current ?? earlier;
-  const items = useMemo(() => langChainTranscript(bridgeRunMessages(view)), [view]);
+  // The newest run of a thread has no messages while it works or waits, and none after it failed: the turn before it is kept
+  // on screen, from this page's own reads or, on a page just opened, read once.
+  const kept = useRef<StudioRunView | undefined>();
+  const newest = current ?? earlier;
+  const own = useMemo(() => langChainTranscript(bridgeRunMessages(newest)), [newest]);
+  if (newest !== undefined && own.length > 0) kept.current = newest;
+  const known = kept.current?.threadId === threadId && kept.current?.entryId === props.entryId ? kept.current : undefined;
+  // While a run works, its read does not hold what it was asked: a message sent from here is known.
+  const [sent, setSent] = useState<{ readonly runId: string; readonly item: LangChainChatItem } | undefined>();
+  // The newest run is known by its name and not read yet: a message was just sent, or the one shown before had none of its own (it failed, or
+  // was stopped). The chat goes on over that moment too, with the turn before, and the message box keeps the cursor.
+  const underway = threadId !== undefined && runId !== undefined && current === undefined && run.state !== "failed"
+    && (sent?.runId === runId || (route.view === "transcript" && own.length === 0 && known !== undefined));
+  const silent = underway || (threadId !== undefined && current !== undefined && own.length === 0 && current.status !== "succeeded");
+  // The turn right before this run, unless it is the one kept: a reader can have looked at an older one last.
+  const beforeId = silent && threadId !== undefined && current !== undefined ? runBefore(project, threadId, current) : undefined;
+  const toRead = beforeId === known?.id ? undefined : beforeId;
+  const read = useLoad<StudioRunView | undefined>(`bridge-chat-before:${toRead ?? ""}`, (api) => toRead === undefined ? Promise.resolve(undefined) : api.getRun(toRead));
+  const before = toRead !== undefined && read.state === "ready" && read.value?.id === toRead ? read.value : known;
+  if (before !== undefined) kept.current = before;
+  const asked = useMemo(() => {
+    const read = silent && current !== undefined ? langChainTranscript(askedMessages(current)) : [];
+    return read.length === 0 && silent && sent !== undefined && sent.runId === runId ? [sent.item] : read;
+  }, [silent, current, sent, runId]);
+  const turnBefore = silent && (before !== undefined || (route.view === "transcript" && asked.length > 0));
+  const view = turnBefore ? before : newest;
+  const items = useMemo(() => turnBefore ? [...langChainTranscript(bridgeRunMessages(before)), ...asked.map((item) => ({ ...item, key: `asked-${item.key}` }))] : own,
+    [turnBefore, before, asked, own]);
   const entryUi = useLoad(`bridge-chat-ui:${props.entryId}`, (api) => loadEntryUi(api, props.entryId));
   const thisUi = entryUi.state === "ready" ? entryUiOf(entryUi.value) : entryUi.state === "failed" ? NO_ENTRY_UI : undefined;
   // While the route's run answers (and the entry has a bundle to draw them with), its UI frames stream in; they apply on top of the state's `ui` of that run alone.
@@ -130,15 +158,15 @@ export function BridgeChatScreen(props: EntryViewProps): ReactElement {
           <div className="run-bar chat-bar" data-testid="chat-bar">
             <div className="run-bar-main">
               <h1 className="run-title">Chat</h1>
-              {earlier === undefined
-                ? <span className="quiet">The messages in this run's state</span>
+              {earlier === undefined || turnBefore
+                ? <span className="quiet">{turnBefore ? "The messages of this chat" : "The messages in this run's state"}{sendable || threadId === undefined || thisEntry === undefined || thisSchemas === undefined ? "" : ". To write one, use the input in Graph."}</span>
                 : <span className="quiet" role="status" data-testid="bridge-chat-newer">The run shown before, until this one is read</span>}
             </div>
             <div className="run-bar-side"><ModeToggle mode="chat" onToggle={toggle} /></div>
           </div>
           {streaming && <UiFrameStream key={runId} runId={runId} onFrame={onUiFrame} />}
-          <LangChainTranscript items={items} rerun={rerun} edit={edit} ui={{ entryId: props.entryId, entryUi: thisUi, messages: ui }} />
-          {sendable && <BridgeComposer key={`${props.entryId}:${threadId}`} threadId={threadId} title={thisEntry?.label ?? props.entryId} entry={thisEntry} navigate={navigate} route={route} />}
+          <LangChainTranscript key={threadId ?? runId} items={items} turn={turnBefore ? { runId: runId!, status: stored?.status ?? current?.status ?? "queued", error: current === undefined ? undefined : runError(current), open: () => navigate(chatRoute(route, false)) } : undefined} rerun={rerun} edit={edit} ui={{ entryId: props.entryId, entryUi: thisUi, messages: ui }} />
+          {sendable && <BridgeComposer key={`${props.entryId}:${threadId}`} threadId={threadId} title={thisEntry?.label ?? props.entryId} entry={thisEntry} navigate={navigate} route={route} onSent={setSent} />}
         </div>
       </main>
     );
@@ -160,16 +188,84 @@ export function chatRoute(route: GraphRoute, chat: boolean): GraphRoute {
   return { ...route, step: undefined, nodeId: undefined, tab: undefined, view: chat ? "transcript" : undefined };
 }
 
+/** The run of the thread that had answered last when `run` was made: it holds the messages up to it. */
+export function runBefore(project: StudioProjectState, threadId: string, run: Pick<StudioRunView, "id" | "createdAt">): string | undefined {
+  let before: StudioProjectState["runs"][string] | undefined;
+  for (const each of Object.values(project.runs)) {
+    if (each.threadId !== threadId || each.id === run.id || each.status !== "succeeded" || each.updatedAt > run.createdAt) continue;
+    if (before === undefined || each.updatedAt > before.updatedAt) before = each;
+  }
+  return before?.id;
+}
+
+/** How a run without messages of its own stands, under what it was asked. */
+interface TurnState { readonly runId: string; readonly status: string; readonly error: string | undefined; readonly open: () => void }
+/** What a person does in Graph with a run that ended or stopped without an answer. */
+const IN_GRAPH: Readonly<Record<string, string | undefined>> = { failed: "Look at it in Graph", interrupted: "Look at it in Graph", waiting: "Answer in Graph", paused: "Answer in Graph" };
+function TurnLine({ runId, status, error, open }: TurnState): ReactElement {
+  const words = status === "failed" ? `This message got no answer${error === undefined ? "." : `: ${error}`}`
+    : status === "waiting" || status === "paused" ? "The agent waits for your answer." : status === "cancelled" ? "Stopped before it answered."
+      : status === "interrupted" ? "This message was interrupted before it was answered." : undefined;
+  // A run that has answered stands here until its messages are read: what was written stays until the finished message takes its place.
+  if (words === undefined) {
+    return (
+      <li className="chat-message chat-agent" data-testid="bridge-chat-turn" data-status={status}>
+        <StreamedWords runId={runId} waiting={<p className="quiet" role="status">Working on it…</p>} />
+      </li>
+    );
+  }
+  return (
+    <li className="chat-message chat-agent" data-testid="bridge-chat-turn" data-status={status}>
+      <p className={status === "failed" ? "problem" : "quiet"} role={status === "failed" ? "alert" : "status"}>{words}{" "}
+        {IN_GRAPH[status] !== undefined && <button type="button" className="link-button" data-testid="bridge-chat-turn-graph" onClick={open}>{IN_GRAPH[status]}</button>}
+      </p>
+    </li>
+  );
+}
+
 /** The conversation, top to bottom; a reply with its headings, lists and bold words (render/Markdown.tsx reads no HTML), and a tool call opens to its arguments and result. */
-export function LangChainTranscript({ items, rerun, edit, ui }: {
-  readonly items: readonly LangChainChatItem[]; readonly rerun?: RerunOffer | undefined; readonly edit?: EditOffer | undefined;
+export function LangChainTranscript({ items, turn, rerun, edit, ui }: {
+  readonly items: readonly LangChainChatItem[]; readonly turn?: TurnState | undefined; readonly rerun?: RerunOffer | undefined; readonly edit?: EditOffer | undefined;
   readonly ui?: TranscriptUi | undefined;
 }): ReactElement {
+  // The newest words are in view when the chat opens, when a message is added and while an answer grows, as long as the reader is at the end. Once
+  // they scroll up the view stays where they are; a message of their own brings the end back (as in chat/Transcript.tsx).
+  const scroller = useRef<HTMLDivElement>(null), column = useRef<HTMLDivElement>(null);
+  const follows = useRef(true), touched = useRef(false), count = useRef(items.length), place = useRef(0);
+  const toEnd = () => { const box = scroller.current; if (follows.current && box !== null) { box.scrollTop = box.scrollHeight; place.current = box.scrollTop; } };
+  const end = `${items.length}:${items.at(-1)?.key ?? ""}:${turn?.status ?? ""}`;
+  useEffect(() => {
+    if (items.length > count.current && items.at(-1)?.kind === "user") follows.current = true;
+    count.current = items.length;
+    toEnd();
+  }, [end]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const target = column.current;
+    if (target === null || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => toEnd());
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+  // Only a scroll that the reader made decides; the view's own do not. The browser tells of those a moment later, when a fast answer has already
+  // grown again: the distance to the end alone would then look like a reader who left it. So a way up leaves the end, also the first small step of
+  // one, which the growing answer would undo; a text that got shorter moves the place up too, but to the end.
+  const intent = () => { touched.current = true; };
+  const scrolled = () => {
+    const box = scroller.current;
+    if (box === null) return;
+    const up = box.scrollTop < place.current;
+    place.current = box.scrollTop;
+    if (!touched.current) return;
+    const left = box.scrollHeight - box.scrollTop - box.clientHeight;
+    if (up && left > 1) follows.current = false;
+    else if (left < 32) follows.current = true;
+  };
   return (
-    <div className="chat-scroll" data-testid="chat-transcript">
-      <div className="chat-column">
+    <div className="chat-scroll" ref={scroller} data-testid="chat-transcript" tabIndex={-1} onScroll={scrolled} onWheel={intent} onTouchMove={intent} onPointerDown={intent} onKeyDown={intent}>
+      <div className="chat-column" ref={column}>
         <ol className="chat-list" aria-label="Chat">
           {items.map((item) => <TranscriptItem key={item.key} item={item} rerun={rerun} edit={edit} ui={ui} />)}
+          {turn !== undefined && <TurnLine {...turn} />}
         </ol>
         {ui !== undefined && <ChatUiMessages entryId={ui.entryId} items={ui.messages.loose} ui={ui.entryUi} />}
       </div>
@@ -285,7 +381,8 @@ function ItemImages({ item }: { readonly item: LangChainChatItem }): ReactElemen
 }
 
 /** The message box: a message is one run on the thread and the route moves to it; while a run answers, Send is Stop. */
-function BridgeComposer({ threadId, title, entry, navigate, route }: {
+function BridgeComposer({ threadId, title, entry, navigate, route, onSent }: {
+  readonly onSent: (sent: { readonly runId: string; readonly item: LangChainChatItem }) => void;
   readonly route: EntryViewProps["route"]; readonly threadId: string; readonly title: string; readonly entry: StudioEntry | undefined; readonly navigate: EntryViewProps["navigate"];
 }): ReactElement {
   const { connection } = useConnection();
@@ -314,7 +411,10 @@ function BridgeComposer({ threadId, title, entry, navigate, route }: {
     try {
       // No `after`: a graph thread has no chat turns to follow; the server takes the thread's newest run.
       const run = await connection.call((api) => api.sendChatMessage(threadId, { message, ...(images.length > 0 ? { images } : {}) }, { background: true }));
-      if (alive.current) navigate({ kind: "thread", threadId, runId: run.id, xray: 0, view: "transcript" });
+      if (alive.current) {
+        onSent({ runId: run.id, item: { kind: "user", key: "sent", text: message, ...(images.length > 0 ? { images: images.map(({ mediaType, data }) => ({ mediaType, src: `data:${mediaType};base64,${data}` })) } : {}) } });
+        navigate({ kind: "thread", threadId, runId: run.id, xray: 0, view: "transcript" });
+      }
       return true;
     } catch (error) {
       if (!alive.current) return false;
@@ -323,7 +423,7 @@ function BridgeComposer({ threadId, title, entry, navigate, route }: {
       setProblem(sendRefusal(error, paused !== undefined));
       return false;
     } finally { if (alive.current) setSending(false); }
-  }, [connection, navigate, threadId]);
+  }, [connection, navigate, threadId, onSent]);
   const stop = useCallback(() => {
     if (answering === undefined) return;
     void connection.call((api) => api.cancel(answering)).catch((error: unknown) => setProblem(sendRefusal(error, false)));

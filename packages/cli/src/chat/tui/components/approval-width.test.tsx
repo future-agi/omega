@@ -26,7 +26,9 @@ import {
 import { TrustPrompt } from "./TrustPrompt.js";
 
 const ESC = String.fromCharCode(27);
+const CTRL_O = String.fromCharCode(15);
 const WARNING = "Hidden characters found.";
+const CARD_WARNING = "It holds characters that cannot be seen; they are shown here as codes.";
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
@@ -57,13 +59,15 @@ const TABLES: Readonly<Record<string, (point: number) => 0 | 1 | 2>> = {
   "every character in one cell": () => 1,
 };
 
-/** `tree` on the screen of a terminal with this width table, as one string per row. */
+/** `tree` on the screen of a terminal with this width table, as one string per row, after `keys` have been pressed one by one. */
 async function screenOf(
   tree: ReactElement,
   columns: number,
   rows: number,
   table: string,
+  keys: readonly string[] = [],
 ): Promise<string[]> {
+  let typed: string | null = null;
   const terminal = new Terminal({ cols: columns, rows, allowProposedApi: true, convertEol: true });
   const wcwidth = TABLES[table]!;
   terminal.unicode.register({
@@ -91,7 +95,11 @@ async function screenOf(
     unref() {},
     resume() {},
     pause() {},
-    read: () => null,
+    read: () => {
+      const key = typed;
+      typed = null;
+      return key;
+    },
   });
   // Ink holds a frame back for a moment when the one before was slow to draw.
   let paintPending = (): void => {};
@@ -120,6 +128,14 @@ async function screenOf(
   });
   instance.rerender(screen(tree));
   paintPending();
+  for (const key of keys) {
+    // The effects that listen for keys run behind the first frame.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    typed = key;
+    stream.emit("readable");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    paintPending();
+  }
   await new Promise<void>((resolve) => terminal.write("", resolve));
   return Array.from(
     { length: rows },
@@ -192,11 +208,32 @@ describe.each(Object.keys(TABLES))("a card on a terminal with %s", (table) => {
       [100, 34],
       [57, 40],
     ] as const) {
-      const screen = await screenOf(card(command, columns, rows), columns, rows, table);
-      expect(read(screen), `${columns} columns`).toContain(command.replaceAll(" ", ""));
-      const joined = screen.join("").replace(/[\s║]/gu, "");
-      expect(/\\u[0-9a-f{]/u.test(joined)).toBe(codes);
-      if (codes) expect(screen.join(" ")).toContain(WARNING);
+      const question = await screenOf(card(command, columns, rows), columns, rows, table);
+      const more = Number(
+        /Show the rest first, (\d+) more lines?/u.exec(question.join("\n"))?.[1] ?? 0,
+      );
+      // The question holds the first two rows of a long command and counts the others; ctrl-o shows it whole.
+      const opened =
+        more === 0
+          ? question
+          : await screenOf(card(command, columns, rows), columns, rows, table, [CTRL_O]);
+      expect(read(opened), `${columns} columns`).toContain(command.replaceAll(" ", ""));
+      // No yes stands on the card while rows are left out, or while it holds characters that nobody sees.
+      const offersYes = question.some((row) => /^ +(?:❯ )?Yes/u.test(row));
+      if (more > 0 || codes) expect(offersYes, `${columns} columns: a yes to what was not read`).toBe(false);
+      if (more > 0) {
+        const body = (screen: readonly string[]) =>
+          screen.slice(screen.findIndex((row) => row.startsWith("   echo")));
+        const whole = body(opened);
+        expect(body(question).slice(0, 2), "the same first rows").toEqual(whole.slice(0, 2));
+        expect(whole.indexOf(""), "rows on the question, and those it counts").toBe(2 + more);
+      }
+      for (const screen of [question, opened]) {
+        const joined = screen.join("").replace(/[\s║]/gu, "");
+        expect(/\\u[0-9a-f{]/u.test(joined)).toBe(codes);
+        // The card speaks of codes where one stands, and only there: the joiners of an emoji or a word are drawn as they are.
+        expect(screen.join(" ").replace(/\s+/gu, " ").includes(CARD_WARNING)).toBe(codes);
+      }
     }
   });
 
@@ -206,7 +243,8 @@ describe.each(Object.keys(TABLES))("a card on a terminal with %s", (table) => {
     const inventory = {
       directory: folder,
       total: 1,
-      groups: [{ kind: "skills", label: "skills", items: [folder] }],
+      groups: [{ kind: "models", label: "models and providers", items: [folder] }],
+      providers: [{ id: "p", baseUrl: folder, variables: [], covered: true, digest: "d" }],
     } as const;
     const tree = (
       <TrustPrompt
@@ -220,7 +258,7 @@ describe.each(Object.keys(TABLES))("a card on a terminal with %s", (table) => {
     );
     const screen = await screenOf(tree, 100, 44, table);
     const shown = read(screen);
-    expect(shown.split(folder).length - 1, "the folder and its skill").toBe(2);
+    expect(shown.split(folder).length - 1, "the folder and its model service").toBe(2);
     if (codes) expect(screen.join(" ")).toContain(WARNING);
     const short = await screenOf(
       <TrustPrompt

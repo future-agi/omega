@@ -130,6 +130,21 @@ function outputToText(output: unknown): string {
   }
 }
 
+/** The key of a goal that a team solved, with the place where it did. Earlier versions put no place in it. */
+const goalKeyAt = (goal: string, ranAt: string | undefined): string => goalKeyOf(ranAt === undefined ? goal : `${goal}\n${ranAt}`);
+/** Where a request that goes to `goesTo` looks: what may go along there. */
+const goalKeysFor = (goal: string, { goesTo, earlierToo }: BrainRecallQuery): readonly string[] => {
+  if (goesTo === undefined) return [goalKeyOf(goal), goalKeyAt(goal, AT_A_PROVIDER)];
+  const places = [...new Set([goesTo, AT_A_PROVIDER])].map((place) => goalKeyAt(goal, place));
+  return goesTo === ON_THIS_COMPUTER || earlierToo === true ? [...places, goalKeyOf(goal)] : places;
+};
+
+/** Whether an insight may go along: what the person had saved with the `remember` tool always does. */
+function admitsInsight(metadata: Readonly<Record<string, unknown>> | undefined, admits: NonNullable<BrainRecallQuery["admits"]>): boolean {
+  const [ranAt, sessionId, source] = (["ranAt", "sessionId", "source"] as const).map((key) => (metadata === undefined ? undefined : ownField(metadata, key)));
+  return admits({ ...(typeof ranAt === "string" ? { ranAt } : {}), ...(typeof sessionId === "string" ? { sessionId } : {}) }, source === "assistant-remember-tool");
+}
+
 /**
  * Open the store-backed shared brain at `dir`. `shared` is informational (the HUD/telemetry distinguishes the
  * machine brain from a solo one). Stores are constructed per-op inside the lock so each op sees the latest
@@ -143,12 +158,13 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
 
   // `similarity` overrides the default lexical Jaccard partial-match. When provided (the semantic-recall path),
   // insight recall scores by MEANING (cosine) rather than token overlap.
-  async function loadInsightsBackend(similarity?: BrainSimilarityPort): Promise<BrainMemoryBackend> {
+  async function loadInsightsBackend(similarity?: BrainSimilarityPort, admits?: BrainRecallQuery["admits"]): Promise<BrainMemoryBackend> {
     const backend = new BrainMemoryBackend(similarity !== undefined ? { similarity } : {});
     const raw = await softAsync(async () => await readOwnFile(insightsPath), "");
     if (raw.length > 0) {
       try {
-        backend.importState(JSON.parse(raw) as BrainMemoryState);
+        const state = JSON.parse(raw) as BrainMemoryState;
+        backend.importState(admits === undefined ? state : { ...state, entries: state.entries.filter(({ record }) => admitsInsight(record.metadata, admits)) });
       } catch {
         // corrupt/half-written snapshot → start from empty rather than crash the turn.
       }
@@ -219,7 +235,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
           withFileStoreLock(insightsPath, "society brain insights", async () => {
             // First load with the lexical default to enumerate stored insight texts, then (if a semantic embedder
             // is configured) pre-warm a cosine port over query + those texts and re-score by MEANING.
-            const lexical = await loadInsightsBackend();
+            const lexical = await loadInsightsBackend(undefined, query.admits);
             let backend = lexical;
             if (embedder !== undefined) {
               // Match the scorer's haystack EXACTLY: relevance is similarity(query, content + " " + [...entry.tags]),
@@ -230,7 +246,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 .exportState()
                 .entries.map((e) => `${e.record.content} ${e.record.tags.map((t) => t.toLowerCase()).join(" ")}`);
               const port = await prewarmedSemanticPort(text, itemTexts, guardedRelease, beforeSend);
-              if (port !== undefined) backend = await loadInsightsBackend(port);
+              if (port !== undefined) backend = await loadInsightsBackend(port, query.admits);
             }
             const hits = await guardedRelease(() => backend.retrieve(text, k));
             return guardedRelease(() => hits?.map((h) => h.content) ?? []) ?? [];
@@ -242,11 +258,11 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
         () =>
           withFileStoreLock(verifiedPath, "society brain verified", async () => {
             const mem = new FileVerifiedTreeMemory(verifiedPath, undefined, await brainRedaction()); // a recall rewrites the file
-            const goalKey = goalKeyOf(text), inputHash = inputHashOf(text);
+            const inputHash = inputHashOf(text);
             return guardedRelease(() => {
               // Retain the r3 pre-write gate: the snapshot may predate refusal.
               assertHeldSecretAdmission();
-              const rec = mem.recallVerified(goalKey, inputHash);
+              const rec = goalKeysFor(text, query).map((key) => mem.recallVerified(key, inputHash)).find((found) => found !== undefined);
               return rec && ownField(rec, "sanitized") !== true ? [{ goal: text, artifact: outputToText(rec.output) }] : [];
             }) ?? [];
           }),
@@ -257,9 +273,8 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
         () =>
           withFileStoreLock(decompPath, "society brain decompositions", async () => {
             const mem = new FileVerifiedTreeMemory(decompPath, undefined, await brainRedaction());
-            const goalKey = goalKeyOf(text);
             return guardedRelease(() => {
-              const rec = mem.recallDecomposition(goalKey);
+              const rec = goalKeysFor(text, query).map((key) => mem.recallDecomposition(key)).find((found) => found !== undefined);
               return rec ? [{ goal: text, subtasks: [...rec.subgoals] }] : [];
             }) ?? [];
           }),
@@ -284,7 +299,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
 
     async contribute(c: BrainContribution): Promise<BrainWriteResult> {
       const provenance = ownField(c, "provenance"); if (provenance === undefined || !isBrainProvenanceSource(ownField(provenance, "source"))) return { written: false, reason: "refused: the contribution names no known source" }; await mkdir(dir, { recursive: true }).catch(() => {});
-      let wroteInsight = false;
+      let wroteInsight = false; const ranAt = ownField(provenance, "ranAt");
       let wroteVerified = false;
 
       // A write attempt is recorded as SUCCESSFUL only if the lock-protected op actually completed. Swallowing
@@ -309,7 +324,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                   goal: c.goal,
                   verification: c.executionVerified ? "executed" : "self-assessed",
                   source: c.provenance.source,
-                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}), ...(ownField(provenance, "folder") !== undefined ? { folder: ownField(provenance, "folder")! } : {}),
+                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}), ...(ownField(provenance, "folder") !== undefined ? { folder: ownField(provenance, "folder")! } : {}), ...(ranAt !== undefined ? { ranAt } : {}),
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
@@ -331,7 +346,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
             withFileStoreLock(verifiedPath, "society brain verified", async () => {
               const mem = new FileVerifiedTreeMemory(verifiedPath, undefined, await brainRedaction());
               const entry = {
-                goalKey: goalKeyOf(c.goal),
+                goalKey: goalKeyAt(c.goal, ranAt),
                 inputHash: inputHashOf(c.goal),
                 output: snapshotForBrain(c.artifact), // masked by the store (redactValues), which marks the record sanitized when it changes
                 certificateKind: "execute",
@@ -348,7 +363,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
               () =>
                 withFileStoreLock(decompPath, "society brain decompositions", async () => {
                   const mem = new FileVerifiedTreeMemory(decompPath, undefined, await brainRedaction());
-                  const goalKey = goalKeyOf(c.goal), decomposition = snapshotForBrain(c.decomposition!); assertHeldSecretAdmission(); mem.saveDecomposition(goalKey, decomposition);
+                  const goalKey = goalKeyAt(c.goal, ranAt), decomposition = snapshotForBrain(c.decomposition!); assertHeldSecretAdmission(); mem.saveDecomposition(goalKey, decomposition);
                   return true;
                 }),
               false
@@ -471,3 +486,4 @@ function forgettingInsights(
       forget(({ content }) => facts.some((fact) => hasFact(content, fact))),
   };
 }
+import { AT_A_PROVIDER, ON_THIS_COMPUTER } from "../chat/places-of-words.js";

@@ -14,7 +14,8 @@
  *    /queue reads and mutates this same instance.
  */
 
-import { busyComposerSteerVerb } from "./busy-input-policy.js";
+import { withShortKeys } from "../typed-keys.js";
+import { busyComposerSteerVerb } from "./busy-input-policy.js"; import { beginsWithFile } from "../begins-with-file.js";
 import {
   emptyChatActiveTurnQueueSnapshot,
   type ChatActiveTurnQueueItem,
@@ -659,7 +660,7 @@ export function formatQueuePreviewFooter(total: number, shown: number, modelTurn
   // OMEGA-QA-003 — this panel is the second place that advertised ⌃S as "steer now" unconditionally.
   // It reads the same policy as the composer footer so the two cannot promise different things about
   // the same key while a shell or slash command holds the HUD.
-  const manage = `${busyComposerSteerVerb(modelTurnSteerable)} · alt+↑ edit last · /queue manage`;
+  const manage = `${busyComposerSteerVerb(modelTurnSteerable)} · ↑ edit last · /queue manage`;
   return hidden > 0 ? `…and ${hidden} more · ${manage}` : manage;
 }
 
@@ -715,7 +716,7 @@ function utf8ByteLength(value: string): number {
 
 function buildTuiQueueItem(id: number, text: string): ChatActiveTurnQueueItem {
   const input = text.trim();
-  const slash = input.startsWith("/");
+  const slash = input.startsWith("/") && !beginsWithFile(input);
   const token = slash ? input.split(/\s+/, 1)[0]?.toLowerCase() : undefined;
   return {
     id,
@@ -732,6 +733,7 @@ function buildTuiQueueItem(id: number, text: string): ChatActiveTurnQueueItem {
 }
 
 /** Same cap as the line-mode queue's preview, so /queue rows read identically for both surfaces. */
-function previewQueueInput(value: string, max = 80): string {
+function previewQueueInput(input: string, max = 80): string {
+  const value = withShortKeys(input.length <= max ? input : input.slice(0, 4_096));
   return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 3))}...`;
 }

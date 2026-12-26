@@ -41,7 +41,8 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 
 | Command | What it does |
 | --- | --- |
-| `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise asks for an API key and stores it |
+| `omega` | Opens the chat, as `omega chat` does. `omega "fix the failing test"` opens it and sends that message, and the flags of the chat need no `chat`: `omega --continue`. In a pipe and in CI it prints where to begin |
+| `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise shows the ways to connect a model as a list to pick from |
 | `omega login <vendor> --api-key` | Stores an API key for one vendor. Pass the key with `--key <value>`, or run it in a terminal to be prompted (without a TTY and without `--key` it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
 | `omega login claude` | Opens the Anthropic Console's API-keys page in your browser, then stores the key you create there (metered). Without a terminal it stores nothing and names the page |
 | `omega login --reuse` | Checks that Claude Code (`claude`) is installed and signed in (`claude auth status --json`, launching `claude auth login --claudeai` when interactive) for `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`. Reads no Claude credential and stores nothing |
@@ -54,7 +55,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2114-2143`, `packages/cli/src/auth-command.ts:2086-2090`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2242-2271`, `packages/cli/src/auth-command.ts:2214-2218`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
 
 </details>
 

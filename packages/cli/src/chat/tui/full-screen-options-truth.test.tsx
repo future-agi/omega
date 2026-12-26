@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { AUTH_METHODS } from "./components/AuthOverlay.js";
+import { connectMethods, PLAN_METHODS } from "./components/AuthOverlay.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createDemoTuiController, createMockTuiController } from "./mock-controller.js";
 import type {
@@ -65,7 +65,7 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
+    expect(frame).not.toMatch(/esc dismiss|Enter (?:chooses|sends)/iu);
   });
   await settleInkInput();
   stdin.write("\r");
@@ -151,7 +151,7 @@ describe("/keymap vim|default in the full-screen terminal turns vim keys on and 
     await withFreshHome(async (dirs) => {
       const controller = recordingController();
       const { lastFrame, stdin } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
       await submitSlashLine(stdin, lastFrame, "/keymap vim");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim mode ON"));
@@ -180,7 +180,7 @@ describe("/keymap vim|default in the full-screen terminal turns vim keys on and 
   it("control: /keymap list still shows the rebinding table", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/keymap list");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap (rebind: /keymap set <action> <key>"));
     expect(controller.synced.at(-1)?.vim).toBe(false);
@@ -191,7 +191,7 @@ describe("/config raw=on|off runs the native /raw handler", () => {
   it("/config raw=on turns raw mode on, /config raw=off turns it off", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/config raw=on");
     await vi.waitFor(() => expect(controller.synced.at(-1)?.raw).toBe(true));
     expect(lastFrame() ?? "").toContain("raw mode ON");
@@ -205,7 +205,7 @@ describe("/config raw=on|off runs the native /raw handler", () => {
   it("control: /raw on still works, and a word that is not on/off changes nothing", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/config raw=maybe");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Nothing was changed"));
     expect(controller.synced.at(-1)?.raw).toBe(false);
@@ -218,7 +218,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("/clear context starts a fresh conversation through the backend /new", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/clear context");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/new"]));
     expect(lastFrame() ?? "").not.toContain("usage: /clear");
@@ -227,7 +227,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("/clear screen clears only the view: nothing reaches the backend", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/clear screen");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("transcript view cleared"));
     expect(controller.dispatched).toEqual([]);
@@ -236,7 +236,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("control: a bare /clear is still the view-only clear, and an unknown word changes nothing", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/clear everything");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/clear doesn't understand \"everything\""));
     await submitSlashLine(stdin, lastFrame, "/clear");
@@ -249,7 +249,7 @@ describe("/import <path> and /import status reach the backend /import", () => {
   it("a path and 'status' are sent to the backend as typed", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/import README.md");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/import README.md"]));
     await submitSlashLine(stdin, lastFrame, "/import docs/task.md");
@@ -263,7 +263,7 @@ describe("/import <path> and /import status reach the backend /import", () => {
   it("control: /import agents is still the local agent scan, and /import hermes the world import", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/import agents");
     await vi.waitFor(() => expect(controller.localImports).toEqual([""]));
     await submitSlashLine(stdin, lastFrame, "/import hermes");
@@ -298,7 +298,7 @@ describe("terminalPreferences in the chat config seed the full-screen composer",
       writeFileSync(path.join(dirs.omegaHome, "tui-preferences.json"), JSON.stringify({ vim: false }));
       const controller = recordingController();
       const { lastFrame } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
       expect(lastFrame() ?? "").not.toContain("-- INSERT --");
     });
@@ -308,7 +308,7 @@ describe("terminalPreferences in the chat config seed the full-screen composer",
     await withFreshHome(async (dirs) => {
       const controller = recordingController();
       const { lastFrame } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
     });
   });
@@ -391,31 +391,57 @@ describe("--demo says it is a scripted demo with no model", () => {
 });
 
 describe("the auth menu offers only sign-in methods that are proven", () => {
-  it("offers API key, Subscription/OAuth, Anthropic Console, Gateway, and Copilot reuse", async () => {
-    expect(AUTH_METHODS.map((method) => method.method)).not.toContain("browser-openai");
-    const controller = recordingController();
-    const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  /** `/login` → "Sign in with ChatGPT, Claude or another account" → the plan with this name. */
+  async function choosePlan(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, name: string): Promise<void> {
     await submitSlashLine(stdin, lastFrame, "/login");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect a model"));
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Which account do you have?"));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    stdin.write(name);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`❯ ${name}`));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`Search: ${name}`));
+    stdin.write("\r");
+  }
+
+  /** A chat where Claude Code and OpenAI are signed in. */
+  const connectedController = (): ReturnType<typeof recordingController> => {
+    const base = recordingController();
+    const start = base.start.bind(base);
+    return Object.assign(base, {
+      start: (h: Parameters<ChatTuiController["start"]>[0]) => {
+        const started = start(h);
+        h.onModelOptions([
+          { vendor: "claude-code", label: "Claude Code (Claude subscription)", defaultModel: "claude-opus-4-8", configured: true, via: "local", credential: "local-cli" },
+          { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "connect" },
+        ]);
+        return started;
+      },
+    });
+  };
+
+  it("offers a plan, a key, a service of one's own and the gateway, and the Anthropic Console among the plans", async () => {
+    const { lastFrame, stdin } = mount(recordingController());
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitSlashLine(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect a model"));
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("Sign in with a subscription / OAuth");
-    expect(frame).toContain("Sign in to the Anthropic Console");
-    expect(frame).toContain("Future AGI AI Gateway");
-    expect(frame).toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse", "own-address"]);
-    expect(frame).not.toMatch(/experimental/i);
+    for (const { label } of connectMethods()) expect(frame).toContain(label);
+    expect(frame).not.toMatch(/experimental|found on this computer/i);
+    expect(connectMethods().map((entry) => entry.method)).toEqual(["oauth", "apikey", "own-address", "gateway"]);
+    expect(PLAN_METHODS.map((entry) => entry.method)).toContain("browser-anthropic");
+    expect(PLAN_METHODS.map((entry) => entry.method)).not.toContain("browser-openai");
   });
 
   it("recovers a [TUI-STARTUP-001] session via retryStart (not switchModel) after /login -> Claude Code or OAuth", async () => {
-    const retried: Array<string | undefined> = [];
+    const retried: string[] = [];
     const switched: string[] = [];
-    const base = recordingController();
+    const base = connectedController();
     const controller: ChatTuiController = {
       ...base,
       hasStartupFailure: () => true,
-      retryStart: async (vendor) => {
-        retried.push(vendor);
+      retryStart: async (vendor, model) => {
+        retried.push(`${vendor}/${model}`);
         return { ok: true };
       },
       switchModel: async (vendor) => {
@@ -426,30 +452,29 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
       loginOAuth: async (vendor) => ({ ok: true, vendor })
     };
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    await submitSlashLine(stdin, lastFrame, "/login");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
-    // Pick row 2 ("Sign in with a subscription / OAuth"), then row 1 ("Claude Pro/Max (via local Claude Code)").
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
-    stdin.write("1");
-    await vi.waitFor(() => expect(retried).toEqual(["claude-code"]));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await choosePlan(stdin, lastFrame, "Claude Pro / Max, through Claude Code");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Code (Claude subscription) is connected. Choose a model:"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(retried).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(retried).toEqual(["claude-code/claude-opus-4-8"]));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-opus-4-8"));
     expect(switched).toEqual([]);
-    expect(lastFrame() ?? "").toContain("session started with claude-code");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u));
 
-    // Same recovery path for direct OAuth vendors (row 2 -> row 3 ChatGPT / Codex, after native Anthropic).
-    await submitSlashLine(stdin, lastFrame, "/login");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
-    stdin.write("3");
-    await vi.waitFor(() => expect(retried).toEqual(["claude-code", "openai"]));
+    // The same for a plan with a browser sign-in.
+    await choosePlan(stdin, lastFrame, "ChatGPT (OpenAI)");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI is connected. Choose a model:"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(retried).toHaveLength(2));
+    expect(retried[1]).toBe("openai/gpt-5.5");
     expect(switched).toEqual([]);
-    expect(lastFrame() ?? "").toContain("session started with openai");
   });
 
   it("handles retryStart returning { ok: false } and rejecting without unhandled rejections", async () => {
-    const base = recordingController();
+    const base = connectedController();
     let attempt = 0;
     const controller: ChatTuiController = {
       ...base,
@@ -462,23 +487,21 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
       loginClaudeCode: async () => ({ ok: true, vendor: "claude-code" })
     };
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     // First attempt: retryStart resolves with { ok: false, reason }.
-    await submitSlashLine(stdin, lastFrame, "/login");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
-    stdin.write("1");
+    await choosePlan(stdin, lastFrame, "Claude Pro / Max, through Claude Code");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Code (Claude subscription) is connected. Choose a model:"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("startup still blocked"));
 
     // Second attempt: retryStart rejects -> caught cleanly with sanitized startup error.
-    await submitSlashLine(stdin, lastFrame, "/login");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
-    stdin.write("1");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Starting \S+ couldn't complete\./u));
+    // The list stands open for another choice.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Code (Claude subscription) is connected. Choose a model:"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    stdin.write("\r");
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toMatch(/Provider setup couldn't complete\./u));
     expect(lastFrame() ?? "").not.toContain("unexpected boot crash");
   });
 });

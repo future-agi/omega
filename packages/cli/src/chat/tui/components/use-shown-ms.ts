@@ -2,7 +2,7 @@ import { useStdin, useStdout } from "ink";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { subscribeMotion } from "../motion.js";
 import { keyRuns, type KeyRun, type KeyRuns } from "../held-key.js";
-import { CONSENT_SHORTCUT_ARM_MS, TYPING_STOPS_MS } from "../consent-gesture.js";
+import { CONSENT_SHORTCUT_ARM_MS, TYPING_STOPS_MS, WRITING_OVER_MS } from "../consent-gesture.js";
 import { createReadingClock, type ReadingClock } from "../reading-clock.js";
 import { msSince } from "../typing-pause.js";
 import { answeredWithKey, mayStillBeHeld, questionOnScreen, questionTookKey, typedElsewhereAt } from "../terminal-input-guard.js";
@@ -44,8 +44,12 @@ export interface PromptClock {
   restart(): void;
   /** Whether text that was begun before the question is still being typed ({@link TYPING_STOPS_MS}). */
   typing(): boolean;
+  /** Whether the last text of a message, also from before the question, is less than {@link WRITING_OVER_MS} ago. */
+  writing(): boolean;
   /** More of that text came. */
   typedOn(): void;
+  /** Text came that stands on the question and can be a part of that message: {@link writing} starts anew, not `typing`. */
+  wroteOn(): void;
   /** Reading time since the same key was pressed before, with no other key in between. */
   sinceSameKey(): number | undefined;
   /** The key being handled was for this question. */
@@ -76,10 +80,13 @@ export function usePromptClock(
     | {
         drawnAt: number | undefined;
         changedAt: number;
-        /** Reading time since the last text for something else; only while such text is on its way. */
+        /** Reading time since the last text for something else, or since the question was drawn. */
         pause: ReadingClock;
-        /** How long that text had stopped before the question was drawn. */
+        /** How long that text had stopped before the question was drawn; only while it was still on its way. */
         stopped: number | undefined;
+        /** The same however long it had stopped, and the time since then or since the last text on the question. */
+        sinceText: number;
+        wrote: ReadingClock;
         reading: ReadingClock;
         runs: KeyRuns | undefined;
         early: KeyRun | undefined;
@@ -91,6 +98,8 @@ export function usePromptClock(
     changedAt: Number.NEGATIVE_INFINITY,
     pause: createReadingClock(TYPING_STOPS_MS, () => latest.current.now()),
     stopped: undefined,
+    sinceText: Number.POSITIVE_INFINITY,
+    wrote: createReadingClock(WRITING_OVER_MS, () => latest.current.now()),
     reading: createReadingClock(COUNTED_MS, () => latest.current.now()),
     runs: undefined,
     early: undefined,
@@ -115,9 +124,15 @@ export function usePromptClock(
       at.early = at.runs?.current();
     },
     typing: () => at.stopped !== undefined && at.stopped + at.pause.elapsed() < TYPING_STOPS_MS,
+    writing: () => at.sinceText + at.wrote.elapsed() < WRITING_OVER_MS,
     typedOn: () => {
       at.stopped = 0;
       at.pause.restart();
+      handle.current!.wroteOn();
+    },
+    wroteOn: () => {
+      at.sinceText = 0;
+      at.wrote.restart();
     },
     sinceSameKey: () => at.runs?.sinceSame,
     tookKey: () => {
@@ -151,9 +166,10 @@ export function usePromptClock(
     paintPending();
     let turn = setImmediate(() => {
       turn = setImmediate(() => {
-        const sinceText = msSince(typedElsewhereAt(), latest.current.now());
-        at.stopped = sinceText < TYPING_STOPS_MS ? sinceText : undefined;
+        at.sinceText = msSince(typedElsewhereAt(), latest.current.now());
+        at.stopped = at.sinceText < TYPING_STOPS_MS ? at.sinceText : undefined;
         at.pause.restart();
+        at.wrote.restart();
         clock.restart();
       });
     });
@@ -166,6 +182,7 @@ export function usePromptClock(
   useEffect(() => () => {
     at.reading.stop();
     at.pause.stop();
+    at.wrote.stop();
   }, [at]);
   // Something else may draw over what the person is deciding on: write all of it again every second, and at once when
   // the window changes or the process goes on after a stop.

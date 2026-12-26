@@ -3,7 +3,7 @@ import { cells, wrap } from "./team-cells.js";
 import { TeamBoards } from "./team-boards.js";
 import { drawTeam, FIRST_VIEW, type TeamView } from "./team-draw.js";
 import { openedView } from "./team-keys.js";
-import { cleaned } from "./team-recorded.test-helper.js";
+import { cleaned, workOf } from "./team-recorded.test-helper.js";
 
 const CHINESE = "登录页面没有检查输入的地址也没有限制尝试的次数邮件代码只去掉空格然后发送";
 const JSON_LINE = '{"id":12345,"name":"Crème","price":19.99,"tags":["a","b"],"next":null},';
@@ -105,11 +105,12 @@ describe("a board with long texts without spaces", () => {
         { ...first, half: "messages", message: no, reader: { kind: "message", no, scroll: 0 } },
       ];
       for (const view of views) {
-        const began = performance.now();
         // One second of a team that works.
-        for (let picture = 0; picture < 8; picture += 1)
-          drawTeam({ board, view, columns: 110, rows: 34, now: start + 1_000, controls: false });
-        expect(performance.now() - began).toBeLessThan(500);
+        const work = workOf(() => {
+          for (let picture = 0; picture < 8; picture += 1)
+            drawTeam({ board, view, columns: 110, rows: 34, now: start + 1_000, controls: false });
+        });
+        expect(work).toBeLessThan(500);
       }
     }
   });

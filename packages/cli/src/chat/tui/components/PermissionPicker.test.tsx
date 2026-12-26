@@ -8,15 +8,24 @@ afterEach(cleanup);
 
 const [UP, DOWN, ENTER, ESC] = ["\u001b[A", "\u001b[B", "\r", "\u001b"];
 
-function open(current?: PermissionLevel, editsAllowed = false) {
-  const [onLevel, onAllowed, onCancel] = [vi.fn(), vi.fn(), vi.fn()];
+const npmTest = { named: '"npm test" with plain options, in shop', words: "npm test", later: false };
+const lint = { named: "npm run lint", words: "npm run lint", narrow: "exactly as it was asked", later: true };
+
+function open(current?: PermissionLevel, editsAllowed = false, stand = [npmTest, lint]) {
+  const [onLevel, onCancel] = [vi.fn(), vi.fn()];
+  const onTakeBack = vi.fn((yes: (typeof stand)[number]) => {
+    stand = stand.filter((other) => other !== yes);
+    return `Your yes to ${yes.words} no longer counts.`;
+  });
   const view = render(
     <PermissionPicker
       theme={defaultTuiTheme}
       current={current}
       editsAllowed={editsAllowed}
       onLevel={onLevel}
-      onAllowed={onAllowed}
+      rows={34}
+      yeses={() => stand}
+      onTakeBack={onTakeBack}
       onCancel={onCancel}
     />,
   );
@@ -25,7 +34,7 @@ function open(current?: PermissionLevel, editsAllowed = false) {
     view.stdin.write(key);
     await vi.waitFor(() => expect(frame()).toContain(shows));
   };
-  return { ...view, frame, press, onLevel, onAllowed, onCancel };
+  return { ...view, frame, press, onLevel, onTakeBack, onCancel };
 }
 
 describe("what Omega may do without asking", () => {
@@ -42,7 +51,7 @@ describe("what Omega may do without asking", () => {
   it("with a yes to all edits of this chat it does not say that it asks first, and Enter on that line takes the yes back", async () => {
     const view = open("default", true);
     expect(view.frame()).not.toContain("· now");
-    expect(view.frame()).toContain("Now: asks before commands. You allowed all edits in this chat");
+    expect(view.frame()).toContain("Now: asks before commands, because you allowed all edits in this chat.");
     expect(view.frame()).toContain("❯ Asks first");
     view.stdin.write(ENTER);
     await vi.waitFor(() => expect(view.onLevel).toHaveBeenCalledWith("default"));
@@ -82,12 +91,26 @@ describe("what Omega may do without asking", () => {
     await vi.waitFor(() => expect(view.onLevel).toHaveBeenCalledWith("full-access"));
   });
 
-  it("the last line shows what was allowed so far, and typed text is not for this screen", async () => {
+  it("below the levels stands each yes in words; Enter takes one back at once, says so, and the next one is marked", async () => {
     const view = open("full-access");
-    view.stdin.write(`hello${ENTER}`);
-    await view.press(DOWN, "❯ What I allowed so far");
+    view.stdin.write(`hello${ENTER}`); // typed text is not for this screen
+    await view.press(DOWN, "❯ Take back your yes to npm test");
+    expect(view.frame()).toContain("  Take back your yes to npm run lint, exactly as it was asked, in later chats too");
     expect(view.onCancel).not.toHaveBeenCalled();
-    view.stdin.write(ENTER);
-    await vi.waitFor(() => expect(view.onAllowed).toHaveBeenCalledTimes(1));
+    await view.press(ENTER, "no longer counts.");
+    expect(view.onTakeBack).toHaveBeenCalledWith(npmTest);
+    await vi.waitFor(() => expect(view.frame()).toContain("❯ Take back your yes to npm run lint"));
+    await view.press(ENTER, "Your yes to npm run lint no longer counts.");
+    expect(view.frame()).not.toContain("Take back");
+    expect(view.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("without a yes there is nothing to take back, and many of them move under the mark in a low window", async () => {
+    expect(open("default", false, []).frame()).not.toContain("Take back");
+    const many = Array.from({ length: 30 }, (_, at) => ({ named: `cmd ${at}`, words: `cmd ${at}`, later: false }));
+    const view = open("default", false, many);
+    expect(view.frame().split("\n").length).toBeLessThan(34);
+    for (let at = 0; at < 32; at += 1) view.stdin.write(DOWN);
+    await view.press(DOWN, "❯ Take back your yes to cmd 29");
   });
 });

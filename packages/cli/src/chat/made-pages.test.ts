@@ -4,8 +4,7 @@ import path from "node:path";
 import type { JsonObject, RuntimeMiddlewareToolResultContext } from "@omega/core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
-import { createMadePages, factsOf, whatWasSeen, withPagesSeen } from "./made-pages.js";
-import { BUILT_BEFORE, NOT_BUILT } from "./made-projects.js";
+import { createMadePages, factsOf, unseenLines, whatWasSeen, withPagesSeen } from "./made-pages.js";
 import { NO_BROWSER, type PageLook } from "./page-look.js";
 
 type Look = (signal?: AbortSignal) => Promise<string | undefined>;
@@ -33,16 +32,20 @@ const clean = (page: string): PageLook => ({
 function run(
   options: {
     readonly found?: (page: string) => PageLook;
-    readonly isTrusted?: boolean;
+    readonly isTrusted?: () => boolean;
     readonly agent?: string;
+    readonly wish?: () => string;
   } = {},
 ) {
   const opened: string[] = [];
   const rows: string[] = [];
+  const unseen: string[] = [];
   const { middleware, seen } = createMadePages({
     workspaceRoot: folder,
-    isTrusted: () => options.isTrusted ?? true,
+    isTrusted: options.isTrusted ?? (() => true),
+    ...(options.wish === undefined ? {} : { wish: options.wish }),
     onLook: (page, seen) => rows.push(seen === undefined ? `opening ${page}` : factsOf(seen)),
+    onUnseen: (line) => unseen.push(line),
     look: async (_root, page) => {
       opened.push(page);
       return (options.found ?? clean)(page);
@@ -56,6 +59,7 @@ function run(
   return {
     opened,
     rows,
+    unseen,
     seen,
     async calls(name: string, args: JsonObject, ok = true): Promise<void> {
       const call = { id: "1", name, arguments: args };
@@ -176,22 +180,69 @@ it("leaves the work of another agent, a failed write and a page that is gone alo
 
 it("does not open a page of a folder that is not trusted, and says so", async () => {
   put("index.html");
-  const chat = run({ isTrusted: false });
+  const chat = run({ isTrusted: () => false });
   await chat.calls("file_write", { path: "index.html" });
-  expect(await chat.answers()).toContain(
-    "It was not opened: the person has not trusted this folder.",
-  );
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.unseen).toEqual([
+    "I did not open index.html to try it, because this folder is not trusted. /trust allows it, then say: try it.",
+  ]);
   expect(chat.opened).toEqual([]);
 });
 
-it("opens three pages at the most, the first page of a folder before the others", async () => {
-  const chat = run();
+it("opens three pages at the most, the first page of a folder before the others, and the rest when asked", async () => {
+  let said = "make five pages";
+  const chat = run({ wish: () => said });
   for (const name of ["a.html", "b.html", "c.html", "index.html", "z.html"]) {
     put(name);
     await chat.calls("file_write", { path: name });
   }
   expect(await chat.answers()).toBeUndefined();
   expect(chat.opened).toEqual(["index.html", "a.html", "b.html"]);
+  expect(chat.unseen).toEqual([
+    "I did not open c.html, z.html to try them, because I open three pages at most for one message. Say: try the rest.",
+  ]);
+  said = "try the rest";
+  chat.nextMessage();
+  expect(await chat.answers()).toMatch(/c\.html:\n- It opened[^]*z\.html:\n- It opened/u);
+  expect(chat.opened).toEqual(["index.html", "a.html", "b.html", "c.html", "z.html"]);
+  expect(chat.waits()).toBe(false);
+});
+
+it("says for each page why it was not opened, and opens it when the person says so after /trust", async () => {
+  let isTrusted = false;
+  let said = "make me a game";
+  const broken = (page: string): PageLook => ({ ...clean(page), faults: ["the car vanishes"] });
+  const chat = run({ isTrusted: () => isTrusted, wish: () => said, found: broken });
+  put("game.html");
+  await chat.calls("file_write", { path: "game.html" });
+  expect(await chat.answers()).toBeUndefined();
+  // Not again for the same page, but for the next one.
+  chat.nextMessage();
+  await chat.calls("edit_file", { path: "game.html" });
+  put("help.html");
+  await chat.calls("file_write", { path: "help.html" });
+  await chat.answers();
+  expect(chat.unseen.map((line) => /open (\S+) to try it, because this folder/u.exec(line)?.[1])).toEqual(
+    ["game.html", "help.html"],
+  );
+  // Asked for while it still cannot be: the person hears why once more.
+  said = "Known facts about the user: likes to try things.\n\nok, try it";
+  chat.nextMessage();
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.unseen).toHaveLength(3);
+  isTrusted = true;
+  // An ordinary message leaves the game alone, also when a file of it is broken.
+  said = "what is 17% of 240?";
+  chat.nextMessage();
+  expect(chat.waits()).toBe(false);
+  said = "try it";
+  expect(await chat.answers()).toMatch(/game\.html:\n- Wrong: the car vanishes\.[^]*Repair what you made/u);
+  expect(chat.opened).toEqual(["game.html", "help.html"]);
+});
+
+it("names three of many pages", () => {
+  const looks = ["a", "b", "c", "d", "e"].map((page) => ({ ...clean(page), opened: false, judged: false, why: NO_BROWSER }));
+  expect(unseenLines(looks)[0]).toContain("I did not open a, b, c and 2 more to try them, because");
 });
 
 it("ends the row, and the answer goes on, when the look itself fails", async () => {
@@ -202,9 +253,10 @@ it("ends the row, and the answer goes on, when the look itself fails", async () 
     },
   });
   await chat.calls("file_write", { path: "index.html" });
-  expect(await chat.answers()).toContain(
-    "It was not opened: it could not be opened here: Error: no room on the disk.",
-  );
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.unseen).toEqual([
+    "I did not open index.html to try it: it could not be opened here: Error: no room on the disk.",
+  ]);
   expect(chat.rows.at(-1)).toContain("It was not opened");
 });
 
@@ -219,12 +271,8 @@ it("tells the model what to say for each end of a look", () => {
   expect(whatWasSeen([broken], true)).toMatch(answer);
   expect(whatWasSeen([broken], true)).toMatch(/say what still does not work\.$/u);
   expect(whatWasSeen([broken], true)).not.toContain("Repair what");
-  const none = whatWasSeen(
-    [{ page: "index.html", opened: false, judged: false, why: NO_BROWSER, faults: [], seen: [] }],
-    false,
-  );
-  expect(none).toContain(`- It was not opened: ${NO_BROWSER}.`);
-  expect(none).toMatch(/Write the answer you just gave once more, in full[^\n]*$/u);
+  const none = { ...clean("b.html"), opened: false, judged: false, why: NO_BROWSER };
+  expect(whatWasSeen([broken, none], false)).toContain(`- It was not opened: ${NO_BROWSER}.`);
   expect(factsOf({ ...clean("index.html"), judged: false })).toBe(
     "- It opened. Whether it works could not be judged here.",
   );
@@ -236,12 +284,13 @@ it("says once in a chat that a page needs the internet, so nobody saw whether it
     found: (page) => ({ ...clean(page), judged: false, seen: ["it loads code from cdn.example"] }),
   });
   await chat.calls("file_write", { path: "index.html" });
-  const told = await chat.answers();
-  expect(told).toContain("- Seen: it loads code from cdn.example.");
-  expect(told).toMatch(/Omega opened the page but could not try whether it works, and why\.[^\n]*$/u);
+  expect(await chat.answers()).toBeUndefined();
+  const line = "I opened index.html, but could not try whether it works: it loads code from cdn.example.";
+  expect(chat.unseen).toEqual([line]);
   await chat.calls("edit_file", { path: "index.html" });
   expect(await chat.answers()).toBeUndefined();
   expect(chat.rows.at(-1)).toContain("could not be judged here");
+  expect(chat.unseen).toEqual([line]);
 });
 
 const VITE = '{"scripts":{"build":"vite build"},"devDependencies":{"vite":"^6"}}';
@@ -279,9 +328,10 @@ it("does not judge a page that was built before the last change, and says so", a
   const chat = run();
   await chat.makes("shell", MAKE, { ...SOURCES, ...BUILT });
   later(5, "game/src/main.js");
-  expect(await chat.answers()).toContain(
-    `${path.join("game", "index.html")}:\n- It was not opened: ${BUILT_BEFORE}.`,
-  );
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.unseen).toEqual([
+    `I did not open ${path.join("game", "index.html")} to try it, because it was built before the last change. Say: build it and try it.`,
+  ]);
   expect(chat.opened).toEqual([]);
   later(9, "game/src/main.js");
   expect(await chat.answers()).toBeUndefined();
@@ -290,7 +340,10 @@ it("does not judge a page that was built before the last change, and says so", a
 it("says that a project it made is not built", async () => {
   const chat = run();
   await chat.makes("file_write", { path: "game/package.json" }, SOURCES);
-  expect(await chat.answers()).toContain(`- It was not opened: ${NOT_BUILT}.`);
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.unseen).toEqual([
+    expect.stringContaining("because it has to be built first. Say: build it and try it."),
+  ]);
 });
 
 it("knows a project of its own by its package.json, whatever its name or its words say", async () => {
@@ -358,12 +411,15 @@ it("says once in a chat why no page is opened, and opens pages again when it can
     for (const path of names) await chat.calls("edit_file", { path });
     return await chat.answers();
   };
-  const first = await makes("index.html", "b.html");
-  expect(first).toContain("index.html:\n- It was not opened");
-  expect(first).toContain("b.html:\n- It was not opened");
+  // The answer stays as it is: the model is not asked to write it again without what it has checked.
+  expect(await makes("index.html", "b.html")).toBeUndefined();
+  expect(chat.unseen).toEqual([
+    "I did not open index.html, b.html to try them, because there is no browser on this computer that I can use. Install Google Chrome, then say: try it.",
+  ]);
   expect(chat.rows).toEqual(["opening index.html", expect.stringContaining("It was not opened")]);
   expect(await makes("index.html")).toBeUndefined();
   expect(chat.rows).toHaveLength(2);
+  expect(chat.unseen).toHaveLength(1);
   canOpen = true;
   expect(await makes("index.html")).toBeUndefined();
   expect(chat.rows.slice(2)).toEqual([

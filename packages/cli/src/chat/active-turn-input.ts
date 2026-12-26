@@ -1,4 +1,4 @@
-import { slashToken } from "../chat-slash-registry.js";
+import { beginsWithFile, beginsWithTopFile, opensNoTurn } from "./begins-with-file.js"; import { slashToken } from "../chat-slash-registry.js";
 import { builtinSlashLine } from "./tui/slash-newer-commands.js";
 import type {
   ChatCommandPaletteRecord,
@@ -62,7 +62,7 @@ export function resolveActiveTurnInputLine(
       notice: `active turn interrupted by ${token}; current request aborted and command was not queued`
     };
   }
-  if (!trimmed.startsWith("/")) {
+  if (!trimmed.startsWith("/") || beginsWithFile(trimmed)) {
     return {
       disposition: "queue",
       interrupt: false,
@@ -122,3 +122,5 @@ function isImmediateInspectCommand(trimmed: string, token: string): boolean {
   const args = trimmed.slice(token.length).trim().toLowerCase();
   return args.length === 0 || args === "--json";
 }
+
+export { beginsWithFile, beginsWithTopFile, opensNoTurn };

@@ -41,7 +41,7 @@ async function sendEach(live: ChatTuiController, messages: readonly string[], re
   const { stdin, lastFrame } = render(
     <ChatApp controller={live} initialStatus={STATUS} columns={120} rows={60} />,
   );
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
   return async (start: number): Promise<void> => {
     for (const [index, message] of messages.entries()) {
       for (const ch of message) stdin.write(ch);
@@ -109,7 +109,7 @@ describe("a message marked as an update", () => {
     const { lastFrame } = render(
       <ChatApp controller={live} initialStatus={STATUS} columns={100} rows={40} fullscreen />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     onMessage({ id: "server-1", updatesRow: true, role: "assistant", text: "first version" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first version"));
     onMessage({ id: "server-1", updatesRow: true, role: "assistant", text: "second version" });
@@ -122,7 +122,7 @@ describe("a message marked as an update", () => {
     const { lastFrame, stdout } = render(
       <ChatApp controller={live} initialStatus={STATUS} columns={100} rows={40} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     onMessage({ id: "server-1", updatesRow: true, role: "assistant", text: "first version" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first version"));
     const clears = () => stdout.frames.filter((frame) => frame.includes("\u001b[2J")).length;

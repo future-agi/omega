@@ -11,6 +11,7 @@ import {
   parseStudioModelKeyRequest, StudioProtocolError, type StudioModelKeyResult, type StudioModelKeys, type StudioModels
 } from "@omega/studio-protocol";
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
+import { envFileSetup } from "./env-file.js";
 import { entryFromRoute } from "../routes/entry-lookup.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { checkStudioKey, ownKeyAddress } from "./key-check.js";
@@ -138,7 +139,8 @@ export const keyRoutes: readonly StudioRoute[] = [
       };
       context.reply.json(200, modelNeedOf(
         entry, (provider, model) => (namesOnly ? sessionKeys.heldByName(provider) : sessionKeys.ready(provider, model)) || fallbackReady(model),
-        (provider) => sessionKeys.setupCommand(provider),
+        (provider) => (namesOnly || context.state.project.source === "workflow" || provider.variables.some((name) => (env[name]?.trim() ?? "") !== "") ? undefined
+          : envFileSetup(context.state.project.root, provider.variables)) ?? sessionKeys.setupCommand(provider),
         (model) => studioKeyProviderOfModel(model, sessionKeys.oneKeyRoute),
         (_provider, model) => (namesOnly ? undefined : sessionKeys.oneKeyNotReadyReason(model)),
         (model) => studioModelLeg(model, env, sessionKeys.oneKeyRoute),

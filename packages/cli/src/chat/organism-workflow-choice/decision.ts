@@ -117,11 +117,6 @@ export function decideOrganismWorkflowChoice(input: {
   };
 }
 
-/** The message names agent work that was left to the model, so no note may tell the model to start nothing. */
-export function agentWorkLeftToModel(choice: OrganismWorkflowChoice): boolean {
-  return choice.explicitOrganismRequest && choice.route === "direct";
-}
-
 export function workflowChoiceSummary(choice: OrganismWorkflowChoice): string {
   if (choice.route === "organism") {
     const via = choice.suggestedTool ?? "organism";

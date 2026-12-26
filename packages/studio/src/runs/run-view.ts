@@ -4,12 +4,13 @@
 // projects as `paused`). Legacy JSON runs fill in what neither knows, marked `origin: "legacy"`.
 
 import {
-  workflowRunBreakpointPause, type AgentWorkflow, type AgentWorkflowCheckpoint, type JsonObject, type WorkflowRunRecord, type WorkflowRunStore
+  workflowRunBreakpointPause, type AgentWorkflow, type AgentWorkflowCheckpoint, type AgentWorkflowStepResult, type JsonObject, type WorkflowRunRecord, type WorkflowRunStore
 } from "@omega/core";
 import {
-  parseStudioCheckpoint, publishedRequestMetadata, publicRunMetadata, runFromRecord, StudioProtocolError, type StudioRun, type StudioRunListItem, type StudioRunStatus, type StudioRunSummary
+  parseStudioCheckpoint, publishedRequestMetadata, publicRunMetadata, runFromRecord, studioRunStopReason, StudioProtocolError, type StudioRun, type StudioRunListItem, type StudioRunStatus, type StudioRunSummary
 } from "@omega/studio-protocol";
-import { readRun, runRow, runRowSync, type StudioRunRead, type StudioRunRow } from "./run-row.js";
+import { lightRun, listedRuns, readRun, runRow, runRowSync, type StudioListedRun, type StudioRunRead, type StudioRunRow } from "./run-row.js";
+import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
 import type { ActiveStudioRun, StudioRunRegistry } from "../active-runs.js";
 import { recoverInterruptedRun, recoverInterruptedRuns, studioRunOwnerAlive, studioRunOwnerLeaseSync } from "./interrupted-recovery.js";
 import type { LegacyStudioRuns } from "./legacy-runs.js";
@@ -17,6 +18,7 @@ import { withIndexedCheckpoints } from "./completed-checkpoints.js";
 import { withRecordedEvents } from "./recorded-events.js";
 import type { StudioRunIndex, StudioRunIndexEntry } from "./run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
+import { shortOf, shortRecord, shortRecords, type ShortRecord } from "./short-records.js";
 
 export interface StudioRunReadContext {
   readonly runs: WorkflowRunStore;
@@ -64,6 +66,27 @@ export async function readStudioRun(ctx: StudioRunReadContext, runId: string, si
     sink.stored(view.run, events);
     return;
   }
+}
+
+/**
+ * One run as the row of a list shows it: without its output and its checkpoints, and of its steps only the first. Its record is not
+ * read whole for that. Undefined when it is not known without: the run executes here, only its whole record says it, or its store is
+ * not one of ours.
+ */
+export async function readListedRun(ctx: StudioRunReadContext, runId: string): Promise<StudioRun | undefined> {
+  const executes = () => ctx.registry.active.has(runId) || ctx.registry.failures.has(runId);
+  if (executes()) return undefined;
+  const observation = ctx.registry.observeRead(runId);
+  try {
+    const record = await shortRecord(ctx.runs, runId);
+    if (record?.row === undefined) return undefined;
+    const entry = await lightRun(ctx.index, runId);
+    if (entry !== undefined && await recoverInterruptedRun(ctx.index, entry)) return undefined;
+    const leads = entry !== undefined && await indexLeadsShort(ctx.runs, entry, record);
+    const row = leads ? await runRow(ctx.index, runId) : undefined;
+    if (executes() || observation.changed || (leads && row?.status !== entry?.status)) return undefined;
+    return row === undefined ? viewFromShort(record, record.row) : viewFromIndex({ ...row, checkpoints: [] }, record.row);
+  } finally { observation.close(); }
 }
 
 function deliverActive(registry: StudioRunRegistry, runId: string, sink: StudioRunSink): boolean {
@@ -154,22 +177,48 @@ export async function listStudioRuns(
   ctx: Pick<StudioRunReadContext, "runs" | "index" | "legacy">, observe?: StudioRunSummaryObserver
 ): Promise<StudioRunSummary[]> {
   await recoverInterruptedRuns(ctx.index);
-  const records = await ctx.runs.list();
-  const legacy = ctx.legacy === undefined ? [] : await ctx.legacy.list();
+  const records = await shortRecords(ctx.runs);
+  const legacy = ctx.legacy === undefined ? [] : (await ctx.legacy.list()).map(shortOf);
   const byId = new Map<string, StudioRunSummary>();
-  const add = (summary: StudioRunSummary, workflow: AgentWorkflow, checkpoints: readonly AgentWorkflowCheckpoint[], traceId: string) => {
+  const add = (summary: StudioRunSummary, workflow: AgentWorkflow, newest: AgentWorkflowCheckpoint | undefined, traceId: string) => {
     byId.set(summary.id, summary);
-    observe?.(summary, workflow, checkpoints.at(-1), traceId);
+    observe?.(summary, workflow, newest, traceId);
   };
   const recordById = new Map(records.map((record) => [record.id, record]));
-  for (const entry of await ctx.index.list()) {
+  for (const entry of await listedRuns(ctx.index)) {
     const record = recordById.get(entry.id);
-    if (record !== undefined && !indexLeads(entry, record)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId);
-    else add(entrySummary(entry), entry.workflow, entry.checkpoints, entry.traceId);
+    if (record !== undefined && !await indexLeadsShort(ctx.runs, entry, record)) add(shortSummary(record), record.workflow, record.newest, record.traceId);
+    else add(entrySummary(entry), entry.workflow, entry.checkpoints.at(-1), entry.traceId);
   }
-  for (const record of records) if (!byId.has(record.id)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId);
-  for (const record of legacy) if (!byId.has(record.id)) add({ ...recordSummary(record), origin: "legacy" }, record.workflow, record.run.checkpoints, record.traceId);
+  for (const record of records) if (!byId.has(record.id)) add(shortSummary(record), record.workflow, record.newest, record.traceId);
+  for (const record of legacy) if (!byId.has(record.id)) add({ ...shortSummary(record), origin: "legacy" }, record.workflow, record.newest, record.traceId);
   return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+}
+
+/**
+ * The same for the runs with these ids only, those this Studio knows, in the order of `ids`: a thread's own runs. Read one after the
+ * other, so the runs of every other thread cost nothing, and of its own no two are held at once.
+ */
+export async function listNamedStudioRuns(
+  ctx: Pick<StudioRunReadContext, "runs" | "index" | "legacy">, ids: readonly string[], observe?: StudioRunSummaryObserver
+): Promise<StudioRunSummary[]> {
+  const summaries: StudioRunSummary[] = [];
+  for (const id of new Set(ids)) {
+    let entry = await runRow(ctx.index, id);
+    if (entry !== undefined && await recoverInterruptedRun(ctx.index, entry)) entry = await runRow(ctx.index, id);
+    const record = await ctx.runs.get(id);
+    const old = entry === undefined && record === undefined ? await ctx.legacy?.get(id) : undefined;
+    const listing = listingOf(entry, record, old);
+    if (listing === undefined) continue;
+    summaries.push(listing.summary);
+    if (observe === undefined) continue;
+    const led = entry !== undefined && (record === undefined || indexLeads(entry, record)) ? entry : undefined;
+    const { workflow } = led ?? record ?? old!;
+    const checkpoint = led === undefined ? (record ?? old!).run.checkpoints.at(-1)
+      : isBridgeWorkflow(workflow) ? (await ctx.index.get(id))?.checkpoints.at(-1) : undefined;
+    observe(listing.summary, workflow, checkpoint, listing.traceId);
+  }
+  return summaries;
 }
 
 // A native agent entry generates one agent step between the input and output. Use the recorded graph's step
@@ -184,7 +233,7 @@ export function runAgentIdentity(workflow: AgentWorkflow): StudioRunListItem["ag
 
 // The index leads while the run is live in Studio's terms, unless core's record has settled past the index's
 // last checkpoint (a process that died between saving the record and settling the index).
-function indexLeads(entry: StudioRunRow, record: WorkflowRunRecord): boolean {
+function indexLeads(entry: Pick<StudioRunRow, "status" | "lastCheckpointId">, record: WorkflowRunRecord): boolean {
   if (!LIVE.has(entry.status)) return false;
   // A cancel is Studio's decision: core's record of the same run says failed (or waiting, claimed by the cancel).
   if (entry.status === "cancelled") return true;
@@ -193,7 +242,26 @@ function indexLeads(entry: StudioRunRow, record: WorkflowRunRecord): boolean {
   return !coreSettledPast;
 }
 
-function viewFromIndex(entry: StudioRunIndexEntry, record: WorkflowRunRecord | undefined): StudioRun {
+/** The same for a record in its short form: which other checkpoints it holds is asked only when that decides. */
+async function indexLeadsShort(runs: WorkflowRunStore, entry: Pick<StudioRunRow, "id" | "status" | "lastCheckpointId">, record: ShortRecord): Promise<boolean> {
+  if (!LIVE.has(entry.status)) return false;
+  if (entry.status === "cancelled" || record.status === "waiting" || record.status === "paused") return true;
+  if (entry.lastCheckpointId === undefined || entry.lastCheckpointId === record.lastCheckpointId) return false;
+  const whole = await runs.get(entry.id);
+  return whole === undefined || indexLeads(entry, whole);
+}
+
+/** What `runFromRecord` says of the record in its short form. */
+function viewFromShort({ workflow: _workflow, newest: _newest, row: _row, ...summary }: ShortRecord, row: NonNullable<ShortRecord["row"]>): StudioRun {
+  const metadata = publicRunMetadata(row.metadata, summary.status), stopReason = studioRunStopReason(row);
+  return {
+    ...summary, startedAt: row.startedAt, endedAt: row.endedAt, output: null, supersteps: 0, checkpoints: [],
+    steps: row.first === undefined ? [] : [row.first as AgentWorkflowStepResult],
+    ...(metadata === undefined ? {} : { metadata }), ...(stopReason === undefined ? {} : { stopReason })
+  };
+}
+
+function viewFromIndex(entry: StudioRunIndexEntry, record: Pick<WorkflowRunRecord, "metadata"> | undefined): StudioRun {
   const metadata = publicRunMetadata(record !== undefined && Object.hasOwn(record, "metadata") ? record.metadata : undefined, entry.status)
     ?? publishedRequestMetadata(Object.hasOwn(entry, "publishedMetadata") ? entry.publishedMetadata : undefined);
   return {
@@ -215,11 +283,15 @@ function viewFromIndex(entry: StudioRunIndexEntry, record: WorkflowRunRecord | u
   };
 }
 
-function entrySummary(entry: StudioRunRow): StudioRunSummary {
+function entrySummary(entry: StudioListedRun | StudioRunRow): StudioRunSummary {
   return {
     id: entry.id, workflowId: entry.workflowId, status: entry.status, createdAt: entry.createdAt, updatedAt: entry.updatedAt,
     ...(entry.lastCheckpointId === undefined ? {} : { lastCheckpointId: entry.lastCheckpointId })
   };
+}
+
+function shortSummary({ workflow: _workflow, newest: _newest, row: _row, traceId: _traceId, ...summary }: ShortRecord): StudioRunSummary {
+  return summary;
 }
 
 // A summary straight from a record, without validating every checkpoint, so one odd record cannot hide the list.

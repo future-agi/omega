@@ -30,8 +30,8 @@ describe("ReceiptBlock — aligned rows", () => {
     const lines = frameOf(SETTINGS, 80);
     const tail = lines.find((line) => line.trim() === "keymap=default");
     expect(tail).toBeDefined();
-    // 2 columns of transcript indent + the receipt's own 25-column value column.
-    expect(tail!.length - tail!.trimStart().length).toBe(27);
+    // The receipt's own 25-column value column.
+    expect(tail!.length - tail!.trimStart().length).toBe(25);
     expect(lines.every((line) => line.length <= 80)).toBe(true);
   });
 

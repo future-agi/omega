@@ -1,4 +1,5 @@
 import path from "node:path";
+import { keptInChat } from "./kept-files.js";
 import {
   assertLiveOmegaExecutionCompositionAttestation,
   omegaExecutionCompositionAttestationToJson,
@@ -19,7 +20,7 @@ import {
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  adoptSavedTranscript, restoreTranscript,
+  adoptSavedTranscript, restoreTranscript, withKeptSteps,
   restoreChatUsageAccounting,
   restoreTuiTurnQueue,
   type ChatUsageAccounting
@@ -127,7 +128,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord); adoptSavedTranscript(sessionStore, sessionRecord, restored);
-  const history: Message[] = [...restored];
+  const history: Message[] = withKeptSteps(sessionStore, sessionRecord, restored);
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
     .map((message) => typedWords(message.content));
@@ -385,6 +386,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     } if (options.unreadNote !== undefined) writeOut(options.io, `  ${options.unreadNote}\n`);
     if (resumedSomething(options)) {
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
+      const keptFiles = keptInChat(options.sessionId, options.io.env); if (keptFiles !== undefined) writeOut(options.io, `  ${keptFiles}\n\n`);
     }
     return;
   }

@@ -210,7 +210,7 @@ function sandboxHostLines(transcript: string): string[] {
 }
 
 /** What a person reads at a start about safety: the one plain line, and the sandbox line where it says more. */
-const ASKS_ALWAYS = "  Omega asks before it changes anything here.";
+const ASKS_ALWAYS = "  Omega asks before it edits files and before most commands that change or send something.";
 function safetyLines(transcript: string): string[] {
   return transcript.split("\n").filter((line) => /^ {2}(?:Omega asks|Sandbox:)/u.test(line));
 }

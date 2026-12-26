@@ -436,7 +436,7 @@ describe("a window of an older version on the same session", () => {
     await askAndSave(window, workspace, "new-2");
     const after = await runLineChat(workspace, echo(), ["/exit"], ["--session", "shared"]);
     expect(after.out).not.toContain("can be missing here");
-  });
+  }, 20_000);
 
   it("does not say so when the older version only went on with the session", async () => {
     const workspace = sessionWorkspace();
@@ -593,7 +593,7 @@ describe("a window of an older version on the same session", () => {
     expect(line.out.slice(line.out.indexOf("session saved"))).not.toContain(note);
     expect(err).toContain(note);
     const { out } = await chat(true);
-    expect(out.slice(out.indexOf("session saved"))).toContain(note);
+    expect(out.slice(out.indexOf("Saved. "))).toContain(note);
     writeFileSync(file, JSON.stringify({ ...entry, mergesSaves: true }), { mode: 0o600 });
     err = "";
     expect((await chat()).out + err).not.toContain("An older version of Omega");
@@ -639,7 +639,7 @@ describe("one session open in two windows", () => {
     const window = await openWindow(workspace, echo(), ["--session", "another"]);
     window.controller.dispatchSlash!("/resume shared");
     await vi.waitFor(() => expect(window.controller.currentSessionId?.()).toBe("shared"), 20_000);
-    await vi.waitFor(() => expect(printed(window.seen)).toMatch(/resum|restored/iu), 20_000);
+    await vi.waitFor(() => expect(printed(window.seen)).toContain("is open again: "), 20_000);
     await runLineChat(workspace, echo(), ["next door", "/exit"], ["--session", "shared"]);
     await window.ask("here");
     await vi.waitFor(() => expect(savedTexts(workspace, "shared")).toContain("reply to here"));

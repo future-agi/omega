@@ -39,7 +39,7 @@ vi.mock("./mock-controller.js", async (importOriginal) => ({
         next.onStatus({ busy: h.busy, statusLabel: h.busy ? "agent working" : "ready", turn: 1 });
         next.onModelOptions([]);
       },
-      dispatchSlash() {}, submit() {}, interrupt() { handlers?.onStatus({ busy: false, statusLabel: "ready" }); },
+      dispatchSlash() {}, submit() {}, resolveApproval() {}, interrupt() { handlers?.onStatus({ busy: false, statusLabel: "ready" }); },
       stop() { if (stopped) return; stopped = true; handlers?.onExit(); },
     } as unknown as ChatTuiController;
   },
@@ -103,14 +103,17 @@ describe("G3 CT-01 terminal-byte exit journeys", () => {
     expect(bytes).toContain("\x1b[?1049h");
     const restored = bytes.slice(bytes.indexOf("\x1b[?1049l"));
     expect(restored).not.toContain("\x1b[3J");
-    expect(restored.match(/session saved — resume:/g)).toHaveLength(1);
-    expect(restored).not.toContain("saved fixture answer");
+    expect(restored.match(/Saved\. "omega chat --continue" goes on here\./gu)).toHaveLength(1);
+    // The last question and answer stay in the shell, once, above the closing line.
+    expect(restored).toMatch(/❯ saved fixture turn[^]*saved fixture answer[^]*Saved\. /u);
+    expect(restored.match(/saved fixture answer/g)).toHaveLength(1);
     const terminal = new Terminal({ cols: 80, rows: 24, scrollback: 100, allowProposedApi: true });
     try {
       await new Promise<void>(resolve => terminal.write(bytes, resolve));
       const screen = Array.from({ length: terminal.buffer.active.length }, (_, i) => terminal.buffer.active.getLine(i)?.translateToString(true)).join("\n");
       expect(screen).toContain("shell history before chat");
-      expect(screen).toContain("session saved");
+      expect(screen).toContain("saved fixture answer");
+      expect(screen).toContain("Saved. ");
     } finally { terminal.dispose(); input.destroy(); output.destroy(); }
   }, 30_000);
 });

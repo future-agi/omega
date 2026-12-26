@@ -460,20 +460,20 @@ describe("every file omega chat leaves, after its writes, holds nothing of a val
     try {
       await vi.waitFor(() => expect(started).toBeDefined(), { timeout: 20_000 });
       await started;
-      await vi.waitFor(() => expect(frame()).toContain("type a task"), { timeout: 20_000 });
+      await vi.waitFor(() => expect(frame()).toMatch(/What should we do\?|First connect a model/u), { timeout: 20_000 });
       app.stdin.write(input);
       await vi.waitFor(() => expect(frame()).toContain("Remember this:"));
       await pause(COMPOSER_ALT_ENTER_MS + 20);
       app.stdin.write("\r");
       await vi.waitFor(() => expect(status.filter((item) => item.settledTurn === true).length).toBe(1), { timeout: 20_000 });
-      await vi.waitFor(() => expect(frame()).toContain("type a task"), { timeout: 20_000 });
+      await vi.waitFor(() => expect(frame()).toMatch(/What should we do\?|First connect a model/u), { timeout: 20_000 });
       // A draft cleared with Ctrl-C is kept in the history too (↑ brings it back); then the double Ctrl-C exit.
       app.stdin.write(TWO);
       await vi.waitFor(() => expect(frame()).toContain("Mail ada."));
       app.stdin.write(CTRL_C);
-      await vi.waitFor(() => expect(frame()).toMatch(/draft cleared/u));
+      await vi.waitFor(() => expect(frame()).toMatch(/Cleared\. Up brings it back\./u));
       app.stdin.write(CTRL_C);
-      await vi.waitFor(() => expect(frame()).toContain("press Ctrl-C again to exit"));
+      await vi.waitFor(() => expect(frame()).toContain("Ctrl+C again leaves"));
       app.stdin.write(CTRL_C);
       await vi.waitFor(() => expect(exited).toBe(true));
     } finally {

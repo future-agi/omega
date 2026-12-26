@@ -9,7 +9,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
-import type { ChatRequestLedgerRow } from "./request-ledger.js";
+import type { ChatRequestLedgerRow } from "./request-ledger.js"; import { costForPerson } from "./plain-status-words.js";
 
 const COST_PROTOCOL = "omega-chat-cost/v0";
 
@@ -35,7 +35,7 @@ export interface ChatCostSnapshot {
 }
 
 export interface CostSlashCommandInput {
-  readonly io: ChatCommandIo;
+  readonly io: ChatCommandIo; /** Whether a person reads the answer; a script and `/verbose` get every row. */ readonly person?: () => boolean;
   readonly json: boolean;
   readonly getCost: () => ChatCostSnapshot;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -53,7 +53,7 @@ export function createCostSlashCommand<Ctx>(input: CostSlashCommandInput): ChatS
         writeOut(input.io, formatCostArgumentError(line, parsed.args, parsed.json));
         return;
       }
-      writeOut(input.io, formatCostStatus(input.getCost(), parsed.json, costWorkflowCockpit(input)));
+      writeOut(input.io, !parsed.json && input.person?.() === true ? costForPerson(input.getCost()) : formatCostStatus(input.getCost(), parsed.json, costWorkflowCockpit(input)));
     }
   };
 }

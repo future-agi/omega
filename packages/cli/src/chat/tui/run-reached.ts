@@ -103,7 +103,7 @@ export function noteSaid(run: Run, text: string): void {
   const { result } = sortSentences(text);
   if (result === undefined || run.endedWell === run.endedAtResult) return;
   run.endedAtResult = run.endedWell;
-  addReached(run, { kind: "said", mark: "✓", text: resultWords(result) });
+  addReached(run, { kind: "said", mark: "·", text: resultWords(result) });
 }
 
 const BEFORE_THE_CHANGE = " before the last change";
@@ -143,14 +143,10 @@ export function reachedRows(
 
 /** `Changed login.ts and session.ts`, `Changed 12 files, deleted 3`. */
 function fileWords(run: Run, room: number): string {
-  const { changed, deleted, moved } = run.files;
-  if (deleted.size + moved.size === 0 && changed.size > 0 && changed.size <= 3) {
-    const names = `Changed ${listOf(
-      run.files
-        .names()[0]!
-        .replace(/^changed /u, "")
-        .split(", "),
-    )}`;
+  const [first = "", ...more] = run.files.names();
+  if (more.length === 0 && run.files.size <= 3 && /^(?:added|changed) /u.test(first)) {
+    const [word = "", ...rest] = first.split(" ");
+    const names = `${capital(word)} ${listOf(rest.join(" ").split(", "))}`;
     if (cells(names) <= room) return names;
   }
   const names = capital(run.files.names().join(", "));

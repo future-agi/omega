@@ -8,7 +8,13 @@ import {
   resolveDirectoryTrust,
   shouldRunDirectoryTrustCeremony,
 } from "./directory-trust.js";
-import { FAR_FOLDER_QUESTION, farFolderWords, farNamesOf, mayOpenFolder } from "./far-folder.js";
+import {
+  FAR_FOLDER_QUESTION,
+  farFolderWords,
+  farNamesOf,
+  mayOpenFolder,
+  serverMayOpen,
+} from "./far-folder.js";
 
 vi.mock("./other-computer.js", async (original) => {
   const { readlinkSync } = await import("node:fs");
@@ -155,6 +161,20 @@ elsewhere("a folder whose files are links to another computer", () => {
       env,
     });
     expect(await open()).toEqual({ isOpen: true, out: "", err: "", questions: [] });
+  });
+
+  it("is asked by a command that opens chats for others too, at its terminal or not at all", async () => {
+    link(".omega");
+    const said: string[] = [];
+    const io = {
+      env,
+      stdout: { write: () => true },
+      stderr: { write: (text: string) => said.push(text) > 0 },
+    };
+    expect(await serverMayOpen("omega web", folder, { ...io, isTty: false } as never)).toBe(false);
+    expect(said).toEqual([expect.stringMatching(/^omega web: \.omega in this folder is a link /)]);
+    const yes = { ...io, isTty: true, readControlLine: async () => "o" };
+    expect(await serverMayOpen("omega web", folder, yes as never)).toBe(true);
   });
 
   it("names several links and computers shortly", () => {

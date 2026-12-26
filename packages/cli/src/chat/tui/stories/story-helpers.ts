@@ -60,7 +60,7 @@ export async function submitSlashLine(
   if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27));
   }
-  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter (?:chooses|sends)/iu));
   await settleInkInput();
   stdin.write("\r");
 }

@@ -1,3 +1,4 @@
+import { messageBoxText } from "./message-box.test-helper.js";
 /**
  * TUI-B08 — the directory trust card in the App (X15 / audit FR-06, X16 / audit FR-07).
  *
@@ -24,8 +25,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { QUESTION_OVER_WINDOW_MS } from "./consent-gesture.js";
-import { TRUST_TEXT_KEPT } from "./components/TrustPrompt.js";
+import { TRUST_MESSAGE_GOES, TRUST_TEXT_KEPT } from "./components/TrustPrompt.js";
 import { TYPING_PAUSE_MS } from "./typing-pause.js";
+import { persistOnboardingDismissal, persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { TRUST_ENTER_HOLD_MS, TRUST_ENTER_REPEAT_MS } from "./trust-enter-hold.js";
 import { setModelRegistryProjectRoot } from "../../connect/model-registry-overlay.js";
@@ -87,7 +89,7 @@ function controllerWithTrustSpy(): { controller: ChatTuiController; applied: Ret
 }
 
 async function submitLine(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   stdin.write("\r");
@@ -98,22 +100,22 @@ const FORGET_REDUCED_REFUSAL =
   "this directory is saved reduced, and forgetting that would make it undecided, which an older Omega build reads as trusted; /trust changes the saved choice";
 
 /**
- * Lead ruling 307 — `/trust`, then the reflexive double Enter: the card must be open on "run reduced" (its gloss on
- * screen), and the two Enters must close it once, keeping this session reduced and saying so. `nowLine` is the card's
- * `now` line.
+ * Lead ruling 307 — `/trust`, then the reflexive double Enter: the card must be open on "Not now" (its gloss on
+ * screen), and the two Enters must close it once, keeping this session reduced and saying so. `nowLine` is what the
+ * card says about now.
  */
 async function doubleEnterOnTrustCard(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, nowLine: string): Promise<void> {
   await submitLine(stdin, lastFrame, "/trust");
-  await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+  await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
   expect(flat(lastFrame())).toContain(nowLine);
-  expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
+  expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
   await promptTakesEnter();
   stdin.write("\r");
   await sleep(5);
   stdin.write("\r");
-  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
   await sleep(50);
-  expect(flat(lastFrame())).toContain("Running reduced for this session (answer not saved).");
+  expect(flat(lastFrame())).toContain("Running untrusted");
 }
 
 /** Break the trust log's chain: flip ONE character of `entries[0].hash` (the round 6 tamper), so `chainOk` is false. */
@@ -156,7 +158,7 @@ describe("ChatApp — a trust card and the folder's models.json", () => {
     expect(unconfirmedProjectProviders(ws, env).map((entry) => entry.id)).toEqual(["team"]);
     await promptTakesEnter();
     stdin.write("\u001b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory, also next time: its AGENTS.md"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted"));
@@ -168,15 +170,15 @@ describe("ChatApp — a trust card and the folder's models.json", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("provider team -> https://llm.example.com/v1, not used:"), { timeout: 4_000 });
     await promptTakesEnter();
     stdin.write("\u001b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory, also next time: its AGENTS.md"));
-    expect(flat(lastFrame())).toContain("[x] remember (space)");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
+    expect(flat(lastFrame())).not.toContain("This answer counts for this chat only.");
     if (!remember) {
       stdin.write(" ");
-      await vi.waitFor(() => expect(flat(lastFrame())).not.toContain("[x] remember (space)"));
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain("This answer counts for this chat only."));
     }
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe(remember ? "trusted" : undefined);
     writeFileSync(path.join(env["OMEGA_HOME"]!, "models.json"), JSON.stringify({}));
     expect(unconfirmedProjectProviders(ws, env).map((entry) => entry.id)).toEqual(["team"]);
@@ -188,7 +190,7 @@ describe("ChatApp — a trust card and the folder's models.json", () => {
     expect(flat(lastFrame())).not.toContain("TEAM_LLM_KEY");
     await promptTakesEnter();
     stdin.write("\u001b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ 1 trust this directory"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Not in use from this folder's .omega/models.json: team"));
@@ -204,39 +206,35 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} onboarding
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    expect(flat(lastFrame())).not.toMatch(/how do you want to start/i);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    expect(flat(lastFrame())).not.toMatch(/step 1\//i);
     await promptTakesEnter();
     stdin.write("\r"); // ONE Enter answers the trust card …
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     // … and setup comes next, one card at a time.
-    await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/step 1\//i));
   });
 
-  // Expected change (undecided directories are reduced): the launch card opens on "run reduced", so trusting is one
-  // aimed ↑ and then ONE Enter.
-  it("↑ then ONE Enter trusts and keeps the answer: no second Enter asked, the instructions rebuilt at once", async () => {
+  it("Yes is marked: ONE Enter trusts and keeps the answer: no second Enter asked, the instructions rebuilt at once", async () => {
     const { ws, env } = setup();
     const { controller, applied } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
-    stdin.write("\x1b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory, also next time: its AGENTS.md and saved approvals apply"));
-    await sleep(50); // the Enter comes after the frame that shows the choice
+    expect(flat(lastFrame())).toContain("❯ Yes");
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted"));
     expect(flat(lastFrame())).toContain("Trusted from now on. /trust takes it back.");
     expect(flat(lastFrame())).not.toMatch(/press enter once more/i);
-    expect(lastFrame() ?? "").toContain("type a task"); // the composer is back: the NEXT Enter sends
+    expect(lastFrame() ?? "").toContain("What should we do?"); // the composer is back: the NEXT Enter sends
     expect(applied).toHaveBeenCalledTimes(1);
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("trusted");
   });
 
-  it("run reduced that is kept says so in the default view too, and how to change it", async () => {
+  it("a no that is kept says so in the default view too, and how to change it", async () => {
     const { ws, env } = setup();
     rmSync(path.join(env["OMEGA_HOME"]!, "tui-preferences.json"));
     const { controller } = controllerWithTrustSpy();
@@ -244,8 +242,11 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
+    stdin.write("\x1b[B");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step"));
+    await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Not trusted from now on. /trust changes it."));
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
@@ -259,18 +260,18 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     await sleep(80);
     expect(flat(lastFrame())).not.toMatch(/runs reduced|not saved/i);
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
     await promptTakesEnter();
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running untrusted"));
   });
 
   it("text typed while the card is up is SHOWN under it, then waits in the composer", async () => {
@@ -280,15 +281,39 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     stdin.write("list the 2 largest files");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files · kept for your message"));
-    expect(lastFrame() ?? "").toMatch(/trust check/i); // typing decided nothing
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ list the 2 largest files · kept for your message"));
+    expect(lastFrame() ?? "").toMatch(/do you trust the folder/i); // typing decided nothing
     await promptTakesEnter();
     stdin.write("\x1b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ list the 2 largest files"));
     expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
+  });
+
+  it("a key pasted while the card is up is never shown, and the field for a key has it when it opens", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const loginApiKey = vi.fn(async (vendor: string) => ({ ok: true, vendor }));
+    const { lastFrame, stdin, frames } = render(
+      <ChatApp controller={{ ...controller, loginApiKey }} initialStatus={{ ...STATUS, keylessFallback: true }} columns={100} onboarding autoOpenLoginMenu
+        detectReusableLogins={() => []} trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    for (const piece of ["sk-ant-made-up-", "FAKEfakeFAKE0000"]) stdin.write(`\u001b[200~${piece}\u001b[201~`);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("this looks like a key, so it is not shown"));
+    await promptTakesEnter();
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Paste an API key"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("The key that you pasted is not shown."));
+    await sleep(900);
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ •"));
+    await sleep(500);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", "sk-ant-made-up-FAKEfakeFAKE0000"));
+    expect(frames.join("")).not.toMatch(/sk-ant-made|FAKEfake/u);
   });
 
   it("Backspace at the card edits the kept text the composer gets", async () => {
@@ -298,22 +323,25 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     stdin.write("fix the testsXY");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXY · kept for your message"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ fix the testsXY · kept for your message"));
     stdin.write("\x7f");
     await sleep(20);
     stdin.write("\x1b[3~");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the tests · kept for your message"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ fix the tests · kept for your message"));
     expect(flat(lastFrame())).toContain(TRUST_TEXT_KEPT);
     await promptTakesEnter();
     stdin.write("\x1b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the tests"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ fix the tests"));
     expect(flat(lastFrame())).not.toContain("testsX");
   });
 
-  it("the choice never sends the kept text: it waits in the composer, and only a later Enter sends it", async () => {
+  it.each([
+    ["Yes", "\r", "trusted"],
+    ["Esc", "\x1b", "reduced"],
+  ] as const)("words that were sent with Enter at the question go out by themselves once it is answered: %s", async (_name, key, decision) => {
     const { ws, env } = setup();
     const { controller: base } = controllerWithTrustSpy();
     const submit = vi.fn(base.submit.bind(base));
@@ -321,18 +349,129 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    await promptTakesEnter();
+    for (const letter of "list the files") { stdin.write(letter); await sleep(5); }
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_MESSAGE_GOES));
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
+    await promptTakesEnter();
+    expect(submit).not.toHaveBeenCalled();
+    stdin.write(key);
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]![0]).toBe("list the files");
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBe(decision);
+    await sleep(TRUST_ENTER_HOLD_MS);
+    expect(messageBoxText(lastFrame() ?? "")).not.toContain("list the files"); // it went out, and nothing of it is left in the box
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("who erases a part of such a message takes it back: it waits in the box", async () => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    stdin.write("list the files\r"); // while the question is new, so what comes is still that message
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_MESSAGE_GOES));
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ list the file ·"));
+    expect(flat(lastFrame())).not.toContain(TRUST_MESSAGE_GOES);
+    await promptTakesEnter();
+    stdin.write("\x1b"); // decide later
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+    await sleep(300);
+    expect(submit).not.toHaveBeenCalled();
+    expect(flat(lastFrame())).toContain("❯ list the file");
+  });
+
+  it("what is typed behind such a message, without Enter, stays in the box", async () => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    await promptTakesEnter();
+    stdin.write("list the files\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_MESSAGE_GOES));
+    await promptTakesEnter();
+    stdin.write("and count them");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("and count them"));
+    await promptTakesEnter();
+    stdin.write("\x1b"); // decide later
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]![0]).toBe("list the files");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ and count them"));
+  });
+
+  /** Two keys that are meant for the question: down and up again, so "Yes" is marked as before. */
+  const downAndUp = async (stdin: { write: (keys: string) => void }, lastFrame: () => string | undefined): Promise<void> => {
+    for (const [key, marked] of [["\x1b[B", "❯ Not now"], ["\x1b[A", "❯ Yes"]] as const) {
+      stdin.write(key);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(marked));
+    }
+    await sleep(60);
+  };
+
+  it("words that were only typed stay in the box when the question is answered, and only a later Enter sends them", async () => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     stdin.write("list the 2 largest files");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TEXT_KEPT));
     await promptTakesEnter();
+    await downAndUp(stdin, lastFrame);
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running untrusted — recorded."));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted"));
     await sleep(TRUST_ENTER_HOLD_MS + TRUST_ENTER_REPEAT_MS);
-    expect(flat(lastFrame())).toContain("› list the 2 largest files");
+    expect(flat(lastFrame())).toContain("❯ list the 2 largest files");
     expect(submit).not.toHaveBeenCalled();
     stdin.write("\r");
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toBe("list the 2 largest files");
+  });
+
+  it.each([
+    ["typed while the question came up", "list the files"],
+    ["pasted", "\x1b[200~list the files\x1b[201~"],
+  ])("the Enter behind words that were %s sends them and is no yes, however long after them it comes", async (_how, words) => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    stdin.write(words);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TEXT_KEPT));
+    await promptTakesEnter();
+    await sleep(700);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_MESSAGE_GOES));
+    for (const later of [150, 350]) {
+      await sleep(later);
+      stdin.write("\r"); // once more, by somebody who presses it twice to send
+    }
+    await sleep(700);
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
+    expect(submit).not.toHaveBeenCalled();
+    await promptTakesEnter();
+    stdin.write("\r"); // this one is for the question
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]![0]).toBe("list the files");
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBe("trusted");
   });
 
   it.each([
@@ -350,10 +489,11 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       <ChatApp controller={{ ...base, submit, runShell, dispatchSlash } as ChatTuiController} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     stdin.write(kept);
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TEXT_KEPT));
     await promptTakesEnter();
+    await downAndUp(stdin, lastFrame);
     stdin.write("\r");
     for (let repeat = 0; repeat < repeats; repeat += 1) {
       await sleep(gap);
@@ -362,14 +502,14 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
       stdin.write(busyMs > 0 ? "\r\r\r" : "\r");
     }
     await sleep(50);
-    expect(lastFrame() ?? "").not.toMatch(/trust check/i);
-    expect(flat(lastFrame())).toContain(`› ${kept}`);
+    expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i);
+    expect(flat(lastFrame())).toContain(`❯ ${kept}`);
     expect([submit, runShell, dispatchSlash].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
   }, 20_000);
 });
 
-describe("the launch card with text on it: the card, the footer and Enter agree", () => {
-  const FOOTER = "trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember";
+describe("the launch card with text on it: the card and Enter agree", () => {
+  const HINT = "Enter chooses · Esc back";
   const open = async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
@@ -377,26 +517,26 @@ describe("the launch card with text on it: the card, the footer and Enter agree"
       <ChatApp controller={controller} initialStatus={STATUS} columns={120}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(FOOTER));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(HINT));
     await promptTakesEnter();
     return { ws, env, screen: () => flat(lastFrame()), stdin };
   };
 
-  it("both say that Enter answers with the text; a sentence goes to the message, and then the keys of the card are back", async () => {
+  it("it says that Enter sends the text; a sentence goes to the message, and then the keys of the card are back", async () => {
     const { ws, env, screen, stdin } = await open();
     stdin.write("run the tests");
     await vi.waitFor(() => expect(screen()).toContain("› run the tests▍"));
-    expect(screen()).toContain("trust card · Enter answers with what you typed · Backspace deletes it · esc decide later");
-    expect(screen()).not.toMatch(/enter confirm|then enter|space remember/iu);
+    expect(screen()).toContain("Enter sends it once this is answered · Backspace deletes · esc decide later");
+    expect(screen()).not.toContain(HINT);
     stdin.write("\r");
-    await vi.waitFor(() => expect(screen()).toContain(TRUST_TEXT_KEPT));
-    expect(screen()).toContain("› run the tests · kept for your message");
-    expect(screen()).toContain(FOOTER);
+    await vi.waitFor(() => expect(screen()).toContain(TRUST_MESSAGE_GOES));
+    expect(screen()).toContain("❯ run the tests");
+    expect(screen()).not.toContain("kept for your message");
+    expect(screen()).toContain(HINT);
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
     await sleep(TYPING_PAUSE_MS);
     stdin.write("1");
     await vi.waitFor(() => expect(screen()).toContain("Trusted from now on. /trust takes it back."));
-    expect(screen()).toContain("› run the tests");
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("trusted");
   });
 
@@ -406,12 +546,12 @@ describe("the launch card with text on it: the card, the footer and Enter agree"
       stdin.write(chunk);
       await sleep(5);
     }
-    await vi.waitFor(() => expect(screen()).toContain("› is this · kept for your message"));
+    await vi.waitFor(() => expect(screen()).toContain("❯ is this · kept for your message"));
     for (const end of ["ok\r", "1\r"]) {
       stdin.write(end);
       await sleep(TYPING_PAUSE_MS + 100);
     }
-    expect(screen()).toContain("› is this ok1 · kept for your message");
+    expect(screen()).toContain("❯ is this ok"); // sent with its Enter; "1" and Enter in one read are no yes
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
     stdin.write("2");
     await vi.waitFor(() => expect(screen()).toContain("Running untrusted — recorded."));
@@ -427,23 +567,23 @@ describe("the launch card with text on it: the card, the footer and Enter agree"
       <ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} workspaceRoot={ws} env={env} />
     );
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
     await promptTakesEnter();
     stdin.write("t");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter answers with what you typed"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Enter sends it once this is answered"));
     handlers?.onApproval({ id: "ap-1", command: "rm -rf tmp", risk: "high", requestedAt: new Date().toISOString() });
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("rm -rf tmp"));
-    expect(flat(lastFrame())).not.toContain("Directory trust check");
-    expect(flat(lastFrame())).toContain("› t · kept for your message");
+    expect(flat(lastFrame())).not.toContain("Do you trust the folder");
+    expect(flat(lastFrame())).toContain("❯ t · kept for your message");
     await sleep(QUESTION_OVER_WINDOW_MS + 200);
     stdin.write("\x1b");
     await vi.waitFor(() => expect(resolveApproval).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
     await promptTakesEnter();
-    expect(flat(lastFrame())).toContain("❯ 2 run reduced");
-    expect(flat(lastFrame())).toContain(FOOTER);
-    stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+    expect(flat(lastFrame())).toContain(HINT);
+    stdin.write("2");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running untrusted"));
   });
 });
 
@@ -455,7 +595,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(DIRECTORY_TRUST_LATER_NOTE));
@@ -464,69 +604,51 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  // Lead ruling 270 — at 758beb581 this card opened on "trust this directory", so a double Enter after `/trust`
-  // widened a directory saved `reduced` to trusted. It opens on "run reduced" now.
-  it("/trust over a saved `reduced` opens on 'run reduced': a double Enter keeps this session reduced and saves nothing", async () => {
+  // Lead ruling 270: a double Enter after `/trust` never widens a directory that is saved `reduced`.
+  it("/trust over a saved no opens on it: a double Enter keeps it", async () => {
     const { ws, env } = setup();
     recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "reduced", sessionId: "old-esc", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
     const { controller, applied } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={ws} env={env} />
     );
-    await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("now reduced (saved 2026-10-23T10:00:00.000Z)");
-    expect(flat(lastFrame())).toContain("esc no change");
-    await promptTakesEnter();
-    stdin.write("\r");
-    await sleep(5);
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await sleep(50);
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false); // the double Enter did not widen
-    expect(flat(lastFrame())).toContain(
-      "Running reduced for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it."
-    );
     expect(flat(lastFrame())).not.toContain("Directory trusted");
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", posture: "reduced" });
     expect(applied).toHaveBeenCalledTimes(1);
-    expect(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision)).toEqual(["reduced"]); // nothing new saved
+    expect(new Set(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision))).toEqual(new Set(["reduced"]));
   });
 
-  it("/trust over a saved `reduced`: ↑ then Enter trusts this session and says the saved choice returns; asked again, it still opens on 'run reduced'", async () => {
+  it("/trust over a saved no: ↑ then Enter trusts from now on; asked again it says so and opens on Yes, and ↓ then Enter takes it back", async () => {
     const { ws, env } = setup();
     recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "reduced", sessionId: "old-esc", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
     const { controller, applied } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={ws} env={env} />
     );
-    await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    await promptTakesEnter();
-    stdin.write("\x1b[A"); // ↑ — the deliberate, aimed key to "trust this directory"
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
-    await sleep(50); // the Enter comes after the frame that shows the choice
-    stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(
-      "Directory trusted for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it."
-    ));
-    expect(applied).toHaveBeenCalledTimes(1);
-    expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
-    expect(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision)).toEqual(["reduced"]); // nothing new saved
-    // Asked again, the card says this session is trusted, the saved choice is still `reduced`, and it opens on
-    // "run reduced" again (the opening follows the SAVED decision, not this session's).
-    await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("now trusted for this session (not saved; the next launch uses the saved choice, reduced)"));
-    expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
-    await promptTakesEnter();
-    stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running reduced for this session (answer not saved)."));
-    expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
+    for (const [now, opens, arrow, shows, says, saved] of [
+      ["Now: no, Omega asks before every step.", "❯ Not now, ask me before every step", "\x1b[A", "❯ Yes", "Directory trusted", "trusted"],
+      ["Now: yes.", "❯ Yes", "\x1b[B", "❯ Not now, ask me before every step", "Running untrusted", "reduced"],
+    ] as const) {
+      await submitLine(stdin, lastFrame, "/trust");
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
+      expect(flat(lastFrame())).toContain(now);
+      expect(flat(lastFrame())).toContain(opens);
+      await promptTakesEnter();
+      stdin.write(arrow);
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain(shows));
+      await sleep(50); // the Enter comes after the frame that shows the choice
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain(says));
+      expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe(saved);
+      expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(saved === "trusted");
+    }
+    expect(applied).toHaveBeenCalledTimes(2);
   });
 
-  // TUI-B08-b verify HIGH 2 — the /trust card's remember row said "asked again next launch" over a saved choice, and
-  // the note after the very next Enter said the next launch uses the saved choice. The row now says what is true.
-  it("/trust over a saved choice: the remember row says the next launch uses it, as the note after Enter does", async () => {
+  it("Space keeps an answer behind /trust for this chat only: the card says so, and what the next start uses stands in the note", async () => {
     for (const saved of ["reduced", "trusted"] as const) {
       const { ws, env } = setup();
       recordDirectoryTrustDecision({ workspaceRoot: ws, decision: saved, sessionId: "s", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
@@ -535,26 +657,17 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
         <ChatApp controller={controller} initialStatus={STATUS} columns={80} workspaceRoot={ws} env={env} />
       );
       await submitLine(stdin, lastFrame, "/trust");
-      await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-      expect(flat(lastFrame())).toContain(`[ ] remember (space) — off: this session only; next launch: saved ${saved}`);
-      expect(flat(lastFrame())).not.toContain("asked again next launch");
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
+      expect(flat(lastFrame())).not.toContain("counts for this chat only");
       await promptTakesEnter();
+      stdin.write(" ");
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain("This answer counts for this chat only."));
+      await sleep(50); // the Enter comes after the frame that shows it
       stdin.write("\r");
       await vi.waitFor(() => expect(flat(lastFrame())).toContain(`The next launch here uses the saved choice, ${saved}; /trust can change it.`));
+      expect(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision)).toEqual([saved]); // nothing new saved
       unmount();
     }
-  });
-
-  it("/trust with nothing saved: the remember row says the next launch asks again (control)", async () => {
-    const { ws, env } = setup();
-    const { controller } = controllerWithTrustSpy();
-    const { lastFrame, stdin } = render(
-      <ChatApp controller={controller} initialStatus={STATUS} columns={80} workspaceRoot={ws} env={env} />
-    );
-    await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("space remember");
-    expect(flat(lastFrame())).not.toContain("next launch: saved");
   });
 
   it("/trust then Esc changes nothing and says what stays", async () => {
@@ -565,7 +678,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={ws} env={env} />
     );
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("No change: this directory stays reduced (saved 2026-10-23T10:00:00.000Z)."));
@@ -587,7 +700,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
 
   // Lead ruling 307 (H3) — at 6fc53b944e this reset forgot the saved `reduced`: every other session in the directory,
   // and every line-mode launch, then read it undecided and got saved approvals and AGENTS.md back without a choice.
-  it("/trust reset over a saved `reduced` keeps it and says why; asked again, /trust opens on 'run reduced' and a double Enter keeps it", async () => {
+  it("/trust reset over a saved `reduced` keeps it and says why; asked again, /trust opens on 'Not now' and a double Enter keeps it", async () => {
     const { ws, env } = setup();
     recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "reduced", sessionId: "s", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
     const before = readFileSync(directoryTrustStorePath(env), "utf8");
@@ -600,22 +713,33 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     expect(readFileSync(directoryTrustStorePath(env), "utf8")).toBe(before); // nothing written: other sessions still read `reduced`
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).inHand).toBeUndefined(); // nothing held either
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced (saved 2026-10-23T10:00:00.000Z)");
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(flat(lastFrame())).not.toContain("Directory trusted");
   });
 
-  // Expected change (undecided directories are reduced): this was the control that the undecided launch card opened on
-  // "trust this directory". An undecided session runs reduced, so lead ruling 270 puts it on "run reduced".
-  it("the undecided launch card opens on 'run reduced' (lead ruling 270: the session runs reduced)", async () => {
+  it("the question at the start marks Yes once the folder is read, and it brings nothing but files to read", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
+  });
+
+  it("marks Yes at the second start too, when the folder holds only what Omega wrote there at the first", async () => {
+    const { ws, env } = setup();
+    persistOnboardingDismissal({ workspaceRoot: ws });
+    persistOnboardingProviderChoice({ workspaceRoot: ws, backend: "anthropic", model: "some-model" });
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
+    expect(flat(lastFrame())).not.toMatch(/chat\.config\.json|completedAt|It has more/u);
   });
 
   it("/trust with any other argument answers with its usage line", async () => {
@@ -626,15 +750,14 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     );
     await submitLine(stdin, lastFrame, "/trust --json");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("/trust opens the directory trust card · /trust reset forgets a saved trust (the next launch asks again)"));
-    expect(flat(lastFrame())).not.toMatch(/trust check/i);
+    expect(flat(lastFrame())).not.toMatch(/do you trust the folder/i);
   });
 });
 
-// Lead ruling 270 — a log that fails verification runs every directory reduced until the operator decides, and the
-// launch card asks again. At 758beb581 that card opened on "trust this directory", so one reflexive Enter widened the
-// session to trusted. It opens on "run reduced" now.
+// Lead ruling 270 — a log that fails verification runs every directory reduced until the operator decides, and the launch card asks again.
+// There it opens on "Not now": one reflexive Enter widens nothing.
 describe("ChatApp — the launch card over a trust log that fails verification", () => {
-  it("opens on 'run reduced': one Enter keeps this session reduced and writes nothing", async () => {
+  it("opens on 'Not now', says that the answer is not kept, and one Enter writes nothing", async () => {
     const { ws, env } = brokenLog();
     const before = readFileSync(directoryTrustStorePath(env), "utf8");
     const { controller, applied } = controllerWithTrustSpy();
@@ -642,10 +765,10 @@ describe("ChatApp — the launch card over a trust log that fails verification",
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false); // one Enter did not widen
     expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced"));
     expect(flat(lastFrame())).not.toContain("Directory trusted");
@@ -655,34 +778,34 @@ describe("ChatApp — the launch card over a trust log that fails verification",
     expect(readFileSync(directoryTrustStorePath(env), "utf8")).toBe(before); // nothing written
   });
 
-  it("↑ then Enter still trusts this session (control: the arrows move the highlight)", async () => {
+  it("↑ then Enter trusts it (control: the arrows move the mark)", async () => {
     const { ws, env } = brokenLog();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
   });
 
-  it("remember stays the explicit toggle: Space (armed) + Enter saves `reduced` with a receipt and moves the bad log aside", async () => {
+  it("keeping it stays a choice of its own: Space (armed) + Enter saves `reduced` with a receipt and moves the bad log aside", async () => {
     const { ws, env } = brokenLog();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write(" ");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("[x] remember (space)"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("This answer is kept for the next time."));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/Running untrusted/));
@@ -692,10 +815,10 @@ describe("ChatApp — the launch card over a trust log that fails verification",
   });
 });
 
-// Lead ruling 307 (1) — the `/trust` card opens on "run reduced" whenever one Enter on "trust" would widen the session:
+// Lead ruling 307 (1) — the `/trust` card opens on "Not now" whenever one Enter on "Yes" would widen the session:
 // a saved `reduced`, a log that fails verification, or this session's decision `reduced`. At 6fc53b944e each case
 // below opened on "trust this directory", and the double Enter after `/trust` trusted the session.
-describe("ChatApp — /trust over a session that runs reduced opens on 'run reduced'", () => {
+describe("ChatApp — /trust over a session that runs reduced opens on 'Not now'", () => {
   function launch(ws: string, env: NodeJS.ProcessEnv, withCard: boolean) {
     const { controller } = controllerWithTrustSpy();
     return render(
@@ -707,70 +830,76 @@ describe("ChatApp — /trust over a session that runs reduced opens on 'run redu
   it("after 'decide later' (Esc at launch): a double Enter after /trust keeps this session reduced", async () => {
     const { ws, env } = setup();
     const { lastFrame, stdin } = launch(ws, env, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(DIRECTORY_TRUST_LATER_NOTE));
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced for this session (not saved; the next launch asks again)");
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step, for this chat only.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(flat(lastFrame())).not.toContain("Directory trusted");
-    expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+    expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
   });
 
   it("over a broken log, after Enter on the launch card (V4): a double Enter after /trust keeps this session reduced", async () => {
     const { ws, env } = brokenLog();
     const before = readFileSync(directoryTrustStorePath(env), "utf8");
     const { lastFrame, stdin } = launch(ws, env, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced for this session (not saved; the next launch asks again)");
+    expect(readFileSync(directoryTrustStorePath(env), "utf8")).toBe(before); // nothing written
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step, for this chat only.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(flat(lastFrame())).not.toContain("Directory trusted");
-    expect(readFileSync(directoryTrustStorePath(env), "utf8")).toBe(before); // nothing written
+    expect(loadDirectoryTrustLog(env)).toMatchObject({ chainOk: true }); // the answer behind /trust begins a new log
+    expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
   });
 
-  it("after a session-only 'run reduced' on the undecided launch card: a double Enter after /trust keeps it reduced", async () => {
+  it("after a session-only 'Not now' on the undecided launch card: a double Enter after /trust keeps it reduced", async () => {
     const { ws, env } = setup();
     const { lastFrame, stdin } = launch(ws, env, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
-    stdin.write(" "); // "remember" is on at launch
-    await vi.waitFor(() => expect(flat(lastFrame())).not.toContain("[x] remember"));
-    // Expected change (undecided directories are reduced): the launch card opens on "run reduced", so no ↓ is needed.
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first"));
+    stdin.write(" "); // an answer at the start is kept
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("This answer counts for this chat only."));
+    await sleep(50);
+    stdin.write("\x1b[B");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced for this session (not saved; the next launch asks again)");
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step, for this chat only.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(flat(lastFrame())).not.toContain("Directory trusted");
   });
 
-  it("saved `trusted` with a session-only 'run reduced' over it: a double Enter after /trust keeps this session reduced", async () => {
+  it("saved `trusted` with a session-only 'Not now' over it: a double Enter after /trust keeps this session reduced", async () => {
     const { ws, env } = setup();
     recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "s", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
     const { lastFrame, stdin } = launch(ws, env, false);
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"); // saved trusted, session trusted
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
+    expect(flat(lastFrame())).toContain("❯ Yes"); // saved trusted, session trusted
     await promptTakesEnter();
+    stdin.write(" ");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("This answer counts for this chat only."));
+    await sleep(50);
     stdin.write("\x1b[B");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced", "trusted")));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced for this session (not saved; the next launch uses the saved choice, trusted)");
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Now: no, Omega asks before every step, for this chat only.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
-    expect(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision)).toEqual(["trusted"]); // nothing new saved
+    expect(loadDirectoryTrustLog(env).entries.map((entry) => entry.decision)).toEqual(["trusted", "reduced"]);
   });
 
   it("over a broken log with nothing held (no launch card answered): a double Enter after /trust keeps this session reduced", async () => {
     const { ws, env } = brokenLog();
     const { lastFrame, stdin } = launch(ws, env, false);
-    await doubleEnterOnTrustCard(stdin, lastFrame, "now reduced — the trust log failed verification, so every directory runs reduced until you decide");
+    await doubleEnterOnTrustCard(stdin, lastFrame, "Omega cannot read its earlier answers, so it trusts no folder.");
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(flat(lastFrame())).not.toContain("Directory trusted");
   });
@@ -781,10 +910,10 @@ describe("ChatApp — /trust over a session that runs reduced opens on 'run redu
     const { ws, env } = brokenLog();
     const before = readFileSync(directoryTrustStorePath(env), "utf8");
     const { lastFrame, stdin } = launch(ws, env, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
-    stdin.write("\x1b[A"); // ↑ to "trust this directory"
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
+    stdin.write("\x1b[A"); // ↑ to "Yes"
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
@@ -796,36 +925,36 @@ describe("ChatApp — /trust over a session that runs reduced opens on 'run redu
     expect(readFileSync(directoryTrustStorePath(env), "utf8")).toBe(before);
   });
 
-  it("/trust with saved `trusted` and a verified log still opens on 'trust this directory': a double Enter keeps it trusted (control)", async () => {
+  it("/trust with a saved yes opens on it: a double Enter keeps it trusted (control)", async () => {
     const { ws, env } = setup();
     recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "s", env, now: () => new Date("2026-10-23T10:00:00.000Z") });
     const { lastFrame, stdin } = launch(ws, env, false);
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
+    expect(flat(lastFrame())).toContain("❯ Yes");
     await promptTakesEnter();
     stdin.write("\r");
     await sleep(5);
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted", "trusted")));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted"));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
   });
 
-  it("after 'decide later', ↑ then Enter on the /trust card still trusts this session (control: the arrows move the highlight)", async () => {
+  it("after 'decide later', ↑ then Enter on the /trust card trusts it (control: the arrows move the mark)", async () => {
     const { ws, env } = setup();
     const { lastFrame, stdin } = launch(ws, env, true);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(DIRECTORY_TRUST_LATER_NOTE));
     await submitLine(stdin, lastFrame, "/trust");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
     await promptTakesEnter();
     stdin.write("\x1b[A");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Yes"));
     await sleep(50); // the Enter comes after the frame that shows the choice
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted"));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
   });
 });
@@ -866,32 +995,32 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     ) };
   };
   afterEach(() => setModelRegistryProjectRoot(undefined));
-  const answer = async (ui: ReturnType<typeof open>, remember = false): Promise<void> => {
+  const answer = async (ui: ReturnType<typeof open>, kept = true): Promise<void> => {
     await submitLine(ui.stdin, ui.lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team -> "), { timeout: 4_000 });
     await promptTakesEnter();
-    if (remember) {
+    if (!kept) {
       ui.stdin.write(" ");
-      await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("[x] remember (space)"));
+      await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("This answer counts for this chat only."));
     }
     await sleep(50); // the Enter comes after the frame that shows the choice
     ui.stdin.write("\r");
-    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
   };
 
-  it("/trust with the default answer starts a chat whose start was refused", async () => {
+  it("an answer for this chat only starts a chat whose start was refused, and says what is asked again", async () => {
+    const ui = open({ failed: true });
+    await answer(ui, false);
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started — ready for prompts."));
+    expect(ui.retryStart).toHaveBeenCalledTimes(1);
+    expect(flat(ui.lastFrame())).toContain("It also needs your answer about team again: answer once more in /trust to keep it.");
+  });
+
+  it("the ordinary answer starts it too, and does not promise another question", async () => {
     const ui = open({ failed: true });
     await answer(ui);
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started — ready for prompts."));
-    expect(ui.retryStart).toHaveBeenCalledTimes(1);
-    expect(flat(ui.lastFrame())).toContain("It also needs your answer about team again: turn on remember in /trust to keep it.");
-  });
-
-  it("with remember on it starts too, and does not promise another question", async () => {
-    const ui = open({ failed: true });
-    await answer(ui, true);
-    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started — ready for prompts."));
-    expect(flat(ui.lastFrame())).not.toContain("turn on remember");
+    expect(flat(ui.lastFrame())).not.toContain("needs your answer about team again");
   });
 
   it("starts it too when the card had no room to show the provider and it was confirmed in another terminal", async () => {
@@ -916,7 +1045,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     expect(flat(ui.lastFrame())).toContain("omega permissions trust-directory trusted");
   });
 
-  it("run reduced does not start the chat again", async () => {
+  it("a no does not start the chat again", async () => {
     const ui = open({ failed: true });
     await submitLine(ui.stdin, ui.lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team -> "), { timeout: 4_000 });
@@ -924,7 +1053,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     ui.stdin.write("\u001b[B");
     await promptTakesEnter();
     ui.stdin.write("\r");
-    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     await sleep(100);
     expect(flat(ui.lastFrame())).not.toContain("Directory trusted");
     expect(ui.retryStart).not.toHaveBeenCalled();
@@ -942,7 +1071,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
   it("does not restart a chat that is running (control)", async () => {
     const ui = open();
     await answer(ui);
-    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Directory trusted for this session"));
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Directory trusted"));
     expect(ui.retryStart).not.toHaveBeenCalled();
   });
 
@@ -962,9 +1091,11 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
   it("the picker lists it as waiting, and picking it says what to do", async () => {
     const ui = open();
     await submitLine(ui.stdin, ui.lastFrame, "/model");
-    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("team waiting for your answer: /trust"));
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toMatch(/team +waiting for your answer: \/trust/u));
     await sleep(50);
-    ui.stdin.write("2");
+    ui.stdin.write("team");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Search: team"));
+    ui.stdin.write("\r");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team is not in use:"));
     expect(ui.switchModel).not.toHaveBeenCalled();
   });
@@ -977,7 +1108,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
 
   it("/trust reset forgets the answer about it too", async () => {
     const ui = open();
-    await answer(ui, true);
+    await answer(ui);
     expect(unconfirmedProjectProviders(ui.ws, ui.env)).toEqual([]);
     await submitLine(ui.stdin, ui.lastFrame, "/trust reset");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Your answers about its .omega/models.json providers were forgotten (team). A chat that is using one goes on using it until you close it or switch models."));

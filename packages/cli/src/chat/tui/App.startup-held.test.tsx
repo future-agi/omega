@@ -322,7 +322,7 @@ describe("text sent while /resume switches the session", () => {
     });
     ui.stdin.write("draft after the switch");
     await vi.waitFor(() => expect(ui.frame()).toContain("draft after the switch"));
-    expect(ui.frame()).toMatch(/you\s+typed during the switch/); // its bubble survives the redraw of the transcript
+    expect(ui.frame()).toMatch(/^❯ typed during the switch/mu); // its bubble survives the redraw of the transcript
     await controller.shutdown!();
     expect(await savedPrompts(store, "chat-switch-from")).toEqual([]);
     expect(await savedPrompts(store, target)).toEqual(["saved in the target"]);
@@ -867,7 +867,7 @@ describe("what must be in force before the first turn", () => {
     expect(ui.frame().replace(/\s+/gu, " ")).toContain(
       "/trust opens once everything you sent is done, also what you send after it. Until then nothing changes.",
     );
-    const card = /Directory trust check|trust check/u;
+    const card = /Do you trust the folder/u;
     expect(ui.frame()).not.toMatch(card);
     const releaseSecond = provider.holdNextTurn();
     releaseFirst();

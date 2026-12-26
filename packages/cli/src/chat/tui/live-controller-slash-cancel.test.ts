@@ -367,7 +367,7 @@ describe("live TUI controller — Esc/Ctrl-C/stop reach backend slash commands",
     const messageFloor = c.messages.length;
     const statusFloor = c.status.length;
     controller.dispatchSlash!("/cost");
-    await vi.waitFor(() => expect(c.messages.slice(messageFloor).some((m) => /tok in/.test(m.text))).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(c.messages.slice(messageFloor).some((m) => /this chat: /.test(m.text))).toBe(true), { timeout: 5_000 });
     // Its output is its OWN: nothing of the still-running /sessions leaked into it.
     expect(c.messages.slice(messageFloor).every((m) => !/session list|sessions:/i.test(m.text))).toBe(true);
     await tick(100);
@@ -455,7 +455,7 @@ describe("live TUI controller — Esc/Ctrl-C/stop reach backend slash commands",
     // in a turn's settle tail, or a drained queue item; the composer itself routes Enter to the answer).
     const messageFloor = c.messages.length;
     controller.dispatchSlash!("/cost");
-    await vi.waitFor(() => expect(c.messages.slice(messageFloor).some((m) => /tok in/.test(m.text))).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(c.messages.slice(messageFloor).some((m) => /this chat: /.test(m.text))).toBe(true), { timeout: 5_000 });
     expect(questions.pending()?.id).toBe(open.id);
     // Still answerable: the wizard moves on to its next question.
     expect(questions.answer("")).toBe(true);

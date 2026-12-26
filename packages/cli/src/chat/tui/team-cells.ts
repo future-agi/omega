@@ -2,7 +2,7 @@
 import { cellsAtMost } from "ink";
 
 /** What a piece says; the board turns it into a colour of the theme. The words say the same without it. */
-export type Tone = "title" | "text" | "soft" | "need" | "bad" | "good" | "busy" | "line";
+export type Tone = "title" | "text" | "soft" | "need" | "held" | "bad" | "good" | "busy" | "line";
 
 export interface Piece {
   readonly text: string;
@@ -31,6 +31,14 @@ export function fit(text: string, width: number): string {
     shown += segment;
   }
   return `${shown.trimEnd()}…`;
+}
+
+/** A path in at most `width` cells: its end says more than its beginning. */
+export function fitPath(path: string, width: number): string {
+  if (cells(path) <= width) return path;
+  const letters = Array.from(path);
+  while (letters.length > 1 && cells(letters.join("")) > width - 1) letters.shift();
+  return `…${letters.join("")}`;
 }
 
 export function padEnd(text: string, width: number): string {

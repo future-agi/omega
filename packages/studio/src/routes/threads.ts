@@ -47,8 +47,9 @@ async function threadOf(context: StudioRouteContext, threadId: string) {
 
 export async function threadOfState(state: StudioServerState, threadId: string, isAborted: () => boolean = () => false) {
   const row = await threadFromRecords(state, threadId);
-  const summaries = await runSummaries(state, isAborted);
-  return threadView(row, await state.devStore.records.threads.runsOf(row.id), summaries, await readToolWaitingRunIds(state.controls?.interrupts),
+  const runIds = await state.devStore.records.threads.runsOf(row.id);
+  const summaries = await runSummaries(state, isAborted, runIds);
+  return threadView(row, runIds, summaries, await readToolWaitingRunIds(state.controls?.interrupts),
     await state.devStore.lineageRecords.all());
 }
 

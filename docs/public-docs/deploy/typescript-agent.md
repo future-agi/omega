@@ -29,6 +29,7 @@ Use this `agent.ts` beside it:
 <!-- include: examples/docs/deploy/omega-deploy/support-bot/agent.ts -->
 ```ts
 import { agent, createOmega, InMemoryTraceSink } from "@omega/core";
+import type { studioRuntimeHooks } from "@omega/studio";
 
 export const support = agent({
   id: "support",
@@ -36,8 +37,9 @@ export const support = agent({
   instructions: "Answer questions about orders in one or two sentences.",
   model: "echo"
 });
-// Studio needs the app export to run an agent entry, not only to show it.
-export const app = createOmega({ agents: [support], trace: new InMemoryTraceSink() });
+// Studio needs the app export to run an agent entry. As a function it gets Studio's hooks: a tool that needs a yes then asks you.
+export const app = (studio: ReturnType<typeof studioRuntimeHooks>) =>
+  createOmega({ ...studio, agents: [support], trace: new InMemoryTraceSink() });
 ```
 
 Run every command from the project directory, using your control plane's URL in place of `https://deploy.example.com`.

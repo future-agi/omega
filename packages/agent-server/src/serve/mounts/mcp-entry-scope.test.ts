@@ -147,7 +147,7 @@ describe("entry-scoped deployment MCP routes", () => {
     expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 1, result: {
       tools: [{ name: "greet", description: "greet", inputSchema: {
         // The optional model selector is offered on scoped endpoints too (deployment model selection).
-        type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S" } },
+        type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S", description: expect.any(String) } },
         required: ["input"], additionalProperties: false,
       } }],
       ...(label === "modern" ? { resultType: "complete", _meta: { "io.modelcontextprotocol/serverInfo": SERVER_INFO } } : {}),

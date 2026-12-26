@@ -131,14 +131,22 @@ function layOut(input: ApprovalCardPlanInput, parts: SmallCardParts): ApprovalCa
   const choices = (input.smallPills ?? input.pills.map((pill) => ({ now: pill, keyed: pill }))).map(
     ({ now, keyed }) => ({ now: now.trim(), keyed: keyed.trim() }),
   );
-  const pillGroups: number[][] = [];
-  let used = 0;
-  for (const [index, { keyed }] of choices.entries()) {
-    const cells = approvalCellWidth(keyed);
-    if (pillGroups.length === 0 || used + 2 + cells > inner) pillGroups.push([index]);
-    else pillGroups.at(-1)!.push(index);
-    used = pillGroups.at(-1)!.length === 1 ? cells : used + 2 + cells;
-  }
+  const widths = choices.map(({ keyed }) => approvalCellWidth(keyed));
+  const grouped = (order: readonly number[]): number[][] => {
+    const groups: number[][] = [];
+    let used = 0;
+    for (const index of order) {
+      const cells = widths[index]!;
+      if (groups.length === 0 || used + 2 + cells > inner) groups.push([index]);
+      else groups.at(-1)!.push(index);
+      used = groups.at(-1)!.length === 1 ? cells : used + 2 + cells;
+    }
+    return groups;
+  };
+  const inOrder = grouped(widths.map((_, index) => index));
+  // A row is worth more here than the order: the short ones share one when that saves a row.
+  const shortFirst = grouped(widths.map((_, index) => index).sort((a, b) => widths[a]! - widths[b]!));
+  const pillGroups = shortFirst.length < inOrder.length ? shortFirst : inOrder;
   const spaced = (text: string, index: number): string =>
     pillGroups.some(([first]) => first === index) ? text : `  ${text}`;
   const pills = choices.map(({ now }, index) => spaced(now, index));

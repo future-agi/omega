@@ -2,12 +2,14 @@
  * `/approve revoke <words>`: ends every yes that covers a command, however it was given: on a card, with `/approve`, or
  * saved for later chats. The words can be a row of `/approve list` too. It says what ended and what still stands.
  */
+import path from "node:path";
 import { type ApprovalRule, loadApprovalRules, revokeApprovalRule } from "./approval-rules.js";
 import { listed } from "./command-yes.js";
 import { printableName } from "./directory-trust-preview.js";
 import { keptFamily } from "./kept-families.js";
 import { openFolder } from "./looking-commands.js";
 import type { ChatOperatorState } from "./operator-state.js";
+import { STAYS_IN_FILE } from "./session-tool-approvals.js";
 import { kindsOfLine } from "./yes-kinds.js";
 
 interface Chat {
@@ -61,6 +63,7 @@ export function endInChat({ workspaceRoot, state }: Chat, named: string) {
   answers.endCalls(command);
   if (/^edits\b/iu.test(command)) answers.clearEdits();
   if (/^searches\b/iu.test(command)) answers.endPages();
+  if (/^helpers\b/iu.test(command)) answers.endHelpers();
   const rows = before
     .filter((row) => !answers.allowed.includes(row))
     .map((row) => row.replace(BESIDE, ""));
@@ -86,9 +89,11 @@ function stillAllowed({ approvedCommandPrefixes, approvedToolCalls }: ChatOperat
     ...approvedCommandPrefixes.map((prefix) => `commands that begin with ${prefix}`),
     ...approvedToolCalls.allowed,
   ];
-  if (left.length === 0) return [];
+  const unwritten = approvedToolCalls.isUnwritten ? [STAYS_IN_FILE] : [];
+  if (left.length === 0) return unwritten;
   const more = left.length > 3 ? `; and ${left.length - 3} more in /approve list` : "";
   return [
+    ...unwritten,
     `Still allowed in this chat: ${left.slice(0, 3).map(printableName).join("; ")}${more}. /approve clear ends all of it.`,
   ];
 }
@@ -102,6 +107,84 @@ export function endEdits(state: ChatOperatorState): readonly string[] {
   return ended.length === 0
     ? []
     : [`Your yes to ${quoted(ended)} no longer counts.`, ...stillAllowed(state)];
+}
+
+/** One yes that stands. `named` is what {@link takeBackYes} ends it by. */
+export interface StandingYes {
+  readonly named: string;
+  readonly words: string;
+  /** Only when it covers less than the words say. */
+  readonly narrow?: string | undefined;
+  /** Saved: it holds in later chats of this folder too. */
+  readonly later: boolean;
+}
+
+/** The open folder by its name, as the cards call it, and what is in it without the way to it. */
+function inShort(workspaceRoot: string, words: string): string {
+  const folder = openFolder(workspaceRoot)?.root ?? workspaceRoot;
+  return words
+    .replaceAll(`${folder}${path.sep}`, "")
+    .replaceAll(folder, path.basename(folder) || folder);
+}
+
+/** A yes to one line or one call, and to no other. */
+const ONLY_THIS = "exactly as it was asked";
+
+/** The folder of a yes, when it is not the open one: the whole way counts, not the name. */
+const elsewhere = (chat: Chat, place: string): string | undefined =>
+  place === (openFolder(chat.workspaceRoot)?.root ?? chat.workspaceRoot)
+    ? undefined
+    : `in ${printableName(inShort(chat.workspaceRoot, place))}`;
+
+/** A row of `SessionToolApprovals.allowed`, as a person calls it. */
+function plainly(chat: Chat, row: string): Pick<StandingYes, "words" | "narrow"> {
+  const [, script, place] = /^"(.+)" with plain options, in (.+)$/u.exec(row) ?? [];
+  if (script !== undefined) return { words: script, narrow: elsewhere(chat, place!) };
+  if (row.startsWith("exactly: "))
+    return { words: row.slice("exactly: ".length), narrow: ONLY_THIS };
+  const [, tool] = /^(.+) \(this exact tool call\)$/u.exec(row) ?? [];
+  return tool === undefined
+    ? { words: inShort(chat.workspaceRoot, row) }
+    : { words: tool, narrow: ONLY_THIS };
+}
+
+/** Every yes that stands, for the list in which a person takes one back. */
+export function standingYeses(chat: Chat): readonly StandingYes[] {
+  const { workspaceRoot, state } = chat;
+  const { rules, chainOk } = loadApprovalRules(workspaceRoot);
+  const saved = (chainOk ? rules : []).map((rule) => {
+    const family = keptFamily(rule);
+    return {
+      named: nameOfRule(rule),
+      words: nameOfRule(rule),
+      narrow: family === undefined ? ONLY_THIS : elsewhere(chat, family.place),
+    };
+  });
+  const inChat = [
+    ...state.approvedCommandPrefixes.map((prefix) => ({
+      named: prefix,
+      words: `commands that begin with ${prefix}`,
+    })),
+    ...state.approvedToolCalls.allowed.map((row) => ({ named: row, ...plainly(chat, row) })),
+  ].map((yes: Omit<StandingYes, "later">) => {
+    // The same answer given for later chats too is one line, and one Enter ends both.
+    const same = saved.findIndex((kept) => kept.words === yes.words && kept.narrow === yes.narrow);
+    if (same >= 0) saved.splice(same, 1);
+    return { ...yes, later: same >= 0 };
+  });
+  return [...inChat, ...saved.map((yes) => ({ ...yes, later: true }))].map((yes) => ({
+    ...yes,
+    words: printableName(yes.words),
+  }));
+}
+
+/** Ends one line of that list, and says so. A short command can end longer ones with it; then the sentence names them all. */
+export function endStandingYes(chat: Chat, yes: StandingYes): string {
+  const before = standingYeses(chat).length;
+  const { later, says } = takeBackYes(chat, yes.named, { store: true });
+  return before - standingYeses(chat).length === 1
+    ? `Your yes to ${yes.words} no longer counts${later.length > 0 ? ", in this chat and in later ones" : ""}.`
+    : says[0]!;
 }
 
 /** `store: false` leaves the saved answers as they are: the command is only tried on a copy of the chat. */

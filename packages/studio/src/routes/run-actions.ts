@@ -11,9 +11,9 @@ import { controlAnswer, controlRefusal, keepRunControl, liftPendingPause, parsed
 import { busyRunsOf } from "../runs/multitask.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { forkUnderNewGraph, keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
-import { assertNativeHeadForContinue, assertNativeHeadForResume, assertResumeAnswers, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
+import { assertNativeHeadForContinue, assertNativeHeadForResume, assertResumeAnswers, continueAnswerAsResume, questionStillOpen, sameStudioContinuationWorkflow } from "../runs/continue.js";
 import { rememberCut } from "../runs/cut-off-answer.js";
-import { refuseOlderRun } from "../runs/newest-run.js";
+import { refuseLostEdit, refuseOlderRun } from "../runs/newest-run.js";
 import { refuseRepeatedMessage } from "../runs/answer-messages.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { prefersAsync, waitingRequest } from "../threads/run-start.js";
@@ -82,13 +82,14 @@ export async function contextForRun(state: StudioServerState, runId: string): Pr
 /**
  * The context a resume or Continue of the run executes with. A bridged run on a thread first takes the thread's
  * admission (which checks deletion and quarantine before anything claims the record), then is refused while another
- * run executes on the thread, and a resume is refused once native state was edited after the run started waiting.
+ * run executes on the thread, and a resume is refused once native state was edited after the run started waiting, unless the thread's bridge shows its question still open.
  * HTTP continuations permit handle access only when the authenticated caller matches the recorded principal.
- * `release` lets go of the admission (undefined: none is held); startAdmittedExecution hands it to the attempt.
+ * `release` lets go of the admission (undefined: none is held); startAdmittedExecution hands it to the attempt. `edit` is the native checkpoint
+ * of Studio's newest edit of the thread's state behind the question, for assertNativeHeadForResume.
  */
 export async function admitRunAction(
   state: StudioServerState, runId: string, kind: "resume" | "continue", route?: StudioRouteContext
-): Promise<{ readonly context: StudioExecutionContext; readonly threadId: string | null | undefined; readonly release: (() => void) | undefined }> {
+): Promise<{ readonly context: StudioExecutionContext; readonly threadId: string | null | undefined; readonly release: (() => void) | undefined; readonly edit?: string }> {
   // A resume or a continue keeps the preset the run started with: not a preset created again under its deleted id.
   await assertRunPresetCurrent(state, runId);
   const context = await contextForRun(state, runId);
@@ -110,6 +111,7 @@ export async function admitRunAction(
     // This action owns admission through active-run publication; execution must not queue behind its own lease.
     const busy = (await busyRunsOf(state, threadId)).filter(id => id !== runId);
     if (busy.length > 0) throw new StudioProtocolError("thread_busy", "The bridge thread has another executing run", 409, { threadId, runIds: busy });
+    let edit: string | undefined;
     if (kind === "resume") {
       const runs = await state.devStore.records.threads.runsOf(threadId);
       let editedSinceWait = false;
@@ -123,12 +125,18 @@ export async function admitRunAction(
         const sdk = bridge.sdkCheckpoint;
         if (bridge.stateEditOutcome === "committed" && sdk !== null && typeof sdk === "object" && !Array.isArray(sdk)
             && typeof sdk.checkpointNs === "string" && sdk.checkpointNs !== "") continue;
+        if (bridge.stateEditOutcome === "committed" && sdk !== null && typeof sdk === "object" && !Array.isArray(sdk)
+            && typeof sdk.checkpointId === "string") { edit = sdk.checkpointId; continue; }
         if (bridge.stateEditOutcome !== "refused") { editedSinceWait = true; break; }
+      }
+      // An edit of the root state moves the thread's head. LangGraph takes the answer there; whether it still answers what this run asked, only the bridge can tell.
+      if (edit !== undefined && !editedSinceWait) {
+        editedSinceWait = !await questionStillOpen(admittedContext.fixture.app as BridgePendingInterruptsApp | undefined, admittedContext.fixture.workflow, await state.devStore.runStore.index.get(runId), threadId, edit);
       }
       if (editedSinceWait) throw new StudioProtocolError("invalid_run",
         "Native state was edited after this waiting run; resume was not dispatched and the waiting record is unchanged", 409, { runId, threadId });
     }
-    return { context: bindRequest(keepReplicaIncarnation(admittedContext, context)), threadId, release };
+    return { context: bindRequest(keepReplicaIncarnation(admittedContext, context)), threadId, release, ...(edit === undefined ? {} : { edit }) };
   } catch (error) { release(); throw error; }
 }
 
@@ -193,6 +201,7 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
           const sent = await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, entry, runId, threadId, continued!,
             () => refuseOlderRun(state.devStore, runId, threadId));
           if (sent !== undefined) await rememberCut(continued!, entry!, sent, state.controls.interrupts);
+          else if (entry !== undefined && continued!.answer === undefined) await refuseLostEdit(state.devStore, entry, threadId);
         } catch (error) { admitted.release?.(); throw error; }
       } else if (kind === "resume" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
         // enforce native-head anchor check on plain /resume for bridged LangGraph runs.
@@ -214,7 +223,8 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
             threadId,
             resumeReq?.checkpointId,
             expectedIds,
-            () => refuseOlderRun(state.devStore, runId, threadId)
+            () => refuseOlderRun(state.devStore, runId, threadId),
+            admitted.edit
           );
         } catch (error) { admitted.release?.(); throw error; }
       }

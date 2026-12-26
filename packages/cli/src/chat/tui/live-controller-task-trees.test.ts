@@ -14,7 +14,6 @@ import {
   createGitTestWorkspace,
   removeTestWorkspace,
   FEATURE_INVENTORY_COORDINATION_TOOLS,
-  FEATURE_INVENTORY_MUTATION_TOOLS,
   FEATURE_INVENTORY_MUTATION_PROBE_IDS,
   FeatureInventoryCoordinationProbeProvider,
   RunTaskTreeToolProvider,
@@ -585,10 +584,11 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
           FEATURE_INVENTORY_COORDINATION_TOOLS.has(name),
         ),
       ).toEqual([]);
-      expect(
-        provider.observedToolSets[0]?.filter((name) => FEATURE_INVENTORY_MUTATION_TOOLS.has(name)),
-      ).toEqual([]);
-      expect(provider.observedToolSets[0]).toContain("file_search");
+      // The words of a request take no tool away: a review can run the tests, and each command asks as in every turn.
+      expect(provider.observedToolSets[0]).toEqual(
+        expect.arrayContaining(["shell", "file_write", "edit_file"]),
+      );
+      expect(provider.observedToolSets[0]).toContain("grep");
       expect(c.tools.filter((tool) => FEATURE_INVENTORY_COORDINATION_TOOLS.has(tool.name))).toEqual(
         [],
       );
@@ -621,7 +621,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
   );
 
   it(
-    "strictly denies a hidden coordination call on the exact repository-review prompt",
+    "asks before a coordination call that the repository-review prompt does not show",
     async () => {
       const provider = new FeatureInventoryCoordinationProbeProvider("coordination");
       const approvals: unknown[] = [];
@@ -633,7 +633,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
       });
       c.handlers.onApproval = (request) => {
         approvals.push(request);
-        controller.resolveApproval(request.id, "once");
+        controller.resolveApproval(request.id, "deny");
       };
       await controller.start(c.handlers);
       controller.submit(FEATURE_INVENTORY_PROMPT);
@@ -652,7 +652,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
           FEATURE_INVENTORY_COORDINATION_TOOLS.has(name),
         ),
       ).toEqual([]);
-      expect(approvals).toEqual([]);
+      expect(approvals).toHaveLength(1);
       expect(
         (controller.listProcesses?.() ?? []).filter((process) => process.kind === "scheduled"),
       ).toEqual([]);
@@ -661,7 +661,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
   );
 
   it(
-    "keeps advisory fix/change wording read-only and denies hidden mutation calls before approval",
+    "asks before every change when the wording only wants advice about fixes",
     async () => {
       const provider = new FeatureInventoryCoordinationProbeProvider("mutation");
       const approvals: unknown[] = [];
@@ -679,7 +679,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
       });
       c.handlers.onApproval = (request) => {
         approvals.push(request);
-        controller.resolveApproval(request.id, "once");
+        controller.resolveApproval(request.id, "deny");
       };
       await controller.start(c.handlers);
       controller.submit(FEATURE_INVENTORY_ADVISORY_PROMPT);
@@ -698,11 +698,12 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
           FEATURE_INVENTORY_COORDINATION_TOOLS.has(name),
         ),
       ).toEqual([]);
-      expect(
-        provider.observedToolSets[0]?.filter((name) => FEATURE_INVENTORY_MUTATION_TOOLS.has(name)),
-      ).toEqual([]);
-      expect(provider.observedToolSets[0]).toContain("file_search");
-      expect(approvals).toEqual([]);
+      // The words of a request take no tool away: a review can run the tests, and each command asks as in every turn.
+      expect(provider.observedToolSets[0]).toEqual(
+        expect.arrayContaining(["shell", "file_write", "edit_file"]),
+      );
+      expect(provider.observedToolSets[0]).toContain("grep");
+      expect(approvals.length).toBeGreaterThan(0);
       await expect(
         readFile(path.join(ws, "hidden-terminal-mutation.txt"), "utf8"),
       ).rejects.toThrow();
@@ -712,7 +713,7 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
   );
 
   it(
-    "restores the normal and background tool surfaces after a restricted repository review",
+    "has the same tools after a repository review, and those of background work when they are asked for",
     async () => {
       const provider = new FeatureInventoryCoordinationProbeProvider();
       const approvals: unknown[] = [];
@@ -764,10 +765,11 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
           FEATURE_INVENTORY_COORDINATION_TOOLS.has(name),
         ),
       ).toEqual([]);
-      expect(
-        provider.observedToolSets[0]?.filter((name) => FEATURE_INVENTORY_MUTATION_TOOLS.has(name)),
-      ).toEqual([]);
-      // The normal (default core) surface is back after the restricted review...
+      // The words of a request take no tool away: a review can run the tests, and each command asks as in every turn.
+      expect(provider.observedToolSets[0]).toEqual(
+        expect.arrayContaining(["shell", "file_write", "edit_file"]),
+      );
+      // The next message has the same tools...
       expect(provider.observedToolSets[1]).toEqual(expect.arrayContaining(["shell", "file_write"]));
       // ...and the background lane tools load when the operator asks for background work.
       expect(provider.observedToolSets[2]).toEqual(

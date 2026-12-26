@@ -1,4 +1,5 @@
 import path from "node:path";
+import { keptWithTyped } from "./kept-files.js";
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
@@ -14,20 +15,22 @@ import {
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import type { QuickShellNoResult } from "./tui/quick-shell-cancel.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
-import { createChatActivityIndicator } from "./activity-indicator.js"; import { readGitWork } from "./git-work-card.js";
-import { writeOut } from "./utils.js";
-import { ATTACHMENT_ENDINGS, attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
+import { createChatActivityIndicator } from "./activity-indicator.js"; import { allSaid, readGitWork, type GitWorkOnCard } from "./git-work-card.js";
+import { writeOut } from "./utils.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
+import { sandboxScopeFromSandbox } from "./approval-gate.js";
+import { openFolder } from "./looking-commands.js";
+import { kindsOfLine, nameOfFolder, whyAlwaysAsked, whyAsked } from "./yes-kinds.js";
 import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
-const MENTION = /(?:^|\s)@(?<path>[^\s@]+)/g;
-/** The same, and a file to attach whose name has spaces, in quotes as the full screen writes it: `@"two words.png"`. */
-const MENTION_OR_ATTACHMENT = new RegExp(`(?:^|\\s)@(?:"(?<quoted>(?:\\\\.|[^"\\\\])*(?:${ATTACHMENT_ENDINGS.join("|").replaceAll(".", "\\.")}))"|(?<path>[^\\s@]+))`, "gi");
+/** A name with spaces stands in quotes, as the full screen writes it: `@"docs/My Plan.md"`. */
+const MENTION = /(?:^|\s)@(?:"(?<quoted>(?:\\.|[^"\\])+)"|(?<path>[^\s@]+))/g;
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const QUICK_SHELL_VALID = ["! <command>", "! --json <command>"] as const;
 const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as const;
@@ -73,6 +76,8 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
   /** Called when the line ends without an exit code: refused, declined, cancelled before it ran, or broken off. */
   readonly onNoResult?: (how: QuickShellNoResult) => void;
+  /** Called with what the line printed once it has run to its end. The sentence it returns is said under it. */
+  readonly onPrinted?: (line: string, printed: string) => string | undefined;
 }
 
 export async function resolveFileMentions(
@@ -84,7 +89,7 @@ export async function resolveFileMentions(
     readonly files?: true;
   } = {}
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(options.files === true ? MENTION_OR_ATTACHMENT : MENTION)]
+  const mentions = [...prompt.matchAll(MENTION)]
     .map((m) => m.groups?.["quoted"]?.replace(/\\(["\\])/g, "$1") ?? m.groups?.["path"]?.replace(/[?!,;:.)\]]+$/, ""))
     .filter((p): p is string => p !== undefined && p.length > 0);
   if (mentions.length === 0) {
@@ -231,6 +236,33 @@ function credentialValueLeaves(argv: readonly string[]): readonly boolean[] {
   const filler = argv.map(onlyKeySeparators);
   return argv.map((_, index) => index > 0
     && (opens[index - 1] === true || (filler[index - 1] === true && index > 1 && opens[index - 2] === true)));
+}
+
+/**
+ * The words for the card of a command that the person typed: the same as for one that Omega wants to run. What always asks
+ * offers one yes only. A yes for the chat is on none of them: nothing would keep it.
+ */
+function cardOfTyped(
+  root: string | undefined,
+  line: string,
+  factor: string | undefined,
+  git: GitWorkOnCard | undefined
+): Pick<ChatConfirmRequest, "yes" | "grants"> {
+  const folder = root === undefined ? undefined : openFolder(root);
+  if (folder === undefined) return { yes: { typed: true }, grants: [] };
+  const kinds = kindsOfLine(folder, line);
+  const says = git === undefined ? "" : allSaid(git);
+  const always = says !== "" ? says : whyAlwaysAsked(folder, line, factor, kinds);
+  const because = always === undefined ? whyAsked(line, factor, kinds) : undefined;
+  return {
+    yes: {
+      typed: true,
+      place: nameOfFolder(folder, kinds?.place ?? folder.root),
+      ...(always === undefined ? {} : { always }),
+      ...(because === undefined ? {} : { because })
+    },
+    grants: always === undefined ? ["always"] : []
+  };
 }
 
 /** In-process confirmation only: neither this snapshot nor its display is an execution input. */
@@ -384,6 +416,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
+        ...cardOfTyped(sandboxScopeFromSandbox(input.sandbox), cmd, factor, readGitWork(inspection).git),
         ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
@@ -408,6 +441,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     hint: "sandboxed"
   });
   activity.start();
+  const keptBefore = keptWithTyped(cmd, input.io.env);
   try {
     const result = await input.sandbox.run({
       command: program,
@@ -415,14 +449,14 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       cwd: ".",
       ...(input.signal !== undefined ? { signal: input.signal } : {})
     });
-    activity.stop();
+    activity.stop(); const keptFiles = keptWithTyped(cmd, input.io.env) ?? keptBefore;
     if (json) {
       writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
-    const out = (result.stdout ?? "").replace(/\n$/, "");
-    const err = (result.stderr ?? "").replace(/\n$/, "");
+    const out = sanitizeExternalTerminalText(result.stdout ?? "").replace(/\n$/, "");
+    const err = sanitizeExternalTerminalText(result.stderr ?? "").replace(/\n$/, "");
     if (out.length > 0) {
       writeOut(input.io, `  \u2502 ${out.split("\n").join("\n  \u2502 ")}\n`);
     }
@@ -432,8 +466,12 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const ended = shellTerminationLabel(result);
     const termination = ended === undefined ? "" : ` (${ended})`;
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
+    const goesAlong = input.onPrinted?.(cmd, [out, err, `exit ${result.exitCode}${termination}`].filter((part) => part !== "").join("\n"));
+    if (goesAlong !== undefined) writeOut(input.io, `  ${goesAlong}\n`);
+    if (keptFiles !== undefined) writeOut(input.io, `  ${keptFiles}\n`);
   } catch (error) {
     activity.stop();
+    if (!json && keptBefore !== undefined) writeOut(input.io, `\n  ${keptBefore}\n`);
     const detail = error instanceof Error ? error.message : String(error);
     // The sandbox's own refusals begin with its name; anything else is a run that broke off.
     input.onNoResult?.(detail.startsWith("Sandbox ") ? "refused" : "command failed");
@@ -453,7 +491,7 @@ function writeQuickShellHelp(io: ChatCommandIo): void {
   writeOut(
     io,
     "\n  !<command> runs a shell command line in the sandbox. Pipes, &&, ||, ;, redirects, globs and $VARS work.\n" +
-      "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n" +
+      "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n  What it printed goes to the model with your next message; a line that names a file with keys stays with you.\n  To look at something without that, use another terminal, or /new before the next message.\n" +
       "  Before anything runs, every program in the line (after && ; |, inside $(...), through env/xargs/find -exec)\n" +
       "  is checked against the sandbox denylist (sudo, dd, ...; rm: see below) and every path against the protected paths\n" +
       "  (.env, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +

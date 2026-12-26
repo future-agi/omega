@@ -30,7 +30,7 @@ Install Docker and rerun `omega init` without `--sandbox local` for a Docker spe
 
 ## Chat history is not screened memory
 
-TUI history at `$OMEGA_HOME/chat-input-history.jsonl` defaults to `~/.omega/chat-input-history.jsonl`, or the `OMEGA_PROFILE` directory. Unlike masked memory, its `text` entries retain secrets and personal data: submitted lines trimmed but otherwise as typed, full pastes, and drafts cleared with Ctrl-C or left on exit. See [Sessions and context](../chat/sessions-and-context.md#input-history) for lines excluded from saving.
+TUI history at `$OMEGA_HOME/chat-input-history.jsonl` defaults to `~/.omega/chat-input-history.jsonl`, or the `OMEGA_PROFILE` directory. Unlike masked memory, its `text` entries retain passwords and personal data: submitted lines trimmed but otherwise as typed, full pastes, and drafts cleared with Ctrl-C or left on exit. A line with a key of a known form is not saved. See [Sessions and context](../chat/sessions-and-context.md#input-history) for lines excluded from saving.
 
 Each chat trims history after its own count passes 1,064 lines or 4 MiB, keeping the newest entries fitting both 1,000 entries and 4 MiB. Concurrent chats can exceed these limits between trims. Entries over 64 KiB are excluded; there is no age limit. To clear history, stop all full-screen chats and delete the file. Saving cannot be disabled this release.
 

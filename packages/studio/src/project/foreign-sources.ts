@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { typeScriptSyntaxValid } from "./typescript-syntax.js";
+import { typeScriptSyntaxFault } from "./typescript-syntax.js";
 import { BRIDGE_MAX_VARIABLES, bridgeVariableProblem, type BridgeSource } from "@omega/studio-adapter-bridge";
 import { regExpTest } from "../own-fields.js";
 import { resolveInstalledRuntime, withinRoot } from "../worker/installed-runtime.js";
@@ -107,7 +107,7 @@ function inlineLangGraphEnv(setting: unknown): Readonly<Record<string, string>> 
 export function importedLangGraphBridge(
   location: string, sources: StudioProjectManifest["foreignSources"], nodeRefusals: "throw" | "skip" = "throw",
   /** Told why a JavaScript langgraph.json was skipped (`nodeRefusals: "skip"` only). */
-  onSkipped?: (skipped: StudioSkippedConfig) => void,
+  onSkipped?: (skipped: StudioSkippedConfig, graph?: RefusedGraph) => void,
   /** `langgraph.json` settings the caller accepts although Omega does not run them (a control plane that translates them). */
   acceptedSettings: readonly string[] = [],
   /** Optional trusted Omega runtime root override (for tests). */
@@ -117,7 +117,7 @@ export function importedLangGraphBridge(
   /** A JavaScript config with several graphs: one bridge and one selection per runnable graph, in the order written (`bridge` and `selection` are the first). */
   bridges?: readonly BridgeSource[]; selections?: readonly LangGraphSelection[];
   /** The graphs of a JavaScript config that cannot run while others can, each with its own fixed reason and fix (`skip` only). */
-  refused?: readonly { readonly id: string; readonly skipped: StudioSkippedConfig }[];
+  refused?: readonly RefusedGraph[];
   inlineEnv?: Readonly<Record<string, string>>; httpApp?: LangGraphHttpApp;
   /** `checkpointer.ttl` mapped onto omega serve's thread sweep (Python bridge only). */
   threadTtl?: { readonly ttlMinutes: number; readonly sweepMinutes: number };
@@ -280,7 +280,7 @@ export function importedLangGraphBridge(
   if (outcome.selections.length === 0) {
     // Nothing runs: every graph's own refusal is recorded, so no graph's reason is lost behind another's.
     // With several graphs the reason says which graph it is about.
-    for (const refused of outcome.refused) onSkipped?.(outcome.refused.length === 1 ? refused.skipped : { ...refused.skipped, reason: `Graph ${refused.id}: ${refused.skipped.reason}` });
+    for (const refused of outcome.refused) onSkipped?.(outcome.refused.length === 1 ? refused.skipped : { ...refused.skipped, reason: `Graph ${refused.id}: ${refused.skipped.reason}` }, refused);
     return undefined;
   }
   const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
@@ -358,9 +358,11 @@ export function importedLangGraphAuth(location: string, trustedRoot?: string): L
   throw new Error(PYTHON_BRIDGE_MISSING_MESSAGE);
 }
 
+/** A graph of a JavaScript langgraph.json that cannot run. `typo`: langgraph.json is right, and the graph's own file does not compile. */
+export interface RefusedGraph { readonly id: string; readonly skipped: StudioSkippedConfig; readonly typo: boolean }
 interface NodeGraphOutcome {
   readonly selections: LangGraphSelection[];
-  readonly refused: Array<{ readonly id: string; readonly skipped: StudioSkippedConfig }>;
+  readonly refused: RefusedGraph[];
   readonly inlineEnv?: Readonly<Record<string, string>>;
 }
 /**
@@ -401,7 +403,7 @@ function nodeLangGraphSelections(
     try { outcome.selections.push(nodeGraphSelection(root, configFile, config, graph, graphMap, fileInside)); }
     catch (error) {
       if (!skip) throw error;
-      outcome.refused.push({ id: graph.id, skipped: skippedConfig(error) });
+      outcome.refused.push({ id: graph.id, skipped: skippedConfig(error), typo: error instanceof LangGraphRefusal && error.kind === "syntax" });
     }
   }
   if (outcome.selections.length > 0 && typeof env === "string") {
@@ -420,7 +422,8 @@ function nodeGraphSelection(
   if (graphModuleExec(ownString(graph, "module") ?? "") === null) throw notRunnableModule(String(graph.module));
   const file = fileInside(path.resolve(path.dirname(configFile), graph.module));
   // The trusted Node child compiles TypeScript in memory with the same esbuild options; the graph module's own syntax is checked here so a broken file is a recorded refusal.
-  if (typeScriptModuleExec(file) !== null && !typeScriptSyntaxValid(file, readFileSync(file, "utf8"))) throw typeScriptInvalid(String(graph.module));
+  const fault = typeScriptModuleExec(file) === null ? undefined : typeScriptSyntaxFault(file, readFileSync(file, "utf8"));
+  if (fault !== undefined) throw typeScriptInvalid(String(graph.module), fault.line);
   return { config, module: relativeTo(root, file), export: graph.export, id: graph.id };
 }
 

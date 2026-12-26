@@ -474,8 +474,9 @@ describe("chatArgsWithResume", () => {
   it("where the full screen opens, a word alone is the title, and more words are the prompt for that chat", () => {
     const others: (readonly string[])[] = [];
     const opens = (args: readonly string[]) => { others.push(args); return true; };
-    expect(chatArgsWithResume(["--resume"], opens).args).toEqual(["--continue"]);
-    expect(others).toEqual([]);
+    // Without a word a person chooses from the list of chats.
+    expect(chatArgsWithResume(["--model", "m", "--resume"], opens)).toEqual({ args: ["--model", "m"], named: false, list: true });
+    expect(others.splice(0)).toEqual([["--model", "m"]]);
     expect(chatArgsWithResume(["--model", "m", "--resume", "release notes", "--plain"], opens)).toEqual({ args: ["--model", "m", "--continue=release notes", "--plain"], named: true });
     expect(chatArgsWithResume(["--resume=notes"], opens).args).toEqual(["--continue=notes"]);
     expect(others).toEqual([["--model", "m", "--plain"], []]);

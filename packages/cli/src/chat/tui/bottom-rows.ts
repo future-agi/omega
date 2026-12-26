@@ -6,6 +6,7 @@
  *   asks first · npm run dev, 12m · 62% context left
  *   shop, main · Opus 5.6 · $1.84
  */
+import { LEVEL_NAMES } from "../plain-mode-words.js";
 import { cellWidth, headOf } from "../cell-width.js";
 import { formatActivityElapsed } from "./live-activity.js";
 import { contextLeft, contextShare } from "../context-left.js";
@@ -81,12 +82,12 @@ export function fitBottomRow(parts: readonly BottomPart[], columns: number): rea
 
 /** A permission level in plain words: with room, and in a narrow window. */
 const LEVELS: Readonly<Record<string, readonly [long: string, short: string, tone: BottomTone]>> = {
-  default: ["asks first", "asks first", "strong"],
-  "on-request": ["asks first", "asks first", "strong"],
-  "auto-edit": ["edits without asking", "edits freely", "strong"],
-  plan: ["only plans", "only plans", "strong"],
+  default: [LEVEL_NAMES.default, LEVEL_NAMES.default, "strong"],
+  "on-request": [LEVEL_NAMES.default, LEVEL_NAMES.default, "strong"],
+  "auto-edit": [LEVEL_NAMES["auto-edit"], "edits freely", "strong"],
+  plan: [LEVEL_NAMES.plan, LEVEL_NAMES.plan, "strong"],
   "read-only": ["read only", "read only", "strong"],
-  "full-access": ["rarely asks", "rarely asks", "warn"],
+  "full-access": [LEVEL_NAMES["full-access"], LEVEL_NAMES["full-access"], "warn"],
 };
 
 /** The words of a level, for a sentence. */
@@ -107,6 +108,8 @@ export interface LevelFacts {
   readonly folderTrusted?: boolean | undefined;
   /** A yes to all edits for this chat: from then on the level alone would say too much. */
   readonly editsAllowed?: boolean | undefined;
+  /** How many answers of this chat stand, the one to all edits among them. */
+  readonly allowedInChat?: number | undefined;
 }
 
 export function levelPart({
@@ -114,6 +117,7 @@ export function levelPart({
   temporaryPermissionMode: task,
   folderTrusted,
   editsAllowed,
+  allowedInChat = 0,
 }: LevelFacts): BottomPart {
   const part = (tone: BottomTone, forms: BottomPart["forms"]): BottomPart => ({
     id: "level",
@@ -134,10 +138,10 @@ export function levelPart({
       ["starting", STAYS],
     ]);
   const level = LEVELS[mode] ?? ([mode, mode, "strong"] as const);
-  const [long, short, tone] =
-    editsAllowed === true && level[0] === "asks first"
-      ? (["asks before commands", "edits freely", "strong"] as const)
-      : level;
+  const editsAnyway = editsAllowed === true && level[0] === "asks first";
+  const [long, short, tone] = editsAnyway
+    ? (["asks before commands", "edits freely", "strong"] as const)
+    : level;
   if (tone === "warn") return part(tone, [[long, STAYS]]);
   // Who has not said yes to the folder is asked about more than the level says.
   if (folderTrusted === false)
@@ -146,7 +150,12 @@ export function levelPart({
       [`${short}, untrusted`, 63],
       ["untrusted", STAYS],
     ]);
+  // The level alone would say too much once something was allowed; Enter on it lists each yes. The words of the level stay longer.
+  const others = allowedInChat - (editsAnyway ? 1 : 0);
   return part(tone, [
+    ...(others > 0 && level[0] === "asks first"
+      ? [[`${long}, ${others} allowed`, 20] as const]
+      : []),
     [long, 60],
     [short, STAYS],
   ]);
@@ -383,6 +392,25 @@ export function contextNow({
     spent,
     max,
     counted: true,
+  };
+}
+
+/**
+ * For what stands on the screen all the time. While nobody can say how large the window of this model is, nobody can say what
+ * is left: the row says how much is used, and nothing before the first message. `/context` says why, and how to set the size.
+ */
+export function contextOnScreen(status: ContextStatus): ContextNow | undefined {
+  const now = contextNow(status);
+  const { contextMax: max = 0, contextSegments: parts, contextUsed: used = 0 } = status;
+  if (now === undefined || (max > 0 && parts?.windowKnown !== false)) return now;
+  // As in contextNow: before the provider has counted, only what the person and Omega said.
+  const spent = parts?.estimated === true ? parts.history : used;
+  if (spent <= 0) return undefined;
+  return {
+    ...now,
+    words: `${shortCount(spent)} context used`,
+    short: `${shortCount(spent)} used`,
+    spent,
   };
 }
 

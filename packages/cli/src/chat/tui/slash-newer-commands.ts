@@ -17,6 +17,7 @@ export const SLASH_NAMES_AFTER_1_9_0: ReadonlySet<string> = new Set([
   "/language",
   "/locale",
   "/manage",
+  "/message-box",
   "/pr",
   "/repo-add",
   "/restart",

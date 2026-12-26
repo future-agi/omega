@@ -110,16 +110,17 @@ describe("value helpers", () => {
 });
 
 describe("ElicitationForm (render + keystrokes)", () => {
-  it("renders the server, message, queue note, and each field", () => {
+  it("says who asks, what, each field and one hint", () => {
     const { lastFrame } = render(
       <ElicitationForm theme={defaultTuiTheme} request={request} onSubmit={() => {}} onDecline={() => {}} onCancel={() => {}} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain('MCP server "greeter" needs your input');
+    expect(frame).toContain('The connector "greeter" asks you');
     expect(frame).toContain("Tell me about yourself");
     expect(frame).toContain("Full name");
     expect(frame).toContain("Subscribe?");
-    expect(frame).toContain("omega permissions");
+    expect(frame).toContain("Press Down to answer. What you type now stays in your message.");
+    expect(frame).toContain("Enter sends · Esc back");
   });
 
   it("Esc cancels and Ctrl-D declines", async () => {
@@ -136,10 +137,10 @@ describe("ElicitationForm (render + keystrokes)", () => {
     const { lastFrame, stdin } = render(
       <ElicitationForm theme={defaultTuiTheme} request={request} onSubmit={onSubmit} onDecline={() => {}} onCancel={() => {}} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("› Full name"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Full name"));
     await settleInkInput();
     stdin.write("\t"); // give the form the keys (it opens disarmed)
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Press Down to answer"));
 
     // Enter with the required `name` empty → no submit
     stdin.write("\r");
@@ -160,7 +161,7 @@ describe("ElicitationForm (render + keystrokes)", () => {
       <ElicitationForm theme={defaultTuiTheme} request={confirm} onSubmit={onSubmit} onDecline={() => {}} onCancel={() => {}} />
     );
     stdin.write("\t");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Press Down to answer"));
     await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith({}));
@@ -178,7 +179,7 @@ describe("ElicitationForm (render + keystrokes)", () => {
     stdin.write("ok");
     await settleInkInput();
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter did not answer"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter sent nothing"));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onStrayInput).toHaveBeenCalledWith("ok");
   });

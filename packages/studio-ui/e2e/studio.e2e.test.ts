@@ -399,6 +399,7 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
         const interrupted = await second.api(`/studio/v1/runs/${encodeURIComponent(runId)}`);
         expect(interrupted.status).toBe("interrupted");
         await page.locator(S.runAction).click();
+        await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
         await waitForRunStatus(page, "succeeded");
         await page.waitForSelector('[data-node-id="final"][data-status="done"]');
         expect(await nodeStatuses(page)).toMatchObject({ input: "done", route: "done", fast: "done", slow: "not-run", final: "done" });

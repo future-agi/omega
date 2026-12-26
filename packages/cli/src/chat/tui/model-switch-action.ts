@@ -1,4 +1,7 @@
-import { setProjectChatModelChoice } from "../config.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { ownField } from "../../own-fields.js";
+import { persistDefaultUserChatBackend, setProjectChatModelChoice, userChatConfigPath } from "../config.js";
 import {
   cheaperAlternative,
   estimateModelDailyCost,
@@ -21,11 +24,20 @@ import type {
  */
 export type TuiModelSwitchOutcome = TuiModelSwitchResult & {
   readonly savedForProject?: boolean;
+  /** It was the first model that the person chose: other folders and scripts use it too. */
+  readonly savedForPerson?: boolean;
 };
 
 export interface TuiModelSwitchPersistOptions {
   /** Absent (e.g. bare test mounts) → the switch stays session-only and nothing claims durability. */
   readonly workspaceRoot?: string;
+  /**
+   * Also for the person's other folders and scripts: `person` when no model was in use before, so this is the one they have now, unless
+   * the provider they have for all folders `works`; `same-provider` when it takes the place of a model that is gone from its provider.
+   */
+  readonly savesFor?: "person" | "same-provider";
+  readonly env?: NodeJS.ProcessEnv;
+  readonly works?: (backend: string) => boolean;
   /** Injectable for tests; defaults to the real project-config writer {@link setProjectChatModelChoice}. */
   readonly persistModelChoice?: (workspaceRoot: string, backend: string, model: string) => void;
 }
@@ -185,7 +197,27 @@ function buildCheaperSuggestion(cheaper: CheaperAlternative): string {
   return `cheaper: ${cheaper.modelId} ${cheaper.label} — saves ${formatDailyCost(cheaper.savingUsd)} at your volume`;
 }
 
-function persistSwitchOutcome(
+function saveForPerson(vendor: string, model: string, { savesFor, env, works }: TuiModelSwitchPersistOptions): boolean {
+  const file = userChatConfigPath(env);
+  const theirs = savesFor === "person" ? backendIn(file) : undefined;
+  return persistDefaultUserChatBackend(path.dirname(file), vendor, model, {
+    onlyIfUnset: true,
+    isChosen: true,
+    ...(theirs !== undefined && works?.(theirs) !== true ? { replaceIfBackend: theirs } : {}),
+  });
+}
+
+function backendIn(file: string): string | undefined {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const chat = ownField(raw, "chat"), backend = ownField(chat !== null && typeof chat === "object" ? chat : raw, "backend");
+    return typeof backend === "string" && backend.trim() !== "" ? backend.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function persistSwitchOutcome(
   result: TuiModelSwitchResult,
   persist: TuiModelSwitchPersistOptions,
   named: boolean,
@@ -196,7 +228,8 @@ function persistSwitchOutcome(
   try {
     if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
     else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
-    return { ...result, savedForProject: true };
+    const isForPerson = named && persist.savesFor !== undefined && saveForPerson(result.vendor, result.model, persist);
+    return { ...result, savedForProject: true, ...(isForPerson ? { savedForPerson: true } : {}) };
   } catch {
     // Fail-soft: the live switch already succeeded; only durability was lost — so no "(saved)" claim.
     return result;

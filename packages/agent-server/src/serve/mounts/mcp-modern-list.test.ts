@@ -63,7 +63,7 @@ async function fixture(auth: ServeAuthHandlers = {}) {
   return { state, seen, post };
 }
 
-const catalogPaths = ["/studio/v1/entries", PRESET_SEARCH, ...["a-b", "a.b", "a_b", "greet"].map((id) => `/studio/v1/entries/${id}/schemas`)];
+const catalogPaths = ["/studio/v1/entries", PRESET_SEARCH, ...["a-b", "a.b", "a_b", "greet"].flatMap((id) => [`/studio/v1/entries/${id}/schemas`, `/studio/v1/entries/${id}/presets`])];
 // An unscoped tools/list also pages assistants through this read-through POST; it is not a write.
 const isReadOnly = (request: { method: string; path: string }) => request.method === "GET" || request.path === PRESET_SEARCH;
 async function refused(response: Response, code: number) {
@@ -84,7 +84,7 @@ describe("bounded modern deployment MCP catalog", () => {
     const body = await response.json();
     const tools = ["a-b", "a.b", "a_b", "broken", "greet"].map((name) => ({
       name, description: name === "greet" ? "Greeting fixture" : name,
-      inputSchema: { type: "object", properties: { input: { $id: `urn:omega:entry:${name}:input`, ...(name === "broken" ? {} : { type: "string" }) }, model: { type: "string", pattern: "\\S" } },
+      inputSchema: { type: "object", properties: { input: { $id: `urn:omega:entry:${name}:input`, ...(name === "broken" ? {} : { type: "string" }) }, model: { type: "string", pattern: "\\S", description: expect.any(String) } },
         required: ["input"], additionalProperties: false },
     }));
     expect(body).toEqual({ jsonrpc: "2.0", id: 0, result: { resultType: "complete", tools,

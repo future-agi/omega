@@ -68,7 +68,7 @@ describe("paused turn Continue busy state", () => {
     expect(markup).not.toContain("disabled");
     expect(markup).toContain('aria-busy="false"');
     click(host, "run-action");
-    expect(proceed).toHaveBeenCalledExactlyOnceWith("paused-run");
+    expect(proceed.mock.calls.map(([id]) => id)).toEqual(["paused-run"]);
   });
 
   it("keeps the turn Continue button enabled when continueBusy is absent", () => {
@@ -82,6 +82,6 @@ describe("paused turn Continue busy state", () => {
     expect(markup).not.toContain("disabled");
     expect(markup).toContain('aria-busy="false"');
     click(host, "run-action");
-    expect(proceed).toHaveBeenCalledExactlyOnceWith("paused-run");
+    expect(proceed.mock.calls.map(([id]) => id)).toEqual(["paused-run"]);
   });
 });

@@ -134,9 +134,32 @@ function otherScripts(scripts) {
   return [[`scripts in package.json names ${named}; an entry's scripts are called ${SCRIPTS.join(", ")}`, "remove it, or give it one of these names"]];
 }
 
+/** A key that stands twice at one level of this JSON text, or null. Package managers do not agree which one counts. */
+function repeatedKey(text) {
+  const open = [];
+  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\],]/g)) {
+    const level = open.at(-1);
+    if (token === "{") open.push({ keys: new Set(), next: true });
+    else if (token === "[") open.push({ next: false });
+    else if (token === "}" || token === "]") open.pop();
+    else if (token === ",") level.next = Boolean(level.keys);
+    else if (level?.next) {
+      const key = JSON.parse(token);
+      if (level.keys.has(key)) return key;
+      level.keys.add(key);
+      level.next = false;
+    }
+  }
+  return null;
+}
+
 /** R3: what npm would do with a package.json beside what a review shows, as messages with what to do. */
-function packageProblems(pkg) {
+function packageProblems(pkg, text) {
+  const twice = repeatedKey(text);
   return [
+    ...(twice === null ? [] : [[`${JSON.stringify(twice.slice(0, 40))} stands twice at one level of package.json`, "keep one of them"]]),
+    ...(isObject(pkg) && Object.hasOwn(pkg, "__proto__") ? [["__proto__ is no field of package.json", "remove __proto__"]] : []),
+    ...(pkg?.bin === undefined && pkg?.directories?.bin === undefined ? [] : [["bin in package.json gives commands of its own, and an entry is started by run.keyless", "remove bin"]]),
     ...strangePackages(pkg),
     ...STEERS.filter((field) => pkg?.[field] !== undefined).map((field) => [`${field} in package.json changes which packages npm installs`, `remove ${field}`]),
     ...otherScripts(pkg?.scripts)
@@ -156,14 +179,15 @@ export function checkFolder(manifest, walked, where, entryDir) {
   if (typeof manifest.test === "string" && !present.has(manifest.test)) fail(`\`test\` names ${manifest.test}, which is not in the entry`, `add ${manifest.test}`);
   if (!present.has("package.json")) fail("package.json is missing", 'add { "private": true, "type": "module" } so the entry runs as ES modules wherever it is copied');
   else {
+    const text = readFileSync(path.join(entryDirOf(walked, where), "package.json"), "utf8");
     let pkg;
     try {
-      pkg = JSON.parse(readFileSync(path.join(entryDirOf(walked, where), "package.json"), "utf8"));
+      pkg = JSON.parse(text);
     } catch {
       pkg = undefined;
     }
     if (pkg?.type !== "module") fail('package.json must set "type": "module"', 'add "type": "module"');
-    for (const [message, fix] of packageProblems(pkg)) fail(message, fix, `${where}/package.json`);
+    if (pkg !== undefined) for (const [message, fix] of packageProblems(pkg, text)) fail(message, fix, `${where}/package.json`);
   }
   const cast = manifest.demo?.cast;
   if (typeof cast === "string" && !present.has(cast)) fail(`${cast} is missing`, `omega hub check ${manifest.id ?? "<id>"} --record`);
@@ -186,7 +210,8 @@ export function checkFolder(manifest, walked, where, entryDir) {
     }
     if (known === "package.json" && file.rel !== "package.json") {
       try {
-        for (const [message, fix] of packageProblems(JSON.parse(readFileSync(file.abs, "utf8")))) fail(message, fix, at);
+        const text = readFileSync(file.abs, "utf8");
+        for (const [message, fix] of packageProblems(JSON.parse(text), text)) fail(message, fix, at);
       } catch {
         fail(`${file.rel} is not valid JSON`, "fix it or delete it", at);
       }

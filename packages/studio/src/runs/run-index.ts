@@ -13,6 +13,7 @@
 // core's saved record, when this store's file holds core's records: a record that settled past the row's last checkpoint
 // settles the row with core's status and its notice reports that outcome; anything else interrupts the run.
 
+import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
 import { requestStartMetadata } from "../content-lane/copy-provenance.js";
 import type {
   AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunInput, AgentWorkflowStepResult, JsonObject, WorkflowBreakpoints
@@ -25,7 +26,7 @@ import { sqliteNoticeUsage } from "./run-notice-usage.js";
 import { changes, sqliteTransaction, type SqliteConnection, type SqliteValue } from "../store/sqlite.js";
 import { claimNotice, settleNoticeObligations } from "../store/revision-drain.js";
 import { adoptRevisionQueue, settleRevisionWork } from "../store/revision-work.js";
-import { readOf } from "./run-row.js";
+import { listOf, readOf } from "./run-row.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
 import { deleteRunCheckpoints, rowCheckpoints, selectRuns, writeRunCheckpoints } from "./sqlite-run-checkpoints.js";
 import { copyRuntimeIdentity, ownRuntime, RevisionOwnership, revisionOwner, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
@@ -165,9 +166,13 @@ export class StudioRunIndex {
   /** Present only with lease liveness on: a legacy owner's incarnation lease, read inside one SQLite write. */
   get runtimeLeases(): StudioRunIndexOptions["runtimeLeases"] { return this.options.runtimeLeases; }
 
-  /** One run with every checkpoint; asked by `runRowSync` (runs/run-row.ts): without any. */
+  /** One run with every checkpoint; asked by `runRowSync` or `lightRun` (runs/run-row.ts): without any. */
   get(id: string): StudioRunIndexEntry | undefined {
     const how = readOf(arguments);
+    if (how === "light") {
+      const row = this.db.prepare(`SELECT ${LIGHT_COLUMNS} FROM studio_runs WHERE id = ?`).get(id);
+      return row === undefined ? undefined : entryFromRow({ ...row, steps_json: "[]", checkpoints_json: "[]" });
+    }
     const read = () => this.db.prepare(`${selectRuns(this.db)} WHERE id = ?`).get(id);
     for (let row = read(); ;) {
       if (row === undefined) return undefined;
@@ -197,7 +202,15 @@ export class StudioRunIndex {
 
   /** Every indexed run, newest first, each with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   list(): StudioRunIndexEntry[] {
-    return this.entries("ORDER BY created_at DESC, id ASC");
+    const order = "ORDER BY created_at DESC, id ASC";
+    if (listOf(arguments) === "whole") return this.entries(order);
+    const newest = this.db.prepare(`SELECT ${NEWEST_CHECKPOINT} FROM studio_runs WHERE id = ?`);
+    const listed = entriesWithoutBulk(this.db.prepare(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${order}`).all());
+    return listed.map((entry) => {
+      if (!isBridgeWorkflow(entry.workflow)) return entry;
+      try { return withNewest(entry, newest.get(entry.id)?.newest); } catch { /* nested deeper than the database's JSON functions go */ }
+      try { return { ...entry, checkpoints: this.get(entry.id)?.checkpoints.slice(-1) ?? [] }; } catch { return entry; } // more than one read takes: listed without it
+    });
   }
 
   /**
@@ -217,7 +230,9 @@ export class StudioRunIndex {
 
   /** Runs some process says it is executing right now, each with the checkpoints of its row, as `list` gives them. */
   running(): StudioRunIndexEntry[] {
-    return this.entries("WHERE status = 'running'");
+    const which = "WHERE status = 'running'";
+    return listOf(arguments) === "whole" ? this.entries(which)
+      : entriesWithoutBulk(this.db.prepare(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${which}`).all());
   }
 
   /**
@@ -922,6 +937,28 @@ export function ownIncarnation(owner: Pick<StudioRunOwner, "incarnation"> | unde
 /** What says how a run is, without its steps and checkpoints: what `entryFromRow` reads of a row beside them. */
 export const LIGHT_COLUMNS = `id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, execution_id, trace_id, created_at, started_at,
   updated_at, interrupted_at, last_checkpoint_id, core_claim_id, workflow_json, input_json, breakpoints_json, owner_runtime, owner_incarnation`;
+
+/** What a list of runs reads of a row (runs/run-row.ts `listedRuns`). */
+export const LISTED_COLUMNS = "id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, trace_id, created_at, started_at, updated_at, interrupted_at, last_checkpoint_id, workflow_json, owner_runtime, owner_incarnation";
+/** The newest checkpoint of a SQLite row, as JSON. */
+const NEWEST_CHECKPOINT = "json_extract(checkpoints_json, '$[#-1]') AS newest";
+
+/** Rows of `LISTED_COLUMNS` as entries without input, steps and checkpoints. Runs of one graph share it: nothing may write to it. */
+export function entriesWithoutBulk(rows: readonly Record<string, unknown>[]): StudioRunIndexEntry[] {
+  const graphs = new Map<string, AgentWorkflow>();
+  return rows.map((row) => {
+    const text = String(row.workflow_json), known = graphs.get(text);
+    const entry = entryFromRow({ ...row, workflow_json: known === undefined ? text : "{}", input_json: "{}", steps_json: "[]", checkpoints_json: "[]" });
+    if (known !== undefined) return { ...entry, workflow: known };
+    graphs.set(text, entry.workflow);
+    return entry;
+  });
+}
+
+/** The entry with its newest checkpoint, when `json` is one. */
+export function withNewest(entry: StudioRunIndexEntry, json: unknown): StudioRunIndexEntry {
+  return typeof json === "string" ? { ...entry, checkpoints: [JSON.parse(json) as AgentWorkflowCheckpoint] } : entry;
+}
 
 /** A studio_runs row (SQLite, or the Postgres store's mirror of it) as an index entry, with `checkpoints` when they are not the row's own. */
 export function entryFromRow(row: Record<string, unknown>, checkpoints?: readonly AgentWorkflowCheckpoint[]): StudioRunIndexEntry {

@@ -105,7 +105,7 @@ describe("refusal envelope: counted as refused, not failed", () => {
       const { state, frame } = settle({ id: `r-${name}`, name, ok: true, content: content as ToolResult["content"] });
       expect(state, name).toBe("ok");
       expect(frame, name).not.toContain("✗");
-      expect(frame, name).toContain("○");
+      expect(frame, name).toMatch(/^· /mu);
       const flat = frame.replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ");
       expect(flat, name).toContain("The query has only common words");
       expect(flat, name).toContain("Next: Name a topic word");

@@ -200,21 +200,51 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "artifact": "@omega/bridge-runtime-node",
     "file": "dist/adapters/langgraph-js.js",
     "module": "dist/adapters/langgraph-js.js",
-    "line": 43,
+    "line": 47,
     "call": "resolve",
     "argument": "`${name}/package.json`",
     "count": 1,
-    "reason": "resolves the project's installed @langchain/langgraph package manifest relative to module.__file__"
+    "reason": "resolves the package manifest of the project's installed @langchain/langgraph or @langchain/core relative to module.__file__"
   },
   {
     "artifact": "@omega/bridge-runtime-node",
     "file": "dist/adapters/langgraph-js.js",
     "module": "dist/adapters/langgraph-js.js",
-    "line": 51,
+    "line": 61,
     "call": "import",
-    "argument": "pathToFileURL(destination).href",
+    "argument": "pathToFileURL(graph ).href",
     "count": 1,
-    "reason": "loads the containment-checked @langchain/langgraph export entry via file URL"
+    "reason": "loads the import build of the project's installed @langchain/langgraph via file URL: the file that the package's own package.json names, refused when its path leads out of the package folder"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/langgraph-js.js",
+    "module": "dist/adapters/langgraph-js.js",
+    "line": 61,
+    "call": "import",
+    "argument": "pathToFileURL(messages ).href",
+    "count": 1,
+    "reason": "loads the import build of the messages of the project's installed @langchain/core via file URL: the file that the package's own package.json names, refused when its path leads out of the package folder"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/langgraph-js.js",
+    "module": "dist/adapters/langgraph-js.js",
+    "line": 63,
+    "call": "require",
+    "argument": "required",
+    "count": 1,
+    "reason": "takes the require build of the project's installed @langchain/langgraph, an absolute path checked as the import build's, and only when the project's own module has loaded that file already (require.cache)"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/langgraph-js.js",
+    "module": "dist/adapters/langgraph-js.js",
+    "line": 63,
+    "call": "require",
+    "argument": "beside",
+    "count": 1,
+    "reason": "takes the require build of the messages of the project's installed @langchain/core, an absolute path checked as the import build's, and only beside a require build of @langchain/langgraph that the project's own module has loaded"
   },
   {
     "artifact": "@omega/bridge-runtime-node",
@@ -280,7 +310,7 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "artifact": "@omega/bridge-runtime-node",
     "file": "dist/runtime.mjs",
     "module": "dist/runtime.mjs",
-    "line": 40,
+    "line": 36,
     "call": "import",
     "argument": "pathToFileURL(file).href",
     "count": 1,
@@ -310,21 +340,51 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "artifact": "@omega/studio-adapter-bridge",
     "file": "dist/node_runtime/adapters/langgraph-js.js",
     "module": "dist/node_runtime/adapters/langgraph-js.js",
-    "line": 43,
+    "line": 47,
     "call": "resolve",
     "argument": "`${name}/package.json`",
     "count": 1,
-    "reason": "resolves the project's installed @langchain/langgraph package manifest relative to module.__file__"
+    "reason": "resolves the package manifest of the project's installed @langchain/langgraph or @langchain/core relative to module.__file__"
   },
   {
     "artifact": "@omega/studio-adapter-bridge",
     "file": "dist/node_runtime/adapters/langgraph-js.js",
     "module": "dist/node_runtime/adapters/langgraph-js.js",
-    "line": 51,
+    "line": 61,
     "call": "import",
-    "argument": "pathToFileURL(destination).href",
+    "argument": "pathToFileURL(graph ).href",
     "count": 1,
-    "reason": "loads the containment-checked @langchain/langgraph export entry via file URL"
+    "reason": "loads the import build of the project's installed @langchain/langgraph via file URL: the file that the package's own package.json names, refused when its path leads out of the package folder"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/langgraph-js.js",
+    "module": "dist/node_runtime/adapters/langgraph-js.js",
+    "line": 61,
+    "call": "import",
+    "argument": "pathToFileURL(messages ).href",
+    "count": 1,
+    "reason": "loads the import build of the messages of the project's installed @langchain/core via file URL: the file that the package's own package.json names, refused when its path leads out of the package folder"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/langgraph-js.js",
+    "module": "dist/node_runtime/adapters/langgraph-js.js",
+    "line": 63,
+    "call": "require",
+    "argument": "required",
+    "count": 1,
+    "reason": "takes the require build of the project's installed @langchain/langgraph, an absolute path checked as the import build's, and only when the project's own module has loaded that file already (require.cache)"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/langgraph-js.js",
+    "module": "dist/node_runtime/adapters/langgraph-js.js",
+    "line": 63,
+    "call": "require",
+    "argument": "beside",
+    "count": 1,
+    "reason": "takes the require build of the messages of the project's installed @langchain/core, an absolute path checked as the import build's, and only beside a require build of @langchain/langgraph that the project's own module has loaded"
   },
   {
     "artifact": "@omega/studio-adapter-bridge",
@@ -390,7 +450,7 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "artifact": "@omega/studio-adapter-bridge",
     "file": "dist/node_runtime/runtime.mjs",
     "module": "dist/node_runtime/runtime.mjs",
-    "line": 40,
+    "line": 36,
     "call": "import",
     "argument": "pathToFileURL(file).href",
     "count": 1,

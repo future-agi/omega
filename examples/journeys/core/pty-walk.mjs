@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drive the full-screen `omega chat` under a real pseudo-terminal for the core journey walk.
 // Usage: node pty-walk.mjs <accept|reduced> <project-dir> <transcript-out>
-// The trust card opens on "run reduced": Enter runs reduced, and ↑ then Enter trusts the folder.
+// The question opens on "Yes": Enter trusts the folder, and ↓ then Enter keeps the session reduced.
 // It answers the trust card, asks about notes.txt, waits for the answer and types /exit. The
 // transcript is the terminal output with escape sequences removed. It reads the environment it
 // was given; it calls no provider.
@@ -23,9 +23,9 @@ const keep = ["PATH", "HOME", "OMEGA_HOME", "OMEGA_MODEL_BASE_URL", "OMEGA_MODEL
 const env = { TERM: "xterm-256color", LANG: "en_US.UTF-8" };
 for (const name of keep) if (process.env[name] !== undefined) env[name] = process.env[name];
 
-const answerCard = choice === "accept" ? [["send", "\u001b[A"], ["quiet", 0.8, 3], ["send", "\r"]] : [["send", "\r"]];
+const answerCard = choice === "accept" ? [["send", "\r"]] : [["send", "\u001b[B"], ["quiet", 0.8, 3], ["send", "\r"]];
 const steps = [
-  ["wait", "Trust check: do you trust this folder?", 60], ["quiet", 1, 5],
+  ["wait", "Do you trust the folder", 60], ["quiet", 1, 5],
   ...answerCard,
   // The one line about safety; which one depends on the answer and on whether this computer can hold a command in the folder.
   ["wait", "Omega asks before it", 20],
@@ -34,7 +34,7 @@ const steps = [
   ["wait", "notes.txt says: hello", 60], ["quiet", 1.5, 10],
   ["send", "/status"], ["sleep", 0.5], ["send", "\r"],
   ["wait", choice === "accept" ? "folder: trusted (saved" : "folder: not trusted (saved", 20], ["quiet", 1, 5],
-  ["send", "/exit\r"], ["wait", "session saved", 20], ["quiet", 1, 5]
+  ["send", "/exit\r"], ["wait", "Saved.", 20], ["quiet", 1, 5]
 ];
 const spec = { argv: ["omega", "chat", "--backend", "gateway"], cwd: project, env, cols: 100, rows: 34, steps };
 const run = spawnSync("python3", ["-I", driver, JSON.stringify(spec)], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 240_000 });

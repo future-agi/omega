@@ -294,6 +294,11 @@ export function withDeclinedWriteEnforcement<TContext>(
     if (targets.length === 0 && !unknownEffects) {
       return await inner(request, context);
     }
+    /** Nobody can say what the command does, but as far as it can be read it writes none of the declined files. */
+    const namesNone = (line: unknown, asked: ToolApprovalRequest, written: readonly string[]): boolean => {
+      if (typeof line !== "string" || asked.arguments["env"] !== undefined || asked.arguments["environment"] !== undefined) return false;
+      try { return !written.some((target) => ledger.isDeclined(target)); } catch { return false; }
+    };
     const base = absoluteSpelling(root, requestCwd(request) ?? ".");
     const resolved = targets.map((target) => absoluteSpelling(base, target));
 
@@ -318,7 +323,7 @@ export function withDeclinedWriteEnforcement<TContext>(
             ? " This command has effects that cannot be resolved to specific paths, so it is refused for the rest of this turn while a declined path remains. Use file_write or edit_file for an explicit review, or run it after the operator's next message."
             : ""),
           reviewerId: DECLINED_WRITE_REVIEWER,
-          metadata: { declinedWritePaths: [...blocked] }
+          metadata: { declinedWritePaths: [...blocked], ...(unknownEffects && namesNone(command, request, resolved) ? { mayChangeThem: true } : {}) }
         };
       }
     }
@@ -332,7 +337,7 @@ export function withDeclinedWriteEnforcement<TContext>(
       ledger.allow(resolved);
     } else if (!isPostureRefusal(decision) && !isNoAnswerDecline(decision)) {
       ledger.decline(resolved);
-      return { ...decision, reason: declineReasonForModel(decision.reason, resolved, root) };
+      return { ...decision, reason: answeredInWords(decision) ? declineInWordsForModel(decision.reason, resolved, root) : declineReasonForModel(decision.reason, resolved, root) };
     }
     return decision;
   };
@@ -375,10 +380,21 @@ export function declineReasonForModel(reason: string | undefined, paths: readonl
   return `${withStop} The write to ${describePaths(paths, root)} did not happen and must not be attempted by any other means in this turn — no shell redirect, tee, cp/mv, sed -i or heredoc. Report what you would have written. ${DECLINED_WRITE_NEXT_STEP}`;
 }
 
+/** The host says that the person wrote what they want in place of a yes. */
+const answeredInWords = (decision: ToolApprovalDecision): boolean =>
+  (decision.metadata as JsonObject | undefined)?.["answeredInWords"] === true;
+
+/** The same where the person wrote what they want instead: it can be another change of the same file, and that asks them again. */
+function declineInWordsForModel(reason: string | undefined, paths: readonly string[], root: string): string {
+  return `${reason ?? "Declined."} The write to ${describePaths(paths, root)} did not happen, and no shell line may make it in this turn. Where their words ask for another change of that file, make it with file_write or edit_file: they are asked again.`;
+}
+
 function describePaths(paths: readonly string[], root: string): string {
   const shown = paths.map((target) => {
     const relative = path.relative(root, target);
-    return relative.length > 0 && !relative.startsWith("..") ? relative : target;
+    // `git apply`: which files it is about stands in the patch.
+    if (relative === "") return "files of this folder";
+    return !relative.startsWith("..") ? relative : target;
   });
   return shown.length <= 3 ? shown.join(", ") : `${shown.slice(0, 3).join(", ")} and ${shown.length - 3} more`;
 }

@@ -126,6 +126,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A paused run goes on without a question (run/ContinueAgain.tsx): these cases are about the requests. */
+const PAUSED = { status: "paused" } as StudioRunView;
+
 describe("useRun isContinuing", () => {
   it("returns true while a continue is in flight and during the awaiting window, and false for other runs and after settle", async () => {
     vi.useFakeTimers();
@@ -211,7 +214,7 @@ describe("EntryView and useRun continue guard agreement", () => {
     host = new ActionHost(() => <EntryProbe />);
     await host.settle();
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     host.render();
     expect(h.api.continueRun).toHaveBeenCalledTimes(1);
     expect(h.api.continueRun).toHaveBeenCalledWith("run-a", { checkpointId: "cp-1" }, { background: true });
@@ -221,24 +224,24 @@ describe("EntryView and useRun continue guard agreement", () => {
     await host.settle();
 
     // Still in flight on useRun: EntryView's other-run branch sends nothing.
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(1);
 
     first.resolve(runView("run-a", "running"));
     await host.settle();
 
     // In useRun's awaiting window: EntryView's other-run branch sends nothing.
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(ACTION_SETTLE_MS - 1);
     host.render();
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
     host.render();
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(2);
     expect(h.api.continueRun).toHaveBeenNthCalledWith(2, "run-a", {}, { background: true });
 
@@ -260,13 +263,13 @@ describe("EntryView and useRun continue guard agreement", () => {
     host = new ActionHost(() => <EntryProbe />);
     await host.settle();
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     host.render();
     expect(h.api.continueRun).toHaveBeenCalledTimes(1);
     expect(h.api.continueRun).toHaveBeenCalledWith("run-a", {}, { background: true });
 
     // An unrelated run is unaffected.
-    story.onContinue("run-b");
+    story.onContinue("run-b", PAUSED);
     host.render();
     expect(h.api.continueRun).toHaveBeenCalledTimes(2);
     expect(h.api.continueRun).toHaveBeenNthCalledWith(2, "run-b", { checkpointId: "cp-1" }, { background: true });
@@ -275,14 +278,14 @@ describe("EntryView and useRun continue guard agreement", () => {
     host.render();
     await host.settle();
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(2);
 
     firstA.resolve(runView("run-a", "running"));
     firstB.resolve(runView("run-b", "running"));
     await host.settle();
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     expect(h.api.continueRun).toHaveBeenCalledTimes(2);
   });
 });

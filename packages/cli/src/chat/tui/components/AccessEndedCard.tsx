@@ -1,3 +1,4 @@
+import { CHOICE_HINT, markOf } from "./choice-hint.js";
 import { Box, Text, useStdout } from "ink";
 import { useEffect, useRef, useState } from "react";
 import { type AccessChoice, choiceWords } from "../../ended-access.js";
@@ -34,7 +35,7 @@ const WAITS_AFTER_MS = 20_000;
 const TITLE = "How do you want to go on?";
 /** Said when Enter came before the marked choice stood whole on a small card. */
 const READ_FIRST = "read the marked one, then press ⏎";
-const KEYS = "↑/↓ or a number, then ⏎ · esc not now";
+const KEYS = CHOICE_HINT;
 
 const isInstead = (choice: AccessChoice | undefined): boolean =>
   choice?.kind === "go-on" && choice.insteadOfDefault === true;
@@ -151,8 +152,7 @@ export function AccessEndedCard({
   });
   const shown = pressed !== undefined && choices[Number(pressed) - 1] !== undefined ? Number(pressed) - 1 : at;
   const width = columns ?? stdout?.columns ?? 80;
-  const drawn = (index: number, words: string): string =>
-    `${index === shown ? "❯" : " "} ${index + 1}  ${words}`;
+  const drawn = (index: number, words: string): string => `${markOf(index === shown)}${words}`;
   const texts = choices.map((choice, index) => drawn(index, choiceWords(choice, waits)));
   const typed = line.trim().length > 0;
   const keysLine =

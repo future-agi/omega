@@ -66,6 +66,9 @@ describe("run line words", () => {
     expect(runLine({ status: "succeeded", totals: totals() }).parts).toEqual(["2.2 s run · 4.1 s waiting for you", "2 model calls", "355 tokens", "$0.001"]);
     expect(runLine({ status: "succeeded", totals: totals({ modelCalls: 0, cost: { usd: null, pricedCalls: 0, unpriced: [] } }) }).parts)
       .toEqual(["2.2 s run · 4.1 s waiting for you", "did not call a model"]);
+    for (const status of ["cancelled", "interrupted"] as const) {
+      expect(runLine({ status, totals: totals({ status, modelCalls: 0, cost: { usd: null, pricedCalls: 0, unpriced: [] } }) }).parts[1]).toBe("no model call had ended");
+    }
   });
 
   it("says Waiting for you as a state, with no time, while the turn waits", () => {

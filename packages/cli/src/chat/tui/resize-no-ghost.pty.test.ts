@@ -100,7 +100,7 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
     );
 
     try {
-      await vi.waitFor(() => expect(viewportText(terminal)).toContain("type a task, or /help"), { timeout: 5_000 });
+      await vi.waitFor(() => expect(viewportText(terminal)).toContain("What should we do?"), { timeout: 5_000 });
       // With the terminal's cursor in the input, xterm.js keeps an old input row above the new box, and the chat does not
       // go up for it (see narrow-window.test.tsx). So this one runs with the cursor below the frame.
       for (const keys of ["/ime off", "\r"]) {
@@ -116,7 +116,7 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
       stdout.resizeTo(80, 24);
       await new Promise((r) => setTimeout(r, 250));
       const shrunk = viewportText(terminal);
-      const shrunkCount = (shrunk.match(/type a task, or \/help/g) ?? []).length;
+      const shrunkCount = (shrunk.match(/What should we do\?/g) ?? []).length;
       expect(shrunkCount, `expected exactly 1 composer after shrink, got:\n${shrunk}`).toBe(1);
       expect(stdout.written).not.toContain("\x1b[3J");
 
@@ -124,7 +124,7 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
       stdout.resizeTo(120, 36);
       await new Promise((r) => setTimeout(r, 250));
       const widened = viewportText(terminal);
-      const widenedCount = (widened.match(/type a task, or \/help/g) ?? []).length;
+      const widenedCount = (widened.match(/What should we do\?/g) ?? []).length;
       expect(widenedCount, `expected exactly 1 composer after widen, got:\n${widened}`).toBe(1);
       expect(stdout.written).not.toContain("\x1b[3J");
     } finally {
@@ -139,7 +139,7 @@ describe("live terminal resize across 64 columns", () => {
     { name: "100 -> 60 -> 100", widths: [100, 60, 100] },
     { name: "100 -> 50 -> 60 -> 70 -> 100", widths: [100, 50, 60, 70, 100] },
     { name: "opened at 58, then 120", widths: [58, 120] },
-  ])("keeps the banner and every row of the conversation on screen: $name", async ({ widths }) => {
+  ])("keeps the header and every row of the conversation on screen: $name", async ({ widths }) => {
     const [first, ...rest] = widths as [number, ...number[]];
     const terminal = new Terminal({ cols: first, rows: 60, scrollback: 500, convertEol: true, allowProposedApi: true });
     const stdout = new ResizableTerminalStdout(first, 60, terminal);
@@ -157,7 +157,7 @@ describe("live terminal resize across 64 columns", () => {
     );
     const rows = [1, 2, 3].flatMap((turn) => [`question ${turn}`, `answer ${turn} first row`, `answer ${turn} last row`]);
     try {
-      await vi.waitFor(() => expect(viewportText(terminal)).toContain("type a task, or /help"), { timeout: 5_000 });
+      await vi.waitFor(() => expect(viewportText(terminal)).toContain("What should we do?"), { timeout: 5_000 });
       for (const turn of [1, 2, 3]) {
         handlers?.onMessage({ id: `u${turn}`, role: "user", text: `question ${turn}` });
         handlers?.onMessage({ id: `a${turn}`, role: "assistant", text: `answer ${turn} first row\n\nanswer ${turn} last row` });
@@ -168,9 +168,9 @@ describe("live terminal resize across 64 columns", () => {
         await new Promise((r) => setTimeout(r, 250));
       }
       const screen = viewportText(terminal);
-      expect(screen).toContain("Ω OMEGA");
+      expect(screen).toMatch(/^Omega in \S/mu);
       expect(rows.filter((row) => !screen.includes(row)), `missing from the screen:\n${screen}`).toEqual([]);
-      expect(screen.match(/type a task, or \/help/g)).toHaveLength(1);
+      expect(screen.match(/What should we do\?/g)).toHaveLength(1);
       expect(stdout.written).not.toContain("\x1b[3J");
     } finally {
       inst.unmount();

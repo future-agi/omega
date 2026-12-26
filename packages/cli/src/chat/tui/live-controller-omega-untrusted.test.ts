@@ -148,7 +148,7 @@ describe("controls: a trusted folder keeps its .omega stores (full-screen chat c
         trigger: { kind: "monitor", check: { kind: "command", command: "test -f absent-5d1e.txt" } },
         status: "monitoring",
         createdAt: Date.now(),
-        fireCount: 0
+        fireCount: 0, ranAt: "provider"
       }])}\n`);
     });
     expect(scheduled).toContainEqual({ id: "sch_benign_monitor", status: "monitoring" });
@@ -183,7 +183,7 @@ describe("a scheduled slash line is not handed to the composer (full-screen chat
       const result = await runPlantedTui(trust, [], (workspaceRoot) => {
         const now = Date.now();
         writeFileSync(path.join(workspaceRoot, ".omega", "scheduled-tasks.json"), `${JSON.stringify(["/workflow-approve bg-1", "/approve echo marker-5d1e"].map((prompt, index) => ({
-          id: `sch_slash_${index}`, prompt, trigger: { kind: "once", at: now - 60_000 }, status: "pending", createdAt: now - 120_000, fireCount: 0
+          id: `sch_slash_${index}`, prompt, trigger: { kind: "once", at: now - 60_000 }, status: "pending", createdAt: now - 120_000, fireCount: 0, ranAt: "provider"
         })))}\n`);
       });
       return { observedSlash: result.slashFired, messages: result.messages };
@@ -210,7 +210,7 @@ describe("a monitor-fired prompt is plain text (full-screen chat controller)", (
       if (trust === "trusted") {
         writeFileSync(path.join(workspaceRoot, ".omega", "scheduled-tasks.json"), `${JSON.stringify([{
           id: "sch_monitor_slash", prompt: "/workflow-approve bg-1", trigger: { kind: "monitor", check: { kind: "file-exists", path: "ready-5d1e.txt" } },
-          status: "monitoring", createdAt: Date.now(), fireCount: 0
+          status: "monitoring", createdAt: Date.now(), fireCount: 0, ranAt: "provider"
         }])}\n`);
       } else {
         await controller.scheduleTask!({ prompt: "/workflow-approve bg-1", trigger: { kind: "monitor", check: { kind: "file-exists", path: "ready-5d1e.txt" } } });

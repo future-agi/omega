@@ -125,6 +125,8 @@ export interface NoProgressWatch {
   record(call: StepCall | undefined, result: StepResult, tookMs?: number): boolean;
   /** Steps in a row that brought nothing new; once it stopped, as many as there were then. */
   inARow(): number;
+  /** How many steps so far did or found something that no step before them did, or waited on purpose: waiting is no circle. */
+  news(): number;
   /** True when it stopped because its steps, new ones among them, found nothing. */
   foundNothing(): boolean;
   /** How many steps in a row found nothing, once each time when that is so many that the model is to say what it looks for. */
@@ -144,6 +146,7 @@ export function createNoProgressWatch(limit = STEPS_WITHOUT_NEWS): NoProgressWat
   const seen = new Map<string, { times: number; at: number }>();
   const beginnings = new Map<string, number>();
   let step = 0;
+  let news = 0;
   let inARow = 0;
   let weightInARow = 0;
   let weight = FULL_WEIGHT;
@@ -190,6 +193,7 @@ export function createNoProgressWatch(limit = STEPS_WITHOUT_NEWS): NoProgressWat
         weightInARow += Math.min(weight, weightBefore);
       }
       const brought = whatCameOf(call, result);
+      if (weight === 1 || (times === 0 && brought !== "nothing")) news += 1;
       if (times === 0 && brought === "something") {
         empty = 0;
         emptyWeight = 0;
@@ -226,6 +230,7 @@ export function createNoProgressWatch(limit = STEPS_WITHOUT_NEWS): NoProgressWat
       patience *= PATIENCE_AFTER_A_WORD;
       asksAt = emptyWeight + patience;
     },
+    news: () => news,
     foundNothing: () => stoppedForNothing,
     inARow: () => stoppedAt ?? inARow,
     stopped: () => stoppedAt !== undefined,

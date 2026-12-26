@@ -65,8 +65,15 @@ async function lineModeRun(args: readonly string[], extraEnv: Readonly<Record<st
 
 describe("line-mode chat startup", () => {
   it(`prints the notice once when ${VAR}=1`, async () => {
-    const text = await lineModeStartup([], { [VAR]: "1" });
-    expect(text.split(NOTICE)).toHaveLength(2);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      // Nobody sits at this chat, so what is no answer goes to stderr.
+      expect(await lineModeStartup([], { [VAR]: "1" })).not.toContain(VAR);
+      const written = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(written.split(NOTICE)).toHaveLength(2);
+    } finally {
+      stderr.mockRestore();
+    }
   }, 60_000);
 
   it("says nothing about it when the variable is unset or 0", async () => {

@@ -3703,9 +3703,8 @@ describe("live TUI controller (real runtime turn)", () => {
         expect(
           c.messages.some(
             (message) =>
-              message.text.includes(
-                "turn ended before this steer reached the next tool boundary",
-              ) && message.text.includes("queued for a follow-up turn"),
+              message.text ===
+              "The answer was done before Omega read this. It goes as a message of its own.",
           ),
         ).toBe(true),
       { timeout: 4_000 },
@@ -3883,6 +3882,7 @@ describe("live TUI controller (real runtime turn)", () => {
     // Default env: signal auto-routing is off. The operator's /workflow organism is itself the opt-in,
     // so the turn must take the same elastic task-tree entry as line mode and as base 953e42b1.
     vi.stubEnv("OMEGA_CHAT_ORGANISM_AUTO", "0");
+    vi.stubEnv("OMEGA_CHAT_VERIFY_RETRIES", "1"); // the route is read from the request of the check
     const provider = new CapturingProvider();
     const c = collector();
     const prompt =
@@ -3995,7 +3995,8 @@ describe("live TUI controller (real runtime turn)", () => {
     ).toBe(true);
   }, 30000);
 
-  it("keeps current progress and pause prompts on a read-only status inspection path", async () => {
+  it("keeps progress and pause prompts on a status inspection path where the person lets words choose the way", async () => {
+    vi.stubEnv("OMEGA_CHAT_ORGANISM_AUTO", "1");
     const provider = new CapturingProvider();
     const c = collector();
     const approvals: unknown[] = [];
@@ -4047,7 +4048,8 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.tools.some((tool) => tool.name === "run_task_tree")).toBe(false);
   }, 30000);
 
-  it("keeps failure diagnosis prompts read-only until receipts are inspected", async () => {
+  it("inspects receipts first for a failure diagnosis prompt where the person lets words choose the way", async () => {
+    vi.stubEnv("OMEGA_CHAT_ORGANISM_AUTO", "1");
     const provider = new CapturingProvider();
     const c = collector();
     const approvals: unknown[] = [];

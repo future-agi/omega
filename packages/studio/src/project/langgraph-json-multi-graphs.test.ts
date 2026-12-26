@@ -54,7 +54,7 @@ describe("a langgraph.json with several JavaScript graphs", () => {
     const source = discoverStudioProject(root);
     expect(bridgeIds(source)).toEqual(["good"]);
     expect(source.declarations).toEqual([
-      { type: "invalid", id: "broken", module: "./langgraph.json", message: "./broken.ts does not compile as TypeScript. Fix: fix the syntax error it reports when you run tsc --noEmit." },
+      { type: "invalid", id: "broken", module: "./langgraph.json", message: "./broken.ts:1 does not compile as TypeScript. Fix: correct line 1 of ./broken.ts and save the file." },
       { type: "invalid", id: "noexport", module: "./langgraph.json", message: "LangGraph execution requires an explicit public export. Fix: name the export: ./good.mjs:graph." },
       { type: "invalid", id: "legacy", module: "./langgraph.json", message: "./legacy.cjs is not a file type Omega can run for LangGraph execution. Fix: point langgraph.json at a .js, .mjs, .ts, .mts or .cts file." }
     ]);

@@ -3,14 +3,17 @@ import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { ChatSessionSummary } from "../../session-controls.js";
 import {
-  SESSION_PEEK_LINES,
   transcriptPeekLines,
   type PeekSourceMessage
 } from "../../session-search.js";
 import { orderResumableSessions } from "../../session-switch.js";
 import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js";
-import { cellWidth, cutToCells, padToCells } from "../../cell-width.js";
+import { folderInWords } from "../../other-folder-chats.js";
+import type { OtherFolderChat } from "../../session-controls.js";
+import { QUESTION_NEW_MS } from "../consent-gesture.js";
 import { ChoiceHint, markOf } from "./choice-hint.js";
+import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
+import { cellWidth, cutToCells, padToCells } from "../../cell-width.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
@@ -70,14 +73,16 @@ export function sessionIdLabels(ids: readonly string[]): readonly string[] {
   return [...ids];
 }
 
-/** How many sessions the picker shows at once — the rest stays reachable by typing to filter (QA #18). */
+/** How many chats the list shows at once; the mark moves on through the others, and typing searches them. */
 export const SESSION_PICKER_MAX_VISIBLE = 20;
+/** The rows around the list: an empty one, title, line above, two empty ones, the hint, and the message box with the rows below. */
+const ROWS_AROUND = 12;
 
 /** Sessions (order kept) whose id, title or first message matches the typed filter (pure — unit-testable). */
-export function filterSessions(
-  sessions: readonly ChatSessionSummary[],
+export function filterSessions<T extends ChatSessionSummary>(
+  sessions: readonly T[],
   query: string
-): readonly ChatSessionSummary[] {
+): readonly T[] {
   const q = query.trim().toLowerCase();
   if (q.length === 0) {
     return sessions;
@@ -85,38 +90,34 @@ export function filterSessions(
   return sessions.filter((s) =>
     s.id.toLowerCase().includes(q) ||
     (s.title !== undefined && s.title.toLowerCase().includes(q)) ||
-    (s.firstMessage !== undefined && s.firstMessage.toLowerCase().includes(q))
+    (s.firstMessage !== undefined && s.firstMessage.toLowerCase().includes(q)) ||
+    folderNameOf(s)?.toLowerCase().includes(q) === true
   );
 }
 
-/** What a row says a session was about: its `/title`, else its first user message, as one line. */
+const folderNameOf = (session: ChatSessionSummary | OtherFolderChat): string | undefined =>
+  "folderName" in session ? session.folderName : undefined;
+
+/** What a row says a chat was about: its name, else its first message, as one line. */
 function sessionSummaryText(session: ChatSessionSummary): string {
   const text = session.title ?? session.firstMessage;
   const line = text === undefined ? "" : replaceControlCharsWithSpaces(text).replace(/\s+/gu, " ").trim();
-  return line.length > 0 ? line : SESSION_ROW_NO_MESSAGE;
+  return line.length > 0 ? line : "(no message text)";
 }
 
-/** Shown for a session with neither a `/title` nor a first message with text. */
-const SESSION_ROW_NO_MESSAGE = "(no message text)";
-
-/** The most a row shows of a session's title or first message, in cells (audit PAR-09: about 60). */
+/** The most a row shows of a chat's name or first message, in cells. */
 export const SESSION_PICKER_SUMMARY_MAX = 60;
-/** Below this, a row drops its id suffix to keep room for the summary. */
 const SESSION_PICKER_SUMMARY_MIN = 16;
-/** The marker the current session's row shows in place of its id. */
-const SESSION_PICKER_CURRENT_MARK = "● current";
-/** The current session's mark when the terminal is too narrow for the id column. */
-const SESSION_PICKER_CURRENT_MARK_NARROW = "●";
 
-/** Turns and server-reported usage for one row; never invents a 0-turn count. */
-function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" | "usage">): string {
+/** How long the chat is, and what a server says it used; never an invented 0. */
+function sizeLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" | "usage">): string {
   const parts: string[] = [];
   if (session.turnsUnknown !== true) {
-    parts.push(`${session.turns} turn${session.turns === 1 ? "" : "s"}`);
+    parts.push(`${session.turns} message${session.turns === 1 ? "" : "s"}`);
   }
   const totalTokens = session.usage?.totalTokens;
   if (totalTokens !== undefined) {
-    parts.push(`${totalTokens.toLocaleString("en-US")} tok`);
+    parts.push(`${totalTokens.toLocaleString("en-US")} tokens`);
   }
   const costUsd = session.usage?.costUsd;
   if (costUsd !== undefined && session.usage?.costPriced !== false) {
@@ -125,69 +126,57 @@ function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" |
   return parts.join(" · ");
 }
 
-/** One picker row's columns, already cut and padded to the widths every visible row shares. */
+/** One row: what the chat was about, and what stands dim beside it. */
 export interface SessionPickerRowText {
-  readonly age: string;
   readonly summary: string;
-  /** `N turns` padded, or only spaces when the turn count is unknown. */
-  readonly turns: string;
-  /**
-   * The id label, `● current` for the current session; when the terminal is too narrow for the id
-   * column, "" for other sessions and `●` for the current one.
-   */
-  readonly suffix: string;
+  readonly more: string;
 }
 
 /**
- * Lay out the visible rows (pure): `age · title-or-first-message · N turns  id`. The summary gets what
- * the width leaves, at most {@link SESSION_PICKER_SUMMARY_MAX} cells; the id column goes before the
- * summary falls under {@link SESSION_PICKER_SUMMARY_MIN}, and the current session then keeps a `●`.
- * No row wraps at 80 columns; columns align.
+ * Lay out the visible rows (pure) in two columns: the words of the chat, and dim beside them the folder, the age and the
+ * number of messages. In a narrow window the number of messages goes first. Two rows that would read alike show their ids.
  */
 export function sessionPickerRowTexts(
-  visible: readonly ChatSessionSummary[],
-  labels: readonly string[],
+  visible: readonly (ChatSessionSummary | OtherFolderChat)[],
   columns: number,
   now: number
 ): readonly SessionPickerRowText[] {
   const ages = visible.map((s) => relativeAge(s.updatedAt ?? s.createdAt, now));
-  const turns = visible.map(turnsLabel);
-  const suffixes = visible.map((s, i) => (s.current ? SESSION_PICKER_CURRENT_MARK : labels[i] ?? shortSessionId(s.id)));
-  const summaries = visible.map(sessionSummaryText);
+  const told = visible.map((s, i) => [sessionSummaryText(s), folderNameOf(s), ages[i], sizeLabel(s)].join("\n"));
+  const labels = sessionIdLabels(visible.map((s) => s.id));
+  const moreOf = (withSize: boolean): readonly string[] =>
+    visible.map((s, i) => [
+      folderNameOf(s),
+      s.current ? "this chat" : ages[i],
+      ...(withSize ? [sizeLabel(s)] : []),
+      told.indexOf(told[i]!) !== told.lastIndexOf(told[i]!) ? labels[i] : undefined
+    ].filter((part) => part !== undefined && part.length > 0).join(" · "));
   const widest = (values: readonly string[]): number => values.reduce((max, value) => Math.max(max, cellWidth(value)), 0);
-  const ageWidth = widest(ages);
-  const turnsWidth = widest(turns);
-  const suffixWidth = widest(suffixes);
-  // Border (2) + padding (2), the "▸ " marker (2), the "NN. " index (4), and two " · " separators.
-  const fixed = 4 + 2 + 4 + ageWidth + 3 + 3 + turnsWidth;
-  let showSuffix = true;
-  let budget = columns - fixed - 2 - suffixWidth;
-  // The fewest cells a summary is ever cut to; the current session's narrow mark comes out of it.
-  let floor = SESSION_PICKER_SUMMARY_MIN / 2;
-  if (budget < SESSION_PICKER_SUMMARY_MIN) {
-    showSuffix = false;
-    // The current session keeps its mark ("  ●") when the id column goes.
-    const narrowMark = visible.some((s) => s.current) ? 2 + cellWidth(SESSION_PICKER_CURRENT_MARK_NARROW) : 0;
-    budget = columns - fixed - narrowMark;
-    floor -= narrowMark;
-  }
-  budget = Math.max(floor, Math.min(SESSION_PICKER_SUMMARY_MAX, budget));
-  const cut = summaries.map((summary) => cutToCells(summary, budget));
-  const summaryWidth = widest(cut);
-  return visible.map((s, i) => ({
-    age: padToCells(ages[i] ?? "", ageWidth),
-    summary: padToCells(cut[i] ?? "", summaryWidth),
-    turns: padToCells(turns[i] ?? "", turnsWidth),
-    suffix: showSuffix ? suffixes[i] ?? "" : s.current ? SESSION_PICKER_CURRENT_MARK_NARROW : ""
-  }));
+  // Two cells of space on each side, the mark (2), and two cells between the columns.
+  const roomFor = (more: readonly string[]): number => columns - 4 - 2 - 2 - widest(more);
+  const whole = moreOf(true);
+  const more = roomFor(whole) >= SESSION_PICKER_SUMMARY_MIN * 2 ? whole : moreOf(false);
+  const budget = Math.max(SESSION_PICKER_SUMMARY_MIN, Math.min(SESSION_PICKER_SUMMARY_MAX, roomFor(more)));
+  const cut = visible.map((s) => cutToCells(sessionSummaryText(s), budget));
+  const width = widest(cut);
+  return cut.map((summary, i) => ({ summary: padToCells(summary, width), more: more[i] ?? "" }));
 }
 
 export interface SessionPickerProps extends WithTheme {
   /** This project's sessions in any order; the picker shows {@link orderResumableSessions} of them. */
   readonly sessions: readonly ChatSessionSummary[];
   readonly now?: number;
-  /** Terminal width; defaults to the live stdout columns. */
+  /** The chats of other folders: shown when this one has none, and behind the last line when it has some. */
+  readonly elsewhere?: readonly OtherFolderChat[];
+  /** The name of the folder that is open. */
+  readonly folder?: string;
+  /** How many things still run here. They end when a chat of another folder is opened. */
+  readonly running?: number;
+  /** Opens a chat of another folder; asked before, because Omega then works there. */
+  readonly onOpenElsewhere?: (chat: OtherFolderChat) => void;
+  /** Terminal size; defaults to the live one. */
   readonly columns?: number;
+  readonly rows?: number;
   readonly onResume: (id: string) => void;
   readonly onCancel: () => void;
   /**
@@ -207,21 +196,20 @@ interface PeekState {
 /** The parts of Ink's key the picker reads (a replayed chunk step sets only the one it stands for). */
 type SessionPickerKey = Partial<Pick<Key, "upArrow" | "downArrow" | "return" | "escape" | "ctrl" | "meta" | "tab" | "backspace" | "delete">>;
 
+/** The line below the chats of this folder that shows the others. */
+const OTHERS = "Chats in other folders";
+
 /**
- * The session resume picker overlay (SE1): a bordered list of this project's saved sessions, one row
- * each — relative age of the last activity · `/title` or first user message · turn count, the id as a
- * dim suffix. The list is {@link orderResumableSessions}: sessions with a turn or a `/title`, most
- * recently active first, the current session last (marked `● current`); an empty launch is never
- * listed (TUI-B04 X31, audit PAR-09 and PWR-15). The highlight starts on row 1, the newest session you
- * are not in. Only `SESSION_PICKER_MAX_VISIBLE` rows render (a 1000+ session project used to dump every
- * row, QA #18); typing or pasting filters by id, title or first message. `↑/↓` navigate, `1`-`9`
- * quick-pick (while not filtering), Enter resumes (the App dispatches the real `/resume <id>`), Ctrl+E
- * peeks, Esc closes the peek first and then cancels. Every key acts on the state the keys before it
- * produced, however fast they come, and a chunk that mixes text with Enter or backspaces replays as
- * those keys (an Enter inside a bracketed paste is text). Single `useInput` owner, reusing the model
- * picker's pure key machine for select/move/cancel.
+ * The list of saved chats: one row each, what it was about and when. {@link orderResumableSessions} gives the order: the
+ * most recently active first, the open chat last; an empty start is never listed. Up and Down move, Enter opens (the App runs
+ * the real `/resume <id>`), Esc goes back one step. Typed or pasted text searches words, id and folder; `1` to `9` open the
+ * row of that number while nothing is searched, and Ctrl+E shows the end of a chat. A folder without chats shows those of the
+ * person's other folders; opening one is asked first, because Omega then works in that folder.
+ *
+ * Every key acts on the state that the keys before it produced, however fast they come, and a chunk that mixes text with
+ * Enter or backspaces replays as those keys (an Enter inside a bracketed paste is text).
  */
-export function SessionPicker({ theme, sessions, now, columns, onResume, onCancel, loadPeek }: SessionPickerProps) {
+export function SessionPicker({ theme, sessions, elsewhere = [], folder, running = 0, now, columns, rows, onResume, onOpenElsewhere, onCancel, loadPeek }: SessionPickerProps) {
   const [sel, setSelState] = useState(0);
   const [query, setQueryState] = useState("");
   const [peek, setPeekState] = useState<PeekState | undefined>(undefined);
@@ -230,11 +218,33 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   // render, so a key that lands between a state change and that effect (Enter right after a typed
   // filter, a digit right after a letter, Esc right after Ctrl+E) reaches the previous render's
   // handler. Read from `live`, every key acts on the state the keys before it produced.
-  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined }>({
+  const own = orderResumableSessions(sessions);
+  const others = onOpenElsewhere === undefined ? [] : elsewhere;
+  const [atOthers, setAtOthersState] = useState(own.length === 0 && others.length > 0);
+  const [asked, setAskedState] = useState<OtherFolderChat | undefined>(undefined);
+  const [answer, setAnswerState] = useState(0);
+  const [isTooEarly, setTooEarly] = useState(false);
+  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; atOthers: boolean; asked: OtherFolderChat | undefined; answer: number }>({
     query: "",
     sel: 0,
-    peek: undefined
+    peek: undefined,
+    atOthers,
+    asked: undefined,
+    answer: 0
   });
+  const setAtOthers = (next: boolean): void => {
+    live.current.atOthers = next;
+    setAtOthersState(next);
+  };
+  const setAsked = (next: OtherFolderChat | undefined): void => {
+    live.current.asked = next;
+    setAskedState(next);
+    live.current.answer = 0;
+    setAnswerState(0);
+    setTooEarly(false);
+  };
+  // A second Enter, or one that is held down, was meant for the list and answers nothing in the question.
+  const questionClock = usePromptClock(asked === undefined ? undefined : `open ${asked.folder} ${asked.id}`);
   const setQuery = (next: (current: string) => string): void => {
     live.current.query = next(live.current.query);
     setQueryState(live.current.query);
@@ -251,27 +261,70 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   const clock = now ?? Date.now();
   const cols = columns ?? stdout?.columns ?? 80;
 
-  const listed = orderResumableSessions(sessions);
-  // The list as of the latest render, for keys handled before the next one.
-  const listedRef = useRef(listed);
-  listedRef.current = listed;
-  const filtered = filterSessions(listed, query);
-  const visible = filtered.slice(0, SESSION_PICKER_MAX_VISIBLE);
-  // Labels are computed across the VISIBLE set, so two rows on screen can never read alike.
-  const visibleLabels = sessionIdLabels(visible.map((s) => s.id));
-  const rowTexts = sessionPickerRowTexts(visible, visibleLabels, cols, clock);
-  const hiddenCount = filtered.length - visible.length;
+  /** The chats to show, as of the latest render: keys can come before the next one. */
+  const lists = useRef({ own, others });
+  lists.current = { own, others };
+  const liveListed = (): readonly (ChatSessionSummary | OtherFolderChat)[] =>
+    filterSessions<ChatSessionSummary | OtherFolderChat>(live.current.atOthers ? lists.current.others : lists.current.own, live.current.query);
+  /** Below the chats of this folder one more line leads to the others, while a search only when it finds some there. */
+  const leadsToOthers = (): boolean =>
+    !live.current.atOthers && lists.current.own.length > 0 && filterSessions(lists.current.others, live.current.query).length > 0;
+  const countOfRows = (): number => liveListed().length + (leadsToOthers() ? 1 : 0);
+  const listed = atOthers ? others : own;
+  const filtered = filterSessions<ChatSessionSummary | OtherFolderChat>(listed, query);
+  const room = Math.max(3, Math.min(SESSION_PICKER_MAX_VISIBLE, (rows ?? Number.POSITIVE_INFINITY) - ROWS_AROUND));
+  const from = Math.max(0, Math.min(sel - Math.floor(room / 2), filtered.length - room));
+  const visible = filtered.slice(from, from + room);
+  const rowTexts = sessionPickerRowTexts(visible, cols, clock);
+  const foundThere = atOthers || own.length === 0 ? 0 : filterSessions(others, query).length;
+  const hasLine = foundThere > 0;
 
-  /** The rows on screen once every key so far has applied (the filter as of the last key). */
-  const liveVisible = (): readonly ChatSessionSummary[] =>
-    filterSessions(listedRef.current, live.current.query).slice(0, SESSION_PICKER_MAX_VISIBLE);
+  const showOthers = (next: boolean): void => {
+    setAtOthers(next);
+    if (!next) setQuery(() => ""); // on the way there a search goes on
+    setSel(() => 0);
+    setPeek(() => undefined);
+  };
   const resume = (index: number): boolean => {
-    const picked = liveVisible()[index];
+    const picked = liveListed()[index];
     if (picked === undefined) {
+      if (index === liveListed().length && leadsToOthers()) showOthers(true);
+      return false;
+    }
+    if ("folder" in picked) {
+      setAsked(picked);
       return false;
     }
     onResume(picked.id);
     return true;
+  };
+  /** A key of the question before a chat of another folder. True when it was answered with yes. */
+  const answerKey = (ch: string, key: SessionPickerKey, pasted: boolean, chat: OtherFolderChat): "closed" | "drop" | undefined => {
+    if (pasted || /^\d$/u.test(ch) || parseMouseEvent(ch) !== undefined) return "drop";
+    const action = modelPickerAction(ch, key, live.current.answer, 2);
+    if (action.kind === "move") {
+      questionClock.tookKey();
+      live.current.answer += action.delta;
+      setAnswerState(live.current.answer);
+      return undefined;
+    }
+    if (action.kind === "cancel") {
+      setAsked(undefined);
+      return undefined;
+    }
+    if (action.kind !== "select") return "drop";
+    if (questionClock.shownMs() < QUESTION_NEW_MS || questionClock.keyHeld()) {
+      setTooEarly(true);
+      return "drop";
+    }
+    questionClock.tookKey();
+    if (action.index === 1) {
+      setAsked(undefined);
+      return "drop";
+    }
+    questionClock.answered();
+    onOpenElsewhere?.(chat);
+    return "closed";
   };
 
   /** Handle one key; true when it closed the picker (resumed or cancelled), so nothing after it runs. */
@@ -285,7 +338,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       if (mouse.kind === "wheel-up") {
         setSel((s) => Math.max(0, s - 1));
       } else if (mouse.kind === "wheel-down") {
-        const count = liveVisible().length;
+        const count = countOfRows();
         setSel((s) => Math.min(Math.max(0, count - 1), s + 1));
       } else if (mouse.kind === "click" && mouse.button === "left") {
         return resume(live.current.sel);
@@ -297,11 +350,16 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       setPeek(() => undefined);
       return false;
     }
+    // From the other folders Esc goes back to the chats of this one, when there are some.
+    if (key.escape === true && live.current.atOthers && lists.current.own.length > 0) {
+      showOthers(false);
+      return false;
+    }
     // W2-09: Ctrl+E toggles a last-lines peek of the highlighted session (loaded from its
     // persisted transcript — never a model claim). Pressing it on the peeked session closes it.
     if (key.ctrl === true && ch === "e") {
-      const target = liveVisible()[live.current.sel];
-      if (loadPeek === undefined || target === undefined) {
+      const target = liveListed()[live.current.sel];
+      if (loadPeek === undefined || target === undefined || "folder" in target) {
         return false;
       }
       if (live.current.peek?.id === target.id) {
@@ -341,7 +399,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       setSel(() => 0);
       return false;
     }
-    const count = liveVisible().length;
+    const count = countOfRows();
     const action = modelPickerAction(ch, key, live.current.sel, count);
     if (action.kind === "select") {
       return resume(action.index);
@@ -355,50 +413,85 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     return false;
   };
 
-  usePickerInput((ch, key, pasted) => (handleKey(ch, key, pasted) ? "closed" : undefined));
+  usePickerInput((ch, key, pasted) => {
+    const question = live.current.asked;
+    if (question !== undefined) return answerKey(ch, key, pasted, question);
+    if (handleKey(ch, key, pasted)) return "closed";
+    return live.current.asked !== undefined ? "drop" : undefined; // the rest of this read came before the question was seen
+  });
+  usePaintAtOnce(JSON.stringify([sel, query, atOthers, asked?.id, answer, isTooEarly]));
 
+  if (asked !== undefined) {
+    const place = folderInWords(asked.folder);
+    const notes = [
+      `Omega then works in ${place}${folder === undefined ? "" : `, no longer in ${folder}`}.`,
+      ...(running === 0 ? [] : [running === 1 ? "What still runs here ends." : `The ${running} things that still run here end.`])
+    ];
+    return (
+      <Box flexDirection="column" marginTop={1} paddingX={2}>
+        <Text color={theme.text} bold wrap="truncate-end">
+          {`Open "${cutToCells(sessionSummaryText(asked), Math.max(10, Math.min(SESSION_PICKER_SUMMARY_MAX, cols - 14)))}"?`}
+        </Text>
+        {notes.map((note) => <Text key={note} color={theme.muted}>{note}</Text>)}
+        <Box flexDirection="column" marginTop={1}>
+          {["Yes", "Not now"].map((words, index) => (
+            <Text key={words}>
+              <Text color={theme.accentBright}>{markOf(index === answer)}</Text>
+              <Text color={theme.text} bold={index === answer}>{words}</Text>
+            </Text>
+          ))}
+        </Box>
+        <Box marginTop={1}>
+          <ChoiceHint theme={theme} {...(isTooEarly ? { text: "That was too early: press Enter again · Esc back" } : {})} />
+        </Box>
+      </Box>
+    );
+  }
+
+  const above = query.length > 0
+    ? `Search: ${query} · ${filtered.length} found`
+    : atOthers && own.length === 0
+      ? `No chats in ${folder ?? "this folder"} yet. These are from your other folders.`
+      : filtered.length > visible.length
+        ? `${from + visible.length} of ${filtered.length}. Type to search.`
+        : undefined;
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{"resume a session"}</Text>
-      {query.length > 0 ? (
-        <Text color={theme.muted}>{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
-      ) : null}
+    <Box flexDirection="column" marginTop={1} paddingX={2}>
+      <Text bold color={theme.text}>{atOthers ? OTHERS : "Open a saved chat"}</Text>
+      {above !== undefined ? <Text color={theme.muted} wrap="truncate-end">{above}</Text> : null}
       <Box flexDirection="column" marginTop={1}>
         {listed.length === 0 ? (
-          <Text color={theme.muted}>{"no past sessions yet — they're saved as you chat."}</Text>
+          <Text color={theme.muted}>There are no saved chats yet.</Text>
         ) : visible.length === 0 ? (
-          <Text color={theme.muted}>{"no sessions match — backspace to clear the filter."}</Text>
+          <Text color={theme.muted}>{hasLine ? "Nothing found here." : "Nothing found."}</Text>
         ) : (
           visible.map((s, i) => {
-            const active = sel === i;
+            const active = sel === from + i;
             const row = rowTexts[i];
             return (
-              <Text key={s.id}>
-                <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
-                <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
-                  {/* S15: pad the index so 1-9 and 10+ share a column (every column stays aligned). */}
-                  {`${String(i + 1).padStart(2)}. ${row?.age ?? ""} · ${row?.summary ?? ""}`}
-                </Text>
-                {/* No turn count (a hosted conversation): blank, the separator too, so columns still align. */}
-                <Text color={theme.muted}>{`${row !== undefined && row.turns.trim().length > 0 ? " · " : "   "}${row?.turns ?? ""}`}</Text>
-                {row !== undefined && row.suffix.length > 0 ? (
-                  <Text color={s.current ? theme.success : theme.dim}>{`  ${row.suffix}`}</Text>
-                ) : null}
+              <Text key={`${folderNameOf(s) ?? ""} ${s.id}`} wrap="truncate-end">
+                <Text color={theme.accentBright}>{markOf(active)}</Text>
+                <Text color={theme.text} bold={active}>{row?.summary ?? ""}</Text>
+                <Text color={theme.muted}>{`  ${row?.more ?? ""}`}</Text>
               </Text>
             );
           })
         )}
+        {hasLine ? (
+          <Text>
+            <Text color={theme.accentBright}>{markOf(sel === filtered.length)}</Text>
+            <Text color={theme.text} bold={sel === filtered.length}>{OTHERS}</Text>
+            <Text color={theme.muted}>{query.length > 0 ? `  ${foundThere} found` : ""}</Text>
+          </Text>
+        ) : null}
       </Box>
-      {hiddenCount > 0 ? (
-        <Text color={theme.muted}>{`showing ${visible.length} of ${filtered.length} — type to filter`}</Text>
-      ) : null}
       {peek !== undefined ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={theme.muted}>{`peek · ${shortSessionId(peek.id)} — last ${SESSION_PEEK_LINES} lines`}</Text>
+          <Text color={theme.muted}>How this chat ends:</Text>
           {peek.loading ? (
             <Text color={theme.dim}>{"loading…"}</Text>
           ) : peek.lines.length === 0 ? (
-            <Text color={theme.dim}>{"empty transcript — nothing saved yet."}</Text>
+            <Text color={theme.dim}>Nothing is saved in it yet.</Text>
           ) : (
             peek.lines.map((line, i) => <Text key={`peek-${i}`} color={theme.dim}>{`  ${line}`}</Text>)
           )}

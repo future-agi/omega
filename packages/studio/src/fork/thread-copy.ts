@@ -85,7 +85,7 @@ async function copyAdmittedThread(context: StudioRouteContext, request: ReturnTy
   // The index statuses are read before the summaries (reading the summaries refreshes the index).
   const indexed = new Map<string, string>();
   if (bridge) for (const id of runIds) indexed.set(id, (await runRow(state.devStore.runStore.index, id))?.status ?? "");
-  const summaries = await runSummaries(state);
+  const summaries = await runSummaries(state, undefined, runIds);
   const waits = await readToolWaitingRunIds(state.controls?.interrupts);
   const runs = threadView(original, runIds, summaries, waits).runs;
   // A run that waits at the graph's own interrupt() is settled in the child's checkpointer: the copy keeps the interrupt, as LangGraph's
@@ -206,7 +206,8 @@ async function finishCopy(
   }
   const threads = state.devStore.runStoreExternal ? state.devStore.records.threads : state.devStore.threads;
   const copied = (await threads.get(threadId))!;
-  reply.json(201, threadView(copied, await threads.runsOf(threadId), await runSummaries(state), waits, await state.devStore.lineageRecords.all()),
+  const copies = await threads.runsOf(threadId);
+  reply.json(201, threadView(copied, copies, await runSummaries(state, undefined, copies), waits, await state.devStore.lineageRecords.all()),
     { location: `/studio/v1/threads/${encodeURIComponent(threadId)}` });
 }
 

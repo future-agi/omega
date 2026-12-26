@@ -48,8 +48,16 @@ describe("who is told about updates in an open chat", { timeout: 60_000 }, () =>
     terminal(false);
     expect(await watch()).toBeUndefined();
     terminal(true);
-    writeFileSync(path.join(home, "config.json"), '{"telemetry":false}');
-    expect(await watch()).toBeUndefined();
+    const config = (text: string): void => writeFileSync(path.join(home, "config.json"), text);
+    for (const off of ['{"telemetry":false}', '{"features":{"telemetry":false},"telemetry":true}', '{"chat":{"telemetry":false}}']) {
+      config(off);
+      expect(await watch(), off).toBeUndefined();
+      expect(await watch({ OMEGA_AUTO_UPDATE: "1" }), off).toBeDefined(); // the person asks for updates
+    }
+    config('{"telemetry":false,"autoUpdate":true}');
+    expect(await watch()).toBeDefined();
+    config('{"features":{"telemetry":true},"telemetry":false}');
+    expect(await watch()).toBeDefined();
   });
 
   /** A chat in line mode: it hands on its own output, which is never the one the launch saw. */

@@ -97,6 +97,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
+  // The home is only the folder that the detached look for a new version runs in.
+  [cli("update/update-command.ts")]: { writes: [], other: ["package.json"] },
   [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
   [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
@@ -126,6 +128,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
   [cli("chat/mcp-earlier-servers.ts")]: { writes: ["mcp-servers.json"] },
   [cli("chat/tui/map-servers-notice.ts")]: { writes: ["mcp-map-servers.json"] },
+  // It looks whether settings of Claude Code, Codex and Cursor are there and opens none.
+  [cli("chat/bring-over-line.ts")]: { writes: ["bring-over-told"], other: [".claude.json", "settings.json", "mcp.json"] },
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },
@@ -165,7 +169,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     derived: ["<profile>.json", "<profile>.cleared", "<profile>.json.lock"]
   },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
-  [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
+  [cli("chat/live-sessions.ts")]: { writes: ["live-sessions", "chat-folders"], derived: ["<pid>.json"] },
+  [cli("chat/session-tool-approvals.ts")]: { writes: ["chat-answers"] },
+  // Copies of files that an answer names or a command throws away, and the list of the chats they belong to.
+  [cli("chat/kept-files.ts")]: { writes: ["kept", "chats.jsonl"], via: cli("telemetry/config.ts") },
+  // Asks only whether a folder is the home folder, and what stands in the .omega of a project.
+  [cli("chat/trust-answer-kept.ts")]: { writes: [], other: ["trajectories.jsonl"] },
   [cli("chat/directory-trust.ts")]: {
     writes: ["directory-trust", "decisions.json", "directory-trust.key"],
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
@@ -194,6 +203,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   // When this release first ran on an existing home, and a hash of each project memory key it made.
   [cli("first-start.ts")]: { writes: ["first-start.json"] },
+  [cli("chat/earlier-chats.ts")]: { writes: ["earlier-chats.json"] },
   [cli("own-memory-keys.ts")]: { writes: ["memory-keys"] },
   // Reads the records of earlier chats to tell whether this person worked in a folder before.
   // Copies personal instruction files of another tool into the home's own AGENTS.md; the servers file lies in the migration's backup in the project.
@@ -224,11 +234,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.
   [cli("chat-command.ts")]: { writes: [], other: ["trajectories.jsonl"] },
-  [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/tui/background-question.ts")]: { writes: [], other: ["tui-preferences.json"] },
   [cli("chat/tui/fast-boot-start.ts")]: {
     writes: [],
-    other: ["config.json", "managed-settings.json", "chat.config.json"]
+    other: ["config.json", "managed-settings.json", "chat.config.json", "models.json"]
   },
   // Knows Omega's own folder by its name, to say in plain words that no tool may read it.
   [cli("chat/own-folder-refusal.ts")]: { writes: [] },
@@ -264,6 +273,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("delegated-work-git-confinement.ts")]: { writes: [] },
   "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json"] },
   "packages/core/src/mcp-config.ts": { writes: [], other: ["config.json"] },
+  // Only read: which files in a folder are Omega's own when it asks whether to trust the folder.
+  [cli("chat/trust-answer-kept.ts")]: { writes: [], other: ["chat.config.json", "config-history.json", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-memory.json.dreams.json", "trajectories.jsonl"] },
   // The key of the run, session and approval file stores, made on first use when OMEGA_STORE_KEY is not set.
   "packages/core/src/store-encryption.ts": { writes: ["store.key"] },
   "packages/core/src/harness-os/sandbox-docker/provider.ts": { writes: ["container-sandboxes"] },

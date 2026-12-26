@@ -28,8 +28,8 @@ class DriveStoryEchoTests(unittest.TestCase):
 
     def test_trust_request_and_card_echo_does_not_count_as_response(self) -> None:
         raw = (
-            "New directory — trust check\n"
-            "run reduced\n"
+            "Do you trust the folder ws?\n"
+            "Not now, ask me before every step\n"
             f"{STORY_PROMPT}\n"
         )
         results = {item.id: item.status for item in classify_story_transcript(raw)}
@@ -51,8 +51,8 @@ class DriveStoryEchoTests(unittest.TestCase):
 
     def test_classify_scores_a_synthetic_successful_transcript(self) -> None:
         raw = (
-            "New directory — trust check\n"
-            "run reduced\n"
+            "Do you trust the folder ws?\n"
+            "Not now, ask me before every step\n"
             f"{STORY_TRUST_RESPONSE}\n"
             f"{STORY_PROMPT}\n"
             f"Echo: {STORY_PROMPT}\n"
@@ -69,7 +69,7 @@ class DriveStoryEchoTests(unittest.TestCase):
 
     def test_trust_response_matches_when_the_terminal_wraps_it(self) -> None:
         wrapped = STORY_TRUST_RESPONSE.replace(" anything", "                \n anything")
-        raw = f"New directory — trust check\n{wrapped}\n"
+        raw = f"Do you trust the folder ws?\n{wrapped}\n"
         results = {item.id: item.status for item in classify_story_transcript(raw)}
         self.assertEqual(results["story.trust-esc"], "pass")
 

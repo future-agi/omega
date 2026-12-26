@@ -69,6 +69,7 @@ function scriptedProvider(options: { repair?: "accept" | "refute"; streaming?: b
         ? "VERDICT: WRONG\nFLAW: The greeting claim needs correction."
         : "VERDICT: CORRECT" };
     }
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: WRONG" };
     if (options.repair !== undefined && !wrote) {
       wrote = true;
       return { content: "", toolCalls: [{ id: "greeting-write", name: "file_write", arguments: {

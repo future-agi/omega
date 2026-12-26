@@ -33,10 +33,10 @@ const PNG = Buffer.from(
 const DATA_URI = `data:image/png;base64,${"QUJD".repeat(5000)}`;
 const TERMINALS = ["iTerm.app", "WezTerm", "ghostty", "Apple_Terminal", ""];
 
-/** The rows Ink paints for `text` as an answer, in its 2-cell indent. */
+/** The rows Ink paints for `text` as an answer, at the left edge. */
 function rows(text: string, columns = 80): string[] {
   const frame = renderToString(
-    <Box paddingLeft={2} flexDirection="column">
+    <Box flexDirection="column">
       <Markdown theme={plainTuiTheme} text={text} columns={columns} />
     </Box>,
     { columns },
@@ -107,7 +107,7 @@ describe("a picture in an answer", () => {
   it.each(LONG)("is one row in a heading, a quote and a list: %s", (_name, text) => {
     for (const columns of [24, 40, 80]) {
       expect(rows(`# ${text}`, columns)).toHaveLength(1);
-      expect(shown(`> ${text}`, columns)).toEqual([expect.stringMatching(/^│ \[image: /u)]);
+      expect(shown(`> ${text}`, columns)).toEqual([expect.stringMatching(/^\[image: /u)]);
       expect(shown(`- ${text}`, columns)).toEqual([expect.stringMatching(/^• \[image: /u)]);
       expect(shown(`  - [x] ${text}`, columns)).toEqual([expect.stringMatching(/^☑ \[image: /u)]);
     }
@@ -131,7 +131,7 @@ describe("a picture in an answer", () => {
   });
 
   it("still names the file in a very narrow row or table cell", () => {
-    expect(shown("![chart](some/deep/path/total.png)", 14)).toEqual(["[som…al.png]"]);
+    expect(shown("![chart](some/deep/path/total.png)", 14)).toEqual(["[som…otal.png]"]);
     expect(
       shown(
         "| plot | n |\n|---|---|\n| ![chart](some/deep/path/total.png) | note note note |",

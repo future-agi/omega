@@ -363,22 +363,36 @@ describe("createSecondSignal", () => {
     15_000,
   );
 
-  it.skipIf(process.platform === "win32")(
-    "ends the process by the signal, and not later with code 0, while core holds something for its end",
-    async () => {
+  it.skipIf(process.platform === "win32").each([
+    [
+      "a command runs",
+      `new Promise((ended) => {
+          second.now.addEventListener("abort", () => { ended(); setImmediate(() => process.exit(0)); });
+        })`,
+    ],
+    [
+      "only what a command left behind runs",
+      `new Promise((ended) => {
+          const child = spawn("sh", ["-c", "sleep 30 > /dev/null 2>&1 &"], { detached: true, stdio: "ignore" });
+          const over = started(child.pid);
+          child.once("exit", () => { over(); ended(); setTimeout(() => console.log("ready"), 300); });
+        })`,
+    ],
+  ])(
+    "ends the process by the signal, and not later with code 0, while core holds something for its end and %s",
+    async (_name, command) => {
       const at = (file: string) =>
         JSON.stringify(pathToFileURL(resolve(import.meta.dirname, file)).href);
       const script = `
+        import { spawn } from "node:child_process";
         const { createSecondSignal } = await import(${at("../dist/second-signal.js")});
         const { holdUntilProcessEnds } = await import(${at("../../core/dist/harness-os/sandbox/service-process-groups.js")});
         holdUntilProcessEnds(() => console.log("held"));
         const second = createSecondSignal();
         setInterval(() => {}, 60_000);
-        void second.command(() => new Promise((ended) => {
-          second.now.addEventListener("abort", () => { ended(); setImmediate(() => process.exit(0)); });
-        }));
         second.stopping();
-        console.log("ready");`;
+        void second.command((started) => ${command});
+        if (${command.includes("abort")}) console.log("ready");`;
       const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
         stdio: ["ignore", "pipe", "inherit"],
       });

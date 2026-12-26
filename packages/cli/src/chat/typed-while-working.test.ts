@@ -144,7 +144,7 @@ async function turn(answer: string, env: NodeJS.ProcessEnv = {}) {
   const shown: string[] = [];
   let settled = 0;
   const controller = createLiveTuiController({
-    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { ...process.env, ...env } },
+    io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { ...process.env, OMEGA_CHAT_VERIFY_RETRIES: "1", ...env } },
     args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
     workspaceRoot: workspace,
   });
@@ -190,14 +190,19 @@ describe("words typed while Omega works", () => {
     expect(existsSync(path.join(workspace, "b2.txt"))).toBe(true);
     expect(existsSync(path.join(workspace, "b3.txt"))).toBe(false);
     expect(shown).toContain("Stopped after file 2.");
-    expect(shown.some((text) => text.startsWith("↻ A second look"))).toBe(false);
+    expect(shown.some((text) => text.startsWith("A second look"))).toBe(false);
     // The mark is for the run alone: no file of Omega's holds it.
-    const saved = [home, path.join(workspace, ".omega")]
-      .filter((dir) => existsSync(dir))
-      .flatMap(filesBelow)
-      .map((file) => readFileSync(file, "utf8"));
-    expect(saved.some((text) => text.includes(WORDS))).toBe(true);
-    expect(saved.some((text) => text.includes("omegaSaidMeanwhile"))).toBe(false);
+    const saved = (): string[] =>
+      [home, path.join(workspace, ".omega")]
+        .filter((dir) => existsSync(dir))
+        .flatMap(filesBelow)
+        // A file that is written whole stands under another name for a moment.
+        .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""));
+    // The chat is saved behind the end of the turn, so that nobody waits for it.
+    await vi.waitFor(() => expect(saved().some((text) => text.includes(WORDS))).toBe(true), {
+      timeout: 20_000,
+    });
+    expect(saved().some((text) => text.includes("omegaSaidMeanwhile"))).toBe(false);
   }, 60_000);
 
   it("are part of the task for a further pass of the same turn", async () => {

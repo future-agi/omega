@@ -1,6 +1,5 @@
 import path from "node:path";
 import { augmentArgsWithConfig, loadChatConfig } from "../chat/config.js";
-import { startModel } from "../chat/start-default-model.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
   addedEndpointChoice,
@@ -19,11 +18,12 @@ import {
 import { hasFlag, valueAfter } from "../chat/utils.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
+import { regExpExec } from "../own-fields.js";
 import { stopStartupProgress } from "../startup-progress.js";
 
 /**
  * A key that is only in the environment costs money on a provider nobody chose for this chat. So at a terminal the
- * chat asks once, in one line with one key: Enter uses it, Esc leads to setup, and either is remembered by the
+ * chat asks once, with two lines to choose from: one uses it, the other (and Esc) leads to setup, and either is remembered by the
  * variable's name.
  * Nothing is asked of a script, `--json`, piped input, a prompt argument or a CI run, nor with `--no-onboarding`.
  */
@@ -77,10 +77,10 @@ export async function envKeyToAsk(
   return (await savedKeysCanBeRead(key.vendor, env)) ? key : undefined;
 }
 
-/** `Found OPENAI_API_KEY. Use OpenAI (gpt-4o)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
+/** `Found a key for OpenAI on this computer (OPENAI_API_KEY).`, with the host when a base URL sends the key elsewhere. */
 export function envKeyQuestion(key: EnvKey, env: NodeJS.ProcessEnv): string {
   const host = customHost(key.vendor, env);
-  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${startModel(key.vendor, "apiKey", env)})? Enter yes, Esc no `;
+  return `Found a key for ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} on this computer (${key.envVar}).`;
 }
 
 function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
@@ -110,9 +110,16 @@ export const ENV_KEY_UNSEEN_MS = 300;
 /** The pause after any other key: letters mean a message is being typed, and the Enter that ends it is no answer. */
 export const ENV_KEY_TYPING_MS = 1_000;
 
+/** What can be chosen, the first one marked. Up and Down move the mark, Enter takes the marked line, Esc is the second one. */
+export const ENV_KEY_CHOICES = ["Use it", "Choose something else"] as const;
+const choiceRows = (marked: number): string =>
+  ENV_KEY_CHOICES.map((words, index) => `${index === marked ? "❯" : " "} ${words}\n`).join("");
+/** An arrow in one piece. */
+const ARROW = /^\u001b[[O]([AB])$/u;
+
 /**
- * Asks and reads one key. What was typed before the question could be read never answers it: keys are dropped until the
- * terminal has been quiet, and for a moment after the question appears. A letter, a paste and an arrow key are not
+ * Asks and reads one answer. What was typed before the question could be read never answers it: keys are dropped until the
+ * terminal has been quiet, and for a moment after the question appears. A letter and a paste are not
  * answers, and Enter or Esc counts again only once the typing has stopped.
  */
 export async function askEnvKeyQuestion(
@@ -124,6 +131,12 @@ export async function askEnvKeyQuestion(
   return await new Promise<EnvKeyAnswer>((resolve) => {
     let shown = false;
     let typedBefore = false;
+    let marked = 0;
+    const mark = (line: number): void => {
+      if (line === marked) return;
+      marked = line;
+      write(`\u001b[${ENV_KEY_CHOICES.length}A\r\u001b[J${choiceRows(marked)}`);
+    };
     let seen = false;
     let timer: NodeJS.Timeout;
     let escape: NodeJS.Timeout | undefined;
@@ -134,7 +147,7 @@ export async function askEnvKeyQuestion(
       stdin.off("end", onEnd);
       if (!wasRaw) stdin.setRawMode?.(false);
       stdin.pause();
-      if (shown) write(`${answer === "leave" ? "" : answer}\n`);
+      if (shown && answer !== "leave") mark(answer === "yes" ? 0 : 1); // what stays on the screen says what was chosen
       resolve(answer);
     };
     // Each key that is no answer starts the pause again.
@@ -161,14 +174,16 @@ export async function askEnvKeyQuestion(
         escape = undefined;
         return typing();
       }
-      if (keys === "\r" || keys === "\n" || keys === "\r\n") return settle("yes");
+      if (keys === "\r" || keys === "\n" || keys === "\r\n") return settle(marked === 0 ? "yes" : "no");
+      const arrow = regExpExec(ARROW, keys)?.[1];
+      if (arrow !== undefined) return mark(arrow === "A" ? 0 : 1);
       if (keys === "\u001b") escape = setTimeout(() => settle("no"), 60);
       else typing();
     };
     const onEnd = (): void => settle("leave");
     const show = (): void => {
       shown = true;
-      write(question);
+      write(`${question}\n${choiceRows(marked)}`);
       const unseen = typedBefore ? ENV_KEY_TYPING_MS : ENV_KEY_UNSEEN_MS;
       timer = setTimeout(() => {
         seen = true;
@@ -195,19 +210,24 @@ export async function launchWithEnvKeyQuestion(
   if (key === undefined) return { args };
   const env = io.env ?? process.env;
   stopStartupProgress();
+  await firstScreen()?.leave();
   const answer = await askEnvKeyQuestion(envKeyQuestion(key, env), {
     stdin: process.stdin,
     write: (text) => process.stdout.write(text),
   });
   if (answer === "leave") return { exitCode: 130 };
   if (answer === "yes") {
+    // The shortest way in begins with the newest model of the key, like every other one.
+    const { beginWithNewest } = await import("../chat/newest-model-of-key.js");
+    const value = vendorEnvApiKey(key.vendor, env)?.value;
+    if (value !== undefined) await beginWithNewest({ vendor: key.vendor, key: value, env, fetch: io.fetch });
     if (rememberEnvKey(env, key.envVar)) return { args };
     // A home that can not be written costs the question again next time, not this chat.
     agreeInThisRun(profileHome(env), key.envVar);
     return { args: [...args, "--backend", key.vendor] };
   }
   refuseEnvKey(env, key.envVar);
-  if (fullScreen) return { args: [...args, "--onboarding"] };
+  if (fullScreen) return { args }; // nothing is set up then, so the chat opens the ways to connect
   const exitCode = await runTerminalSetup(args, io);
   return exitCode === 130 ? { exitCode } : { args };
 }
@@ -309,3 +329,4 @@ import { keyStoreFor, savedKeyStore } from "../chat/key-stores.js";
 import { omegaHomePermissionLine } from "../omega-home-permission.js";
 import { profileHome } from "../chat/profiles.js";
 import { agreeInThisRun } from "../connect/agreed-key.js";
+import { firstScreen } from "../chat/first-screen.js";

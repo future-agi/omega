@@ -11,6 +11,20 @@ import { decorateTurnError } from "../auth-error-hint.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { formatTuiTurnFailure, HostRejectedAnswerError } from "./turn-failure-disposition.js";
 
+it("a finished answer is said in its words, without the marks of Markdown and without an address", () => {
+  const said = (replyPreview: string): string | undefined =>
+    decideTurnNotification({ kind: "turn-complete", elapsedMs: 60_000, toolCalls: 2, replyPreview })?.message;
+  expect(said("Yes: I made a sheet: [Download report.csv](sandbox:~/report.csv)")).toBe(
+    "Omega — finished: Yes: I made a sheet: ~/report.csv",
+  );
+  expect(said("## Done\n\n- **Two files** are new, see [the guide](https://example.com/a) and `src/a.ts`")).toBe(
+    "Omega — finished: Done Two files are new, see the guide and src/a.ts",
+  );
+  expect(said("```sh\nls\n```\nIt lists them.")).toBe("Omega — finished: ls It lists them.");
+  expect(said("2 * 3 * 4 is 24, and a_b_c stays")).toBe("Omega — finished: 2 * 3 * 4 is 24, and a_b_c stays");
+  expect(said(`${"[".repeat(100_000)}x`)?.length).toBeLessThan(120);
+});
+
 describe("decideTurnNotification (W1-04)", () => {
   it("stays silent for a quick, tool-less turn (the user never left)", () => {
     expect(decideTurnNotification({ kind: "turn-complete", elapsedMs: 3_000, toolCalls: 0, replyPreview: "hi" })).toBeUndefined();

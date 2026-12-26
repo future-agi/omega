@@ -71,7 +71,7 @@ it("a scheduled /workflow-approve line leaves a parked workflow approval parked 
         id: "fixture-approve",
         prompt: "/workflow-approve bg-1",
         status: "pending",
-        fireCount: 0,
+        fireCount: 0, ranAt: "provider",
         createdAt: 0,
         trigger: { kind: "once", at: dueAt },
       },

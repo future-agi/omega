@@ -5,7 +5,7 @@
  *
  * No `@omega/core` import: the chat fast start reads this before it loads anything else.
  */
-import { canLeadGitAway, execFileSync } from "./own-programs.js";
+import { canLeadGitAway, execFileSync } from "./own-programs.js"; import { hasGit } from "./chat/repository-on-disk.js";
 import {
   accessSync,
   constants,
@@ -255,7 +255,7 @@ const MOST_LINKS = 40;
 /** `directory` and the folders above it up to the one that holds `.git`; empty outside a repository. */
 function foldersOfRepository(directory: string): readonly string[] {
   const folders = [directory];
-  while (!existsSync(path.join(folders.at(-1)!, ".git"))) {
+  while (!hasGit(folders.at(-1)!)) {
     const above = path.dirname(folders.at(-1)!);
     if (above === folders.at(-1)) return [];
     folders.push(above);

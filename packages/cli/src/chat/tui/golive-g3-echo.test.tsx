@@ -7,7 +7,6 @@ import { ChatApp } from "./App.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import { resolveTuiProviderRebind } from "./provider-rebind.js";
-import { pickQuickStartModelOption } from "./onboarding-completion.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createGitTestWorkspace, registerSettleCleanup, runSettleCleanups } from "./settle-fixture.test-helper.js";
 import type { TuiModelOption, TuiStatus } from "./types.js";
@@ -48,9 +47,6 @@ describe("G3 CT-14 offline echo switching", () => {
     const fetch = vi.fn();
     await expect(resolveTuiProviderRebind({ vendor: "echo", model: "echo", env: {}, resolveBackend, resolveCustomBackend, fetch })).resolves.toMatchObject({ ok: true, rebind: { vendor: "echo", model: "echo", providerId: "echo" } });
     expect(resolveBackend).not.toHaveBeenCalled(); expect(resolveCustomBackend).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
-  });
-  it("CT-14: availability of echo does not pretend a real quick-start model is connected", () => {
-    expect(pickQuickStartModelOption([echoOption])).toBeUndefined();
   });
   it("CT-14: picker and typed command round trip from local model to echo without losing the session", async () => {
     const { controller, store } = await fixture();

@@ -36,6 +36,7 @@ import {
   verifyTreeReceiptLineForChat,
   verifyTreeReceiptMessage,
   withDebugReceiptFilter,
+  onlyATestFailed,
 } from "./debug-receipt-lines.js";
 import {
   buildWorkflowCockpitSummary,
@@ -144,6 +145,14 @@ describe("verify-tree and full-screen helpers", () => {
     expect(verifyTreeReceiptLineForChat(fail, false)).toBe(
       "Couldn't verify this answer: no check ran.",
     );
+  });
+
+  it("knows when a failed test is all that is wrong, for the line about it stands there already", () => {
+    const check = (id: string, passed: boolean) => ({ id, passed });
+    expect(onlyATestFailed({ checks: [check("fast:files-exist", true), check("fast:test-signal", false)] })).toBe(true);
+    expect(onlyATestFailed({ checks: [check("fast:files-exist", false), check("fast:test-signal", false)] })).toBe(false);
+    expect(onlyATestFailed({ checks: [check("fast:test-signal", true)] })).toBe(false);
+    expect(onlyATestFailed(undefined)).toBe(false);
   });
 
   it("full screen marks the one-liner /verbose-only, shows a failure plainly, and shows all under OMEGA_DEBUG", () => {

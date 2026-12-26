@@ -8,7 +8,7 @@ import { allSlashCommandEntries, renderTuiHelp, resolveTuiSlash, TUI_NATIVE_COMM
 import { renderKeybindings } from "../keybindings.js";
 import { formatRetiredChatCommandLine } from "../../command-retirement.js";
 import { APPROVAL_OPTION_GLOSS, approvalQueueLabel, formatApprovalWait } from "../components/ApprovalOverlay.js";
-import { AUTH_METHODS } from "../components/AuthOverlay.js";
+import { connectMethods, PLAN_METHODS } from "../components/AuthOverlay.js";
 import { defaultTuiTheme, iceTuiTheme, lightTuiTheme, matrixTuiTheme, nebulaTuiTheme, plainTuiTheme,
   forgeTuiTheme, TERMINAL_DEFAULT_FOREGROUND
 } from "../theme.js";
@@ -62,17 +62,10 @@ describe("story: /keys tells the truth about approvals", () => {
   });
 });
 
-describe("story: auth overlay is OAuth/key/gateway only — email-code/password are named, not faked", () => {
-  it("offers API key first, then Subscription/OAuth, Anthropic Console, and Future AGI AI Gateway", () => {
-    expect(AUTH_METHODS.map((m) => m.method)).toEqual([
-      "apikey",
-      "oauth",
-      "browser-anthropic",
-      "gateway",
-      "reuse",
-      "own-address"
-    ]);
-    expect(AUTH_METHODS.some((m) => /email|password|otp|magic/i.test(`${m.label} ${m.hint}`))).toBe(false);
+describe("story: the ways to connect are a plan, a key, a service or the gateway — no e-mail code or password is faked", () => {
+  it("offers a plan first, then a key, a service with its own address and the gateway", () => {
+    expect(connectMethods().map((m) => m.method)).toEqual(["oauth", "apikey", "own-address", "gateway"]);
+    expect([...connectMethods(), ...PLAN_METHODS].some((m) => /email|password|otp|magic/i.test(`${m.label} ${m.hint ?? ""}`))).toBe(false);
   });
 });
 

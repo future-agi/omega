@@ -141,7 +141,13 @@ it.each([
     await vi.waitFor(() => expect(cards).toBe(1), { timeout: 30_000 });
     await vi.waitFor(() => expect(ui.lastFrame()).toContain("all edits"), { timeout: 5_000 });
     await pause(700);
-    await send("2");
+    await send("2"); // it marks that line, and an Enter chooses it once the mark has stood there for a second
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Enter: yes, and all edits"), {
+      timeout: 5_000,
+    });
+    await pause(1_100);
+    expect(text()).toBe("none\n");
+    await send("\r");
     await vi.waitFor(() => expect(text()).toBe("one\n"), { timeout: 10_000 });
     await vi.waitFor(() => expect(settled).toBe(1), { timeout: 20_000 });
     await send("change two\r");

@@ -17,6 +17,8 @@ export interface BottomListProps extends WithTheme {
   /** What is so, above the choices, and not to choose. */
   readonly facts?: readonly string[];
   readonly choices: readonly BottomChoice[];
+  /** The line that is marked at first, when a person comes back to it. Without it the first one. */
+  readonly startAt?: string;
   readonly columns: number;
   readonly rows: number;
   readonly onBack: () => void;
@@ -27,7 +29,7 @@ export interface BottomListProps extends WithTheme {
 /** Rows of a list that the rest of the screen leaves it at least. */
 const LEAST_ROWS = 3;
 /** The title, the empty row, the hint, the two rows at the bottom, and one row of the chat. */
-const OTHER_ROWS = 7;
+const OTHER_ROWS = 8;
 
 /** How long a paste may pause before what is there goes to the message: as long as the box waits for the rest of one (ms). */
 const PASTE_PAUSE_MS = PASTE_FLUSH_MS + 1_000;
@@ -80,13 +82,14 @@ export function BottomList({
   title,
   facts = [],
   choices,
+  startAt,
   columns,
   rows,
   onBack,
   paste,
 }: BottomListProps) {
   // The mark stays with its line when the list changes under it: something may end while a person looks.
-  const [marked, setMarked] = useState(choices[0]?.id);
+  const [marked, setMarked] = useState(startAt ?? choices[0]?.id);
   const [lastAt, setLastAt] = useState(0);
   const found = choices.findIndex(({ id }) => id === marked);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, choices.length - 1));
@@ -121,7 +124,7 @@ export function BottomList({
   const fit = (text: string): string =>
     cellWidth(text) <= width ? text : `${headOf(text, width - 1)}…`;
   return (
-    <Box flexDirection="column" paddingLeft={2}>
+    <Box flexDirection="column" paddingLeft={2} marginTop={1}>
       <Text bold>{fit(title)}</Text>
       {facts.map((fact) => (
         <Text key={fact} color={theme.muted}>

@@ -478,10 +478,10 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subFrame).toContain("Business");
     expect(subFrame).toContain("$150/mo ($1,620/yr)");
     expect(subFrame).toContain("from $30K/yr");
-    expect(subFrame).toContain("0% model markup");
-    expect(subFrame).toContain("Active vCPU-only billing");
-    expect(subFrame).toContain("$0.048/vCPU-h");
-    expect(subFrame).toContain("$0.00 paused/idle");
+    expect(subFrame).toContain("your plan · Shared workspaces");
+    expect(subFrame).toContain("$38.40 credit left");
+    const said = subFrame.replace(/\s+/gu, " ");
+    expect(said).toContain("Omega adds nothing to the price of a model. A cloud computer costs $0.048 for each processor and hour while it works, and nothing while it waits.");
     expect(subFrame).not.toContain("$0.015/GiB-h");
     for (const columns of [20, 16]) {
       const narrow = stripAnsi(

@@ -61,7 +61,7 @@ function freshMachine(): { readonly env: Record<string, string>; readonly work: 
 type Step = readonly [string, ...(string | number)[]];
 
 /** The composer is up: the trust and setup screens are answered by flags, so this is the first screen. */
-const READY: readonly Step[] = [["wait", "type a task, or /help", 150], ["quiet", 1.5, 20]];
+const READY: readonly Step[] = [["wait", "What should we do?", 150], ["quiet", 1.5, 20]];
 
 /** Type a slash command into the composer and run it (the menu that opens on "/" needs a beat to settle). */
 function run(command: string, until: string): Step[] {
@@ -102,57 +102,55 @@ async function screenAt(capture: Capture, cols: number, rows: number, upTo = cap
   return { history, viewport };
 }
 
-/** The ⌃P palette box on screen: from the border above its search line to the border below it. */
-function paletteBox(viewport: readonly string[]): string[] {
-  const search = viewport.findIndex((line) => line.includes("⌘ "));
-  expect(search, `no palette search line on screen:\n${viewport.join("\n")}`).toBeGreaterThan(0);
-  let top = search;
-  while (top > 0 && !viewport[top]!.startsWith("╭")) top -= 1;
-  let bottom = search;
-  while (bottom < viewport.length - 1 && !viewport[bottom]!.startsWith("╰")) bottom += 1;
-  return viewport.slice(top, bottom + 1);
+/** The list of ⌃P on the screen: from the line that is typed into, to the hint below the list. */
+function paletteBox(viewport: readonly string[], typed: string): string[] {
+  const hint = viewport.findIndex((line) => line.includes("Enter chooses · Esc back"));
+  const search = viewport.findIndex((line) => line.startsWith(`  ${typed}`));
+  expect(search, `no line to type into on the screen:\n${viewport.join("\n")}`).toBeGreaterThanOrEqual(0);
+  expect(hint, viewport.join("\n")).toBeGreaterThan(search);
+  return viewport.slice(search, hint + 1);
 }
 
-/** The command names of the palette's rows, in order. */
+/** The command names of the list, in order. */
 function paletteRows(box: readonly string[]): string[] {
-  return box.map((line) => /^│ (?:❯ | {2})(\/[\w-]+)/u.exec(line)?.[1]).filter((name): name is string => name !== undefined);
+  return box.slice(1).map((line) => /^ {2}[❯ ] ([\w-]+)/u.exec(line)?.[1]).filter((name): name is string => name !== undefined).map((name) => `/${name}`);
 }
+
+const OPEN = "Type to search the commands";
 
 describe("finding a command in the full-screen chat (real PTY, scripted offline model)", () => {
   it("⌃P at 60x20 fits the screen, opens on the everyday commands, reaches each of them with ↓, and ranks a name match first", async () => {
     // One press of ↓ a row, from the first everyday command to the last; the screen is read after every press.
-    const down: Step[] = SLASH_MENU_FIRST.slice(1).flatMap((name): Step[] => [["send", "\x1b[B"], ["wait", `❯ ${name} `, 20], ["quiet", 0.4, 5], ["mark"]]);
+    const down: Step[] = SLASH_MENU_FIRST.slice(1).flatMap((name): Step[] => [["send", "\x1b[B"], ["wait", `❯ ${name.slice(1)} `, 20], ["quiet", 0.4, 5], ["mark"]]);
     const capture = drive(60, 20, [
       ["send", "\x10"], ["wait", "Esc back", 20], ["quiet", 1.5, 10], ["mark"],
       ...down,
-      ["send", "perm"], ["wait", "⌘ perm", 20], ["quiet", 1.5, 10],
+      ["send", "perm"], ["wait", "  perm", 20], ["quiet", 1.5, 10],
     ]);
     expect(capture.failedWait, (await screenAt(capture, 60, 20)).viewport.join("\n")).toBeNull();
     expect(capture.ok).toBe(true);
 
     const opened = await screenAt(capture, 60, 20, capture.marks[0]);
-    const box = paletteBox(opened.viewport);
+    const box = paletteBox(opened.viewport, OPEN);
     // The whole palette is on screen with the status line under it: at most rows - 2 lines (it was 21).
     expect(box.length, box.join("\n")).toBeLessThanOrEqual(18);
-    expect(box[1]).toContain("⌘ search commands");
-    expect(box.join("\n")).toMatch(/\[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings/u);
     const first = paletteRows(box);
     expect(first.length).toBeGreaterThanOrEqual(5);
     expect(first).toEqual(SLASH_MENU_FIRST.slice(0, first.length));
-    for (const gone of ["/actions", "/activity", "/blockers", "/claude-api", "/connectors", "/disable"]) {
+    for (const gone of ["  actions ", "  activity ", "  blockers ", "  claude-api ", "  connectors ", "  disable "]) {
       expect(box.join("\n")).not.toContain(gone);
     }
 
     // After each ↓ the next everyday command is the selected row, with the rows window scrolled to it; the palette still fits.
     expect(capture.marks.length).toBe(SLASH_MENU_FIRST.length);
     for (const [index, name] of SLASH_MENU_FIRST.entries()) {
-      const walked = paletteBox((await screenAt(capture, 60, 20, capture.marks[index])).viewport);
+      const walked = paletteBox((await screenAt(capture, 60, 20, capture.marks[index])).viewport, OPEN);
       expect(walked.length, walked.join("\n")).toBeLessThanOrEqual(18);
-      const selected = walked.filter((line) => line.startsWith("│ ❯ "));
-      expect(selected.map((line) => /^│ ❯ (\/[\w-]+) /u.exec(line)?.[1]), walked.join("\n")).toEqual([name]);
+      const selected = walked.filter((line) => line.startsWith("  ❯ "));
+      expect(paletteRows(["", ...selected]), walked.join("\n")).toEqual([name]);
     }
 
-    const searched = paletteBox((await screenAt(capture, 60, 20)).viewport);
+    const searched = paletteBox((await screenAt(capture, 60, 20)).viewport, "perm");
     const names = paletteRows(searched);
     // The two commands with the word in their name come first. /bug still matches, by its description ("… control permissions,
     // …"), but only after them; /color is gone.
@@ -164,7 +162,7 @@ describe("finding a command in the full-screen chat (real PTY, scripted offline 
     const capture = drive(80, 24, [...run("/now", "running"), ...run("/yolo", "/yolo →")]);
     expect(capture.failedWait).toBeNull();
     const { history } = await screenAt(capture, 80, 24);
-    const now = history.findIndex((line) => line.trim() === "/now");
+    const now = history.findIndex((line) => line.trim() === "❯ /now");
     expect(now, history.join("\n")).toBeGreaterThan(-1);
     expect(history.slice(now + 1).map((line) => line.trim()).filter((line) => line.length > 0).slice(0, 3)).toEqual([
       "model    echo, the offline stand-in (no real model answers)",

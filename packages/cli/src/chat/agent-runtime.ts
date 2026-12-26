@@ -18,6 +18,7 @@ import {
 import { ownField } from "../own-fields.js";
 import { parseChatUserId } from "./chat-user-id.js";
 import { chatCapabilityOperatingInstructions } from "./capability-operating-instructions/index.js";
+import { holdNames, omegaWrote } from "./request-lines.js";
 import {
   renderOmegaTuiSelfAwareness,
   type OmegaTuiSelfAwarenessInput,
@@ -165,8 +166,9 @@ export function chatTools(
       provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),
       termination: {
-        maxWallClockMs: 5 * 60_000,
-        perSubtaskMs: 3 * 60_000,
+        // Work, not waiting: what ends a helper that goes round in a circle is its watch (`no-progress.ts`), long before this.
+        maxWallClockMs: 60 * 60_000,
+        perSubtaskMs: 20 * 60_000,
       },
     })
   ];
@@ -876,6 +878,7 @@ export function chatAgent(
     ...(environment?.organs !== undefined ? { organs: environment.organs } : {}),
     ...(environment?.coordination !== undefined ? { coordination: environment.coordination } : {}),
   };
+  holdNames(resolvedEnvironment.cwd, [...(resolvedEnvironment.connectors ?? []), ...(environment?.tuiSelfAwareness?.mcpServers ?? []).map(({ name }) => name)]);
   // The prompt describes what the model is SHOWN; `spec.tools` below stays the full inventory,
   // because the runtime's callable check reads it and every deferred tool must remain executable.
   const surface = environment?.toolSurface ?? resolveChatToolSurface({ env: process.env, tools });
@@ -920,13 +923,13 @@ export function chatAgent(
         )
       : undefined;
     return [
-      capabilities,
-      !memory.enabled ? undefined : surface.personAtTerminal === true ? PERSON_NOT_IN_MEMORY_INSTRUCTIONS : CHAT_NOT_IN_MEMORY_INSTRUCTIONS,
-      renderOperatingEnvironment({
+      omegaWrote(capabilities),
+      !memory.enabled ? undefined : surface.personAtTerminal === true ? omegaWrote(PERSON_NOT_IN_MEMORY_INSTRUCTIONS) : omegaWrote(CHAT_NOT_IN_MEMORY_INSTRUCTIONS),
+      omegaWrote(renderOperatingEnvironment({
         ...environmentWithoutCoordination,
         ...(coordination !== undefined && coordination.length > 0 ? { coordination } : {}),
-      }),
-      tuiSelfAwarenessSection,
+      })),
+      omegaWrote(tuiSelfAwarenessSection ?? ""),
       projectInstructions,
     ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n");
   };
@@ -942,11 +945,11 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
 
   const instructions = surface.mode === "lean"
     ? [
-        LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS,
-        renderOperatingEnvironment({
+        omegaWrote(LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS),
+        omegaWrote(renderOperatingEnvironment({
           ...(resolvedEnvironment.cwd !== undefined ? { cwd: resolvedEnvironment.cwd } : {}),
           ...(resolvedEnvironment.platform !== undefined ? { platform: resolvedEnvironment.platform } : {}),
-        }),
+        })),
         projectInstructions,
       ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n")
     : render(

@@ -130,6 +130,12 @@ describe("advanceTray", () => {
       since: T0,
       status: "running",
     };
+    const line = trayEntriesFromProcesses(
+      [{ id: "pid-9", kind: "shell", label: "sleep 100", status: "running", detail: "! shell" }],
+      T0,
+    );
+    // The chat shows how a `!` line ended, also when it was stopped: no tick and no time here.
+    expect(advanceTray({ entries: line }, [], T0 + 3_000).entries).toEqual([]);
     const gone = advanceTray({ entries: [shell] }, [], T0 + 3_000);
     expect(gone.entries).toEqual([{ ...shell, status: "done", endedAt: T0 + 3_000 }]);
     expect(

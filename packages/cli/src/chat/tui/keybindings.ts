@@ -30,7 +30,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⇥", action: "complete / apply slash item" },
       { keys: "↑ ↓", action: "history (or move in the slash menu)" },
       // W1-03 pop-to-edit (finding 34): the App's global handler claims alt+↑ while items are queued.
-      { keys: "⌥↑", action: "edit the newest queued item (pops it into the composer)" },
+      { keys: "⌥↑", action: "edit the newest queued item (pops it into the composer; ↑ in an empty box does the same)" },
       { keys: "⌃A · ⌃E · Home · End", action: "line start · line end (⌃Home · ⌃End: whole draft)" },
       { keys: "⌃← ⌃→ · ⌥← ⌥→", action: "move by word" },
       { keys: "⌃W · ⌥⌫", action: "delete word before cursor" },
@@ -65,13 +65,22 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
     title: "overlays (model · session · approval · onboarding)",
     bindings: [
       { keys: "↑ ↓", action: "move" },
-      { keys: "1–9", action: "quick-pick in pickers; at an armed approval: 1 once · 2 session · 3 always (when offered)" },
+      { keys: "1–9", action: "quick-pick in pickers; when Omega asks: 1 takes the first line, 2 and 3 mark the yes that covers more and Enter chooses it" },
       { keys: "⏎", action: "choose" },
       { keys: "↑ ↓ ⇥", action: "approval: move (workspace edits open on once; commands/hidden diffs open on deny)" },
       { keys: "⏎", action: "approval: confirm highlighted option (`always` needs a second Enter)" },
       { keys: "v · ⌃O", action: "approval: view full hidden diff or command" },
       { keys: "esc", action: "back / cancel / approval deny (while submitting: stop waiting)" },
       { keys: "⌃C", action: "approval: deny and stop the turn" }
+    ]
+  },
+  {
+    title: "message box at the bottom (/message-box)",
+    bindings: [
+      { keys: "wheel · PgUp · PgDn", action: "scroll the chat (⏎ in an empty box, or End, goes down)" },
+      { keys: "drag", action: "mark and copy (two clicks take a word, three a line)" },
+      // The terminal then keeps the mouse to itself: Option in iTerm2, Shift in most others.
+      { keys: "⌥ drag · ⇧ drag", action: "mark the terminal's own way" }
     ]
   },
   {

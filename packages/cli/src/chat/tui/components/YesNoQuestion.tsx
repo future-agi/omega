@@ -10,7 +10,8 @@ import {
 import { asAnswerKey, lastAnsweringKey } from "../terminal-input-guard.js";
 import type { WithTheme } from "../types.js";
 import { approvalTypedRow } from "./approval-card-text.js";
-import { enterAgainNotice, keyArrivedNotice, keyNotUsedNotice } from "./approval-keys.js";
+import { enterAgainNotice, keyArrivedNotice, keyNotUsedNotice, youWereTyping } from "./approval-keys.js";
+import { CHOICE_HINT, ChoiceHint, markOf } from "./choice-hint.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 export interface YesNoQuestionProps extends WithTheme {
@@ -48,7 +49,7 @@ export function YesNoQuestion({
   const [line, setLine] = useState("");
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const clock = usePromptClock(`${title} ${question}`);
-  const keysInWords = `1 ${yes} · Esc ${no}`;
+  const keysInWords = CHOICE_HINT;
   const answered = useRef(false);
   const answer = (said: "yes" | "no"): true => {
     if (answered.current) return true;
@@ -72,6 +73,7 @@ export function YesNoQuestion({
     switch (input.kind) {
       case "line":
         setLine(keys.line);
+        if (keys.standing() === "1") return say(youWereTyping("1", `Enter twice: ${yes}`));
         return say(keys.pressed() === "1" ? keyArrivedNotice("1", yes, columns, draft().trim().length === 0) : undefined);
       case "message":
         onStrayInput(input.text);
@@ -96,7 +98,7 @@ export function YesNoQuestion({
       case "esc":
         return answer("no");
       case "move":
-        markedRef.current = markedRef.current === "yes" ? "no" : "yes";
+        markedRef.current = input.delta < 0 ? "yes" : "no";
         setMarked(markedRef.current);
         return say(undefined);
       case "unused":
@@ -114,6 +116,8 @@ export function YesNoQuestion({
     shownMs: clock.shownMs,
     newForMs: () => QUESTION_NEW_MS,
     typing: clock.typing,
+    writing: clock.writing,
+    wroteOn: clock.wroteOn,
     typedOn: clock.typedOn,
     begun: () => draftRef.current().trim().length > 0,
     sinceSameKey: clock.sinceSameKey,
@@ -141,25 +145,33 @@ export function YesNoQuestion({
   usePaintAtOnce(JSON.stringify([marked, line, notice]));
   const does = doesOf(line);
   const twice = draft().trim().length > 0 && does !== doesOf("") && notice === undefined;
-  const row = (said: "yes" | "no", key: string, does: string) => (
-    <Text
-      color={marked === said ? theme.warn : theme.muted}
-      bold={marked === said}
-    >{`${marked === said ? "❯" : " "} ${key.padEnd(3)} ${does}`}</Text>
+  const row = (said: "yes" | "no", words: string) => (
+    <Text color={theme.text} bold={marked === said}>
+      <Text color={theme.accentBright}>{markOf(marked === said)}</Text>
+      {`${words.slice(0, 1).toUpperCase()}${words.slice(1)}`}
+    </Text>
   );
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
-      <Text color={theme.warn} bold>
+    <Box flexDirection="column" paddingX={2} marginTop={1}>
+      <Text color={theme.text} bold>
         {title}
       </Text>
-      <Text>{question}</Text>
-      {row("no", "Esc", no)}
-      {row("yes", "1", yes)}
-      <Text color={line.trim().length > 0 || notice !== undefined ? theme.warn : theme.muted}>
-        {line.trim().length > 0
-          ? `${approvalTypedRow(line, Math.max(8, columns - 40))}  ${notice ?? `Enter${twice ? " twice" : ""}: ${does}`}`
-          : (notice ?? "Enter takes the marked answer")}
-      </Text>
+      <Text color={theme.text}>{question}</Text>
+      <Box flexDirection="column" marginTop={1}>
+        {row("yes", yes)}
+        {row("no", no)}
+      </Box>
+      <Box marginTop={1}>
+        {line.trim().length > 0 || notice !== undefined ? (
+          <Text color={theme.warn}>
+            {line.trim().length > 0
+              ? `${approvalTypedRow(line, Math.max(8, columns - 40))}  ${notice ?? `Enter${twice ? " twice" : ""}: ${does}`}`
+              : notice}
+          </Text>
+        ) : (
+          <ChoiceHint theme={theme} />
+        )}
+      </Box>
     </Box>
   );
 }

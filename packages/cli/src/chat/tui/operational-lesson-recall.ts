@@ -10,6 +10,7 @@ import {
 } from "@omega/core";
 import { types } from "node:util";
 import { CAUTIONS_HEADING } from "../recalled-facts.js";
+import { omegaWrote } from "../request-lines.js";
 import { awaitUnlessStopped, type TurnAwaitOutcome } from "./turn-await.js";
 
 const LESSON_LIMIT = 3;
@@ -79,7 +80,7 @@ function cautionBlock(hits: MemorySearchResult[], query: MemoryQuery, workspaceI
     } catch { /* this row only */ }
   }
   return lines.length === 0 ? "" :
-    `${CAUTIONS_HEADING}\n${lines.join("\n")}\n\n`;
+    `${omegaWrote(CAUTIONS_HEADING)}\n${lines.join("\n")}\n\n`;
 }
 
 /** A lesson that an earlier version made of a refusal: it advises another way to a protected path. */

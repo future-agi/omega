@@ -673,9 +673,13 @@ export type BridgePendingInterruptsResult = { readonly checkpointId: string | nu
 export function parsePendingInterrupts(value: unknown): BridgePendingInterruptsResult {
   const invalid = { status: "invalid" } as const;
   // `command_kept: true` stands beside them when the thread holds an update or a goto of a command, for the end of the step.
-  const kept = historyRecord(value, ["checkpoint_id", "interrupts", "command_kept"]);
-  const body = kept ?? historyRecord(value, ["checkpoint_id", "interrupts"]);
-  if (body === undefined || (kept !== undefined && kept.command_kept !== true)) return invalid;
+  // `edited_head` does when edits moved the thread on and the question, asked at `checkpoint_id`, still counts: where the thread stands.
+  // `under_way: true` does when the thread stands in the middle of a step, and only a run without an input goes on from there.
+  const beside = ["command_kept", "edited_head", "under_way"].filter((name) => typeof value === "object" && value !== null && Object.hasOwn(value, name));
+  const body = historyRecord(value, ["checkpoint_id", "interrupts", ...beside]);
+  if (body === undefined || (beside.includes("command_kept") && body.command_kept !== true)) return invalid;
+  if (beside.includes("under_way") && body.under_way !== true) return invalid;
+  if (beside.includes("edited_head") && (typeof body.edited_head !== "string" || body.edited_head === "")) return invalid;
   const checkpointId = body.checkpoint_id;
   if (checkpointId !== null && (typeof checkpointId !== "string" || checkpointId === "")) return invalid;
   const rows = body.interrupts;
@@ -687,8 +691,9 @@ export function parsePendingInterrupts(value: unknown): BridgePendingInterruptsR
     interruptIds.push(row.id);
   }
   const answer = { checkpointId, interruptIds };
-  // Beside the type, as only Studio's runs/cut-off-answer.ts reads it.
-  return kept === undefined ? answer : Object.assign(answer, { commandKept: true });
+  // Beside the type, as only Studio's runs/cut-off-answer.ts and runs/continue.ts read them.
+  return Object.assign(answer, beside.includes("command_kept") ? { commandKept: true } : {}, beside.includes("edited_head") ? { editedHead: body.edited_head } : {},
+    beside.includes("under_way") ? { underWay: true } : {});
 }
 
 /** A checkpoint reference in a native ThreadState row (langgraph_sdk Checkpoint). */

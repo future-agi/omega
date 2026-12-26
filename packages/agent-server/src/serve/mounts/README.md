@@ -17,8 +17,11 @@ authorization and configuration rules otherwise remain unchanged.
 
 ## MCP
 
-`tools/list` advertises optional `model: {type: "string", pattern: "\\S"}` beside
-`input`. Call with `params = {name: "entry-id", arguments: {input: "hello",
+`tools/list` advertises optional `model: {type: "string", pattern: "\\S", description}`
+beside `input` for an entry with exactly one agent whose model can be chosen, and for
+one whose options the caller may not read. Any other entry takes no model: a call that
+names one gets a tool result with `isError: true` and `code: "invalid_run"`.
+Call with `params = {name: "entry-id", arguments: {input: "hello",
 model: "provider:model-id"}}`. Sibling `params.context` remains application data,
 not model configuration. Approval continuations must repeat the same arguments,
 including the model; they cannot change an already-started run's selector.

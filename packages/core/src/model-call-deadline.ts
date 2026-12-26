@@ -6,8 +6,8 @@
  *   it, however long it takes, and a caller that is slow to read is not counted as the vendor's silence. A value of
  *   0 or less turns it off. Any byte counts, so a server that sends keep-alive bytes (an SSE `ping`) holds the call
  *   open: bound that with `totalTimeoutMs`.
- * - `totalTimeoutMs`, the wall clock: the call fails once it has run that long, answer still arriving or not. No
- *   default; when the option is absent, `OMEGA_MODEL_TOTAL_TIMEOUT_MS` in the environment sets it.
+ * - `totalTimeoutMs`, the wall clock: the call fails once it has run that long, answer still arriving or not. No default; when the option is absent,
+ *   `OMEGA_MODEL_TOTAL_TIMEOUT_MS` in the environment sets it. The default of Omega's own clients counts from the last word (model-answer-line.ts).
  *
  * Both fail the call with a `TimeoutError` (a `DOMException`, as `AbortSignal.timeout` gives) whose message starts as
  * that one's does ("The operation was aborted due to timeout"), then names the option, its value and how to raise it (the idle one also names a set `totalTimeoutMs`). The error reaches the request through its abort signal and the body through the wrapper
@@ -92,7 +92,7 @@ export function modelCall(
   stream?: ModelCallStreamOptions
 ): ModelCall {
   const idleMs = limit(options.timeoutMs ?? defaultTimeoutMs);
-  const totalMs = limit(resolveModelTotalTimeoutMs(options.totalTimeoutMs));
+  const total = resolveModelTotalTimeoutMs(options.totalTimeoutMs), totalMs = limit(total); const line = stream !== undefined && stream.firstByteOnly !== true ? answerLine() : undefined; if (total !== undefined) noteOwnLimit(line);
   const resolvedStall = stream !== undefined ? resolveModelStreamStallLimits(options, stream) : { firstByteMs: undefined, idleMs: undefined };
   const stall = stream?.firstByteOnly === true ? { firstByteMs: resolvedStall.firstByteMs, idleMs: undefined } : resolvedStall;
   if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl, signal: callerSignal };
@@ -107,7 +107,7 @@ export function modelCall(
   const bodies = new Set<ReadableStreamDefaultController<Uint8Array>>();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let totalTimer: ReturnType<typeof setTimeout> | undefined;
-  let waiting = 0;
+  let waiting = 0; let clock: AnswerClock | undefined; // the total limit, and what came of the answer until then
 
   const unref = (timer: ReturnType<typeof setTimeout>): void => {
     // A call nobody finishes reading must not keep the process alive.
@@ -174,8 +174,8 @@ export function modelCall(
     if (!started) {
       started = true;
       if (totalMs !== undefined) {
-        totalTimer = setTimeout(() => fail(`The operation was aborted due to timeout: the model call ran for ${totalMs} ms (totalTimeoutMs, the wall-clock limit). To let it run longer, pass a larger totalTimeoutMs, or 0 to turn this limit off.`), totalMs);
-        unref(totalTimer);
+        const started = clock = startAnswerClock(totalMs, line); const look = (): void => { const left = started.left(); if (left > 0) unref(totalTimer = setTimeout(look, left)); else abortWith(started.ended()); };
+        unref(totalTimer = setTimeout(look, totalMs));
       }
     }
     if (controller.signal.aborted) throw controller.signal.reason; const attemptRequest = trackModelAttemptRequest(init, input);
@@ -281,7 +281,7 @@ export function modelCall(
         const stopIdle = firstByteArrived && response.ok && stall.idleMs !== undefined && !controller.signal.aborted ? stallTimer("idle", stall.idleMs) : undefined;
         try {
           next = await waitOnVendor(() => reader.read());
-          if (!next.done && next.value.byteLength > 0) {
+          if (!next.done && next.value.byteLength > 0) { if (response.ok) { noteLife(line); clock?.take(next.value); }
             firstByteArrived = true;
             firstByteSeen();
           }
@@ -334,6 +334,8 @@ export function modelCall(
 // `trackedFetch` records the same and changes nothing else: it is the public `trackModelFetch`. Imported last
 // (imports are hoisted) so the line numbers above stay put.
 import { insideModelAttempt, trackModelAttemptRequest, trackModelFetch } from "./model-no-send.js";
+// What came of the answer until its time was over: a word, or only signs of life.
+import { answerLine, noteLife, noteOwnLimit, startAnswerClock, type AnswerClock } from "./model-answer-line.js";
 // The first-byte pause hook of a stream-guarded request (see callFetch above).
 import { withModelStreamFirstBytePause } from "./model-stream-stall.js";
 

@@ -285,15 +285,15 @@ describe("the editor for the draft (Ctrl-G)", () => {
       instance.unmount();
       instance.cleanup();
     });
-    await vi.waitFor(async () => expect((await stdout.text()).join("\n")).toContain("type a task"));
+    await vi.waitFor(async () => expect((await stdout.text()).join("\n")).toContain("What should we do?"));
     stdin.type("hello");
-    await vi.waitFor(async () => expect((await stdout.text()).join("\n")).toContain("› hello"));
+    await vi.waitFor(async () => expect((await stdout.text()).join("\n")).toContain("❯ hello"));
     stdin.type("\u0007");
     await vi.waitFor(async () =>
-      expect((await stdout.text()).join("\n")).toContain("› hello edited"),
+      expect((await stdout.text()).join("\n")).toContain("❯ hello edited"),
     );
     expect(during.at(-1)).toBe("the editor");
-    expect(during.findIndex((row) => row.includes("› hello"))).toBeGreaterThan(-1);
+    expect(during.findIndex((row) => row.includes("❯ hello"))).toBeGreaterThan(-1);
     expect((await stdout.text()).join("\n")).not.toContain("the editor");
   });
 });

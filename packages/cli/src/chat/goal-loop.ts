@@ -16,6 +16,8 @@
 export const GOAL_LOOP_PROTOCOL = "omega-chat-goal-loop/v0";
 /** Consecutive no-tool iterations that prove a loop is not making operational progress. */
 export const GOAL_LOOP_STALL_ITERATIONS = 2;
+/** So many rounds in a row in which no step did or found anything new pause the goal. */
+export const GOAL_LOOP_ROUNDS_WITHOUT_NEWS = 5;
 /** Sentinels the iteration prompt asks the model to end with; detection is tolerant (also plain phrases). */
 export const GOAL_LOOP_DONE_SENTINEL = "[[goal-met]]";
 export const GOAL_LOOP_BLOCKED_SENTINEL = "[[goal-blocked]]";
@@ -29,20 +31,26 @@ const STOP_VERBS: ReadonlySet<string> = new Set(["stop", "halt", "cancel"]);
  * prompt carried "Active goal: status".
  */
 const STATUS_VERBS: ReadonlySet<string> = new Set(["status", "show"]);
+/** Only the one word: "/goal resume the work on the parser" is a goal. */
+const RESUME_VERB = "resume";
 
 export type GoalLoopStopReason =
   | "objective-met"
   | "objective-unverified"
+  /** The model says that it is met, and the second look could not be done: nobody has judged it. */
+  | "objective-unchecked"
   | "blocked"
   | "max-iterations"
   | "token-budget"
   | "stalled"
+  /** {@link GOAL_LOOP_ROUNDS_WITHOUT_NEWS} rounds changed nothing. */
+  | "nothing-new"
   | "turn-failed"
   | "stopped"
   | "interrupted";
 
 /** How an iteration ended, read from the model's reply (never a claim the loop invents). */
-export type GoalIterationOutcome = "met" | "unverified" | "blocked" | "continue";
+export type GoalIterationOutcome = "met" | "unverified" | "unchecked" | "blocked" | "continue";
 
 export interface GoalLoopBudget {
   /** Hard iteration cap (≥1), exactly as the operator named it; undefined = no number of iterations. */
@@ -69,6 +77,8 @@ export interface GoalLoopSettleInput {
   readonly turnFailed?: boolean;
   /** The iteration ended because its steps brought nothing new. */
   readonly stalled?: boolean;
+  /** Whether a step of this iteration did or found something new; omitted means the caller cannot tell. */
+  readonly hasNews?: boolean;
   /** Caller-captured identity of this turn's output; a mismatched receipt cannot certify this goal. */
   readonly currentRunId?: string | undefined;
   readonly runOutput?: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined;
@@ -88,6 +98,7 @@ export type GoalLoopCommand =
   | { readonly kind: "start"; readonly objective: string; readonly budget: GoalLoopBudget }
   | { readonly kind: "start-error"; readonly message: string }
   | { readonly kind: "stop" }
+  | { readonly kind: "resume" }
   /**
    * `passive: true` marks the explicit read verb (`/goal status|show`). With no loop running the caller
    * answers it with the passive session goal (bare `/goal`), not with "no goal loop is running".
@@ -151,6 +162,8 @@ export interface GoalLoop {
   readonly workflowRouteTextFor: (text: string) => string | undefined;
   /** Feed a settled iteration back: record it, decide continue/stop, return the receipt + next step. */
   readonly recordSettledIteration: (input: GoalLoopSettleInput) => GoalLoopSettleResult | undefined;
+  /** Goes on with a goal that paused or was stopped before it was met; false when there is none. */
+  readonly resume: (tokensNow: number) => boolean;
   /** Manual/Esc stop; the receipt when a loop was running, else undefined (a no-op stop). */
   readonly stop: (reason: GoalLoopStopReason) => GoalLoopStopReceipt | undefined;
 }
@@ -175,6 +188,9 @@ export function parseGoalLoopCommand(line: string): GoalLoopCommand | undefined 
   }
   if (STATUS_VERBS.has(verb) && tokens.slice(2).every((token) => token.toLowerCase() === "--json")) {
     return { kind: "status", passive: true };
+  }
+  if (verb === RESUME_VERB && tokens.length === 2) {
+    return { kind: "resume" };
   }
   if (!START_VERBS.has(verb)) {
     return undefined; // `/goal <freeform>` — passive set
@@ -306,9 +322,13 @@ interface MutableGoalState {
   tokensBaseline: number;
   tokensSpent: number;
   consecutiveZeroToolCalls: number;
+  roundsWithoutNews: number;
   previousReply?: string;
   stopReason?: GoalLoopStopReason;
 }
+
+const ownStatus = (receipt: unknown): unknown =>
+  typeof receipt === "object" && receipt !== null && Object.hasOwn(receipt, "status") ? (receipt as { status?: unknown }).status : undefined;
 
 function promptFor(state: MutableGoalState): string {
   const { maxIterations } = state.budget;
@@ -366,7 +386,8 @@ export function createGoalLoop(): GoalLoop {
         iterationsCompleted: 0,
         tokensBaseline: input.tokensAtStart,
         tokensSpent: 0,
-        consecutiveZeroToolCalls: 0
+        consecutiveZeroToolCalls: 0,
+        roundsWithoutNews: 0
       };
       return { protocol: GOAL_LOOP_PROTOCOL, kind: "start", objective: input.objective, budget: input.budget };
     },
@@ -400,6 +421,7 @@ export function createGoalLoop(): GoalLoop {
       s.consecutiveZeroToolCalls = input.turnFailed !== true && input.toolCalls === 0
         ? s.consecutiveZeroToolCalls + 1
         : 0;
+      s.roundsWithoutNews = input.hasNews === false ? s.roundsWithoutNews + 1 : 0;
       const stalled = input.turnFailed !== true
         && (input.stalled === true || s.consecutiveZeroToolCalls >= GOAL_LOOP_STALL_ITERATIONS || repeatedReply);
       let outcome = input.turnFailed ? "continue" : detectGoalOutcome(input.assistantText);
@@ -411,12 +433,15 @@ export function createGoalLoop(): GoalLoop {
           && Object.hasOwn(fields, "status") && fields.status === "verified"
           && Object.hasOwn(fields, "mode") && (fields.mode === "injected" || fields.mode === "executed_spec");
         outcome = output !== undefined && output.id !== input.currentRunId ? "continue"
-          : receipt === undefined ? "unverified" : verified ? "met" : "continue";
+          : receipt === undefined ? "unverified" : verified ? "met"
+          // Nobody has judged it: another round would end the same way, and the next one too, without a word to the person.
+          : ownStatus(receipt) === "abstained" ? "unchecked" : "continue";
       }
       const reason = decideGoalStop({
         outcome,
         turnFailed: input.turnFailed === true,
         stalled,
+        hasNoNews: s.roundsWithoutNews >= GOAL_LOOP_ROUNDS_WITHOUT_NEWS,
         iterationsCompleted: s.iterationsCompleted,
         tokensSpent: s.tokensSpent,
         ...s.budget
@@ -443,6 +468,13 @@ export function createGoalLoop(): GoalLoop {
       s.stopReason = reason;
       return { iteration, action: "stop", stop: stopReceipt(s, reason) };
     },
+    resume(tokensNow) {
+      if (state?.stopReason === undefined || state.stopReason === "objective-met") return false;
+      const { stopReason: _paused, previousReply: _reply, ...rest } = state;
+      // What was spent beside the goal in the meantime is not its own.
+      state = { ...rest, tokensBaseline: tokensNow - rest.tokensSpent, consecutiveZeroToolCalls: 0, roundsWithoutNews: 0 };
+      return true;
+    },
     stop(reason) {
       if (state === undefined || state.stopReason !== undefined) {
         return undefined; // nothing running — a no-op stop; the caller says "no loop running"
@@ -460,6 +492,7 @@ export function decideGoalStop(input: {
   readonly outcome: GoalIterationOutcome;
   readonly turnFailed?: boolean;
   readonly stalled?: boolean;
+  readonly hasNoNews?: boolean;
   readonly iterationsCompleted: number;
   readonly maxIterations?: number;
   readonly tokensSpent: number;
@@ -468,8 +501,10 @@ export function decideGoalStop(input: {
   if (input.turnFailed === true) return "turn-failed";
   if (input.outcome === "met") return "objective-met";
   if (input.outcome === "unverified") return "objective-unverified";
+  if (input.outcome === "unchecked") return "objective-unchecked";
   if (input.outcome === "blocked") return "blocked";
   if (input.stalled === true) return "stalled";
+  if (input.hasNoNews === true) return "nothing-new";
   if (input.maxIterations !== undefined && input.iterationsCompleted >= input.maxIterations) return "max-iterations";
   if (input.maxTokens !== undefined && input.tokensSpent >= input.maxTokens) return "token-budget";
   return undefined;

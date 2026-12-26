@@ -12,7 +12,9 @@ import { createRunTally, type RunTally, type RunTallyOptions } from "./run-statu
 import { callWord } from "./call-word.js";
 import { salientToolCallDetail } from "./tool-format.js";
 import { replacedChangeNotice } from "./tool-output-preview.js";
+import { besideStillOpen } from "./run-tested.js";
 import { isClosingRow } from "./terminal-row.js";
+import { startToolWait } from "../tool-wait.js";
 import type { TuiMessage, TuiTool } from "./types.js";
 
 const NOON = new Date(2026, 11, 25, 12, 0, 0).getTime();
@@ -101,7 +103,6 @@ const says = (id: string, text: string): TuiMessage => ({ id, role: "assistant",
 
 describe("a last answer that is word for word the refused one above it", () => {
   const ANSWER = "Made index.html with 3 levels.\n\nOpen it in a browser.";
-  const STAYS = "Omega stays with this answer.";
   /** A turn whose first answer a second look refused. */
   const refused = (options: RunTallyOptions = {}): RunTally => {
     const tally = chat(options);
@@ -111,14 +112,13 @@ describe("a last answer that is word for word the refused one above it", () => {
     return tally;
   };
 
-  it("is not printed again: one line says that Omega stays with it", () => {
+  it("is not printed again: it stands there, with what the second look said", () => {
     const tally = refused();
     tally.delta(ANSWER);
     const streamed = tally.streamEnd(`${ANSWER}\n`);
-    expect(texts(streamed)).toContain(STAYS);
     expect(texts(streamed)).not.toContain("Open it in a browser.");
     expect(texts(refused().message(says("a-final-1", ANSWER)))).toMatch(
-      /^✓ Changed index\.html[^\n]*\nOmega stays with this answer\.$/u,
+      /^✓ Changed index\.html[^\n]*$/u,
     );
   });
 
@@ -128,14 +128,14 @@ describe("a last answer that is word for word the refused one above it", () => {
     run(tally, edit("index.html"), 60_000);
     expect(texts(tally.message(says("refused-answer-1", ANSWER)))).toBe(ANSWER);
     tally.message(
-      row("second-look-1", "↻ A second look found: the sound is missing. Omega works on it."),
+      row("second-look-1", "A second look sees this differently: the sound is missing."),
     );
     vi.advanceTimersByTime(8_000);
     expect(doing(tally)).toMatch(/^● .* · 1m 0[89]s · Esc stops$/u);
     expect(runs(tally)).toMatch(/^ {2}› Thinking · [89]s$/u);
     run(tally, edit("sound.js"), 2_000);
     const end = texts(tally.streamEnd("It has sound now."));
-    expect(end).toMatch(/^✓ Changed index\.html, sound\.js · 1m 1\ds/u);
+    expect(end).toMatch(/^✓ 1m 1\ds · changed index\.html, sound\.js/u);
     expect(end).toContain("It has sound now.");
     expect(tally.status({ busy: false, statusLabel: "ready" })).toEqual([]);
   });
@@ -145,6 +145,20 @@ describe("a last answer that is word for word the refused one above it", () => {
     expect(texts(tally.status({ busy: false, statusLabel: "ready" }))).toMatch(
       /^✓ Changed index\.html/u,
     );
+  });
+
+  it("is not printed again when it was cut for good this time: the line says that too", () => {
+    for (const notice of ["truncated: output limit", "Output cut at 400 bytes (of 1200)"]) {
+      // The row that closes the turn comes first.
+      const last = (text: string): string => {
+        const [closing, ...rows] = refused().message(says("a-final-1", text));
+        expect(closing?.text).toMatch(/^✓ Changed index\.html/u);
+        return texts(rows);
+      };
+      expect(last(`${ANSWER}\n\n${notice}`)).toBe(notice);
+      const other = `${ANSWER.replace("3", "4")}\n\n${notice}`;
+      expect(last(other)).toBe(other);
+    }
   });
 
   it("is printed whole when a number, a line or the question is another one", () => {
@@ -241,18 +255,91 @@ describe("the running rows", () => {
       vi.advanceTimersByTime(2_000);
       expect(runs(tally)).toMatch(/^ {2}› Thinking · \ds$/u);
       seen.push(...screen(tally), texts(tally.message(says("a-final-1", "Done."))));
-      expect(seen.join("\n")).toContain("a Python script");
+      expect(seen.join("\n")).toMatch(/\ba python script\b/iu);
       expect(seen.join("\n")).not.toMatch(/PY|pathlib|import|re\.sub/u);
       expect(screen(tally).join("\n")).not.toContain("you said no");
     }
+  });
+
+  it("the newest line of a running command stands below it, from its first line to its end", () => {
+    const tally = chat();
+    start(tally);
+    const step = { id: "t", name: "shell", detail: "npm test" };
+    tally.step({ ...step, state: "running" });
+    vi.advanceTimersByTime(2_000);
+    expect(screen(tally)).toHaveLength(2);
+    tally.printing("t", ["one", "  \u2713 src/login.test.ts (12 tests)"]);
+    vi.advanceTimersByTime(1_000);
+    expect(screen(tally).slice(1)).toEqual([
+      "  \u203a Running npm test \u00b7 3s",
+      "    \u2713 src/login.test.ts (12 tests)",
+    ]);
+    vi.advanceTimersByTime(60_000);
+    expect(screen(tally)).toHaveLength(3);
+    tally.printing("t", ["x".repeat(300)]);
+    vi.advanceTimersByTime(1_000);
+    expect(screen(tally)[2]).toMatch(/^ {4}x+\u2026$/u);
+    expect(stringWidth(screen(tally)[2]!)).toBeLessThanOrEqual(100);
+    tally.step({ ...step, state: "ok", output: "x" });
+    tally.printing("t", ["too late"]);
+    vi.advanceTimersByTime(2_000);
+    expect(screen(tally)).toHaveLength(2);
+  });
+
+  it("a command that was stopped keeps what it had printed", () => {
+    const tally = chat();
+    start(tally);
+    const step = { id: "t", name: "shell", detail: "npm test" };
+    tally.step({ ...step, state: "running" });
+    const output = "Tool was interrupted before it produced a result.";
+    const printed = ["one", "two", "three", "four"].join("\n");
+    tally.step({ ...step, state: "failed", output, printed });
+    const row = tally.steps.page(0, 9, false).find(({ n }) => n !== undefined)!;
+    expect(row).toMatchObject({ word: "cut off", tail: ["two", "three", "four"] });
+    expect(tally.steps.output(row)).toBe(printed);
+  });
+
+  it("the newest line of a command takes the place of what was reached first", () => {
+    const tally = chat();
+    start(tally);
+    for (const file of ["a.ts", "b.ts", "c.ts"]) {
+      run(tally, edit(file), 2_000);
+      tally.message(says(`a-seg-${file}`, `The tests of ${file} pass now.`));
+    }
+    tally.step({ id: "t", name: "shell", state: "running", detail: "npm test" });
+    vi.advanceTimersByTime(2_000);
+    const before = screen(tally);
+    tally.printing("t", ["12 tests passed"]);
+    vi.advanceTimersByTime(1_000);
+    expect(before.length).toBeGreaterThan(2);
+    expect(screen(tally)).toHaveLength(Math.min(4, before.length + 1));
+    expect(screen(tally).at(-1)).toBe("    12 tests passed");
+    expect(screen(tally).at(-2)).toMatch(/^ {2}› Running npm test/u);
+  });
+
+  it.each([
+    ["narrow", { columns: 59, rows: 40, calm: false }],
+    ["low", { columns: 100, rows: 15, calm: false }],
+    ["read aloud", { columns: 100, rows: 40, calm: true }],
+  ])("a window that is %s has no row for what a command prints", (_name, window) => {
+    const tally = chat();
+    tally.fitTo({ ...window, key: true });
+    start(tally);
+    tally.step({ id: "t", name: "shell", state: "running", detail: "npm test" });
+    vi.advanceTimersByTime(12_000);
+    const before = screen(tally).length;
+    tally.printing("t", ["a line"]);
+    vi.advanceTimersByTime(12_000);
+    expect(screen(tally)).toHaveLength(before);
+    expect(tally.steps.live(tally.steps.page(0, 9, false).at(-1)!)).toEqual(["a line"]);
   });
 
   it("a call without its main argument shows no name of another one", () => {
     const tally = chat();
     start(tally);
     for (const [name, detail, words] of [
-      ["file_list", "maxEntries=50", "Looking at this folder"],
-      ["file_list", "src", "Looking at src"],
+      ["file_list", "maxEntries=50", "Looking through this folder"],
+      ["file_list", "src", "Looking through src"],
       ["shop_update_price", "sku=12 price=3", "Using Shop update price"],
     ] as const) {
       tally.step({ id: name + detail, name, state: "running", detail });
@@ -340,6 +427,39 @@ describe("the running rows", () => {
     expect(runs(tally)).toMatch(/^ {2}› Reading src\/b\.ts and 3 more · \ds$/u);
   });
 
+  it("says why a free web search waits and that it goes on by itself, unless something else runs", () => {
+    const tally = chat({}, 80);
+    start(tally);
+    const search = (id: string, state: "running" | "ok"): void => {
+      tally.step({ id, name: "web_search", state, detail: `rent in city ${id}` });
+    };
+    for (const id of ["1", "2", "3", "4"]) search(id, "running");
+    const end = startToolWait("waiting for the free web search");
+    try {
+      vi.advanceTimersByTime(2_000);
+      expect(runs(tally)).not.toContain("Waiting");
+      vi.advanceTimersByTime(2_000);
+      expect(runs(tally)).toBe(
+        "  › Waiting: the free web search allows few at once, it goes on by itself · 4s",
+      );
+      tally.fitTo({ columns: 60, rows: 40, calm: false, key: true });
+      expect(runs(tally)).toMatch(/^ {2}› Waiting for its turn, it goes on by itself · \ds$/u);
+      tally.fitTo({ columns: 44, rows: 40, calm: false, key: true });
+      expect(runs(tally)).toMatch(/^ {2}› Waiting, it goes on by itself · \ds$/u);
+      tally.step({ id: "b", name: "shell", state: "running", detail: "npm test" });
+      vi.advanceTimersByTime(2_000);
+      expect(runs(tally)).not.toContain("goes on by itself");
+      tally.step({ id: "b", name: "shell", state: "ok", detail: "npm test" });
+      vi.advanceTimersByTime(2_000);
+      expect(runs(tally)).toContain("goes on by itself");
+    } finally {
+      end();
+    }
+    search("1", "ok");
+    vi.advanceTimersByTime(2_000);
+    expect(runs(tally)).not.toContain("goes on by itself");
+  });
+
   it("says that it may be stuck after the third failure of the same command in a row, and what to do", () => {
     const tally = chat();
     start(tally);
@@ -348,7 +468,7 @@ describe("the running rows", () => {
       run(tally, edit("src/token.ts"), 1_500);
       run(tally, fails("npm test -- login", "expected 200, got 401"), 1_500);
     }
-    expect(doing(tally)).toMatch(/^● It may be stuck, npm test -- login failed 8 times in a row/u);
+    expect(doing(tally)).toMatch(/^● It may be stuck, the tests failed 8 times in a row/u);
     expect(tally.getSnapshot().rows[0]?.warn).toBe(true);
     run(tally, shell("npm test -- login"), 1_500);
     expect(doing(tally)).toMatch(/^● Checking the changes · /u);
@@ -385,7 +505,7 @@ describe("the running rows", () => {
     expect(doing(tally)).toMatch(/^● Working · /u);
   });
 
-  it("the row that stays names the way to the steps and not the team's key, which is the next message's soon, and a click on it is known", () => {
+  it("the row that stays names no key, and a click on it is known", () => {
     const tally = chat();
     start(tally);
     run(tally, read("a.ts"));
@@ -393,9 +513,10 @@ describe("the running rows", () => {
       team: { words: () => ["team", "2 done"], atWork: false, needYou: 0, asksFirst: false },
     });
     const closed = texts(tally.message(says("a-final-1", "Done.")));
-    expect(closed).toContain(" · /steps all steps");
-    expect(closed).not.toContain("Ctrl+O");
-    expect(isClosingRow("    a.ts · /steps all steps")).toBe(true);
+    expect(closed).toBe("✓ Read a.ts\nDone.");
+    expect(isClosingRow(closed.split("\n")[0])).toBe(true);
+    expect(isClosingRow("✗ npm test failed · 2 of 14 tests")).toBe(true);
+    expect(isClosingRow("12:10  5 steps, 3 files changed.")).toBe(false);
   });
 
   it("says nothing of money until it is nearly gone", () => {
@@ -462,15 +583,14 @@ describe("the running rows", () => {
       );
     };
     const no = { state: "failed", output: "Tool x was declined — you chose deny" } as const;
-    const end = " · Ctrl+O all steps";
-    expect(so({ name: "grep", detail: "x" })).toBe(`nothing changed${end}`);
-    expect(so(shell("sed -i s/a/b/ *.ts"))).toBe(`ran 1 command${end}`);
-    expect(so(fails("make all", "no"))).toBe(`ran 1 command${end}`);
-    expect(so(shell("rm x", "", no))).toBe(`nothing changed${end}`);
-    expect(so({ name: "shop_update_price" })).toBe(`${end}`);
-    expect(so({ name: "run_task_tree_society" })).toBe(`${end}`);
-    expect(so({ name: "society:shell", detail: "make" })).toBe(`ran 1 command${end}`);
-    expect(so(edit("a.ts"), shell("make"))).toBe(`changed a.ts, ran 1 command${end}`);
+    expect(so({ name: "grep", detail: "x" })).toBe("nothing changed");
+    expect(so(shell("sed -i s/a/b/ *.ts"))).toBe("ran 1 command");
+    expect(so(fails("make all", "no"))).toBe("ran 1 command");
+    expect(so(shell("rm x", "", no))).toBe("nothing changed");
+    expect(so({ name: "shop_update_price" })).toBe("");
+    expect(so({ name: "run_task_tree_society" })).toBe("");
+    expect(so({ name: "society:shell", detail: "make" })).toBe("ran 1 command");
+    expect(so(edit("a.ts"), shell("make"))).toBe("changed a.ts, ran 1 command");
   });
 
   it("a command that runs or waits for a yes may be changing something already", () => {
@@ -597,7 +717,7 @@ describe("a question, a pause, a stop", () => {
     }
     run(tally, read("last.ts"));
     const [closing] = tally.message(says("a-final-2", "All done."));
-    expect(closing?.text).toMatch(/^✓ 481 steps in /u);
+    expect(closing?.text).toMatch(/^✓ \d+s · read \d+ files$/u);
   });
 
   it("a run that repeats itself pauses and says so; the reason is gone when it goes on", () => {
@@ -711,7 +831,7 @@ describe("a question, a pause, a stop", () => {
     const closing = tally.asked("what did you do?");
     expect(closing).toHaveLength(1);
     expect(closing[0]?.text).toBe(
-      "■ Stopped at 12:00 after 9s · 2 steps, changed token.ts, 1 cut off · Ctrl+O all steps\n  Cut off, it may have done a part of its work: npm run migrate",
+      "■ Stopped at 12:00 after 9s · 2 steps, changed token.ts, 1 cut off\n  Cut off, it may have done a part of its work: npm run migrate",
     );
     expect(tally.leave()).toEqual([]);
   });
@@ -735,7 +855,7 @@ describe("a question, a pause, a stop", () => {
     };
     const rows = tally.message(failure, "Half an answer that was on the screen");
     expect(rows.map((it) => it.text)).toEqual([
-      "■ Stopped at 12:00 after 5s · 1 step, changed package.json · Ctrl+O all steps",
+      "■ Stopped at 12:00 after 5s · 1 step, changed package.json",
       "Half an answer that was on the screen",
       "Message failed: the sign-in has ended.",
     ]);
@@ -857,7 +977,7 @@ describe("a long call while the model writes it", () => {
         `src/${"deep/".repeat(20)}page.ts`,
         /^ {2}› Writing src\/deep\/.*…, 1,200 characters · \d+s/u,
       ],
-      ["shell", undefined, /^ {2}› Writing a command, 1,200 characters · \d+s/u],
+      ["shell", undefined, /^ {2}› Writing a command · \d+s$/u],
       ["delegate_to_society", undefined, /^ {2}› Thinking · \d+s/u],
     ] as const) {
       const { tally, writes } = watched(60);
@@ -871,6 +991,27 @@ describe("a long call while the model writes it", () => {
     }
   });
 
+  it("the time until the person answers belongs to no step, and the command is named once it runs", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, read("a.ts"));
+    tally.writing({ id: 1, name: "shell", chars: 28 });
+    vi.advanceTimersByTime(3_000);
+    expect(runs(tally)).toMatch(/^ {2}› Writing a command · [23]s$/u);
+    tally.approval("ask-1", false);
+    vi.advanceTimersByTime(84_000);
+    tally.approvalDone("ask-1");
+    vi.advanceTimersByTime(1_000);
+    expect(runs(tally)).toBe("  › Thinking · 0s");
+    tally.step({ id: "s", name: "shell", state: "running", detail: "npm start" });
+    vi.advanceTimersByTime(2_000);
+    expect(runs(tally)).toBe("  › Running npm start · 2s");
+    tally.step({ id: "s", name: "shell", state: "ok", detail: "npm start", output: "" });
+    expect(texts(tally.message(says("a-final-1", "Done.")))).toMatch(
+      /^✓ [67]s · read 1 file, ran 1/u,
+    );
+  });
+
   it("a call that is there at once is not announced, and one that is taken back is forgotten", () => {
     const { tally, writes } = watched();
     run(tally, shell("npm test"));
@@ -878,7 +1019,7 @@ describe("a long call while the model writes it", () => {
     expect(runs(tally)).toMatch(/› Thinking · /u);
     vi.advanceTimersByTime(5_000);
     writes("shell", undefined, 900);
-    expect(runs(tally)).toContain("Writing a command, 900 characters");
+    expect(runs(tally)).toContain("Writing a command · 5s");
     tally.writing(undefined);
     vi.advanceTimersByTime(1_000);
     expect(runs(tally)).toMatch(/› Thinking · /u);
@@ -926,41 +1067,482 @@ describe("what stays", () => {
   const close = (tally: RunTally, text = "Done."): string =>
     texts(tally.message(says("a-final-1", text)).slice(0, -1));
 
-  it("names up to three steps", () => {
+  it("the only step by its name, more of them counted", () => {
     const one = chat();
     start(one);
-    run(
-      one,
-      shell("npm test", Array.from({ length: 212 }, (_, i) => `line ${i}`).join("\n")),
-      9_000,
-    );
-    expect(close(one)).toBe("✓ Ran npm test · 212 lines · 9s · Ctrl+O opens it");
+    run(one, shell("npm run build", "done\n".repeat(212)), 9_000);
+    expect(close(one)).toBe("✓ 9s · ran npm run build");
+    const look = chat();
+    start(look);
+    run(look, read("src/a.ts"), 2_000);
+    expect(close(look)).toBe("✓ 2s · read src/a.ts");
+    run(look, read("src/a.ts"));
     const two = chat();
     start(two);
-    run(two, edit("app/greet.js"), 7_000);
-    run(two, shell("npm test"), 7_000);
-    expect(close(two)).toBe("✓ Changed greet.js, ran npm test · 14s · /diff · Ctrl+O all steps");
-    const wide = chat();
-    start(wide);
-    run(wide, shell(`npm test -- ${"part ".repeat(12)}`), 9_000);
-    expect(close(wide)).toBe("✓ Ran the tests · 1 line · 9s · Ctrl+O opens it"); // a long command by what it does
+    run(two, read("src/a.ts"), 7_000);
+    run(two, shell("npm run build"), 7_000);
+    expect(close(two)).toBe("✓ 14s · read 1 file, ran 1 command");
     const long = chat();
     start(long);
-    for (let i = 0; i < 3; i += 1)
-      run(long, shell(`npm test -- part${i} ${"x".repeat(40)}`), 9_000);
-    expect(close(long)).toBe("✓ 3 steps in 27s · ran 3 commands · Ctrl+O all steps"); // names that do not fit are counted
+    run(long, shell(`npm run build -- ${"part ".repeat(12)}`), 9_000);
+    expect(close(long)).toBe("✓ 9s · ran npm run build"); // a long command by what it does
   });
 
-  it("counts from the fourth step on, and names the changed files", () => {
+  it("names three changed files, and counts more of them", () => {
     const tally = chat();
     start(tally);
     for (let i = 0; i < 14; i += 1) run(tally, read(`src/f${i}.ts`), 10_000);
-    for (let i = 0; i < 6; i += 1) run(tally, shell(`npm test -- ${i}`), 10_000);
     for (const file of ["src/refund.ts", "src/total.ts", "test/refund.test.ts"])
       run(tally, edit(file), 14_000);
     expect(close(tally)).toBe(
-      "✓ 23 steps in 4m 02s · read 14 files, ran 6 commands, changed 3 files\n  refund.ts, total.ts, refund.test.ts · /diff · Ctrl+O all steps",
+      "✓ 3m 02s · changed refund.ts, total.ts, refund.test.ts · not tested",
     );
+    const more = chat();
+    start(more);
+    for (let i = 0; i < 4; i += 1) run(more, edit(`src/f${i}.ts`), 1_000);
+    run(more, remove("old.ts"), 1_000);
+    expect(close(more)).toBe("✓ 5s · changed 4 files, deleted 1 · not tested");
+  });
+
+  describe("what the row says of the tests comes from the steps", () => {
+    type Step = Partial<TuiTool> & { name: string };
+    const ran = (command: string, output = "", more: Partial<TuiTool> = {}): Step => ({
+      ...shell(command, output),
+      summary: "exit 0",
+      ...more,
+    });
+    const failed = (command: string, output: string): Step => ({
+      ...fails(command, output),
+    });
+    const after = (columns: number, ...steps: Step[]): string => {
+      const tally = chat({}, columns);
+      start(tally);
+      for (const it of steps) run(tally, it, 5_000);
+      const text = close(tally, "All tests pass now, everything is fixed and verified.");
+      for (const line of text.split("\n")) expect(stringWidth(line)).toBeLessThan(columns);
+      return text;
+    };
+    const job = (name: string): Step => ({ name, detail: "jobId=shell-1", summary: "done" });
+    const change = edit("src/login.ts");
+    const good = " Test Files  4 passed (4)\n      Tests  14 passed (14)\n";
+    const bad = "      Tests  2 failed | 12 passed (14)\n";
+
+    it.each<[string, readonly Step[], string]>([
+      [
+        "they passed after the last change",
+        [change, ran("npm test", good)],
+        "✓ 10s · changed login.ts · tests pass",
+      ],
+      [
+        "a server was stopped after them: no file is another one",
+        [change, ran("npm test", good), job("shell_kill")],
+        "✓ 15s · changed login.ts · tests pass",
+      ],
+      [
+        "the output of a job was read after them: it can hold the result of other tests",
+        [change, ran("npm test", good), job("shell_output"), job("shell_kill")],
+        "✓ 20s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "a server was stopped after them, and then a connected tool worked: that one can have changed a file",
+        [change, ran("npm test", good), job("shell_kill"), { name: "mcp__files__sync" }],
+        "✓ 20s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "a server was stopped after them, and then a file was changed",
+        [change, ran("npm test", good), job("shell_kill"), change],
+        "✓ 20s · changed login.ts · tests passed before the last change",
+      ],
+      [
+        "behind a pipe nobody saw how it ended: the number that was read",
+        [change, ran("npm test 2>&1 | tail -5", good)],
+        "✓ 10s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "a whole file did not load, and a pipe hides how it ended",
+        [
+          change,
+          ran(
+            "npm test 2>&1 | tail -8",
+            " Test Files  1 failed | 1 passed (2)\n      Tests  3 passed (3)",
+          ),
+        ],
+        "✗ 10s · changed login.ts · 1 test file fails",
+      ],
+      [
+        "the same with jest",
+        [
+          change,
+          ran(
+            "npx jest | tail -5",
+            "Test Suites: 1 failed, 1 passed, 2 total\nTests:       3 passed, 3 total",
+          ),
+        ],
+        "✗ 10s · changed login.ts · 1 test file fails",
+      ],
+      [
+        "an error outside the tests",
+        [
+          change,
+          ran(
+            "npm test | tail -8",
+            " Test Files  2 passed (2)\n      Tests  3 passed (3)\n     Errors  1 error",
+          ),
+        ],
+        "✗ 10s · changed login.ts · tests failed",
+      ],
+      [
+        "only a part of the output is shown",
+        [change, ran("npm test | grep Tests", "      Tests  14 passed (14)")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "two test commands, and only the last one tells how it ended",
+        [change, ran("npm test -w a; npm test -w b", good)],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "something else first, then the tests, and they fail as a whole",
+        [
+          change,
+          failed(
+            "npm pkg get name && npx vitest run",
+            " Test Files  1 failed | 1 passed (2)\n      Tests  3 passed (3)",
+          ),
+        ],
+        "✗ 10s · changed login.ts · 1 test file fails",
+      ],
+      [
+        "the tests last in the line, and it ends badly",
+        [change, failed("npm run build && npm test", good)],
+        "✗ 10s · changed login.ts · npm run build && npm test failed",
+      ],
+      [
+        "two test programs, the first one fails",
+        [change, ran("pytest api; pytest web", "2 failed, 3 passed in 0.1s\n5 passed in 0.1s")],
+        "✗ 10s · changed login.ts · tests fail: 2 of 10",
+      ],
+      [
+        "two different programs",
+        [change, ran("npm test | tail -3; pytest | tail -1", `${good}2 failed, 3 passed in 0.1s`)],
+        "✗ 10s · changed login.ts · tests fail: 2 of 19",
+      ],
+      [
+        "a program that names failures only when there are some, behind a pipe",
+        [change, ran("npx playwright test | tail -4", "  12 passed (4.1s)")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "several packages behind a pipe",
+        [change, ran("npm test --workspaces 2>&1 | tail -9", "# pass 2\n# fail 0")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "more tests are skipped than ran",
+        [
+          change,
+          ran("npm test", " Test Files  1 passed (1)\n      Tests  1 passed | 13 skipped (14)"),
+        ],
+        "✓ 10s · changed login.ts · 1 test passes, 13 skipped",
+      ],
+      [
+        "the one that failed is skipped now",
+        [
+          change,
+          failed("npm test", " Test Files  1 failed (1)\n      Tests  1 failed | 13 passed (14)"),
+          change,
+          ran("npm test", " Test Files  1 passed (1)\n      Tests  13 passed | 1 skipped (14)"),
+        ],
+        "✓ 20s · changed login.ts · 13 tests pass, 1 skipped",
+      ],
+      [
+        "as many are skipped as before",
+        [
+          change,
+          failed(
+            "npm test",
+            " Test Files  1 failed (1)\n      Tests  1 failed | 12 passed | 1 skipped (14)",
+          ),
+          change,
+          ran("npm test", " Test Files  1 passed (1)\n      Tests  13 passed | 1 skipped (14)"),
+        ],
+        "✓ 20s · changed login.ts · tests pass",
+      ],
+      [
+        "failed, then all of them again behind a pipe",
+        [change, failed("npm test", bad), change, ran("npm test 2>&1 | tail -5", good)],
+        "✓ 20s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "failed, then fewer behind a pipe",
+        [
+          change,
+          failed("npm test", bad),
+          change,
+          ran("npm test 2>&1 | tail -5", "# pass 2\n# fail 0"),
+        ],
+        "✓ 20s · changed login.ts · 2 tests pass, not all ran again",
+      ],
+      [
+        "no tests at all",
+        [change, ran("npm test", "No test files found, exiting with code 0")],
+        "✓ 10s · changed login.ts · no tests found",
+      ],
+      [
+        "a lint that repairs files after them",
+        [change, ran("npm test", good), ran("npm run lint:fix")],
+        "✓ 15s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "a check behind a pipe",
+        [change, ran("npx tsc --noEmit 2>&1 | head -20", "src/a.ts(1,1): error TS1005")],
+        "✓ 10s · changed login.ts · ran tsc, result not seen",
+      ],
+      [
+        "in a line with others",
+        [change, ran("npm run lint && npm test", good)],
+        "✓ 10s · changed login.ts · tests pass",
+      ],
+      [
+        "only some of them ran",
+        [change, ran("npx vitest run src/login.test.ts", "      Tests  3 passed (3)")],
+        "✓ 10s · changed login.ts · 3 tests pass",
+      ],
+      [
+        "one ran",
+        [change, ran("pytest tests/test_a.py", "1 passed in 0.01s")],
+        "✓ 10s · changed login.ts · 1 test passes",
+      ],
+      [
+        "they failed",
+        [change, failed("npm test", bad)],
+        "✗ 10s · changed login.ts · tests fail: 2 of 14",
+      ],
+      [
+        "they failed, and the pipe ended well",
+        [change, ran("npm test | tail -3", bad)],
+        "✗ 10s · changed login.ts · tests fail: 2 of 14",
+      ],
+      [
+        "go names only what failed",
+        [change, failed("go test ./...", "--- FAIL: TestTotal (0.00s)\nFAIL\tshop 0.1s")],
+        "✗ 10s · changed login.ts · 1 test fails",
+      ],
+      ["nothing ran", [change], "✓ 5s · changed login.ts · not tested"],
+      [
+        "it only looked at the change",
+        [change, ran("git diff --stat"), ran("ls")],
+        "✓ 15s · changed login.ts · not tested",
+      ],
+      [
+        "something else ran",
+        [change, ran("npm run build")],
+        "✓ 10s · changed login.ts · ran npm run build",
+      ],
+      [
+        "tests before the first change say nothing",
+        [ran("npm test", good), change],
+        "✓ 10s · changed login.ts · not tested",
+      ],
+      [
+        "changed again after them",
+        [change, ran("npm test", good), edit("src/b.ts")],
+        "✓ 15s · changed login.ts, b.ts · tests passed before the last change",
+      ],
+      [
+        "a script that can change files ran after them",
+        [change, ran("npm test", good), ran("node scripts/fix.js")],
+        "✓ 15s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "a commit after them changes nothing",
+        [change, ran("npm test", good), ran("git add -A && git commit -m fix"), ran("git status")],
+        "✓ 20s · changed login.ts · tests pass",
+      ],
+      [
+        "they failed and were not run again",
+        [change, failed("npm test", bad), edit("src/b.ts")],
+        "✗ 15s · changed login.ts, b.ts · tests failed before the last change",
+      ],
+      [
+        "they failed, and now they pass",
+        [change, failed("npm test", bad), edit("src/login.ts"), ran("npm test", good)],
+        "✓ 20s · changed login.ts · tests pass",
+      ],
+      [
+        "of those that failed only some ran again",
+        [
+          change,
+          failed("npm test", bad),
+          change,
+          ran("npm test -- login", "      Tests  3 passed (3)"),
+        ],
+        "✓ 20s · changed login.ts · 3 tests pass, not all ran again",
+      ],
+      [
+        "in another folder",
+        [change, ran("cd shop && npm test", good)],
+        "✓ 10s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "there are none",
+        [change, failed("npm test", 'npm error Missing script: "test"')],
+        '✗ 10s · changed login.ts · npm test failed: Missing script: "test"',
+      ],
+      [
+        "no number, but it ended well",
+        [change, ran("npm test", "ok")],
+        "✓ 10s · changed login.ts · npm test ended well",
+      ],
+      [
+        "no number, and a pipe hides how it ended",
+        [change, ran("npm test | tail -1", "bye")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "too little is covered",
+        [change, failed("npm test", `${good}ERROR: Coverage 70% is below 80%`)],
+        "✗ 10s · changed login.ts · npm test failed: Coverage 70% is below 80%",
+      ],
+      [
+        "the build after them failed",
+        [change, failed("npm test && npm run build", good)],
+        "✗ 10s · changed login.ts · 14 tests pass · npm test && npm run build failed",
+      ],
+      [
+        "a build that failed stays open while other commands run",
+        [change, failed("npm run build", "error"), ran("ls"), ran("curl localhost:3000")],
+        "✗ 20s · changed login.ts · npm run build failed",
+      ],
+      [
+        "a build that failed and then ended well",
+        [change, failed("npm run build", "error"), change, ran("npm run build 2>&1 | tail -3")],
+        "✓ 20s · changed login.ts · ran npm run build, result not seen",
+      ],
+      [
+        "a build that failed before the last change",
+        [change, failed("npm run build", "error"), change, ran("ls")],
+        "✗ 20s · changed login.ts · npm run build failed before the last change",
+      ],
+      [
+        "another command that did what the first one could not is no failure",
+        [change, failed("pip install x", "no"), ran("uv pip install x"), ran("npm test", good)],
+        "✓ 20s · changed login.ts · tests pass",
+      ],
+      [
+        "a look that finds nothing is no failure",
+        [change, ran("npm test", good), failed("grep -r TODO src", "")],
+        "✓ 15s · changed login.ts · tests pass",
+      ],
+      [
+        "the last command failed",
+        [change, failed("npm run build", "error")],
+        "✗ 10s · changed login.ts · npm run build failed",
+      ],
+      ["a text needs none", [edit("docs/letter.md")], "✓ 5s · changed letter.md"],
+      ["nothing was changed, and they pass", [ran("npm test", good)], "✓ 5s · tests pass"],
+      [
+        "nothing was changed, and they fail",
+        [failed("npm test", bad)],
+        "✗ npm test failed · 2 of 14 tests",
+      ],
+      [
+        "some of them fail",
+        [failed("npm test -- login --run", bad)],
+        "✗ The tests failed · 2 of 14",
+      ],
+      ["a question", [read("a.ts"), read("b.ts")], "✓ 10s · read 2 files"],
+    ])("%s", (_, steps, row) => {
+      expect(after(120, ...steps)).toBe(row);
+    });
+
+    it("the line of the check that says the same is not printed below it", () => {
+      const line = "⚠ The last test run failed: npm test";
+      const below = (...steps: Step[]): string => {
+        const tally = chat();
+        start(tally);
+        for (const it of steps) run(tally, it);
+        tally.message(says("a-final-1", "Done."));
+        tally.status({ busy: false, statusLabel: "ready" });
+        return texts(tally.message(row("verify-caveat-1-x", line)));
+      };
+      expect(below(change, failed("npm test", bad))).toBe("");
+      expect(below(change)).toBe(line);
+    });
+
+    it.each([
+      ["✓ 2m 10s · changed login.ts · tests pass", "2m 10s · changed login.ts"],
+      [
+        "✓ 2m 10s · changed login.ts · 14 tests pass, not all ran again",
+        "2m 10s · changed login.ts",
+      ],
+      ["✓ 2m 10s · changed login.ts · npm test ended well", "2m 10s · changed login.ts"],
+      ["✓ 2m 10s · changed login.ts · 13 tests pass, 1 skipped", "2m 10s · changed login.ts"],
+      ["✓ Changed login.ts · not tested", "Changed login.ts · not tested"],
+      ["✓ Tests pass", ""],
+      ["✗ 9s · changed a.ts · tests fail: 2 of 14", "✗ 9s · changed a.ts · tests fail: 2 of 14"],
+    ])("beside something that is still open: %s", (row, rest) => {
+      expect(besideStillOpen(row)).toBe(rest);
+    });
+
+    it("what failed says why in the same row, as far as there is room", () => {
+      const lost = failed(
+        "node test/broken.js",
+        "node:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'left-pad' imported from /shop/test/broken.js\n    at packageResolve (node:internal/modules/esm/resolve:839:9)\n\nNode.js v24.1.0\n",
+      );
+      expect(after(120, lost)).toBe(
+        "✗ node test/broken.js failed: Cannot find package 'left-pad' imported from /shop/test/broken.js",
+      );
+      expect(after(60, lost)).toMatch(/^✗ node test\/broken\.js failed: Cannot find package/u);
+      expect(after(44, lost)).toBe("✗ node test/broken.js failed");
+      expect(after(120, change, lost)).toMatch(
+        /^✗ 10s · changed login\.ts · node test\/broken\.js failed: Cannot find package 'left-pad'/u,
+      );
+      // With numbers nothing else is needed.
+      expect(after(120, failed("npm test", `AssertionError: 1 is not 2\n${bad}`))).toBe(
+        "✗ npm test failed · 2 of 14 tests",
+      );
+      expect(after(120, failed("npm test", 'npm error Missing script: "test"'))).toBe(
+        '✗ npm test failed: Missing script: "test"',
+      );
+      expect(after(120, failed("npm run make", "sh: 1: tool: not found"))).toBe(
+        "✗ npm run make failed: sh: 1: tool: not found",
+      );
+      expect(after(120, failed("python3 -m pip", "/usr/bin/python3: No module named pip"))).toBe(
+        "✗ python3 pip failed: /usr/bin/python3: No module named pip",
+      );
+      // What a program says while all is well is no reason, also when it stands last.
+      for (const line of [
+        "Listening on http://localhost:3000",
+        "No errors found",
+        "Version 2.1",
+        "Do you want to overwrite a.txt? (y/N)",
+        "It works as expected",
+      ])
+        expect(after(120, failed("npm start", line)), line).toBe("✗ npm start failed");
+      // The last of many lines is no reason.
+      expect(after(120, failed("npm run make", "line\n".repeat(30)))).toBe("✗ npm run make failed");
+      expect(after(120, failed("npm run make", ""))).toBe("✗ npm run make failed");
+    });
+
+    it("reads a long output to its end", () => {
+      const tally = chat({ readOutput: () => `${"a line\n".repeat(20_000)}${bad}` });
+      start(tally);
+      run(tally, change);
+      run(tally, {
+        ...ran("npm test | cat", "a line\n…(truncated)"),
+        outputPath: "/saved/output.txt",
+      });
+      expect(close(tally)).toBe("✗ Changed login.ts · tests fail: 2 of 14");
+    });
+
+    it("in a narrow window the time goes first, then the names; how it ended stays", () => {
+      const steps = [change, edit("src/session.ts"), ran("npm test", good)];
+      expect(after(80, ...steps)).toBe("✓ 15s · changed login.ts, session.ts · tests pass");
+      expect(after(50, ...steps)).toBe("✓ 15s · changed 2 files · tests pass");
+      expect(after(34, ...steps)).toBe("✓ Changed 2 files · tests pass");
+      expect(after(24, ...steps)).toBe("✓ Tests pass");
+    });
   });
 
   it("a deleted, a moved and a copied file have their own words", () => {
@@ -970,44 +1552,72 @@ describe("what stays", () => {
       for (const it of steps) run(tally, it);
       return close(tally);
     };
-    const one = " · 0.1s · /diff · Ctrl+O opens it";
-    expect(after(remove("src/mod001.ts"))).toBe(`✓ Deleted mod001.ts${one}`);
-    expect(after(remove("src/old", "directory"))).toBe(`✓ Deleted old/${one}`);
-    expect(after(move("src/mod025.ts", "archive/f.ts"))).toBe(
-      `✓ Moved mod025.ts to archive/f.ts${one}`,
-    );
-    expect(after(move("src/a.ts", "src/b.ts"))).toBe(`✓ Moved a.ts to b.ts${one}`);
-    expect(after(move("src/a.ts", "src/b.ts", true))).toBe(`✓ Copied a.ts to b.ts${one}`);
-    expect(after(move("my copy", "d.ts"))).toBe(`✓ Moved my copy to d.ts${one}`);
-    expect(after({ ...move("a.ts", "b.ts", true), raw: "{" })).toBe(`✓ Copied a.ts to b.ts${one}`);
-    expect(after(edit("a.ts"), remove("b.ts"), move("c.ts", "d.ts"))).toBe(
-      "✓ Changed a.ts, deleted b.ts, moved c.ts to d.ts · 0s · /diff · Ctrl+O all steps",
+    expect(after(remove("src/mod001.ts"))).toBe("✓ Deleted mod001.ts");
+    expect(after(remove("src/old", "directory"))).toBe("✓ Deleted old/");
+    const moved = (...steps: Parameters<typeof after>): string =>
+      after(...steps).replace(/ · not tested$/u, "");
+    expect(moved(move("src/mod025.ts", "archive/f.ts"))).toBe("✓ Moved mod025.ts to archive/f.ts");
+    expect(moved(move("src/a.ts", "src/b.ts"))).toBe("✓ Moved a.ts to b.ts");
+    expect(moved(move("src/a.ts", "src/b.ts", true))).toBe("✓ Changed b.ts");
+    expect(moved(move("my copy", "d.ts"))).toBe("✓ Moved my copy to d.ts");
+    expect(moved(edit("a.ts"), remove("b.ts"), move("c.ts", "d.ts"))).toBe(
+      "✓ Changed a.ts, deleted b.ts, moved c.ts to d.ts",
     );
     const moves = [..."abcde"].map((name) => move(`src/${name}.ts`, `old/${name}.ts`));
-    expect(after(...moves.slice(0, 4))).toBe(
-      "✓ 4 steps in 0s · moved 4 files\n  a.ts to old/a.ts, b.ts to old/b.ts, c.ts to old/c.ts, d.ts to old/d.ts · /diff",
-    );
-    expect(after(...moves)).toBe("✓ 5 steps in 0s\n  moved 5 files · /diff · Ctrl+O all steps");
+    expect(moved(...moves)).toBe("✓ Moved 5 files");
     const no = { state: "failed", output: "Tool shell was declined — you chose deny." } as const;
-    expect(
-      after(
-        remove("src/b.ts"),
-        move("c.ts", "d.ts"),
-        { ...shell("ls"), ...no },
-        { ...shell("ls -a"), ...no },
-      ),
-    ).toBe(
-      "✓ 4 steps in 0s · deleted 1 file, moved 1, 2 not run\n  deleted b.ts, moved c.ts to d.ts · /diff · Ctrl+O all steps",
+    // What the person said no to stands in the chat, where the question was.
+    expect(moved(remove("src/b.ts"), move("c.ts", "d.ts"), { ...shell("ls"), ...no })).toBe(
+      "✓ Deleted b.ts, moved c.ts to d.ts",
     );
     expect(
-      after(
+      moved(
         ...Array.from({ length: 9 }, (_, i) => edit(`${i}.ts`)),
         remove("x.ts"),
         remove("y", "directory"),
       ),
-    ).toBe(
-      "✓ 11 steps in 1s\n  changed 9 files, deleted 2 files and folders · /diff · Ctrl+O all steps",
+    ).toBe("✓ 1s · changed 9 files, deleted 2 files and folders");
+  });
+
+  it("a new file is added, and what Omega tried by itself and could not do is no failure", () => {
+    const added = (file: string): Partial<TuiTool> & { name: string } => ({
+      name: "file_write",
+      detail: file,
+      output: `--- /dev/null\n+++ b/${file}\n@@ -0,0 +1 @@\n+hello`,
+    });
+    const after = (...steps: (Partial<TuiTool> & { name: string })[]): string => {
+      const tally = chat();
+      start(tally);
+      for (const it of steps) run(tally, it);
+      return close(tally);
+    };
+    const noBrowser = {
+      name: "open_page",
+      detail: "the page greet.html",
+      state: "failed",
+      output: "no browser here",
+    } as const;
+    expect(after(added("greet.html"), noBrowser)).toBe("✓ Added greet.html");
+    expect(after(noBrowser)).toBe("");
+    expect(after({ ...shell("ls nowhere"), state: "failed", output: "No such file" })).toBe("");
+    expect(after(added("a.ts"), edit("a.ts"), edit("b.ts"))).toBe(
+      "✓ Added a.ts, changed b.ts · not tested",
     );
+    expect(after(added("a.ts"), move("a.ts", "src/b.ts"))).toBe("✓ Added b.ts · not tested");
+    expect(after(...["a", "b", "c", "d"].map((it) => added(`${it}.md`)), edit("e.md"))).toBe(
+      "✓ Added 4 files, changed 1",
+    );
+    const outside = { name: "file_write", detail: "~/todo.txt", output: "done" };
+    expect(after({ ...outside, summary: "new file outside the open folder · +2 −0" })).toBe(
+      "✓ Added ~/todo.txt",
+    );
+    // A helper file that came and went leaves nothing behind.
+    expect(after(added("try.js"), remove("try.js"), edit("a.md"))).toBe("✓ Changed a.md");
+    const tally = chat();
+    start(tally);
+    run(tally, added("greet.html"));
+    run(tally, added("greet.css"));
+    expect(screen(tally)).toContain("  ✓ Added greet.html and greet.css");
   });
 
   it("a file counts under the name it has now, and never as changed when it is gone", () => {
@@ -1015,9 +1625,7 @@ describe("what stays", () => {
       const tally = chat();
       start(tally);
       for (const it of steps) run(tally, it);
-      return /^■ Stopped at .* steps?, (.*?)(?: · Ctrl\+O all steps)?$/su.exec(
-        texts(tally.leave()),
-      )?.[1];
+      return /^■ Stopped at .* steps?, (.*?)$/su.exec(texts(tally.leave()))?.[1];
     };
     expect(rows(edit("src/a.ts"), remove("./src/a.ts"))).toBe("deleted a.ts");
     expect(rows(remove("src/a.ts"), edit("src/a.ts"))).toBe("changed a.ts");
@@ -1074,9 +1682,9 @@ describe("what stays", () => {
     };
     expect(
       refused(remove("old"), "old is a non-empty directory. Pass recursive:true to delete it."),
-    ).toBe("✗ Deleting old failed · 0.1s · Ctrl+O opens it\n    old is a non-empty directory");
+    ).toBe("✗ Deleting old failed: old is a non-empty directory");
     expect(refused(move("a.ts", "b.ts"), "b.ts is there already.")).toBe(
-      "✗ Moving a.ts to b.ts failed · 0.1s · Ctrl+O opens it\n    b.ts is there already.",
+      "✗ Moving a.ts to b.ts failed: b.ts is there already.",
     );
   });
 
@@ -1090,7 +1698,7 @@ describe("what stays", () => {
       output: "File Move couldn't complete. The destination is there already: b.ts",
     });
     expect(close(tally)).toBe(
-      "✗ Moving a.ts to b.ts failed · 0.1s · Ctrl+O opens it\n    The destination is there already: b.ts",
+      "✗ Moving a.ts to b.ts failed: The destination is there already: b.ts",
     );
   });
 
@@ -1109,33 +1717,21 @@ describe("what stays", () => {
       return close(tally);
     };
     const migrate = cutOff("npm run migrate; sleep 60");
-    const part = "\n  What was cut off did not run again. It may have done a part of its work.";
-    expect(after(migrate, read("src/mod001.ts"))).toBe(
-      `! Cut off npm run migrate; sleep 60, read src/mod001.ts · 4s · Ctrl+O all steps${part}`,
-    );
-    expect(after(migrate)).toBe(
-      `! Cut off npm run migrate; sleep 60 · 2s · Ctrl+O opens it${part}`,
-    );
-    expect(after(migrate, shell("npm run migrate; sleep 60"))).toBe(
-      "✓ Cut off npm run migrate; sleep 60, ran npm run migrate; sleep 60 · 4s · Ctrl+O all steps",
-    );
+    const left = "npm run migrate; sleep 60 was cut off and did not run again";
     const reads = ["a.ts", "b.ts", "c.ts"].map(read);
-    expect(after(migrate, ...reads, shell("ls"))).toBe(
-      "! 5 steps in 10s · read 3 files, ran 1 command, 1 cut off · Ctrl+O all steps\n  Cut off and not run again: npm run migrate; sleep 60",
-    );
-    expect(after(migrate, ...reads, shell("npm run migrate; sleep 60"))).toBe(
-      "✓ 5 steps in 10s · read 3 files, ran 1 command, 1 cut off · Ctrl+O all steps",
-    );
-    const small = chat({}, 60);
+    expect(after(migrate, ...reads)).toBe(`✗ ${left}`);
+    expect(after(migrate, edit("notes.md"))).toBe(`✗ 4s · changed notes.md · ${left}`);
+    expect(after(migrate, shell("npm run migrate; sleep 60"))).toBe("✓ 4s · ran 1 command");
+    const small = chat({}, 50);
     start(small);
     run(small, migrate);
-    expect(close(small).split("\n")[1]).toBe("  What was cut off did not run again.");
+    expect(close(small)).toBe("✗ npm run mi… was cut off and did not run again");
     // A change that was cut off is the same; looking again is not.
     const half = { ...edit("a.ts"), state: "failed", output: migrate.output! } as const;
-    expect(after(half, ...reads, shell("ls"))).toContain("! 5 steps in 10s");
+    expect(after(half, ...reads)).toBe("✗ a.ts was cut off and did not run again");
     expect(
       after({ ...half, ...read("a.ts"), state: "failed", output: migrate.output! }, read("b.ts")),
-    ).toBe("✓ Cut off a.ts, read b.ts · 4s · Ctrl+O all steps");
+    ).toBe("✓ 4s · read 1 file");
   });
 
   describe("a run that was stopped, or that failed, says in every width what was done", () => {
@@ -1186,14 +1782,14 @@ describe("what stays", () => {
       expect(at(100, how, few)).toBe(
         [
           "■ Stopped at 12:00 after 45s · 5 steps, ran 1 command",
-          "  changed session.ts, deleted old.ts, moved a.ts to archive/a.ts · /diff · Ctrl+O all steps",
+          "  changed session.ts, deleted old.ts, moved a.ts to archive/a.ts",
           "  Cut off, it may have done a part of its work: npm run build",
         ].join("\n"),
       );
       expect(at(80, how, few)).toBe(
         [
           "■ Stopped at 12:00 after 45s · 5 steps, ran 1 command",
-          "  changed session.ts, deleted old.ts, moved a.ts to archive/a.ts · /diff",
+          "  changed session.ts, deleted old.ts, moved a.ts to archive/a.ts",
           "  Cut off, it may have done a part of its work: npm run build",
         ].join("\n"),
       );
@@ -1201,14 +1797,14 @@ describe("what stays", () => {
       expect(at(60, how, few)).toBe(
         [
           "■ Stopped at 12:00 after 45s · 5 steps, ran 1 command",
-          "  changed 1 file, deleted 1, moved 1 · /diff",
+          "  changed 1 file, deleted 1, moved 1",
           "  Cut off: npm run build",
         ].join("\n"),
       );
       expect(at(80, how, many, 1_000)).toBe(
         [
           "■ Stopped at 12:00 after 48s · 48 steps, ran 12 commands",
-          "  changed 12 files, deleted 12, moved 12 · /diff · Ctrl+O all steps",
+          "  changed 12 files, deleted 12, moved 12",
         ].join("\n"),
       );
       expect(at(60, how, many, 1_000, 48_000_000)).toBe(
@@ -1242,7 +1838,7 @@ describe("what stays", () => {
         "■ Omega stopped by itself after 50 steps in 5s",
         "  Why: no progress",
         "  read 1 file, ran 12 commands, changed 12 files,",
-        "  deleted 12, moved 12, 1 cut off · /diff",
+        "  deleted 12, moved 12, 1 cut off",
         "  Cut off and not run again: npm run build",
       ]);
     });
@@ -1256,7 +1852,7 @@ describe("what stays", () => {
       );
       const long = Array.from({ length: 1_200 }, (_, i) => shell(`job ${i}`));
       expect(at(60, "stopped", long, 10, 72_000_000)).toBe(
-        "■ Stopped at 08:00 after 20h 00m · 1,200 steps\n  ran 1,200 commands · Ctrl+O all steps",
+        "■ Stopped at 08:00 after 20h 00m · 1,200 steps\n  ran 1,200 commands",
       );
     });
   });
@@ -1305,13 +1901,13 @@ describe("what stays", () => {
       expect(same).not.toContain("not run again");
       // As long, and only its last character is another one.
       const other = commands(line(length), line(length, "y"));
-      expect(other).toMatch(/^! /u);
+      expect(other).toMatch(/^✗ /u);
       expect(other).toContain("not run again");
     });
 
     it("spaces and line ends belong to a command", () => {
       expect(commands("npm  run a\nnpm run b\n", "npm  run a\nnpm run b\n")).toMatch(/^✓ /u);
-      expect(commands("npm run a\nnpm run b", "npm run a npm run b")).toMatch(/^! /u);
+      expect(commands("npm run a\nnpm run b", "npm run a npm run b")).toMatch(/^✗ /u);
     });
 
     it("the path of a change, and both ends of a move", () => {
@@ -1320,13 +1916,13 @@ describe("what stays", () => {
         call(tally, "edit_file", { path: file }, file, end);
       const long = `${folder}invoice-with-a-very-long-name.ts`;
       expect(afterEsc(change(long, cut), change(long, edit(long)))).toMatch(/^✓ /u);
-      expect(afterEsc(change(long, cut), change(`${long}x`, edit(`${long}x`)))).toMatch(/^! /u);
+      expect(afterEsc(change(long, cut), change(`${long}x`, edit(`${long}x`)))).toMatch(/^✗ /u);
       const goes = (to: string, end: Partial<TuiTool>) => (tally: RunTally) =>
         call(tally, "file_move", { from: `${folder}a.ts`, to }, `from=${folder}a.ts to=${to}`, end);
       const [here, there] = [`${folder}old/a.ts`, `${folder}old/b.ts`];
       expect(afterEsc(goes(here, cut), goes(here, move(`${folder}a.ts`, here)))).toMatch(/^✓ /u);
       const other = afterEsc(goes(here, cut), goes(there, move(`${folder}a.ts`, there)));
-      expect(other).toMatch(/^! /u);
+      expect(other).toMatch(/^✗ /u);
       expect(other).toContain("not run again");
     });
 
@@ -1372,22 +1968,23 @@ describe("what stays", () => {
         return (tally: RunTally) => call(tally, tool[0], tool[1], whole, end);
       };
       const text = afterEsc(ends(first, cut), ends(second, { output: "ok" }));
-      expect(text).toMatch(/^! /u);
+      expect(text).toMatch(/^✗ /u);
       expect(text).toContain("not run again");
       const again = afterEsc(ends(first, cut), ends(first, { output: "ok" }));
       expect(again).toMatch(/^✓ /u);
-      if (first[0] === "edit_file") return; // of a failure another change of the file is the repair
+      // A failed call of a connected tool stays open until the same tool works.
+      if (first[0] !== "linear_delete_issue") return;
       const tally = chat({}, 160);
       start(tally);
       ends(first, { state: "failed", output: "no", summary: "exit 1" })(tally);
       ends(second, { output: "ok" })(tally);
-      expect(close(tally)).toMatch(/^! /u);
+      expect(close(tally)).toMatch(/^✗ /u);
     });
 
     it("a call of which only the beginning is known is never taken for the same", () => {
       const part = (end: Partial<TuiTool>) => (tally: RunTally) =>
         call(tally, "shell", { command: line(91) }, undefined, end);
-      expect(afterEsc(part(cut), part({ output: "ok" }))).toMatch(/^! /u);
+      expect(afterEsc(part(cut), part({ output: "ok" }))).toMatch(/^✗ /u);
     });
 
     it("a command of more than 60 characters is named by what it runs, in the running row and after Esc", () => {
@@ -1444,7 +2041,7 @@ describe("what stays", () => {
       for (let i = 0; i < 16; i += 1) run(tally, shell("test -f ready.txt"), 300);
       return tally;
     };
-    const said = `■ Omega stopped by itself after 17 steps in 4s: ${why}\n  read 1 file, ran 16 commands · Ctrl+O all steps${next}`;
+    const said = `■ Omega stopped by itself after 17 steps in 4s: ${why}\n  read 1 file, ran 16 commands${next}`;
     const answer = says("a-final-1", "The build is not there yet, I look again (16).");
     // As the engine sends them: the last text, which knows of the stop, and then its own rows.
     const real = stuck();
@@ -1457,7 +2054,7 @@ describe("what stays", () => {
     expect(notices.flatMap((it) => before.message(it))).toEqual([]);
     expect(texts(before.message(answer))).toBe(`${said}\n${answer.text}`);
     const late = stuck();
-    expect(texts(late.message(answer))).toMatch(/^✓ 17 steps/u);
+    expect(texts(late.message(answer))).toMatch(/^✓ \d+s · read 1 file, ran 16 commands$/mu);
     expect(texts(notices.flatMap((it) => late.message(it)))).toBe(
       `■ Omega stopped by itself: ${why}${next}`,
     );
@@ -1465,7 +2062,7 @@ describe("what stays", () => {
     const goesOn = stuck();
     notices.forEach((it) => goesOn.message(it));
     run(goesOn, shell("npm test"));
-    expect(texts(goesOn.message(answer))).toMatch(/^✓ 18 steps/u);
+    expect(texts(goesOn.message(answer))).toMatch(/^✓ \d+s · /u);
     expect(
       texts(stuck(60).message({ ...answer, ownStop }))
         .split("\n")
@@ -1473,32 +2070,25 @@ describe("what stays", () => {
     ).toEqual([
       "■ Omega stopped by itself after 17 steps in 4s",
       `  Why: ${why}`,
-      "  read 1 file, ran 16 commands · Ctrl+O all steps",
+      "  read 1 file, ran 16 commands",
       "  Write what to do instead · /checkpoint-fresh · /new",
     ]);
   });
 
-  it("says when the last command failed, with its last three lines", () => {
+  it("a command that failed is one line, and its output stays in the list", () => {
     const one = chat();
     start(one);
-    run(
-      one,
-      fails(
-        "npm test",
-        "first\nexpected 12.10, got 12.11\n  at src/refund.test.ts:41\n1 failed, 213 passed\n",
-      ),
-      9_000,
-    );
-    expect(close(one)).toBe(
-      "✗ Ran npm test, failed · 9s · Ctrl+O opens it\n    expected 12.10, got 12.11\n      at src/refund.test.ts:41\n    1 failed, 213 passed",
-    );
+    run(one, fails("npm run build", "first\nsrc/a.ts: expected ;\n"), 9_000);
+    expect(close(one)).toBe("✗ npm run build failed: src/a.ts: expected ;");
+    const [step] = one.steps.failed() === 1 ? one.steps.page(1, 1, false) : [];
+    expect(one.steps.output(step!)).toContain("expected ;");
     const many = chat();
     start(many);
     for (let i = 0; i < 5; i += 1) run(many, shell(`echo ${i}`));
     run(many, edit("package.json"));
     run(many, fails("npm install", "npm error 404 not in this registry"), 1_000);
     expect(close(many)).toBe(
-      "! 7 steps in 1s · ran 6 commands, changed 1 file, 1 failed\n  package.json · /diff · Ctrl+O all steps\n  The last command failed: npm install\n    npm error 404 not in this registry",
+      "✗ 1s · changed package.json · npm install failed: 404 not in this registry",
     );
   });
 
@@ -1520,11 +2110,8 @@ describe("what stays", () => {
       for (const it of steps) run(tally, it);
       return close(tally);
     };
-    const end = " · 0s · Ctrl+O all steps";
-    expect(after(noEdit)).toBe(
-      `✗ Changing mod003.ts failed · 0.1s · Ctrl+O opens it\n    ${cause}`,
-    );
-    expect(after(noRead)).toMatch(/^✗ Reading src\/no\.ts failed · /u);
+    expect(after(noEdit)).toBe(`✗ Changing src/mod003.ts failed: ${cause}`);
+    expect(after(noRead)).toBe("");
     for (const [error, words] of [
       [
         "edit 1: oldString not found. Tried exact, folded …",
@@ -1535,40 +2122,28 @@ describe("what stays", () => {
         "No such file or directory: /shop/src/mod003.ts",
       ],
     ])
-      expect(after(bare(error))).toBe(
-        `✗ Changing mod003.ts failed · 0.1s · Ctrl+O opens it\n    ${words}`,
-      );
-    expect(after(bare(undefined))).toBe("✗ Changing mod003.ts failed · 0.1s · Ctrl+O opens it");
+      expect(after(bare(error))).toBe(`✗ Changing src/mod003.ts failed: ${words}`);
+    expect(after(bare(undefined))).toBe("✗ Changing src/mod003.ts failed");
     // A write that would have deleted most of the file.
     const most =
       "Not written: src/mod003.ts has 6690 bytes and this content has 24, so writing it would delete most of the file";
     expect(
       after({ ...bare(`${most}. file_write replaces`), output: "refused, nothing written" }),
-    ).toContain(`\n    ${most.slice(0, 80)}`);
-    expect(after(read("src/mod003.ts"), noEdit)).toBe(
-      `✗ Read src/mod003.ts, changing mod003.ts failed${end}\n    ${cause}`,
-    );
-    expect(after(noRead, shell("ls"))).toBe(`! Reading src/no.ts failed, ran ls${end}`);
-    expect(after(fails("npm test", "1 failed"), shell("ls"))).toBe(
-      `! Ran npm test (failed), ls${end}`,
-    );
-    // Made good: the tick is right, and the failure is still told.
-    expect(after(fails("npm test", "1 failed"), edit("src/a.ts"), shell("npm test"))).toBe(
-      "✓ Ran npm test (failed), changed a.ts, ran npm test · 0s · /diff · Ctrl+O all steps",
-    );
-    expect(after(read("a.ts"), read("b.ts"), read("c.ts"), shell("ls"), noEdit, noEdit)).toBe(
-      `! 6 steps in 0s · read 3 files, ran 1 command, 2 failed · Ctrl+O all steps\n  The last change failed: src/mod003.ts\n    ${cause}`,
-    );
+    ).toContain(`failed: ${most.slice(0, 60)}`);
+    expect(after(read("src/mod003.ts"), noEdit)).toBe(`✗ Changing src/mod003.ts failed: ${cause}`);
+    // A look that found nothing, and something else was seen all the same.
     expect(after(noRead, read("b.ts"), read("c.ts"), shell("ls"))).toBe(
-      "✓ 4 steps in 0s · read 2 files, ran 1 command, 1 failed · Ctrl+O all steps",
+      "✓ Read 2 files, ran 1 command",
     );
     // A look or a command after it does not make a change that failed good.
     expect(after(read("a.ts"), read("b.ts"), noEdit, shell("ls"))).toContain(
-      "The last change failed: src/mod003.ts",
+      "✗ Changing src/mod003.ts failed",
     );
+    // Made good: the tick is right.
+    expect(after(noEdit, edit("src/mod003.ts"))).toBe("✓ Changed mod003.ts · not tested");
   });
 
-  it("a file outside the open folder keeps its whole path, and /diff is not offered for it", () => {
+  it("a file outside the open folder keeps its whole path, and nobody asks for its tests", () => {
     const outside = (file: string): Partial<TuiTool> & { name: string } => ({
       name: "edit_file",
       detail: file,
@@ -1581,17 +2156,27 @@ describe("what stays", () => {
       for (const it of steps) run(tally, it);
       return close(tally);
     };
-    expect(after(outside("~/notes/todo.txt"))).toBe(
-      "✓ Changed ~/notes/todo.txt · +2 −1 · 0.1s · Ctrl+O opens it",
-    );
+    expect(after(outside("~/notes/todo.txt"))).toBe("✓ Changed ~/notes/todo.txt");
+    expect(after(outside("~/bin/backup.sh"))).toBe("✓ Changed ~/bin/backup.sh");
     expect(after(outside("~/notes/todo.txt"), edit("src/a.ts"))).toBe(
-      "✓ Changed ~/notes/todo.txt, a.ts · 0s · /diff · Ctrl+O all steps",
+      "✓ Changed ~/notes/todo.txt, a.ts · not tested",
     );
-    const looks = [read("a.ts"), read("b.ts"), read("c.ts")];
-    const long = after(...looks, outside("~/notes/todo.txt"));
-    expect(long).toContain("~/notes/todo.txt");
-    expect(long).not.toContain("/diff");
-    expect(after(...looks, outside("~/notes/todo.txt"), edit("src/a.ts"))).toContain("/diff");
+  });
+
+  it("a row that the chat does not draw is no empty note in the list, and is not counted", () => {
+    const tally = chat();
+    start(tally);
+    for (let i = 0; i < 5; i += 1) run(tally, shell(`echo ${i}`));
+    tally.message({ id: "evidence-7", role: "system", text: "evidence: 3 sources" });
+    tally.message({ id: "dream-ready-1", role: "system", text: "memory is tidy" });
+    expect(close(tally)).not.toContain("note");
+    // The person's own command that was stopped: a sentence and no "$ command".
+    const stopped =
+      "⊘ interrupted — stopped the shell command `sleep 100`; its output is discarded.";
+    tally.message({ id: "sh-9", role: "system", text: stopped });
+    const words = tally.steps.page(0, 99, false).map((it) => `${it.word} ${it.what}`);
+    expect(words.filter((it) => /^(?:note|you) !?$/u.test(it))).toEqual([]);
+    expect(words).toContain(`note ${stopped}`);
   });
 
   it("a call the person said no to never counts as failed", () => {
@@ -1619,7 +2204,7 @@ describe("what stays", () => {
       output: "Tool shell was declined — you chose deny on its approval card.",
       summary: "failed",
     });
-    expect(close(many)).toBe("✓ 6 steps in 0s · ran 5 commands, 1 not run · Ctrl+O all steps");
+    expect(close(many)).toBe("✓ Ran 5 commands");
   });
 
   it("what helps after a refusal stays whole, also when Omega then stops by itself", () => {
@@ -1683,14 +2268,15 @@ describe("what stays", () => {
       output: "exit 3",
       summary: "exit 3",
     });
-    expect(close(tally)).toBe("✗ Ran exit 3, failed · 0.1s · Ctrl+O opens it\n    without output");
+    expect(close(tally)).toBe("✗ exit 3 failed");
   });
 
   it("reads the end of a long output from its file", () => {
     const tally = chat({ readOutput: () => `${"x".repeat(99_000)}\nthe real end` });
     start(tally);
     run(tally, { ...fails("make", "only the beginning"), outputPath: "/saved/output.txt" });
-    expect(close(tally)).toContain("    the real end");
+    const [step] = tally.steps.page(1, 1, false);
+    expect(step!.tail.at(-1)).toBe("the real end");
   });
 
   it("counts all lines of a long change, not the ones that fit the event", () => {
@@ -1707,7 +2293,8 @@ describe("what stays", () => {
       output: `${diff(970)}\n…(truncated)`,
       outputPath: "/saved/output.txt",
     });
-    expect(close(tally)).toContain("+3000 −0");
+    const [step] = tally.steps.page(1, 1, false);
+    expect(step!.right.join(" ")).toContain("+3000 −0");
   });
 
   it("counts the lines that the engine left out of an output, and says so in plain words", () => {
@@ -1720,13 +2307,13 @@ describe("what stays", () => {
         "[Salience compressor collapsed 0 progress frames and 196 repetitive lines.]\n1\n2\n[… 196 similar lines collapsed …]\n199\n200\n",
       ),
     );
-    expect(close(tally)).toBe("✓ Ran seq 1 200 · 200 lines · 0.1s · Ctrl+O opens it");
+    expect(tally.steps.page(1, 1, false)[0]!.right.join(" ")).toContain("200 lines");
     expect(tally.steps.output(tally.steps.page(1, 1, false)[0]!)).toBe(
       "1\n2\n… 196 lines that look alike are left out\n199\n200\n",
     );
   });
 
-  it("a long run fits its counts into two rows", () => {
+  it("a long run is one row too", () => {
     const tally = chat();
     start(tally);
     for (let i = 0; i < 400; i += 1) {
@@ -1737,8 +2324,7 @@ describe("what stays", () => {
     vi.setSystemTime(NOON + 10 * 3_600_000);
     const rows = close(tally).split("\n");
     expect(rows).toEqual([
-      "✓ 1,200 steps in 10h 00m, done at 22:00 · read 400 files, ran 400 commands",
-      "  changed 400 files · /diff · Ctrl+O all steps",
+      "✓ 10h 00m, done at 22:00 · changed 400 files · npm test 399 ended well",
     ]);
   });
 });
@@ -1768,14 +2354,11 @@ describe("texts of the agent", () => {
       run(tally, read("a.ts"));
     }
     const rows = tally.status({ busy: false, statusLabel: "ready" });
-    // The fourth long text is not in the chat, and the closing row says that the list has more.
-    expect(rows.map((it) => it.text)).toEqual([
-      "✓ 5 steps in 0s · read 1 file · and 1 note · Ctrl+O all steps",
-      long(4),
-    ]);
+    // The fourth long text stands only in the list.
+    expect(rows.map((it) => it.text)).toEqual(["✓ Read 1 file", long(4)]);
   });
 
-  it("a fourth long text in front of a long answer is counted as well", () => {
+  it("a fourth long text in front of a long answer stands only in the list as well", () => {
     const tally = chat();
     start(tally);
     for (let i = 0; i < 4; i += 1) {
@@ -1783,7 +2366,7 @@ describe("texts of the agent", () => {
       run(tally, read("a.ts"));
     }
     expect(tally.message(says("a-final-1", long(9))).map((it) => it.text)).toEqual([
-      "✓ 4 steps in 0s · read 1 file · and 1 note · Ctrl+O all steps",
+      "✓ Read 1 file",
       long(9),
     ]);
   });
@@ -1802,12 +2385,123 @@ describe("texts of the agent", () => {
     expect(tally.showsText()).toBe(true);
   });
 
+  it("shows a finished answer while a second look judges it, and says so until the text goes", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, read("a.ts"));
+    tally.delta("It is done.");
+    expect([tally.showsText(), tally.isWhole()]).toEqual([false, false]);
+    tally.checking(true);
+    expect([tally.showsText(), tally.isWhole()]).toEqual([true, true]);
+    vi.advanceTimersByTime(3_000);
+    expect(runs(tally)).toMatch(/^ {2}› Checking the answer · [23]s$/u);
+    tally.checking(false);
+    expect(screen(tally).join("\n")).not.toMatch(/writing/iu);
+    tally.message({ ...row("stream-withdrawn-1", ""), liveStream: "discard" });
+    expect([tally.showsText(), tally.isWhole()]).toEqual([false, false]);
+    expect(screen(tally).join("\n")).not.toMatch(/checking|writing/iu);
+    // A check of an answer that nobody sees yet: the word comes and goes with it.
+    tally.checking(true);
+    expect(tally.showsText()).toBe(false);
+    expect(runs(tally)).toMatch(/Checking the answer/u);
+    tally.checking(false);
+    expect(screen(tally).join("\n")).not.toMatch(/checking/iu);
+  });
+
+  it("the head of the rows does not repeat a text that stands on the screen", () => {
+    const tally = chat();
+    start(tally, "print every line");
+    run(tally, read("a.ts"));
+    tally.delta("Row 1 of the list. ");
+    expect(doing(tally), "nobody sees it yet").toMatch(/^● Row 1 of the list · /u);
+    tally.delta("Row 2 of the list. ".repeat(20));
+    expect(tally.showsText()).toBe(true);
+    for (let time = 0; time < 20; time += 1) {
+      expect(doing(tally)).toMatch(/^● Looking through the files · /u);
+      expect(doing(tally)).not.toContain("of the list");
+      expect(runs(tally)).toMatch(/^ {2}› Writing$/u);
+      vi.advanceTimersByTime(1_000);
+    }
+    // A short answer is seen from the moment on in which it is checked.
+    tally.message(says("a-seg-1", "Row 1."));
+    run(tally, read("b.ts"));
+    tally.delta("It is done.");
+    tally.checking(true);
+    expect(screen(tally)[0]).not.toContain("It is done.");
+    vi.advanceTimersByTime(5_000);
+    expect(screen(tally)[0]).not.toContain("It is done.");
+    expect(runs(tally)).toMatch(/Checking the answer/u);
+  });
+
+  it("a text that goes without a word is no row and no note, however often", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, edit("a.ts"));
+    for (let time = 1; time <= 8; time += 1) {
+      tally.delta("It is done.");
+      const silent = { ...row(`stream-withdrawn-${time}`, ""), liveStream: "discard" } as const;
+      expect(tally.message(silent, "It is done.")).toEqual([]);
+      expect(screen(tally).join("\n")).not.toMatch(/writing/u);
+    }
+    expect(tally.steps.page(0, 99, false).filter(({ word }) => word === "note")).toEqual([]);
+    // One with words still has its place after them.
+    const words = row("stream-withdrawn-9", "Omega went on: it was not done yet.");
+    const told = { ...words, liveStream: "discard" } as const;
+    expect(tally.message(told)).toEqual([told]);
+  });
+
+  it("a stop while a second look judges the answer says that it was not checked, until the work goes on", () => {
+    const stopped = (isChecked: boolean) => {
+      const tally = chat();
+      start(tally);
+      run(tally, edit("package.json"), 5_000);
+      tally.delta("It is done.");
+      if (isChecked) tally.checking(true);
+      tally.stopping();
+      if (isChecked) tally.checking(false);
+      tally.streamEnd("It is done.");
+      tally.status({ busy: false, statusLabel: "interrupted" });
+      return tally;
+    };
+    expect(doing(stopped(true))).toMatch(/^● Stopped by you, the answer is not checked · \d+s$/u);
+    expect(texts(stopped(true).asked("and now?"))).toBe(
+      "■ Stopped at 12:00 after 5s, answer not checked · 1 step, changed package.json",
+    );
+    // Without a check nobody expects one.
+    expect(doing(stopped(false))).toMatch(/^● Stopped by you · \d+s$/u);
+    // It goes on: what was stopped then is no longer the answer.
+    const tally = stopped(true);
+    tally.status({ busy: true });
+    tally.stopping();
+    tally.status({ busy: false, statusLabel: "interrupted" });
+    expect(doing(tally)).toMatch(/^● Stopped by you · \d+s$/u);
+  });
+
+  it("knows a text that repeats the refused answer above it, until its first other word", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, read("a.ts"));
+    expect(tally.isRepeat("Made 3")).toBe(false);
+    tally.message(says("refused-answer-1", "Made 3 files.\nRun it."));
+    for (const [text, isRepeat] of [
+      ["", false],
+      ["Made 3", true],
+      ["Made 3 files.\nRun it.\n", true],
+      ["Made 4", false],
+      ["Made 3 files.\nRun it. Now", false],
+    ] as const)
+      expect(tally.isRepeat(text), text).toBe(isRepeat);
+    tally.status({ busy: false });
+    start(tally);
+    expect(tally.isRepeat("Made 3")).toBe(false);
+  });
+
   it("an answer that comes only as a stream is printed below the closing row", () => {
     const tally = chat();
     start(tally);
     run(tally, shell("ls"));
     expect(tally.streamEnd("Here is the answer.").map((it) => it.text)).toEqual([
-      "✓ Ran ls · 1 line · 0.1s · Ctrl+O opens it",
+      "✓ Ran ls",
       "Here is the answer.",
     ]);
   });
@@ -1848,7 +2542,7 @@ describe("texts of the agent", () => {
       expect(tally.streamEnd(`Part ${i} is done.`)).toEqual([]);
     }
     expect(tally.status({ busy: false, statusLabel: "ready" }).map((it) => it.text)).toEqual([
-      expect.stringMatching(/^✓ 9 steps in 0s · ran 9 commands/u),
+      "✓ Ran 9 commands",
       "Part 8 is done.",
     ]);
   });
@@ -1866,7 +2560,7 @@ describe("texts of the agent", () => {
       if (round < 3) expect(tally.message(row(`goal-iter-${round}-x`, "iteration"))).toEqual([]);
     }
     expect(tally.message(row("goal-done-1", "goal met")).map((it) => it.text)).toEqual([
-      expect.stringMatching(/^✓ 6 steps in 0s · ran 6 commands · Ctrl\+O all steps$/u),
+      "✓ Ran 6 commands · npm test 3 ended well",
       "Round 3 is over.",
       "goal met",
     ]);
@@ -1906,6 +2600,8 @@ describe("which rows reach the chat", () => {
       "omega-withheld-",
       "payer-",
       "permission-mode-",
+      "sched-waits-",
+      "words-go-along-",
       "sentinel-budget-",
       "sentinel-budget-society-",
       "sys-access-",
@@ -1923,6 +2619,9 @@ describe("which rows reach the chat", () => {
       "completion-file-check-",
       "evidence-",
       "goal-iter-",
+      "mem-",
+      "mem-search-",
+      "went-on-",
       "progress-label-",
       "provider-recovery-",
       "soc-plan-start-",
@@ -1936,28 +2635,28 @@ describe("which rows reach the chat", () => {
       "tool-call-cap-",
       "worked-",
     ],
-    checked: ["verify-caveat-"],
+    checked: ["verify-caveat-", "page-unseen-"],
     after: ["normal-turn-goal-open-"],
     replaced: ["replaced-change-"],
   };
   const other = new Set(
-    `told- refused-answer- refused-answer-why- interrupt-left- sys-starts-on- start-safety- undo- redo- auto-model- auto-model-feedback- auto-model-toggle- autocompact-ask- autocompact-failed- autocompact-hold-
+    `told- steps-not-kept- kept-files- sys-program- refused-answer- refused-answer-why- interrupt-left- sys-starts-on- start-safety- undo- redo- auto-model- auto-model-feedback- auto-model-toggle- autocompact-ask- autocompact-failed- autocompact-hold-
     autocompact-released- autocompact-stopped- bg-follow- bg-runtime-
     browser-grounding-unresolved- browser-profile- cancel-task- candidate-resolution-audit-receipt- candidate-resolution-gate-
-    candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- candidate-verify-resolved- cmd- cmd-empty-turn-
+    candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- candidate-verify-resolved- cmd- cmd-empty-turn- ends-
     cmd-err- cmd-late- cmd-progress- cmd-stop- completion-red-green- computed-result-fidelity-unresolved- connect- connect-busy-
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
-    fanout- free-search- forge- forge-not-attached- forge-receipt- forge-refused- forget- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
+    fanout- free-search- forge- forge-not-attached- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
     goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- hooks-config- img- key-home- lane-settled- local-memory-
-    managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- mem- mem-search- memory-masked-
+    managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-
     normal-turn-goal-stop- not-computed- oauth-login- output-limit- past-turns- pid- pinned- post-answer-audit-budget-exhausted-
     post-turn-failed- provider-recovery-failed- qs- queue-limit- queue-stop- queued- reduced-trust- resume-held- rsi- rsi-error-
     sched-cut-off- sched-refused- sched-skip- sched-stop- sched-unsaved- scheduled-cycle- script-run-recording- sh- sh-err-
     sh-esc- sh-esc-unstopped- shell-cmd- sign-in-host- skills-loaded- skills-withheld- soc-nofinal- soc-nofinal-receipts-
     soc-recap- soc-truth- society-refused- society-verify-unconfined- steer- steer-deferred- stream-withdrawn-
-    strict-task-tool-cap-witness- summary-model- sys- sys-demo- sys-hold- sys-keyless- sys-mcp-wait sys-network-none sys-no-held-
+    strict-task-tool-cap-witness- summary-model- sys- sys-bring-over sys-demo- sys-hold- sys-keyless- sys-mcp-wait sys-network-none sys-no-held-
     sys-noboot- sys-noboot-err- sys-noboot-late- sys-noboot-refuse- sys-noboot-slow- sys-queue-restored- sys-resume-empty-
     sys-resumed- sys-retry-fail- sys-retry-ok- sys-retry-start- sys-sanitize- sys-saved-session- sys-shared-session- sys-schedules-not-saved- sys-schedules-unreadable
     sys-shell-noboot- sys-start-drop- sys-start-err sys-start-fix- sys-stored-choice sys-unread- trust-applied- trust-withheld-
@@ -2021,20 +2720,18 @@ describe("which rows reach the chat", () => {
     texts(tally.message(says("a-final-1", "Done.")).slice(0, -1));
 
   it.each([
-    ["soc-start-", 0, ""],
-    ["mcp-late-", 5, "and 495 notes"],
-    ["tool-secret-", 1, "and 499 notes"],
-    ["payer-", 10, "and 490 notes"],
-  ])("500 rows of %s: %d are printed, the others are in the list", (id, count, words) => {
+    ["soc-start-", 0],
+    ["mcp-late-", 5],
+    ["tool-secret-", 1],
+    ["payer-", 10],
+  ])("500 rows of %s: %d are printed, the others are in the list", (id, count) => {
     const { printed, tally } = send(id);
     expect(printed).toHaveLength(count);
     if (id === "payer-") expect(doing(tally)).toMatch(/^● payer- number 499 · \ds · Esc stops$/u);
     expect(tally.steps.page(0, 9_999, false).filter((it) => it.word === "note")).toHaveLength(
       500 - count,
     );
-    const last = closing(tally);
-    if (words === "") expect(last).not.toContain("note");
-    else expect(last).toContain(words);
+    expect(closing(tally)).toMatch(/^✓ [^\n]*$/u);
   });
 
   it("a question of the engine and a refusal are printed, also after the answer", () => {
@@ -2097,7 +2794,7 @@ describe("which rows reach the chat", () => {
     const printed = Array.from({ length: 500 }, (_, i) => write(many, `src/${i}.ts`)).flat();
     expect(printed).toHaveLength(3);
     expect(close(many).split("\n").at(-1)).toBe(
-      "  500 files had changed meanwhile and were written over · Ctrl+O names them",
+      "  500 files had changed meanwhile and were written over",
     );
     const small = chat({}, 60);
     start(small);

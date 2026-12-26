@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  MARKING_DISABLE,
+  MARKING_ENABLE,
   MOUSE_DISABLE,
   MOUSE_ENABLE,
   WHEEL_LINE_STEP,
@@ -13,6 +15,12 @@ function sgr(btn: number, col: number, row: number, press: boolean): string {
 }
 
 describe("MOUSE_ENABLE / MOUSE_DISABLE (escape strings)", () => {
+  it("lists and pages do not ask for the moves of a held button, the chat that marks text does", () => {
+    expect(MOUSE_ENABLE + MOUSE_DISABLE).not.toContain("1002");
+    expect(MARKING_ENABLE).toContain("\x1b[?1002h");
+    expect(MARKING_DISABLE).toContain("\x1b[?1002l");
+  });
+
   it("enable turns on button (1000) + SGR-coordinate (1006) reporting", () => {
     expect(MOUSE_ENABLE).toContain("\x1b[?1000h");
     expect(MOUSE_ENABLE).toContain("\x1b[?1006h");

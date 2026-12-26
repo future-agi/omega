@@ -326,7 +326,7 @@ Describe roles in the words your candidates use, or pass a bidder that reads mea
 
 <details><summary>Source</summary>
 
-The roles from the goal and the fixed set (`packages/core/src/society-runtime.ts:3208-3231`, `packages/core/src/society-goal-roles.ts:29-33`), formation, the fixed set when the goal's roles cannot be formed, and the blocked-formation error (`packages/core/src/society-runtime.ts:3251-3304`). Bidding, the concurrency of 8, the 60-second bid timeout and the tie rule (`packages/core/src/society-emergence.ts:267-460`); the default bidders (`packages/core/src/society-default-bidder.ts:68-81`, `:134-184`). The bidding function adapter (`packages/core/src/society-llm-emergence.ts:200-229`) and the budget refusal (`packages/core/src/society-runtime.ts:2885-2915`).
+The roles from the goal and the fixed set (`packages/core/src/society-runtime.ts:3208-3231`, `packages/core/src/society-goal-roles.ts:29-33`), formation, the fixed set when the goal's roles cannot be formed, and the blocked-formation error (`packages/core/src/society-runtime.ts:3251-3304`). Bidding, the concurrency of 8, the 60-second bid timeout and the tie rule (`packages/core/src/society-emergence.ts:267-472`); the default bidders (`packages/core/src/society-default-bidder.ts:68-81`, `:134-184`). The bidding function adapter (`packages/core/src/society-llm-emergence.ts:200-229`) and the budget refusal (`packages/core/src/society-runtime.ts:2885-2915`).
 
 </details>
 
@@ -339,6 +339,16 @@ A subtask whose objective still tells a member to do that keeps its objective as
 The planner names each subtask's `owner`. Under `assignmentPolicy: "direct"`, a named owner who holds a seat runs that subtask; under `"contract-net"`, the named owner is a preference weighed with each member's load. The reply is otherwise parsed as before. Without a planner, or when its answer holds no usable plan, the run substitutes fallback lanes built from the goal and records a `decomposition-substituted` diagnostic. `createMockDecompositionProvider(plan)` fixes the plan yourself, at no model cost.
 
 When there is no usable plan, the run substitutes fallback lanes built from the goal. That happens when the planner's answer holds no plan, when its plan has fewer than `minimumSubtasks` subtasks, or when no planner runs at all (no `decompositionProvider` and no `workerProvider`). The diagnostics name the cause, such as `plan-too-small` (`plan had 1 subtask (q); a society plan needs 2 or more`), then `decomposition-substituted`. The result says so at top level too: `planSubstituted` is `true` (with `planningFailure`, such as `the planning call failed: 429 too many requests`, when the planner's call itself failed), and the status cannot be `completed`; it is `partial` when every fallback lane finished.
+
+#### Parts that repeat another
+
+A subtask that asks for the same work as an earlier one runs once. Two are the same only when objective, success criterion, owner and dependencies match word for word. Another name, number, sign, file or word, in any language, makes another subtask: grade A and grade A- are two, and so are `save` and `save!`, and `grep -v` and `grep -V`.
+
+These do not count: the capital letter a text begins with, spacing, bold, quotes or brackets round one word, the hyphen in `front-end`, and a full stop, comma, colon, semicolon or `!!` after a word. Nor does a success criterion that says only that the subtask itself is done, such as `<id> is done` or `<id> completed successfully`.
+
+A repeat is named with its text and the subtask that runs for both: in `decompositionDiagnostics` (`child-rejected-duplicate-objective`). A subtask that waited for the repeat waits for the one that runs.
+
+#### Who owns the plan
 
 `decompositionAuthority` says who owns the plan. With `"planner"`, the default, an unusable plan is replaced. With `"fixed"`, it is refused: the run throws, its message lists the diagnostics, and nothing is dispatched. Use `"fixed"` when the plan was already checked, as fan-out admission does.
 
@@ -445,7 +455,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The planner's prompt (`packages/core/src/society-runtime.ts:3335-3345`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3410-3432`), the planner's default (`packages/core/src/society-runtime.ts:3135-3139`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3434-3487`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3586-3588`, `packages/core/src/society-runtime.ts:7287-7291`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3362-3366`, `packages/core/src/tb-task-decomposition.ts:726-743`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
+The planner's prompt (`packages/core/src/society-runtime.ts:3335-3345`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3410-3432`), the planner's default (`packages/core/src/society-runtime.ts:3135-3139`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3434-3487`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3586-3588`, `packages/core/src/society-runtime.ts:7287-7291`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3362-3366`, `packages/core/src/tb-task-decomposition.ts:718-735`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
 
 </details>
 
@@ -931,7 +941,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The tools, their channel and the addressee's turn (`packages/core/src/society-member-ask.ts:159-259`, `:272-330`), where a member gets them (`packages/core/src/society-runtime.ts:4292-4318`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-runtime.ts:4830-4893`). The executor's ask, its tools and the one-line note (`packages/core/src/society-member-ask.ts:367-501`), its call site (`packages/core/src/society-runtime.ts:4398-4401`) and the reasons (`packages/core/src/society-runtime.ts:4769-4772`). The in-lane wait (`packages/core/src/society-peer-review.ts:121-135`, `:92-98`). The asker's approval of an executor's ask, and the refusals the channel records (`packages/core/src/society-member-ask.ts:173-179`, `:503-607`, `packages/core/src/society-runtime.ts:4781-4785`); the peer rounds' message-budget notice (`packages/core/src/society-peer-review.ts:86-91`, `packages/core/src/society-runtime.ts:4846-4850`) and the revision notice (`packages/core/src/society-peer-review.ts:209-211`, `packages/core/src/society-runtime.ts:3865-3872`). omega chat's routes (`packages/cli/src/chat/delegate-society-wiring.ts:282-287`, `packages/cli/src/society/run-society.ts:358-359`) and its member runner (`packages/cli/src/society/tool-member-runner.ts:448-457`, `:451`); the harness's members (`packages/agent-harness/src/agent/society.ts:267-293`).
+The tools, their channel and the addressee's turn (`packages/core/src/society-member-ask.ts:159-259`, `:272-330`), where a member gets them (`packages/core/src/society-runtime.ts:4292-4318`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-runtime.ts:4830-4893`). The executor's ask, its tools and the one-line note (`packages/core/src/society-member-ask.ts:367-501`), its call site (`packages/core/src/society-runtime.ts:4398-4401`) and the reasons (`packages/core/src/society-runtime.ts:4769-4772`). The in-lane wait (`packages/core/src/society-peer-review.ts:121-135`, `:92-98`). The asker's approval of an executor's ask, and the refusals the channel records (`packages/core/src/society-member-ask.ts:173-179`, `:503-607`, `packages/core/src/society-runtime.ts:4781-4785`); the peer rounds' message-budget notice (`packages/core/src/society-peer-review.ts:86-91`, `packages/core/src/society-runtime.ts:4846-4850`) and the revision notice (`packages/core/src/society-peer-review.ts:209-211`, `packages/core/src/society-runtime.ts:3865-3872`). omega chat's routes (`packages/cli/src/chat/delegate-society-wiring.ts:375-380`, `packages/cli/src/society/run-society.ts:358-359`) and its member runner (`packages/cli/src/society/tool-member-runner.ts:487-496`, `:490`); the harness's members (`packages/agent-harness/src/agent/society.ts:267-293`).
 
 </details>
 
@@ -2614,7 +2624,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The destructured defaults and how each field is passed on (`packages/core/src/delegate-society-tool.ts:483-524`, `:766-849`); the default roles (`packages/core/src/delegate-society-tool.ts:181-186`).
+The destructured defaults and how each field is passed on (`packages/core/src/delegate-society-tool.ts:490-531`, `:778-867`); the default roles (`packages/core/src/delegate-society-tool.ts:188-193`).
 
 </details>
 
@@ -2714,7 +2724,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The bounds (`packages/core/src/delegate-society-tool.ts:526-559`), the metadata (`packages/core/src/delegate-society-tool.ts:595-608`) and the termination reason on the result (`packages/core/src/delegate-society-tool.ts:1088`).
+The bounds (`packages/core/src/delegate-society-tool.ts:533-566`), the metadata (`packages/core/src/delegate-society-tool.ts:602-615`) and the termination reason on the result (`packages/core/src/delegate-society-tool.ts:1106`).
 
 </details>
 
@@ -2882,13 +2892,13 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-What `executionSucceeded` requires and the answer constraint (`packages/core/src/delegate-society-tool.ts:978-1066`).
+What `executionSucceeded` requires and the answer constraint (`packages/core/src/delegate-society-tool.ts:996-1084`).
 
 </details>
 
 ### Fan-out admission: fanOutAdmission, memberWorkspaceIsolation and fanOutAdmissionGate
 
-Fan-out admission is on by default. When the model's call carries `children`, the model names the lanes itself: 2 to 8 of them (`admissionMaxChildren`, any whole number of at least 2). Each child has an `id`, a `goal`, a specialist `role`, `independent: true` and a `scope`. Its `successCriterion` uses the word "exactly" and quotes text the member's tool output must contain. The tool admits or refuses the plan before any member runs, and one tool admits one delegation. An admitted plan runs at depth 0, with `"direct"` assignment and no peer round. A call with only `task` skips admission and runs the society as before, and a call that carries `children` cannot also set `depth`, `roles` or `maxAgents`. `fanOutAdmission: true`, as below, makes `children` required, so a task-only call returns to the root; `fanOutAdmission: false` turns admission off and drops `children` from the input schema.
+Fan-out admission is on by default. When the model's call carries `children`, the model names the lanes itself: 2 to 8 of them (`admissionMaxChildren`, any whole number of at least 2). Each child has an `id`, a `goal`, a specialist `role`, `independent: true` and a `scope`. Its `successCriterion` uses the word "exactly" and quotes text the member's tool output must contain. The tool admits or refuses the plan before any member runs, and one tool admits one delegation. An admitted plan runs at depth 0, with `"direct"` assignment and no peer round, and each child has a member of its own: the second and third `explore` are `explore-2` and `explore-3`. A call with only `task` skips admission and runs the society as before, and a call that carries `children` cannot also set `depth`, `roles` or `maxAgents`. `fanOutAdmission: true`, as below, makes `children` required, so a task-only call returns to the root; `fanOutAdmission: false` turns admission off and drops `children` from the input schema.
 
 `memberWorkspaceIsolation` is your claim about the executor. With `"shared-workspace"`, the default, members share one workspace: a lane that may change files, such as a `fix` role, makes the whole plan run one lane at a time, and so do lanes whose scopes overlap. With `"read-only-lanes"`, you promise no member can write, and the plan keeps its width.
 
@@ -2982,7 +2992,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The gate and the one-delegation rule (`packages/core/src/delegate-society-tool.ts:656-717`), admission and isolation (`packages/core/src/delegate-society-tool.ts:1342-1536`), and the mutating-lane check (`packages/core/src/delegate-society-tool.ts:1856-1859`).
+The gate and the one-delegation rule (`packages/core/src/delegate-society-tool.ts:663-725`), admission and isolation (`packages/core/src/delegate-society-tool.ts:1365-1561`), and the mutating-lane check (`packages/core/src/delegate-society-tool.ts:1896-1899`).
 
 </details>
 
@@ -3105,7 +3115,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-How these fields reach the tree (`packages/core/src/delegate-society-tool.ts:844-867`), the identity taken from the call id (`packages/core/src/delegate-society-tool.ts:2011-2024`), the replay events and counts (`packages/core/src/delegate-society-tool.ts:1083`, `:1102`), and the failure result (`packages/core/src/delegate-society-tool.ts:1127-1139`).
+How these fields reach the tree (`packages/core/src/delegate-society-tool.ts:862-885`), the identity taken from the call id (`packages/core/src/delegate-society-tool.ts:2051-2064`), the replay events and counts (`packages/core/src/delegate-society-tool.ts:1101`, `:1120`), and the failure result (`packages/core/src/delegate-society-tool.ts:1145-1157`).
 
 </details>
 

@@ -12,9 +12,9 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { TOOL_CALLS_ON_FIX, isAuthError, isBareForbidden, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, isUsageLimitError, isWithoutCopilotPlan, moreTimeSetting, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
-import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { hadBegun, isHeldOpen } from "./held-open-words.js"; import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js"; import { waitInWords } from "./asked-wait.js";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import type { PathsAre } from "./shown-secrets.js"; import { safeTuiDetailText } from "./tui/error-safety.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
 export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | "other";
@@ -67,22 +67,22 @@ function statusAndJson(flat: string): { readonly status: string; readonly json: 
 }
 
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
-export function oneShotFailureDetail(message: string): string {
-  const flat = oneLine(message);
+export function oneShotFailureDetail(message: string, paths: PathsAre = "shown"): string {
+  const flat = oneLine(message), inWords = (text: string): string => truncateText(safeTuiDetailText(text, Number.MAX_SAFE_INTEGER, paths), 300);
   const body = statusAndJson(flat);
   if (body !== undefined) {
     try {
       const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
       const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body.status} ${oneLine(text)}${body.note === "" ? "" : ` (${body.note})`}`, Number.MAX_SAFE_INTEGER), 300);
+        return inWords(`${body.status} ${oneLine(text)}${body.note === "" ? "" : ` (${body.note})`}`);
       }
     } catch {
       // Not JSON after all: the whole line below.
     }
   }
   const stripped = errorPage(flat) ?? flat.replace(/^Model provider \S+ failed:\s*/u, "");
-  return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
+  return inWords(stripped.length > 0 ? stripped : "the provider returned an empty error");
 }
 
 export function classifyOneShotTurnFailure(reply: string, record?: true): OneShotTurnFailureCause {
@@ -99,13 +99,14 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
   const resume = input.sessionId === undefined ? undefined : input.resume ?? goOnCommand({ session: input.sessionId }).command, note = input.resumeNote ?? "";
   const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
   const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
-  const detail = refused?.detail ?? oneShotFailureDetail(input.message);
+  const detail = refused?.detail ?? oneShotFailureDetail(input.message, "masked"); // it often ends in a log
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
   const name = backend ?? "the model backend";
   const again = "then run this command again";
   const moreTime = moreTimeSetting(input.message);
   const fixes: { fix: string; next: string[] } = (() => {
+    if (isHeldOpen(input.message)) return { fix: `${hadBegun(input.message) ? "The provider stopped in its answer and only held the request open" : "The provider only held the request open and sent no word of an answer. It may be busy"}. Run this command again, or with another model (\`omega models\` lists them).${moreTime === undefined ? "" : ` To wait longer, set ${moreTime} to more milliseconds.`}`, next: ["omega models"] };
     if (moreTime !== undefined) return { fix: `The model took longer than Omega waits. Set ${moreTime} to more milliseconds, or to 0 for no limit, ${again}.`, next: [] };
     switch (kind) {
       case "credential":

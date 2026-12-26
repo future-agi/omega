@@ -1,4 +1,4 @@
-/** Two goals are compared in every script: different work is kept, and work that is said twice is still refused. */
+/** Two goals are compared in every script: different work is kept, and work that is said twice in the same words is still refused. */
 import { describe, expect, it } from "vitest";
 
 import { createDelegateSocietyTool } from "./delegate-society-tool.js";
@@ -103,8 +103,15 @@ const kept = (...objectives: readonly string[]): readonly string[] =>
     })),
   ).map((lane) => lane.id);
 
-/** Typed on another keyboard: other punctuation, more spaces, and every letter apart from its marks. */
+/** Typed on another keyboard: more spaces, every letter apart from its marks, and no full stop at the end. */
 const typedAgain = (goal: string): string =>
+  `  ${goal
+    .replace(/[.。।]$/u, "")
+    .replaceAll(" ", "  ")
+    .normalize("NFD")} `;
+
+/** The same letters with other signs between and around them. */
+const otherSigns = (goal: string): string =>
   `  « ${goal.replace(/[.,:،、。।]/gu, "  —  ").normalize("NFD")} » !`;
 
 describe("goals in every script", () => {
@@ -114,12 +121,14 @@ describe("goals in every script", () => {
   });
 
   it.each(GOALS)(
-    "%s: a goal that is said twice is one piece of work",
+    "%s: a goal that is said twice in the same words is one piece of work, and one more word makes two",
     (_script, twice, _sorted, please) => {
-      expect(normalizeObjectiveText(typedAgain(twice))).toBe(normalizeObjectiveText(twice));
+      expect(normalizeObjectiveText(otherSigns(twice))).toBe(normalizeObjectiveText(twice));
       expect(kept(twice, typedAgain(twice))).toEqual(["lane-1"]);
-      // Nearly the same words are the same work, when nothing in the criterion tells the two apart.
-      expect(kept(twice, please + twice)).toEqual(["lane-1"]);
+      // Nothing here knows that this word only asks politely, or that a sign says nothing: a word can be a town, and a sign a grade
+      // or an option. Work that is left out is worse than work that is done twice.
+      expect(kept(twice, please + twice)).toEqual(["lane-1", "lane-2"]);
+      expect(kept(twice, otherSigns(twice))).toEqual(["lane-1", "lane-2"]);
     },
   );
 

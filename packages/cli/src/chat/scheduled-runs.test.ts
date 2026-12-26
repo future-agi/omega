@@ -37,6 +37,7 @@ const once = (id: string, extra: Partial<ScheduledTask> = {}): ScheduledTask => 
   status: "pending",
   fireCount: 0,
   createdAt: 0,
+  ranAt: "provider",
   trigger: { kind: "once", at: 1 },
   ...extra,
 });
@@ -245,7 +246,7 @@ it("a run whose window was killed is named by the next window of a person, not b
   const { root, saved } = workspaceWith([
     once("lost", { status: "fired", fireCount: 1, takenBy: [killed] }),
   ]);
-  const notice = "scheduled task lost was cut off: its window closed before the run ended.";
+  const notice = '"Describe fixture lost." was cut off: its window closed before the run ended.';
   const stderr = vi.spyOn(process.stderr, "write");
   // A script start is told by any one of these: its arguments also count in a terminal.
   for (const options of [
@@ -262,7 +263,6 @@ it("a run whose window was killed is named by the next window of a person, not b
   expect(stderr.mock.calls.join("")).not.toContain("cut off");
   const first = await lineChat(root, ["/exit"], { person: true });
   expect(count(first.output, notice)).toBe(1);
-  expect(first.output).toContain("Its prompt: Describe fixture lost.");
   expect((await lineChat(root, ["/exit"], { person: true })).output).not.toContain("cut off");
 }, 60_000);
 
@@ -552,7 +552,7 @@ describe("a run whose window is gone", () => {
   it("is not called lost while its prompt waits in the queue of a chat that goes on", () => {
     expect(scheduleCutOffNotice(lost("one"))).toContain("It is not run again; schedule it anew");
     expect(scheduleCutOffNotice(lost("one"), true)).toContain(
-      "Its prompt waits in the queue: /queue shows it. Its prompt: Describe fixture one.",
+      "It waits in the queue: /queue shows it.",
     );
   });
 

@@ -3,9 +3,10 @@
  * Everything stands at the left, one thing after the other; nothing here is a word of the person or the code of a command.
  *
  *   ● Fixing the sign-in check · 24m 05s · Esc stops
- *     ✓ Found the cause: the session cookie was set twice
+ *     · Found the cause: the session cookie was set twice
  *     ✓ Changed login.ts and session.ts
  *     › Running npm test · 12s
+ *       src/login.test.ts: 12 tests passed
  */
 import { commandWords } from "./command-words.js";
 import { actionWords, capital, doingWords, reachedRows, sortSentences } from "./run-reached.js";
@@ -25,6 +26,8 @@ import {
   type TeamInRun,
   type WrittenCall,
 } from "./run-state.js";
+import { freeSearchWaitsSince, WHY_SEARCH_WAITS } from "../free-search-notice.js";
+import { stepName, stepPhrase } from "./step-names.js";
 import {
   cells,
   count,
@@ -33,6 +36,7 @@ import {
   longTime,
   oneLine,
   plainSentences,
+  A_COMMAND,
   NEXT_STEP,
   plural,
   runsAgents,
@@ -43,19 +47,24 @@ import {
 export interface BlockRow {
   readonly first: boolean;
   /** `●` what it is doing, `✓` `✗` what was reached, `›` what runs now; nothing in front of a word to the person. */
-  readonly mark: "●" | "✓" | "✗" | "›" | "";
+  readonly mark: "●" | "✓" | "✗" | "·" | "›" | "";
   readonly text: string;
   /** Omega needs the person, or it seems to be stuck. */
   readonly warn: boolean;
   /** It says how many helpers are at work. */
   readonly team?: boolean;
+  /** What a command printed: weaker than Omega's own words. */
+  readonly quoted?: true;
 }
 
 /** What it is doing stays this long, what runs now this long. */
 const SENTENCE_MS = 5_000;
 const SECOND_ROW_MS = 1_000;
+/** The first searches of a row are answered within this time: then nothing has to be explained. */
+const SEARCH_WAITS_MS = 3_000;
 /** What the agent said is preferred to its thoughts for this long. */
 const FRESH_MS = 30_000;
+const CHECKING = "Checking the answer";
 /** A command that failed this often without a success in between. */
 const STUCK_AFTER = 3;
 /** What was reached takes so many rows. */
@@ -127,7 +136,10 @@ export function createRunBlock(
     }
     const spent = ` · ${time(elapsed(run, now()))}`;
     if (run.phase === "paused") return restRows(run, pausedWords(run), spent, PAUSED_NEXT);
-    if (run.phase === "stopped") return restRows(run, "Stopped by you", spent, STOPPED_NEXT);
+    if (run.phase === "stopped") {
+      const words = `Stopped by you${run.answerUnchecked ? ", the answer is not checked" : ""}`;
+      return restRows(run, words, spent, STOPPED_NEXT);
+    }
     if (run.phase === "stopping") {
       const last = [...s.running.values()].find((step) => !step.own);
       const waits = last === undefined ? "" : `, waiting for ${nameOf(last)} to end`;
@@ -146,11 +158,17 @@ export function createRunBlock(
     const below = workRow(run);
     // The question of the first Esc stands whole: behind it is what the keys do.
     if (asked !== undefined) return [row("●", asked(width()), "", true), ...doneRows(run), below];
+    const printed = printedRow();
     const need = needWords(run);
     const words = need ?? headWords(run);
     const stop = asksFirst === true ? " · Esc asks, then stops" : STOPS;
     if (width() - cells(spent + stop) >= LEAST_WORDS)
-      return [row("●", words, spent + stop, need !== undefined), ...doneRows(run), below];
+      return [
+        row("●", words, spent + stop, need !== undefined),
+        ...doneRows(run, REACHED_ROWS - printed.length),
+        below,
+        ...printed,
+      ];
     // The way to stop it matters more there than how long the step runs.
     const withStop = [
       below.text,
@@ -162,10 +180,11 @@ export function createRunBlock(
     return [
       row("●", words, spent, need !== undefined),
       withStop === undefined ? below : { ...below, text: withStop },
+      ...printed,
     ];
   };
 
-  const doneRows = (run: Run): readonly BlockRow[] =>
+  const doneRows = (run: Run, most = REACHED_ROWS): readonly BlockRow[] =>
     isSmall()
       ? []
       : reachedRows(
@@ -173,9 +192,22 @@ export function createRunBlock(
           s.facts.plan?.finished ?? [],
           // Its helpers are done, and the last row says what Omega does itself.
           agentsWork() ? undefined : s.facts.team?.ended,
-          REACHED_ROWS,
+          most,
           width() - 2,
         ).map(({ mark, text }) => row(mark, text));
+
+  /**
+   * The newest line of the command that the row above names. It stands from its first line to its end, in the place of a row
+   * that says what was reached, so that the rows do not jump. A low window has no room for it, and one that is read aloud
+   * would never be quiet.
+   */
+  const printedRow = (): readonly BlockRow[] => {
+    const live = [...s.running.values()].find((step) => !step.own);
+    if (live?.printed === undefined || isSmall() || s.window.calm) return [];
+    if (secondRow?.key.startsWith(`now ${live.row.seq} `) !== true) return [];
+    const text = `  ${fit(live.printed.trim(), width() - 2)}`;
+    return [{ first: false, mark: "", text, warn: false, quoted: true }];
+  };
 
   /** The card with the question stands below. In a low window it needs the row itself, and says itself that it waits. */
   const waitingRows = (): readonly BlockRow[] => {
@@ -242,13 +274,17 @@ export function createRunBlock(
    */
   const showsText = (): boolean => {
     if (s.open || s.run === undefined || (s.run.steps === 0 && !s.run.goal)) return true;
+    // It is finished: the person can read it while a second look judges it.
+    if (isChecked() && s.written.chars > 0) return true;
     return isLongText(s.written.chars, s.written.lines) && s.run.longTexts < LONG_TEXTS_IN_A_RUN;
   };
 
   /** What it is doing, in its own newest words. They stay for five seconds at least. */
   const headWords = (run: Run): string => {
-    // A long text is drawn above the rows; what it says is not said twice.
-    const live = showsText() ? "" : doingIn(wholeSentences(plainSentences(s.written.head)));
+    // A text that stands on the screen above these rows is not said here a second time.
+    const isAbove = showsText();
+    if (isAbove && headline?.live === true) headline = undefined;
+    const live = isAbove ? "" : doingIn(wholeSentences(plainSentences(s.written.head)));
     thought = thoughtOfNow(run) ?? thought;
     const { said } = run;
     const fresh = said !== undefined && now() - said.at < FRESH_MS;
@@ -305,11 +341,22 @@ export function createRunBlock(
     s.call !== undefined && s.call.what !== NEXT_STEP && now() - s.call.since >= SECOND_ROW_MS
       ? s.call
       : undefined;
-  /** `Writing index.html, 12,000 characters`: a long path gives way, the number does not. */
+  /** `Writing index.html, 12,000 characters`: a long path gives way, the number does not. A command is short. */
   const callWords = ({ what, chars }: WrittenCall, end: string): string => {
-    const much = chars === 0 ? "" : `, ${plural(chars, "character")}`;
+    const much = chars === 0 || what === A_COMMAND ? "" : `, ${plural(chars, "character")}`;
     const room = width() - 2 - cells(`Writing ${much}${end}`);
     return `Writing ${fit(what, Math.max(4, room))}${much}${end}`;
+  };
+
+  /** Why a free web search waits for its turn, when nothing but searches runs. */
+  const searchWaitWords = (running: readonly RunningStep[]): string | undefined => {
+    const from = freeSearchWaitsSince();
+    if (from === undefined || now() - from < SEARCH_WAITS_MS) return undefined;
+    if (running.some((step) => step.row.tool !== "web_search")) return undefined;
+    const end = since(from);
+    const room = width() - 2 - cells(end);
+    const words = WHY_SEARCH_WAITS.find((form) => cells(form) <= room);
+    return (words ?? WHY_SEARCH_WAITS.at(-1)!) + end;
   };
 
   /** What runs now; for a team what its board says of it. A quick step stays for a second. */
@@ -322,7 +369,8 @@ export function createRunBlock(
       live !== undefined
         ? {
             key: `now ${live.row.seq} ${running.length}`,
-            draw: () => runningWords(running, width() - 12) + since(live.row.at),
+            draw: () =>
+              searchWaitWords(running) ?? runningWords(running, width() - 12) + since(live.row.at),
           }
         : call !== undefined
           ? {
@@ -341,6 +389,8 @@ export function createRunBlock(
               draw: () => {
                 const words = modelWords(run);
                 if (words !== undefined) otherwiseAt = now();
+                if (words === CHECKING && isChecked())
+                  return CHECKING + since(s.written.checkedSince ?? now());
                 return (
                   words ?? `Thinking${since(Math.max(s.quietSince, run.startedAt, otherwiseAt))}`
                 );
@@ -354,8 +404,13 @@ export function createRunBlock(
       secondRow = { ...next, shownAt: secondRow?.key === next.key ? secondRow.shownAt : now() };
     return row("›", secondRow.draw());
   };
+  /** Behind an answer of the person the old notice stands for a moment: that was no silence of the model. */
   const silentFor = (): string | undefined =>
-    s.running.size > 0 ? undefined : /^no data for (.+)$/u.exec(model()?.notice ?? "")?.[1];
+    s.running.size > 0 || now() - s.repliedAt < AFTER_A_REPLY_MS
+      ? undefined
+      : /^no data for (.+)$/u.exec(model()?.notice ?? "")?.[1];
+  /** The answer is finished, and a second look judges it. */
+  const isChecked = (): boolean => s.written.checkedSince !== undefined;
   /** What the model does while no step runs; undefined when it only thinks. */
   const modelWords = (run: Run): string | undefined => {
     const activity = model();
@@ -365,6 +420,7 @@ export function createRunBlock(
     if (again !== null)
       return again[1] === undefined ? "Trying again now" : `Trying again in ${again[1]}`;
     if (activity?.tone === "retry") return "Trying again";
+    if (isChecked()) return CHECKING;
     const silent = silentFor();
     if (silent !== undefined) return `No word from the model for ${silent}`;
     if (s.written.chars === 0) return undefined;
@@ -408,6 +464,8 @@ function cutWords(cut: { readonly about: string; readonly afterMs: number }, roo
   return `Cut off: ${fit(cut.about, left - cells(end))}${end}`;
 }
 
+const AFTER_A_REPLY_MS = 5_000;
+
 const PAUSED_NEXT = [
   "/continue goes on where it was, or write something else",
   "/continue goes on, or write something else",
@@ -424,21 +482,19 @@ function runningWords(running: readonly RunningStep[], room: number): string {
     if (first.kind === "run") return `Running ${plural(running.length, "command")}`;
   }
   const more = running.length > 1 ? ` and ${count(running.length - 1)} more` : "";
-  const { kind, row } = first;
-  const words = runsAgents(row.tool ?? "")
+  const words = runsAgents(first.row.tool ?? "")
     ? "Getting the helpers ready"
-    : kind === "search" && !/^(?:the web\b|files$)/u.test(row.what)
-      ? `Searching for ${row.what}`
-      : kind === "list"
-        ? `Looking at ${row.what}`
-        : `${capital(row.word)} ${nameOf(first)}`;
+    : capital(
+        stepPhrase(
+          { kind: first.kind, about: first.row.what, command: first.command },
+          "running",
+        ).join(" "),
+      );
   return fit(words, room - cells(more)) + more;
 }
 
-/** What a step is about; a command in words, never its code, and no arguments of other tools. */
 function nameOf(step: RunningStep | DoneStep): string {
-  const about = "about" in step ? step.about : step.row.what;
-  return step.command?.name ?? (step.kind === "use" ? about.replace(/ · \w+=.*$/su, "") : about);
+  return stepName("about" in step ? step : { ...step, about: step.row.what });
 }
 
 /** A sentence that is still being written is not shown yet. */

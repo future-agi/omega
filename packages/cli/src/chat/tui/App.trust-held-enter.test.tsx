@@ -44,6 +44,7 @@ const STATUS: TuiStatus = {
   statusLabel: "ready",
 };
 const ENTER = "\r";
+const DOWN = "\x1b[B";
 const UP = "\x1b[A";
 const REPEAT_MS = 33;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,7 +73,7 @@ async function openCard(waiting: readonly string[]) {
     />,
   );
   const screen = (): string => (lastFrame() ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ");
-  await vi.waitFor(() => expect(screen()).toMatch(/trust check/i));
+  await vi.waitFor(() => expect(screen()).toMatch(/do you trust the folder/i));
   let holding: ReturnType<typeof setInterval> | undefined;
   const release = (): void => clearInterval(holding);
   registerSettleCleanup(async () => release());
@@ -86,9 +87,15 @@ async function openCard(waiting: readonly string[]) {
         await vi.waitFor(() => expect(screen()).toContain(TRUST_TEXT_KEPT));
       }
       await promptTakesEnter();
-      if (answer === "trust") {
-        stdin.write(UP);
+      if (answer === "no") {
+        stdin.write(DOWN);
         await sleep(50);
+      } else if (typed !== "") {
+        // A key for the question, so that the Enter behind it is one too and does not send the words.
+        for (const key of [DOWN, UP]) {
+          stdin.write(key);
+          await sleep(50);
+        }
       }
       stdin.write(ENTER);
       holding = setInterval(() => stdin.write(ENTER), REPEAT_MS);
@@ -113,7 +120,7 @@ describe("Enter held on the trust card while waiting messages come back to the c
     async ({ refused, typed, answer }) => {
       const app = await openCard([refused, "first question", "second question"]);
       await app.answerHoldingEnter(typed, answer);
-      const box = `› first question second question${typed === "" ? "" : ` ${typed}`}`;
+      const box = `❯ first question second question${typed === "" ? "" : ` ${typed}`}`;
       await vi.waitFor(() => expect(app.screen()).toContain(box), { timeout: 30_000 });
       await settled();
       expect(app.sent()).toEqual([]);
@@ -151,7 +158,7 @@ describe("Enter held on the trust card while waiting messages come back to the c
     async ({ waiting, typed, box }) => {
       const app = await openCard(waiting);
       await app.answerHoldingEnter(typed, "trust");
-      const shown = `› ${box.join(" ")}`;
+      const shown = `❯ ${box.join(" ")}`;
       await vi.waitFor(() => expect(app.screen()).toContain(shown), { timeout: 30_000 });
       await settled();
       expect(app.sent()).toEqual([]);
@@ -163,7 +170,7 @@ describe("Enter held on the trust card while waiting messages come back to the c
   it("ends when the person edits the text that came back", async () => {
     const app = await openCard(["/mode full-access", "first question"]);
     await app.answerHoldingEnter("my draft", "trust");
-    await vi.waitFor(() => expect(app.screen()).toContain("› first question my draft"), {
+    await vi.waitFor(() => expect(app.screen()).toContain("❯ first question my draft"), {
       timeout: 30_000,
     });
     app.release();

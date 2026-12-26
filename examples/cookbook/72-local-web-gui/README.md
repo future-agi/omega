@@ -155,7 +155,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1861-1867`); the on-disk store (`packages/cli/src/web-command.ts:1887-1892`).
+Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1862-1868`); the on-disk store (`packages/cli/src/web-command.ts:1888-1893`).
 
 </details>
 
@@ -237,13 +237,13 @@ The checks (`packages/cli/src/web-command.ts:344-396`) and where every request p
 > - By default `omega web` serves its own agent, `omega-web-chat`, with fixed instructions, session memory and automatic learning. `omega web --spec <file>` serves your agent spec instead, on the server's model and web toolkit; its `tools` list can only narrow that toolkit.
 > - It binds 127.0.0.1 unless you pass `--host`. The per-start token and its cookie-free session header stop other programs and users on the same machine that do not have the printed address, and the Origin and Host checks stop other websites and DNS rebinding. Anyone who can read the address `omega web` printed, such as in a shared terminal log, can sign in once. A non-loopback `--host` exits 1 unless `--allow-remote` is also given; then the Host is not checked, and without TLS the server warns on stderr.
 > - The model is offered the governed toolkit, every tool `/api/tools` lists, and those tools act in `--workspace` (by default the directory you start in) with no approval prompt. The sandbox keeps `.git`, `.env`, `.ssh`, `secrets` and `.omega`, and the home credential stores (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.npmrc` and the others the sandbox docs list), off-limits and denies the listed commands; `--confine-shell auto`, the default, has macOS confine the shell to the workspace. Shell commands of low and moderate risk run; high and critical ones are refused.
-> - A turn that reads as a task, and whose tools wrote a file or ran a command, gets an extra model call: an adversarial verifier on the same model. Short questions, and turns whose tools only read, skip it.
+> - An adversarial verifier on the same model checks an answer only when the message asks for it ("write the build steps and double-check them") or `OMEGA_CHAT_VERIFY_RETRIES` is set: one more model call. Files written or commands run do not bring it.
 > - Sessions and traces live in memory and are gone when the process stops.
 > - The backends are `echo` (the default), `gateway`, and the Omega Connect vendors such as `anthropic`, `openai`, `ollama` and `lmstudio`. A vendor with no credential exits 1 instead of falling back to echo. `vertex` serves Gemini on Vertex AI from the key file named by `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS`, and exits 1 without one.
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1863-1869`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:416`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:787-797`, `packages/cli/src/chat/omega-runtime.ts:820-833`); the vendor list (`packages/cli/src/connect/backend.ts:377`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
+The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1864-1870`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:416`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:825-835`, `packages/cli/src/chat/omega-runtime.ts:858-871`); the vendor list (`packages/cli/src/connect/backend.ts:377`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
 
 </details>
 

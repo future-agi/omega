@@ -27,7 +27,15 @@ export function hasFlag(args: readonly string[], flag: string): boolean {
 }
 
 export function writeOut(io: ChatCommandIo, value: string): void {
-  (io.stdout ?? process.stdout).write(value);
+  // The first screen of a chat that still starts takes it above its box (first-screen.ts puts itself there).
+  const screen =
+    io.stdout === undefined
+      ? (ownField(globalThis, Symbol.for("omega.chat.first-screen")) as
+          | { readonly say: (text: string) => void }
+          | undefined)
+      : undefined;
+  if (screen !== undefined) screen.say(value);
+  else (io.stdout ?? process.stdout).write(value);
 }
 
 /**
@@ -36,6 +44,44 @@ export function writeOut(io: ChatCommandIo, value: string): void {
  */
 export function writePlainOut(io: ChatCommandIo, value: string): void {
   writeOut(io, value.startsWith("{") ? value : sanitizeExternalTerminalText(value));
+}
+
+/**
+ * What Omega says beside an answer of the line chat: a helper that ended, work that an earlier chat left behind, a hook that
+ * did not run. Such a line comes when it is ready, so it could fall behind the last word of an answer, in the same row. Here
+ * all of them wait for the end of the answer. Where a script reads the answer (a pipe, `-p`, `--json`), they go to stderr.
+ */
+export interface BesideAnswer {
+  /** Said at once while nothing is answered, otherwise after the answer, on rows of its own. */
+  readonly say: (text: string) => void;
+  /** From here on the screen belongs to the answer. */
+  readonly begins: () => void;
+  readonly ended: () => void;
+}
+
+/** `isRead`: a person reads this chat on a screen. */
+export function createBesideAnswer(io: ChatCommandIo, isRead: boolean): BesideAnswer {
+  const asRows = (text: string): string => (text.endsWith("\n") ? text : `${text}\n`);
+  const toStderr = (text: string): void => void (io.stderr ?? process.stderr).write(asRows(text));
+  const write = (text: string): void => (isRead ? writeOut(io, asRows(text)) : toStderr(text));
+  const held: string[] = [];
+  /** Omega can end in the middle of an answer. What waits must not be lost then: it can say where a helper's work lies. */
+  const sayAtExit = (): void => held.splice(0).forEach(toStderr);
+  let isAnswering = false;
+  return {
+    say: (text) => {
+      if (!isRead || !isAnswering) return write(text);
+      if (held.push(text) === 1) process.once("exit", sayAtExit);
+    },
+    begins: () => {
+      isAnswering = true;
+    },
+    ended: () => {
+      isAnswering = false;
+      process.off("exit", sayAtExit);
+      held.splice(0).forEach(write);
+    },
+  };
 }
 
 export function contentToText(content: ModelStreamEvent["content"] | RunOutput["content"]): string {

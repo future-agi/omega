@@ -147,7 +147,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:914-943`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5307-5308`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6385-6395`), and a second empty turn throws (`packages/core/src/runtime.ts:6429`).
+The error: `packages/core/src/runtime.ts:914-943`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5309-5310`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6387-6397`), and a second empty turn throws (`packages/core/src/runtime.ts:6431`).
 
 </details>
 
@@ -170,7 +170,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:2389`). The skipped call and the second one: `packages/core/src/runtime.ts:6169-6187`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:2389`). The skipped call and the second one: `packages/core/src/runtime.ts:6171-6189`.
 
 </details>
 
@@ -368,7 +368,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 **What you see.** Outbound connections from `omega` while you work offline, or at start-up.
 
-**Why.** Once a day at most, the CLI checks for an update in the background, and it can refresh the models.dev model catalogue.
+**Why.** When a chat starts, and once an hour while it is open, the CLI checks for an update in the background, and it can refresh the models.dev model catalogue.
 
 **Fix.** Set `OMEGA_NO_UPDATE_CHECK=1` to turn off the update check, and `OMEGA_OFFLINE=1` to stop the catalogue refresh. [Self-hosting](../../deploy/self-hosting.md#network-what-omega-contacts-on-its-own) lists everything Omega contacts on its own.
 
@@ -376,7 +376,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-The daily interval: `packages/cli/src/update/start-notice.ts:31`. The opt-outs: `packages/cli/src/update/update-command.ts:734-736`, `packages/cli/src/connect/models-dev.ts:183`.
+How often: `packages/cli/src/update/start-notice.ts:33-37`. The opt-outs: `packages/cli/src/update/update-command.ts:734-736`, `packages/cli/src/connect/models-dev.ts:183`.
 
 </details>
 

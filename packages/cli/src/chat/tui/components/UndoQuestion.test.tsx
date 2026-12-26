@@ -18,6 +18,16 @@ const SINCE: UndoPlan = {
   notes: ["a.txt changed since and stays as it is"],
   anyway: "also a.txt (a copy is kept)",
 };
+/** Every file changed since the message, so there is no plain yes. */
+const CHANGED: UndoPlan = {
+  ...PLAN,
+  question: "a.txt changed since your last message, so /undo leaves it alone. Take back anyway?",
+  takes: false,
+  anyway: "yes (a copy is kept)",
+};
+const HINT = " Enter chooses · Esc no";
+const UP = "\u001b[A";
+const DOWN = "\u001b[B";
 /** The question has stood long enough for a yes. */
 const READABLE_MS = Math.max(QUESTION_NEW_MS, TYPING_STOPS_MS) + TYPING_PAUSE_MS + 50;
 /** A key counts once nothing followed it for this long. */
@@ -41,18 +51,40 @@ async function ask(plan: UndoPlan, wait = READABLE_MS) {
     screen.stdin.write(keys);
     await pause(25);
   };
+  const rows = () => (screen.lastFrame() ?? "").split("\n").map((row) => row.trimEnd());
   return {
     onAnswer,
     typed,
     press,
+    write: (keys: string) => screen.stdin.write(keys),
+    rows,
+    /** Every row with a mark, without it. */
+    marked: () => rows().flatMap((row) => (row.startsWith(" ❯ ") ? [row.slice(3)] : [])),
     frame: () => (screen.lastFrame() ?? "").replace(/\s+/gu, " ").trim(),
   };
 }
 
 describe("the question before /undo", () => {
-  it("is one line with its two keys", async () => {
-    const { frame } = await ask(PLAN);
-    expect(frame()).toBe(`${PLAN.question} Enter yes · Esc no`);
+  it("has its choices below each other, and Yes is marked", async () => {
+    const { rows } = await ask(PLAN);
+    expect(rows()).toEqual([` ${PLAN.question}`, " ❯ Yes", "   No", HINT]);
+  });
+
+  it("says what stays, and offers a file that changed since as a choice of its own", async () => {
+    const { rows } = await ask(SINCE);
+    expect(rows()).toEqual([
+      ` ${PLAN.question}`,
+      " a.txt changed since and stays as it is",
+      " ❯ Yes",
+      "   No",
+      "   Yes, also a.txt (a copy is kept)",
+      HINT,
+    ]);
+  });
+
+  it("marks No where all files changed since, and has no plain yes", async () => {
+    const { rows } = await ask(CHANGED);
+    expect(rows()).toEqual([` ${CHANGED.question}`, "   Yes (a copy is kept)", " ❯ No", HINT]);
   });
 
   it.each([
@@ -70,6 +102,46 @@ describe("the question before /undo", () => {
     await press("\r");
     expect(onAnswer.mock.calls).toEqual([[answer]]);
     expect(typed).toEqual([]);
+  });
+
+  it.each([
+    ["Down, from Yes to No", PLAN, [DOWN], "No", "leave"],
+    ["Down Down, where No is the next one", PLAN, [DOWN, DOWN], "No", "leave"],
+    ["Up, from the first one", PLAN, [UP], "Yes", "take"],
+    ["Down, to No, also with a changed file", SINCE, [DOWN], "No", "leave"],
+    ["Down Down, to it", SINCE, [DOWN, DOWN], "Yes, also a.txt (a copy is kept)", "anyway"],
+    ["Down Down Down, from the last one", SINCE, [DOWN, DOWN, DOWN], "Yes, also a.txt (a copy is kept)", "anyway"],
+    ["Down Down Up", SINCE, [DOWN, DOWN, UP], "No", "leave"],
+    ["Up, from No to the only yes", CHANGED, [UP], "Yes (a copy is kept)", "anyway"],
+    ["Down, where No is marked", CHANGED, [DOWN], "No", "leave"],
+  ] as const)("marks one choice, and Enter takes it: %s", async (_how, plan, keys, text, answer) => {
+    const { onAnswer, press, marked } = await ask(plan);
+    for (const key of keys) await press(key);
+    expect(marked()).toEqual([text]);
+    expect(onAnswer).not.toHaveBeenCalled();
+    await press("\r");
+    expect(onAnswer.mock.calls).toEqual([[answer]]);
+  });
+
+  it("takes No for Down Down Up Enter also when nothing was drawn between the keys", async () => {
+    const { onAnswer, write } = await ask(SINCE);
+    for (const key of [DOWN, DOWN, UP, "\r"]) write(key);
+    await pause(ALONE_MS);
+    expect(onAnswer.mock.calls).toEqual([["leave"]]);
+  });
+
+  it("does not take the Enter behind an arrow that came too early, and says so", async () => {
+    const { onAnswer, press, frame, marked } = await ask(PLAN, 30);
+    await press(DOWN);
+    expect(frame()).toContain("too early, this had only just opened");
+    expect(marked()).toEqual(["Yes"]);
+    await pause(READABLE_MS);
+    await press("\r");
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(frame()).toContain("the arrow came too early and moved nothing");
+    await press(DOWN);
+    await press("\r");
+    expect(onAnswer.mock.calls).toEqual([["leave"]]);
   });
 
   it("does not take the Enter that sent /undo for an answer, and says so", async () => {
@@ -91,13 +163,47 @@ describe("the question before /undo", () => {
     expect(onAnswer.mock.calls).toEqual([["take"]]);
   });
 
-  it("offers a file that changed since with a key of its own", async () => {
-    const { onAnswer, press, frame } = await ask(SINCE);
-    expect(frame()).toContain("2 also a.txt (a copy is kept)");
-    expect(frame()).toContain("a.txt changed since and stays as it is");
+  it.each([
+    ["Yes, also a.txt (a copy is kept)", SINCE],
+    ["Yes (a copy is kept)", CHANGED],
+  ])("2 marks %j on every question, and Enter takes it: who counts the lines can mean No with a 2", async (text, plan) => {
+    const { onAnswer, press, marked, frame } = await ask(plan);
     await press("2");
+    expect(marked()).toEqual([text]);
     await pause(ALONE_MS);
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(marked()).toEqual([text]);
+    expect(frame()).toContain(`Enter: y${text.slice(1)}`);
+    await press("\r");
     expect(onAnswer.mock.calls).toEqual([["anyway"]]);
+  });
+
+  it("2 and Enter in one piece only mark", async () => {
+    const { onAnswer, press, marked } = await ask(CHANGED);
+    await press("2\r");
+    await pause(ALONE_MS);
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(marked()).toEqual(["Yes (a copy is kept)"]);
+  });
+
+  it("an arrow takes the place of a digit that still waits, and goes on from the line it has marked", async () => {
+    const { onAnswer, press, marked } = await ask(SINCE);
+    await press("2");
+    expect(marked()).toEqual(["Yes, also a.txt (a copy is kept)"]);
+    await press(UP);
+    expect(marked()).toEqual(["No"]);
+    await pause(ALONE_MS);
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("the mark goes with a word that is typed, because Enter answers with that word", async () => {
+    const { onAnswer, press, frame, marked } = await ask(PLAN);
+    await press("n");
+    await press("o");
+    expect(marked()).toEqual(["No"]);
+    expect(frame()).toContain("no Enter: no");
+    await press("\r");
+    expect(onAnswer.mock.calls).toEqual([["leave"]]);
   });
 
   it.each(["yeah", "yep", "ok."])(
@@ -112,26 +218,14 @@ describe("the question before /undo", () => {
     },
   );
 
-  it("says why Enter and an arrow do nothing where only 2 and Esc answer", async () => {
-    const { onAnswer, press, frame } = await ask({ ...SINCE, takes: false });
-    await press("\r");
-    expect(frame()).toContain("Enter is no answer here");
-    await press("\u001b[B");
-    expect(frame()).toContain("the arrows choose nothing here");
-    expect(onAnswer).not.toHaveBeenCalled();
-  });
-
-  it("does not let Enter overwrite a file that changed since", async () => {
-    const { onAnswer, press, frame } = await ask({ ...SINCE, takes: false });
-    expect(frame()).not.toContain("Enter");
-    for (const key of ["\r", "1"]) {
-      await press(key);
-      await pause(ALONE_MS);
-    }
-    expect(onAnswer).not.toHaveBeenCalled();
-    await press("2");
+  it("does not let 1 or Enter overwrite a file that changed since", async () => {
+    const { onAnswer, press, frame } = await ask(CHANGED);
+    await press("1");
     await pause(ALONE_MS);
-    expect(onAnswer.mock.calls).toEqual([["anyway"]]);
+    expect(frame()).toContain("there is no 1 here");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await press("\r");
+    expect(onAnswer.mock.calls).toEqual([["leave"]]);
   });
 
   it.each([0, 100])(

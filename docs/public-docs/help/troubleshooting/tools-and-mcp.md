@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7174-7183`.
+`packages/core/src/runtime.ts:7178-7187`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4819-4829`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6976-6992` and `packages/core/src/nested-tool-call.ts:182-193`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4821-4831`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6980-6996` and `packages/core/src/nested-tool-call.ts:182-193`.
 
 </details>
 
@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:155-157`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:8195-8200`, `packages/cli/src/chat/tui/live-controller.ts:8208-8216`, `packages/cli/src/chat/tui/live-controller.ts:8232-8240`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7745`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:155-157`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:6205-6210`, `packages/cli/src/chat/tui/live-controller.ts:6218-6226`, `packages/cli/src/chat/tui/live-controller.ts:6242-6250`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:5754`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3256`, `packages/cli/src/chat/tui/live-controller.ts:6794-6805`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16992-17006`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3254`, `packages/cli/src/chat/tui/live-controller.ts:3258-3269`, `packages/cli/src/chat/tui/live-controller.ts:6769-6785`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2274`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:1209`, `packages/cli/src/chat/tui/live-controller.ts:4826-4837`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15044-15058`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:1207`, `packages/cli/src/chat/tui/live-controller.ts:1211-1222`, `packages/cli/src/chat/tui/live-controller.ts:4801-4817`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2447`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:87-113`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:8141-8148`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8489-8506`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:87-113`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:6151-6158`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:6499-6516`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:583-590`, `packages/cli/src/chat/tui/live-controller.ts:8125-8128`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:583-590`, `packages/cli/src/chat/tui/live-controller.ts:6135-6138`.
 
 </details>
 
@@ -314,7 +314,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:583-605`. Chat configuration: `packages/cli/src/chat/config.ts:1043-1061`.
+Scoped probe: `packages/cli/src/mcp-command.ts:583-605`. Chat configuration: `packages/cli/src/chat/config.ts:1045-1063`.
 
 </details>
 
@@ -341,9 +341,9 @@ If you still cannot recover the tool, run `omega doctor --json` and see [Get hel
 refund_order ok=false error=Tool approval is required, but no approval handler is configured.
 ```
 
-**Why.** The tool's annotations say a call needs approval, here `destructive: true`, and the run has no `approveTool` handler. The call is refused, not thrown, so the run goes on, and the model may answer without having done the work.
+**Why.** The tool needs approval (`destructive: true`), and the run has no `approveTool` handler. The call is refused, not thrown: the run goes on, and the model may answer without having done the work.
 
-**Fix.** Pass an `approveTool` handler that decides, or that asks a person:
+**Fix.** Pass an `approveTool` handler that decides or asks a person:
 
 <!-- include: examples/docs/help/troubleshooting/hl1/tools-and-mcp/order-desk.ts#L11-L39 -->
 ```ts
@@ -381,14 +381,16 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 <!-- annotations -->
 1. A destructive tool with no `approval` policy needs approval every time.
 2. The handler decides each call that needs approval. A refused call fails with the `reason`, which the model reads.
-3. Without `approveTool`, the refund is refused with the message above.
-4. Print every failed call's `error`, so a refusal is not mistaken for the model's choice.
+3. Without it, the refund is refused.
+4. Print each failed call's `error`: a refusal is not the model's choice.
+
+**In Omega Studio.** Studio asks on the page when `app` is a function ([a whole project](../../orchestration/subagents-studio.md)): `export const app = (studio) => createOmega({ ...studio, agents: [orderDesk] });`. When it is `createOmega({ agents: [orderDesk] })`, nobody is asked.
 
 **Related:** [Which calls need approval](../../components/approvals-and-hitl.md#which-calls-need-approval) · [Require approval](../../how-to/tools/require-approval.md)
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11826-11830`); with no handler, the call is refused (`packages/core/src/runtime.ts:11040-11056`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11830-11834`); with no handler, the call is refused (`packages/core/src/runtime.ts:11044-11060`).
 
 </details>
 

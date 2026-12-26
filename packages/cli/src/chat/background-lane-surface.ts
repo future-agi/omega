@@ -481,7 +481,7 @@ const CONTINUE_REFUSAL_COPY: Readonly<Record<string, string>> = {
   not_found: "no background task has that id",
   missing_message: "the follow-up message is empty",
   unknown_agent: "the lane's agent is no longer on the roster",
-  worktree_released: "the lane's worktree was released, so it cannot continue in the same checkout", open_elsewhere: "it is at work in another open window of this chat",
+  worktree_released: "the lane's worktree was released, so it cannot continue in the same checkout", ran_on_own_model: "it ran on a model of your own computer or server, or with an earlier version that did not write down where, and this chat's model may not read it; /continue-task sends it there", open_elsewhere: "it is at work in another open window of this chat",
   task_tree_lane: "task-tree lanes keep their governed retry rules",
   workflow_lane: "workflow lanes are driven by /workflow-approve",
   script_lane: "script lanes answer a journaled step and cannot accept follow-ups",

@@ -67,6 +67,8 @@ export interface StudioWorkerProject {
   /** Manifest env values: never sent to a browser (the parent redacts them from every body). */
   readonly secretValues: readonly string[];
   readonly exactSecretValues?: readonly string[];
+  /** What the manifest env gives for the model providers' variables, when it gives one: never sent to a browser either. */
+  readonly keyEnv?: Readonly<Record<string, string>>;
   /** Config files found and not loaded (a langgraph.json Studio cannot run): fixed reason and fix text. */
   readonly skippedConfigs?: readonly StudioSkippedConfig[];
   /** Whether the worker, with the manifest env applied, sends traces to Future AGI. */

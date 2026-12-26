@@ -20,7 +20,13 @@ import { teamText } from "./error-safety.js";
 import { openedView, pressTeam } from "./team-keys.js";
 import { readTeamLogs, TeamLogPlayer, TeamLogWriter, type TeamLogPlace } from "./team-log.js";
 import type { TeamBoardModel } from "./team-rows.js";
-import { cleaned, keptTeams, playedLog, recordedTeam } from "./team-recorded.test-helper.js";
+import {
+  cleaned,
+  keptTeams,
+  playedLog,
+  recordedTeam,
+  workOf,
+} from "./team-recorded.test-helper.js";
 import { savedToolOutputFiles, toolOutputSessionDirectory } from "./tool-output-artifacts.js";
 
 /** Both halves beside each other: the numbers and words of the list and of the messages in one picture. */
@@ -225,9 +231,8 @@ describe("a team on another day", () => {
     writer.write({ k: "end", at: 9_000_000, how: "ended" });
     const file = path.join(place.directory(), readdirSync(place.directory())[0]!);
     expect(statSync(file).size).toBeLessThan(65 * 1024 * 1024);
-    const began = performance.now();
-    const [board] = keptTeams(place);
-    expect(performance.now() - began).toBeLessThan(4_000);
+    let board: TeamBoardModel | undefined;
+    expect(workOf(() => ([board] = keptTeams(place)))).toBeLessThan(4_000);
     expect(board?.feed.total).toBe(1 + 2_000 + 100_000);
     expect(board?.endedHow).toBe("ended");
   }, 60_000);

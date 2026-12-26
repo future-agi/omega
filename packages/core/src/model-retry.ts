@@ -506,7 +506,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const taken = allowance.taken(); attempt += taken; sent += taken + 1;
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
-          lastErr = error;
+          lastErr = error; if (isHeldOpen(error)) throw markModelTransportFinal(error, sent > 1); // it would stand at the end of the queue once more
           const stalled = isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
             errorChain(error).some((entry) => property(entry, "replaySafe") === false) || isModelTransportFinal(error) ? undefined : modelStreamStalledErrorOf(error);
           if (stalled !== undefined && stalled.phase === "first-byte" && stalled.attempts < 2) {
@@ -561,7 +561,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const attemptNoSend = noSend = createModelNoSendAttempt(inner, physicalRequest, innerStream);
           // Scope iterator construction, pulls and cleanup, not only the generator factory.
           for await (const event of truncationScope.iterate(() => attemptNoSend.iterate(gatewayReplay.iterate(
-            attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => innerStream.call(inner, physicalRequest)))))))) {
+            attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => openAnswerLine().read(() => innerStream.call(inner, physicalRequest))))))))) {
             const kind = ownField(event, "kind");
             if (kind === "model.stream.reasoning") {
               if (suppressPrefix) continue;
@@ -590,7 +590,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const taken = allowance.taken(); attempt += taken; sent += taken + 1;
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
-          lastErr = error; if (output !== "none") begun += Math.max(1, begunAnswersOf(error)); noteBegunAnswers(error, begun); const begunSpent = output !== "none" && begun > begunLeft;
+          lastErr = error; if (output !== "none") begun += Math.max(1, begunAnswersOf(error)); noteBegunAnswers(error, begun); const begunSpent = output !== "none" && begun > begunLeft; if (isHeldOpen(error)) throw markModelTransportFinal(error, sent > 1);
           // A stall is resent once, and not past a replay veto (one-key evidence, `replaySafe: false`) or a ruling
           // already made by an inner layer (its own retry spent, `attempts` at 2).
           const stalled = yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
@@ -1368,7 +1368,7 @@ function additionalReplaySafety(
 }
 // Imported last so existing source line citations stay unchanged.
 import { carryModelProviderDefaults } from "./provider-defaults-report.js";
-import { createResendAllowance } from "./model-resend-allowance.js";
+import { createResendAllowance } from "./model-resend-allowance.js"; import { isHeldOpen, openAnswerLine } from "./model-answer-line.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**

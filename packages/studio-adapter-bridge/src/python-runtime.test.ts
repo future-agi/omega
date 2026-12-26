@@ -32,12 +32,12 @@ function project(): string {
   return root;
 }
 
-async function start(root: string, target = "agent:answer", named: Record<string, string> = {}) {
+async function start(root: string, target = "agent:answer", named: Record<string, string> = {}, output: (text: string) => void = () => undefined) {
   const started = await startBridge({
     source: { id: "bridge", module: "./omega.studio.json#bridge", argv: [process.execPath, LAUNCHER, target], cwd: root, env: Object.keys(named) },
     root, dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 5_000,
     environment: { PATH: process.env.PATH ?? "/usr/bin", OMEGA_SERVE_TOKEN: "unlisted-test-value", FI_API_KEY: "unlisted-test-value", ...named },
-    output: () => undefined
+    output
   });
   expect(started.ok, "the installed launcher serves the existing bridge pipeline").toBe(true);
   if (!started.ok) throw new Error("bridge start failed");
@@ -178,6 +178,20 @@ describe("installed Python callable runtime", () => {
 
     const nonJson = await frames(started, request({ input: "non-json" }));
     expect(nonJson).toEqual([expect.objectContaining({ kind: "error", code: "callable_failed", message: expect.stringMatching(/^Callable execution failed: TypeError:/) })]);
+  });
+
+  it.each([true, false])("an error that names a password out of an address in the environment shows it nowhere (contentLane %s)", async (contentLane) => {
+    const root = project();
+    // Python's own words for a password with a slash in it: "Port could not be cast to integer value as 'quay7'".
+    writeFileSync(path.join(root, "address.py"), "import os\nfrom urllib.parse import urlsplit\ndef answer(request):\n    if request['input'] == 'one':\n        return urlsplit(os.environ['ROUGH_URL']).port\n    raise ValueError(\"no such login: \" + urlsplit(os.environ['DATABASE_URL']).password)\n");
+    let log = "";
+    const started = await start(root, "address:answer", { DATABASE_URL: "postgres://desk:sword-of-ann@db.h.test/x", ROUGH_URL: "postgres://desk:quay7/lane@db.h.test/x" }, (text) => { log += text; });
+    for (const [input, said] of [["one", "Port could not be cast to integer value as '[REDACTED]'"], ["two", "no such login: [REDACTED]"]] as const) {
+      const failed = await frames(started, request({ input, contentLane }));
+      expect(failed).toEqual([expect.objectContaining({ kind: "error", message: `Callable execution failed: ValueError: ${said}` })]);
+      await expect.poll(() => log).toContain(`failed: ValueError: ${said}`);
+    }
+    expect(log).not.toMatch(/quay7|sword-of-ann/u);
   });
 
   it("rejects unknown cancellation and forgets missing thread state", async () => {

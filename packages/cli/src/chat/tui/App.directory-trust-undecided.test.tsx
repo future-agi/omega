@@ -93,22 +93,32 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { ws, env } = setup();
     const { controller, starts } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     expect(starts()).toBe(0);
     stdin.write("\x1b");
     await vi.waitFor(() => expect(starts()).toBe(1));
   });
 
-  it("the launch card opens on 'run reduced': one reflexive Enter keeps the session reduced, and the answer is kept", async () => {
+  it("names a file that no list speaks of, with its hidden signs written out", async () => {
+    const { ws, env } = setup();
+    mkdirSync(path.join(ws, ".omega", "workflows"), { recursive: true });
+    writeFileSync(path.join(ws, ".omega", "x\u200by.json"), "{}");
+    const { controller } = countingController();
+    const { lastFrame } = launch(ws, env, controller);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("It has more that Omega uses after a yes: .omega/workflows, .omega/x\\u200by.json."));
+    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+  });
+
+  it("the folder brings an agent, so Not now is marked; Enter keeps the session reduced, and the answer is kept", async () => {
     const { ws, env } = setup();
     const { controller } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step")); // marked once the folder is read
     await promptTakesEnter();
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
   });
@@ -132,10 +142,10 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { ws, env } = setup();
     const { controller } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("\x1b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
@@ -145,10 +155,10 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { ws, env } = setup();
     const { controller, stops } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     stdin.write("\x03");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("press Ctrl-C again to exit"));
-    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ctrl+C again leaves"));
+    expect(lastFrame() ?? "").toMatch(/do you trust the folder/i);
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
     stdin.write("\x03");
@@ -161,13 +171,13 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { ws, env } = setup();
     const { controller, starts } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
     await promptTakesEnter();
     stdin.write("p"); // preview is information-only and stays off the choice list
     await sleep(20);
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("would load if trusted"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Hide what the folder brings"));
     const frame = flat(lastFrame());
-    expect(frame).toMatch(/trust check/i);
+    expect(frame).toMatch(/do you trust the folder/i);
     expect(frame).toContain("AGENTS.md");
     expect(frame).toContain("repo-helper.json");
     expect(frame).not.toContain(FILE_MARKER);

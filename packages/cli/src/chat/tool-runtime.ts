@@ -67,6 +67,7 @@ import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-pol
 import { withChatExplorationBudget } from "./exploration-budget.js";
 import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
 import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
+import { runPrinted, withPrintedOutput } from "./printed-output.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -1508,8 +1509,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const followRebuilds = (tools: readonly ToolDefinition[]): ToolDefinition[] => tools.map((tool) => {
     latestBaseTools.set(tool.name, tool);
     const execute: ToolDefinition["execute"] = (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context);
-    return { ...tool, execute: options.plainStart !== true || tool.name !== "file_list" ? execute
-      : async (input, context) => withoutOwnFolders(await execute(input, context), ownField(input, "path"), options.workspaceRoot, options.io.env) };
+    return withPrintedOutput({ ...tool, execute: options.plainStart !== true || tool.name !== "file_list" ? execute
+      : async (input, context) => withoutOwnFolders(await execute(input, context), ownField(input, "path"), options.workspaceRoot, options.io.env) });
   });
   const recordBuiltFrom = (provided: readonly ToolDefinition[], built: readonly ToolDefinition[]): void => {
     const byName = new Map(built.map((tool) => [tool.name, tool] as const));
@@ -1675,11 +1676,24 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     }
     for (const name of removed) searchableToolNames.delete(name);
   };
+  // A run may hold fewer tools than the chat (a pass behind an answer, a background lane): what it cannot call is not
+  // offered, or the model looks for the way to it again and again. Tools that joined later and those of MCP servers
+  // are not in an agent's list by name, so they stay.
+  const byName = new Set(baseTools.map((tool) => tool.name));
+  for (const { name } of mcp.tools) byName.delete(name);
+  const toolSearchOfTheRun = (): ToolDefinition => ({
+    ...createToolSearchTool(searchableTools, CHAT_TOOL_SEARCH_OPTIONS),
+    execute: (input, context) => {
+      const held = context?.agent?.tools;
+      const offered = held === undefined ? searchableTools : searchableTools.filter(({ name }) => !byName.has(name) || held.includes(name));
+      return createToolSearchTool(offered, CHAT_TOOL_SEARCH_OPTIONS).execute(input, context);
+    },
+  });
   const tools = terminalBenchReleasePolicy.releaseGate
     ? [...baseTools]
     : filterBenchmarkIsolationTools([
       ...baseTools,
-      createToolSearchTool(searchableTools, CHAT_TOOL_SEARCH_OPTIONS)
+      toolSearchOfTheRun()
     ], runtimeEnv);
   for (const tool of tools) {
     searchableToolNames.add(tool.name);
@@ -1729,7 +1743,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     const baseRun = sandbox.run.bind(sandbox);
     sandbox.run = (async (commandInput) => {
       const ended = commandStarts(); try {
-        const result = await baseRun(commandInput);
+        const result = await runPrinted(commandInput, baseRun);
         lastShellReadinessFailure = undefined;
         return result;
       } catch (error) {

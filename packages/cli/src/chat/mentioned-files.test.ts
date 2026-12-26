@@ -11,7 +11,13 @@ import {
   CHAT_IMAGE_INPUT_MAX_RAW_BYTES,
   detectAttachmentRefs,
 } from "./image-input.js";
-import { attachedFiles, localFilesOf } from "./mentioned-files.js";
+import { attachedFiles as filesOf, localFilesOf } from "./mentioned-files.js";
+
+/** For a model that takes every kind, unless a test says something else. */
+const attachedFiles = (
+  refs: Parameters<typeof filesOf>[0],
+  options: Partial<Parameters<typeof filesOf>[1]> = {},
+) => filesOf(refs, { takes: () => true, ...options });
 
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -94,6 +100,16 @@ describe("attachedFiles", () => {
     },
     5_000,
   );
+
+  it("does not look at a kind of file that the model does not take", async () => {
+    const gone = path.join(root, "gone.png");
+    const files = await attachedFiles([file(gone), file(shot)], { takes: () => false });
+    expect(said(files)).toEqual(Array(2).fill("the model does not take such a file"));
+    expect(files.map(({ path: name, bytes }) => [name, bytes])).toEqual([
+      [gone, 0],
+      [shot, 0],
+    ]);
+  });
 
   it("ends with the reason of a turn that was cancelled", async () => {
     const abort = new AbortController();

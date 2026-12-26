@@ -525,10 +525,15 @@ function changeView(changeSet: CriticChangeSet): CriticChanges {
   const listed = new Set(changeSet.changedFiles.slice(0, 20000).filter(p => typeof p === 'string' && p.length <= 1024 && p.split('/').every(criticSafePart)));
   const diff = Buffer.from(changeSet.diff.slice(0, 24576)).subarray(0, 24576).toString('utf8');
   const files = new Map<string,string>();
-  let name: string | undefined;
+  let name: string | undefined, coming = 0;
   for (const line of diff.split('\n')) {
+    // So many lines of the new file follow, and `+++ i;` among them is its line `++ i;`, not the name of a file.
+    const hunk = /^@@ -\d+(?:,\d+)? \+\d+(?:,(\d+))? @@/u.exec(line);
+    if (hunk) { coming = Number(hunk[1] ?? 1); continue; }
+    const isOfTheFile = coming > 0 && /^[ +]/u.test(line);
+    if (isOfTheFile) coming -= 1;
     if (/^[AMD] /u.test(line)) name = line.slice(2);
-    else if (line.startsWith('+++ ')) name = line.slice(4).replace(/^b\//u, '');
+    else if (!isOfTheFile && line.startsWith('+++ ')) name = line.slice(4).replace(/^b\//u, '');
     else if (line.startsWith('+') && name && listed.has(name)) files.set(name, (files.get(name) ?? '') + line.slice(1) + '\n');
   }
   return { diff, changedFiles: [...listed], files, listed };

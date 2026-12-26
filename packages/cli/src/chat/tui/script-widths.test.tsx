@@ -222,7 +222,7 @@ describe("the measure", () => {
         expect(cellWidth(tailOf(line, width))).toBeLessThanOrEqual(width);
         expect(cellRows(line, width).join("")).toBe(line);
         expect(
-          wrapPagerLines([{ text: line, kind: "body" }], width)
+          wrapPagerLines([{ text: line, kind: "code" }], width)
             .map((row) => row.text)
             .join(""),
         ).toBe(line);
@@ -235,42 +235,43 @@ describe("the measure", () => {
   });
 });
 
-describe.each(Object.keys(TERMINALS))("on a terminal %s", (table) => {
-  const card = (detail: string) => (
-    <ApprovalOverlay
-      theme={defaultTuiTheme}
-      columns={110}
-      rows={40}
-      motion="off"
-      onDecide={() => {}}
-      request={{
-        id: "A",
-        command: "write notes.txt",
-        detail,
-        risk: "high",
-        kind: "command",
-        allowedDecisions: ["deny", "once"],
-      }}
-    />
-  );
+const card = (detail: string, columns = 110) => (
+  <ApprovalOverlay
+    theme={defaultTuiTheme}
+    columns={columns}
+    rows={40}
+    motion="off"
+    onDecide={() => {}}
+    request={{
+      id: "A",
+      command: "write notes.txt",
+      detail,
+      risk: "high",
+      kind: "command",
+      allowedDecisions: ["deny", "once"],
+    }}
+  />
+);
 
-  it("a card keeps its frame, its height and its top, and shows every letter", async () => {
-    const heights = new Set<number>();
+describe.each(Object.keys(TERMINALS))("on a terminal %s", (table) => {
+  it("a card keeps its height, its top and the place of its choices, and shows every letter", async () => {
+    const places = new Set<string>();
     for (const line of LINES) {
       const { rows, terminal } = await screenOf([card(line)], 110, 40, table);
-      const top = rows.findIndex((row) => row.startsWith("╔"));
-      const bottom = rows.findIndex((row) => row.startsWith("╚"));
-      expect(rows[top], line).toContain("╗");
-      const right = rows[top]!.indexOf("╗");
-      const borders = columnsOf(terminal, "║").map((row) => row.join(" "));
-      expect(borders, rows.join("\n")).toEqual(borders.map(() => `0 ${right}`));
-      expect(borders, rows.join("\n")).toHaveLength(bottom - top - 1);
-      expect(rows.join("").replace(/[\s║]/gu, ""), rows.join("\n")).toContain(
+      const place = (text: string): number => rows.findIndex((row) => row.trimEnd() === text);
+      const top = place(" Omega wants to run write notes.txt");
+      const [yes, no] = [place("   Yes"), place(" ❯ No")];
+      const bottom = place(" Or write what it should do instead.");
+      expect(top, rows.join("\n")).toBeGreaterThanOrEqual(0);
+      expect([yes, no, bottom], rows.join("\n")).toEqual([no - 1, no, no + 2]);
+      expect(no, rows.join("\n")).toBeGreaterThan(top);
+      expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[1]]);
+      expect(rows.join("").replace(/\s/gu, ""), rows.join("\n")).toContain(
         line.replaceAll(" ", ""),
       );
-      heights.add(bottom - top);
+      places.add([top, yes, no, bottom].join(" "));
     }
-    expect(heights.size).toBe(1);
+    expect(places.size, [...places].join(" | ")).toBe(1);
   });
 });
 
@@ -278,6 +279,24 @@ describe.each(Object.keys(TERMINALS))("on a terminal %s", (table) => {
 describe.each(Object.keys(TERMINALS).filter((table) => table !== UNKNOWN))(
   "on a terminal %s",
   (table) => {
+    it("a card wraps long text itself, before the edge, and loses no letter of it", async () => {
+      const heights = new Set<number>();
+      for (const line of LINES) {
+        // One or two rows here, as many as a question shows without "Show the whole text".
+        const { rows, terminal } = await screenOf([card(line, 44)], 44, 40, table);
+        const buffer = terminal.buffer.active;
+        const folded = rows.filter((_, y) => buffer.getLine(y)?.isWrapped === true);
+        expect(folded, rows.join("\n")).toEqual([]); // the terminal folded no row
+        expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[1]]);
+        expect(rows.join("").replace(/\s/gu, ""), rows.join("\n")).toContain(
+          line.replaceAll(" ", ""),
+        );
+        const at = (text: string): number => rows.findIndex((row) => row.startsWith(text));
+        heights.add(at(" ❯ No") - at(" Omega wants"));
+      }
+      expect(heights.size).toBe(2); // some of them did wrap
+    });
+
     it("nothing of a frame stays when the next one is drawn", async () => {
       const frame = (n: number) => (
         <Box flexDirection="column" width={60} borderStyle="double" backgroundColor="#202020">
@@ -332,7 +351,7 @@ describe("the input line", () => {
     for (const line of LINES) {
       const rows = composerVisualLines(line, line.length, 20);
       expect(rows.map((row) => row.text).join("")).toBe(line);
-      expect(rows.every((row) => cellWidth(row.text) <= 20)).toBe(true);
+      expect(rows.every((row) => cellWidth(row.text.replace(/ $/u, "")) <= 20)).toBe(true); // the blank that ends a full row has a cell of its own
     }
   });
 });

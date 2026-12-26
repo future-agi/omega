@@ -1,4 +1,4 @@
-import { redactFindings, scanSecretsAndPii } from "@omega/memory";
+import { redactFindings, scanSecretsAndPii } from "@omega/memory"; import { SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards"; import { runAtOnce, type Steps } from "./run-in-steps.js";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
 import { ownField, regExpExec, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
@@ -16,9 +16,23 @@ export const TOOL_ERROR_TRACE_MAX_CHARS = 2_000;
 /** The longest projection error message the stub sent to the model keeps. */
 const PROJECTION_ERROR_MAX_CHARS = 500;
 
+const SECRET_DETECTORS = SECRET_AND_PII_DETECTORS.filter((detector) => detector.class === "secret");
+/**
+ * What `scanSecretsAndPii` finds of the class `secret`, in the same order, without its search for personal data: that one
+ * lists every word of the text first, which took 2 GB for a command output of 32 MB.
+ */
+function* secretsIn(text: string): Steps<GuardFinding[]> {
+  const found: GuardFinding[] = [];
+  for (const detector of SECRET_DETECTORS) {
+    for (const finding of detector.scan(text)) found.push(finding);
+    yield;
+  }
+  return found;
+}
+
 /** Replaces every secret-shaped span (API keys, tokens, private keys, credentials in URLs) in `text`. */
 export function redactSecretSpans(text: string): string {
-  const findings = scanSecretsAndPii(text).filter((finding) => finding.class === "secret");
+  const findings = runAtOnce(secretsIn(text));
   return findings.length === 0 ? text : redactFindings(text, findings);
 }
 
@@ -27,7 +41,12 @@ export function redactSecretSpans(text: string): string {
  * `[REDACTED:<detector>]` per line, so a line number into the text names the same line after redaction.
  */
 export function redactSecretSpansKeepingLines(text: string): string {
-  const findings = scanSecretsAndPii(text).filter((finding) => finding.class === "secret");
+  return runAtOnce(redactingKeepingLines(text));
+}
+
+/** {@link redactSecretSpansKeepingLines} for {@link runInSteps}: it reads the whole text once for each kind of secret. */
+export function* redactingKeepingLines(text: string): Steps<string> {
+  const findings = yield* secretsIn(text);
   const perLine = findings.flatMap((finding) =>
     finding.span === undefined ? [] : spanLines(text, finding.span).map((span) => ({ ...finding, span }))
   );
@@ -116,6 +135,9 @@ function formatShellResultForModel(output: JsonValue): JsonValue {
   const scratch = ownField(record, "scratchWriteRefused");
   const scratchMessage = typeof scratch === "object" && scratch !== null && !Array.isArray(scratch) ? ownField(scratch, "message") : undefined;
   if (typeof scratchMessage === "string") parts.push(`[scratch write refused]\n${scratchMessage}`);
+  const temporary = ownField(record, "temporaryFiles");
+  const temporaryMessage = typeof temporary === "object" && temporary !== null && !Array.isArray(temporary) ? ownField(temporary, "message") : undefined;
+  if (typeof temporaryMessage === "string") parts.push(`[temporary files]\n${temporaryMessage}`);
   const broken = ownField(record, "brokenDocument");
   const brokenMessage = typeof broken === "object" && broken !== null && !Array.isArray(broken) ? ownField(broken, "message") : undefined;
   if (typeof brokenMessage === "string") parts.push(`[broken document]\n${brokenMessage}`);

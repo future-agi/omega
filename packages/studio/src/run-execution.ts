@@ -9,7 +9,7 @@ import type { StudioAskedRunRecorder, StudioAskedRunStore } from "./runs/asked-r
 import {
   publishedRequestMetadata, StudioProtocolError, type StudioActiveRun, type StudioContinueRequest, type StudioDurability, type StudioResumeRequest, type StudioRunRequest
 } from "@omega/studio-protocol";
-import { keepLateSubagentEnd } from "./subagents/late-events.js";
+import { askedRunRecorder, keptLate, lateEvents } from "./runs/late-attempt.js";
 import { ActiveStudioRun, StudioRunRegistry } from "./active-runs.js";
 import { ownField } from "./own-fields.js";
 import { STUDIO_LANGGRAPH_ANSWERS } from "./interrupts/langgraph-pause.js";
@@ -22,7 +22,7 @@ import { claimStudioContinuation, indexResumeApprovals, releaseStudioContinuatio
 import { savesCheckpointsAsTheyHappen } from "./runs/durability.js";
 import { NOBODY, runStudioAttempt, type StudioResumePoint } from "./runs/executor.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./runs/legacy-runs.js";
-import { StudioRunOwnershipLost, type StudioRunOwner } from "./runs/run-index.js";
+import type { StudioRunOwner } from "./runs/run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "./runs/run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./runs/sqlite-run-store.js";
 import type { StudioWorkflowFixture } from "./server.js";
@@ -30,7 +30,7 @@ import type { StudioAttemptCalls } from "./tool-approvals/attempt-scope.js";
 import type { StudioToolApprovals } from "./tool-approvals/registry.js";
 import { StudioStoppedWhileToolWaited, watchStopWhileToolWaits } from "./tool-approvals/shutdown.js";
 import type { StudioLocalTrace } from "./calls/local-trace.js";
-import { askedRunLaneEvent, contentLaneEvent } from "./content-lane/content-lane.js";
+import { contentLaneEvent } from "./content-lane/content-lane.js";
 import { StudioReviewerNotes, type ReviewerNotesTarget } from "./content-lane/reviewer-notes.js";
 import { withRunNoticeRedaction } from "./runs/run-notice-body.js";
 import type { StudioPriceLookup } from "./prices/price-book.js";
@@ -190,7 +190,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
   /** Whether a cancel decided the attempt's result; unknown until the runner returns. */
   let cancelDecided: boolean | undefined;
   const attemptEvents: JsonObject[] = [];
-  const settleAfterSave: Array<() => unknown> = [];
+  const settleAfterSave: Array<() => unknown> = [], whenOver: Array<() => void> = [];
   let releaseAdmission: (() => void) | undefined;
   let releaseContinuation: (() => void) | undefined;
   const execute = async (plan: AttemptPlan): Promise<AgentWorkflowRunOutput> => {
@@ -233,35 +233,12 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     // Core's runner awaits what this returns before it takes the next step (workflow-event-hook-await.test.ts), so a
     // recorder that answers with a promise can be awaited here. The SQLite recorder answers at once, and then nothing
     // below is deferred: the run's first event still registers the run in the same turn.
-    /** Whether the runner returned (or threw): only then is the log's refusal of a subagent's end the settled attempt's. */
-    let runnerReturned = false;
-    const askedRuns: StudioAskedRunRecorder | undefined = ctx.askedRuns === undefined ? undefined : async (update) => {
-      const parentId = attemptRecorder.runId;
-      if (parentId === undefined || ctx.registry.abandoned) return false;
-      if (update.kind === "start") {
-        const { run } = update;
-        const origin = { ...run.askedBy };
-        const question = Object.hasOwn(origin, "question") ? origin.question : undefined;
-        delete origin.question;
-        // A worker's content settings cannot override the serving lane or masking source.
-        const askedBy = ctx.contentLane !== "off" && typeof question === "string"
-          ? { ...origin, question: redactStudioValue(question, ctx.secrets) } : origin;
-        if (Object.hasOwn(update, "nested") && update.nested === true) {
-          // The store binds the caller to its root and attempt, even if that attempt settled.
-          if (askedBy.runId === parentId) return false;
-          update = { ...update, run: { ...run, askedBy } };
-        } else {
-          if (runnerReturned) return false;
-          update = { kind: "start", run: { ...run, askedBy: { ...askedBy, runId: parentId } } };
-        }
-      } else {
-        const event = pricedCallEvent(update.event as unknown as AgentWorkflowStreamEvent, ctx.prices);
-        const laned = askedRunLaneEvent(event, ctx.contentLane ?? "local");
-        if (laned === undefined) return true;
-        update = { ...update, event: redactStudioValue(laned, ctx.secrets) as unknown as JsonObject };
-      }
-      return ctx.askedRuns!.record(parentId, owner.attempt, update);
-    };
+    // What is kept of this attempt once it is over is made elsewhere, so that it holds nothing of the run (runs/late-attempt.ts).
+    const standing = { returned: false }, lateParts = { registry: ctx.registry, recorder: attemptRecorder, standing, contentLane: ctx.contentLane ?? "local", prices: ctx.prices };
+    const late = lateEvents(lateParts);
+    whenOver.push(late.over);
+    const askedRuns: StudioAskedRunRecorder | undefined = ctx.askedRuns === undefined ? undefined
+      : askedRunRecorder({ ...lateParts, store: ctx.askedRuns, attempt: owner.attempt, secrets: ctx.secrets });
     const onEvent = (runnerEvent: AgentWorkflowStreamEvent): void | Promise<void> => {
       // Price and apply the selected content lane; only the lane's display text is masked in the stored copy.
       const laned = contentLaneEvent(pricedCallEvent(runnerEvent, ctx.prices), ctx.contentLane ?? "local");
@@ -271,13 +248,11 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
       // end of that run that comes after the runner returned is kept aside (late-events.ts). Any other record error, and
       // the same refusal while the runner still runs (another attempt took the run over), fails the attempt.
       let recording: StudioRecordedEventResult;
-      try { recording = attemptRecorder.record(event); } catch (error) { if (keptLate(error, event)) return; throw error; }
+      try { recording = attemptRecorder.record(event); } catch (error) { if (keptLate(lateParts, error, event)) return; throw error; }
       return isPromiseLike(recording)
-        ? Promise.resolve(recording).then((recorded) => afterRecorded(event, recorded), (error: unknown) => { if (!keptLate(error, event)) throw error; })
+        ? Promise.resolve(recording).then((recorded) => afterRecorded(event, recorded), (error: unknown) => { if (!keptLate(lateParts, error, event)) throw error; })
         : afterRecorded(event, recording);
     };
-    const keptLate = (error: unknown, event: AgentWorkflowStreamEvent): boolean => runnerReturned && error instanceof StudioRunOwnershipLost
-      && attemptRecorder.runId !== undefined && error.runId === attemptRecorder.runId && keepLateSubagentEnd(ctx.registry, event, attemptRecorder.runId);
     const afterRecorded = (event: AgentWorkflowStreamEvent, recorded: StudioRecordedEvent): void | Promise<void> => {
       attemptEvents.push(recorded.json);
       ctx.localTrace?.record(recorded.runId, redactStudioValue(redactLogLane(recorded.json as unknown as AgentWorkflowStreamEvent), ctx.secrets) as unknown as JsonObject, owner.attempt);
@@ -339,7 +314,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     let returned: AgentWorkflowRunOutput;
     try {
       returned = await runStudioAttempt(ctx.fixture, {
-        input: { ...plan.input, signal: controller.signal }, onEvent, ...(askedRuns === undefined ? {} : { askedRuns }), ...(breakpoints === undefined ? {} : { breakpoints }),
+        input: { ...plan.input, signal: controller.signal }, onEvent, lateEvents: late, ...(askedRuns === undefined ? {} : { askedRuns }), ...(breakpoints === undefined ? {} : { breakpoints }),
         ...(ctx.contentLane === undefined ? {} : { contentLane: ctx.contentLane !== "off" }),
         ...(sessionRevision === undefined ? {} : { sessionRevision }),
         ...(reviewerNotes === undefined ? {} : { reviewerNotes }),
@@ -352,7 +327,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         // A run that continues keeps its id, but this attempt's own id differs: its descendants are recorded under the run's.
         ...(ctx.childCheckpoints === undefined || attemptRecorder.runId === undefined ? {} : { childCheckpointsRunId: attemptRecorder.runId })
       }, plan.from);
-    } finally { runnerReturned = true; approvals?.ended(owner.attempt); } // Tool calls this attempt left undecided stop waiting.
+    } finally { standing.returned = true; approvals?.ended(owner.attempt); } // Tool calls this attempt left undecided stop waiting.
     // A result too large for its worker to return comes back without its steps and checkpoints: the run keeps those stored as they happened.
     returned = keepTooLargeRun(returned, recordedProgress(attemptRecorder), !isBridgeWorkflow(ctx.fixture.workflow) && !isOmegaAgentWorkflow(ctx.fixture.workflow));
     if (stoppedWhileToolWaited()) throw new StudioStoppedWhileToolWaited();
@@ -409,6 +384,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         ctx.registry.touch(active.snapshot.id);
       }
       releaseContinuation?.();
+      for (const over of whenOver) over();
       ctx.registry.controllers.delete(controller);
       // The final reply is now durable, or the failed attempt has been accounted for. A pre-event failure
       // releases only the reservation: no admission event exists, so it cannot become a conversation tail.

@@ -1,5 +1,5 @@
 import { setTimeout as pause } from "node:timers/promises";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { FIRST_REPEAT_MS } from "./held-key.js";
 import { createReadingClock } from "./reading-clock.js";
 import { answeredWithKey } from "./terminal-input-guard.js";
@@ -25,6 +25,20 @@ export function ownPromptTime(): void {
 /** The next question is not the next one of a row: every key counts as soon as it can be read. */
 export function noAnswerBefore(): void {
   answeredWithKey("\u001b");
+}
+
+/** The plain yes is marked on the card. The wider ones begin with "Yes," */
+export const YES_MARKED = /❯ Yes *$/mu;
+/** The no is marked on the card. */
+export const NO_MARKED = /❯ No *$/mu;
+
+/** Moves the mark of a card that opened on "No" up to the plain "Yes", its first choice. */
+export async function markYes(stdin: { readonly write: (keys: string) => void }, lastFrame: () => string | undefined): Promise<void> {
+  for (let up = 0; up < 4 && !YES_MARKED.test(lastFrame() ?? ""); up += 1) {
+    stdin.write("\u001b[A");
+    await pause(50);
+  }
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(YES_MARKED));
 }
 
 /** Waits until the key that was just pressed at a question counts: nothing has followed it. */

@@ -115,6 +115,31 @@ export function looksLikeSecretValue(value: string): boolean {
   );
 }
 
+/** How the keys of the best known companies begin, also behind the words that they are copied with (`export OPENAI_API_KEY=sk-…`). */
+const KEY_START_RE = /(?:^|[\s="'`:])(?:sk[-_]|pk-|rk_|gsk_|xai-|nvapi-|pplx-|csk-|hf_|r8_|AIza|gh[pousr]_|glpat-|eyJ|tvly-|jina_|fw_)[\w-]{0,}|^Bearer\s/u;
+/** A variable for a key with its value. */
+const KEY_VARIABLE_RE = /^(?:export\s+|set\s+|\$env:)?[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET)\s*=\s*\S/iu;
+const UUID_RE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
+/** A run that mixes letters and digits as no word does, alone or between hyphens. */
+const isMixedRun = (part: string): boolean => part.length >= 16 && /\d/u.test(part) && /[A-Za-z]/u.test(part);
+
+/**
+ * Whether what stands at an open question, where a word, an address or a yes belongs, is a key by its look: it begins as one, it is key
+ * material, or it is one long run of letters and digits. Stricter than a check of a value that is a key by its place.
+ */
+export function looksLikeTypedKey(text: string): boolean {
+  const typed = text.trim();
+  if (regExpTest(KEY_START_RE, typed) || regExpTest(KEY_VARIABLE_RE, typed) || regExpTest(UUID_RE, typed)) return true;
+  if (typed.length < 16 || /\s/u.test(typed) || /^[a-z][a-z\d+.-]*:\/\//iu.test(typed)) return false;
+  // A path or the name of a model mixes letters, digits and signs too, so what holds a slash or a dot is judged by its longest run.
+  return (!/[./]/u.test(typed) && looksLikeSecretValue(typed)) || (/^[\w.-]+$/u.test(typed) && typed.split(/[-_.]/u).some(isMixedRun));
+}
+
+/** Whether pasted text can be a first piece of a key: a run of letters with digits in it. A person who pastes one waits for no echo. */
+export function mayBePieceOfKey(text: string): boolean {
+  return /^(?=.*\d)(?=.*[A-Za-z])[\w-]{6,}$/u.test(text.trim());
+}
+
 /**
  * Negative evidence: this value cannot be key material, so redacting it only destroys information
  * the operator needs. A POINTER to a credential (a path, a placeholder) is not the credential —
@@ -162,3 +187,4 @@ export function isNotSecretValue(value: string): boolean {
 export function credentialValueMustBeHidden(value: string): boolean {
   return looksLikeSecretValue(value) || !isNotSecretValue(value);
 }
+import { regExpTest } from "../own-fields.js";

@@ -20,6 +20,7 @@ import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { unfilteredChatMemory, withChatUserMemory } from "./chat-user-memory.js";
 import { forgetUserFactsReport } from "./memory-operator.js";
 import { withOwnWordsOnly } from "./own-words-memory.js";
+import { AT_A_PROVIDER, RAN_AT } from "./places-of-words.js";
 import { recalledFactsBlock } from "./recalled-facts.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiStatus } from "./tui/types.js";
@@ -89,7 +90,8 @@ const oldCopy = (store: FileMemoryStore) =>
     content: `${recalledFactsBlock([FACT])}Write the weekly files as last week.`,
     tags: ["conversation"],
     importance: 0.3,
-    metadata: { runId: "old", turnRole: "user" },
+    // The place of its model, so that a chat at a provider is given it (words-of-chats.ts).
+    metadata: { runId: "old", turnRole: "user", [RAN_AT]: AT_A_PROVIDER },
   });
 const kept = async (): Promise<readonly MemoryRecord[]> => new FileMemoryStore(file).list();
 const given = (request: ModelRequest | undefined): string =>

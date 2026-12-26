@@ -22,8 +22,8 @@ const realTimeout = setTimeout;
 const answered = (): Promise<void> => new Promise((resolve) => realTimeout(resolve, 30));
 
 function Probe(host: FoundLoginsHost) {
-  const { now, inMenu } = useFoundLogins(host);
-  return <Text>{`now=${now.join()} menu=${inMenu.map((entry) => entry.vendor).join()}`}</Text>;
+  const { inMenu } = useFoundLogins(host);
+  return <Text>{`menu=${inMenu.map((entry) => entry.vendor).join()}`}</Text>;
 }
 
 describe("a sign-in finished in another window", () => {
@@ -62,44 +62,23 @@ describe("a sign-in finished in another window", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("is on the start screen within one look, without a line of its own", async () => {
+  it("is in the menu within one look, and nothing is said about it", async () => {
     const { lastFrame, unmount } = render(<Probe {...host} />);
-    expect(lastFrame()).toBe("now= menu=");
+    expect(lastFrame()).toBe("menu=");
     found = [codex];
     await look();
-    expect(lastFrame()).toBe("now=codex menu=codex");
+    expect(lastFrame()).toBe("menu=codex");
     expect(say).not.toHaveBeenCalled();
     unmount();
   });
 
-  it("is not a `claude` program that nobody may be signed in to, until its sign-in file is there", async () => {
-    found = [unchecked];
+  it("adds its line to the menu that is open, a `claude` program alone too", async () => {
     const { lastFrame, unmount } = render(<Probe {...host} atLaunch={[unchecked]} menuOpen />);
-    await look();
-    expect(lastFrame()).toBe("now= menu=claude-code");
-    expect(say).not.toHaveBeenCalled();
-    found = [claude];
-    await look();
-    expect(lastFrame()).toBe("now=claude-code menu=claude-code");
-    expect(say.mock.calls).toEqual([
-      ["found your Claude sign-in from Claude Code: Esc shows it on the start screen."],
-    ]);
-    unmount();
-  });
-
-  it("leaves the open login menu's rows alone and says once where it is", async () => {
-    const { lastFrame, rerender, unmount } = render(
-      <Probe {...host} atLaunch={[claude]} menuOpen />,
-    );
+    expect(lastFrame()).toBe("menu=claude-code");
     found = [codex, claude];
     await look(3);
-    expect(lastFrame()).toBe("now=codex,claude-code menu=claude-code");
-    expect(say.mock.calls).toEqual([
-      ["found your ChatGPT sign-in from Codex: Esc shows it on the start screen."],
-    ]);
-    rerender(<Probe {...host} atLaunch={[claude]} menuOpen={false} />);
-    await look();
-    expect(lastFrame()).toBe("now=codex,claude-code menu=codex,claude-code");
+    expect(lastFrame()).toBe("menu=codex,claude-code");
+    expect(say).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -119,7 +98,7 @@ describe("a sign-in finished in another window", () => {
     };
     rerender(<Probe {...host} menuOpen options={[groq]} />);
     await look();
-    expect(say.mock.calls).toEqual([["Groq is connected now: Esc shows it on the start screen."]]);
+    expect(say.mock.calls).toEqual([["Groq is connected now: /model lists its models."]]);
     unmount();
   });
 
@@ -134,7 +113,7 @@ describe("a sign-in finished in another window", () => {
     writeFileSync(file, "{}");
     found = [codex];
     await look();
-    expect(lastFrame()).toBe("now=codex menu=codex");
+    expect(lastFrame()).toBe("menu=codex");
     expect(read).toHaveBeenCalledTimes(1);
     await look(FOUND_LOGIN_SOON_MS / FOUND_LOGIN_LOOK_MS);
     writeFileSync(file, "{ }");

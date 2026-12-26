@@ -5,7 +5,7 @@ import type { ChatSessionSummary } from "../session-controls.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { Configurator } from "./components/Configurator.js";
 import { GatewayModelPicker } from "./components/GatewayModelPicker.js";
-import { ModelPicker } from "./components/ModelPicker.js";
+import { PickList } from "./components/PickList.js";
 import { ResourceManager } from "./components/ResourceManager.js";
 import { SessionPicker } from "./components/SessionPicker.js";
 import { ToolsExplorerOverlay } from "./components/ToolsExplorerOverlay.js";
@@ -44,20 +44,18 @@ const pickers: readonly PickerCase[] = [
     ),
   },
   {
-    name: "model picker (providers)",
+    name: "list of models, plans and companies",
     search: "/",
     mount: (pick, other) => (
-      <ModelPicker
+      <PickList
         theme={theme}
-        options={NAMES.map((vendor) => ({
-          vendor,
-          label: vendor,
-          defaultModel: "m",
-          configured: true,
-          via: "connect",
-        }))}
-        onSelect={pick}
-        onCancel={other}
+        title="Which one?"
+        rows={NAMES.map((id) => ({ id, words: id }))}
+        onPick={(id) => {
+          pick(id);
+          return "closed";
+        }}
+        onBack={other}
       />
     ),
   },

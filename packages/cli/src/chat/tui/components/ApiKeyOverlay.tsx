@@ -3,27 +3,19 @@ import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "../../auth-actions.js";
-import { truncateText } from "../../utils.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
-import { ChoiceHint, FIELD_HINT, markOf } from "./choice-hint.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { useLiveState } from "../live-state.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
+import { ChoiceHint, FIELD_HINT } from "./choice-hint.js";
+import { mayBeKey } from "../open-field.js";
+import { PickList } from "./PickList.js";
 import { usePickerInput } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
-import { TYPING_PAUSE_MS } from "../typing-pause.js";
+import { msSince, TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
  * `VENDOR_PROFILES` label (auth-actions.API_KEY_VENDOR_CHOICES). It used to be a hand-written list of 8.
  */
 export const API_KEY_OVERLAY_VENDORS: readonly { readonly id: string; readonly label: string }[] = API_KEY_VENDOR_CHOICES;
-
-/** How many vendor rows the list shows at once; ↑/↓ scroll it, and a "↑/↓ N more" line counts the rest. */
-export const API_KEY_OVERLAY_VISIBLE_VENDORS = 6;
-
-/** The first vendor row shown for highlight `sel` in a list of `count` rows, `visible` at a time. */
-export function apiKeyVendorWindowStart(sel: number, count: number, visible = API_KEY_OVERLAY_VISIBLE_VENDORS): number {
-  if (count <= visible) return 0;
-  return Math.min(Math.max(0, sel - Math.floor(visible / 2)), count - visible);
-}
 
 interface ApiKeyKey {
   readonly upArrow?: boolean;
@@ -85,162 +77,168 @@ export function apiKeyOverlayAction(ch: string, key: ApiKeyKey, _keyEmpty = fals
 export interface ApiKeyOverlayProps extends WithTheme {
   readonly onSubmit: (vendor: string, key: string) => void;
   readonly onCancel?: () => void;
-  /**
-   * Ask for THIS vendor's key only (TUI-B06, audit FR-03): picking a provider that has no key in `/model`
-   * opens the field for it. The vendor list is not shown, ↑/↓ do nothing, and digits are part of the key.
-   */
+  /** The key of this company is asked for: a company with no key was chosen in the list of models, or named with `/login`. */
   readonly vendor?: string;
-  /** The provider highlighted first when the list is shown (a key that was refused is asked for again). */
+  /** The key of this company was refused and is asked for again: the question for the company marks it. */
   readonly startVendor?: string;
-  /** With `vendor`: the model the switch goes to once the key is saved (shown, so the user knows what Enter does). */
+  /** With `vendor`: the model that is used once the key is saved. */
   readonly switchTo?: string;
   readonly columns?: number;
+  readonly terminalRows?: number;
   /**
    * The field came from a menu that opened without being asked for, so what is typed may be a message. Enter saves
    * only after nothing was typed for {@link TYPING_PAUSE_MS}, and never a text with a space in it, which no key has.
    * Nothing typed here is ever shown or handed on: it may be a key.
    */
   readonly openedItself?: boolean;
+  /** The field holds a key already ({@link takeEarlyText}), and the list of companies stands first. Esc leads to the field. */
+  readonly asksCompany?: boolean;
+  /** The computer that the key of `vendor` is sent to: nobody gives it the key of another company then. */
+  readonly goesTo?: string | undefined;
   /** Takes what was typed for this field before it was on screen. */
   readonly takeEarlyText?: () => string;
 }
 
+/** Pieces of one paste come within this time (ms). */
+const SAME_PASTE_MS = 1_000;
+
+/** The companies by name, for the question which of them a key is from. */
+const BY_NAME = [...API_KEY_OVERLAY_VENDORS].sort((one, other) => one.label.localeCompare(other.label, "en"));
+
+const labelOf = (vendor: string | undefined): string | undefined =>
+  API_KEY_OVERLAY_VENDORS.find((entry) => entry.id === vendor)?.label;
+
 /**
- * Secure in-TUI API-key entry (Phase AUTH). Pick a vendor (↑/↓ or Tab), paste/type the key (MASKED — never
- * echoed to the screen/scrollback), Enter to store it. The key never appears in the transcript. With
- * `vendor`, the field is for that vendor alone. Until the user picks a vendor, a key whose prefix belongs to
- * one vendor moves the highlight to it ({@link vendorOfApiKey}): a Google key pasted into the field as it
- * opens used to be saved as an Anthropic key.
+ * One field for an API key, which is never shown. Most keys say by how they begin which company they are from ({@link vendorOfApiKey});
+ * for any other one a list asks. Esc in that list goes back to the field, which still holds the key.
  */
-export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, switchTo, columns, openedItself = false, takeEarlyText }: ApiKeyOverlayProps) {
-  const vendors = API_KEY_OVERLAY_VENDORS;
-  const lockedIndex = vendor !== undefined ? vendors.findIndex((v) => v.id === vendor) : -1;
-  const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
-  const firstIndex = Math.max(0, lockedIndex >= 0 ? lockedIndex : vendors.findIndex((v) => v.id === startVendor));
-  const [vendorSel, setVendorSelState] = useState(firstIndex);
-  const [key, setKeyState] = useState("");
-  const [emptyNotice, setEmptyNotice] = useState(false);
-  // The input handler reads the latest key and vendor from refs, not from the render it was created in: Ink
-  // re-attaches the handler only after a render commits, so an Enter right behind the last keystroke used to
-  // meet the previous render's empty key and was dropped.
-  const keyRef = useRef("");
-  const [earlyNotice, setEarlyNotice] = useState<string | undefined>(undefined);
+export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, switchTo, columns, terminalRows, openedItself = false, asksCompany: startsWithCompany = false, goesTo, takeEarlyText }: ApiKeyOverlayProps) {
+  // The input handler reads the live copies: an Enter right behind the last keystroke comes before the next render.
+  const [key, setKey, liveKey] = useLiveState("");
+  const [asksCompany, setAsksCompany] = useState(startsWithCompany);
+  /** The key begins like one of this company, and another one was asked for. */
+  const [other, setOther] = useState<string | undefined>(undefined);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+  /** What stands here came before the field was on screen: who sees only dots pastes the key once more, in place of it. */
+  const earlyAtRef = useRef<number | undefined>(undefined);
   /** What was typed, with the spaces that a key does not keep. */
   const typedRef = useRef("");
-  const vendorSelRef = useRef(firstIndex);
-  const vendorPickedRef = useRef(false);
-  const setKey = (next: string): void => {
-    keyRef.current = next;
-    setKeyState(next);
-    if (next.length > 0) setEmptyNotice(false);
-  };
-  const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
-  const appendKey = (text: string): void => {
-    setKey(keyRef.current + text);
-    const owner = locked === undefined && !vendorPickedRef.current ? vendorOfApiKey(pastedApiKey(keyRef.current)) : undefined;
-    if (owner !== undefined) { setVendorSel(vendors.findIndex((v) => v.id === owner)); }
+  const locked = labelOf(vendor);
+  /** The company that the first letters of the key name, or the one that was asked for. */
+  const namedBy = (text: string): string | undefined => vendorOfApiKey(pastedApiKey(text));
+  const companyOf = (text: string): string | undefined => (locked !== undefined ? vendor : namedBy(text));
+  const submit = (company: string): void => {
+    const entered = liveKey().trim();
+    typedRef.current = "";
+    setKey(""); // the field may be shown again for the next key: it starts empty
+    onSubmit(company, entered);
   };
 
   usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
-    setEarlyNotice(undefined);
+    setNotice(undefined);
     if (!k.ctrl && !k.meta && !k.return && !k.tab) typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
-    if (openedItself && action.kind === "submit") {
-      if (/\s\S/u.test(typedRef.current.trim())) { // the spaces copied around a key are none of it
+    if (action.kind === "submit") {
+      if (openedItself && /\s\S/u.test(typedRef.current.trim())) { // the spaces copied around a key are none of it
         typedRef.current = "";
         setKey("");
-        setEarlyNotice("nothing was saved, and the field is empty again: a key has no spaces. paste only the key, or press esc to write a message");
-        return;
+        setNotice("A key has no spaces, so nothing was saved. Paste only the key, or press Esc to write a message.");
+        return undefined;
       }
-      if (keyRef.current.trim().length > 0 && terminalQuietBefore() < TYPING_PAUSE_MS) {
-        setEarlyNotice("nothing is saved yet: press Enter again to save the key");
-        return;
+      if (liveKey().trim().length === 0) {
+        setNotice("Paste the key first.");
+        return undefined;
       }
+      if (openedItself && terminalQuietBefore() < TYPING_PAUSE_MS) {
+        setNotice("Nothing is saved yet. Press Enter again to save the key.");
+        return undefined;
+      }
+      const company = companyOf(liveKey());
+      const named = namedBy(liveKey());
+      if (locked !== undefined && named !== undefined && named !== vendor) {
+        setOther(named);
+        return "drop";
+      }
+      if (company === undefined) {
+        setAsksCompany(true);
+        return "drop";
+      }
+      submit(company);
+      return "closed";
     }
-    if (action.kind === "submit") {
-      const entered = keyRef.current.trim();
-      if (entered.length > 0) {
-        typedRef.current = "";
-        setKey(""); // the field may be shown again for the next key: it starts empty
-        onSubmit((locked ?? vendors[vendorSelRef.current]!).id, entered);
-        return "closed";
-      }
-      setEmptyNotice(true);
-    } else if (action.kind === "moveVendor") {
-      vendorPickedRef.current = true;
-      if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
-    } else if (action.kind === "pickVendor") {
-      if (action.index < vendors.length) { setVendorSel(action.index); }
-    } else if (action.kind === "backspace") {
+    if (action.kind === "backspace") {
       typedRef.current = typedRef.current.slice(0, -1);
-      setKey(keyRef.current.slice(0, -1));
+      setKey(liveKey().slice(0, -1));
     } else if (action.kind === "append") {
-      appendKey(action.ch);
+      // The second half of one paste goes behind the first; a key from its beginning, or one that comes later, is the whole once more.
+      const early = earlyAtRef.current;
+      const isLater = early !== undefined && msSince(early) > SAME_PASTE_MS;
+      const isAgain = early !== undefined && action.ch.length > 1 && (namedBy(action.ch) !== undefined || (isLater && mayBeKey(action.ch)));
+      if (isAgain || isLater) earlyAtRef.current = undefined;
+      if (isAgain) typedRef.current = action.ch;
+      setKey(isAgain ? action.ch : liveKey() + action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
       return "closed";
     }
     return undefined;
-  }, { enterComesAlone: true });
+  }, { enterComesAlone: true, isActive: !asksCompany && other === undefined });
 
   useEffect(() => {
     const early = takeEarlyText?.() ?? "";
     typedRef.current += early;
     const text = secretInputText(early);
-    if (text !== undefined) appendKey(text);
+    if (text === undefined) return;
+    setKey(liveKey() + text);
+    earlyAtRef.current = Date.now();
   }, []);
 
-  const masked = key.length > 0 ? "•".repeat(Math.min(key.length, 40)) : "";
-  const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
-  const shown = vendors.slice(start, start + API_KEY_OVERLAY_VISIBLE_VENDORS);
-  const below = vendors.length - start - shown.length;
-  const width = boundedOverlayWidth(columns, 114);
-  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
-  const clip = (text: string): string => contentWidth === undefined ? text : truncateText(text, contentWidth);
+  if (other !== undefined) {
+    return (
+      <PickList
+        theme={theme}
+        title={`This looks like a key of ${labelOf(other)}, not of ${locked}.`}
+        rows={[
+          { id: other, words: `Use it for ${labelOf(other)}` },
+          { id: vendor!, words: `Use it for ${locked} all the same` },
+        ]}
+        {...(columns !== undefined ? { columns } : {})}
+        {...(terminalRows !== undefined ? { terminalRows } : {})}
+        onPick={(company) => { submit(company); return "closed"; }}
+        onBack={() => setOther(undefined)}
+      />
+    );
+  }
+  if (asksCompany) {
+    return (
+      <PickList
+        theme={theme}
+        title="Which company is this key from?"
+        startAt={startVendor}
+        rows={BY_NAME.map(({ id, label }) => ({ id, words: label, found: `${label} ${id}` }))}
+        nothingFound="No company with this name. Esc, Esc, then: Another service with its own address."
+        {...(columns !== undefined ? { columns } : {})}
+        {...(terminalRows !== undefined ? { terminalRows } : {})}
+        onPick={(company) => { submit(company); return "closed"; }}
+        onBack={() => setAsksCompany(false)}
+      />
+    );
+  }
+  const company = labelOf(companyOf(key));
+  const width = Math.max(8, Math.min((columns ?? 80) - 2, 100));
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
-      <Text bold color={theme.accent} wrap="truncate-end">{clip(locked !== undefined ? `${locked.label} needs an API key` : "enter an API key")}</Text>
-      {locked !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.muted} wrap="truncate-end">{clip(`paste it to switch to ${switchTo ?? locked.label}`)}</Text>
-        </Box>
-      ) : (
-        <Box flexDirection="column" marginTop={1}>
-          {start > 0 ? <Text color={theme.dim}>{`  ↑ ${start} more`}</Text> : null}
-          {shown.map((v, offset) => {
-            const i = start + offset;
-            return (
-              <Text key={v.id}>
-                <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{markOf(i === vendorSel)}</Text>
-                <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel} wrap="truncate-end">{` ${clip(v.label)} `}</Text>
-              </Text>
-            );
-          })}
-          {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
-        </Box>
-      )}
+    <Box flexDirection="column" marginTop={1} paddingX={1} width={width + 2}>
+      <Text bold color={theme.text} wrap="wrap">
+        {locked !== undefined ? `Paste your ${locked} key${switchTo !== undefined ? ` to use ${switchTo}` : ""}${goesTo !== undefined ? ` (it is sent to ${goesTo})` : ""}` : "Paste an API key"}
+      </Text>
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"key: "}</Text>
-        {/* S19: the placeholder is DIM (not `text`) so it doesn't read like already-entered input. */}
-        <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
-        <Text color={theme.accent}>{"▍"}</Text>
+        <Text color={theme.accentBright}>{"❯ "}</Text>
+        <Text color={theme.text}>{"•".repeat(Math.min(key.length, 40))}</Text>
+        <Text color={theme.accentBright}>▏</Text>
+        {key.length === 0 ? <Text color={theme.dim}>paste it here, it stays hidden</Text> : null}
+        {key.length > 0 && locked === undefined && company !== undefined ? <Text color={theme.muted}>{`  ${company}`}</Text> : null}
       </Box>
-      {earlyNotice !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.warn} wrap="wrap">{earlyNotice}</Text>
-        </Box>
-      ) : null}
-      {emptyNotice ? (
-        <Box marginTop={1}>
-          <Text color={theme.warn}>{"paste or type an API key before pressing Enter (esc cancels)"}</Text>
-        </Box>
-      ) : null}
-      {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
-      {/* These two rows WRAP inside the card's width instead of being cut: at 60 columns a cut footer lost
-          the only way back out of the field. */}
-      <Box marginTop={1}>
-        <Text color={theme.dim} wrap="wrap">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
-      </Box>
+      {notice !== undefined ? <Text color={theme.warn} wrap="wrap">{notice}</Text> : null}
       <Box marginTop={1}>
         <ChoiceHint theme={theme} text={FIELD_HINT} />
       </Box>

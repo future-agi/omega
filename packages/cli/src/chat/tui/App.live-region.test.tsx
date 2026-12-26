@@ -126,11 +126,11 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(terminalText(terminal)).toContain("type a task"));
+  await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
   return { terminal, stdout, stdin, handlers: () => handlers!, submitted };
 }
 
-/** Type a prompt and press Enter, the way the user starts the turn (the `▌ you` block lands in the transcript). */
+/** Type a prompt and press Enter, the way the user starts the turn (the `❯ …` line lands in the transcript). */
 async function submitPrompt(harness: Harness, prompt: string): Promise<void> {
   harness.stdin.type(prompt);
   await pause(60);
@@ -198,7 +198,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
         { stdout: stdout as unknown as NodeJS.WriteStream, stdin: new QuietStdin() as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
       );
       cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-      await vi.waitFor(() => expect(terminalText(terminal)).toContain("type a task"));
+      await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
 
       handlers!.onStatus({ busy: true, statusLabel: "thinking" });
       // Stream it the way a provider does: small chunks, a few ms apart (the mock paces 3 ms a char).
@@ -218,7 +218,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
 
       const text = terminalText(terminal);
       expect(text).toContain("const v29 = 29 * 2;");
-      expect(text, text.split("\n").filter((line) => line.trim().length > 0).slice(-12).join("\n")).toMatch(/^ {2}Done\.$/m);
+      expect(text, text.split("\n").filter((line) => line.trim().length > 0).slice(-12).join("\n")).toMatch(/^Done\.$/m);
       // The root cause, witnessed directly: Ink only clears the whole screen when a frame of the
       // repainting region reached the terminal height. That must never happen.
       expect(stdout.written).not.toContain("\u001B[2J");
@@ -228,7 +228,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
   // Reviewer repro (F16 follow-up): the chrome below the live block GROWS mid-stream. Ink paints the
   // commit that mounts the slash menu / the pasted draft / the approval card on the leading edge of its
   // render throttle — before any effect can shrink the live block — so that one frame used to be
-  // taller than the terminal: a clear-screen, and the `▌ you` prompt line erased from the transcript.
+  // taller than the terminal: a clear-screen, and the `❯ …` prompt line erased from the transcript.
   it("the slash menu and a multi-line paste opened mid-stream never push the live region past a 30-row terminal", async () => {
     const harness = await mountApp(110, 30);
     await submitPrompt(harness, "show me the long answer");
@@ -237,7 +237,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
     await streamText(harness, LONG_ANSWER, 0, third);
     harness.stdin.type("/"); // opens the slash menu under the composer
     await streamText(harness, LONG_ANSWER, third, third + 400);
-    expect(viewport(harness.terminal), "the slash menu is open mid-stream").toContain("see what you can do here");
+    expect(viewport(harness.terminal), "the slash menu is open mid-stream").toContain("Enter chooses · Esc back");
     harness.stdin.type(ESC);
     await pause(80);
     harness.stdin.type("\u0015"); // Ctrl-U clears the draft
@@ -252,9 +252,8 @@ describe("live streaming region vs. the terminal height (F16)", () => {
     // Soft: a regression reports every symptom at once (the clear-screen AND the lost prompt line).
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text).toMatch(/^▌ you$/m);
-    expect.soft(text, lastLines(text)).toMatch(/^ {2}show me the long answer$/m);
-    expect.soft(text, lastLines(text)).toMatch(/^ {2}Done\.$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^❯ show me the long answer$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^Done\.$/m);
   }, 30_000);
 
   it("an approval card raised while tools and a tall answer are live keeps a 24-row terminal intact", async () => {
@@ -277,8 +276,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
 
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text).toMatch(/^▌ you$/m);
-    expect.soft(text, lastLines(text)).toMatch(/^ {2}run the tools$/m);
-    expect.soft(text, lastLines(text)).toMatch(/^ {2}Done\.$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^❯ run the tools$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^Done\.$/m);
   }, 30_000);
 });

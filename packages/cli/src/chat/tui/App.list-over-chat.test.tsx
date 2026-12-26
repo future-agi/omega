@@ -73,9 +73,11 @@ class Window extends EventEmitter {
   /** The row of the input line, counted from the lower edge: it is what the eye and the hand rest on. */
   input = (): number => {
     const screen = this.screen();
-    return screen.length - screen.map((row) => row.includes("│ ›")).lastIndexOf(true);
+    return screen.length - screen.map((row) => row.startsWith("❯ ")).lastIndexOf(true);
   };
   shows = (text: string): boolean => this.screen().some((row) => row.includes(text));
+  /** The message box is there: the line above it. */
+  hasBox = (): boolean => this.screen().some((row) => /^─{20,}$/u.test(row));
 }
 
 class Keys extends EventEmitter {
@@ -164,7 +166,7 @@ async function chat(columns: number, rows: number) {
     await pause(200);
   };
   await say("a1", lines("a", 45));
-  await until(() => window.shows("a45.") && window.shows("│ ›"));
+  await until(() => window.shows("a45.") && window.hasBox());
   const press = async (chunk: string) => {
     keys.press(chunk);
     await pause(chunk === ESC ? 250 : 150);
@@ -190,7 +192,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
     const place = window.input();
     const before = window.screen();
     await press("/");
-    await until(() => window.shows("/model"));
+    await until(() => window.shows("❯ model"));
     expect(window.input()).toBe(place);
     for (const key of ["m", "o", BACKSPACE, BACKSPACE]) {
       await press(key);
@@ -208,7 +210,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       await press(open);
       await until(() => window.shows(shown));
       await press(ESC);
-      await until(() => window.shows("│ ›"));
+      await until(() => window.hasBox());
       expect(window.input()).toBe(place);
     }
     once("a", 45);
@@ -221,7 +223,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
     await press("/");
     await say("b1", lines("b", 3));
     await say("c1", lines("c", 30));
-    expect(window.shows("/model")).toBe(true);
+    expect(window.shows("❯ model")).toBe(true);
     expect(window.input()).toBe(place);
     await press(BACKSPACE);
     expect(window.input()).toBe(place);
@@ -261,7 +263,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
     await press("/");
     window.resize(columns, rows);
     await pause(700);
-    await until(() => window.shows("/model"));
+    await until(() => window.shows("❯ model"));
     await press(BACKSPACE);
     await until(() => window.shows("a45."));
     once("a", 45);
@@ -300,7 +302,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       app.cleanup();
       window.terminal.dispose();
     });
-    await vi.waitFor(() => expect(window.shows("type a task")).toBe(true), { timeout: 8_000 });
+    await vi.waitFor(() => expect(window.shows("What should we do?")).toBe(true), { timeout: 8_000 });
     for (const key of ["/", BACKSPACE, "/", ESC]) {
       keys.press(key);
       await pause(250);
@@ -310,7 +312,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
   });
 
   it.each([
-    ["the / list", "/", "/model"],
+    ["the / list", "/", "❯ model"],
     ["the list of steps", CTRL_O, "All steps"],
   ])(
     "a question that comes while %s is open finds the chat whole above it, and so does its end",
@@ -331,7 +333,8 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       await pause(300);
       // The chat above the card is what the person decides on: its last row stands right there.
       const rows = window.screen().filter((row) => row.trim() !== "" && !/^[▌●]/u.test(row));
-      const card = rows.findIndex((row) => row.startsWith("╔"));
+      const card = rows.findIndex((row) => row.includes("Omega wants to run npm run migrate"));
+      expect(card).toBeGreaterThan(0);
       expect(rows.slice(0, card).at(-1)).toContain("a45.");
       once("a", 45);
       handlers.onApprovalResolved?.("run-1");
@@ -339,7 +342,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       expect(window.shows("npm run migrate")).toBe(false);
       await press(ESC);
       await press(CTRL_U);
-      await until(() => window.shows("a45.") && window.shows("│ ›"));
+      await until(() => window.shows("a45.") && window.hasBox());
       once("a", 45);
       older();
     },
@@ -349,10 +352,10 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
     const { window, press, once, older, until } = await chat(100, 24);
     const place = window.input();
     for (const key of ["/theme", ENTER]) await press(key);
-    await until(() => !window.shows("│ ›"));
+    await until(() => !window.hasBox());
     expect(window.shows("a45.")).toBe(false);
     await press(ESC);
-    await until(() => window.shows("│ ›"));
+    await until(() => window.hasBox());
     expect(window.input()).toBe(place);
     once("a", 45);
     older();

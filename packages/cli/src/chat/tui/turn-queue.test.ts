@@ -420,12 +420,12 @@ describe("formatQueuePreviewFooter", () => {
     // OMEGA-QA-003 — the ⌃S half is no longer a constant promise. This panel and the composer
     // footer render the SAME policy, so they cannot describe one keystroke differently while a
     // shell or slash command holds the HUD and no steer would register.
-    expect(formatQueuePreviewFooter(2, 2)).toBe("⌃S steer now · alt+↑ edit last · /queue manage");
-    expect(formatQueuePreviewFooter(6, 4)).toBe("…and 2 more · ⌃S steer now · alt+↑ edit last · /queue manage");
+    expect(formatQueuePreviewFooter(2, 2)).toBe("⌃S steer now · ↑ edit last · /queue manage");
+    expect(formatQueuePreviewFooter(6, 4)).toBe("…and 2 more · ⌃S steer now · ↑ edit last · /queue manage");
   });
 
   it("says queue-now when nothing steerable is running", () => {
-    expect(formatQueuePreviewFooter(2, 2, false)).toBe("⌃S queue now · alt+↑ edit last · /queue manage");
-    expect(formatQueuePreviewFooter(6, 4, false)).toBe("…and 2 more · ⌃S queue now · alt+↑ edit last · /queue manage");
+    expect(formatQueuePreviewFooter(2, 2, false)).toBe("⌃S queue now · ↑ edit last · /queue manage");
+    expect(formatQueuePreviewFooter(6, 4, false)).toBe("…and 2 more · ⌃S queue now · ↑ edit last · /queue manage");
   });
 });

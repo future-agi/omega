@@ -26,7 +26,7 @@ function plantSlashSchedules(workspaceRoot: string, now = Date.now()): void {
     trigger: { kind: "once", at: now - 60_000 },
     status: "pending",
     createdAt: now - 120_000,
-    fireCount: 0
+    fireCount: 0, ranAt: "provider"
   }));
   writeFileSync(path.join(workspaceRoot, ".omega", "scheduled-tasks.json"), `${JSON.stringify(tasks, null, 2)}\n`);
 }
@@ -112,7 +112,7 @@ describe("control: line-mode chat does not evaluate monitors (line-mode chat)", 
     writeFileSync(path.join(root.project, "ready-5d1e.txt"), "ready\n");
     writeFileSync(path.join(root.project, ".omega", "scheduled-tasks.json"), `${JSON.stringify([{
       id: "sch_line_monitor", prompt: "/approve echo marker-5d1e", trigger: { kind: "monitor", check: { kind: "file-exists", path: "ready-5d1e.txt" } },
-      status: "monitoring", createdAt: Date.now(), fireCount: 0
+      status: "monitoring", createdAt: Date.now(), fireCount: 0, ranAt: "provider"
     }])}\n`);
     if (trust === "trusted") recordDirectoryTrustDecision({ workspaceRoot: root.project, decision: "trusted", sessionId: "omega-line-monitor", env: { ...process.env, ...root.env } });
     const run = await runChatSession({ root, model, args: [], input: ["hello", "/approve list"] });

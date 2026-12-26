@@ -76,6 +76,8 @@ describe("git subcommand options that start a program are asked about", () => {
     "git bisect run touch x",
     "git filter-branch --tree-filter 'touch x' HEAD",
     "git instaweb",
+    "git hook run pre-commit",
+    "git -C sub hook run --ignore-missing post-checkout -- a",
     // hooks from a template, config written into a new repository
     "git init --template=./tpl fresh",
     "git clone --template ./tpl ../repo dir",

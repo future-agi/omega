@@ -508,7 +508,7 @@ async function openChat(stdout: ScreenStdout, stdin: QuietStdin): Promise<TuiEve
     stdout,
     { stdin },
   );
-  await vi.waitFor(() => expect(textOf(stdout)).toContain("type a task"), patient);
+  await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
   return handlers!;
 }
 describe("full-screen chat", () => {
@@ -581,11 +581,11 @@ describe("full-screen chat", () => {
   it("draws at the terminal's new size when that changed while the chat was stopped", async () => {
     const stdout = new ScreenStdout(100, 30);
     await openChat(stdout, new QuietStdin());
-    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(98)}╮`), patient);
+    await vi.waitFor(() => expect(textOf(stdout).split("\n")).toContain("─".repeat(100)), patient);
     stdout.terminal.resize(80, 24); // the shell gets the signal for this, not the chat
     process.emit("SIGCONT");
     expect([stdout.columns, stdout.rows]).toEqual([80, 24]);
-    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(78)}╮`), patient);
+    await vi.waitFor(() => expect(textOf(stdout).split("\n")).toContain("─".repeat(80)), patient);
   });
   it("shows the shell a cursor when the chat hides its own", async () => {
     const stdout = new ScreenStdout(40, 8);
@@ -608,16 +608,19 @@ describe("full-screen chat", () => {
     let now = 1_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const stdout = new ScreenStdout(100, 34);
-    const handlers = await openChat(stdout, new QuietStdin());
+    const stdin = new QuietStdin();
+    const handlers = await openChat(stdout, stdin);
     handlers.onStatus({ busy: true, statusLabel: "waiting" });
     handlers.onApproval(APPROVAL);
-    const squeezed = (): string => textOf(stdout).replace(/[\s║]+/g, "");
+    const squeezed = (): string => textOf(stdout).replace(/\s+/g, "");
+    // All rows have room, so they stand on the question from the start.
     const expectWholeCard = (when: string): void => {
       const shown = squeezed();
       for (const line of APPROVAL.command.split("\n"))
         expect(shown, when).toContain(line.replace(/\s+/g, ""));
     };
     await vi.waitFor(() => expectWholeCard("first frame"), patient);
+    expect(squeezed()).not.toContain("Showtherest");
     for (const columns of [100, 95, 90, 80]) {
       if (columns !== 100) stdout.resizeTo(columns, 34);
       await vi.waitFor(() => expectWholeCard(`${columns} columns`), patient);
@@ -629,7 +632,7 @@ describe("full-screen chat", () => {
       stdout.take();
       await vi.waitFor(() => expect(stdout.written.includes(FRAME_START)).toBe(true), patient);
       const updated = await stdout.screen();
-      expect(updated.filter((row, y) => row !== whole[y]).length).toBeLessThanOrEqual(2); // only the wait timers
+      expect(updated.filter((row, y) => row !== whole[y]).length).toBeLessThanOrEqual(1); // only the timer of the message
       expectWholeCard(`${columns} columns, row update`);
     }
   }, 120_000);
@@ -673,7 +676,7 @@ describe("full-screen chat", () => {
       instance.unmount();
       instance.cleanup();
     });
-    await vi.waitFor(() => expect(textOf(stdout)).toContain("type a task"), patient);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
     handlers?.onMessage({ id: "u1", role: "user", text: "find itemCount" });
     handlers?.onMessage({
       id: "a1",
@@ -701,7 +704,7 @@ describe("full-screen chat", () => {
     await vi.waitFor(() => expect(textOf(stdout)).toContain("/clear"), patient);
     stdin.type("\r");
     await vi.waitFor(() => expect(textOf(stdout)).not.toContain("answer line"), patient);
-    await vi.waitFor(() => expect(textOf(stdout)).toContain("type a task"), patient);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
     expect(stdout.written.includes(CLEAR)).toBe(true);
     expect(stdout.written.includes(CLEAR_SCROLLBACK)).toBe(false);
   }, 120_000);
@@ -833,7 +836,7 @@ describe("consent cards on a slow screen", () => {
     screen.instance.rerender(approval("open", vi.fn()));
     screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    for (const arrow of [`${ESC}[B`, `${ESC}[A`, `${ESC}[B`]) {
+    for (const arrow of [`${ESC}[A`, `${ESC}[B`, `${ESC}[A`]) {
       const before = screen.clock.now;
       await screen.press(arrow);
       expect(screen.clock.now, "a frame takes time on this screen").toBeGreaterThan(before);
@@ -869,7 +872,7 @@ describe("consent cards on a slow screen", () => {
       );
     };
     const command = (): number => rows().findIndex((line) => line.includes("touch /tmp/open"));
-    await vi.waitFor(() => expect(command()).toBeGreaterThan(0), patient);
+    await vi.waitFor(() => expect(command()).toBeGreaterThanOrEqual(0), patient);
     const at = command();
     const drawn = rows()[at];
     stdout.terminal.write(`${ESC}[${at + 1};3Hstray output from another program`);
@@ -884,7 +887,7 @@ describe("consent cards on a slow screen", () => {
   ])("the trust card %s", async (_, offset) => {
     const screen = slowScreen();
     const decided = vi.fn();
-    screen.watch("trust this directory");
+    screen.watch("Not now, ask me before every step");
     screen.instance.rerender(
       <Frame>
         <TrustPrompt

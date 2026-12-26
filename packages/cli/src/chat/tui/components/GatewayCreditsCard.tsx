@@ -1,8 +1,8 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import type { GatewayCreditsResponse } from "../../../gateway-client.js";
-import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
 import type { WithTheme } from "../types.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { ChoiceScreen } from "./ChoiceScreen.js";
+import { AddressRow } from "./InsufficientCreditsCard.js";
 
 export interface GatewayCreditsCardProps extends WithTheme {
   readonly accountLabel: string;
@@ -22,115 +22,66 @@ function fmtMoney(usd: number): string {
   return `$${abs.toFixed(2)}`;
 }
 
-/**
- * Interactive `/credits` & `/billing` card displaying live Future AGI Gateway credit balance,
- * real-time session spend, monthly spend, top-up URL, and recent ledger transactions.
- */
-export function GatewayCreditsCard({
-  theme,
-  accountLabel,
-  orgName,
-  credits,
-  sessionSpendUsd = 0,
-  columns,
-  onRefresh,
-  onClose
-}: GatewayCreditsCardProps) {
-  useInput((ch, key) => {
-    if (key.escape || key.return || (key.ctrl && ch === "c")) {
-      onClose?.();
-      return;
-    }
-    if (ch === "r" || ch === "R") {
-      onRefresh?.();
-    }
-  }, { isActive: onClose !== undefined || onRefresh !== undefined });
+/** An amount below zero is what is owed: the sign alone is too easy to miss. */
+function creditLeft(usd: number, currency: string): string {
+  if (usd < 0) return `No credit left, ${fmtMoney(usd)}${currency} owed`;
+  return usd === 0 ? "No credit left" : `${fmtMoney(usd)}${currency} credit left`;
+}
 
-  const balColor =
-    credits.balanceUsd <= 0
-      ? theme.danger
-      : credits.balanceUsd < 1
-        ? theme.warn
-        : theme.success;
-  const safeTopUp = sanitizeLinkUrl(credits.topUpUrl);
-  const maxWidth = boundedOverlayWidth(columns, 110);
-
+/** `/credits` and `/billing`: what is left, what was spent, where more is added, and the last bookings. */
+export function GatewayCreditsCard({ theme, accountLabel, orgName, credits, sessionSpendUsd = 0, columns, onRefresh, onClose }: GatewayCreditsCardProps) {
+  const { balanceUsd, monthlySpendUsd: spent, monthlyLimitUsd: limit } = credits;
+  const left = limit === undefined || spent === undefined ? undefined : Math.max(0, limit - spent);
+  const month = [
+    ...(spent !== undefined ? [`${fmtMoney(spent)} spent`] : []),
+    ...(limit !== undefined ? [`the limit is ${fmtMoney(limit)}${credits.monthlyLimitSource !== undefined ? ` (${credits.monthlyLimitSource})` : ""}`] : []),
+    ...(left !== undefined ? [`${fmtMoney(left)} left`] : []),
+  ].join(" · ");
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.accent}
-      backgroundColor={theme.panel}
-      paddingX={2}
-      paddingY={1}
-      {...(maxWidth !== undefined ? { width: maxWidth } : {})}
+    <ChoiceScreen
+      theme={theme}
+      columns={columns}
+      title={creditLeft(balanceUsd, credits.currency === "USD" ? "" : ` ${credits.currency}`)}
+      isWarning={balanceUsd <= 0}
+      notes={[`${orgName}${credits.plan !== "" ? ` (${credits.plan} plan)` : ""} · ${accountLabel}`]}
+      lines={[
+        { value: "close" as const, words: "Close" },
+        ...(onRefresh !== undefined ? [{ value: "again" as const, words: "Read the credit again" }] : []),
+      ]}
+      letters={{ r: "again" }}
+      onChoose={(value) => {
+        if (value === "close") return onClose?.();
+        onRefresh?.();
+        return "stays";
+      }}
+      onBack={() => onClose?.()}
     >
-      <Box>
-        <Text color={theme.highlight} bold>{"Ω Future AGI AI Gateway — Credits & Billing"}</Text>
-      </Box>
-      <Box marginTop={1} flexDirection="column">
-        <Text wrap="truncate-end">
-          <Text color={theme.muted}>{"Workspace     : "}</Text>
-          <Text color={theme.text} bold>{orgName}</Text>
-          {credits.plan !== "" ? <Text color={theme.accent}>{` (${credits.plan} plan)`}</Text> : null}
-          <Text color={theme.dim}>{`  ·  ${accountLabel}`}</Text>
-        </Text>
-        <Text wrap="truncate-end">
-          <Text color={theme.muted}>{"Balance       : "}</Text>
-          <Text color={balColor} bold>{`${fmtMoney(credits.balanceUsd)} ${credits.currency}`}</Text>
-          {sessionSpendUsd > 0 ? (
-            <>
-              <Text color={theme.muted}>{"   ·   This session: "}</Text>
-              <Text color={theme.warn}>{`-${fmtMoney(sessionSpendUsd)}`}</Text>
-            </>
-          ) : null}
-        </Text>
-        {credits.monthlySpendUsd !== undefined ? (
-          <Text wrap="truncate-end">
-            <Text color={theme.muted}>{"Monthly spend : "}</Text>
-            <Text color={theme.text}>{fmtMoney(credits.monthlySpendUsd)}</Text>
+      <Box flexDirection="column" marginTop={1}>
+        {sessionSpendUsd > 0 ? (
+          <Text color={theme.text} wrap="truncate-end">
+            <Text color={theme.muted}>{"This chat   "}</Text>
+            {`${fmtMoney(sessionSpendUsd)} spent`}
           </Text>
         ) : null}
-        {credits.monthlyLimitUsd !== undefined ? (
-          <Text wrap="truncate-end">
-            <Text color={theme.muted}>{"Monthly limit : "}</Text>
-            <Text color={credits.monthlySpendUsd !== undefined && credits.monthlyLimitUsd - credits.monthlySpendUsd <= credits.monthlyLimitUsd * 0.1 ? theme.warn : theme.text}>
-              {`${fmtMoney(credits.monthlyLimitUsd)}${credits.monthlySpendUsd !== undefined ? ` · ${fmtMoney(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining` : ""}`}
-            </Text>
-            {credits.monthlyLimitSource !== undefined ? <Text color={theme.dim}>{` (${credits.monthlyLimitSource})`}</Text> : null}
+        {month !== "" ? (
+          <Text color={left !== undefined && limit !== undefined && left <= limit * 0.1 ? theme.warn : theme.text} wrap="truncate-end">
+            <Text color={theme.muted}>{"This month  "}</Text>
+            {month}
           </Text>
         ) : null}
-        <Text wrap="truncate-end">
-          <Text color={theme.muted}>{"Top up URL    : "}</Text>
-          <Text color={theme.accentBright} underline>
-            {safeTopUp !== null ? osc8Link(credits.topUpUrl, safeTopUp) : credits.topUpUrl}
-          </Text>
-        </Text>
+        <AddressRow theme={theme} name="Add credit  " address={credits.topUpUrl} />
       </Box>
-
       {credits.transactions.length > 0 ? (
         <Box marginTop={1} flexDirection="column">
-          <Text color={theme.dim} bold>{"Recent Ledger Activity"}</Text>
-          {credits.transactions.slice(0, 6).map((tx) => {
-            const isCredit = tx.amountUsd >= 0;
-            const sign = isCredit ? "+" : "-";
-            const detail = tx.model ?? tx.note ?? tx.type;
-            const ts = tx.createdAt.slice(0, 19).replace("T", " ");
-            return (
-              <Text key={tx.id} wrap="truncate-end">
-                <Text color={theme.dim}>{`  ${ts}  `}</Text>
-                <Text color={isCredit ? theme.success : theme.warn} bold>{`${sign}${fmtMoney(tx.amountUsd)}`}</Text>
-                <Text color={theme.text}>{`  ${detail}`}</Text>
-                {tx.balanceAfterUsd !== undefined ? <Text color={theme.muted}>{`  (bal ${fmtMoney(tx.balanceAfterUsd)})`}</Text> : null}
-              </Text>
-            );
-          })}
+          {credits.transactions.slice(0, 6).map((tx) => (
+            <Text key={tx.id} color={theme.text} wrap="truncate-end">
+              <Text color={theme.muted}>{`${tx.createdAt.slice(0, 16).replace("T", " ")}  `}</Text>
+              {`${tx.amountUsd >= 0 ? "+" : "-"}${fmtMoney(tx.amountUsd)}  ${tx.model ?? tx.note ?? tx.type}`}
+              {tx.balanceAfterUsd !== undefined ? <Text color={theme.muted}>{`  ${fmtMoney(tx.balanceAfterUsd)} ${tx.balanceAfterUsd < 0 ? "owed" : "left"}`}</Text> : null}
+            </Text>
+          ))}
         </Box>
       ) : null}
-
-      <Box marginTop={1}>
-        <Text color={theme.dim}>{"[r] refresh balance · [Enter / Esc] close"}</Text>
-      </Box>
-    </Box>
+    </ChoiceScreen>
   );
 }

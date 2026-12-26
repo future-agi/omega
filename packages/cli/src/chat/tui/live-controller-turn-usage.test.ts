@@ -52,7 +52,7 @@ interface Wire {
   /** The same reply to a request that did not ask for a stream. */
   readonly whole: (text: string, usage: Record<string, unknown>) => Record<string, unknown>;
   /** What happens to a reply whose stream is cut, and whether it can have reported its usage by then. */
-  readonly cut: "sent again" | "sent again after usage" | "always sent again after usage";
+  readonly cut: "sent again" | "whole after usage" | "always sent again after usage";
 }
 interface WireReply {
   readonly text: string;
@@ -344,7 +344,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "Gemini with reasoning",
@@ -360,7 +360,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "OpenRouter with a billed cost",
@@ -382,7 +382,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
 ];
 
@@ -756,9 +756,15 @@ const RESENT_AFTER_USAGE_THEN_ESC: Case = {
   stop: true,
   answered: 2,
 };
+/** On Chat Completions the finish reason and the usage come last: a connection that breaks behind them breaks no answer. */
+const CUT_ONCE_WHOLE: Case = {
+  name: "a stream cut after the finish reason and the usage",
+  steps: ["tool", "usage-then-cut"],
+  answered: 2,
+};
 const CUTS: Record<Wire["cut"], readonly Case[]> = {
   "sent again": RESENT,
-  "sent again after usage": [...RESENT, RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
+  "whole after usage": [...RESENT, CUT_ONCE_WHOLE],
   "always sent again after usage": [RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
 };
 
@@ -811,7 +817,7 @@ describe.each([CHAT, OPENROUTER])("a refusal that names no cause: $name", (wire)
 describe.each([ANTHROPIC, CHAT])("calls outside the reply are counted too: $name", (wire) => {
   it("the check after a file edit", async () => {
     const t = await chat(wire, ["edit", "text"]);
-    await t.turn("add a line to new.txt");
+    await t.turn("add a line to new.txt and double-check it");
     expect(t.vendor.side).toBeGreaterThan(0);
     await expectBilled(t);
   }, 90_000);
@@ -952,6 +958,31 @@ describe("the budgets after an interrupted turn", () => {
   }, 90_000);
 });
 
+describe("a chat that is opened again", () => {
+  it("goes on from all it has cost, a message that was stopped in the middle included", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const first = await chat(ANTHROPIC, ["tool", "tool", "hang"], {
+      equal: true,
+      sessionStore,
+      args: ["--session", "stopped"],
+    });
+    const used = (of: typeof first) =>
+      of.c.status.filter((status) => status.usedTokens !== undefined).at(-1);
+    await first.turn("read note.txt twice", true);
+    const before = used(first)!;
+    expect(before.usedUsd).toBeGreaterThan(0.01); // two answered requests, and what the third one began
+    await first.controller.shutdown?.();
+    const again = await chat(ANTHROPIC, ["text"], {
+      equal: true,
+      sessionStore,
+      root: first.root,
+      args: ["--session", "stopped"],
+    });
+    expect(used(again)?.usedTokens).toBe(before.usedTokens);
+    expect(used(again)?.usedUsd).toBeCloseTo(before.usedUsd!, 8);
+  }, 90_000);
+});
+
 describe("a session saved with a total from an earlier version", () => {
   it("opens with that total and adds only what is spent from then on", async () => {
     const sessionStore = new InMemoryDurableRunStore();
@@ -986,7 +1017,12 @@ describe("a session saved with a total from an earlier version", () => {
       args: ["--session", "old"],
     });
     expect(await again.counted()).toMatchObject({ input: 4000, output: 400, usd: 0.018 });
+    // The row at the bottom goes on from it too.
+    const used = () => again.c.status.filter((status) => status.usedTokens !== undefined).at(-1);
+    expect(used()).toMatchObject({ usedTokens: 4400, usedUsd: 0.018 });
     await again.turn("hello again");
+    expect(used()).toMatchObject({ usedTokens: 6600 });
+    expect(used()!.usedUsd).toBeCloseTo(0.027, 8);
     expect(await again.counted()).toMatchObject({
       input: 6000,
       output: 600,

@@ -124,18 +124,20 @@ With a `rootDir`, the runtime writes each change as it happens, and the next `st
 
 | Under `rootDir` | What it holds |
 | --- | --- |
-| `process/kernel.snapshot.json` | The process table: every process, its status, budget, spend and events |
+| `process/kernel.snapshot.json` | The process table: every process, its status, budget, spend and events. `kernel.snapshot.json.bak` next to it is the table one change earlier |
 | `memory/events.jsonl` | The memory event log |
 | `promotion/decisions.jsonl` | The promotion ledger |
 | `artifacts/` | Stored files, addressed by SHA-256 |
 | `queue/work.jsonl` | The harness work queue |
 | `society/<name>.jsonl`, `society/<name>.snapshot.json` | A declared society's ledger and state |
 
+If `kernel.snapshot.json` is damaged, the next `start()` uses the `.bak` copy and keeps the damaged file as `kernel.snapshot.json.corrupt-<time>-<id>`. One line on the console says from when the copy is: spending and other changes after that may be missing. Earlier versions of Omega do not update the copy. With no good copy, `start()` throws an error that names the file. Put it back from a backup then, or move it away to start with an empty table, which forgets what the processes have spent.
+
 Call the methods on the handle. The bare `defineAgentProcess`, `defineSociety`, `defineMemoryView` and `runGovernedCommand` exports take the harness's internal dependencies as their first argument, so calling one with only a definition fails.
 
 <details><summary>Source</summary>
 
-`defineHarness` validates the configuration and builds the handle in `packages/core/src/harness-os/sdk/define-harness.ts:75-262`; `stop()` seals it and, with a `rootDir`, waits for running work and then releases the root (`packages/core/src/harness-os/sdk/define-harness.ts:230-252`). The runtime's on-disk paths are set in `packages/core/src/harness-os/runtime/create-harness-os.ts:418`, `:395`, `:417`, `:442`, `:631` and `:236-245`.
+`defineHarness` validates the configuration and builds the handle in `packages/core/src/harness-os/sdk/define-harness.ts:75-262`; `stop()` seals it and, with a `rootDir`, waits for running work and then releases the root (`packages/core/src/harness-os/sdk/define-harness.ts:230-252`). The runtime's on-disk paths are set in `packages/core/src/harness-os/runtime/create-harness-os.ts:418`, `:395`, `:417`, `:442`, `:631` and `:236-245`. The copy of the process table, and a start from it: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:214-326`.
 
 </details>
 

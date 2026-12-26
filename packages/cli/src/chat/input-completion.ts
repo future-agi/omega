@@ -507,6 +507,22 @@ export function completeMentionPathEntries(
   return [candidates, mention.token];
 }
 
+/** What a search through the project has found, as rows of the `@` menu. */
+export function completeFoundPaths(
+  mention: ActiveMentionToken,
+  found: readonly ChatCompletionPathEntry[]
+): string[] {
+  return found
+    .filter((entry) => mention.lineRangeSuffix.length === 0 || entry.kind !== "directory")
+    .map((entry) => formatMentionCandidate("", entry.name, entry.kind, mention.lineRangeSuffix));
+}
+
+/** What the whole project is searched for: the typed path, unless it leads out of the folder or names a folder already. */
+export function searchedPath(mention: ActiveMentionToken | undefined): string | undefined {
+  if (mention?.completable !== true || mention.path === "" || mention.path.endsWith("/")) return undefined;
+  return /^(?:[/~]|\.{1,2}\/)|^[a-z]:/iu.test(mention.path) ? undefined : mention.path;
+}
+
 /**
  * List a directory's entries classified as file/directory for the `@`-mention dropdown (I4). Reuses the
  * sandbox-governed `listFiles` plus the SAME file/dir/denied classification as line-based completion, so the
@@ -550,12 +566,12 @@ export interface ActiveMentionToken {
 }
 
 export function activeMentionToken(input: string): ActiveMentionToken | undefined {
-  const match = /(?:^|\s)(@[^\s@]*)$/.exec(input);
+  const match = /(?:^|\s)(@"(?:\\.|[^"\\])*|@[^\s@]*)$/.exec(input);
   const token = match?.[1];
   if (token === undefined) {
     return undefined;
   }
-  const rawPath = token.slice(1).replace(/\\/g, "/");
+  const rawPath = (token.startsWith('@"') ? token.slice(2).replace(/\\(["\\])/g, "$1") : token.slice(1)).replace(/\\/g, "/");
   const lineRange = splitLineRangeSuffix(rawPath);
   if (lineRange !== undefined) {
     return {
@@ -592,7 +608,7 @@ export function splitMentionPath(rawPath: string): {
   };
 }
 
-async function classifyCompletionEntry(
+export async function classifyCompletionEntry(
   relPath: string,
   listFiles: ChatCompletionListFiles
 ): Promise<"file" | "directory" | "denied"> {
@@ -649,4 +665,16 @@ function isSandboxDenied(error: unknown): boolean {
   const detail = error instanceof Error ? error.message : String(error);
   return /\b(anti-leak|forbidden|denied|not allowed|outside sandbox|outside root|permission)\b/i.test(detail) &&
     !/\b(ENOTDIR|not a directory|EISDIR)\b/i.test(detail);
+}
+
+/**
+ * How a chosen row of the `@` list stands in the message. A name with a space goes in quotes, so that it is read as one name; behind
+ * a folder the quote stays open, and the list goes on inside it.
+ */
+export function mentionInMessage(row: string): string {
+  const isFolder = row.endsWith("/");
+  const name = row.slice(1);
+  if (!/[\s"]/u.test(name)) return isFolder ? row : `${row} `;
+  const quoted = `@"${name.replace(/["\\]/gu, "\\$&")}`;
+  return isFolder ? quoted : `${quoted}" `;
 }

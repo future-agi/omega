@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/change-a-cron-and-run-it-now.md": {
-      "examples/docs/deploy/omega-deploy/support-bot/agent.ts:1-10": [{ "text": "import { agent, createOmega, InMemoryTraceSink } from \"@omega/core\";", "sha": "596b00d60848" }],
+      "examples/docs/deploy/omega-deploy/support-bot/agent.ts:1-10": [{ "text": "import { agent, createOmega, InMemoryTraceSink } from \"@omega/core\";", "sha": "7d8935805858" }],
       "examples/docs/how-to/deploy/cron-change-run/cron-change-run.test.ts:159-191": [{ "text": "test(\"Python uses the same authenticated server and returns one JSON line\",", "sha": "286b86287930" }],
       "examples/docs/how-to/deploy/cron-change-run/cron-change-run.ts:60-62": [{ "text": "} finally {", "sha": "8e59bed0ae32" }],
       "examples/docs/how-to/deploy/cron-change-run/cron-change-run.ts:86-88": [{ "text": "} finally {", "sha": "8e59bed0ae32" }],

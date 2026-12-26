@@ -13,7 +13,8 @@
  *     some other tool merely printed — see `writerCardDiffs`).
  */
 
-import { BILL_LEDGER_COMMAND, INTERNAL_RATE_SUFFIX } from "../../spend-labels.js";
+
+import { partsOfDiff } from "../diff-lines.js";
 
 /** What a settled turn worked for — the metrics the separator cites. */
 export interface WorkedTurnMetrics {
@@ -81,65 +82,6 @@ export function formatWorkedSeparator(
   return `─ ${segments.join(" · ")} ─`;
 }
 
-/** What the exit epilogue summarises about the whole session. */
-export interface ExitStatsInput {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly costUsd: number;
-  /** Only when the run was actually metered do we claim a dollar figure (honest-meters discipline). */
-  readonly costPriced: boolean;
-  /**
-   * True for a managed session, whose cost figure is the server's meter at Omega's INTERNAL rate —
-   * not the invoice, which settles in `omega account usage` and is $0 on an included/BYO plan. The
-   * dollars get qualified when set; a local session bills through no Omega ledger and stays bare.
-   */
-  readonly internalRateMeter?: boolean;
-  /** Distinct files the turns edited (from the durable diff evidence). */
-  readonly filesTouched: number;
-}
-
-/** `842` · `12.3k` · `1.2M` — compact human token counts (one decimal below 100 of a unit). */
-export function formatTokenCount(n: number): string {
-  const v = Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
-  if (v < 1000) return `${v}`;
-  if (v < 1_000_000) {
-    const k = v / 1000;
-    return `${k >= 100 ? Math.round(k) : k.toFixed(1)}k`;
-  }
-  const mm = v / 1_000_000;
-  return `${mm >= 100 ? Math.round(mm) : mm.toFixed(1)}M`;
-}
-
-/** `$0.0421` for sub-dollar spend, `$12.34` at/above a dollar. Never negative. */
-export function formatCostUsd(usd: number): string {
-  const v = Number.isFinite(usd) ? Math.max(0, usd) : 0;
-  return v >= 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(4)}`;
-}
-
-/**
- * The one-line exit stats — `─ 18.2k tokens · $0.0421 · 3 files touched ─` — or `undefined` when
- * there is nothing worth stating (no tokens, no cost, no edits). Each segment is included only when
- * it carries real signal, so the line never fabricates a zero.
- */
-export function formatExitStats(input: ExitStatsInput): string | undefined {
-  const inTok = Number.isFinite(input.inputTokens) ? Math.max(0, Math.trunc(input.inputTokens)) : 0;
-  const outTok = Number.isFinite(input.outputTokens) ? Math.max(0, Math.trunc(input.outputTokens)) : 0;
-  const tokens = inTok + outTok;
-  const files = Math.max(0, Math.trunc(input.filesTouched));
-  const segments: string[] = [];
-  if (tokens > 0) segments.push(`${formatTokenCount(tokens)} tokens`);
-  if (input.costPriced && input.costUsd > 0) {
-    segments.push(
-      input.internalRateMeter === true
-        ? `${formatCostUsd(input.costUsd)} ${INTERNAL_RATE_SUFFIX} (bill: \`${BILL_LEDGER_COMMAND}\`)`
-        : formatCostUsd(input.costUsd)
-    );
-  }
-  if (files > 0) segments.push(`${files} file${files === 1 ? "" : "s"} touched`);
-  if (segments.length === 0) return undefined;
-  return `─ ${segments.join(" · ")} ─`;
-}
-
 /** The b-side path of a `diff --git a/… b/…` header, or `undefined`. */
 function gitHeaderBPath(line: string): string | undefined {
   // Capture everything after the last ` b/` on the header line (git quotes/space-paths are rare;
@@ -166,7 +108,10 @@ export function filesTouchedInDiffs(diffs: readonly string[]): string[] {
   const files = new Set<string>();
   for (const diff of diffs) {
     if (typeof diff !== "string" || diff.length === 0) continue;
-    for (const raw of diff.split("\n")) {
+    const lines = diff.split("\n");
+    const parts = partsOfDiff(lines);
+    for (const [at, raw] of lines.entries()) {
+      if (parts[at] !== "outside") continue; // `+++ name` is a line of the file there
       const line = raw.replace(/\r$/, "");
       if (line.startsWith("diff --git ")) {
         const p = gitHeaderBPath(line);

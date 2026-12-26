@@ -274,6 +274,7 @@ describe("the conversations of the omega web page", () => {
           const asked = String(
             [...request.messages].reverse().find((message) => message.role === "user")?.content,
           );
+          if (request.agent.id === "chat-finding-kind") return { content: "KIND: MISSING" };
           if (asked.includes("VERDICT:")) return { content: checks.shift() ?? "VERDICT: CORRECT" };
           requests.push(request);
           if (hasWritten) return { content: answers.shift()! };
@@ -290,7 +291,7 @@ describe("the conversations of the omega web page", () => {
           };
         },
       },
-      { env, toolSelection: "file_write" },
+      { env: { ...env, OMEGA_CHAT_VERIFY_RETRIES: "1" }, toolSelection: "file_write" },
     );
     const page = await Page.open(handle, ID);
     await say(handle, "write a function add(a, b) in add.js and a test for it");
@@ -302,7 +303,7 @@ describe("the conversations of the omega web page", () => {
       earlier: [
         {
           answer: "The function is done.",
-          note: "↻ A second look found: there is no test for it. Omega works on it.",
+          note: "A second look sees this differently: there is no test for it.",
         },
       ],
       answer: "The function is done, and its test passes.",

@@ -16,6 +16,8 @@ import {
   nextFireOf,
   SchedulerService,
   InMemoryScheduledTaskStore,
+  drainDueScheduledTaskStore,
+  waitsForItsWorkflow,
   type ScheduledTask
 } from "./scheduler.js";
 
@@ -140,6 +142,70 @@ describe("parseScheduleCommand — monitor (when-file)", () => {
     expect(parseScheduleCommand(["when-url", "ftp://x", "p"], T0)).toMatchObject({ kind: "error" });
     expect(parseScheduleCommand(["when-url", "notaurl", "p"], T0)).toMatchObject({ kind: "error" });
     expect(parseScheduleCommand(["when-url", "https://x"], T0)).toMatchObject({ kind: "error" });
+  });
+});
+
+describe("a due task whose saved workflow this chat has not loaded", () => {
+  it("stays due, with what waits for it, and runs once the workflow is there", () => {
+    let loaded = false;
+    const ran: string[] = [], runs = () => loaded, workflow = { command: "/nightly", args: "" };
+    const svc = new SchedulerService({ now: () => T0, waits: (t) => waitsForItsWorkflow(t, runs), run: (t) => ran.push(t.prompt) });
+    const night = svc.add({ prompt: "workflow /nightly", workflow, trigger: { kind: "once", at: T0 - 1 } });
+    svc.add({ prompt: "read the report", trigger: { kind: "event", event: `task:${night.id}` } });
+    svc.add({ prompt: "on an event", workflow, trigger: { kind: "event", event: "built" } });
+    svc.add({ prompt: "another prompt", trigger: { kind: "once", at: T0 - 1 } });
+    svc.fireEvent("built");
+    svc.tick();
+    expect(ran).toEqual(["another prompt"]);
+    expect(svc.list().map((t) => [t.prompt, t.status])).toEqual([["workflow /nightly", "pending"], ["read the report", "waiting"], ["on an event", "pending"], ["another prompt", "fired"]]);
+    loaded = true;
+    svc.tick();
+    svc.tick();
+    expect(ran.sort()).toEqual(["another prompt", "on an event", "read the report", "workflow /nightly"]);
+  });
+
+  it("is due once the task before it has started, also for a chat that is opened later", async () => {
+    const store = new InMemoryScheduledTaskStore(), workflow = { command: "/nightly", args: "" };
+    const ran: string[] = [];
+    const chat = (loaded: boolean, starts = true) =>
+      new SchedulerService({
+        now: () => T0, store,
+        waits: (t) => waitsForItsWorkflow(t, () => loaded),
+        run: (t) => {
+          if (!starts) throw new Error("no turn can start now");
+          ran.push(t.prompt);
+        }
+      });
+    const states = () => store.load().map((t) => `${t.prompt}: ${t.status}`);
+    const first = chat(false).add({ prompt: "write the report", trigger: { kind: "once", at: T0 - 1 } });
+    chat(false).add({ prompt: "workflow /nightly", workflow, trigger: { kind: "event", event: `task:${first.id}` } });
+    // The first one could not start: both are as before.
+    const stuck = chat(false, false);
+    stuck.tick();
+    expect([ran, states()]).toEqual([[], ["write the report: pending", "workflow /nightly: waiting"]]);
+    expect(stuck.list()).toEqual(store.load());
+    // It started, and the workflow is not here: it is due from now on.
+    chat(false).tick();
+    chat(false).tick();
+    expect([ran, states()]).toEqual([["write the report"], ["write the report: fired", "workflow /nightly: pending"]]);
+    chat(true).tick();
+    chat(true).tick();
+    expect([ran, states()]).toEqual([["write the report", "workflow /nightly"], ["write the report: fired", "workflow /nightly: fired"]]);
+    // The line chat takes what is due in the same way.
+    const line = new InMemoryScheduledTaskStore([{ ...task({ prompt: "one", trigger: { kind: "once", at: T0 - 1 } }), id: "one" }, { ...task({ prompt: "two", workflow, status: "waiting", trigger: { kind: "event", event: "task:one" } }), id: "two" }]);
+    const drain = async (loaded: boolean) => {
+      const fired: string[] = [];
+      await drainDueScheduledTaskStore({ store: line, now: T0 + 1, waits: (t) => waitsForItsWorkflow(t, () => loaded), fire: (t) => void fired.push(t.prompt) });
+      return fired;
+    };
+    expect([await drain(false), await drain(false), await drain(true), await drain(true)]).toEqual([["one"], [], ["two"], []]);
+  });
+
+  it("is none when the task names no workflow, or something that is no name of one", () => {
+    for (const workflow of [undefined, { command: "not a command", args: "" }, { command: "/nightly", args: "two\nlines" }]) {
+      expect(waitsForItsWorkflow({ ...task(), ...(workflow === undefined ? {} : { workflow }) }, () => false)).toBe(false);
+    }
+    expect(waitsForItsWorkflow({ ...task(), workflow: { command: "/nightly", args: "" } }, () => true)).toBe(false);
   });
 });
 

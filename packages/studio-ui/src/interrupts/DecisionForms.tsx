@@ -9,7 +9,7 @@ import type { Json as JsonValue } from "../state/json-patch.js";
 import { draftValue, emptyDraft, formValue, setDraft, type Draft } from "../input/form-value.js";
 import { SchemaForm } from "../input/SchemaForm.js";
 import { stillRefused } from "./answer-fields-clear.js";
-import { useLangGraphEntry } from "./langgraph-entry.js";
+import { useLangGraphEntry, useStateNames } from "./langgraph-entry.js";
 import { answerFormOf, answerFromRawText, graphChecksWords, rawAnswerPlaceholder, rawAnswerWords, isLangGraphWait, uncheckedAnswerKeywordOf, uncheckedSchemaWords, unbuiltFormWords } from "./answer-schema.js";
 import { isToolInterruptWait } from "./decision-words.js";
 import type { StudioGraphDocument } from "@omega/studio-protocol/client";
@@ -182,9 +182,11 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
   // What is typed or chosen stays with this question when another one is shown (kept-drafts.ts).
   const [mode, setMode] = useKept<Mode>(interrupt.id, "mode", () => (field === undefined ? "raw" : "form"));
   const [draft, setDraftState] = useKept<Draft>(interrupt.id, "draft", () => (field === undefined ? null : emptyDraft(field)));
-  // A tool step's question (workflowInterrupt) is answered in words more often than not: its box starts empty, with a
-  // placeholder; an ordinary wait's starts with an empty JSON object. Send with an empty box asks for an answer.
-  const toolAsk = isToolInterruptWait(interrupt);
+  // A tool step's question (workflowInterrupt) and a graph's (interrupt()) are answered in words more often than not: the box
+  // starts empty, with a placeholder, and Send with an empty box asks for an answer, so that nobody's {} is taken for one. An
+  // ordinary wait's starts with an empty JSON object.
+  const toolAsk = isToolInterruptWait(interrupt) || langGraph;
+  const stateNames = useStateNames();
   const [text, setText] = useKept<string>(interrupt.id, "text", () => (toolAsk ? "" : "{}"));
   const [local, setLocal] = useState<ReadonlyMap<string, string>>(new Map());
   const [command, setCommand] = useKept<CommandDraft>(interrupt.id, "command", emptyCommandDraft);
@@ -212,7 +214,7 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
     if (commandRoute === undefined) { decide("answer", "", value); return; }
     // Without the capability, no Send or pair can have been offered; a draft never builds one then.
     const built = buildCommand(commandRoute.sendPairs ? command : { ...command, pairs: false, goto: command.goto.map((entry) => ({ ...entry, send: false })) },
-      commandRoute.nodes);
+      commandRoute.nodes, stateNames);
     if (!built.ok) { setCommandProblem(built.problem); return; }
     setCommandProblem(undefined);
     if (built.command === undefined) decide("answer", "", value); else commandRoute.send(value, built.command);

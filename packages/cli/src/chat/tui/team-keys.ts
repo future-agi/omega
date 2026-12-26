@@ -174,6 +174,8 @@ function act(screen: TeamScreen, what: TeamAct): TeamPress {
       const { reader: _, ...list } = view;
       return { view: toHalf(list, "messages") };
     }
+    case "files":
+      return { view: { ...view, reader: { kind: "files" } } };
     case "other team":
       return { view, effect: { kind: "other team" } };
     default:
@@ -183,6 +185,7 @@ function act(screen: TeamScreen, what: TeamAct): TeamPress {
 
 function enter(screen: TeamScreen): TeamPress {
   const { view, board } = screen;
+  if (view.reader?.kind === "files") return back(screen, false);
   if (view.reader?.kind === "team") return act(screen, markedAct(actsOf(screen), view.reader.act));
   if (view.reader?.kind === "helper" && view.reader.step === undefined) {
     if (view.reader.at === undefined)
@@ -202,7 +205,8 @@ function enter(screen: TeamScreen): TeamPress {
       return { view: { ...view, reader: { ...view.reader, step: chosen.step.id, scroll: 0 } } };
     return { view };
   }
-  if (view.reader !== undefined) return { view: { ...view, wide: !view.wide } };
+  if (view.reader !== undefined)
+    return { view: view.shows === "both" ? { ...view, wide: !view.wide } : view };
   if (view.half === "messages") {
     const message = markedMessage(feedOf(screen), view.message);
     return {
@@ -263,6 +267,7 @@ function clamp(at: number, length: number): number {
 function move(screen: TeamScreen, by: number): TeamView {
   const { view, board } = screen;
   const { reader } = view;
+  if (reader?.kind === "files") return view;
   if (reader?.kind === "team") {
     const acts = actsOf(screen);
     const at = acts.findIndex(([one]) => one === markedAct(acts, reader.act));
@@ -399,7 +404,9 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
     return say(
       helper.end === "not begun"
         ? `${helper.name} did not begin.`
-        : `${helper.name} is ${helper.end === "unconfirmed" ? "done" : helper.end}.`,
+        : helper.end === "could not"
+          ? `${helper.name} has ended.`
+          : `${helper.name} is ${helper.end === "unconfirmed" ? "done" : helper.end}.`,
     );
   if (ch === "x" && isBackgroundTask(helper))
     return { view: { ...view, question: { helper: helper.id, at: screen.now } } };
@@ -522,7 +529,12 @@ function copy(screen: TeamScreen): TeamPress {
         : view.reader?.kind === "helper"
           ? board.helper(view.reader.id)
           : undefined;
-  const no = view.reader?.kind === "message" ? view.reader.no : view.message;
+  const no =
+    view.reader?.kind === "message"
+      ? view.reader.no
+      : view.half === "messages"
+        ? markedMessage(feedOf(screen), view.message)?.no
+        : view.message;
   const message = no === undefined ? undefined : board.feed.get(no);
   const text =
     step !== undefined

@@ -39,6 +39,18 @@ export interface ScheduleSlashCommandInput {
   /** The slash registry's live reservation check, so a workflow can never target a built-in command. */
   readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly now?: () => number;
+  /** Where the chat's model is; each new task remembers it. */
+  readonly place?: () => string;
+}
+
+/** Said once by a chat whose model may not be given a due task: it would be sent there by itself. */
+export function scheduleWaitsNotice(task: ScheduledTask, model: string): string {
+  const text = task.prompt.trim().replace(/\s+/gu, " ");
+  const why = ownField(task, "ranAt") === undefined
+    ? `An earlier version of Omega planned it and did not write down where that chat's model ran, so it is not sent to ${model} by itself.`
+    : `It comes from a chat on a model of your own computer or server, so it is not sent to ${model}; it runs in the next chat there.`;
+  // The task's file can come with the project: nothing in it moves the cursor.
+  return sanitizeExternalTerminalText(`"${text.length > 80 ? `${text.slice(0, 79)}…` : text}" is due and waits. ${why} To send it here, schedule it again in this chat. /schedule list shows it.`);
 }
 
 /** Triggers the line-mode drain can fire: clock tasks and event chains. Monitors need the interactive evaluator. */
@@ -64,7 +76,7 @@ export function runLineModeSchedule(
   now: number,
   env?: NodeJS.ProcessEnv,
   isReservedWorkflowCommand: (command: string) => boolean = () => false, sayNotSaved?: (text: string) => void,
-  userId?: string
+  userId?: string, ranAt?: string
 ): string {
   const store = workspaceScheduledTaskStore(workspaceRoot, env, sayNotSaved, userId);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
@@ -95,7 +107,7 @@ export function runLineModeSchedule(
     trigger: cmd.trigger,
     status,
     createdAt: now,
-    fireCount: 0
+    fireCount: 0, ...(ranAt !== undefined ? { ranAt } : {})
   };
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
@@ -106,18 +118,18 @@ export function runLineModeSchedule(
 
 /** Said once while due tasks are not started because the schedule cannot be saved. */
 export function scheduleNotSavedNotice(reason: string): string {
-  return `⏰ scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
+  return `scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
 }
 
 /** Said when a yes to a scheduled task's card does not count, because it could not be saved or the task is no longer held here. */
 export function scheduleStoppedNotice(reason: string): string {
-  return `⏰ the scheduled task did not go on: ${reason}.${reason === TAKEN_OVER ? "" : " Schedule it again once it can be saved."}`;
+  return `the scheduled task did not go on: ${reason}.${reason === TAKEN_OVER ? "" : " Schedule it again once it can be saved."}`;
 }
 
 /** Said once by the next window of a person: this task's window was gone while the task ran or waited for its turn. */
 export function scheduleCutOffNotice(task: ScheduledTask, queued = false): string {
-  if (asksAgain(task)) return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
-  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : queued ? "Its prompt waits in the queue: /queue shows it" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
+  if (asksAgain(task)) return `"${sanitizeExternalTerminalText(task.prompt)}" did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}.`;
+  return `"${sanitizeExternalTerminalText(task.prompt)}" was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : queued ? "It waits in the queue: /queue shows it" : "It is not run again; schedule it anew if you still need it"}.`;
 }
 
 export function createScheduleSlashCommand<Ctx>(
@@ -134,7 +146,7 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false), saySchedulesNotSaved(input.io), ownField(input, "userId")));
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false), saySchedulesNotSaved(input.io), ownField(input, "userId"), input.place?.()));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));

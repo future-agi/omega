@@ -115,7 +115,7 @@ describe("G3 CT-01 real PTY", () => {
       const buffer = Array.from({ length: terminal.buffer.active.length }, (_, i) => terminal.buffer.active.getLine(i)?.translateToString(true)).join("\n");
       expect(buffer).toContain("G3 shell history before chat");
       // Demo has no durable session: the same exit must not invent a resume claim.
-      expect(result.bytes).not.toContain("session saved — resume:");
+      expect(result.bytes).not.toContain("Saved. ");
     } finally { terminal.dispose(); await rm(root, { recursive: true, force: true }); }
   }, 70_000);
 });

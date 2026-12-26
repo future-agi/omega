@@ -1,7 +1,8 @@
 // A pasted key and an address of one's own: the page is told where runs send the key before it is pasted, the answer names that
 // address, and nothing is sent when the project's langgraph.json names another one. A gateway on 127.0.0.1 stands for a
 // company's own; every request of the process is watched.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -213,6 +214,46 @@ describe("a pasted key", () => {
         `API key for http://${host}`,
         `API key for http://${host}`,
       ]);
+    }
+  });
+
+  it("is checked as ever, and at once, when langgraph.json is no plain file or a very large one", async () => {
+    const other = JSON.stringify({ env: { OPENAI_BASE_URL: "https://graph.example.com/v1" } });
+    const cases: ReadonlyArray<readonly [string, (file: string, root: string) => void]> = [
+      ["a pipe", (file) => execFileSync("mkfifo", [file])],
+      ["a device", (file) => symlinkSync("/dev/zero", file)],
+      [
+        "a link",
+        (file, root) => {
+          writeFileSync(path.join(root, "real.json"), other);
+          symlinkSync("real.json", file);
+        },
+      ],
+      ["a folder", (file) => mkdirSync(file)],
+      ["more than 1 MB", (file) => writeFileSync(file, other + " ".repeat(1024 * 1024))],
+      ["ten million brackets", (file) => writeFileSync(file, "[".repeat(10_000_000))],
+    ];
+    for (const [name, make] of process.platform === "win32" ? cases.slice(3) : cases) {
+      const { host } = await gateway(200),
+        root = folder();
+      const server = await studio(own(host), root);
+      make(path.join(root, "langgraph.json"), root);
+      const before = performance.now(),
+        given = await give(server);
+      expect([name, given.status, given.sent]).toEqual([name, 200, [`http://${host}/v1/models`]]);
+      expect(performance.now() - before, name).toBeLessThan(1500);
+    }
+  }, 30_000);
+
+  it("reads a langgraph.json in a folder that is reached by a link, and one of just under 1 MB", async () => {
+    const text = JSON.stringify({ env: { OPENAI_BASE_URL: "https://graph.example.com/v1" } });
+    const real = folder({ "langgraph.json": text.padEnd(1024 * 1024, " ") }),
+      link = path.join(folder(), "link");
+    symlinkSync(real, link, "junction");
+    for (const root of [real, link]) {
+      const { host, asked } = await gateway(200);
+      const given = await give(await studio(own(host), root));
+      expect([given.status, given.sent, asked]).toEqual([503, [], []]);
     }
   });
 });

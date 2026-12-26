@@ -6,6 +6,7 @@ import path from "node:path";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import type { ComposerDraft } from "./composer-draft.js";
 import type { CollapsedPaste } from "./paste-collapse.js";
+import { draftHoldsKey } from "../typed-keys.js";
 
 /** Keep a crash-safe, bounded copy of the line the operator has not submitted yet. */
 export const COMPOSER_DRAFT_MAX_BYTES = 1_048_576;
@@ -17,6 +18,9 @@ export interface ComposerDraftStore {
   /** Saves at once what waits to be saved. */
   readonly flush?: () => void;
 }
+
+/** A draft with a key in it is in memory only. */
+const isNotSaved = (draft: ComposerDraft): boolean => isEmpty(draft) || draftHoldsKey(draft);
 
 /** Nothing to keep: such a draft is not saved, and one saved by an earlier version counts as none. */
 function isEmpty(draft: ComposerDraft): boolean {
@@ -103,13 +107,15 @@ export function fileComposerDraftStore(
         const raw = readFileSync(file, "utf8");
         if (Buffer.byteLength(raw, "utf8") > maxBytes) return undefined;
         const draft = parseDraft(raw);
-        return draft === undefined || isEmpty(draft) ? undefined : draft;
+        if (draft === undefined || isEmpty(draft)) return undefined;
+        if (draftHoldsKey(draft)) clear(sessionId); // of an earlier version: the box has it once more
+        return draft;
       } catch {
         return undefined;
       }
     },
     save: (sessionId, draft) => {
-      if (isEmpty(draft)) return clear(sessionId);
+      if (isNotSaved(draft)) return clear(sessionId);
       const file = fileFor(sessionId);
       const body = bodyOf(draft);
       if (Buffer.byteLength(body, "utf8") > maxBytes) return;
@@ -177,7 +183,7 @@ export function backgroundComposerDraftStore(
     const { sessionId, draft } = mine;
     const file = tuiComposerDraftFilePath(sessionId, env);
     const unfinished = unfinishedOf(sessionId);
-    if (isEmpty(draft)) {
+    if (isNotSaved(draft)) {
       await Promise.all([file, unfinished].map((place) => rm(place, { force: true })));
       return;
     }

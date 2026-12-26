@@ -14,7 +14,7 @@ import { createPermissionGuardedTools, type PermissionController, type ToolPermi
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { readFileBytesWithCancellation } from "./wsl-mounts.js";
-import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { detectScratchWriteRefusal, noteTemporaryFiles } from "./scratch-write-refusal.js";
 import { checkWrittenDocument, checkWrittenDocuments } from "./written-document-check.js";
 import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP } from "./file-read-window.js";
 import { readFileWindow } from "./file-read-outline.js";
@@ -1382,7 +1382,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // Environment honesty: when the failure is the sandbox's missing network, the result must
         // SAY so (with the web-tool routing advice) instead of leaving a bare resolver error.
         const networkIsolation = detectShellNetworkIsolation(result);
-        const scratchWriteRefused = detectScratchWriteRefusal(result);
+        const scratchWriteRefused = detectScratchWriteRefusal(result), temporaryFiles = noteTemporaryFiles(context.sandbox, { command: argv.join(" "), startedAtMs });
         const brokenDocument = result.timedOut || result.cancelled === true
           ? undefined
           : await checkWrittenDocuments(context.sandbox, { command: argv.join(" "), output: result.stdout, cwd, startedAtMs });
@@ -1413,7 +1413,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
-          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}), ...(temporaryFiles !== undefined ? { temporaryFiles } : {}),
           ...(brokenDocument !== undefined ? { brokenDocument } : {}),
           evidence: {
             commandLine: [command, ...args],

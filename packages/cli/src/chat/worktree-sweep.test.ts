@@ -264,9 +264,9 @@ describe("worktree sweep receipt lines", () => {
 
   it("prints one honest line when orphans were reclaimed", () => {
     expect(formatWorktreeSweepReceipt({ removedCount: 1, removedBytes: 1_234_000_000 }, false))
-      .toBe("  swept 1 orphaned worktree (1.2 GB)\n");
+      .toBe("  Removed 1 old folder of helpers (1.2 GB).\n");
     expect(formatWorktreeSweepReceipt({ removedCount: 307, removedBytes: 83_000_000_000 }, false))
-      .toBe("  swept 307 orphaned worktrees (83.0 GB)\n");
+      .toBe("  Removed 307 old folders of helpers (83.0 GB).\n");
   });
 
   it("emits a parseable JSON receipt in json mode", () => {

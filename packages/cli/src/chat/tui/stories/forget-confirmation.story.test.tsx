@@ -30,7 +30,7 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     await submitSlashLine(stdin, lastFrame, "/forget fact");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fact charlie residual"));
@@ -75,9 +75,9 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/forget fact");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("◇  nothing was forgotten"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nothing was forgotten"));
     expect(lastFrame() ?? "").not.toContain("could not read memory");
   });
 });

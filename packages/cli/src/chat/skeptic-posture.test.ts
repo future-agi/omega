@@ -202,7 +202,7 @@ async function runTurn(env: Record<string, string>, extra: Partial<Pick<ChatOmeg
   const runtime = createChatOmegaRuntime({
     args: [], cfgArgs: [], provider, model: provider.id, tools: [writeFileTool],
     memory: new InMemoryMemoryStore(), approveTool, sandboxFactory: () => new NoopSandbox(),
-    trace: new InMemoryTraceSink(), isTty: true, json: false, io: { env }, ...extra,
+    trace: new InMemoryTraceSink(), isTty: true, json: false, io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1", ...env } }, ...extra,
   });
   const agent = {
     spec: {

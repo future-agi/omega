@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * X03 (FR-01, audit run s11-tour-80): the first-run login menu inside the TUI, rendered by the real Ink
+ * X03 (FR-01, audit run s11-tour-80): the ways to connect a model inside the TUI, rendered by the real Ink
  * into a headless terminal at 80 and 60 columns. A scripted controller stands in for the live one: its
  * `loginOAuth` asks the terms through the hooks exactly as the live controller does, then stops at the
  * browser step (recorded, never run). The real terminal run is login-first-screen.pty.test.ts.
@@ -17,19 +17,9 @@ const savedCiEnv = vi.hoisted(() => {
   return saved;
 });
 
-import { render as inkRender, useInput } from "ink";
-import type { AuthOverlayProps } from "./components/AuthOverlay.js";
+import { render as inkRender } from "ink";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 
-// Exercise the retained OAuth/terms handler without pretending the production menu offers it.
-const retainedHandlerProbe = vi.hoisted(() => ({ enabled: false }));
-vi.mock("./components/AuthOverlay.js", async (original) => {
-  const actual = await original<typeof import("./components/AuthOverlay.js")>();
-  return { ...actual, AuthOverlay: function ProbedOverlay(props: AuthOverlayProps) {
-    useInput((text) => { if (retainedHandlerProbe.enabled && text === "3") props.onChoose("browser-openai"); });
-    return <actual.AuthOverlay {...props} />;
-  } };
-});
 import { Terminal } from "@xterm/headless";
 import { ChatApp } from "./App.js";
 import { SUBSCRIPTION_TERMS_NOTICE } from "../../auth-command.js";
@@ -83,7 +73,6 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  retainedHandlerProbe.enabled = false;
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
@@ -103,8 +92,8 @@ interface Mounted {
   readonly events: string[];
 }
 
-/** A brand-new machine's first screen (no model), then Enter on "connect a model": the login menu. */
-async function openLoginMenu(columns: number, rows: number): Promise<Mounted> {
+/** A brand-new machine's first screen (no model): the ways to connect, open for long enough to be read. */
+async function openWays(columns: number, rows: number): Promise<Mounted> {
   const terminal = new Terminal({ cols: columns, rows, scrollback: 5000, allowProposedApi: true, convertEol: true });
   const stdout = new TerminalStdout(columns, rows, terminal);
   const stdin = new KeyStdin();
@@ -129,54 +118,56 @@ async function openLoginMenu(columns: number, rows: number): Promise<Mounted> {
     },
   };
   const instance = inkRender(
-    <ChatApp controller={controller} initialStatus={STATUS} onboarding columns={columns} rows={rows}
+    <ChatApp controller={controller} initialStatus={STATUS} onboarding autoOpenLoginMenu columns={columns} rows={rows}
       keymapStore={{ load: () => ({}), save: () => {} }} detectReusableLogins={() => []} />,
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("connect a model"));
-  await pause(150);
-  stdin.type("\r");
-  await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("log in / add a provider"));
-  await pause(150);
+  await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("Connect a model"));
+  await pause(CONSENT_SHORTCUT_ARM_MS + 400);
   return { terminal, stdin, events };
+}
+
+/** `Sign in with ChatGPT, Claude or another account` → ChatGPT, the first of the plans: its terms are asked. */
+async function chooseChatGpt({ terminal, stdin }: Mounted): Promise<void> {
+  stdin.type("\r");
+  await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("❯ ChatGPT (OpenAI)"));
+  await pause(100);
+  stdin.type("\r");
+  await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("Before you sign in"));
+  await pause(100);
 }
 
 /** The card's notice rows; checks they are the notice in order and that no row breaks early. */
 function expectCardWrapped(viewport: readonly string[], columns: number): void {
-  const start = viewport.findIndex((row) => row.includes("⚠ "));
+  const start = viewport.findIndex((row) => row.trim() !== "" && SUBSCRIPTION_TERMS_NOTICE.startsWith(row.trim()));
   expect(start, viewport.join("\n")).toBeGreaterThanOrEqual(0);
   const rows: string[] = [];
   for (let i = start; i < viewport.length; i += 1) {
-    const inner = viewport[i]!.replace(/^│ /, "").replace(/\s*│\s*$/, "");
-    if (inner.trim().length === 0) break;
-    rows.push(inner.trim());
+    const inner = viewport[i]!.trim();
+    if (inner.length === 0) break;
+    rows.push(inner);
   }
-  expect(rows.join(" ")).toBe(`⚠ ${SUBSCRIPTION_TERMS_NOTICE}`);
+  expect(rows.join(" ")).toBe(SUBSCRIPTION_TERMS_NOTICE);
   for (let i = 0; i + 1 < rows.length; i += 1) {
-    expect(rows[i]!.length + 1 + rows[i + 1]!.split(" ")[0]!.length, `row ${i} breaks early at ${columns} columns`).toBeGreaterThanOrEqual(columns - 4);
+    expect(rows[i]!.length + 1 + rows[i + 1]!.split(" ")[0]!.length, `row ${i} breaks early at ${columns} columns`).toBeGreaterThanOrEqual(columns - 2);
   }
   for (const row of viewport) expect(row.length).toBeLessThanOrEqual(columns);
 }
 
-describe("the first-run login menu in the TUI (X03)", () => {
-  it("row 1 is the highlighted API key, followed by Subscription / OAuth, Anthropic Console, and Future AGI AI Gateway", async () => {
-    const { terminal } = await openLoginMenu(80, 24);
+describe("the ways to connect a model in the TUI (X03)", () => {
+  it("has one line for each way that can work here, the plans marked, and nothing about files", async () => {
+    const { terminal } = await openWays(80, 24);
     const menu = rowsOf(terminal, "viewport").join("\n");
-    expect(menu).toMatch(/❯ {2}1\. Use an API key /);
-    expect(menu).toContain("2. Sign in with a subscription / OAuth");
-    expect(menu).toContain("3. Sign in to the Anthropic Console");
-    expect(menu).toContain("4. Future AGI AI Gateway");
-    expect(menu).toContain("Reuse existing login");
+    expect(menu).toMatch(/❯ Sign in with ChatGPT, Claude or another account\n {3}Paste an API key\n {3}Another service with its own address\n {3}Future AGI gateway\n/);
+    expect(menu).not.toMatch(/login found on this computer|connect\.json|0600/);
   });
 
   for (const columns of [80, 60]) {
-    it(`${columns} columns: choosing OAuth shows a wrapped vendor-specific terms card before starting OAuth`, async () => {
-      const { terminal, stdin, events } = await openLoginMenu(columns, 24);
-      retainedHandlerProbe.enabled = true;
-      stdin.type("3");
-      await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("subscription login terms"));
-      await pause(100);
+    it(`${columns} columns: choosing a plan shows the wrapped terms of that company before anything starts`, async () => {
+      const mounted = await openWays(columns, 24);
+      const { terminal, stdin, events } = mounted;
+      await chooseChatGpt(mounted);
       expectCardWrapped(rowsOf(terminal, "viewport"), columns);
       expect(flat(rowsOf(terminal, "history"))).not.toMatch(/starting .* OAuth/i);
       expect(events).toEqual([]);
@@ -188,19 +179,17 @@ describe("the first-run login menu in the TUI (X03)", () => {
     });
   }
 
-  it("Enter on the card does not acknowledge; 'n' returns to the menu with one line and no browser step", async () => {
-    const { terminal, stdin, events } = await openLoginMenu(80, 24);
-    retainedHandlerProbe.enabled = true;
-    stdin.type("3");
-    await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("subscription login terms"));
-    await pause(100);
+  it("the Enter that chose the plan does not acknowledge; 'n' returns to the plans with one line and no browser step", async () => {
+    const mounted = await openWays(80, 24);
+    const { terminal, stdin, events } = mounted;
+    await chooseChatGpt(mounted);
     stdin.type("\r");
     await pause(150);
     expect(events).toEqual([]);
-    expect(flat(rowsOf(terminal, "viewport"))).toContain("subscription login terms");
+    expect(flat(rowsOf(terminal, "viewport"))).toContain("Before you sign in");
     stdin.type("n");
     await vi.waitFor(() => expect(flat(rowsOf(terminal, "history"))).toContain(`${TERMS_DECLINED_LINE} Pick another way to connect below.`));
-    await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("log in / add a provider"));
+    await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("❯ ChatGPT (OpenAI)"));
     expect(events).toEqual(["card"]);
     const history = flat(rowsOf(terminal, "history"));
     expect(history).not.toMatch(/opening your browser/i);

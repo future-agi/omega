@@ -179,7 +179,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     }
   });
 
-  it("M10K-003: hidden-diff ApprovalOverlay never shows pager-only back hint on choice screen, and the first approve digit only opens the change", async () => {
+  it("M10K-003: hidden-diff ApprovalOverlay never shows pager-only back hint on choice screen, and the approve digit only shows the change until all of it was on the screen", async () => {
     const bigPreview = writeApprovalPreview(
       "app.ts",
       undefined,
@@ -208,7 +208,12 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
       })
     );
     await new Promise((r) => setTimeout(r, 40));
-    const before = stripAnsi(app.lastFrame() ?? "").replace(/[║╔╗╚╝═]/g, " ").replace(/\s+/g, " ");
+    const shown = () => stripAnsi(app.lastFrame() ?? "").replace(/[║╔╗╚╝═]/g, " ").replace(/\s+/g, " ");
+    const before = shown();
+    expect(before).toContain("Omega wants to write edit_file app.ts");
+    // No yes stands there while lines of the change were not on the screen.
+    expect(before).toMatch(/❯ Show the rest first, \d+ more lines No /);
+    expect(before).not.toMatch(/\bYes\b/);
     expect(before).not.toContain(APPROVAL_FULL_VIEW_HINT);
     expect(before).not.toMatch(/\b1 once\b/);
     expect(before).not.toMatch(/\b2 allow edits this session\b/);
@@ -217,13 +222,25 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     await new Promise((r) => setTimeout(r, 750));
     app.stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 50));
-    const after = stripAnsi(app.lastFrame() ?? "").replace(/[║╔╗╚╝═]/g, " ").replace(/\s+/g, " ");
-    expect(decided).toBeUndefined();
-    expect(after).not.toContain(APPROVAL_FULL_VIEW_HINT);
-    expect(after).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen/);
-    expect(after).toContain("Esc back");
-    // The same key again, once that could be read, allows.
-    await new Promise((r) => setTimeout(r, 1_100));
+    expect(shown()).not.toContain(APPROVAL_FULL_VIEW_HINT);
+    expect(shown()).toMatch(/❯ Show the next \d+ lines, \d+ are left No /);
+    expect(shown()).toContain("Nothing has run yet · Enter chooses · Esc back");
+    // The same key again shows the next lines, and decides nothing until every line was on the screen.
+    const seen = new Set<string>();
+    for (let page = 0; page < 12; page += 1) {
+      for (const [line] of shown().matchAll(/export const line\d+ =/g)) seen.add(line);
+      expect(decided).toBeUndefined();
+      if (!shown().includes("Show the next")) break;
+      expect(shown()).not.toMatch(/\bYes\b/);
+      await new Promise((r) => setTimeout(r, 1_100));
+      app.stdin.write("1"); await keyAlone();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    // The gate's preview has 78 of the 80 lines, and the yes says so.
+    expect(seen.size).toBe(78);
+    expect(shown()).toMatch(/❯ Yes, also to 2 lines that Omega does not show No /);
+    // Once that could be read, it allows.
+    await new Promise((r) => setTimeout(r, 3_100));
     app.stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 50));
     expect(decided).toBe("once");
@@ -497,7 +514,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
   it("SC-009 & SC-010: `/keys` accurately describes approval shortcuts and `freshChatSessionId` avoids `chat-chat-`", () => {
     const overlays = KEYBINDINGS.find((s) => s.title.toLowerCase().includes("overlay"));
     const joined = (overlays?.bindings ?? []).map((i) => `${i.keys} ${i.action}`).join("\n");
-    expect(joined).toContain("1 once · 2 session · 3 always");
+    expect(joined).toContain("1 takes the first line, 2 and 3 mark the yes that covers more and Enter chooses it");
     expect(joined).toContain("v · ⌃O");
 
     const nextId = freshChatSessionId("chat-2026-12-10-abcd", new Date("2026-12-10T12:00:00Z"));

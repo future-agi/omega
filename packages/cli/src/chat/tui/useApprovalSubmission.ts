@@ -36,7 +36,7 @@ export interface ApprovalSubmissionState {
 }
 
 export interface ApprovalSubmissionInput {
-  readonly resolveApproval: (id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause) => void | Promise<void>;
+  readonly resolveApproval: (id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause, words?: string) => void | Promise<void>;
   /** The controller acknowledged: drop the card. */
   readonly onResolved: (id: string) => void;
   /** Test seam; defaults to {@link APPROVAL_SUBMIT_TIMEOUT_MS}. */
@@ -48,9 +48,10 @@ export interface ApprovalSubmission {
   readonly state: ApprovalSubmissionState | undefined;
   /**
    * Submit `decision` for `request` (refused, visibly, when the request does not offer it). `cause` —
-   * a deny the person did not choose (Ctrl-C at the card, the auto-deny timer); passed through.
+   * a deny the person did not choose (Ctrl-C at the card, the auto-deny timer); passed through. `words`: what the person
+   * wrote in place of a yes.
    */
-  readonly decide: (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause) => void;
+  readonly decide: (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause, words?: string) => void;
   /** Stop waiting for `id`'s in-flight decision and hand the card back with `reason`. */
   readonly release: (id: string, reason: string) => void;
   /** Forget any record for `id` (it was resolved elsewhere, or dismissed). */
@@ -93,7 +94,7 @@ export function useApprovalSubmission(input: ApprovalSubmissionInput): ApprovalS
       : current);
   };
 
-  const decide = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void => {
+  const decide = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause, words?: string): void => {
     if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes(decision)) {
       setState({ id: request.id, decision, submitting: false, error: `The ${decision} decision is not supported for this approval.` });
       return;
@@ -113,7 +114,9 @@ export function useApprovalSubmission(input: ApprovalSubmissionInput): ApprovalS
     }, timeoutMs);
     void (async () => {
       try {
-        await (cause !== undefined
+        await (words !== undefined
+          ? inputRef.current.resolveApproval(request.id, decision, cause, words)
+          : cause !== undefined
           ? inputRef.current.resolveApproval(request.id, decision, cause)
           : inputRef.current.resolveApproval(request.id, decision));
         // Even a released attempt settles the card here: the decision it carried was accepted.

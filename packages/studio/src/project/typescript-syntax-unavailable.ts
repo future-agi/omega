@@ -4,6 +4,6 @@
 // loads it with Node's type stripping, and that load error names the file.
 
 /** Same signature as ./typescript-syntax.ts: discovery admits the module and the worker's load checks its syntax. */
-export function typeScriptSyntaxValid(_file: string, _source: string): boolean {
-  return true;
+export function typeScriptSyntaxFault(_file: string, _source: string): { readonly line: number | undefined } | undefined {
+  return undefined;
 }

@@ -43,6 +43,7 @@ export type TuiSlashAction =
   | { readonly kind: "verbosityStatus" }
   | { readonly kind: "steps"; readonly args: string }
   | { readonly kind: "focus"; readonly mode: TuiSwitchCommandMode }
+  | { readonly kind: "messageBox"; readonly mode: TuiSwitchCommandMode }
   | { readonly kind: "sessions" }
   | { readonly kind: "manage" }
   /** The list of permission levels: `/permissions` without more. `/mode` without more opens the same list ({@link routeChatSubmit}). */
@@ -145,6 +146,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
   { name: "/steps", summary: "see all steps of this chat and what they printed", usage: "/steps [failed|<number>|<words to find>]", acceptsArgs: true },
   { name: "/focus", summary: "keep the latest answer, failures, and edited files in view — /focus on|off|status", usage: "/focus [on|off|status]", acceptsArgs: true },
+  { name: "/message-box", summary: "keep the message box at the bottom while the chat scrolls, or let the terminal scroll — on|off", usage: "/message-box [on|off|status]", acceptsArgs: true },
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
@@ -263,6 +265,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/verbosity",
   "/steps",
   "/focus",
+  "/message-box",
   "/copy",
   "/raw"
 ]);
@@ -515,6 +518,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/verbose": "/verbose [compact|verbose|status]",
   "/steps": "/steps [failed|<number>|<words to find>]",
   "/focus": "/focus [on|off|status]",
+  "/message-box": "/message-box [on|off|status]",
   "/access": "/access [on|off|status]",
   "/ime": "/ime [on|off|status]",
   "/society-config": "/society-config [depth <0-4>|agents <n>]",
@@ -834,6 +838,10 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
       const mode = parseSwitchArgument(trimmed);
       return mode !== undefined ? { kind: "focus", mode } : usageAction("/focus", trimmed);
     }
+    case "/message-box": {
+      const mode = parseSwitchArgument(trimmed);
+      return mode !== undefined ? { kind: "messageBox", mode } : usageAction("/message-box", trimmed);
+    }
     // NOTE: the bare `/society` is a REAL backend command (form/optimize/schedule-plan receipts) and is
     // intentionally NOT intercepted here — it must keep routing through the slash registry. `/society-mode`
     // is the distinct TUI-native toggle that routes whole chat turns THROUGH the live society.
@@ -1122,6 +1130,8 @@ export interface TuiSubmitHandlers {
   readonly verbosityStatus?: () => void;
   /** `/steps [failed | <number> | <words>]`: the list of all steps. */
   readonly steps?: (args: string) => void;
+  /** `/message-box [on|off|status]`: the message box stays at the bottom while the chat scrolls. */
+  readonly messageBox?: (mode: TuiSwitchCommandMode) => void;
   /** `/focus [on|off|status]`: keep the latest answer and important receipts in view. */
   readonly focus?: (mode: TuiSwitchCommandMode) => void;
   /** Open the session resume picker. */
@@ -1273,6 +1283,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "verbosityStatus": handlers.verbosityStatus?.(); return "verbosityStatus";
     case "steps": handlers.steps?.(action.args); return "steps";
     case "focus": handlers.focus?.(action.mode); return "focus";
+    case "messageBox": handlers.messageBox?.(action.mode); return "messageBox";
     case "sessions": handlers.sessions(); return "sessions";
     case "manage": handlers.manage?.(); return "manage";
     case "permissions": {

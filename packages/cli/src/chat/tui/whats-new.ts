@@ -1,0 +1,62 @@
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { isNewerRelease } from "../../cli-version.js";
+
+/**
+ * What a person notices in each version, in plain words, for the first start after an update. Whoever writes the page of a release
+ * fills it in: at most three lines for a version, each at most 48 characters, so that they stand beside the star in a window of 80
+ * columns. A release of repairs only has none. `scripts/version-policy/lib/whats-new.mjs` reads the list as JSON and asks for the
+ * lines of the next release: no comments inside.
+ */
+export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.14.2": [
+    "omega alone opens the chat",
+    "Your words and Omega's answers have no boxes",
+    "Up, Down, Enter and Esc answer every question",
+  ],
+  "1.14.1": [
+    "You always see what runs and what Omega may do",
+    "Down lists what runs, with a line to stop it",
+    "In many terminals a named file is a link",
+  ],
+};
+
+/** No more stand under `New`. */
+const LINES_AT_MOST = 3;
+
+/** Below the lines: where the whole list is. */
+export const ALL_NEWS = "What's new is in the / menu";
+
+/**
+ * The lines for a person who starts `now` and last started `started`: those of every version in between, the newest first. A home that
+ * has never kept its version was used with an older one.
+ */
+export function newLines(
+  started: string | undefined,
+  now: string,
+  all: Readonly<Record<string, readonly string[]>> = WHATS_NEW,
+): readonly string[] {
+  return Object.keys(all)
+    .filter(
+      (version) =>
+        !isNewerRelease(version, now) &&
+        (started === undefined || isNewerRelease(version, started)),
+    )
+    .sort((a, b) => (isNewerRelease(a, b) ? -1 : 1))
+    .flatMap((version) => all[version]!)
+    .slice(0, LINES_AT_MOST);
+}
+
+/** Whether nobody has sent a message from this home yet: its history (`input-history-store.ts`) is missing, or holds only commands. */
+export function noMessageSentYet(omegaDir: string): boolean {
+  const file = path.join(omegaDir, "chat-input-history.jsonl");
+  try {
+    const { size } = statSync(file);
+    if (size === 0 || size > 4_000) return size === 0;
+    return readFileSync(file, "utf8")
+      .split("\n")
+      .every((line) => line.trim() === "" || /"text":"\//u.test(line));
+  } catch {
+    return true;
+  }
+}

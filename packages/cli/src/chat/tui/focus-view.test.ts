@@ -72,20 +72,21 @@ describe("focus view", () => {
   });
 
   it("with closed steps the closing rows say what failed and what was changed", () => {
-    const closed = (id: number, text: string): TuiMessage => message(`run-closed-${id}`, "system", text);
+    const closed = (id: number, text: string): TuiMessage =>
+      message(`run-closed-${id}`, "system", text);
     const messages: TuiMessage[] = [
       message("u1", "user", "first question"),
-      closed(1, "✓ 22 steps in 4m 02s · changed 3 files\n  a.ts, b.ts, c.ts · /diff · Ctrl+O all steps"),
+      closed(1, "✓ 4m 02s · changed a.ts, b.ts, c.ts · tests pass"),
       message("a1", "assistant", "first answer"),
       message("u2", "user", "run the tests"),
       message("run-time-1", "system", "12:03  1,020 steps, 6 files changed."),
-      closed(2, "✗ Ran npm test, failed · 9s · Ctrl+O opens it\n    1 failed, 213 passed"),
+      closed(2, "✗ npm test failed · 1 of 214 tests"),
       message("a2", "assistant", "One test fails."),
     ];
     expect(focusMessages(messages).map((item) => item.text)).toEqual([
-      "earlier 1 · you: first question · omega: first answer · ✓ 22 steps in 4m 02s · changed 3 files",
+      "earlier 1 · you: first question · omega: first answer · ✓ 4m 02s · changed a.ts, b.ts, c.ts · tests pass",
       "run the tests",
-      "✗ Ran npm test, failed · 9s · Ctrl+O opens it\n    1 failed, 213 passed",
+      "✗ npm test failed · 1 of 214 tests",
       "One test fails.",
     ]);
   });

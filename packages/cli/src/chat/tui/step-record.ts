@@ -6,6 +6,7 @@ import {
   endedWord,
   fit,
   isBareFailure,
+  lastLines,
   plainOutput,
   plural,
   stepAbout,
@@ -68,7 +69,7 @@ export function finishedRow(
       ? { ...read, state: "notRun", result: "stopped before it began" }
       : read;
   const elapsedMs = tool.elapsedMs ?? (options.wasRunning ? options.now - started.at : undefined);
-  const output = isBareFailure(tool) ? end.tail.join("\n") : outputText(tool);
+  const output = tool.printed ?? (isBareFailure(tool) ? end.tail.join("\n") : outputText(tool));
   return {
     kind,
     end,
@@ -78,12 +79,13 @@ export function finishedRow(
       what: fit(stepAbout(tool), ABOUT_CHARS),
       state: end.state,
       right: rightWords(end, elapsedMs),
-      tail: end.tail,
+      tail: tool.printed === undefined ? end.tail : lastLines(tool.printed, 3),
       ...(options.drawn ? { drawn: true as const } : {}),
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
       ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
       ...(tool.outputPath !== undefined ? { outputPath: tool.outputPath } : {}),
       ...(output !== "" ? { output } : {}),
+      ...(tool.facts !== undefined ? { facts: tool.facts } : {}),
     },
   };
 }

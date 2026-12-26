@@ -28,6 +28,16 @@ describe("pending interrupts read (wire, deterministic)", () => {
     ];
     for (const value of bad) expect(parse(value)).toEqual({ status: "invalid" });
   });
+  it("pending-parser reads what stands beside them, each only in its one form", () => {
+    const ids = { checkpoint_id: "x", interrupts: [{ id: "a" }] }, read = { checkpointId: "x", interruptIds: ["a"] };
+    expect(parse({ ...ids, command_kept: true })).toEqual({ ...read, commandKept: true });
+    expect(parse({ ...ids, edited_head: "y" })).toEqual({ ...read, editedHead: "y" });
+    expect(parse({ ...ids, under_way: true })).toEqual({ ...read, underWay: true });
+    expect(parse({ ...ids, under_way: true, command_kept: true })).toEqual({ ...read, underWay: true, commandKept: true });
+    expect(parse({ ...ids, edited_head: "y", command_kept: true })).toEqual({ ...read, editedHead: "y", commandKept: true });
+    for (const beside of [{ command_kept: false }, { edited_head: "" }, { edited_head: 1 }, { under_way: 1 }, { under_way: false, command_kept: true },
+      { edited_head: "y", command_kept: 1 }, { edited_head: "y", extra: true }]) expect(parse({ ...ids, ...beside })).toEqual({ status: "invalid" });
+  });
   it("pending-client posts entryId and thread_id and maps statuses", async () => {
     const calls: { url: string; body: unknown }[] = [];
     let reply: () => Response = () => Response.json({ checkpoint_id: "c1", interrupts: [{ id: "z" }, { id: "y" }] });

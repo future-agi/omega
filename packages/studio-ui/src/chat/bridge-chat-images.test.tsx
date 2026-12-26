@@ -88,6 +88,14 @@ describe("images in a chat", () => {
     expect(held.send).toHaveBeenCalledWith("thread_1",
       { message: "What is this?", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...bytes)) }] }, { background: true });
 
+    // While the run works, its read does not hold what it was asked: the message stands under the turn before it.
+    held.project = { ...held.project, runs: { ...held.project.runs, run_2: { status: "running", attempt: 1 } }, threads: { thread_1: { lastRunId: "run_2" } } } as unknown as StudioProjectState;
+    held.run = { ...runView(), id: "run_2", status: "running", output: null };
+    act(() => { root.render(<BridgeChatScreen entryId="graph" route={{ ...route, runId: "run_2" } as GraphRoute} navigate={() => undefined} theme="light" onThreadChange={() => undefined} />); });
+    expect([...host.querySelectorAll('[data-testid="chat-text"]')].map((each) => each.textContent)).toEqual(["Here", "A square.", "What is this?"]);
+    expect(host.querySelectorAll('img[data-testid="chat-image"]')).toHaveLength(2);
+    expect(host.querySelector('[data-testid="bridge-chat-turn"]')!.textContent).toContain("Working on it…");
+
     act(() => root.render(<Composer title="Agent" answering={false} sending={false} problem={undefined} onSend={() => Promise.resolve(true)} onStop={() => undefined} />));
     expect(host.querySelector('[data-testid="chat-add-image"]')).toBeNull();
     expect(NOT_YET.some(([what]) => /attachment/i.test(what))).toBe(false);

@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "../own-programs.js";
+import { gitWith, spawn, spawnSync } from "../own-programs.js";
 import path from "node:path";
 import { createGitGuard, NO_HOOKS } from "./git-programs.js";
 import { routeWslProcess } from "@omega/core";
@@ -64,7 +64,7 @@ const guard = createGitGuard((args, options) => spawnGit(args, options));
 
 /** Runs git as described above. It starts no program that only the project names: see `git-programs.ts`. */
 export async function execGit(args: readonly string[], options: GitExecOptions): Promise<string> {
-  const safe = await guard(args, options);
+  await gitLookEnds(args, options.cwd, options.signal); const safe = await guard(args, options);
   return spawnGit(safe.args, { ...options, env: safe.env }, args);
 }
 
@@ -188,4 +188,16 @@ export async function eachWithGit<T, R>(
   };
   await Promise.all(Array.from({ length: GIT_PROCESSES_AT_ONCE }, lane));
   return results;
+}
+
+/** Longer than the look through the largest projects takes (100,000 folders: 6 s). */
+const GIT_LOOK_TIMEOUT_MS = 60_000;
+/**
+ * On Windows git of Omega may not run, in a folder that nobody trusts yet, before a look through the project has shown that it stays
+ * on this computer. The look goes on beside the chat, so whoever needs git waits here for its end instead of doing without git.
+ */
+export async function gitLookEnds(args: readonly string[], cwd: string, signal?: AbortSignal): Promise<void> {
+  const end = performance.now() + GIT_LOOK_TIMEOUT_MS;
+  while (gitWith(args, cwd) === "looking" && signal?.aborted !== true && performance.now() < end)
+    await new Promise((resolve) => setTimeout(resolve, 25));
 }

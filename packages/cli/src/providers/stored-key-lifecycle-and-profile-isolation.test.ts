@@ -408,15 +408,14 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
     expect(await store.accountsFor("rollback-me")).toHaveLength(0);
     rmSync(ownFile, { recursive: true });
 
-    // 3. Bearer prefix stripped and plaintext storage notice printed.
+    // 3. Bearer prefix stripped, and it says where the key is kept.
     const first = await runReg(
       ["add", "--openai-compatible", "https://api.example.test/v1", "--id", "acme", "--key-stdin"],
       { stdin: "Bearer sk-acme-key-one-111122223333" },
     );
     expect(first.code).toBe(0);
     expect(first.stderr).toContain("Bearer");
-    expect(first.stdout).toContain("plain text");
-    expect(first.stdout).toContain("--auth-env");
+    expect(first.stdout).toContain("only you can read it");
 
     const accountsAfterFirst = await store.accountsFor("acme");
     expect(accountsAfterFirst).toHaveLength(1);

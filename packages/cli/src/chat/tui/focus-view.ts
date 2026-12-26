@@ -1,3 +1,4 @@
+import { beginsWithFile } from "../begins-with-file.js";
 import type { TuiMessage, TuiToolCard } from "./types.js";
 
 export type FocusItem =
@@ -9,7 +10,7 @@ export type FocusItem =
 function isConversationUserMessage(message: TuiMessage): boolean {
   return (
     message.role === "user" &&
-    !message.text.trimStart().startsWith("/") &&
+    (!message.text.trimStart().startsWith("/") || beginsWithFile(message.text)) &&
     !message.text.trimStart().startsWith("!")
   );
 }

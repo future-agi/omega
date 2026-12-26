@@ -4,9 +4,6 @@ import { isFileWriterTool } from "./tool-diff-evidence.js";
 import {
   formatTurnDuration,
   formatWorkedSeparator,
-  formatTokenCount,
-  formatCostUsd,
-  formatExitStats,
   filesTouchedInDiffs,
   countFilesTouched,
   writerCardDiffs,
@@ -73,87 +70,6 @@ describe("formatWorkedSeparator", () => {
   it("always ends with the verbose receipt hint", () => {
     const line = formatWorkedSeparator({ elapsedMs: 20_000, tools: 2, agents: 0 });
     expect(line?.includes(VERBOSE_RECEIPT_HINT)).toBe(true);
-  });
-});
-
-describe("formatTokenCount", () => {
-  it("bare counts under 1000", () => {
-    expect(formatTokenCount(0)).toBe("0");
-    expect(formatTokenCount(842)).toBe("842");
-  });
-  it("k with one decimal below 100k, rounded above", () => {
-    expect(formatTokenCount(12_340)).toBe("12.3k");
-    expect(formatTokenCount(1_000)).toBe("1.0k");
-    expect(formatTokenCount(150_000)).toBe("150k");
-  });
-  it("M for millions", () => {
-    expect(formatTokenCount(1_200_000)).toBe("1.2M");
-  });
-  it("clamps negatives", () => {
-    expect(formatTokenCount(-5)).toBe("0");
-  });
-});
-
-describe("formatCostUsd", () => {
-  it("4 decimals sub-dollar, 2 at/above a dollar", () => {
-    expect(formatCostUsd(0.0421)).toBe("$0.0421");
-    expect(formatCostUsd(12.345)).toBe("$12.35");
-    expect(formatCostUsd(1)).toBe("$1.00");
-  });
-  it("clamps negatives to zero", () => {
-    expect(formatCostUsd(-1)).toBe("$0.0000");
-  });
-});
-
-describe("formatExitStats", () => {
-  it("full line: tokens + priced cost + files", () => {
-    expect(
-      formatExitStats({ inputTokens: 12_300, outputTokens: 5_900, costUsd: 0.0421, costPriced: true, filesTouched: 3 }),
-    ).toBe("─ 18.2k tokens · $0.0421 · 3 files touched ─");
-  });
-  it("qualifies a MANAGED session's dollars as the internal-rate meter, with the ledger command", () => {
-    expect(
-      formatExitStats({
-        inputTokens: 12_300,
-        outputTokens: 5_900,
-        costUsd: 0.0421,
-        costPriced: true,
-        internalRateMeter: true,
-        filesTouched: 3,
-      }),
-    ).toBe("─ 18.2k tokens · $0.0421 at internal rate (bill: `omega account usage`) · 3 files touched ─");
-  });
-  it("leaves a LOCAL session's dollars bare — it bills through no Omega ledger", () => {
-    expect(
-      formatExitStats({
-        inputTokens: 12_300,
-        outputTokens: 5_900,
-        costUsd: 0.0421,
-        costPriced: true,
-        internalRateMeter: false,
-        filesTouched: 3,
-      }),
-    ).toBe("─ 18.2k tokens · $0.0421 · 3 files touched ─");
-  });
-  it("omits cost when the run was not priced (honest meters)", () => {
-    expect(
-      formatExitStats({ inputTokens: 100, outputTokens: 100, costUsd: 5, costPriced: false, filesTouched: 1 }),
-    ).toBe("─ 200 tokens · 1 file touched ─");
-  });
-  it("omits cost when priced but zero", () => {
-    expect(
-      formatExitStats({ inputTokens: 40, outputTokens: 10, costUsd: 0, costPriced: true, filesTouched: 0 }),
-    ).toBe("─ 50 tokens ─");
-  });
-  it("singular file", () => {
-    expect(
-      formatExitStats({ inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, filesTouched: 1 }),
-    ).toBe("─ 1 file touched ─");
-  });
-  it("returns undefined when there is nothing to state", () => {
-    expect(
-      formatExitStats({ inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, filesTouched: 0 }),
-    ).toBeUndefined();
   });
 });
 

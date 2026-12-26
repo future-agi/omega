@@ -20,7 +20,7 @@ import {
 } from "../chat/stream-records.js";
 import { isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
-import { withoutSameAnswer, type RefusedAnswers } from "../chat/refused-answer.js";
+import { goesOnLine, withoutSameAnswer, type RefusedAnswers } from "../chat/refused-answer.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
@@ -78,7 +78,7 @@ export interface ChatCommandTurnRuntimeInput {
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
   readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
   /** Set for a person: shows an answer that the second model refused, before the repair round starts. */
-  readonly refusedAnswers?: Pick<RefusedAnswers, "newTurn" | "observe" | "onScreen">;
+  readonly refusedAnswers?: Pick<RefusedAnswers, "newTurn" | "observe" | "onScreen" | "printed" | "wentOn">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -114,6 +114,8 @@ export async function runChatCommandTurnRuntime(
   const toolResults: ToolResult[] = [];
   let streamed = "";
   let completedContent = "";
+  /** The answer that was printed before its check, and the one after which the agent went on by itself. */
+  let shownDraft: string | undefined, goesOnAfter: string | undefined;
   let output: RunOutput | undefined;
   let runError: unknown;
   let attempt = 0;
@@ -181,7 +183,7 @@ export async function runChatCommandTurnRuntime(
               typeof event.data.turn === "number" ? event.data.turn : undefined;
             if (repairTurn !== undefined && input.refusedAnswers !== undefined) {
               input.activity.stop();
-              if (input.refusedAnswers.observe(event)) repairTurn = undefined; // what it found stands below the answer
+              if (input.refusedAnswers.observe(event)) repairTurn = goesOnAfter = undefined; // what it found stands below the answer
             }
           } else if (event.kind === "model.requested") {
             if (repairTurn !== undefined && typeof event.data.turn === "number" && event.data.turn > repairTurn) {
@@ -199,7 +201,7 @@ export async function runChatCommandTurnRuntime(
             input.activity.set({ phase: "thinking", attempt, detail: "working" });
           }
         },
-        onModelStreamEvent: withoutSameAnswer(() => (input.json || input.held !== undefined ? undefined : input.refusedAnswers?.onScreen()), (event, context) => {
+        onModelStreamEvent: withoutSameAnswer(() => (input.json || input.held !== undefined ? undefined : (goesOnAfter ?? input.refusedAnswers?.onScreen())), (event, context) => {
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
@@ -218,6 +220,19 @@ export async function runChatCommandTurnRuntime(
             }
           }
           if (cutAnswer || event.kind === "model.stream.retracted") layout?.drop(); if (event.kind === "model.stream.completed") layout?.flush();
+          // Text that was shown before its check: the runtime takes it back because a tool call or another answer follows.
+          // What it delivers all the same (`verification_not_passed`) stays the turn's text.
+          if (event.kind === "model.stream.retracted" && !cutAnswer && input.refusedAnswers !== undefined && streamRetractionReason(event.metadata) !== VERIFICATION_NOT_PASSED_RETRACTION_REASON) {
+            streamed = answer.leave(streamed);
+            const why = goesOnLine(streamRetractionReason(event.metadata));
+            if (shownDraft !== undefined && why !== undefined) {
+              input.activity.stop();
+              writeOut(input.io, "\n\n  ");
+              goesOnAfter = shownDraft;
+              input.refusedAnswers.wentOn(shownDraft, streamRetractionReason(event.metadata));
+            }
+            shownDraft = undefined;
+          }
           if (cutAnswer) {
             const shown = streamed;
             streamed = answer.withdraw(streamed);
@@ -239,6 +254,15 @@ export async function runChatCommandTurnRuntime(
               completedContent = completedText;
               presentedTextInModelCall = true;
             }
+          }
+          if (input.refusedAnswers !== undefined && event.kind === "model.stream.completed" && context?.provisional === true && !input.json && (!input.turnRich || input.turnLiveStream) && (event.response?.toolCalls?.length ?? 0) === 0 && answer.written(streamed).trim() !== "") {
+            // The answer stands there for the person. Its check comes now, and the busy line below it says so. A one-shot into a pipe gets no line of it.
+            writeOut(input.io, "\n");
+            shownDraft = answer.written(streamed);
+            input.refusedAnswers.printed(shownDraft);
+            modelActivityActive = true;
+            input.activity.set({ phase: "thinking", attempt, detail: "working" });
+            return;
           }
           if (event.kind === "model.stream.started") {
             if (input.json) {
@@ -490,6 +514,10 @@ function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
       toolCalls.length = from.toolCalls;
       return streamed.slice(0, from.text);
     },
+    /** The text of this call is printed and stays there, but the turn goes on without it. */
+    leave: (streamed: string): string => streamed.slice(0, from.text),
+    /** What this call has written so far. */
+    written: (streamed: string): string => streamed.slice(from.text),
     /** Like `withdraw`, for a reply of which nothing may come back. */
     drop(streamed: string): string {
       clearFromCall(events, from.events);
@@ -514,7 +542,7 @@ function retryDetail(io: ChatCommandIo, error: unknown): string {
   const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
   return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
 }
-import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";
+import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason, VERIFICATION_NOT_PASSED_RETRACTION_REASON } from "../chat/tui/live-controller-stream-draft.js";
 /**
  * Clears the events of the model call that began at `from`, but for its first `model.stream.started`: the call goes on
  * with the new answer, and only its first request gives that event.

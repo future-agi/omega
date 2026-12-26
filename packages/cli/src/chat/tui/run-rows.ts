@@ -42,6 +42,8 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["permission-mode-", "account"],
   ["approval-rule-", "account"],
   ["task-permission-", "account"],
+  ["sched-waits-", "account"],
+  ["words-go-along-", "account"],
   ["account-", "account"],
   ["access-", "account"],
   ["access-details-", "note"],
@@ -65,6 +67,9 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["completion-file-check-", "note"],
   // A guess from the words of the message; the closing row says which steps ran.
   ["evidence-", "note"],
+  // What was remembered or searched for the answer: nobody asked for it.
+  ["mem-", "note"],
+  ["went-on-", "note"],
   ["evidence-finalization-", "other"],
   ["goal-iter-", "note"],
   ["replaced-change-", "replaced"],
@@ -84,6 +89,7 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["worked-", "block"],
 
   ["verify-caveat-", "checked"],
+  ["page-unseen-", "checked"],
 ];
 
 /** The message could not be answered: the engine writes that row as `sys-<number>`. */

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs"; import { hasGit } from "./repository-on-disk.js";
 import path from "node:path";
 
 /** Keep the launch inspection cheap: top-level names only, never a recursive walk. */
@@ -111,7 +111,7 @@ export function firstTaskLines(census: WorkspaceCensus): readonly string[] {
 
 export function workspaceHasGit(workspace: string): boolean {
   try {
-    return existsSync(path.join(workspace, ".git"));
+    return hasGit(workspace);
   } catch {
     return false;
   }

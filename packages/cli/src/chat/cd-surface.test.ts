@@ -43,7 +43,7 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; settings?: ChatSettingsNow; usage?: ChatUsageAccounting; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; profile?: ChatProfileSelection }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; settings?: ChatSettingsNow; usage?: ChatUsageAccounting; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; endCommands?: () => Promise<void>; profile?: ChatProfileSelection }) {
   let out = "";
   const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
@@ -63,6 +63,7 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
     getAgentSpec: () => agent,
     persistCurrent: async () => { persisted += 1; },
     ...(input.handOverWaiting !== undefined ? { handOverWaiting: input.handOverWaiting } : {}),
+    ...(input.endCommands !== undefined ? { endCommands: input.endCommands } : {}),
     env: input.env
   });
   return { command, output: () => out, persisted: () => persisted };
@@ -79,6 +80,22 @@ describe("/cd", () => {
       runChatRelaunchSync(takeChatRelaunch()!, { env: { ...env }, spawn });
     }
     expect(marks).toEqual([undefined, "1"]);
+  });
+
+  it("asks for the new chat only when the running commands have ended, and never ends them when it stays", async () => {
+    const { from, to, env } = fixture();
+    const seen: unknown[] = [];
+    const endCommands = async (): Promise<void> => {
+      seen.push(pendingChatRelaunch());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      seen.push("ended");
+      throw new Error("one of them did not answer"); // the person moves all the same
+    };
+    await run({ from, env, endCommands, confirm: async () => false }).command.run(`/cd ${to}`, {} as never);
+    expect(seen).toEqual([]);
+    await run({ from, env, endCommands, confirm: async () => true }).command.run(`/cd ${to}`, {} as never);
+    expect(seen).toEqual([undefined, "ended"]);
+    expect(pendingChatRelaunch()?.cwd).toBe(to);
   });
 
   it("asks for trust in the new folder, carries the history there and restarts the chat on it", async () => {

@@ -575,12 +575,13 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
  * Omega's own default model is not saved, so the next version's default applies by itself. Preserves an
  * already-configured model when re-authenticating the same backend, unless it is an old Omega default
  * the provider has ended. Best-effort: never mutates a corrupt config file and never fails credential storage.
+ * `isChosen`: the person chose this very model, so it takes the place of the one before and is saved also when it is the default.
  */
 export function persistDefaultUserChatBackend(
   storeDir: string,
   backend: string,
   defaultModel: string,
-  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string } = {}
+  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string; readonly isChosen?: boolean } = {}
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
@@ -615,7 +616,8 @@ export function persistDefaultUserChatBackend(
         target.model.trim().length > 0 &&
         oldDefaultModel(backend, target.model)?.ended !== true;
       target.backend = backend;
-      if (!sameBackend || !hasModel) {
+      if (options.isChosen === true) target.model = defaultModel;
+      else if (!sameBackend || !hasModel) {
         setModelUnlessDefault(target, backend, defaultModel);
       }
       writeChatConfigFileAtomicallyWhileLocked(file, raw);
@@ -1099,11 +1101,21 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   return { config, diagnostics };
 }
 
+const SETUP_DATE = "setup.completedAt";
+
+/**
+ * The warnings a person has to read. Omega writes the date of the setup into the project file itself when a model is
+ * chosen; in a directory that is not trusted that date is not used, and nothing the person set is lost by it.
+ */
+export function warningsToRead(diagnostics: readonly ChatConfigDiagnostic[]): readonly ChatConfigDiagnostic[] {
+  return diagnostics.filter(({ code, path: at }) => code !== "trust-withheld" || at !== SETUP_DATE);
+}
+
 export function formatChatConfigDiagnostics(
   diagnostics: readonly ChatConfigDiagnostic[],
   options: { readonly json: boolean }
 ): string {
-  if (diagnostics.length === 0) {
+  if ((options.json ? diagnostics : warningsToRead(diagnostics)).length === 0) {
     return "";
   }
   if (options.json) {
@@ -1116,7 +1128,7 @@ export function formatChatConfigDiagnostics(
   }
   return [
     "",
-    ...diagnostics.map((diagnostic) => `  ⚠ config warning: ${diagnostic.message}`),
+    ...warningsToRead(diagnostics).map((diagnostic) => `  ⚠ config warning: ${diagnostic.message}`),
     ""
   ].join("\n");
 }
@@ -1498,7 +1510,7 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
     code: "trust-withheld",
     source: "project",
     file,
-    path: "setup",
+    path: withheld.join() === SETUP_DATE ? SETUP_DATE : "setup",
     message: `Project chat config ${withheld.join(", ")} not used: this directory is not trusted, so its own setup stays out of the session (trust it with /trust, or omega chat --trust-directory trusted).`
   });
   return { project: Object.keys(kept).length > 0 ? { ...rest, setup: kept as ChatSetupConfig } : rest, diagnostics };
@@ -1900,3 +1912,9 @@ export function warningsForChatOutput(
   return diagnostics.filter(({ code }) => code !== "server-left-out");
 }
 import { MODEL_ID_MAX_CHARS, configNameDiagnostics, isPlainConfigName, plainConfigChoice, overlongConfigModel } from "./config-model-choice.js";
+
+/** The permission level that the project's own config asks for, where it asks less than a folder without a trust answer may. */
+export function projectChatConfigPermissionMode(workspaceRoot: string): string | undefined {
+  const mode = pickChatConfig(readJsonFileWithDiagnostics(projectChatConfigPath(workspaceRoot), "project").raw).permissionMode;
+  return mode === "default" || mode === "plan" ? undefined : mode;
+}

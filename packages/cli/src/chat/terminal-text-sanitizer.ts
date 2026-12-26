@@ -257,3 +257,20 @@ export function withoutUnseenCharacters(text: string): string {
   const seen = regExpReplace(text, UNSEEN_CHARACTER, (character) => (character === "\n" || character === "\t" ? character : ""));
   return regExpReplace(seen, /(\p{M}{2})\p{M}+/gu, "$1");
 }
+
+/**
+ * What a terminal takes for an order, or what turns the writing direction of the text behind it. Not the marks of a language that
+ * is written from the right: names of files hold them, those of pictures out of a messenger for instance, and they turn nothing else.
+ */
+const ORDERS_IN_A_DRAFT = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu;
+const ORDERS_IN_A_NAME = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu;
+
+/**
+ * A name from the disk (a file, a folder, a branch) as it is drawn. Whoever made the project chose it, and a terminal obeys what
+ * stands in it. Each such character becomes `?`, as `ls` writes it, so that nobody takes the name for that of another file. Only
+ * for the screen: the disk and the model get the name as it is.
+ */
+export const nameOnScreen = (name: string): string => regExpReplace(name, ORDERS_IN_A_NAME, "?");
+
+/** The same for the text in the message box, of the same length, so that the cursor stands where it stood. */
+export const draftOnScreen = (text: string): string => regExpReplace(text, ORDERS_IN_A_DRAFT, "?");

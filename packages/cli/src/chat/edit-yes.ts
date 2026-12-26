@@ -10,6 +10,7 @@ import type { SessionToolApprovals, Standing } from "./session-tool-approvals.js
 import type { CardYes } from "./types.js";
 import {
   folderOfEdits,
+  isLoadedAlone,
   moveTarget,
   nameOfFolder,
   objectionToEdit,
@@ -134,7 +135,10 @@ export function answerToEdit(
   }
   const folders = [...new Set(places.map((place) => folderOfEdits(folder, place)))];
   const names = folders.map((one) => nameOfFolder(folder, one));
-  const title = "write" in change ? {} : { title: change.copy ? "copy a file" : "rename a file" };
+  const title = {
+    ...("write" in change ? {} : { title: change.copy ? "copy a file" : "rename a file" }),
+    ...(places.some(isLoadedAlone) ? { loadedAlone: true as const } : {}),
+  };
   const place = { ...title, folders: names, ...(names.length === 1 ? { place: names[0]! } : {}) };
   if (always !== undefined) return { covered: false, card: { ...place, always } };
   if (answers.allowsEditsOf(places, standing)) return { covered: true, card: place };

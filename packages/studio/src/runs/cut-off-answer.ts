@@ -101,6 +101,28 @@ export async function answersToSend(
   );
 }
 
+/** Where an interrupted run stopped: the newest step it recorded, and the thread's checkpoint there. None at a question, nor for an edit. */
+function stoppedAt(entry: StudioRunIndexEntry) {
+  const last = newestStep(entry);
+  if (entry.status !== "interrupted" || !isLangGraphBridge(entry.workflow)) return undefined;
+  if (last === undefined || last.phase === "waiting") return undefined;
+  const { metadata } = entry.input;
+  if (metadata !== undefined && ownField(metadata, "studioBridgeStateEdit") !== undefined)
+    return undefined;
+  const at = newestNativeHead(entry.checkpoints, last.id, threadCheckpointOf);
+  return at === undefined ? undefined : { last, at };
+}
+
+/**
+ * Whether the graph had come to its end, where the thread still stands, and only the end of the run was not written: the server was gone.
+ * A run without an input gives the values of the thread then, and no step runs again.
+ */
+export function endNotRecorded(entry: StudioRunIndexEntry, now: ThreadNow): boolean {
+  const stopped = stoppedAt(entry);
+  if (stopped === undefined || stopped.last.phase !== "finished") return false;
+  return stopped.at === now.checkpointId && now.interruptIds.length === 0;
+}
+
 /**
  * Whether the thread asks something that an interrupted run did not record: it was cut off before, as while another step still worked. Nobody
  * can answer that question. The graph asks it again when it goes on from where the thread is, and nothing is answered by that.
@@ -111,13 +133,7 @@ export async function asksUnrecorded(
   threadId: string,
   now: ThreadNow,
 ): Promise<boolean> {
-  const last = newestStep(entry);
-  if (entry.status !== "interrupted" || !isLangGraphBridge(entry.workflow)) return false;
-  if (last === undefined || last.phase === "waiting") return false;
-  const { metadata } = entry.input;
-  if (metadata !== undefined && ownField(metadata, "studioBridgeStateEdit") !== undefined)
-    return false;
-  const at = newestNativeHead(entry.checkpoints, last.id, threadCheckpointOf);
+  const at = stoppedAt(entry)?.at;
   if (at === undefined) return false;
   return at === now.checkpointId || cameFrom(app, threadId, now.checkpointId, at);
 }

@@ -1529,7 +1529,7 @@ async function addProvider(
     }
     if (credential !== undefined) {
       out.line(
-        `  Key stored in plain text (mode 0600) in ${store.file}; pass --auth-env NAME to keep keys in your environment.`,
+        `  The key is kept on this computer, only you can read it (${store.file}).`,
       );
     }
     sayKeptKey(previousKey, out);
@@ -1761,7 +1761,39 @@ interface DiscoverResult {
   readonly updated: number;
 }
 
-/** GET `<baseUrl>/models` with the provider's own key and file what it serves. Returns undefined (and says why) on failure. */
+/** What {@link modelsAtAddress} found, or why nothing: `status` when the server answered, `refused` when nothing was sent. */
+export type ModelsAtAddress =
+  | { readonly ok: true; readonly models: readonly OverlayModel[] }
+  | { readonly ok: false; readonly error: string; readonly status?: number; readonly refused?: true };
+
+/**
+ * GET `<baseUrl>/models`. The key in `headers` goes to that server and to no other: to Future AGI only when the managed list of
+ * providers names it.
+ */
+export async function modelsAtAddress(
+  at: {
+    readonly id: string;
+    readonly baseUrl: string;
+    readonly headers: Readonly<Record<string, string>>;
+  },
+  io: { readonly env: NodeJS.ProcessEnv; readonly fetch?: typeof fetch },
+): Promise<ModelsAtAddress> {
+  const rule =
+    vendorAtAddress(at.baseUrl) === "gateway"
+      ? providerRefusal(io.env, at.id, at.baseUrl)
+      : undefined;
+  if (rule !== undefined) return { ok: false, error: rule, refused: true };
+  const read = await readImportSource(`${at.baseUrl}/models`, {
+    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+    headers: at.headers,
+    allowLoopbackHttp: true,
+  });
+  if (!read.ok) return read;
+  const mapped = mapOpenAIModels(read.body, { provider: at.id });
+  return mapped.ok ? { ok: true, models: mapped.models } : { ok: false, error: mapped.error };
+}
+
+/** The models of a provider in the file, asked with its own key, are filed there. Returns undefined (and says why) on failure. */
 async function discover(
   id: string,
   io: ModelRegistryCommandIo,
@@ -1780,12 +1812,6 @@ async function discover(
   const refusal = overlayProviderRefusal(provider, registry, env);
   if (refusal !== undefined) {
     out.warn(`Not discovering ${id}: it is ${refusal}.`);
-    return undefined;
-  }
-  // The key goes to that server: to Future AGI only when the managed list of providers names it.
-  const rule = vendorAtAddress(provider.baseUrl) === "gateway" ? providerRefusal(env, id, provider.baseUrl) : undefined;
-  if (rule !== undefined) {
-    out.warn(`Not discovering ${id}: ${rule}`);
     return undefined;
   }
   const headers: Record<string, string> = {};
@@ -1819,18 +1845,9 @@ async function discover(
   const layer = preferLayer ?? provider.layer;
   const asked = readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
   const url = `${provider.baseUrl}/models`;
-  const read = await readImportSource(url, {
-    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-    headers,
-    allowLoopbackHttp: true,
-  });
-  if (!read.ok) {
-    out.warn(`Discover failed for ${id} (GET ${url}): ${read.error}`);
-    return undefined;
-  }
-  const mapped = mapOpenAIModels(read.body, { provider: id });
+  const mapped = await modelsAtAddress({ id, baseUrl: provider.baseUrl, headers }, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
   if (!mapped.ok) {
-    out.warn(`Discover failed for ${id}: ${mapped.error}`);
+    out.warn(mapped.refused === true ? `Not discovering ${id}: ${mapped.error}` : `Discover failed for ${id} (GET ${url}): ${mapped.error}`);
     return undefined;
   }
   const found = mapped.models;

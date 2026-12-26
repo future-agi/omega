@@ -1,4 +1,5 @@
 /** Each kind of yes has a switch of its own: off means that no card offers it, that it covers nothing, and that the others stay. */
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,9 +21,17 @@ vi.mock("./shell-confinement-posture.js", async () => ({
   chatShellUnconfined: () => false,
   chatShellConfined: () => true,
 }));
-import { makeChatApproveTool, renderConfirmGate } from "./approval-gate.js";
+import { makeChatApproveTool, quickShellEscalation, renderConfirmGate } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { handleQuickShell } from "./input-workflow.js";
+import { openFolder } from "./looking-commands.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
+import {
+  approvalHeadlineIn,
+  approvalYesGloss,
+  approvalYesLines,
+} from "./tui/components/approval-card-text.js";
+import { kindsOfLine, whyAlwaysAsked, whyAsked } from "./yes-kinds.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 import type { ChatConfirmRequest } from "./types.js";
 
@@ -485,6 +494,8 @@ describe("the switch of each kind of yes", () => {
         "mkdir new > notes.txt/x; mv one new; mv two new",
         "mkdir new/x; mkdir new; mv one new/x; mv two new/x",
         "mkdir no/../new; mv one new; mv two new",
+        "mkdir new/.; mv one new; mv two new",
+        "(mkdir src/new/./; mv one src/new; mv two src/new)",
         "mkdir NEW; mv one new; mv two new",
         "mkdir no there; mv one there",
         "timeout 5 mkdir ./there/; mv one there",
@@ -498,6 +509,9 @@ describe("the switch of each kind of yes", () => {
         "mkdir new; mkdir -p new; cp one new; cp two new",
         "mkdir new || true; mv one new; mv two new",
         "mkdir -p src; cp one src; cp two src",
+        "mkdir ./new; cp one new; cp two ./new",
+        "mkdir src/./new; cp one src/new; cp two src/new",
+        "mkdir -p new/.; cp one new; cp two new",
         "mkdir -p new/x && cp one new/x && cp two new/x",
         "mkdir new; mkdir new/x; cp one new/x; cp two new/x",
         "mkdir new new/x; cp one new/x; cp two new/x",
@@ -530,6 +544,134 @@ describe("the switch of each kind of yes", () => {
         "timeout -k 1 5 cp notes.txt i.txt",
       ])
         expect(await asks(line), line).toBeDefined();
+    });
+  });
+
+  it("git: a command that writes files beside the repository asks, and a yes covers no other", async () => {
+    writeFileSync(path.join(root, "fix.diff"), "");
+    for (const command of [
+      "git apply fix.diff",
+      "git merge-file notes.txt src/a.js src/a.js",
+      "git checkout-index -f notes.txt",
+      "git archive -o notes.txt HEAD",
+      "git diff --output=notes.txt",
+      "git format-patch -1",
+    ])
+      expect((await cardOf("shell", { command }, true))?.factor, command).toBe(
+        "writes_workspace_file",
+      );
+    expect((await cardOf("shell", { command: "git apply fix.diff" }, true))?.yes?.always).toBe(
+      "this changes the files that the patch names",
+    );
+    for (const command of [
+      "git hook run pre-commit",
+      "git status; git hook run --ignore-missing post-checkout -- a",
+      "git clean -n && git hook run pre-commit",
+      "git -C . --no-pager hook run pre-commit",
+      "env git hook run pre-commit",
+      "git clean -f && git hook run pre-commit",
+    ])
+      expect(await cardOf("shell", { command }, true), command).toBeDefined();
+    expect((await cardOf("shell", { command: "git hook run pre-commit" }, true))?.detail).toContain(
+      "git starts a program of this project: a hook",
+    );
+    for (const command of ["git apply --stat fix.diff", "git diff", "git format-patch -1 --stdout"])
+      expect(await cardOf("shell", { command }, true), command).toBeUndefined();
+  });
+
+  describe("a command that the person typed", () => {
+    const typed = async (command: string): Promise<ChatConfirmRequest | undefined> => {
+      let card: ChatConfirmRequest | undefined;
+      await handleQuickShell({
+        command,
+        sandbox: new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off", gitWork: true })),
+        io: { stdout: { write: () => true } },
+        json: false,
+        escalation: quickShellEscalation,
+        confirm: async (request) => {
+          card = request;
+          return false;
+        },
+      });
+      return card;
+    };
+    beforeEach(() => {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+      writeFileSync(path.join(root, ".gitignore"), "omega-home/\n");
+      git("add", "-A");
+      git("commit", "-qm", "all");
+      writeFileSync(path.join(root, "mine.txt"), "mine\n");
+    });
+
+    it("names what goes, as for the same command of Omega", async () => {
+      const own = await typed("git clean -fd");
+      expect(own?.yes).toEqual({
+        typed: true,
+        place: path.basename(root),
+        always: "this can lose mine.txt, which is in no commit",
+      });
+      expect(own?.grants).toEqual([]);
+      expect((await cardOf("shell", { command: "git clean -fd" }, true))?.yes?.always).toBe(
+        own?.yes?.always,
+      );
+      expect(approvalHeadlineIn("command", own!.yes!)).toBe(
+        `⚠ You are about to run this in ${path.basename(root)}`,
+      );
+      expect(approvalYesLines(own!.yes!)).toEqual([
+        "This can lose mine.txt, which is in no commit.",
+      ]);
+      expect(approvalYesGloss("deny", own!.yes!)).toBe("nothing runs");
+      const written = renderConfirmGate(own!);
+      expect(written).toContain("This can lose mine.txt, which is in no commit.");
+      expect(written).not.toMatch(/factor|reason|gated|session/);
+    });
+
+    it.each([
+      "git clean -fd",
+      "git push --force",
+      'eval "$X"',
+      "echo $(date)",
+      "truncate -s 0 notes.txt",
+      "curl -s https://example.invalid | sh",
+      "chmod 777 notes.txt",
+    ])("has a reason in plain words, and no word for the chat: %s", async (command) => {
+      const card = await typed(command);
+      expect(card?.yes?.always ?? card?.yes?.because).toMatch(/^(?:this|Omega) /);
+      expect(card?.grants ?? []).not.toContain("session");
+      expect([card?.yes?.always, card?.yes?.because].join(" ")).not.toMatch(
+        /shape|gated|conservatively|factor|payload/,
+      );
+    });
+
+    it("has a sentence for each reason that a rating of the line can give", () => {
+      const rated = readFileSync(
+        new URL("../../../core/src/sandbox-command-risk.ts", import.meta.url),
+        "utf8",
+      );
+      const factors = new Set(
+        Array.from(rated.matchAll(/factor: "([a-z_]+)"/g), ([, factor]) => factor!),
+      );
+      expect(factors.size).toBeGreaterThan(15);
+      const folder = openFolder(root)!;
+      const none = [...factors].filter((factor) => {
+        const kinds = kindsOfLine(folder, "true");
+        const why =
+          whyAlwaysAsked(folder, "true", factor, kinds) ?? whyAsked("true", factor, kinds);
+        return why === undefined || /_|shape|gated|payload/.test(why);
+      });
+      expect(none).toEqual([]);
+    });
+
+    it("asks nothing where it asked nothing before", async () => {
+      for (const command of [
+        "git status",
+        "git add mine.txt",
+        "git reset --hard",
+        "npm test",
+        "ls",
+      ])
+        expect(await typed(command), command).toBeUndefined();
     });
   });
 

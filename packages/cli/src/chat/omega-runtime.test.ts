@@ -338,7 +338,7 @@ describe("chat omega runtime wiring", () => {
       memory: new InMemoryMemoryStore(), approveTool,
       sandboxFactory: () => new NoopSandbox(),
       trace: new InMemoryTraceSink(),
-      isTty: true, json: false, io: {}
+      isTty: true, json: false, io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1" } }
     });
 
     expect(runtime.app.controller.receipt.identity).toMatchObject({
@@ -1021,7 +1021,7 @@ describe("chat omega runtime wiring", () => {
       trace: new InMemoryTraceSink(),
       isTty: true,
       json: false,
-      io: {}
+      io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1" } }
     });
     currentProvider = secondProvider;
     runtime.app.runtime.tools.register(patchTool);
@@ -1087,7 +1087,7 @@ describe("chat omega runtime wiring", () => {
       trace: new InMemoryTraceSink(),
       isTty: true,
       json: false,
-      io: {}
+      io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1" } }
     });
 
     runtime.app.runtime.tools.register(patchTool);
@@ -1233,7 +1233,7 @@ describe("chat omega runtime wiring", () => {
       args: [], cfgArgs: [], provider: echo, getProvider: () => currentProvider, model: echo.id,
       tools: [], memory: new InMemoryMemoryStore(), approveTool,
       sandboxFactory: () => new NoopSandbox(), trace: new InMemoryTraceSink(),
-      isTty: true, json: false, io: {}
+      isTty: true, json: false, io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1" } }
     });
     currentProvider = real;
 

@@ -38,6 +38,12 @@ export function followSessionModelKeys(fromProject: ReadonlyMap<string, string> 
   (globalThis as unknown as Record<symbol, typeof sessionModelKeys>)[SESSION_MODEL_KEYS] = sessionModelKeys;
 }
 
+/** What the env of omega.studio.json gives for these variables: only this process has it, and the page asks whether a model has a key. */
+export function workerProjectEnv(names: readonly string[]): Record<string, string> | undefined {
+  const own = names.flatMap((name) => projectEnv.has(name) ? [[name, projectEnv.get(name)!] as const] : []);
+  return own.length === 0 ? undefined : Object.fromEntries(own);
+}
+
 /** The key a route that reads `names` in this order finds now, and the ones it found before each change of this session. */
 function sessionModelKeys(names: readonly string[]): { readonly now: string; readonly replaced: ReadonlySet<string> } | undefined {
   const values = new Map(names.map((name) => [name, left.get(name)?.trim() ?? ""]));

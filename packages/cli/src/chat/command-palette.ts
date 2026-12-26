@@ -61,7 +61,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/help", "show this command palette"],
   ["/quickstart", "show the first-run terminal quickstart cheatsheet"],
   ["/init", "scan the project + seed project memory of its structure"],
-  ["/status", "session glance — id (for resume), model, turns, cost"],
+  ["/status", "model, level, folder, cost and running work of this chat"],
   ["/activity", "show loading states, active-turn queue behavior, and interrupt commands"],
   ["/queue", "show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft)"],
   ["/actions", "show after-turn copy, review, verify, and handoff shortcuts"],

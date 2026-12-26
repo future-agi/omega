@@ -41,7 +41,7 @@ describe("G3 CT-03 saved setup launch wiring", () => {
     expect(onboarding()).toBe(true);
   });
 
-  it("CT-03: an undecided project withholds its saved local setup, so the relaunch opens setup again", async () => {
+  it("CT-03: a model of this computer that was chosen in an undecided folder is not asked for again there", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-g3-relaunch-undecided-")); roots.push(root);
     const io = { workspace: root, env: { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: path.join(root, "brain") } };
     const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
@@ -50,7 +50,7 @@ describe("G3 CT-03 saved setup launch wiring", () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     persistOnboardingProviderChoice({ workspaceRoot: root, backend: "ollama", model: "fixture-local", configured: true });
     await runChatTui([], io);
-    expect(onboarding()).toBe(true);
+    expect(onboarding()).toBe(false); // the chat runs on that model either way; only what the file says about setup is not used
     const withheld = loadChatConfigWithDiagnostics(root, io.env, { migrate: false }).diagnostics.filter((d) => d.code === "trust-withheld");
     expect(withheld.map((d) => d.message)).toEqual([expect.stringContaining("setup.completedAt not used: this directory is not trusted")]);
   });

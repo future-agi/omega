@@ -28,6 +28,7 @@ import {
   type ChatTrajectDbConfig
 } from "./config.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { omegaWrote } from "./request-lines.js";
 import { profileHome } from "./profiles.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -81,6 +82,8 @@ export interface ChatTrajectoryRecord {
   readonly timestamp: string;
   readonly sessionId?: string;
   readonly userId?: string;
+  /** Where the model of the turn was (words-of-chats.ts). */
+  readonly ranAt?: string;
 }
 
 export interface RecordChatTrajectoryInput {
@@ -100,6 +103,7 @@ export interface RecordChatTrajectoryInput {
   readonly timestamp?: string;
   readonly sessionId?: string;
   readonly userId?: string;
+  readonly ranAt?: string;
 }
 
 export interface TrajectorySearchHit {
@@ -143,6 +147,8 @@ export interface TrajectDbRemoteTransport {
   health(url: string, timeoutMs: number): Promise<boolean>;
   ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void>;
   searchHybrid(url: string, query: string, limit: number, apiKey?: string): Promise<readonly TrajectHybridSearchHit[]>;
+  /** Where the turns of these traces ran, for those that say so. */
+  placesOf?(url: string, traceIds: readonly string[], apiKey?: string): Promise<ReadonlyMap<string, string>>;
 }
 
 export interface CreateTrajectDbBridgeOptions {
@@ -181,12 +187,13 @@ export interface TrajectDbBridge {
   warmupAutoDetect(): Promise<boolean>;
   recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord>;
   listRecent(limit?: number): readonly ChatTrajectoryRecord[];
-  search(query: string, options?: { readonly limit?: number; readonly workspace?: string; /** Leaves out the turns of deleted chats. */ readonly withoutDeleted?: boolean }): Promise<readonly TrajectorySearchHit[]>;
+  search(query: string, options?: { readonly limit?: number; readonly workspace?: string; /** Leaves out the turns of deleted chats. */ readonly withoutDeleted?: boolean; /** Leaves out the others. */ readonly admits?: (turn: ChatTrajectoryRecord) => boolean }): Promise<readonly TrajectorySearchHit[]>;
   inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined;
   recallForPrompt(prompt: string, options?: {
     readonly workspace?: string;
     readonly topK?: number;
     readonly maxChars?: number;
+    readonly admits?: (turn: ChatTrajectoryRecord) => boolean;
   }): Promise<{
     readonly hits: readonly TrajectorySearchHit[];
     readonly hint: string | undefined;
@@ -243,7 +250,7 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
   const costPriced = ownField(input, "costPriced");
   const durationMs = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs!)) : 0;
   const inputSessionId = ownField(input, "sessionId");
-  const inputUserId = ownField(input, "userId");
+  const inputUserId = ownField(input, "userId"), ranAt = ownField(input, "ranAt");
   return {
     id,
     workspace: trajectoryText(input.workspace, "folder"),
@@ -264,7 +271,8 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
       : {}),
     ...(inputUserId !== undefined && inputUserId.trim().length > 0
       ? { userId: trajectoryText(inputUserId, "name") }
-      : {})
+      : {}),
+    ...(ranAt !== undefined ? { ranAt: sanitizeText(ranAt, 120) } : {})
   };
 }
 
@@ -305,7 +313,7 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
     const rawDuration = ownField(obj, "durationMs");
     const rawTimestamp = ownField(obj, "timestamp");
     const rawSessionId = ownField(obj, "sessionId");
-    const rawUserId = ownField(obj, "userId");
+    const rawUserId = ownField(obj, "userId"), rawRanAt = ownField(obj, "ranAt");
     return {
       id,
       workspace,
@@ -322,7 +330,8 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
       durationMs: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? rawDuration : 0,
       timestamp: typeof rawTimestamp === "string" ? rawTimestamp : new Date(0).toISOString(),
       ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {}),
-      ...(typeof rawUserId === "string" ? { userId: rawUserId } : {})
+      ...(typeof rawUserId === "string" ? { userId: rawUserId } : {}),
+      ...(typeof rawRanAt === "string" ? { ranAt: rawRanAt } : {})
     };
   } catch {
     return undefined;
@@ -464,6 +473,7 @@ export function formatPriorTrajectoriesHint(
   const openTag = "<prior_trajectories>\n";
   const closeTag = "\n</prior_trajectories>";
   const header = "Relevant prior trajectories & lessons (background guidance — verify current state before acting):\n";
+  omegaWrote(`${openTag}${header}${closeTag}`);
   const budget = boundedMax - openTag.length - closeTag.length - header.length;
   if (budget <= 40) return undefined;
 
@@ -503,6 +513,9 @@ function isComplexEnoughForRecall(prompt: string): boolean {
   if (TRIVIAL_ARITHMETIC_RE.test(trimmed)) return false;
   return tokenizeTrajectoryText(trimmed).length >= 2;
 }
+
+/** The mark goes along to the server, so that another computer knows where the turn ran. */
+const markOf = ({ ranAt }: ChatTrajectoryRecord): Record<string, string> => (ranAt === undefined ? {} : { [RAN_AT]: ranAt });
 
 function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
   return {
@@ -552,7 +565,7 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
             toolsUsed: record.toolsUsed,
             filesChanged: record.filesChanged,
             verifyVerdict: record.verifyVerdict,
-            lessons: record.lessons
+            lessons: record.lessons, ...markOf(record)
           }
         });
         if (record.verifyVerdict !== "unverified") {
@@ -572,7 +585,7 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
               content: lesson,
             source_trace_id: traceId,
             tags: ["omega-chat", "lesson", record.status],
-            attributes: { workspace: record.workspace, trajectoryId: record.id }
+            attributes: { workspace: record.workspace, trajectoryId: record.id, ...markOf(record) }
           }).catch(() => undefined);
         }
       } finally {
@@ -593,6 +606,24 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
       } finally {
         client.close();
       }
+    },
+    async placesOf(url: string, traceIds: readonly string[], apiKey?: string): Promise<ReadonlyMap<string, string>> {
+      const places = new Map<string, string>(), asked = traceIds.filter((id) => /^[0-9a-f]{32}$/u.test(id));
+      if (asked.length === 0) return places;
+      const client = new TrajectClient({ baseUrl: url, ...(apiKey !== undefined ? { apiKey } : {}), timeoutMs: 1_500, maxRetries: 0 });
+      try {
+        const { rows } = await client.query(`SELECT trace_id, attributes FROM spans WHERE trace_id IN (${asked.map((id) => `'${id}'`).join(", ")})`);
+        for (const row of rows) {
+          const id = ownField(row, "trace_id"), attributes = ownField(row, "attributes");
+          const place = attributes !== null && typeof attributes === "object" ? ownField(attributes as Record<string, unknown>, RAN_AT) : undefined;
+          if (typeof id === "string" && typeof place === "string") places.set(id, place);
+        }
+      } catch {
+        // A server that cannot answer leaves the turns unmarked.
+      } finally {
+        client.close();
+      }
+      return places;
     }
   };
 }
@@ -907,26 +938,28 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     forgetTurns: (is, look) => forgetTurns([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], (turn) => ownField(turn, "userId") === scopedUserId && is(turn), look?.look === true), recallTurnsAgain: (ids) => recallTurnsAgain([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], ids),
     markChatDeleted: (sessionId) => markChatDeleted([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], { sessionId: trajectoryText(sessionId, "name"), workspace: trajectoryText(options.workspaceRoot, "folder"), ...(scopedUserId !== undefined ? { userId: trajectoryText(scopedUserId, "name") } : {}) }), async search(
       query: string,
-      opts?: { readonly limit?: number; readonly workspace?: string; readonly withoutDeleted?: boolean }
+      opts?: { readonly limit?: number; readonly workspace?: string; readonly withoutDeleted?: boolean; readonly admits?: (turn: ChatTrajectoryRecord) => boolean }
     ): Promise<readonly TrajectorySearchHit[]> {
       const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
       const workspace = opts?.workspace ?? options.workspaceRoot;
       // Scan the full local JSONL history on search so records older than the 200-entry in-memory
       // recent cache remain searchable.
       // A request to forget something has the words of it.
-      const turns = readAllScopedLocalTrajectories(), deleted = opts?.withoutDeleted === true ? new Set([...deletedTurnIds(storePath), ...turns.filter((r) => r.toolsUsed.includes("forget")).map((r) => r.id)]) : new Set<string>(), localRecords = turns.filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
+      const turns = readAllScopedLocalTrajectories(), deleted = opts?.withoutDeleted === true ? new Set([...deletedTurnIds(storePath), ...turns.filter((r) => r.toolsUsed.includes("forget")).map((r) => r.id)]) : new Set<string>(), mayGo = opts?.admits ?? (() => true), known = turns.filter((r) => !deleted.has(r.id)), localRecords = known.filter(mayGo), keptOut = known.filter((r) => !mayGo(r)).map((r) => deriveTrajectTraceId(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit, env });
       if (!connected || activeUrl === undefined) {
         return localHits;
       }
       const remoteHits = await transport.searchHybrid(activeUrl, query, limit, apiKey).catch(() => []);
       if (remoteHits.length === 0) return localHits;
+      const isHere = new Set(known.flatMap((r) => [r.id, deriveTrajectTraceId(r.id)])), strangers = opts?.admits === undefined ? [] : remoteHits.map((hit) => hit.trace_id).filter((id) => !isHere.has(id)); // turns of other computers
+      const places = strangers.length === 0 ? undefined : await transport.placesOf?.(activeUrl, strangers, apiKey).catch(() => undefined);
       const ofNamedUsers = scopedUserId === undefined ? namedUserTraceIds() : new Set<string>();
       const byId = new Map<string, TrajectorySearchHit>();
       for (const hit of localHits) {
         byId.set(hit.record.id, hit);
       }
-      for (const remote of remoteHits) { if (deletedTraces.has(remote.trace_id)) continue; // the server still has it
+      for (const remote of remoteHits) { if (deletedTraces.has(remote.trace_id) || keptOut.includes(remote.trace_id)) continue; // the server still has it
         const localMatch = localRecords.find(
           (r) => r.id === remote.trace_id || deriveTrajectTraceId(r.id) === remote.trace_id
         );
@@ -953,9 +986,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
             tokens: { input: 0, output: 0 },
             costUsd: 0,
             durationMs: 0,
-            timestamp: new Date(0).toISOString()
+            timestamp: new Date(0).toISOString(),
+            ...(places?.has(remote.trace_id) === true ? { ranAt: places.get(remote.trace_id)! } : {})
           };
-          byId.set(synthetic.id, {
+          if (mayGo(synthetic)) byId.set(synthetic.id, {
             record: synthetic,
             score: Number(Math.max(0.1, remote.rrf_score * 10).toFixed(4)),
             sameWorkspace: false,
@@ -980,13 +1014,14 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       readonly workspace?: string;
       readonly topK?: number;
       readonly maxChars?: number;
+      readonly admits?: (turn: ChatTrajectoryRecord) => boolean;
     }) {
       if (!recallEnabled || !isComplexEnoughForRecall(prompt)) {
         return { hits: [], hint: undefined };
       }
       const topK = Math.max(1, Math.min(MAX_PRIOR_TRAJECTORIES_K, opts?.topK ?? MAX_PRIOR_TRAJECTORIES_K));
       const hits = await this.search(prompt, {
-        limit: topK, withoutDeleted: true,
+        limit: topK, withoutDeleted: true, ...(opts?.admits !== undefined ? { admits: opts.admits } : {}),
         workspace: opts?.workspace ?? options.workspaceRoot
       });
       if (hits.length === 0) return { hits: [], hint: undefined };
@@ -1389,3 +1424,4 @@ export function recordsOfFolder(workspace: string, env: NodeJS.ProcessEnv): (rec
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { deletedTurnIds, forgetTurns, markChatDeleted, recallTurnsAgain, type NamesTurn } from "./deleted-chat-turns.js";
+import { RAN_AT } from "./places-of-words.js";

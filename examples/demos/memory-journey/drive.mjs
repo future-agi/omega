@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "../../..");
 const BRIDGE = path.join(REPO, "packages/cli/scripts/tui-e2e/pty_bridge.py");
 const OMEGA_BIN = path.join(REPO, "packages/cli/bin/omega.mjs");
-const COMPOSER_IDLE = "type a task, or /help";
+const COMPOSER_IDLE = "What should we do?";
 
 // ---- arguments ----
 const argv = process.argv.slice(2);
@@ -227,13 +227,16 @@ async function quitChat() {
 
 const idle = (screen) => screen.includes(COMPOSER_IDLE) && !/working…/.test(screen);
 
-/** The newest reply on screen: the lines under the last "▌ omega" label, down to the composer. */
+/** The newest reply on screen: from the line of the person's last message, marked with ❯, down to the line above the composer. */
 function lastReply(screen) {
-  const at = screen.lastIndexOf("▌ omega");
-  if (at < 0) return "";
-  const after = screen.slice(at + "▌ omega".length);
-  const end = after.indexOf("╭");
-  return (end >= 0 ? after.slice(0, end) : after).replace(/\s+/g, " ").trim();
+  const lines = screen.split("\n");
+  const composer = lines.map((line) => /^─{8,}/.test(line)).lastIndexOf(true);
+  if (composer < 0) return "";
+  const asked = lines.slice(0, composer).map((line) => line.startsWith("❯ ")).lastIndexOf(true);
+  if (asked < 0) return "";
+  // A long message goes on in rows of its own, two cells in, up to the empty row.
+  const from = lines.indexOf("", asked + 1);
+  return from < 0 || from > composer ? "" : lines.slice(from, composer).join(" ").replace(/\s+/g, " ").trim();
 }
 
 /** Type a line into the composer; type it again if the composer was not taking keys yet (it shows empty). */
@@ -246,7 +249,7 @@ async function typeLine(text) {
       return;
     } catch {
       const screen = await stage.screen();
-      if (!/› ▍?type a task, or \/help/.test(screen)) return; // something is in the composer: do not type over it
+      if (!/❯ ▍?What should we do\?/.test(screen)) return; // something is in the composer: do not type over it
       await program.quiet(800, 5000);
     }
   }
@@ -259,7 +262,7 @@ async function say(text) {
   await typeLine(text);
   await sleep(260);
   program.write("\r");
-  await program.waitFor(({ screen, stream }) => stream.includes("▌ omega") && idle(screen), { mark, timeoutMs: 180_000, label: `the reply to "${text}"` });
+  await program.waitFor(({ screen }) => idle(screen) && lastReply(screen) !== "", { mark, timeoutMs: 180_000, label: `the reply to "${text}"` });
   await program.quiet(900, 10_000);
   return lastReply(await stage.screen());
 }

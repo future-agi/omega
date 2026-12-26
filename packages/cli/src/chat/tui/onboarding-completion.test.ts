@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  completeTuiOnboardingAfterProviderAuth,
   completeTuiOnboardingSelection,
   modelRecommendationRank,
-  pickQuickStartModelOption,
 } from "./onboarding-completion.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -16,14 +14,6 @@ const options: readonly TuiModelOption[] = [
 ];
 
 describe("TUI onboarding completion", () => {
-  it("quick-start prefers a configured provider", () => {
-    expect(pickQuickStartModelOption(options)?.vendor).toBe("openai");
-  });
-
-  it("quick-start stays unavailable when no provider is configured", () => {
-    expect(pickQuickStartModelOption(options.map((option) => ({ ...option, configured: false })))).toBeUndefined();
-  });
-
   it("modelRecommendationRank orders native < compatible < local, unknown = compatible", () => {
     expect(modelRecommendationRank("anthropic")).toBe(0); // native
     expect(modelRecommendationRank("openai")).toBe(0);    // native
@@ -32,18 +22,6 @@ describe("TUI onboarding completion", () => {
     expect(modelRecommendationRank("ollama")).toBe(2);    // keyless local
     expect(modelRecommendationRank("lmstudio")).toBe(2);
     expect(modelRecommendationRank("some-custom-provider")).toBe(1); // unknown → compatible
-  });
-
-  it("quick-start recommends the BEST configured provider, not the table-first one (bug fix)", () => {
-    // groq (compatible) appears BEFORE anthropic (native) in table order; the recommendation must still
-    // pick anthropic — the old behavior wrongly returned groq (first configured).
-    const picked = pickQuickStartModelOption([opt("groq", true), opt("anthropic", true), opt("ollama", true)]);
-    expect(picked?.vendor).toBe("anthropic");
-  });
-
-  it("quick-start falls to a local server only when nothing better is configured", () => {
-    expect(pickQuickStartModelOption([opt("ollama", true), opt("openai", false)])?.vendor).toBe("ollama");
-    expect(pickQuickStartModelOption([opt("ollama", true), opt("mistral", true)])?.vendor).toBe("mistral");
   });
 
   it("uses the durable onboarding completion controller action when available", async () => {
@@ -111,34 +89,19 @@ describe("TUI onboarding completion", () => {
     expect(selectModel).not.toHaveBeenCalled();
   });
 
-  it("completes onboarding after successful provider auth when onboarding is active", async () => {
-    const completeOnboarding = vi.fn(() => ({
+  it("completes setup with the model that the person chose", async () => {
+    const completeOnboarding = vi.fn((backend: string, model = "the default") => ({
       ok: true as const,
-      backend: "anthropic",
-      model: "claude-sonnet-4-6",
+      backend,
+      model,
       completedAt: "2026-06-29T00:00:00.000Z",
     }));
 
-    await expect(completeTuiOnboardingAfterProviderAuth(
-      { completeOnboarding },
-      { ok: true, vendor: "anthropic" },
-      true,
-    )).resolves.toMatchObject({
+    await expect(completeTuiOnboardingSelection({ completeOnboarding }, "anthropic", "claude-opus-5-6")).resolves.toMatchObject({
       ok: true,
       persisted: true,
       vendor: "anthropic",
+      model: "claude-opus-5-6",
     });
-    expect(completeOnboarding).toHaveBeenCalledWith("anthropic");
-  });
-
-  it("does not complete onboarding after auth outside the onboarding overlay", async () => {
-    const completeOnboarding = vi.fn();
-
-    await expect(completeTuiOnboardingAfterProviderAuth(
-      { completeOnboarding },
-      { ok: true, vendor: "anthropic" },
-      false,
-    )).resolves.toBeUndefined();
-    expect(completeOnboarding).not.toHaveBeenCalled();
   });
 });

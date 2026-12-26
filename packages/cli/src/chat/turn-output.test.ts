@@ -241,6 +241,34 @@ describe("successful turn output", () => {
     expect(shown(true)).toBe("| Day | Workout |\n  |---|---|\n  | Monday | Rest |\n  \n  Mean: \\(\\frac{2+4}{2}=3\\)\n");
   });
 
+  it("prints no answer that stands there already", () => {
+    const shown = (isPrinted: boolean, streamed = "Made 4 files.") => {
+      const out = capture();
+      renderSuccessfulTurnOutput({
+        io: { stdout: out.stdout, color: false },
+        json: false,
+        isTty: true,
+        turnRich: true,
+        turnLiveStream: true,
+        streamed,
+        turn: 1,
+        line: "hi",
+        events: [],
+        run: run(),
+        content: "Made 4 files.",
+        isPrinted,
+        toolCalls: [],
+        attempt: 1,
+        sessionCost: { priced: false, usd: 0 }
+      });
+      return out.text();
+    };
+    expect(shown(false)).toBe("\n");
+    expect(shown(true)).toBe("");
+    // The agent went on after it and came back with the same words, which were kept back.
+    expect(shown(true, "")).toBe("\n");
+  });
+
   it("appends only the missing suffix when completed content extends streamed live text", () => {
     const out = capture();
 
@@ -385,7 +413,7 @@ describe("an answer that the check refused, in the line chat", () => {
       const out = capture();
       renderRefusedAnswer({ stdout: out.stdout, color: false }, { answer: "Made index.html.\u001b[2J\nOpen it in a browser.\n", flaw: "no sound yet" }, turnRich);
       const text = out.text();
-      expect(text).toMatch(/Made index\.html\.[\s\S]*Open it in a browser\.\n\n {2}↻ A second look found: no sound yet\. Omega works on it\.\n$/u);
+      expect(text).toMatch(/Made index\.html\.[\s\S]*Open it in a browser\.\n\n {2}A second look sees this differently: no sound yet\.\n$/u);
       expect(text).not.toContain("\u001b[2J");
     }
   });

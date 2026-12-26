@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -23,7 +23,7 @@ const PROMPT = "What did we talk about last time?";
 const WORKSPACE = "recall-line";
 const SKEPTIC = { content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}' };
 const RECAP = "Last time we planned the kiln schedule, the glaze order, the shelf repair and the open-studio date.";
-const MEMORY_CHIP = "◇ recalled 1 thing I remember about you";
+const MEMORY_CHIP = "Remembered for this: The user runs a pottery studio.";
 
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
@@ -77,6 +77,10 @@ describe("chat S6: the TUI recall line counts memories and session-search hits",
     await mkdir(workspaceRoot);
     await mkdir(path.join(root, "home"));
     execFileSync("git", ["-C", workspaceRoot, "init", "--quiet"], { stdio: "ignore" });
+    // The earlier chats ran at the test's provider: the past turns say so.
+    const turns = EARLIER.map(({ sessionId }) => JSON.stringify({ id: `t-${sessionId}`, goal: "g", workspace: workspaceRoot, sessionId, model: "fixture", ranAt: "provider" }));
+    await mkdir(path.join(workspaceRoot, ".omega"));
+    await writeFile(path.join(workspaceRoot, ".omega", "trajectories.jsonl"), `${turns.join("\n")}\n`);
     vi.stubEnv("HOME", path.join(root, "home"));
     vi.stubEnv("OMEGA_HOME", path.join(root, "omega-home"));
     vi.stubEnv("OMEGA_BRAIN_DIR", brainDir);
@@ -132,7 +136,7 @@ describe("chat S6: the TUI recall line counts memories and session-search hits",
 
   it("a recap turn with 1 recalled memory and session_search over 2 earlier sessions names both counts", async () => {
     expect(await runTurn({ fact: true, search: { recent: true } }))
-      .toEqual([MEMORY_CHIP, "◇ recalled 1 memory · session search found 2 earlier sessions"]);
+      .toEqual([MEMORY_CHIP, "recalled 1 memory · session search found 2 earlier sessions"]);
   }, 40_000);
 
   it("a turn with memory recall only shows the memory chip byte for byte", async () => {
@@ -141,6 +145,6 @@ describe("chat S6: the TUI recall line counts memories and session-search hits",
 
   it("a turn with session_search and no recalled memory names session search alone", async () => {
     expect(await runTurn({ fact: false, search: { query: "kiln" } }))
-      .toEqual(["◇ session search found 2 earlier sessions"]);
+      .toEqual(["session search found 2 earlier sessions"]);
   }, 40_000);
 });

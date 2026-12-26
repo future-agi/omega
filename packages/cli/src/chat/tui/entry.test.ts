@@ -38,6 +38,9 @@ import {
   isKeyboardEnhanceActive,
 } from "./terminal-input.js";
 
+/** Wiped first: GNU screen has no second screen unless it is told to, and would keep the chat's last picture. */
+const LEAVES_OWN_SCREEN = "\x1b[H\x1b[J\x1b[?1049l";
+
 describe("local TUI production composition entry", () => {
   it("resolves git root and branch concurrently for launch context", async () => {
     const order: string[] = [];
@@ -168,92 +171,37 @@ describe("TUI simulation lifecycle diagnostics", () => {
   });
 });
 
-describe("shouldOnboard (first-run onboarding)", () => {
-  // OMEGA_HOME points the Connect store at a nonexistent dir → no connect.json creds (isolates the test from the
-  // real machine's login); no API-key env vars → no configured provider at all.
-  const noCreds: NodeJS.ProcessEnv = { OMEGA_HOME: "/tmp/omega-nonexistent-home-xyz" };
-  const withKey: NodeJS.ProcessEnv = { OMEGA_HOME: "/tmp/omega-nonexistent-home-xyz", ANTHROPIC_API_KEY: "sk-ant-test" };
+describe("shouldOnboard: the first questions open while Omega is not set up, and when somebody asks for them", () => {
+  const NEW = { isSetUp: false };
+  const READY = { isSetUp: true };
 
-  it("auto-onboards on a fresh project even when a provider key is already configured", () => {
-    expect(shouldOnboard([], withKey, false, false)).toBe(true);
+  it("opens on a new computer and never once a model is there, in any folder", () => {
+    expect(shouldOnboard([], NEW)).toBe(true);
+    expect(shouldOnboard([], READY)).toBe(false);
+    expect(shouldOnboard(["--model", "gpt-5.6-terra"], READY)).toBe(false);
   });
 
-  it("auto-onboards when provider credentials are missing, even after setup metadata exists", () => {
-    expect(shouldOnboard([], noCreds, false, true)).toBe(true);
+  it("opens for --onboarding and --getstarted, whatever is set up, left or elsewhere", () => {
+    for (const flag of ["--onboarding", "--getstarted"]) {
+      expect(shouldOnboard([flag], READY)).toBe(true);
+      expect(shouldOnboard([flag, "--backend", "openai"], READY)).toBe(true);
+      expect(shouldOnboard([flag], { isSetUp: false, wasLeft: true })).toBe(true);
+      expect(shouldOnboard([flag], { isSetUp: false, isElsewhere: true })).toBe(true);
+    }
   });
 
-  it("does NOT auto-onboard once setup is complete and a provider is configured", () => {
-    expect(shouldOnboard([], withKey, false, true)).toBe(false);
+  it("stays closed with --no-onboarding, for the demo and in a workspace that is somewhere else", () => {
+    expect(shouldOnboard(["--no-onboarding"], NEW)).toBe(false);
+    expect(shouldOnboard([], { isSetUp: false, demo: true })).toBe(false);
+    expect(shouldOnboard([], { isSetUp: false, isElsewhere: true })).toBe(false);
   });
 
-  it("always onboards with an explicit flag, even when configured", () => {
-    expect(shouldOnboard(["--onboarding"], withKey, false, true)).toBe(true);
-    expect(shouldOnboard(["--getstarted"], withKey, false, true)).toBe(true);
-  });
-
-  it("honors an explicit backend route instead of covering it with first-run setup", () => {
-    expect(shouldOnboard(["--backend", "openai", "--model", "gpt-5.6-terra"], noCreds, false, false)).toBe(false);
-    expect(shouldOnboard(["--backend", "openai"], noCreds, false, false)).toBe(false);
-  });
-
-  it("does not treat a missing, empty, or flag-shaped backend value as a concrete route", () => {
-    expect(shouldOnboard(["--backend"], noCreds, false, false)).toBe(true);
-    expect(shouldOnboard(["--backend", ""], noCreds, false, false)).toBe(true);
-    expect(shouldOnboard(["--backend", "--model", "gpt-5.6-terra"], noCreds, false, false)).toBe(true);
-  });
-
-  it("does not treat --model alone as a resolved provider route", () => {
-    expect(shouldOnboard(["--model", "gpt-5.6-terra"], noCreds, false, false)).toBe(true);
-    expect(shouldOnboard(["--model", "gpt-5.6-terra"], noCreds, false, true)).toBe(true);
-  });
-
-  it("preserves the configured-provider bypass when --model is explicit", () => {
-    expect(shouldOnboard(["--model", "claude-opus-4-8"], withKey, false, true)).toBe(false);
-  });
-
-  it("explicit onboarding still wins over an explicit provider route", () => {
-    expect(shouldOnboard(["--onboarding", "--backend", "openai", "--model", "gpt-5.6-terra"], noCreds, false, false)).toBe(true);
-    expect(shouldOnboard(["--getstarted", "--backend", "openai"], noCreds, false, false)).toBe(true);
-  });
-
-  it("--no-onboarding and --demo suppress the first-run auto-onboard", () => {
-    expect(shouldOnboard(["--no-onboarding"], noCreds, false, false)).toBe(false);
-    expect(shouldOnboard([], noCreds, true, false)).toBe(false); // demo
-  });
-
-  // GLOBAL FAST-PATH (owner request): a stored machine-wide login (7th arg) means "already set up" — a
-  // fresh project must NOT re-onboard, even though its per-project setup.completedAt is missing.
-  it("a stored global credential skips onboarding in a fresh project (no per-repo re-onboard)", () => {
-    // fresh project (setupCompleted=false), no env key, but a global credential IS stored
-    expect(shouldOnboard([], noCreds, false, false, false, false, true)).toBe(false);
-    // without the stored credential the same fresh project still onboards (the control)
-    expect(shouldOnboard([], noCreds, false, false, false, false, false)).toBe(true);
-    // an explicit flag still reopens it even when globally set up
-    expect(shouldOnboard(["--onboarding"], noCreds, false, false, false, false, true)).toBe(true);
-  });
-
-  // W1-11 — the decline sticks: a persisted `setup.dismissedAt` suppresses BOTH auto-open paths
-  // (setup-incomplete and credentials-missing) so a declined wizard never re-nags on launch.
-  it("a persisted dismissal suppresses auto-onboarding even when setup never completed", () => {
-    expect(shouldOnboard([], withKey, false, false, true)).toBe(false);
-    expect(shouldOnboard([], noCreds, false, false, true)).toBe(false); // keyless too — no re-nag
-    expect(shouldOnboard([], noCreds, false, true, true)).toBe(false);
-  });
-
-  it("explicit --onboarding/--getstarted still open the wizard over a persisted dismissal", () => {
-    expect(shouldOnboard(["--onboarding"], noCreds, false, false, true)).toBe(true);
-    expect(shouldOnboard(["--getstarted"], withKey, false, false, true)).toBe(true);
-  });
-
-  it("does not block remote workspace mode on local provider onboarding", () => {
-    expect(shouldOnboard(["--workspace-server", "https://workspace.example"], noCreds, false, false, false, true)).toBe(false);
-    expect(shouldOnboard(["--onboarding", "--workspace-server", "https://workspace.example"], noCreds, false, false, false, true)).toBe(true);
+  it("stays closed in a folder where they were left with Esc", () => {
+    expect(shouldOnboard([], { isSetUp: false, wasLeft: true })).toBe(false);
   });
 });
 
 describe("W1-11 — onboarding decline sticks (setup.dismissedAt round-trip)", () => {
-  const noCreds: NodeJS.ProcessEnv = { OMEGA_HOME: "/tmp/omega-nonexistent-home-xyz" };
-
   it("persistOnboardingDismissal writes setup.dismissedAt and the next launch skips the wizard", () => {
     const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-dismiss-"));
     try {
@@ -262,7 +210,7 @@ describe("W1-11 — onboarding decline sticks (setup.dismissedAt round-trip)", (
       expect(saved.dismissedAt).toBe("2026-07-04T10:00:00.000Z");
       expect(readOnboardingDismissal(workspaceRoot)).toBe("2026-07-04T10:00:00.000Z");
       // The launch wiring: exit-without-complete + no explicit flag ⇒ no wizard next time.
-      expect(shouldOnboard([], noCreds, false, false, readOnboardingDismissal(workspaceRoot) !== undefined)).toBe(false);
+      expect(shouldOnboard([], { isSetUp: false, wasLeft: readOnboardingDismissal(workspaceRoot) !== undefined })).toBe(false);
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
@@ -487,14 +435,14 @@ describe("TUI terminal lifecycle cleanup", () => {
       closeSync(fd);
     }
 
-    expect(readFileSync(target, "utf8")).toBe("\u001B[?1049l");
+    expect(readFileSync(target, "utf8")).toBe(LEAVES_OWN_SCREEN);
     expect(writes).toEqual([]);
   });
 
   it("falls back to the stream when the output has no file descriptor", () => {
     const fixture = lifecycleFixture();
     fixture.cleanup.cleanup();
-    expect(fixture.writes).toEqual(["\u001B[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
   });
 
   it("restores alternate screen and input mode exactly once on normal cleanup", async () => {
@@ -505,7 +453,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.cleanup.dispose();
 
     expect(fixture.counts()).toEqual({ stops: 1, shutdowns: 1, rawModeCalls: 1, pauses: 1 });
-    expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
     expect(fixture.removed.sort()).toEqual(["SIGHUP", "SIGTERM", "disconnect", "exit"].sort());
   });
 
@@ -615,7 +563,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     // Terminal state is restored synchronously; termination follows the resolved teardown promise.
     expect(fixture.exits).toEqual([]);
     expect(fixture.counts()).toEqual({ stops: 1, shutdowns: 1, rawModeCalls: 1, pauses: 1 });
-    expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
   });
 
@@ -641,7 +589,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     });
 
     fixture.listeners.get("SIGTERM")!();
-    expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
     expect(fixture.exits).toEqual([]);
 
     releaseShutdown();
@@ -655,7 +603,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     });
 
     fixture.listeners.get("SIGHUP")!();
-    expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
   });
 
@@ -678,7 +626,7 @@ describe("TUI terminal lifecycle cleanup", () => {
       shutdownTimeoutMs: 0
     });
     fixture.cleanup.exitProcess(0);
-    expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+    expect(fixture.writes).toEqual([LEAVES_OWN_SCREEN]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
   });
 

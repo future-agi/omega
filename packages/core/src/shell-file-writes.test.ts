@@ -52,6 +52,87 @@ describe("shellCommandWriteTargets", () => {
     }
   });
 
+  it.each<[string, readonly string[]]>([
+    ["git apply fix.diff", ["."]],
+    ["git apply -R --index fix.diff", ["."]],
+    ["git apply --directory=lib fix.diff", ["lib"]],
+    ["git apply --stat --apply fix.diff", ["."]],
+    ["git -C sub apply ../fix.diff", ["sub"]],
+    ["git -c core.pager=cat --no-pager apply < fix.diff", ["."]],
+    ["git merge-file mine.txt base.txt theirs.txt", ["mine.txt"]],
+    ["git merge-file -L a -L b -L c mine.txt base.txt theirs.txt", ["mine.txt"]],
+    ["git merge-file -L -p mine.txt base.txt theirs.txt", ["mine.txt"]],
+    ["git checkout-index -f a.txt b.txt", ["a.txt", "b.txt"]],
+    ["git checkout-index -fa", ["."]],
+    ["git checkout-index --all --force", ["."]],
+    ["git checkout-index --stdin -f", ["."]],
+    ["git checkout-index -a -f --prefix=out/", ["out/"]],
+    ["git config -f new.txt a.b c", ["new.txt"]],
+    ["git config --file new.txt --unset a.b", ["new.txt"]],
+    ["git config set --file new.txt a.b c", ["new.txt"]],
+    ["git config --global user.name x", ["~/.gitconfig"]],
+    ["git config --system --unset user.name", ["/etc/gitconfig"]],
+    ["git config --file=new.txt --add a.b c", ["new.txt"]],
+    ["git interpret-trailers --in-place --trailer 'a: b' new.txt", ["new.txt"]],
+    ["git fast-export --export-marks=new.txt HEAD", ["new.txt"]],
+    ["git fast-export --export-marks new.txt HEAD", ["new.txt"]],
+    ["git mailinfo new.txt more.txt < mail", ["new.txt", "more.txt"]],
+    ["git mailsplit -oout mbox", ["out"]],
+    ["cat a | git credential-store --file new.txt store", ["new.txt"]],
+    ["git bugreport -o out", ["out"]],
+    ["git archive -o code.tar HEAD", ["code.tar"]],
+    ["git archive -ocode.tar HEAD", ["code.tar"]],
+    ["git archive --output=code.tar HEAD", ["code.tar"]],
+    ["git archive --output code.tar HEAD", ["code.tar"]],
+    ["git bundle create all.bundle --all", ["all.bundle"]],
+    ["git format-patch -1", ["."]],
+    ["git format-patch -o patches main", ["patches"]],
+    ["git diff --output=changes.txt", ["changes.txt"]],
+    ["git log -p --output changes.txt", ["changes.txt"]],
+    ["git -C /srv/a -C b diff --output=c.txt", ["/srv/a/b/c.txt"]],
+    ["npm test && git apply fix.diff", ["."]],
+  ])("reads what git writes beside its repository: %s", (command, files) => {
+    expect(shellCommandWriteTargets(command)).toEqual(files);
+  });
+
+  it("says nothing about git commands that only show", () => {
+    for (const command of [
+      "git",
+      "git --version",
+      "git log --oneline -5",
+      "git diff",
+      "git diff --output-indicator-new=x",
+      "git log -- --output=x",
+      "git apply --check fix.diff",
+      "git apply --stat --summary fix.diff",
+      "git apply --che fix.diff",
+      "git checkout-index -a",
+      "git checkout-index a.txt",
+      "git config -f new.txt --get a.b",
+      "git config --file=new.txt --list",
+      "git config get --file new.txt a.b",
+      "git config a.b",
+      "git config user.name x",
+      "git config --global alias.x '!touch y'",
+      "git config -f new.txt a.b",
+      "git config --global user.name",
+      "git config --global --list",
+      "git interpret-trailers --trailer 'a: b' message.txt",
+      "git credential-store --file new.txt get",
+      "git apply -h",
+      "git merge-file -p mine.txt base.txt theirs.txt",
+      "git merge-file --stdout mine.txt base.txt theirs.txt",
+      "git archive HEAD | wc -c",
+      "git archive -o - HEAD",
+      "git bundle verify all.bundle",
+      "git bundle create - HEAD | wc -c",
+      "git format-patch -1 --stdout",
+      "git show HEAD:a.txt",
+      "git grep apply",
+    ])
+      expect(shellCommandWriteTargets(command), command).toEqual([]);
+  });
+
   it("treats a redirect as shell SYNTAX, so terminal_exec's literal argv is not a write", () => {
     // `terminal_exec` execs a binary with an argv and never evaluates shell syntax: a `>` there
     // redirects nothing, and prompting for it would train people to click through the gate.
@@ -99,6 +180,9 @@ describe("shellCommandWriteTargets", () => {
     ["cp a.txt > /dev/null b.txt", ["b.txt"]],
     ["gtimeout 5 cp a.txt b.txt", ["b.txt"]],
     ["time (cp a.txt b.txt)", ["b.txt"]],
+    ["env git apply fix.diff", ["."]],
+    ["if true; then git log -1 --output=b.txt; fi", ["b.txt"]],
+    ["(git archive -o b.txt HEAD)", ["b.txt"]],
     ["time (cd x && cp a.txt b.txt)", ["b.txt"]],
     ["(2>/dev/null cp a.txt b.txt)", ["b.txt"]],
     ["flock lock strace -f env cp a.txt b.txt", ["b.txt"]],

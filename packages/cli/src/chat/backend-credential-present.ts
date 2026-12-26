@@ -10,14 +10,18 @@ import {
 
 /**
  * Whether a chat on `backend` finds a credential, or needs none. It only reads what is stored or set on this machine:
- * nothing is sent, refreshed or written. A backend it does not know is a no.
+ * nothing is sent, refreshed or written. A service that the person added counts by its own key; a name it does not know is a no.
  */
 export async function backendCredentialPresent(
   backend: string,
   env: NodeJS.ProcessEnv,
 ): Promise<boolean> {
   const entry = chatProviderCatalogEntryForBackend(backend);
-  if (entry === undefined) return false;
+  if (entry === undefined) {
+    const { detectAllProviderOptions } = await import("./custom-providers/options.js");
+    const name = backend.trim().toLowerCase();
+    return detectAllProviderOptions(env).some((option) => option.configured && option.vendor === name);
+  }
   if (entry.credential === "gateway") {
     return Boolean(env.OMEGA_MODEL_BASE_URL?.trim()) || loadGatewayAuth(env) !== undefined;
   }

@@ -32,8 +32,8 @@ describe("settled turn feedback", () => {
     const frame = view.lastFrame() ?? "";
     expect(frame.split("\n").length).toBeLessThanOrEqual(12);
     expect(frame).toContain("/work/short-project");
-    expect(frame).toContain("Selected:");
-    expect(frame).toContain("Remember: off");
+    expect(frame).toContain("❯ Yes");
+    expect(frame).toContain("This answer counts for this chat only.");
     view.unmount();
   });
   it("reports failed and interrupted work separately even when history is compacted", () => {
@@ -90,9 +90,14 @@ describe("settled turn feedback", () => {
       { TERM_PROGRAM: "iTerm.app" },
     );
     expect(links.map((link) => link.label)).toEqual(["https://example.org/news", "src/index.ts"]);
-    expect(links[1]?.href).toMatch(/^file:/u);
+    // No link is made on Windows.
+    if (process.platform === "win32") expect(links[1]?.href).toBeUndefined();
+    else expect(links[1]?.href).toMatch(/^file:/u);
   });
-  it("resolves quoted paths with spaces and home-relative paths without leaving the workspace", () => {
+  it("resolves quoted paths with spaces and home-relative paths without leaving the workspace", ({
+    skip,
+  }) => {
+    skip(process.platform === "win32", "no link is made there");
     const home = mkdtempSync(path.join(tmpdir(), "omega-links-home-"));
     const workspace = path.join(home, "project");
     mkdirSync(path.join(workspace, "docs"), { recursive: true });

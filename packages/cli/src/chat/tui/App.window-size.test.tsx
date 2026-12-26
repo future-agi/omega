@@ -163,7 +163,7 @@ async function chat(props: Partial<ChatAppProps> = {}, more: object = {}) {
     await vi.waitFor(() => expect(window.screen()).toContain("answer one"), { timeout: 8_000 });
   }
   const command = async (line: string) => {
-    await vi.waitFor(() => expect(window.screen()).toContain("type a task"), { timeout: 8_000 });
+    await vi.waitFor(() => expect(window.screen()).toContain("What should we do?"), { timeout: 8_000 });
     keys.press(line);
     await vi.waitFor(() => expect(window.screen()).toContain(line), { timeout: 8_000 });
     await pause(150);
@@ -177,7 +177,7 @@ async function chat(props: Partial<ChatAppProps> = {}, more: object = {}) {
 /** `head` and `end` stand once in the card at its full size, and `end` also in a small window. */
 interface Card {
   readonly head: string;
-  readonly end: string;
+  readonly end: string | RegExp;
   readonly open: () => Promise<Window>;
 }
 const CARDS: Readonly<Record<string, Card>> = {
@@ -211,8 +211,9 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "the approval card": {
-    head: "edit notes.md",
-    end: "esc",
+    head: "Omega wants to change notes.md",
+    // The marked line. Where the window has no room for the change, it shows the rest in the place of the yes.
+    end: /❯ (?:Yes|Show the rest first, \d+ more)/u,
     open: async () => {
       const { window, handlers } = await chat();
       handlers.onStatus({ busy: true, statusLabel: "working" });
@@ -232,8 +233,8 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "the folder question": {
-    head: "Trust check",
-    end: "esc",
+    head: "Do you trust the folder",
+    end: "Esc back",
     open: async () => {
       const root = folder();
       const project = path.join(root, "shop");
@@ -264,7 +265,7 @@ const CARDS: Readonly<Record<string, Card>> = {
   },
   "the question of /logout": {
     head: "Delete groq",
-    end: "marked answer",
+    end: "Esc back",
     open: async () => {
       const root = folder();
       const secret = new RedactedSecret("placeholder-value");
@@ -326,7 +327,7 @@ describe.each(Object.entries(CARDS))("%s", (_name, { head, end, open }) => {
         window.resize(columns, rows);
         await pause(400);
         const screen = window.screen();
-        expect(screen, `at ${columns}x${rows}`).toContain(end);
+        expect(screen, `at ${columns}x${rows}`).toMatch(end);
         expect(times(screen, head), `${head} at ${columns}x${rows}:\n${screen}`).toBeLessThan(2);
         for (const part of said) expect(times(window.everything(), part)).toBe(1);
       }
@@ -342,7 +343,7 @@ describe.each(Object.entries(CARDS))("%s", (_name, { head, end, open }) => {
 });
 
 it("leaves at most one more old top above the window while it is being drawn narrower", async () => {
-  const { head, open } = CARDS["the approval card"]!;
+  const { head, end, open } = CARDS["the approval card"]!;
   const window = await open();
   await vi.waitFor(() => expect(window.screen()).toContain(head), { timeout: 8_000 });
   window.resize(110, 16);
@@ -354,13 +355,17 @@ it("leaves at most one more old top above the window while it is being drawn nar
     await pause(60);
   }
   await pause(400);
-  expect(window.screen()).toContain("esc");
+  expect(window.screen()).toMatch(end);
   expect(times(window.everything(), head)).toBeLessThan(before + 2);
   for (let line = 1; line <= OLDER; line += 1)
     expect(times(window.everything(), `older line ${line}.`)).toBe(1);
 }, 30_000);
 
 describe("a yes right after the window changed its size", () => {
+  /** The first line below the opened text while some of it was never on the terminal. No yes stands there. */
+  const LINES_LEFT = /Show the next (?:\d+ lines|line), \d+ (?:is|are)\s+left/u;
+  /** Longer than the choices have to stand there after they came in the place of that line. */
+  const QUIET_MS = 3_300;
   /** A new file whose nine lines need more rows than the window has, and what a yes for it found on the terminal. */
   async function newFile() {
     const answers: string[] = [];
@@ -394,6 +399,7 @@ describe("a yes right after the window changed its size", () => {
       keys.press("1");
       await pause(900);
       expect(answers, "the window is too low for the whole file").toEqual([]);
+      expect(window.screen()).toMatch(LINES_LEFT); // the first key opened the whole text
       window.written = "";
     };
     return { window, keys, answers, ask };
@@ -407,16 +413,16 @@ describe("a yes right after the window changed its size", () => {
       window.resize(58, 30);
       if (ms > 0) await pause(ms);
       keys.press("1");
-      keys.press("\r"); // at once: in the opened text two keys this close are a row of keys, and no answer
+      keys.press("\r"); // at once, without the moment in which "1" could still be the start of a sentence
       await pause(500);
       expect(answers.filter((answer) => answer.endsWith("UNREAD"))).toEqual([]);
-      if (ms < 60) return;
-      expect(answers).toEqual([]);
-      expect(window.screen()).toContain("let go, wait a moment, then press Enter once");
-      // Nothing is lost: the next "1" is the yes, and by then every line has stood there.
-      await pause(600);
-      keys.press("1");
-      await pause(900);
+      // The larger window brought the last lines and with them the choices, and the keys above came too early for these. After
+      // a quiet moment a yes counts, with every line drawn.
+      for (let press = 0; press < 3 && answers.length === 0; press += 1) {
+        await pause(QUIET_MS);
+        keys.press("1");
+        await pause(900);
+      }
       expect(answers).toEqual(["once: read"]);
     },
     30_000,
@@ -430,6 +436,13 @@ describe("a yes right after the window changed its size", () => {
     window.resize(110, 12);
     await pause(400);
     expect(window.written).not.toContain("draft line 9");
+    keys.press("1");
+    await pause(900);
+    expect(answers).toEqual([]);
+    expect(window.screen()).toMatch(LINES_LEFT);
+    // Also a key that comes late enough to count only shows the lines that are left.
+    await pause(QUIET_MS);
+    expect(window.screen()).toMatch(LINES_LEFT);
     keys.press("1");
     await pause(900);
     expect(answers).toEqual([]);

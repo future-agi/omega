@@ -15,6 +15,11 @@ export interface BrainRecallQuery {
   readonly text: string;
   /** Max items per category (default left to the implementation). */
   readonly limit?: number;
+  /** Where the request goes that gets the answer, and which insights may go along there (chat/words-of-chats.ts). */
+  readonly goesTo?: string;
+  /** What an earlier version wrote says no place: whether it may go along too. */
+  readonly earlierToo?: boolean;
+  readonly admits?: (learned: { readonly ranAt?: string; readonly sessionId?: string }, saved: boolean) => boolean;
 }
 
 /** A prior verified solution to a similar goal. */
@@ -60,7 +65,7 @@ export interface BrainContribution {
   /** The decomposition that worked → persisted only on `executionVerified` (ground truth). */
   readonly decomposition?: readonly string[];
   /** Provenance — who/what produced this: one of {@link BRAIN_PROVENANCE_SOURCES}, a closed vocabulary (never secrets). */
-  readonly provenance: { readonly sessionId?: string; /** The folder of the chat ({@link BrainChat}). */ readonly folder?: string; readonly source: BrainProvenanceSource };
+  readonly provenance: { readonly sessionId?: string; /** Where the model was. */ readonly ranAt?: string; /** The folder of the chat ({@link BrainChat}). */ readonly folder?: string; readonly source: BrainProvenanceSource };
 }
 
 /** A chat as the brain knows it. `folder` is no path, only the same for the same folder. */

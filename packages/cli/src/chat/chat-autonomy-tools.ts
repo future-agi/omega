@@ -82,7 +82,8 @@ export interface ChatOrchestrationScriptsOption {
 export interface ChatAutonomyTools {
   readonly tools: readonly ToolDefinition[];
   readonly attachBackgroundRuntime: (runtime: ChatAutonomyBackgroundRuntime) => void;
-  readonly attachTaskTreeReceipts: (getReceipts: () => readonly ChatTaskTreeReceiptRecord[]) => void;
+  /** `countAll` also counts the receipts that the model of now may not read. */
+  readonly attachTaskTreeReceipts: (getReceipts: () => readonly ChatTaskTreeReceiptRecord[], countAll?: () => number) => void;
   /** The live orchestration-script runs (progress chip, `/scripts`); absent when the tool is not built. */
   readonly orchestrationRuns?: OrchestrationRunRegistry;
 }
@@ -137,6 +138,13 @@ export interface CreateChatAutonomyToolsOptions {
 export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions): ChatAutonomyTools {
   let backgroundRuntime: ChatAutonomyBackgroundRuntime | undefined;
   let getTaskTreeReceipts: (() => readonly ChatTaskTreeReceiptRecord[]) | undefined;
+  let countAllTrees: (() => number) | undefined;
+  const treeInSight = (selector: TaskTreeReceiptSelector): ReturnType<TaskTreeStatusDispatchResolver> => {
+    const receipts = getTaskTreeReceipts?.() ?? [];
+    const found = selectTaskTreeReceipt(receipts, selector)?.receipt;
+    if (found === undefined && (countAllTrees?.() ?? 0) > receipts.length) throw new Error(TREE_STAYS_THERE);
+    return found;
+  };
   const claims = createTaskTreeClaimCoordinator(options.workspaceRoot, {
     laneRunning: (taskId) => backgroundRuntime?.getBackgroundTasks().some((task) => task.id === taskId && task.status === "running") === true,
   });
@@ -389,7 +397,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
-      resolveDispatch: (selector) => selectTaskTreeReceipt(getTaskTreeReceipts?.() ?? [], selector)?.receipt,
+      resolveDispatch: treeInSight,
     }),
     createTaskTreeDriveTool({
       getTasks: () => backgroundRuntime?.getBackgroundTasks(),
@@ -401,7 +409,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       delegate: delegateTaskTreeSociety,
       runDirect: runTaskTreeDirect,
       runElastic: runTaskTreeElastic,
-      resolveDispatch: (selector) => selectTaskTreeReceipt(getTaskTreeReceipts?.() ?? [], selector)?.receipt,
+      resolveDispatch: treeInSight,
       recordArtifact: (artifact) => backgroundRuntime === undefined
         ? { ok: false, reason: "background_runtime_not_ready" }
         : backgroundRuntime.recordTaskTreeNodeArtifact(artifact),
@@ -412,7 +420,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
       start: (spec) => startBackground(spec),
-      resolveDispatch: (selector) => selectTaskTreeReceipt(getTaskTreeReceipts?.() ?? [], selector)?.receipt,
+      resolveDispatch: treeInSight,
     }),
     createTaskTreeAdvanceTool({
       getTasks: () => backgroundRuntime?.getBackgroundTasks(),
@@ -423,7 +431,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       delegate: delegateTaskTreeSociety,
       runDirect: runTaskTreeDirect,
       runElastic: runTaskTreeElastic,
-      resolveDispatch: (selector) => selectTaskTreeReceipt(getTaskTreeReceipts?.() ?? [], selector)?.receipt,
+      resolveDispatch: treeInSight,
       recordArtifact: (artifact) => backgroundRuntime === undefined
         ? { ok: false, reason: "background_runtime_not_ready" }
         : backgroundRuntime.recordTaskTreeNodeArtifact(artifact),
@@ -460,7 +468,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         : backgroundRuntime.recordTaskTreeNodeArtifact(artifact),
     }),
     createBackgroundTaskInspectionTool({
-      getTasks: () => backgroundRuntime?.getBackgroundTasks(),
+      getTasks: () => backgroundRuntime?.getBackgroundTasks().filter((task) => !isWithoutWords(task)),
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
@@ -500,7 +508,8 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     attachBackgroundRuntime(runtime) {
       backgroundRuntime = runtime;
     },
-    attachTaskTreeReceipts(getReceipts) {
+    attachTaskTreeReceipts(getReceipts, countAll) {
+      countAllTrees = countAll;
       getTaskTreeReceipts = getReceipts;
     },
   };
@@ -530,3 +539,4 @@ export interface CreateChatAutonomyToolsOptions {
 }
 import { announceTeam, type TeamWatch } from "../society/member-watch.js";
 import { teamForming } from "../society/run-society.js";
+import { isWithoutWords, TREE_STAYS_THERE } from "./words-of-chats.js"; import type { TaskTreeStatusDispatchResolver } from "./task-tree-status/types.js"; import type { TaskTreeReceiptSelector } from "./task-tree-receipts/types.js";

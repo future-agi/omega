@@ -1286,7 +1286,7 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
       tally.step(done!);
       const closing = tally.message({ id: "a-final-1", role: "assistant", text: "Done." })[0]!.text;
       tally.dispose();
-      expect(closing).toMatch(/^✓ 2 steps in \d+s · ran 1 command, 1 cut off/u);
+      expect(closing).toMatch(/^✓ (?:\d+s · r|R)an 1 command$/u);
     },
     30000,
   );

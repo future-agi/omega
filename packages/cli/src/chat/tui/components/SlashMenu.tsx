@@ -7,12 +7,10 @@ import {
   slashDiscoverySuggestions,
   slashDiscoveryVisibility,
 } from "../slash-discovery.js";
-import { SLASH_MENU_TABS, slashMenuOffers, slashMenuOrder, slashMenuPlace, slashMenuText } from "../slash-menu-words.js";
-import { buildSlashCommandPreview, slashCommandArgumentHint, type SlashCommandPreviewRow } from "../slash-command-preview.js";
-import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashCommandPreviewPanel.js";
+import { slashMenuOffers, slashMenuOrder, slashMenuText } from "../slash-menu-words.js";
+import { slashCommandArgumentHint } from "../slash-command-preview.js";
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
-import { slashArgChoices } from "../slash-args.js";
 import { SLASH_ENTER_GUARDED } from "../slash-menu-enter.js";
 import { markOf } from "./choice-hint.js";
 import { cellWidth, cutToCells, headOf, padToCells, tailOf } from "../../cell-width.js";
@@ -73,13 +71,8 @@ export interface SlashFilterOptions {
 /** Max rows shown at once; extra matches collapse into a "… N more" hint. */
 export const SLASH_MENU_MAX = 8;
 
-/**
- * The one height (border included) the slash cards hold while a `/` line is being picked: the command
- * menu, the value list and the did-you-mean card. Room for the tabs, ten commands and the line that counts the
- * rest, or for an eight-row list with its detail card; capped by {@link slashMenuRowBudget} on short terminals. A fixed height is
- * what keeps the composer from jumping up and down as each keystroke narrows the list.
- */
-export const SLASH_PANEL_ROWS = 14;
+/** The most rows a list above the message box takes, however tall the window is. */
+export const MENU_ROWS = 10;
 
 /**
  * X01 (ROB-04) — rows a menu above the composer must leave free: the composer box (3 rows for the one-line
@@ -97,62 +90,6 @@ export function slashMenuRowBudget(rows: number | undefined): number {
   return rows !== undefined && Number.isFinite(rows) && rows > 0
     ? Math.max(1, Math.floor(rows) - SLASH_MENU_RESERVED_ROWS)
     : Number.POSITIVE_INFINITY;
-}
-
-/** The `↑ N more` / `↓ N more` lines a window of `shown` rows over `total` entries needs. */
-export function slashMenuMoreLines(total: number, selected: number, shown: number): number {
-  if (shown >= total) {
-    return 0;
-  }
-  const { start, count } = slashMenuWindow(total, selected, Math.max(1, shown));
-  return (start > 0 ? 1 : 0) + (start + count < total ? 1 : 0);
-}
-
-export interface SlashMenuRowPlanInput {
-  readonly total: number;
-  readonly selected: number;
-  /** Rows the whole card may take ({@link slashMenuRowBudget}). */
-  readonly budget: number;
-  /** Rows the card always paints: its border, and the footer, the tab strip and the context line when present. */
-  readonly fixedRows: number;
-  /** Rows the full detail card would take (0 when there is none). */
-  readonly previewRows: number;
-  /** Most entry rows to show at once. Default {@link SLASH_MENU_MAX}. */
-  readonly listCap?: number;
-}
-
-export interface SlashMenuRowPlan {
-  /** Entry rows to show (the window around the selection); `↑/↓ N more` lines come on top. */
-  readonly rows: number;
-  /** Detail-card rows to show: 0 (dropped) or 2 and up (its header and at least one row). */
-  readonly previewRows: number;
-}
-
-/**
- * Fit the menu into its row budget. A list of {@link SLASH_MENU_MAX} or fewer entries, the kind `1`-`9`
- * pick from, stays whole while it fits, so a digit never picks a row that is not on screen; the detail card
- * is trimmed, or dropped below two rows. A longer list (or one the room cannot hold) goes in this order: up to
- * three entry rows (with their `↑/↓ N more` lines), the detail card, then the rest of the entries up to
- * {@link SLASH_MENU_MAX}. Pure; at a normal height nothing gives way.
- */
-export function slashMenuRowPlan(input: SlashMenuRowPlanInput): SlashMenuRowPlan {
-  const cap = Math.max(SLASH_MENU_MAX, input.listCap ?? SLASH_MENU_MAX);
-  const max = Math.min(input.total, cap);
-  const room = Math.max(0, input.budget - input.fixedRows);
-  const cardRows = (space: number): number => input.previewRows > 0 && space >= 2 ? Math.min(input.previewRows, space) : 0;
-  if (input.total <= cap && input.total <= room) {
-    return { rows: input.total, previewRows: cardRows(room - input.total) };
-  }
-  const listRows = (rows: number): number => rows + slashMenuMoreLines(input.total, input.selected, rows);
-  // The most rows (≤ cap) that fit `space` with their more-lines; never fewer than one.
-  const fit = (cap: number, space: number): number => {
-    for (let rows = cap; rows > 1; rows -= 1) {
-      if (listRows(rows) <= space) return rows;
-    }
-    return Math.min(1, max);
-  };
-  const previewRows = cardRows(room - listRows(fit(Math.min(max, 3), room)));
-  return { rows: fit(max, room - previewRows), previewRows };
 }
 
 /**
@@ -367,43 +304,17 @@ export function slashMenuAction(
   return { kind: "none" };
 }
 
-/**
- * Which dropdown this is. The three surfaces share one widget but NOT one key contract, and the
- * footer has to say what the surface actually does:
- * - `command` — the slash catalog. No footer: the composer's hint line under the draft names the keys, and what
- *               Enter does on the highlighted row.
- * - `value`   — the argument picker (`/effort <value>`). Also `slashMenuAction`; Enter submits a
- *               CHOSEN value (↑↓ or a digit) and otherwise runs what was typed; Tab fills.
- * - `file`    — the `@`-mention path list. `mention-menu.ts` deliberately OMITS digit quick-pick
- *               (digits are path characters: `@v2`, `@file1.ts`), and Enter inserts a reference
- *               rather than running anything.
- */
+/** Which list this is: the commands, the values of one (`/effort <value>`), or the files behind `@`. */
 export type SlashMenuSurface = "command" | "value" | "file";
 
 export interface SlashMenuProps extends WithTheme {
   readonly entries: readonly SlashMenuEntry[];
+  /** The marked line; -1 while Enter sends what is typed. */
   readonly selected: number;
   readonly columns?: number;
-  /**
-   * Rows the whole card may take. Omitted ⇒ derived from the terminal (`useStdout().stdout.rows`, see
-   * {@link slashMenuRowBudget}), so the menu, its rows and its detail card never push the frame to the
-   * terminal's height (X01).
-   */
+  /** Rows the list may take; from the height of the window ({@link slashMenuRowBudget}) without it. */
   readonly maxRows?: number;
-  readonly tabEntries?: readonly SlashMenuEntry[];
-  readonly activeCategory?: string;
-  readonly contextEntry?: SlashMenuEntry;
-  readonly contextLabel?: string;
   readonly surface?: SlashMenuSurface;
-  /**
-   * Hold the card at exactly this many rows (border included), padding below the list when it has fewer.
-   * The composer passes one height for every slash card it shows while a `/` line is being typed, so the
-   * box does not grow and shrink under the user's eyes as the matches narrow. Omitted ⇒ the card takes
-   * what its content needs, as before.
-   */
-  readonly lockedRows?: number;
-  /** Whether ←/→ switch the tabs here; only then is the tab strip drawn. Default true. */
-  readonly groupKeys?: boolean;
 }
 
 /**
@@ -444,131 +355,85 @@ export function truncatePathMiddle(path: string, max: number): string {
   return `${headOf(path, max - cellWidth(base) - 2)}…/${base}`;
 }
 
-/** Hard one-line truncation with an ellipsis — layout guard for narrow terminals (QA #16). */
-export function truncateToWidth(text: string, max: number): string {
-  return cutToCells(text, max);
+/** The name as a person says it, without the sign that is typed in front of it. */
+export const plainName = (name: string): string => name.replace(/^\//u, "");
+
+/** What stands beside a name begins with a capital letter, as a sentence does. */
+const asSentence = (words: string): string => {
+  const [first = ""] = words;
+  return `${first.toLocaleUpperCase()}${words.slice(first.length)}`;
+};
+
+interface MenuLineProps extends WithTheme {
+  readonly isMarked: boolean;
+  readonly name: string;
+  readonly nameWidth: number;
+  readonly words: string;
+  readonly width: number;
+  /** The letters of the name that were typed. */
+  readonly hits?: readonly number[];
+}
+
+/** One line of every list above the message box: the mark, a name, what it does. It is never wrapped. */
+export function MenuLine({ theme, isMarked, name, nameWidth, words, width, hits = [] }: MenuLineProps) {
+  const room = width - 2 - nameWidth - 2;
+  return (
+    <Text wrap="truncate">
+      <Text color={theme.accentBright}>{markOf(isMarked)}</Text>
+      <Text bold={isMarked} color={theme.text}>
+        {highlightMatches(padToCells(cutToCells(name, nameWidth), nameWidth), hits, theme)}
+      </Text>
+      {words === "" || room < 4 ? null : <Text color={theme.muted}>{`  ${cutToCells(asSentence(words), room)}`}</Text>}
+    </Text>
+  );
+}
+
+/** The width of the names' column: the longest name has room, and the sentence beside it too. */
+export function menuNameWidth(names: readonly string[], width: number): number {
+  return Math.min(Math.max(1, ...names.map((name) => cellWidth(name))), width < 50 ? 14 : 28);
 }
 
 /**
- * The vertical slash-command dropdown, rendered just above the input box (transient — never in
- * scrollback). Chrome is intentionally minimal: at most a one-line tab strip above the rows, the rows
- * themselves, and once something is typed a compact detail card BELOW the rows.
+ * The list that opens above the message box for `/`, for the values of a command and for `@`: as high as it has lines, ten at most, and the
+ * marked line is always in it.
  */
-export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntries, activeCategory, contextEntry, contextLabel, surface = "command", lockedRows, groupKeys = true }: SlashMenuProps) {
+export function SlashMenu({ theme, entries, selected, columns, maxRows, surface = "command" }: SlashMenuProps) {
   const { stdout } = useStdout();
   useOverTheChat(entries.length > 0);
   if (entries.length === 0) {
     return null;
   }
-  const total = entries.length;
-  // QA #16 — narrow terminals: every row is pre-truncated to the inner width so Ink's flex layout
-  // never wraps a command name (or its summary) mid-word onto the next line.
-  const innerWidth = slashMenuInnerWidth(columns);
-  const narrow = innerWidth < 50;
-  const selectedEntry = entries[Math.max(0, Math.min(selected, entries.length - 1))];
-  const terminalBudget = maxRows ?? slashMenuRowBudget(stdout?.rows);
-  const budget = lockedRows !== undefined ? Math.min(terminalBudget, lockedRows) : terminalBudget;
-  const contextShown = contextEntry !== undefined && budget >= 5;
-  const tabs = groupKeys && surface === "command" && slashMenuStripFits(terminalBudget, lockedRows)
-    ? slashMenuCategoryTabs(tabEntries ?? entries, activeCategory)
-    : [];
-  // The ordinal is a CONTROL, not decoration: `slashMenuAction` maps 1-9 onto these rows, but only
-  // while the WHOLE list is visible — once it scrolls, an absolute digit would pick an off-screen
-  // row, so the action falls through to text. The `@`-file list routes through `mention-menu.ts`,
-  // which has no digit branch at all (digits are path characters). The value list's footer and the composer's
-  // hint line name the digits by the same rule.
-  const quickPickEnabled = surface !== "file" && total <= SLASH_MENU_MAX && !entries.some((entry) => entry.digitsOff === true);
-  // Browsing before anything is typed: each row is a name and its sentence, with no argument hints and no card.
-  const browsing = selectedEntry?.matchKind === "browse";
-  const showCard = contextEntry === undefined
-    && !browsing
-    && selectedEntry !== undefined
-    && isSlashCommandEntry(selectedEntry);
-  const selectedPreview = showCard ? buildSlashCommandPreview(selectedEntry!) : undefined;
-  // X01 (ROB-04) — the whole card fits the terminal: entries scroll inside it (`↑/↓ N more`), and the detail card
-  // gives way first. The border takes 2 rows, the footer, the context line and the tabs one each.
-  const fixedRows = 2 + (contextShown ? 1 : 0) + (tabs.length > 0 ? 1 : 0);
-  const plan = slashMenuRowPlan({
-    total,
-    selected,
-    budget,
-    fixedRows,
-    previewRows: selectedPreview !== undefined ? slashCommandPreviewPanelRows(selectedPreview) : 0,
-    // A held height with no detail card (the bare-"/" view) fills with rows rather than blank space.
-    ...(lockedRows !== undefined && selectedPreview === undefined ? { listCap: Number.POSITIVE_INFINITY } : {})
-  });
-  const { start, count } = slashMenuWindow(total, selected, plan.rows);
+  const width = slashMenuInnerWidth(columns);
+  const budget = maxRows ?? slashMenuRowBudget(stdout?.rows);
+  const gap = budget > 4 ? 1 : 0; // the empty row that keeps the list apart from the chat above it
+  const { start, count } = slashMenuWindow(entries.length, selected, Math.min(MENU_ROWS, budget - gap));
   const shown = entries.slice(start, start + count);
-  // One entry always stays. Where the border, that entry and the footer leave no row for a more-line, it is not
-  // drawn: Ink would print it over the entry.
-  const spare = budget - fixedRows - shown.length - plan.previewRows;
-  const below = spare >= 1 ? total - (start + shown.length) : 0;
-  const above = spare >= (below > 0 ? 2 : 1) ? start : 0;
-  // X30 (PAR-03) — a file row takes the whole inner width (paths cut in the middle, the file name kept); a
-  // command name keeps its short column. Only a row that has a summary (`dir`) reserves room for one.
-  const fileRows = surface === "file";
-  const summaryCells = fileRows ? Math.max(0, ...shown.map((e) => (e.summary.length > 0 ? cellWidth(e.summary) + 2 : 0))) : 0;
-  // While browsing on a wide terminal the sentences keep one column for the whole list, so they do not jump sideways
-  // as it scrolls; every name is shown whole, because it is what a person types.
-  const longestName = Math.max(...(browsing && innerWidth >= 70 ? entries : shown).map((e) => cellWidth(e.name)));
-  const nameWidth = fileRows
-    ? Math.max(1, Math.min(longestName, innerWidth - 2 - summaryCells))
-    : Math.min(surface === "value" ? Math.max(narrow ? 12 : 16, Math.floor(innerWidth * 0.6)) : narrow ? 12 : browsing ? 24 : 16, longestName);
-  // The argument hint after each command name (`[model]`, `<agent> <task>`), in its own dim column so the
-  // summaries still start at one x. It gives way first as the terminal narrows.
-  const hints = surface === "command" && !browsing ? shown.map((entry) => slashMenuArgHint(entry) ?? "") : shown.map(() => "");
-  const hintCap = innerWidth >= 90 ? 22 : innerWidth >= 70 ? 16 : innerWidth >= 56 ? 10 : 0;
-  const hintWidth = Math.min(hintCap, Math.max(0, ...hints.map((hint) => cellWidth(hint))));
+  const isFile = surface === "file";
+  // One column for the whole list, so that the sentences keep their place while it moves. A path takes the whole line and keeps its end.
+  const nameWidth = isFile
+    ? Math.min(Math.max(...shown.map(({ name }) => cellWidth(name))), width - 2)
+    : surface === "value"
+      ? Math.min(Math.max(...entries.map(({ name }) => cellWidth(name))), Math.max(14, Math.floor(width * 0.6)))
+      : menuNameWidth(entries.map(({ name }) => plainName(name)), width);
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.glow}
-      backgroundColor={theme.panel}
-      paddingX={1}
-      {...(columns !== undefined ? { width: columns } : {})}
-      {...(lockedRows !== undefined ? { height: Math.max(3, Math.min(lockedRows, terminalBudget)) } : {})}
-    >
-      {contextShown ? (
-        <Text wrap="truncate">
-          <Text color={theme.accentBright}>{"choose "}</Text>
-          <Text bold color={theme.text}>{contextEntry.name}</Text>
-          <Text color={theme.muted}>{` value — ${contextEntry.summary}`}</Text>
-        </Text>
-      ) : null}
-      {tabs.length > 0 ? <SlashMenuTabStrip theme={theme} tabs={tabs} columns={columns} /> : null}
-      {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more`}</Text> : null}
-      {shown.map((entry, i) => {
-        const active = start + i === selected;
-        const truncated = !fileRows && cellWidth(entry.name) > nameWidth;
-        const name = fileRows
-          ? padToCells(truncatePathMiddle(entry.name, nameWidth), nameWidth)
-          : padToCells(cutToCells(entry.name, nameWidth), nameWidth);
-        // Only positions inside the visible text (a cut name keeps its ellipsis plain).
-        const visibleChars = fileRows ? 0 : truncated ? headOf(entry.name, nameWidth - 1).length : entry.name.length;
-        const hint = hintWidth > 0 ? padToCells(cutToCells(hints[i] ?? "", hintWidth), hintWidth) : "";
-        // Budget the one-line summary against what remains of the row; never let it wrap.
-        const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + 2;
-        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${slashMenuText(entry)}`, innerWidth - used);
+    <Box flexDirection="column" paddingX={2} marginTop={gap} {...(columns !== undefined ? { width: columns } : {})}>
+      {shown.map((entry, offset) => {
+        const name = isFile ? truncatePathMiddle(entry.name, nameWidth) : plainName(entry.name);
+        const before = entry.name.length - plainName(entry.name).length;
+        const whole = cellWidth(name) <= nameWidth;
         return (
-          <Box key={entry.name}>
-            <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
-            <Text wrap="truncate" bold={active} color={active ? theme.accent : theme.text}>
-              {highlightMatches(name, (entry.matchPositions ?? []).filter((position) => position < visibleChars), theme)}
-            </Text>
-            {hintWidth > 0 ? <Text wrap="truncate" color={theme.dim}>{` ${hint}`}</Text> : null}
-            {summary.length > 0 ? <Text wrap="truncate" color={theme.muted}>{`  ${summary}`}</Text> : null}
-          </Box>
+          <MenuLine
+            key={entry.name}
+            theme={theme}
+            isMarked={start + offset === selected}
+            name={name}
+            nameWidth={nameWidth}
+            words={isFile ? "" : slashMenuText(entry)}
+            width={width}
+            hits={isFile ? [] : (entry.matchPositions ?? []).map((at) => at - before).filter((at) => at >= 0 && (whole || at < headOf(name, nameWidth - 1).length))}
+          />
         );
       })}
-      {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
-      {selectedPreview !== undefined && plan.previewRows > 0 ? (
-        // `showSummary={false}` — the highlighted row directly above already prints this summary;
-        // repeating it here truncated at a different column was one line of pure duplication on
-        // every menu frame.
-        <SlashCommandPreviewPanel theme={theme} preview={selectedPreview} label="learn" showSummary={false} maxRows={plan.previewRows} {...(columns !== undefined ? { columns } : {})} />
-      ) : null}
-      {lockedRows !== undefined ? <Box flexGrow={1} /> : null}
     </Box>
   );
 }
@@ -607,50 +472,20 @@ export function highlightMatches(text: string, positions: readonly number[], the
   return parts;
 }
 
-/**
- * The argument hint a command row shows after its name: from its usage (`/model [model]` → `[model]`),
- * else from its value picker (`/effort` → `<low|medium|high|xhigh|max>`). Undefined when it takes none.
- */
-export function slashMenuArgHint(entry: SlashMenuEntry): string | undefined {
-  if (!entry.name.startsWith("/")) {
-    return undefined;
-  }
-  const fromUsage = slashCommandArgumentHint(entry);
-  if (fromUsage !== undefined) {
-    return fromUsage;
-  }
-  const values = slashArgChoices(entry.name).map((choice) => choice.value);
-  return values.length > 0 ? `<${values.join("|")}>` : undefined;
-}
-
 export interface SlashCommandHintProps extends WithTheme {
   readonly entry: SlashMenuEntry;
   readonly columns?: number;
 }
 
+/** Behind a command that takes free words: what it does, and dim the form that it takes. */
 export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProps) {
   useOverTheChat(true);
-  const { stdout } = useStdout();
-  const preview = buildSlashCommandPreview(entry);
-  // X01 — the args card fits the terminal too: its border takes 2 of the menu budget, its rows the rest.
-  const panelRows = slashMenuRowBudget(stdout?.rows) - 2;
+  const form = slashCommandArgumentHint(entry);
+  const name = plainName(entry.name);
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.dim}
-      backgroundColor={theme.panel}
-      paddingX={1}
-      {...(columns !== undefined ? { width: columns } : {})}
-    >
-      <SlashCommandPreviewPanel
-        theme={theme}
-        preview={preview}
-        label="args"
-        suffix={entry.enter !== undefined ? `— ${entry.enter}` : "— keep typing values; Enter sends"}
-        {...(Number.isFinite(panelRows) ? { maxRows: Math.max(1, panelRows) } : {})}
-        {...(columns !== undefined ? { columns } : {})}
-      />
+    <Box flexDirection="column" paddingX={2} marginTop={1} {...(columns !== undefined ? { width: columns } : {})}>
+      <MenuLine theme={theme} isMarked={false} name={name} nameWidth={cellWidth(name)} words={entry.enter ?? slashMenuText(entry)} width={slashMenuInnerWidth(columns)} />
+      {form === undefined ? null : <Text color={theme.muted} wrap="truncate-end">{`  ${entry.name} ${form}`}</Text>}
     </Box>
   );
 }
@@ -660,117 +495,20 @@ export interface SlashNoMatchesHintProps extends WithTheme {
   readonly suggestions?: readonly SlashMenuEntry[];
   readonly selected?: number;
   readonly columns?: number;
-  /** Hold the card at this many rows (see {@link SlashMenuProps.lockedRows}). */
-  readonly lockedRows?: number;
 }
 
-/**
- * The did-you-mean card for an unknown slash command. Deliberately light: one "no command" line, up to
- * three suggestions, one footer. No preview card, no legend — recovery should weigh less than the typo.
- */
-export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns, lockedRows }: SlashNoMatchesHintProps) {
+/** For a command that does not exist: that it does not, and up to three that sound like it. None is marked before an arrow key. */
+export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns }: SlashNoMatchesHintProps) {
   useOverTheChat(true);
-  const suggestionIndex = Math.min(selected, suggestions.length - 1); // -1: none is marked, Enter sends what is typed
-  const nameWidth = suggestions.length > 0 ? Math.min(16, Math.max(...suggestions.map((entry) => entry.name.length))) : 0;
-  // Border, the "No command" line and the suggestions: hold the height only when they fit it.
-  const contentRows = 2 + 1 + suggestions.length;
-  const held = lockedRows !== undefined && lockedRows >= contentRows ? lockedRows : undefined;
+  const width = slashMenuInnerWidth(columns);
+  const nameWidth = menuNameWidth(suggestions.map(({ name }) => plainName(name)), width);
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.dim}
-      backgroundColor={theme.panel}
-      paddingX={1}
-      {...(columns !== undefined ? { width: columns } : {})}
-      {...(held !== undefined ? { height: held } : {})}
-    >
-      <Box>
-        <Text color={theme.accentBright}>{"No command "}</Text>
-        <Text bold color={theme.text}>{token}</Text>
-        {suggestions.length > 0 ? <Text color={theme.muted}>{" — did you mean:"}</Text> : null}
-      </Box>
-      {suggestions.map((entry, index) => {
-        const active = index === suggestionIndex;
-        return (
-          <Box key={entry.name}>
-            <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
-            <Text bold={active} color={active ? theme.accent : theme.text}>{entry.name.padEnd(nameWidth)}</Text>
-            <Text color={theme.muted}>{`  ${slashMenuText(entry)}`}</Text>
-          </Box>
-        );
-      })}
-      {held !== undefined ? <Box flexGrow={1} /> : null}
+    <Box flexDirection="column" paddingX={2} marginTop={1} {...(columns !== undefined ? { width: columns } : {})}>
+      <Text color={theme.text} wrap="truncate-end">{`There is no ${token}.${suggestions.length > 0 ? " Did you mean:" : ""}`}</Text>
+      {suggestions.map((entry, index) => (
+        <MenuLine key={entry.name} theme={theme} isMarked={index === selected} name={plainName(entry.name)} nameWidth={nameWidth} words={slashMenuText(entry)} width={width} />
+      ))}
     </Box>
-  );
-}
-
-export interface SlashMenuCategoryTab {
-  readonly id: string;
-  readonly label: string;
-  readonly count: number;
-  readonly active: boolean;
-}
-
-/** The first tab, which `/` and Ctrl-P open on: every command. */
-export const SLASH_MENU_ALL = "all";
-
-/** The tabs of these commands: All, then those that hold one. Commands that all stand under one tab need none. */
-export function slashMenuCategoryIds(entries: readonly SlashMenuEntry[]): readonly string[] {
-  const places = new Set(entries.map((entry) => slashMenuPlace(entry)));
-  const tabs = SLASH_MENU_TABS.map(({ id }) => id).filter((id) => places.has(id));
-  return tabs.length > 0 && places.size > 1 ? [SLASH_MENU_ALL, ...tabs] : [];
-}
-
-/** The rows of one tab, in the order of the whole list. */
-export function slashMenuTabRows<T extends SlashMenuEntry>(entries: readonly T[], id: string | undefined): readonly T[] {
-  return id === undefined || id === SLASH_MENU_ALL ? entries : entries.filter((entry) => slashMenuPlace(entry) === id);
-}
-
-/** The tab ←/→ go to from `current`, round the strip. */
-export function slashMenuNextCategory(ids: readonly string[], current: string | undefined, direction: 1 | -1): string | undefined {
-  const index = Math.max(0, ids.indexOf(current ?? SLASH_MENU_ALL));
-  return ids[(index + direction + ids.length) % ids.length];
-}
-
-export function slashMenuCategoryTabs(entries: readonly SlashMenuEntry[], activeCategory: string = SLASH_MENU_ALL): readonly SlashMenuCategoryTab[] {
-  return slashMenuCategoryIds(entries).map((id) => ({
-    id,
-    label: SLASH_MENU_TABS.find((tab) => tab.id === id)?.label ?? "All",
-    count: slashMenuTabRows(entries, id).length,
-    active: id === activeCategory,
-  }));
-}
-
-/**
- * The tab line: every tab, the open one in brackets with the number of its commands. Where that does not fit, only
- * the open one, with a mark on each side that has more. It never wraps.
- */
-export function slashMenuTabLine(tabs: readonly SlashMenuCategoryTab[], columns?: number): {
-  readonly before: string;
-  readonly open: string;
-  readonly after: string;
-} {
-  const at = Math.max(0, tabs.findIndex((tab) => tab.active));
-  const open = `[${tabs[at]!.label} ${tabs[at]!.count}]`;
-  const before = tabs.slice(0, at).map((tab) => `${tab.label}  `).join("");
-  const after = tabs.slice(at + 1).map((tab) => `  ${tab.label}`).join("");
-  return before.length + open.length + after.length <= slashMenuInnerWidth(columns)
-    ? { before, open, after }
-    : { before: at > 0 ? "‹ " : "", open, after: at < tabs.length - 1 ? " · more ›" : "" };
-}
-
-export interface SlashMenuTabStripProps extends WithTheme {
-  readonly tabs: readonly SlashMenuCategoryTab[];
-  readonly columns?: number | undefined;
-}
-
-export function SlashMenuTabStrip({ theme, tabs, columns }: SlashMenuTabStripProps) {
-  const { before, open, after } = slashMenuTabLine(tabs, columns);
-  return (
-    <Text wrap="truncate" color={theme.muted}>
-      {before}<Text bold color={theme.accentBright}>{open}</Text>{after}
-    </Text>
   );
 }
 
@@ -779,27 +517,6 @@ export function slashMenuNoMatchSuggestions(
   entries: readonly SlashMenuEntry[],
 ): readonly SlashMenuEntry[] {
   return slashDiscoverySuggestions(token, entries.filter((entry) => entry.isAlias !== true), 3);
-}
-
-function isSlashCommandEntry(entry: SlashMenuEntry): boolean {
-  return entry.name.startsWith("/");
-}
-
-export type SlashMenuDetailRow = SlashCommandPreviewRow;
-
-export function slashMenuDetailRows(entry: SlashMenuEntry): readonly SlashMenuDetailRow[] {
-  return buildSlashCommandPreview(entry).rows;
-}
-
-/**
- * Whether the tab strip has room. On a very short terminal it is the first line to go: a row scrolled into
- * the middle of the list needs its `↑ N more` and `↓ N more` lines, and without the room for all three the
- * rows drew over each other. ←/→ still switch the groups when the strip is not drawn.
- */
-export function slashMenuStripFits(terminalBudget: number, lockedRows: number | undefined): boolean {
-  const budget = lockedRows !== undefined ? Math.min(terminalBudget, lockedRows) : terminalBudget;
-  // The border, the strip, then one row with a line above and below it.
-  return budget - 2 - 1 >= 3;
 }
 
 /** Merged into the `SlashMenuEntry` declared above (declared here so the lines above do not move). */

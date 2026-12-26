@@ -16,7 +16,7 @@ import { PLAN_MODE_REFUSAL_PREFIX } from "../../operator-state.js";
 // a refusal or failure card is prose the operator acts on. Its body lines were cut at the
 // right edge ("… Type /trust to trust this fold…"), so the one step that helps was off screen. Every card the
 // tool-error path produces (TUI-TOOL-001 to TUI-TOOL-008) goes through the same card body, so each is checked:
-// the card fits the terminal, its frame is intact, and every character of the card text is on screen.
+// the card fits the terminal, has no frame, and every character of the card text is on screen.
 const refusals: readonly (readonly [code: string, name: string, error: string])[] = [
   ["TUI-TOOL-008", "load_skill", `The skill file "quokka-notes" comes from this project, and this directory runs reduced (or its trust log does not verify), so its text is withheld. ${LOAD_SKILL_TRUST_HINT}`],
   ["TUI-TOOL-001", "browser_click", "Selector #checkout-button-primary matched no element on https://shop.example.test/cart after waiting 30000 ms for the page to settle"],
@@ -35,9 +35,9 @@ function cardFor(name: string, error: string): TuiMessage {
 
 const squash = (text: string): string => text.replace(/\s+/gu, "");
 
-/** The card frame's inner text, one row per terminal row, without the border and its padding. */
+/** The rows of a card under its head, one per terminal row, without their two blanks. */
 function innerRows(frame: string): string[] {
-  return frame.split("\n").filter((line) => line.trimStart().startsWith("│")).map((line) => line.replace(/^\s*│ ?| ?│$/gu, ""));
+  return frame.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.slice(2).trimEnd());
 }
 
 async function softWrapped(frame: string, columns: number): Promise<boolean> {
@@ -67,13 +67,10 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
           );
           const lines = frame.split("\n").filter((line) => line.length > 0);
           expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(columns);
-          const borders = lines.filter((line) => /[╭╰]/u.test(line));
-          // A failure with one plain cause is a line without a box; a refusal keeps its box.
-          const boxed = code !== "TUI-TOOL-001";
-          expect(borders).toHaveLength(boxed ? 2 : 0);
-          expect(borders.every((line) => /^  [╭╰]─+[╮╯]$/u.test(line))).toBe(true);
+          expect(frame).not.toMatch(/[╭╮╰╯│]/u);
+          const hasRows = code !== "TUI-TOOL-001"; // a failure with one plain cause is one line
           // Every character of the text for the person, in order: no line cut at the edge, no word dropped.
-          expect(squash(boxed ? innerRows(frame).join("") : frame)).toContain(squash(boxed ? screenFailure(text) : error));
+          expect(squash(hasRows ? innerRows(frame).join("") : frame)).toContain(squash(hasRows ? screenFailure(text) : error));
           expect(await softWrapped(frame, columns)).toBe(false);
         });
       }

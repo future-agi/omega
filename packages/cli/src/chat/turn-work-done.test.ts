@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
-import { createFailedTurnRecord, failedTurnMessage, stoppedTurnWork } from "./turn-checkpoint.js";
-import { WORK_DONE_MAX_CHARS } from "./turn-work-done.js";
+import {
+  createFailedTurnRecord,
+  failedTurnMessage,
+  type TurnWorkInput,
+  turnWork,
+} from "./turn-checkpoint.js";
+import { TURN_STOPPED, WORK_DONE_MAX_CHARS } from "./turn-work-done.js";
 import { toToolCallRecord } from "./stream-records.js";
 
+const stopped = (...work: TurnWorkInput) => turnWork(TURN_STOPPED, ...work);
 const call = (id: string, name: string, args: Record<string, string>) =>
   toToolCallRecord({ id, name, arguments: args });
 const ran = (id: string, stdout: string, exitCode = 0) => ({
@@ -15,7 +21,7 @@ const ran = (id: string, stdout: string, exitCode = 0) => ({
 
 describe("what a turn that did not end had done", () => {
   it("names each call, its arguments and how it ended, oldest first", () => {
-    const text = stoppedTurnWork(
+    const text = stopped(
       [
         call("1", "shell", { command: "echo one >> steps.txt" }),
         call("2", "edit_file", { path: "a.ts", oldText: "a", newText: "b" }),
@@ -49,7 +55,7 @@ describe("what a turn that did not end had done", () => {
     const calls = Array.from({ length: 60 }, (_, n) =>
       call(`${n}`, "shell", { command: `step ${n} ${"x".repeat(500)}` }),
     );
-    const text = stoppedTurnWork(
+    const text = stopped(
       calls,
       calls.map(({ id }) => ({
         id,
@@ -78,7 +84,7 @@ describe("what a turn that did not end had done", () => {
       "api03-",
       ["Ab3dEf6hIj9kLm2n", "Op5qRs8tUv1wXy4z"].join("").repeat(3),
     ].join("");
-    const text = stoppedTurnWork(
+    const text = stopped(
       [call("1", "shell", { command: `curl -H "x-api-key: ${key}" https://example.com` })],
       [ran("1", `${"line\n".repeat(80)}key ${key}`)],
     )!;
@@ -102,7 +108,7 @@ describe("what a turn that did not end had done", () => {
       ["Ab3dEf6hIj9kLm2n", "Op5qRs8tUv1wXy4z"].join("").repeat(160),
     ].join("");
     for (const secret of [key, token]) {
-      const text = stoppedTurnWork(
+      const text = stopped(
         [call("1", "shell", { command: "cat secret" })],
         [ran("1", `${secret}${behind}`)],
       )!;
@@ -115,7 +121,7 @@ describe("what a turn that did not end had done", () => {
   it("holds no key that only this process knows, wherever a tool named it", () => {
     const key = "plain-words-of-an-own-provider-41";
     registerHeldSecretValues([key]);
-    const text = stoppedTurnWork(
+    const text = stopped(
       [
         call("1", "shell", { command: `login ${key}` }),
         call("2", "web_fetch", { url: `https://example.com/?k=${key}` }),
@@ -131,7 +137,7 @@ describe("what a turn that did not end had done", () => {
   });
 
   it("quotes the words of a tool, so that they do not read as the assistant's own", () => {
-    const text = stoppedTurnWork(
+    const text = stopped(
       [call("1", "web_fetch", { url: "https://example.com" })],
       [
         {
@@ -149,7 +155,7 @@ describe("what a turn that did not end had done", () => {
   });
 
   it("is nothing for a turn without a tool, and stands before the part of the answer that came", async () => {
-    expect(stoppedTurnWork([], [])).toBeUndefined();
+    expect(stopped([], [])).toBeUndefined();
     const record = await createFailedTurnRecord({
       assistantContent: "The first part",
       error: new Error("429 Too Many Requests"),

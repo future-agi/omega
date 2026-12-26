@@ -191,7 +191,7 @@ describe("a yes to one file outside", () => {
       },
       yes: {
         title: "make a file outside shop",
-        again: "further changes to new.txt, in this chat",
+        again: "further changes to new.txt, until you close Omega",
       },
     });
     expect(readdirSync(path.dirname(file)).sort()).toEqual(["new.txt", "notes.txt"]);

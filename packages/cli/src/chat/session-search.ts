@@ -270,7 +270,22 @@ export interface CreateSessionSearchToolOptions {
   readonly getProjectId?: () => string | undefined;
   /** The chat's user: only that user's sessions are searched. */
   readonly userId?: string;
+  /** Whether the words of a saved chat may go to the model that asks (words-of-chats.ts). The others are left out, and counted. */
+  readonly admits?: (sessionId: string) => boolean;
 }
+
+/** The saved chats that the model may read, and what it is told of the others of this project. */
+async function readableRecords(options: CreateSessionSearchToolOptions): Promise<{ readonly records: readonly DurableRunRecord[]; readonly leftOut: JsonObject }> {
+  const all = await options.listRecords(), admits = options.admits, idOf = (record: DurableRunRecord): string => metadataString(record, CHAT_SESSION_METADATA_KEY) ?? "";
+  if (admits === undefined) return { records: all, leftOut: {} };
+  const userId = Object.hasOwn(options, "userId") ? options.userId : undefined;
+  const records = all.filter((record) => admits(idOf(record))), project = options.getProjectId?.(), current = options.getCurrentSessionId?.();
+  const others = all.filter((record) => !records.includes(record) && idOf(record) !== current && restoreTranscript(record).length > 0 && sessionUserMatches(metadataString(record, CHAT_SESSION_USER_METADATA_KEY), userId) &&
+    (project === undefined || metadataString(record, "projectId") === project)).length;
+  return { records, leftOut: others === 0 ? {} : { leftOut: others, leftOutWhy: LEFT_OUT_WHY } };
+}
+
+const LEFT_OUT_WHY = "These saved chats ran on a model of the user's own computer or server, or do not say where they ran, so their words are not given to this model. Tell the user so; /history --all <words> and /resume show them.";
 
 export interface SessionSearchToolInput extends JsonObject {
   readonly query?: JsonValue;
@@ -338,9 +353,9 @@ export function createSessionSearchTool(
         };
       }
       const limit = clampRange(typeof rawInput?.limit === "number" ? rawInput.limit : undefined, 1, 20, SESSION_SEARCH_MAX_SESSIONS);
-      let records: readonly DurableRunRecord[];
+      let records: readonly DurableRunRecord[], leftOut: JsonObject;
       try {
-        records = await options.listRecords();
+        ({ records, leftOut } = await readableRecords(options));
       } catch (error) {
         return {
           protocol: SESSION_SEARCH_PROTOCOL,
@@ -365,7 +380,7 @@ export function createSessionSearchTool(
         query: result.query,
         sessionsSearched: result.sessionsSearched,
         sessionsMatched: result.sessionsMatched,
-        shown: result.hits.length,
+        shown: result.hits.length, ...leftOut,
         truncated: result.truncated,
         hits: result.hits as unknown as JsonValue,
         next: {
@@ -501,9 +516,9 @@ export function recentChatSessions(records: readonly DurableRunRecord[], options
 }
 
 async function recentSessionsAnswer(options: CreateSessionSearchToolOptions, limit: number | undefined): Promise<JsonValue> {
-  let records: readonly DurableRunRecord[];
+  let records: readonly DurableRunRecord[], leftOut: JsonObject;
   try {
-    records = await options.listRecords();
+    ({ records, leftOut } = await readableRecords(options));
   } catch (error) {
     return {
       protocol: SESSION_SEARCH_PROTOCOL,
@@ -526,7 +541,7 @@ async function recentSessionsAnswer(options: CreateSessionSearchToolOptions, lim
     tool: "session_search",
     ok: true,
     recent: true,
-    shown: sessions.length,
+    shown: sessions.length, ...leftOut,
     sessions: sessions as unknown as JsonValue,
     note: RECENT_NOTE,
     next: { resume: "/resume <sessionId>" }

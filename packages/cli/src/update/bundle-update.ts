@@ -131,6 +131,10 @@ export async function checkBundleUpdate(input: {
   const nodeMajor = seams.nodeMajor ?? runningNodeMajor();
   const githubMode = isGitHubReleasesSource(baseUrl, channel);
   const probeUrl = githubMode ? githubChecksumsUrl(baseUrl) : manifestUrl;
+  const pinnedPublicKeyPem = env["OMEGA_RELEASE_PUBLIC_KEY"]?.trim();
+  if (pinnedPublicKeyPem === "") {
+    return { kind: "error", reason: "OMEGA_RELEASE_PUBLIC_KEY is set but blank. Set it to your Ed25519 public key in PEM form, or unset it", manifestUrl: probeUrl, baseUrl };
+  }
 
   let raw: string;
   try {
@@ -148,8 +152,7 @@ export async function checkBundleUpdate(input: {
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
   // When OMEGA_RELEASE_PUBLIC_KEY (Ed25519 PEM) is configured, require a valid detached .sig before trusting sha256.
-  const pinnedPublicKeyPem = env["OMEGA_RELEASE_PUBLIC_KEY"]?.trim();
-  if (pinnedPublicKeyPem) {
+  if (pinnedPublicKeyPem !== undefined) {
     try {
       const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
       if (!isAllowedResponseUrl(sigRes.url) || !sigRes.ok) {

@@ -158,6 +158,8 @@ export interface PastTurn {
   readonly lessons: readonly string[];
   readonly toolsUsed: readonly string[];
   readonly userId?: string;
+  /** The chat it is of. */
+  readonly sessionId?: string;
 }
 export type NamesTurn = (turn: PastTurn) => boolean;
 
@@ -169,11 +171,13 @@ function pastTurnOf(row: Record<string, unknown>): PastTurn {
       : [];
   };
   const userId: unknown = ownField(row, "userId");
+  const sessionId: unknown = ownField(row, "sessionId");
   return {
     goal: textOrNull(ownField(row, "goal")) ?? "",
     lessons: texts("lessons"),
     toolsUsed: texts("toolsUsed"),
     ...(typeof userId === "string" ? { userId } : {}),
+    ...(typeof sessionId === "string" ? { sessionId } : {}),
   };
 }
 

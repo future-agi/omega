@@ -865,6 +865,8 @@ describe("request paths in the source", () => {
     "trace-ship.ts": ["${path}/studio/v1/${suffix}", "runs/${encodeURIComponent(run.id)}/trace"],
     "update/github-release-source.ts": ["${cleanBase}/${rawFile}"],
     "update/package-manager-update.ts": [
+      // The name this copy was published under; the version, which npm's registry names, goes through the helper.
+      "https://registry.npmjs.org/${packageName}/-/${pathSegment(file)}",
       "https://registry.npmjs.org/${encodeURIComponent(packageName)}",
       "https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest",
     ],

@@ -18,6 +18,7 @@ import {
 import {
   credentialVariables, environmentReady, publicProvider, setupCommandFor, STUDIO_PROVIDERS, type StudioProviderDefinition
 } from "./providers.js";
+import { withProjectKeys } from "./project-keys.js";
 
 /** Sends variable changes to the worker running the project's code now (null removes one). */
 /** `options.sessionKeys` is true for every write a session key give or forget makes: only those may name AGENTCC_API_KEY or OMEGA_VERTEX_CREDS. */
@@ -210,13 +211,13 @@ export class StudioSessionKeys {
     return provider.id === ONE_KEY_PROVIDER_ID ? resolveOneKeyGateway(env).configured : environmentReady(provider, env);
   }
 
-  /** The environment as it was before this session's keys: what `variables` and `environment` readiness describe. */
+  /** The environment as it was before this session's keys, with what the project's own env gives: what `variables` and `environment` readiness describe. */
   private environmentOf(): Readonly<Record<string, string | undefined>> {
-    if (this.given.size === 0) return this.env;
+    if (this.given.size === 0) return withProjectKeys(this, this.env);
     const view: Record<string, string | undefined> = { ...this.env };
     for (const given of this.given.values()) {
       if (given.before === undefined) delete view[given.variable]; else view[given.variable] = given.before;
     }
-    return view;
+    return withProjectKeys(this, view);
   }
 }

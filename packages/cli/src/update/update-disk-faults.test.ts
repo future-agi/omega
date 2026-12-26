@@ -242,6 +242,7 @@ describe("a disk too full to write the update lock", () => {
         platform: "linux",
         waitForLauncherExit: async () => true,
         otherInstallProcesses: () => [],
+        isServed: async () => true,
         runStep: (step) => {
           if (step.tool === "npm") writeNpmInstall(step.prefix, "1.1.0");
           return { status: 0 };

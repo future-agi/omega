@@ -45,6 +45,7 @@ describe("chat background runtime artifact-only degradation (non-git workspace)"
     // A plain directory that is NOT a git repo: coder lanes cannot get an isolated worktree here.
     const nonGitWorkspace = mkdtempSync(path.join(tmpdir(), "omega-non-git-ws-"));
     const written: string[] = [];
+    const beside: string[] = [];
     const runtime = await createChatBackgroundRuntime({
       browserOriginPolicy: browserOriginPolicyFromConfig({}),
       app,
@@ -59,6 +60,7 @@ describe("chat background runtime artifact-only degradation (non-git workspace)"
           },
         },
       },
+      sayBeside: (text) => void beside.push(text),
       isTty: false,
       json: false,
       sessionStore,
@@ -102,7 +104,9 @@ describe("chat background runtime artifact-only degradation (non-git workspace)"
     });
 
     // The up-front operator warning fires exactly once per session, not per lane.
-    const notices = written.filter((chunk) => chunk.includes("can only propose changes"));
+    // It comes in the middle of an answer, so it goes where such lines wait, and never into the answer.
+    const notices = beside.filter((chunk) => chunk.includes("can only propose changes"));
+    expect(written.join("")).not.toContain("can only propose changes");
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("git init");
     expect(notices[0]).toContain("/merge-task");

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { saveApprovalRule, loadApprovalRules } from "../approval-rules.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { approvalOptionsForRequest } from "./components/approval-keys.js";
@@ -95,6 +95,12 @@ function handlers(
 describe("live controller — edit approval card (F4)", () => {
   let ws: string | undefined;
   let controller: ChatTuiController | undefined;
+  // An answer for the chat is kept in Omega's own home, for the next time the chat is opened.
+  let home = "";
+  beforeEach(async () => {
+    home = await mkdtemp(path.join(tmpdir(), "omega-approval-home-"));
+    vi.stubEnv("OMEGA_HOME", home);
+  });
   afterEach(async () => {
     if (controller !== undefined) {
       await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
@@ -104,6 +110,8 @@ describe("live controller — edit approval card (F4)", () => {
       await rm(ws, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
       ws = undefined;
     }
+    vi.unstubAllEnvs();
+    await rm(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
   it("forwards the diff and offers once, allow-edits-this-session or deny — never a saved rule keyed on a file name", async () => {
@@ -177,8 +185,9 @@ describe("live controller — edit approval card (F4)", () => {
   // are told — the operator's deny, or no answer at all (here: the unattended auto-deny timer).
   it.each([
     [undefined, "you chose deny on its approval card", "operator"],
-    ["timed_out", "its approval card got no answer", "no_answer"]
-  ] as const)("a deny with cause %s reads as %s", async (cause: TuiApprovalDenyCause | undefined, cardCopy, refusedBy) => {
+    ["timed_out", "its approval card got no answer", "no_answer"],
+    ["words", "you chose deny on its approval card", "operator"]
+  ] as const)("a deny with cause %s reads as %s", async (cause: TuiApprovalDenyCause | "words" | undefined, cardCopy, refusedBy) => {
     ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
     await writeFile(path.join(ws, "math.ts"), "export function add(a: number, b: number): number {\n  return a - b;\n}\n");
@@ -207,6 +216,7 @@ describe("live controller — edit approval card (F4)", () => {
     controller = live;
     await live.start(handlers(approvals, status, (request) => {
       if (cause === undefined) live.resolveApproval(request.id, "deny");
+      else if (cause === "words") live.resolveApproval(request.id, "deny", undefined, "write a test first");
       else live.resolveApproval(request.id, "deny", cause);
     }, tools));
     live.setWorkflowMode?.("direct");
@@ -218,6 +228,7 @@ describe("live controller — edit approval card (F4)", () => {
     const card = tools.filter((tool) => tool.name === "edit_file").at(-1);
     expect(card?.output ?? "").toContain(cardCopy);
     expect(seen.some((content) => content.includes(`"refusedBy":"${refusedBy}"`))).toBe(true);
+    expect(seen.some((content) => content.includes("write a test first"))).toBe(cause === "words");
   }, 30_000);
 
   // Review finding — a file_write card looked like the edit card (same kind, same diff) but offered
@@ -290,6 +301,7 @@ describe("live controller — edit approval card (F4)", () => {
     expect(live.permissionMode?.()).toBe("default");
     expect(status.some((frame) => frame.mode === "auto-edit")).toBe(false);
     expect(messages.some((message) => message.startsWith("permission mode"))).toBe(false);
+    expect(readdirSync(path.join(home, "chat-answers"))).toEqual([expect.stringMatching(/^[0-9a-f]{40}\.\d+\.open$/u)]);
   }, 30_000);
 
   it("allow edits this session on a command card never changes the permission mode", async () => {

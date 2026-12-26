@@ -21,7 +21,7 @@ import { revisionOwner } from "../store/revision-ownership.js";
 import { pendingApprovalDecisions, reaskHandoffApprovals, reaskOmegaAgentApproval, type StudioIndexedApprovalInput } from "./approval-recovery.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints, discardUnsupportedBreakpoints, type StudioBreakpointSource } from "./breakpoint-source.js";
 import type { StudioResumePoint } from "./executor.js";
-import { answersToSend, asksUnrecorded, continuedCuts, cutOffAnswer, fromThreadState, newestStep, withNewestAnswers } from "./cut-off-answer.js";
+import { answersToSend, asksUnrecorded, continuedCuts, cutOffAnswer, endNotRecorded, fromThreadState, newestStep, withNewestAnswers } from "./cut-off-answer.js";
 import { recoverInterruptedRun } from "./interrupted-recovery.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./legacy-runs.js";
 import { recordToSave } from "./long-run-record.js";
@@ -513,6 +513,34 @@ function nativeHeadNow(entry: StudioRunIndexEntry, checkpoint: AgentWorkflowChec
   return questions.length === new Set(native.interruptIds).size && questions.every((pause) => pause.id !== null && native.interruptIds.includes(pause.id)) ? "here" : "moved";
 }
 
+/** Where edits have moved the thread while its question still counts (the bridge's `edited_head`); undefined when no edit did. */
+const editedHead = (native: object): unknown => ownField(native, "editedHead");
+
+/**
+ * Whether the bridge shows the very question that the run waits for as open: at the native checkpoint the run stopped at, under its own id.
+ * `edit` is the native checkpoint of Studio's newest edit: a thread that stands anywhere else was changed by somebody else, and nobody
+ * who answers has seen that. Anything unreadable is a no.
+ */
+export async function questionStillOpen(
+  app: BridgePendingInterruptsApp | undefined, workflow: AgentWorkflow, entry: StudioRunIndexEntry | undefined, threadId: string, edit: string
+): Promise<boolean> {
+  if (app?.readBridgePendingInterrupts === undefined || entry === undefined || ownField(workflow.metadata ?? {}, "bridgePendingInterrupts") !== "head-v1") return false;
+  const native = await app.readBridgePendingInterrupts(threadId);
+  if (!("interruptIds" in native) || native.interruptIds.length === 0) return false;
+  // No edited head: the run has asked anew behind the edit, and stands there like any other.
+  const moved = editedHead(native);
+  if (moved !== undefined && moved !== edit) return false;
+  const questions = langGraphPausesAt(entry.workflow, entry.steps, entry.checkpoints.at(-1))?.pauses.filter((pause) => pause.kind === "interrupt") ?? [];
+  let recorded: string | undefined;
+  for (const checkpoint of [...entry.checkpoints].reverse()) {
+    const bridge = checkpoint.state.bridge;
+    const sdk = bridge !== null && typeof bridge === "object" && !Array.isArray(bridge) ? bridge.sdkCheckpoint : undefined;
+    if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
+  }
+  return questions.length > 0 && questions.every((pause) => pause.id !== null && native.interruptIds.includes(pause.id))
+    && nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) === "here";
+}
+
 const nobodyElse = (): Promise<void> => Promise.resolve();
 const breakpointUnknown = (runId: string, checkpointId: string | undefined) =>
   conflict(`Run ${runId} waits at a breakpoint, and Omega could not read this graph's checkpoints when it stopped, so it cannot show that the thread is still there. `
@@ -547,13 +575,14 @@ export async function assertNativeHeadForContinue(
   if (request.answer === undefined) {
     const cut = cutOffAnswer(entry), keys = cut === undefined ? undefined : await answersToSend(app, cut, threadId, native);
     if (keys !== undefined) { await older(); return keys; }
-    if (native.interruptIds.length > 0 && await asksUnrecorded(app, entry, threadId, native)) { await older(); return []; }
+    if (endNotRecorded(entry, native) || (native.interruptIds.length > 0 || Object.hasOwn(native, "underWay")) && await asksUnrecorded(app, entry, threadId, native)) { await older(); return []; }
     if (native.interruptIds.length > 0) { await older(); throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds); }
     const last = newestStep(entry);
     if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") { await older(); throw breakpointUnknown(runId, entry.lastCheckpointId); }
     return undefined;
   }
-  if (nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) !== "here") {
+  // This answer names the head that it saw, so an edit since counts as a move, also when the question is still the same.
+  if (editedHead(native) !== undefined || nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) !== "here") {
     await older();
     throw conflict(`Run ${runId}'s native thread moved past checkpoint ${request.checkpointId ?? ""}; reload it before answering.`,
       { refusal: "native_head_moved", runId, checkpointId: entry.lastCheckpointId });
@@ -596,7 +625,8 @@ export async function assertNativeHeadForResume(
   threadId: string,
   checkpointId?: string,
   expectedInterruptIds?: readonly string[],
-  older: () => Promise<void> = nobodyElse
+  older: () => Promise<void> = nobodyElse,
+  edit?: string
 ): Promise<void> {
   if (!isBridgeWorkflow(workflow)) return;
   const meta = workflow.metadata;
@@ -624,7 +654,9 @@ export async function assertNativeHeadForResume(
     const sdk = bridge !== null && typeof bridge === "object" && !Array.isArray(bridge) ? bridge.sdkCheckpoint : undefined;
     if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
   }
-  const now = nativeHeadNow(entry, entry.checkpoints[scanEnd], recorded, { checkpointId: head, interruptIds: ids });
+  // `edit`: the edit that Studio made last. The admission has let the answer through with it; an edit of somebody else is a move.
+  const now = editedHead(native) !== edit && editedHead(native) !== undefined ? "moved"
+    : nativeHeadNow(entry, entry.checkpoints[scanEnd], recorded, { checkpointId: head, interruptIds: ids });
   if (now !== "here") await older();
   if (now === "unknown") throw breakpointUnknown(runId, targetCheckpoint ?? entry.lastCheckpointId);
   if (now === "moved") {

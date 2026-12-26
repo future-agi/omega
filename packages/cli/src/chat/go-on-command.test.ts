@@ -229,6 +229,8 @@ it("every other text with such a command knows no start whose protection could b
   const WITHOUT_A_START: Readonly<Record<string, string>> = {
     "chat/command-palette.ts": "help",
     "chat/dogfood-surface.ts": "another session, for the people who ship Omega",
+    "chat/other-folder-chats.ts":
+      "a chat of another folder; the sentence in front of it names the option that this start has and that one has not",
     "chat/session-controls.ts": "the documented form with <id> in a JSON record",
     "chat/session-switch.ts":
       "the documented forms with <id> in a JSON record, and the text of 1.9.0 for scripts",

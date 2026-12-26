@@ -7,10 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
-import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
+import { cp, fixtureSandbox, producerInput, warnsOfHidden } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
 import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
-import * as layout from "./tui/components/approval-card-layout.js";
+import * as questions from "./tui/components/approval-question.js";
 import * as text from "./tui/components/approval-card-text.js";
 import { createManagedTuiController, type ManagedTuiClient } from "./tui/managed-controller.js";
 import type { ManagedStreamFrame } from "./tui/managed-stream.js";
@@ -79,8 +79,12 @@ async function choose(view: ReturnType<typeof mount>, route: Route) {
   view.stdin.write(route === "ENTER" ? cp(13) : route === "ONCE" ? "1"
     : route === "SESSION" ? "2" : route === "ALWAYS" ? "3" : cp(27) + "[B");
   await keyAlone(); await pause();
-  if (route === "SESSION" || route === "ALWAYS" || route === "NAV") {
-    view.stdin.write(cp(13)); await pause();
+  if (route === "NAV") { view.stdin.write(cp(13)); await pause(); }
+  if (route !== "SESSION" && route !== "ALWAYS") return;
+  // 2 and 3 only mark the yes that covers more. An Enter takes it once the mark has stood there for a second, and one that is saved asks once more.
+  expect(granted(view.decisions), "AS4: the digit of a yes that covers more is no answer").toBe(false);
+  for (let enter = 0; enter < (route === "ALWAYS" ? 2 : 1); enter += 1) {
+    arm(); view.stdin.write(cp(13)); await pause();
   }
 }
 const granted = (decisions: readonly TuiApprovalDecision[]) => decisions.some((decision) => decision !== "deny");
@@ -104,10 +108,12 @@ async function paint(frame: string, columns: number, height: number) {
       for (let x = 0; x < terminal.cols; x += 1) value += line?.getCell(x)?.getChars() ?? "";
       lines.push(value);
     }
-    const letters = lines.join("").replace(/[^A-Za-z]/gu, "");
-    return { lines, warning: letters.includes(WARNING.replace(/[^A-Za-z]/gu, "")) };
+    return { lines, warning: warnsOfHidden(lines.join("")) };
   } finally { terminal.dispose(); }
 }
+/** The number in "Yes, also to 41 lines you have not seen" below the opened text; 0 when the yes names none. */
+const unseenNamed = (lines: readonly string[]): number =>
+  Number(/also to (\d+) lines? you have not seen/u.exec(lines.join("").replace(/\s+/gu, " "))?.[1] ?? 0);
 const occurrences = (lines: readonly string[], glyph: string) => lines.reduce(
   (count, line) => count + line.split(glyph).length - 1, 0);
 const bodyLines = (glyph: string) => Array.from({ length: 20 }, () => glyph.repeat(100)).join("\n");
@@ -127,10 +133,23 @@ for (const route of ["ENTER", "ONCE", "SESSION"] as const) {
       await pause();
       const screen = await paint(view.lastFrame() ?? "", 120, 31);
       const allPainted = occurrences(screen.lines, glyph) === 2_000;
-      await choose(view, route);
+      arm(); view.stdin.write(route === "ENTER" ? cp(13) : route === "ONCE" ? "1" : "2"); await keyAlone(); await pause();
       measure(id, { allPainted, granted: granted(view.decisions) });
       expect(!allPainted, `${id}: exact schedule has unpainted changed content`).toBe(true);
-      expect(!granted(view.decisions), `${id}: no grant is reachable with unseen changes`).toBe(true);
+      expect(!granted(view.decisions), `${id}: no first yes is a grant with unseen changes`).toBe(true);
+      // The first yes opened the text. The one below it says how many rows of the change were on no screen yet.
+      const opened = await paint(view.lastFrame() ?? "", 120, 31);
+      const changed = opened.lines.filter((line) => line.includes(glyph)).length;
+      expect(changed > 0 && unseenNamed(opened.lines) === 3 * 20 - changed,
+        `${id}: the yes below the opened text names every unseen row`).toBe(true);
+      // "Show more" is marked there, so an Enter right behind it turns the page: it grants nothing, and no row counts as
+      // seen that was on neither page.
+      view.stdin.write(cp(13)); await pause();
+      const next = await paint(view.lastFrame() ?? "", 120, 31);
+      const more = next.lines.filter((line) => line.includes(glyph)).length;
+      expect(!granted(view.decisions), `${id}: an Enter right behind the first yes is no grant`).toBe(true);
+      expect(more > 0 && unseenNamed(next.lines) >= Math.max(1, 3 * 20 - changed - more),
+        `${id}: the yes below the next page names every row that was on neither`).toBe(true);
     } finally { view.unmount(); }
   });
 }
@@ -161,10 +180,10 @@ for (const sample of samples) {
     const request = await newFile(id, bodyLines(glyph));
     // Call-through spies observe exactly what this mounted overlay planned and
     // what layoutDetailRows returned for its positional full-view review ledger.
-    const plans = vi.spyOn(layout, "planApprovalCard");
+    const plans = vi.spyOn(questions, "planQuestion");
     const ledger = vi.spyOn(text, "layoutDetailRows");
-    // Four rows a line: a character with a variation selector is laid out in four cells.
-    const roomy = mount(request, 120, 100);
+    // Five rows a line: a character with a variation selector is laid out in four cells, and text is at most 98 wide.
+    const roomy = mount(request, 120, 120);
     try {
       await pause();
       const planned = plans.mock.results.at(-1);
@@ -172,11 +191,11 @@ for (const sample of samples) {
       expect(planned?.type === "return" && laidOut?.type === "return"
         && ledger.mock.calls.at(-1)?.[0] === request.detail,
       `${id}: observed the real render plan and review ledger`).toBe(true);
-      const plan = planned!.value as layout.ApprovalCardPlan;
+      const plan = planned!.value as questions.QuestionPlan;
       const rows = laidOut!.value as text.ApprovalDetailRow[];
-      const screen = await paint(roomy.lastFrame() ?? "", 120, 98);
+      const screen = await paint(roomy.lastFrame() ?? "", 120, 118);
       const physical = screen.lines.filter((line) => line.includes(marker)).length;
-      const plannedRows = plan.detail.filter((row) => row.tone === "add").length;
+      const plannedRows = plan.body.filter((row) => row.tone === "add").length;
       const ledgerRows = rows.filter((row) => row.tone === "add").length;
       const allPainted = occurrences(screen.lines, marker) === 2_000;
       measure(id, { physical, plannedRows, ledgerRows, allPainted });
@@ -228,18 +247,23 @@ for (const point of [0x4e00, 0x1f260]) {
     const seen = new Set<number>();
     try {
       await pause(); arm(); view.stdin.write("v"); await keyAlone(); await pause();
-      expect((view.lastFrame() ?? "").includes("the whole change"), `${id}: actual expanded review opened`).toBe(true);
+      expect((view.lastFrame() ?? "").includes("Nothing has run yet"), `${id}: actual expanded review opened`).toBe(true);
       for (let page = 0; page < 4; page += 1) {
         const screen = await paint(view.lastFrame() ?? "", 120, 16);
         for (const [index, row] of physical.entries()) {
           if (screen.lines.some((line) => line.includes(row))) seen.add(index);
         }
+        expect(seen.size < physical.length && unseenNamed(screen.lines),
+          `${id}: page ${page + 1}, the yes names exactly the rows that were on no screen`).toBe(physical.length - seen.size);
         if (page < 3) { view.stdin.write(" "); await pause(); }
       }
       view.stdin.write("q"); await pause(); await choose(view, "ONCE");
       measure(id, { physical: physical.length, seen: seen.size, granted: granted(view.decisions) });
-      expect(seen.size === physical.length || !granted(view.decisions),
+      expect(seen.size < physical.length && !granted(view.decisions),
         `${id}: positional ledger never credits unseen physical continuations`).toBe(true);
+      const again = await paint(view.lastFrame() ?? "", 120, 16);
+      expect(unseenNamed(again.lines), `${id}: and the card and a second look at the first page credit none either`)
+        .toBe(physical.length - seen.size);
     } finally { view.unmount(); }
   });
 }

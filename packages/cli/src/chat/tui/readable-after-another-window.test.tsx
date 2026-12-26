@@ -109,7 +109,7 @@ describe("a terminal that says nothing, after an earlier start in a window of th
         "what the command did",
       ).toBeGreaterThanOrEqual(7);
       expect(
-        contrastIn(window, notice(), "⚠ An independent check"),
+        contrastIn(window, notice(), "An independent check"),
         "what Omega says between the messages",
       ).toBeGreaterThanOrEqual(7);
     },
@@ -122,7 +122,7 @@ describe("a terminal that says nothing, after an earlier start in a window of th
     setAutoThemeBackground("dark", undefined, true);
     expect(resolveTuiTheme("auto")).toBe(known);
     const after = card();
-    for (const word of ["wants to run", "esc"])
+    for (const word of ["❯ ", "Yes", "Or write what"])
       expect(drawnAt(after, word)).toEqual(drawnAt(before, word));
   });
 
@@ -152,12 +152,10 @@ describe("where the background is known", () => {
     expect(drawnAt(card(), COMMAND).ink).toBeUndefined();
   });
 
-  it("a theme somebody chose, in a terminal that never said anything: the command reads on the theme's own card", () => {
+  it("a theme somebody chose, in a terminal that never said anything: the command has the terminal's own colour, and no fill behind it", () => {
     setAutoThemeBackground(undefined);
-    for (const name of ["dark", "light", "nebula"]) {
-      const { ink, fill } = drawnAt(card(resolveTuiTheme(name)), COMMAND);
-      expect(contrastRatio(ink!, fill!), name).toBeGreaterThanOrEqual(7);
-    }
-    expect(drawnAt(card(), COMMAND)).toEqual({}); // the default theme has no fill there, and the terminal's own colour
+    for (const name of ["dark", "light", "nebula"])
+      expect(drawnAt(card(resolveTuiTheme(name)), COMMAND), name).toEqual({});
+    expect(drawnAt(card(), COMMAND)).toEqual({});
   });
 });

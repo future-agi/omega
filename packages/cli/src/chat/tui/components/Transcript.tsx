@@ -1,6 +1,7 @@
 import { Box, Static } from "ink";
 import { memo, type ReactNode } from "react";
 import type { TuiMessage, WithTheme } from "../types.js";
+import { drawsNothing } from "../plain-screen.js";
 import { MessageLine } from "./MessageLine.js";
 
 export interface TranscriptProps extends WithTheme {
@@ -15,6 +16,8 @@ export interface TranscriptProps extends WithTheme {
   /** Render assistant replies as raw plain text (`--plain`). */
   readonly plain?: boolean;
   readonly progressGrouping?: boolean;
+  /** `/access on`: who speaks is said in words. */
+  readonly saysWho?: boolean;
 }
 
 /** Sentinel so an optional header rides through the same `<Static>` stream as the messages. */
@@ -27,8 +30,10 @@ const HEADER_SENTINEL: TuiMessage = { id: "__transcript_header__", role: "system
  * region below (streaming · composer · status) stays pinned to the bottom of the viewport — the same
  * approach the leading terminal agents use, without an alternate-screen viewport to manage.
  */
-export const Transcript = memo(function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false, progressGrouping = true }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false, progressGrouping = true, saysWho = false }: TranscriptProps) {
   const items = header !== undefined ? [HEADER_SENTINEL, ...messages] : [...messages];
+  // The first row that is drawn, right behind the header.
+  const second = header === undefined ? undefined : messages.find((message) => outputMax !== undefined || !drawsNothing(message));
   return (
     // Static uses an independently measured layout tree. Bind its width before measuring indents,
     // list markers and card padding, or terminal soft wraps invalidate Ink's emitted line count.
@@ -45,6 +50,8 @@ export const Transcript = memo(function Transcript({ theme, messages, columns, h
             {...(outputMax !== undefined ? { outputMax } : {})}
             {...(plain ? { plain: true } : {})}
             {...(!progressGrouping ? { progressGrouping: false } : {})}
+            {...(saysWho ? { saysWho: true } : {})}
+            {...(message === second ? { underHeader: true } : {})}
           />
         )
       }

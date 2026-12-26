@@ -94,25 +94,24 @@ describe("G3 real Ink input journeys", () => {
     expect(f.submit).not.toHaveBeenCalled();
     if (command === "/exit") expect(f.stop).toHaveBeenCalled();
     else expect(f.dispatchSlash).toHaveBeenCalledWith(command);
-    expect(ui.lastFrame()).toContain("keep 2");
+    if (command !== "/exit") expect(ui.lastFrame()).toContain("keep 2"); // at the end the message box is gone
   });
 
-  it.each([50, 60, 80])("FR-18: cancelling the key field returns to the same guided login step at %s columns", async (columns) => {
+  it.each([50, 60, 80])("FR-18: Esc in the key field goes back to the ways to connect, and Esc there to the same guided step at %s columns", async (columns) => {
     const f = fixture();
     const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={columns} onboarding detectReusableLogins={() => []} />);
-    await settle(); ui.stdin.write("2"); await settle();
+    await settle();
+    expect(ui.lastFrame()).toContain("step 1/6");
     ui.stdin.write("\r"); await settle();
     expect(ui.lastFrame()).toContain("step 2/6");
     ui.stdin.write("\r"); await settle();
-    expect(ui.lastFrame()).toContain("Use an API key");
-    ui.stdin.write("1"); await settle();
-    expect(ui.lastFrame()).toContain("enter an API key");
+    expect(ui.lastFrame()).toContain("Paste an API key");
+    ui.stdin.write("2"); await settle();
+    expect(ui.lastFrame()).toContain("Enter saves · Esc back");
     ui.stdin.write("\x1b"); await settle(350);
-    expect(ui.lastFrame()).toContain("Use an API key"); // one step back: where the key was chosen
-    expect(ui.lastFrame()).not.toContain("enter an API key");
+    expect(ui.lastFrame()).toContain("❯ Paste an API key");
     ui.stdin.write("\x1b"); await settle(350);
     expect(ui.lastFrame()).toContain("step 2/6");
-    expect(ui.lastFrame()).not.toContain("how do you want to start?");
     ui.stdin.write("S"); ui.stdin.write("\r"); await settle();
     expect(ui.lastFrame()).toContain("step 3/6");
     for (const step of [4, 5, 6]) {
@@ -151,7 +150,7 @@ describe("G3 real Ink input journeys", () => {
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("type a task"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("What should we do?"), { timeout: 20_000 });
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, route === "slash" ? "/task-tree run add a CONTRIBUTING file and review it" : "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
     await vi.waitFor(() => expect(ui.frames.join("\n")).toMatch(/plan \d+\/\d+/), { timeout: 30_000 });
@@ -164,12 +163,12 @@ describe("G3 real Ink input journeys", () => {
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("type a task"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("What should we do?"), { timeout: 20_000 });
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to split this into several tasks"), { timeout: 30_000 });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to let helpers work on this"), { timeout: 30_000 });
     expect(model.calls).toEqual(["tool_search", "run_task_tree"]);
-    expect(ui.frames.join("\n")).toContain("Omega asks before it changes anything here.");
+    expect(ui.frames.join("\n")).toContain("asks before it edits files");
     expect(ui.frames.join("\n")).not.toMatch(/plan \d+\/\d+/);
   }, 45_000);
 });

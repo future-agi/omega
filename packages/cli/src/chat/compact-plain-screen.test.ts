@@ -71,11 +71,11 @@ describe("human screens speak in user terms and /history shows plain text (S5)",
   it("/context, /compact --dry-run and /resume name no internal route or mode", async () => {
     const { commands } = await run(new PortoProvider(), ["we went to Porto", "two", "three", "four", "/context", "/compact --dry-run", "/resume porto-plain"]);
     expect(commands).toMatch(/last turn\s*:?\s/);
-    expect(commands).toContain("Restored ");
+    expect(commands).toContain("Your chat is loaded again: 4 messages answered."); // with no row about the last message's way
     expect(commands, commands).not.toMatch(wordPattern(ROUTE_WORDS));
     expect(commands).not.toContain("elastic|auto|direct");
     const routeLines = commands.split("\n").filter((line) => /last turn|workflow/i.test(line));
-    expect(routeLines.length, commands).toBeGreaterThanOrEqual(3);
+    expect(routeLines.length, commands).toBeGreaterThanOrEqual(2);
     for (const line of routeLines) expect(line, line).not.toMatch(wordPattern(MODE_WORDS));
   }, 60_000);
 

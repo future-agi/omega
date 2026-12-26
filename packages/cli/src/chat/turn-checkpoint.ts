@@ -17,8 +17,10 @@ import { namedWaitMs } from "./asked-wait.js"; import { spendStopReason } from "
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { teamResults, teamResultsText, type TeamResult } from "./team-results.js";
-import { workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
+import { TURN_STOPPED, workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
+import { dropAnsweredTurnWork, turnWorkOf, turnWorkRows, withTurnWork, type TurnWork } from "./turn-work.js"; import { isContextWindowFullError, tokensAllowed } from "./context-window-full.js";
 import {
+  chatFailedTurnOf,
   CHAT_FAILED_TURN_METADATA_KEY,
   CHAT_FAILED_TURN_PROTOCOL,
   CHAT_FAILED_TURN_VERSION,
@@ -41,6 +43,9 @@ export interface InterruptedTurnCheckpointInput {
   /** What the turn had done: the next request tells the model, so that it does not do it again. */
   readonly toolCalls?: readonly ChatToolCallRecord[];
   readonly toolResults?: readonly ToolResult[];
+  /** The runtime's own rows of these steps, and where the model was. */
+  readonly committed?: readonly Message[];
+  readonly ranAt?: string;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
   /** What wrote the user row when the user did not (`withTurnOrigin`). */
@@ -66,6 +71,8 @@ export interface ChatFailedTurnRecord {
   readonly cause?: string;
   /** When the provider said that it takes requests again. */
   readonly retryAt?: string;
+  /** The model that was asked. */
+  readonly model?: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
@@ -82,9 +89,13 @@ export interface FailedTurnCheckpointInput {
   readonly userContent: string;
   readonly assistantContent?: string;
   readonly error: unknown;
+  readonly model?: string;
   readonly cause?: string;
   readonly toolCalls?: readonly ChatToolCallRecord[];
   readonly toolResults?: readonly ToolResult[];
+  /** The runtime's own rows of these steps, and where the model was. */
+  readonly committed?: readonly Message[];
+  readonly ranAt?: string;
   readonly userId?: string;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
@@ -154,19 +165,56 @@ export function questionRow(
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
   await knownSecretValues().catch(() => undefined); // the saved keys too, for the list
   input.history.push(...questionRow(input), ...(ownField(input, "shownBefore") ?? []));
-  const done = stoppedTurnWork(input.toolCalls ?? [], input.toolResults ?? []);
-  input.history.push({ role: "assistant", content: done === undefined ? input.assistantContent : `${input.assistantContent}\n\n${done}`.trimStart() });
+  const row = endedTurnRow(TURN_STOPPED, stepsOfInput(input), { said: input.assistantContent });
+  input.history.push(row ?? { role: "assistant", content: input.assistantContent });
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
-/** What a turn that the user stopped had done, for the conversation; undefined when it had called no tool. */
-export const stoppedTurnWork = (...done: TurnWorkInput): string | undefined =>
-  turnWork("[the user stopped this turn before it was finished]", ...done);
+/** The steps of a turn. `committed` are the rows the runtime made of them for the model, as far as it had. */
+export interface EndedTurnSteps {
+  readonly calls: readonly (ToolCall | ChatToolCallRecord)[];
+  readonly results: readonly ToolResult[];
+  readonly committed?: readonly Message[] | undefined;
+  readonly notBegun?: ReadonlySet<string> | undefined;
+  /** Where the model was (words-of-chats.ts). */
+  readonly ranAt?: string | undefined;
+}
 
-type TurnWorkInput = [toolCalls: readonly (ToolCall | ChatToolCallRecord)[], toolResults: readonly ToolResult[], notBegun?: ReadonlySet<string>];
+const stepsOfInput = (input: Pick<InterruptedTurnCheckpointInput, "toolCalls" | "toolResults" | "committed" | "ranAt">): EndedTurnSteps => ({
+  calls: input.toolCalls ?? [], results: input.toolResults ?? [], committed: input.committed, ranAt: input.ranAt,
+});
+
+function turnWorkOfSteps({ calls, results, committed, notBegun, ranAt }: EndedTurnSteps, text: string, teams = teamResultsOf(results)): TurnWork {
+  const made = calls.filter(({ id }) => notBegun?.has(id) !== true);
+  return {
+    steps: made.length,
+    text,
+    ...(teams === undefined ? {} : { teams }),
+    rows: turnWorkRows(committed ?? [], made.map(({ id, name, ...call }) => ({ id, name: name as ToolCall["name"], arguments: ownField(call, "arguments") ?? {} })), results),
+    ...(ranAt === undefined ? {} : { ranAt }),
+  };
+}
+
+/** An answer that stands for work which is not done: the steps go along, so that `/continue` goes on from them. */
+export const withTurnSteps = (row: Message, steps: EndedTurnSteps): Message =>
+  withTurnWork(row, turnWorkOfSteps(steps, typeof row.content === "string" ? row.content : ""));
+
+/**
+ * The row that says how a turn without an answer ended, with its steps for the next request; undefined when it had called no tool.
+ * `said` is what the model had written before that, `note` what the next request reads beside the steps.
+ */
+export function endedTurnRow(end: string, steps: EndedTurnSteps, { said = "", note = "" }: { readonly said?: string; readonly note?: string } = {}): Message | undefined {
+  const teams = teamResultsOf(steps.results);
+  const done = turnWork(end, steps.calls, steps.results, steps.notBegun, teams);
+  if (done === undefined) return undefined;
+  const behind = (text: string): string => `${said}\n\n${text}`.trimStart();
+  return withTurnWork({ role: "assistant", content: behind(done) }, turnWorkOfSteps(steps, behind(`${end}\n${note}`.trimEnd()), teams));
+}
+
+export type TurnWorkInput = [toolCalls: readonly (ToolCall | ChatToolCallRecord)[], toolResults: readonly ToolResult[], notBegun?: ReadonlySet<string> | undefined, teams?: string | undefined];
 
 /** The same under a line of its own that says how the turn ended. */
-export function turnWork(end: string, ...[toolCalls, toolResults, notBegun]: TurnWorkInput): string | undefined {
+export function turnWork(end: string, ...[toolCalls, toolResults, notBegun, teams = teamResultsOf(toolResults)]: TurnWorkInput): string | undefined {
   const held = heldValues();
   if (held === undefined) return undefined;
   const done = workDone(workSteps(toolCalls, toolResults, (call, result) => ({
@@ -174,8 +222,13 @@ export function turnWork(end: string, ...[toolCalls, toolResults, notBegun]: Tur
     ...(result === undefined ? {} : { result: toToolResultRecord(result), output: shellOutput(result, held) }),
     notBegun: call !== undefined && notBegun?.has(call.id) === true,
   })), held);
-  const teams = teamResultsText(teamResults(toolResults, hiderOf(held)));
   return done === undefined ? undefined : `${end}\n${done}${teams === undefined ? "" : `\n\n${teams}`}`;
+}
+
+/** What the teams of a turn gave back, masked. */
+function teamResultsOf(results: readonly ToolResult[]): string | undefined {
+  const held = heldValues();
+  return held === undefined ? undefined : teamResultsText(teamResults(results, hiderOf(held)));
 }
 
 /** Takes the secrets out of a text that a tool or a model wrote. */
@@ -194,22 +247,22 @@ function heldValues(): readonly string[] | undefined {
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
   input.history.push(...questionRow(input), ...(ownField(input, "shownBefore") ?? []));
-  input.history.push(failedTurnMessage(failedTurn));
+  input.history.push(failedTurnMessage(failedTurn, { steps: stepsOfInput(input) }));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
 /** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
 export async function createFailedTurnRecord(
-  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">,
+  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "model" | "cause" | "toolCalls" | "toolResults">,
 ): Promise<ChatFailedTurnRecord> {
-  const failedTurn = await failedTurnRecord(input);
-  return trimFailedTurnRecord(failedTurn);
+  const failedTurn = await failedTurnRecord(input), model = ownField(input, "model");
+  return trimFailedTurnRecord(model === undefined ? failedTurn : { ...failedTurn, model });
 }
 
 /** Turn a failure record into the assistant message persisted in a chat transcript. */
 export function failedTurnMessage(
   failedTurn: ChatFailedTurnRecord,
-  options: { readonly includePartialText?: boolean } = {},
+  options: { readonly includePartialText?: boolean; readonly steps?: EndedTurnSteps | undefined } = {},
 ): Message {
   const partial = options.includePartialText === false || failedTurn.partialText.length === 0
     ? ""
@@ -220,11 +273,12 @@ export function failedTurnMessage(
     output: failedTurn.outputs.find((output) => output.id === result?.id),
   })));
   const teams = teamResultsText(ownField(failedTurn, "teamResults") ?? []);
-  return {
+  const row: Message = {
     role: "assistant",
     content: `Turn failed: ${failedTurn.error}${done === undefined ? "" : `\n\n${done}`}${partial}${teams === undefined ? "" : `\n\n${teams}`}`,
     metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
   };
+  return done === undefined || options.steps === undefined ? row : withTurnWork(row, turnWorkOfSteps(options.steps, `Turn failed: ${failedTurn.error}${partial}`));
 }
 
 const FAILED_TURN_TEXT_MAX_CHARS = 4_000;
@@ -384,6 +438,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
     input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.transcriptUserContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
+  dropAnsweredTurnWork(input.history, input.transcriptUserContent);
   input.history.push(...(ownField(input, "shownBefore") ?? []), { role: "assistant", content: input.assistantContent });
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
@@ -469,12 +524,12 @@ function readFreshCheckpoint(record: MemoryRecord) {
     CHECKPOINT_ABSENT_IDENTITIES.some((key) => Object.hasOwn(record, key))
   ) return undefined;
   const metadataKeys = Object.keys(metadata);
-  // The store's put gate may add memoryGuard for masking/findings. No other extra key is a fresh
+  // The store's put gate may add memoryGuard for masking/findings, and the chat its place. No other extra key is a fresh
   // checkpoint field: an unexpected store stamp must not authorize cleanup of curated history.
   if (!CHECKPOINT_METADATA_KEYS.every((key) => Object.hasOwn(metadata, key)) ||
-    !metadataKeys.every((key) => CHECKPOINT_METADATA_KEYS.includes(key) || key === "memoryGuard")) return undefined;
+    !metadataKeys.every((key) => CHECKPOINT_METADATA_KEYS.includes(key) || key === "memoryGuard" || key === RAN_AT)) return undefined;
   const createdAt = Date.parse(timestamp);
-  return Number.isFinite(createdAt) ? { id, createdAt, metadataKeys } : undefined;
+  return Number.isFinite(createdAt) ? { id, createdAt, metadataKeys, ranAt: placeOfRecord(record) } : undefined;
 }
 
 async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRecord): Promise<void> {
@@ -493,6 +548,7 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
         own(candidate, "agentId") !== own(record, "agentId") ||
         own(candidate, "workspaceId") !== own(record, "workspaceId") ||
         own(candidate, "content") !== own(record, "content") ||
+        entry.ranAt !== reference.ranAt || // said here and at a provider: two
         entry.metadataKeys.length !== reference.metadataKeys.length ||
         !reference.metadataKeys.every((key) => entry.metadataKeys.includes(key))
       ) continue;
@@ -522,3 +578,51 @@ import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
 import { memoryFolderRefused } from "../memory-file-problem.js";
 import { withTurnOrigin } from "./transcript-turns.js"; import { isOfDeletedChat } from "./deleted-chat-memory.js";
+import { RAN_AT } from "./places-of-words.js"; import { placeOfRecord } from "./words-of-chats.js";
+
+/** For a refusal that does not say how long a request may be. */
+const SMALL_WINDOW_TOKENS = 32_000;
+const CHARS_PER_TOKEN = 4;
+
+/**
+ * How many characters of a stopped turn's steps go to `model`. A provider can allow less than the chat believes: a model on the
+ * person's own server, an address in between. Core cannot cut these steps, since they are no part of the running turn, so then
+ * every `/continue` would be refused. The refusal stays in the chat with the provider's words: from then on the steps take a third
+ * of what it allows, and a quarter as much for each further refusal in a row. Another model is asked for itself.
+ */
+export function charsForSteps(history: readonly Message[], model: string): number {
+  const allowed: number[] = [];
+  let inARow = 0;
+  let most = 0;
+  for (const row of history) {
+    if (row.role !== "assistant") continue;
+    const failed = chatFailedTurnOf(row);
+    if (failed === undefined || ownField(failed, "model") !== model || !isContextWindowFullError(failed.error)) {
+      inARow = 0;
+      continue;
+    }
+    inARow += 1;
+    most = Math.max(most, inARow);
+    const tokens = tokensAllowed(failed.error);
+    if (tokens !== undefined) allowed.push(tokens);
+  }
+  if (most === 0) return Infinity;
+  const tokens = allowed.length === 0 ? SMALL_WINDOW_TOKENS : Math.min(...allowed);
+  return Math.floor((tokens * CHARS_PER_TOKEN) / 3 / 4 ** (most - 1));
+}
+
+/**
+ * The way on after such a refusal, for a chat that holds steps. The older messages can be what is too long, so the other ways stay
+ * behind it. `hasRun`: this turn had steps, too.
+ */
+export const nextWithFewerSteps = (history: readonly Message[], hasRun: boolean, error: string, goOn: string): string | undefined =>
+  isContextWindowFullError(error) && (hasRun || history.some((row) => turnWorkOf(row) !== undefined))
+    ? `Next: ${goOn}. Fewer of the finished steps go along then. If that is still too long, /compact or /rewind shortens the chat, and /new starts a fresh one.`
+    : undefined;
+
+/** The card of the failure with that way on in place of its own. */
+export function withNext(card: string, next: string | undefined): string {
+  if (next === undefined) return card;
+  const [headline = "", ...rest] = card.split("\n");
+  return [headline, next, ...rest.filter((line) => !line.startsWith("Next: "))].join("\n");
+}

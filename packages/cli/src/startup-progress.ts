@@ -22,6 +22,7 @@
  * corrupt stdout for a consumer reading a receipt, only when both streams are a TTY, and it erases
  * its own line before anything else prints — including before Ink takes the screen.
  */
+import { asChat } from "./typed-command.js";
 
 /** How often the elapsed figure is repainted. The line must visibly change between samples. */
 const TICK_MS = 100;
@@ -61,7 +62,8 @@ export function shouldShowStartupProgress(input: {
 }): boolean {
   if (!input.stdoutIsTty || !input.stderrIsTty) return false;
   if (input.env.OMEGA_STARTUP_PROGRESS === "0") return false;
-  const args = input.argv.slice(2);
+  const typed = input.argv.slice(2);
+  const args = asChat(typed) ?? typed;
   if (args[0] !== "chat") return false;
   const end = args.indexOf("--"); // what follows is the prompt
   return !args.slice(0, end < 0 ? undefined : end).some((arg) => arg === "--json" || arg === "--help" || arg === "-h");

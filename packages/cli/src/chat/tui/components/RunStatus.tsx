@@ -45,7 +45,15 @@ export const RunStatus = memo(function RunStatus({
         <Text
           key={index}
           wrap="truncate-end"
-          color={row.warn ? theme.warn : row.first ? theme.text : theme.muted}
+          color={
+            row.warn
+              ? theme.warn
+              : row.first
+                ? theme.text
+                : row.quoted === true
+                  ? theme.dim
+                  : theme.muted
+          }
         >
           {row.first ? null : "  "}
           {row.mark === "" ? null : (

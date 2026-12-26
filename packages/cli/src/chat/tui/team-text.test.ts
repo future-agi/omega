@@ -3,6 +3,7 @@ import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import type { SocietyTree } from "../../society/contract.js";
 import * as known from "../../connect/known-secret-values.js";
 import { safeTuiHandlers, teamRow, teamText } from "./error-safety.js";
+import { workOf } from "./team-recorded.test-helper.js";
 import type { TuiEventHandlers } from "./types.js";
 
 const KEY = "tK9vQ2-made-up-Zr7LxP04Wd-for-a-test";
@@ -179,8 +180,9 @@ describe("text of a helper", () => {
 
   it("holds the screen for a short moment only, also with a very long text", () => {
     const long = "word ".repeat(1_600_000);
-    const began = performance.now();
-    for (let i = 0; i < 20; i += 1) teamRow(teamText(long), 200);
-    expect((performance.now() - began) / 20).toBeLessThan(60);
+    const work = workOf(() => {
+      for (let i = 0; i < 20; i += 1) teamRow(teamText(long), 200);
+    });
+    expect(work / 20).toBeLessThan(60);
   });
 });

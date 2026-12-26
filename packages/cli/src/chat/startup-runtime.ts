@@ -182,6 +182,8 @@ export interface ChatStartupRuntime {
   readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string; /** Who pays, when `--model` takes a chat off its saved provider. */ readonly payerLine?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
+  /** The chat was opened again and goes on with its own provider and model (reopened-session-route.ts), which is no choice for new chats. */
+  readonly reopened?: true; /** Why such a chat does not go on where it was. */ readonly notWhereItRan?: string; /** Where such a chat goes on, or why not where it was: said in the place of {@link storedChoiceLine}. */ readonly reopenedLine?: string;
 }
 
 export interface ChatStartupFailureContext {
@@ -226,7 +228,7 @@ export type ChatStartupRuntimeResolution =
   | { readonly ok: true; readonly runtime: ChatStartupRuntime }
   | {
       readonly ok: false;
-      readonly message: string;
+      readonly message: string; /** The chat ran on a model of the person's own computer and is not opened at a provider by itself: what to say, and nothing else is tried. */ readonly staysWhereItRan?: string;
       readonly actionable: ChatStartupActionableFailure;
       readonly context: ChatStartupFailureContext;
     };

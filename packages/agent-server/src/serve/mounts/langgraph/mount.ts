@@ -14,6 +14,7 @@ import type { StudioCheckpointState, StudioEntry, StudioEntryList, StudioPreset,
 import { forwardRequest, originalIdempotencyKeys } from "../../proxy.js";
 import { ensureLangGraphRequestId } from "./request-id.js";
 import { isLangGraphInterruptId, createThreadStreamReplay, createThreadStreamTranslator, fromEventStreamRequest, fromProtocolCommand, isThreadStreamWebSocketPath, noteCommandRun, protocolSse, THREAD_STREAM_UPSTREAM_QUERY, THREAD_STREAM_WEBSOCKET_REFUSAL, type ProtocolCommand, type ThreadStreamFilter } from "./thread-stream.js";
+import { answerWhenItWaits } from "./answer-when-it-waits.js";
 import { langgraphOpenApiDocument } from "./openapi.js";
 import { forwardTraceContext, receiptActor } from "../studio.js";
 import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../../ask-principal.js";
@@ -937,20 +938,15 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     const command: LangGraphCommand = { resume: protocol.resume, ...(protocol.update === undefined ? {} : { update: protocol.update }), ...(protocol.goto === undefined ? {} : { goto: protocol.goto }) };
     // The interrupt reaches the stream as the run reaches it, a moment before Studio records the run as waiting: while the thread's
     // run is still running, the answer waits for that (bounded), as an answer sent right after `input.requested` must not be lost.
-    // It stops when the client leaves, and backs off (100 ms doubling to 1 s), so one answer costs a few reads, not a poll storm.
     // Only an answer that names its question waits: without an id, one that is sent twice would wait for the next question and answer it.
-    const deadline = Date.now() + RESPOND_SETTLE_MS;
-    let resumed: Awaited<ReturnType<typeof resumeWith>>;
-    for (let delay = 100; ; delay = Math.min(delay * 2, 1000)) {
-      try { resumed = await resumeWith(command, undefined, undefined, protocol.interruptIds.filter(id => !isLangGraphInterruptId(id))); break; }
-      catch (error) {
-        if (!(error instanceof Refusal) || error.status !== 409 || protocol.interruptIds.length === 0 || Date.now() + delay > deadline || context.res.destroyed) throw error;
-        const running = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs?status=running,queued&limit=1`);
-        if (running.status !== 200 || !Array.isArray(field(running.value, "runs")) || (field(running.value, "runs") as unknown[]).length === 0) throw error;
-        await new Promise(resolve => setTimeout(resolve, delay));
-        if (context.res.destroyed) throw error;
-      }
-    }
+    const resumed = await answerWhenItWaits(() => resumeWith(command, undefined, undefined, protocol.interruptIds.filter(id => !isLangGraphInterruptId(id))), {
+      tooEarly: error => error instanceof Refusal && error.status === 409 && protocol.interruptIds.length > 0,
+      runs: async () => {
+        const running = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs?status=running,queued&limit=1`), runs = field(running.value, "runs");
+        return running.status === 200 && Array.isArray(runs) && runs.length > 0;
+      },
+      gone: () => context.res.destroyed, settleMs: RESPOND_SETTLE_MS
+    });
     noteCommandRun(threadId!, resumed.id);
     protocolAnswer({});
     return;

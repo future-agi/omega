@@ -32,7 +32,7 @@ import type { StudioRunOwner } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./sqlite-run-store.js";
 import { sharingParts } from "./checkpoint-difference.js";
-import { trackRecordedProgress } from "./recorded-progress.js";
+import { onForgetRecorded, trackRecordedProgress } from "./recorded-progress.js";
 
 /** What an attempt needs of its recorder: the SQLite one answers at once, one on an async store with promises. */
 export interface StudioAttemptRecorder {
@@ -56,8 +56,10 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
   private begun = false;
   private failure: { readonly error: unknown } | undefined;
   private tail: Promise<unknown> = Promise.resolve();
-  private readonly steps: AgentWorkflowStepResult[];
-  private readonly checkpoints: AgentWorkflowCheckpoint[];
+  private steps: AgentWorkflowStepResult[];
+  private checkpoints: AgentWorkflowCheckpoint[];
+  /** The lists were let go of: they are not the run any more, and are never written over the ones that are stored. */
+  private forgot = false;
   /** Events stored without their checkpoint (durability `exit`), in full: written over the stored copies at the settle. */
   private readonly unsaved: StudioLoggedEvent[] = [];
   private readonly direct: EventWrites;
@@ -66,7 +68,7 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     private readonly index: StudioRunIndexStore,
     private readonly events: StudioRunEventStore,
     readonly owner: StudioRunOwner,
-    private readonly attempt: StudioRunAttempt,
+    private attempt: StudioRunAttempt,
     private readonly saveCheckpoints = true,
     private readonly queuedPolicy?: StudioQueuedRunPolicy,
     private readonly projectEvent?: (event: JsonObject) => JsonObject
@@ -79,6 +81,14 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     this.checkpoints = [...(base?.checkpoints ?? [])];
     this.durableId = attempt.kind === "new" ? attempt.runId : attempt.kind === "resume" ? attempt.record.id : attempt.runId;
     this.indexed(0);
+    // New lists, not emptied ones: the run that was returned can hold these. Of how the attempt began, only its kind is asked again.
+    onForgetRecorded(this, () => {
+      this.forgot = true;
+      this.steps = [];
+      this.checkpoints = [];
+      this.unsaved.length = 0;
+      if (this.begun && this.durableId !== undefined) this.attempt = { kind: "continue", runId: this.durableId, steps: [], checkpoints: [] };
+    });
     this.direct = {
       start: (start, startOwner) => index.start(start, startOwner),
       attach: (id, attachOwner, attachment) => index.attach(id, attachOwner, attachment),
@@ -159,7 +169,7 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     const checkpoint = sharingParts(json.checkpoint ?? this.checkpoints.at(-1), Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined);
     if (step !== undefined) this.steps.push(step);
     if (checkpoint !== undefined && !this.checkpoints.some((item) => item.id === checkpoint.id)) this.checkpoints.push(checkpoint);
-    if (json.kind === "workflow.checkpointed" && this.saveCheckpoints) {
+    if (json.kind === "workflow.checkpointed" && this.saveCheckpoints && !this.forgot) {
       await writes.checkpoint(runId, this.owner, { steps: this.steps, checkpoints: this.checkpoints, at: event.timestamp });
       this.indexed(this.checkpoints.length);
     }

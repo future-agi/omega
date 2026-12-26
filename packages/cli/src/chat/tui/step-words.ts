@@ -97,13 +97,20 @@ export function runsAgents(name: string): boolean {
   return screenToolName(ownName(name)) === "Run agents";
 }
 
+/** The words of {@link stepAbout} for a search on the web. */
+export function isWebSearch(about: string): boolean {
+  return /^the web(?: for |$)/u.test(about);
+}
+
 /** A call that only looks: how much of it is written says nothing. */
 export const NEXT_STEP = "the next step";
+
+export const A_COMMAND = "a command";
 
 /** What the model writes when it writes a call: `index.html`, `a command`. */
 export function writtenCall(name: string, file: string | undefined): string {
   const kind = kindOfName(name);
-  if (kind === "run") return "a command";
+  if (kind === "run") return A_COMMAND;
   if (kind === "change") return oneLine(file ?? "") || "a file";
   return NEXT_STEP;
 }
@@ -247,7 +254,7 @@ export interface StepEnd {
   readonly lines?: number;
   /** The result in a few words: "14 matches", "+2 −1", or why it failed. */
   readonly result: string;
-  /** The last lines of a command that failed, three at most. */
+  /** Of a command that failed: the line that says why and what follows it, or its last lines; three at most. */
   readonly tail: readonly string[];
   readonly added?: number;
   readonly removed?: number;
@@ -255,6 +262,8 @@ export interface StepEnd {
   readonly outside?: true;
   /** The files that were written or deleted; those of a writer are from its own evidence. */
   readonly files: readonly string[];
+  /** Those of them that were not there before. */
+  readonly created?: readonly string[];
   /** The old and the new place of a file that was moved or copied. */
   readonly moved?: readonly [from: string, to: string];
 }
@@ -281,6 +290,18 @@ function outsideChange(summary: string | undefined) {
     : { totalAdded: Number(lines[1]), totalRemoved: Number(lines[2]) };
 }
 
+function savedWhole(
+  tool: TuiTool,
+  readOutput: (file: string) => string | undefined,
+): string | undefined {
+  return tool.outputPath === undefined ? undefined : readOutput(tool.outputPath);
+}
+
+function newFilesIn(diff: string): readonly string[] {
+  const heads = [...diff.matchAll(/^--- \/dev\/null\r?\n(\+\+\+ [^\n]+)$/gmu)];
+  return filesTouchedInDiffs(heads.map(([, head]) => head!));
+}
+
 export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | undefined): StepEnd {
   const kind = stepKind(tool);
   const output = plainOutput(tool.output ?? "");
@@ -288,9 +309,8 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
   const none = { tail: [], files };
   if (deriveTuiToolState(tool) !== "failed") {
     if (kind === "run") {
-      const whole =
-        (tool.outputPath === undefined ? undefined : readOutput(tool.outputPath)) ?? output;
-      return { state: "ok", result: "", lines: isBareExit(tool) ? 0 : countLines(whole), ...none };
+      const lines = tool.facts?.lines ?? countLines(savedWhole(tool, readOutput) ?? output);
+      return { state: "ok", result: "", lines: isBareExit(tool) ? 0 : lines, ...none };
     }
     if (kind === "change") {
       // The event carries only the beginning of a long change: its counts come from the saved whole.
@@ -304,6 +324,10 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
         added,
         removed,
         ...none,
+        created:
+          tool.summary?.startsWith("new file outside ") === true
+            ? [stepAbout(tool)]
+            : newFilesIn(output),
         ...(outside === undefined ? {} : { outside: true as const }),
       };
     }
@@ -339,10 +363,16 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
     );
     return { state: "failed", result: cause, tail: cause === "" ? [] : [cause], files };
   }
-  const whole = (tool.outputPath === undefined ? undefined : readOutput(tool.outputPath)) ?? output;
   if (isBareExit(tool)) return { state: "failed", result: "without output", lines: 0, ...none };
-  const tail = lastLines(screenFailure(whole), 3);
-  const result = endedEarly(tool.summary ?? "") ?? oneLine(tail.at(-1) ?? "without output");
+  const ended = endedEarly(tool.summary ?? "");
+  if (tool.facts !== undefined) {
+    const { lines, end: tail, why } = tool.facts;
+    const result = ended ?? oneLine(why ?? tail.at(-1) ?? "without output");
+    return { state: "failed", result, lines, tail, files };
+  }
+  const whole = savedWhole(tool, readOutput) ?? output;
+  const { lines: tail, why } = failureLines(screenFailure(whole));
+  const result = ended ?? oneLine(why ?? tail.at(-1) ?? "without output");
   return { state: "failed", result, lines: countLines(whole), tail, files };
 }
 
@@ -424,11 +454,75 @@ export function lastLines(text: string, count: number): readonly string[] {
   let end = text.length;
   while (end > 0 && found.length < count) {
     const from = text.lastIndexOf("\n", end - 1) + 1;
-    const line = sanitizeExternalTerminalText(text.slice(from, end))
-      .replaceAll("\t", "  ")
-      .trimEnd();
+    const line = plainLine(text.slice(from, end));
     if (line.trim() !== "") found.unshift(line);
     end = from - 1;
+  }
+  return found;
+}
+
+function plainLine(line: string): string {
+  return sanitizeExternalTerminalText(line).replaceAll("\t", "  ").trimEnd();
+}
+
+/** Lines of a failed command that are shown without opening the step. */
+const FAILURE_LINES = 3;
+/** `TypeError: …`, `Error 2`, `error: …`, `error TS2322: …`; not the name of a file such as `src/Error.tsx`. */
+const ERROR_RE =
+  /(?<![\w/.-])\w*Error\b(?!\.\w|[\w/-])|(?<![\w/.-])error(?: ?\[[^\]]*\]| [A-Z]+\d+)?:/u;
+const FAILED_RE = /(?<![\w/.-])failed\b(?![\w./-]| ?[:=] ?0\b)/iu;
+const NONE_FAILED_RE = /\b(?:0|no|none|nothing|never) (?:\w+ )?(?:failed|errors?)\b/iu;
+/** A line that says of itself that something went well: names of tests often have "error" and "failed" in them. */
+const WENT_WELL_RE =
+  /^[^\p{L}\p{N}]*(?:[✓✔√☑]|(?:ok|PASS(?:ED)?)(?![\p{L}\p{N}]))|(?:\.{3} ok| PASSED(?: +\[ *\d+%\])?)$/u;
+/** The mark that test programs, npm and pytest put in front of what went wrong. */
+const WENT_WRONG_RE =
+  /^\s*(?:[✖✗✘×]\s|(?:--- )?FAIL(?:ED)?(?![\p{L}\p{N}])|not ok\b|E {2,}\S|\d+ failing\b|(?:#\d+ [\d.]+ )?npm (?:error|ERR!) )/u;
+/** A line of the program itself, quoted above its message: `throw new Error("…")`. */
+const QUOTED_CODE_RE = /^\W*(?:\d+\W+)?(?:throw|raise)\b/u;
+/** What Omega puts into an output that is too long for the model. */
+const OWN_NOTE_RE = /^\[(?:Output too long to show whole:|… )/u;
+
+/** Whether a line that a command printed says why it failed. */
+export function saysWhy(line: string): boolean {
+  if (!/error|fail|[✖✗✘×]|not ok|^\s*E {2}|npm ERR/iu.test(line)) return false;
+  const text = plainLine(line);
+  if (WENT_WELL_RE.test(text)) return false;
+  if (WENT_WRONG_RE.test(text)) return true;
+  if (QUOTED_CODE_RE.test(text) || OWN_NOTE_RE.test(text)) return false;
+  return ERROR_RE.test(text) || (FAILED_RE.test(text) && !NONE_FAILED_RE.test(text));
+}
+
+/**
+ * What is shown of a command that failed: the first line that says why with the ones behind it, because the end is often
+ * only what followed from it. Its last lines when none says it, or when that line is one of them.
+ */
+export function failureLines(text: string): {
+  readonly lines: readonly string[];
+  readonly why?: string;
+} {
+  let from = 0;
+  while (from < text.length) {
+    const newline = text.indexOf("\n", from);
+    const end = newline === -1 ? text.length : newline;
+    if (saysWhy(text.slice(from, end))) {
+      const lines = firstLines(text, from, FAILURE_LINES);
+      const why = lines[0]!;
+      return { lines: lines.length < FAILURE_LINES ? lastLines(text, FAILURE_LINES) : lines, why };
+    }
+    from = end + 1;
+  }
+  return { lines: lastLines(text, FAILURE_LINES) };
+}
+
+function firstLines(text: string, start: number, count: number): readonly string[] {
+  const found: string[] = [];
+  for (let from = start; from < text.length && found.length < count; ) {
+    const newline = text.indexOf("\n", from);
+    const end = newline === -1 ? text.length : newline;
+    const line = plainLine(text.slice(from, end));
+    if (line.trim() !== "") found.push(line);
+    from = end + 1;
   }
   return found;
 }
@@ -530,4 +624,26 @@ export function fitSentences(text: string, width: number): string {
     kept += sentence;
   }
   return kept.trim() === "" ? fit(text, width) : kept.trimEnd();
+}
+
+/** Lines as they are, long ones broken at the window's edge. */
+export function wrapped(text: string, width: number): readonly string[] {
+  return text.split("\n").flatMap((raw) => {
+    const line = sanitizeExternalTerminalText(raw).replaceAll("\t", "  ");
+    if (line.length <= width && cells(line) <= width) return [line];
+    const out: string[] = [];
+    let part = "";
+    let used = 0;
+    for (const character of line) {
+      const wide = cells(character);
+      if (used + wide > width) {
+        out.push(part);
+        part = "";
+        used = 0;
+      }
+      part += character;
+      used += wide;
+    }
+    return [...out, part];
+  });
 }

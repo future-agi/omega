@@ -37,7 +37,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, maskingAhead, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { removeStepsLeft } from "./running-steps.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
@@ -189,6 +189,24 @@ function linkedByProject(name: string): LinkedChatSessionStoreError {
   return new LinkedChatSessionStoreError(`chat ${name.endsWith(".json") ? "file" : "folder"} ${name} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`. It may have come with this project, so nothing is read or saved through it.`);
 }
 
+/** What this program knows of the bytes of one chat's file. */
+export interface ChatFileState {
+  readonly file: string;
+  /** A window of this program has the chat, or had it and still runs. */
+  isOpen?: boolean;
+  /** Their sum when the chat was opened, before this program wrote it. */
+  opened?: string | undefined;
+  /** Their sum when this program read them last, in a chat that its window left. */
+  read?: string | undefined;
+  /** Their sum when this program wrote the file last, and before that when a window took the chat. */
+  written?: string | undefined;
+  /** Runs after each write, inside the lock of the store. */
+  whenWritten?: (() => void) | undefined;
+}
+/** By the path of the file: a chat can be opened again through another store of the same folder. */
+const chatFiles = new Map<string, ChatFileState>();
+const sumOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+
 export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
@@ -216,6 +234,16 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     this.notify = options.notify ?? ((line) => { process.stderr.write(`${line}\n`); });
   }
 
+  chatFile(id: string): ChatFileState {
+    return this.stateOf(path.join(this.recordsDir, chatSessionRecordFileName(id)));
+  }
+
+  private stateOf(filePath: string): ChatFileState {
+    const state = chatFiles.get(filePath) ?? { file: filePath };
+    chatFiles.set(filePath, state);
+    return state;
+  }
+
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
@@ -228,7 +256,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** O(1): the file name is derived from the id — no index read, no other records touched. */
   async get(id: string): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
-    return this.readRecordFile(chatSessionRecordFileName(id));
+    return this.readRecordFile(chatSessionRecordFileName(id), true);
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -380,7 +408,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const entry = read.index.entries
       .filter((row) => row.chatSessionId === sessionId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
-    return entry === undefined ? undefined : this.readRecordFile(entry.file);
+    return entry === undefined ? undefined : this.readRecordFile(entry.file, true);
   }
 
   /** First-load gate: dirs, one-shot legacy migration, and an index that parses (lock held once). */
@@ -479,6 +507,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       await this.ensureDirsLocked();
       written = await this.writeJsonAtomic(targetPath, record);
     }
+    const state = this.stateOf(targetPath);
+    state.written = sumOf(written);
+    state.whenWritten?.();
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
     // The row is cut from the masked record on disk: a label cut from the raw one could end inside a key and keep its start.
@@ -500,14 +531,19 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    * Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. Only a plain
    * record file name inside `records/` is read: a name from the index that leads elsewhere is a miss, never opened.
    */
-  private async readRecordFile(file: string): Promise<DurableRunRecord | undefined> {
+  private async readRecordFile(file: string, opens = false): Promise<DurableRunRecord | undefined> {
     if (!isRecordFileName(file)) {
       return undefined;
     }
     const filePath = path.join(this.recordsDir, file);
     try {
-      const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+      const text = await readFile(filePath, "utf8"), parsed = JSON.parse(text) as unknown;
       if (isDurableRunRecord(parsed)) {
+        const state = opens ? this.stateOf(filePath) : chatFiles.get(filePath);
+        if (state !== undefined && (opens || state.isOpen === false)) {
+          state.read = sumOf(text);
+          if (opens && state.isOpen !== true && state.read !== state.written) state.opened = state.read; // else it is what this program wrote after it was opened
+        }
         return parsed;
       }
     } catch (error) {
@@ -781,7 +817,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       const current = await this.requireRecordLocked(id);
       const next = await this.markSave(current, patchDurableRunRecord(current, patch(current)));
       try {
-        return await this.writeRecordLocked(next);
+        const written = await this.writeRecordLocked(next);
+        removeStepsLeft(this.toolOutputFolder(sessionNameOf(current)), current.metadata?.["transcript"], written.metadata?.["transcript"]);
+        return written;
       } catch (error) {
         // The record file is written before its index row. Once the change is on disk it is saved: a caller that
         // retried it would add its rows twice. The next lookup repairs the index.
@@ -790,6 +828,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         return onDisk;
       }
     });
+  }
+
+  /** Where the long outputs of a chat stand, and the steps of its running turn (running-steps.ts). */
+  toolOutputFolder(sessionId: string): string {
+    return toolOutputSessionDirectory(path.join(this.root, TOOL_OUTPUT_DIRECTORY), sessionId);
   }
 
   private async markSave(current: DurableRunRecord | undefined, next: DurableRunRecord): Promise<DurableRunRecord> {
@@ -900,6 +943,33 @@ export async function peekChatSessionRecords(storePath: string, onUnreadable?: (
     }
   }
   return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/**
+ * The same for a list alone: the rows of the store's index whose record is there, or all its records when the index does not
+ * know each of them or is damaged. A row can be a little behind its record, in its age or its number of messages.
+ */
+export async function peekChatSessionList(storePath: string): Promise<{
+  readonly entries?: readonly ChatSessionIndexEntry[];
+  readonly records: readonly DurableRunRecord[];
+}> {
+  const root = chatSessionStoreV2Root(storePath);
+  const index = await peekJson(path.join(root, "index.json"));
+  if (isIndexFile(index) && !indexNeedsSummaryFields(index.entries) && (await fileExists(path.join(root, "migration.json")))) {
+    const files = new Set(await readdir(path.join(root, "records")).catch(() => [] as string[]));
+    const entries = index.entries.filter((entry) => files.has(entry.file) && isListable(entry));
+    const known = new Set(entries.map((entry) => entry.file));
+    if ([...files].every((file) => !file.endsWith(".json") || known.has(file))) return { entries, records: [] };
+  }
+  return { records: await peekChatSessionRecords(storePath) };
+}
+
+/** Whether a list can show this row. The file may lie in a folder that somebody else wrote, so its fields can hold anything. */
+function isListable(row: ChatSessionIndexEntry): boolean {
+  return (["chatSessionId", "projectId", "title"] as const).every((key) => {
+    const value: unknown = ownField(row, key);
+    return value === undefined || typeof value === "string";
+  });
 }
 
 const PEEK_MISSING = Symbol("no file");

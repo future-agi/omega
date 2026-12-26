@@ -20,6 +20,7 @@ import {
   tuiComposerDraftFilePath,
 } from "./chat/tui/composer-draft-store.js";
 import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
+import { SHORT_KEYS } from "./chat/typed-keys.js";
 import { contentToText } from "./chat/utils.js";
 import { readJsonFileSync } from "./json-file.js";
 import { ownField, regExpReplace } from "./own-fields.js";
@@ -420,7 +421,7 @@ const MARK = "[redacted]";
 /** A text with its secrets marked alike: a saved chat and a record of a past turn each have marks of their own. */
 function markedAlike(text: string): string {
   return regExpReplace(
-    redactSensitiveText(redactSecretsInText(text)),
+    redactSensitiveText(redactSecretsInText(regExpReplace(text, SHORT_KEYS, MARK))),
     /\[redacted[^\]]{0,80}\]/giu,
     MARK,
   ).trim();

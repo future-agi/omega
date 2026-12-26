@@ -33,6 +33,8 @@ export interface ChatProfileSelection {
 };
 
 export interface ChatCommandIo {
+  /** `omega chat --resume` without a name: the full screen begins with the list of chats. */
+  readonly chatList?: boolean;
   readonly stdout?: ChatOutputStream;
   /** Diagnostics and headless-launch guidance stay off stdout, especially when --json is in use. */
   readonly stderr?: ChatOutputStream;
@@ -105,6 +107,8 @@ export interface ChatCommandIo {
  * Every text is Omega's own; names of the project in it are shown like the command itself.
  */
 export interface CardYes {
+  /** The person typed the command themselves (`!git clean -fd`): the card speaks of what they are about to do. */
+  readonly typed?: true;
   /** What Omega wants to do, behind "Omega wants to ", when it is not a command or a change to a file: `rename a file`. */
   readonly title?: string;
   /** The folder it works in, by name: `shop`, `shop/packages/cli`, or `work/shop` with the home folder open. */
@@ -129,6 +133,16 @@ export interface CardYes {
   readonly runs?: { readonly text: string; readonly file: string };
   /** What it ran when an earlier answer was given for it; empty when that was not one line. */
   readonly changedFrom?: string;
+  /** `title` says all of it, so the card does not say it a second time. */
+  readonly isSaid?: true;
+  /** What stands on the card instead of the command, for a tool that gets no command: its text or its fields, whole. */
+  readonly shows?: string;
+  /** What the tool gets besides, as it gets it. It stands only in the whole text. */
+  readonly fields?: string;
+  /** Omega knows that this only reads: its card opens on "yes". */
+  readonly onlyReads?: true;
+  /** Programs load this file without being told: the change is read to its end before a yes to it. */
+  readonly loadedAlone?: true;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -201,9 +215,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * prompt was cut off by a stop/interrupt or a session ending (`interrupted`), or an unattended
    * auto-deny fired (`timed_out`). The gate uses it to tell the model — and the tool card — the truth:
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
-   * calls it leaves the gate's neutral wording ("did not confirm").
+   * calls it leaves the gate's neutral wording ("did not confirm"). `words`: what the person wrote on the card in place of a
+   * yes. It is their new order; the call itself stays refused.
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause, words?: string) => void;
   /**
    * For a surface that shows one card at a time: asks the gate again, right before a card that waited comes up. The answer
    * to an earlier card, another mode or a folder that lost its trust may have settled it: true runs it, false refuses it

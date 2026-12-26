@@ -1,6 +1,6 @@
 id: 1
 event: log
-data: {"seq":1,"at":"2026-11-02T09:01:00.000Z","line":"Received the bundle: 3 files, sha256 ade5e0974691","source":"build","revision":1}
+data: {"seq":1,"at":"2026-11-02T09:01:00.000Z","line":"Received the bundle: 3 files, sha256 13ac5a31192a","source":"build","revision":1}
 
 id: 2
 event: log

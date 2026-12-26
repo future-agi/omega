@@ -33,6 +33,7 @@ const ENTRY: BridgeDescribedEntry = {
   interrupts: true,
   requiredEnv: [],
   checkpointReplay: "idle-root-sdk-v1",
+  stateEdit: "native-update-only-v1",
   pauseMarker: "marked-pause-v1",
   pendingInterrupts: "head-v1",
 };
@@ -45,13 +46,16 @@ interface Thread {
   open: string[];
   parents: Record<string, string | null>;
   commandKept?: true;
+  /** The thread stands in the middle of a step: only a run without an input goes on from there. */
+  underWay?: true;
 }
 
 /**
  * A run that asked at `sdk-1`, got the answer `sent`, and was cut off as soon as Studio had stored the first checkpoint after it. With
- * `later` that checkpoint is a step behind the question, and the thread asks something there that the run has not recorded.
+ * `later` that checkpoint is a step behind the question, and the thread asks something there that the run has not recorded. With `ended`
+ * the graph came to its end there, and the run was cut off when only that was still to be written.
  */
-async function cutOff(sent: object = { resume: "yes" }, later?: string) {
+async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = false) {
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
   const root = await mkdtemp(path.join(tmpdir(), "studio-cut-off-answer-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -68,9 +72,24 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string) {
     if (requests.length === 2 && later !== undefined)
       Object.assign(thread, {
         head: later,
-        open: ["another question"],
+        open: ended ? [] : ["another question"],
         parents: { "sdk-1": null, [later]: "sdk-1" },
       });
+    const command = (body.resume as { __omega_command__?: Record<string, unknown> } | null)
+      ?.__omega_command__;
+    if (command?.update !== undefined && command.resume_map === undefined) {
+      // An edit of the state: the thread stands at it, unless it was one of a subgraph.
+      if (command.checkpoint_ns === undefined)
+        Object.assign(thread, {
+          head: "sdk-edit",
+          parents: { ...thread.parents, "sdk-edit": thread.head },
+        });
+      return new Response(
+        frame("checkpoint", { checkpointId: "sdk-edit", next: ["ask"] }) +
+          frame("final", { output: { edited: true } }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    }
     const at = frame("checkpoint", { checkpointId: thread.head, next: ["ask"] });
     const end = asks
       ? frame("interrupt", { pause: "interrupt", value: [{ id: ID, value: "Go on?" }] })
@@ -100,6 +119,7 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string) {
       const onEvent: typeof attempt.options.onEvent = async (event) => {
         await attempt.options.onEvent?.(event);
         if (event.kind !== "workflow.checkpointed") return;
+        if (ended && event.checkpoint?.phase !== "finished") return;
         reject(new StudioWorkerExited(12345, null, "SIGKILL", "exit"));
         await new Promise(() => undefined); // Nothing of this attempt goes on.
       };
@@ -129,6 +149,7 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string) {
     checkpointId: thread.head,
     interruptIds: thread.open,
     ...(thread.commandKept === true ? { commandKept: true } : {}),
+    ...(thread.underWay === true ? { underWay: true } : {}),
   });
   const none = undefined;
   const project = remoteProject(
@@ -178,6 +199,13 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string) {
     replayed,
     cut,
     goOn: () => client.send<{ status: string }>("POST", `${at}/continue`, {}),
+    edit: (more: object = {}) =>
+      client.send("POST", `/studio/v1/threads/${encodeURIComponent(id)}/state`, {
+        values: { note: "n" },
+        asNode: "ask",
+        ...more,
+      }),
+    another: () => client.runOnThread(id, { input: { message: "second" } }),
     answer: async (value: string) => {
       const list = await client.send<{ interrupts: Array<{ id: string }> }>(
         "GET",
@@ -250,6 +278,54 @@ describe("Continue of a run that was cut off after its answer", () => {
       expect(requests.at(-1)).toMatchObject({ resume: null, input: null });
       expect([requests.length, replayed.length]).toEqual([3, 0]);
     }
+  });
+
+  it("goes on from the thread when it stands in the middle of a step", async () => {
+    for (const later of [undefined, "sdk-2"]) {
+      const { thread, goOn, requests, replayed } = await cutOff(undefined, later);
+      Object.assign(thread, { open: [], underWay: true });
+      expect((await goOn()).status).toBe("succeeded");
+      expect(requests.at(-1)).toMatchObject({ resume: null, input: null });
+      expect(replayed).toEqual([]);
+    }
+  });
+
+  it("ends the run when the graph had ended and only that was not written", async () => {
+    const { goOn, requests, replayed } = await cutOff(undefined, "sdk-2", true);
+    expect((await goOn()).status).toBe("succeeded");
+    expect(requests.at(-1)).toMatchObject({ resume: null, input: null });
+    expect([requests.length, replayed]).toEqual([3, []]);
+    // Somebody else has taken the thread further: this run does not go on from there.
+    const other = await cutOff(undefined, "sdk-2", true);
+    Object.assign(other.thread, { head: "sdk-3", parents: { "sdk-2": null, "sdk-3": "sdk-2" } });
+    await other.goOn();
+    expect(other.requests.at(-1)).not.toMatchObject({ resume: null });
+  });
+
+  it("does not go past an edit of the thread's state made since: it is refused, and nothing runs", async () => {
+    const { thread, goOn, edit, another, requests, replayed, status } = await cutOff(
+      undefined,
+      "sdk-2",
+    );
+    thread.open = [];
+    await edit();
+    const before = requests.length;
+    await expect(goOn()).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("Continue would lose the edit"),
+      details: { refusal: "state_edited_after_stop" },
+    });
+    expect([requests.length, replayed, await status()]).toEqual([before, [], "interrupted"]);
+    await another();
+    await expect(goOn()).rejects.toMatchObject({ details: { refusal: "newer_run_on_thread" } });
+  });
+
+  it("goes on after an edit of a subgraph, whose state is its own", async () => {
+    const { thread, goOn, edit, replayed } = await cutOff(undefined, "sdk-2");
+    thread.open = [];
+    await edit({ checkpointNs: "sub:task-1" });
+    expect((await goOn()).status).toBe("succeeded");
+    expect(replayed).toEqual(["sdk-2"]);
   });
 
   it("sends an update beside the answer again only when the thread did not keep it", async () => {

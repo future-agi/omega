@@ -4,9 +4,10 @@
  */
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
+import { REACHES_OUTSIDE } from "./approval-runs-lines.js";
 import { GIT_COMMANDS, yesToGit } from "./git-work-card.js";
 import { HELD } from "./held-kinds.js";
-import { familyRule } from "./kept-families.js";
+import { familyRule, keptFor, UNTIL_CLOSED } from "./kept-families.js";
 import {
   openFolder,
   objectionToPath,
@@ -49,6 +50,8 @@ export interface CommandQuestion {
   readonly stopped: boolean;
   /** Why the gate asks, as it names it on the card. */
   readonly factor: string | undefined;
+  /** The line ends programs without knowing whose they are: what the card says first. No answer of before or for later covers it. */
+  readonly ends?: string | undefined;
   /** The scripts and tools whose yes was kept after an earlier chat. */
   readonly kept: () => readonly AllowedFamily[];
   /** What the gate has against a line by its text alone: undefined when it is harmless, else its factor or level. */
@@ -72,7 +75,12 @@ export interface CommandAnswer {
   /** It deletes, publishes or pushes over what is there: no answer for later, also in a trusted folder. */
   readonly forOnce: boolean;
   /** What a no on this card is about: the scripts it asks for, or this line. */
-  readonly no: { readonly keys: readonly string[]; readonly label: string };
+  readonly no: {
+    readonly keys: readonly string[];
+    readonly label: string;
+    /** Exactly this line, by whichever tool it runs. */
+    readonly line: { readonly key: string; readonly label: string };
+  };
 }
 type Judged = Omit<CommandAnswer, "no" | "starts" | "forOnce"> & {
   readonly asksFor?: readonly AllowedFamily[];
@@ -80,6 +88,8 @@ type Judged = Omit<CommandAnswer, "no" | "starts" | "forOnce"> & {
 
 /** A script file of the project (`node app/cli.js`): it has no text on the card, and its yes does not end when it changes. */
 const NAMES_A_FILE = /^(?:\.\/|(?:node|tsx|ts-node|python3|ruby|php) (?!--test$))/u;
+/** A script or a tool that runs the tests of a project. */
+const RUNS_TESTS = /\b(?:tests?|vitest|jest|mocha|pytest|rspec|phpunit)\b/iu;
 /** The rating of a line that makes a new file and is harmless otherwise. */
 const WRITES = "writes_workspace_file";
 
@@ -101,6 +111,7 @@ export function answerToCommand(question: CommandQuestion): CommandAnswer {
   );
   const { asksFor = [], ...answer } = judge(question, folder, kinds);
   const names = asksFor.map(({ name }) => name);
+  const line = question.line.length > 60 ? `${question.line.slice(0, 57)}...` : question.line;
   const no =
     names.length > 0
       ? {
@@ -109,16 +120,52 @@ export function answerToCommand(question: CommandQuestion): CommandAnswer {
         }
       : {
           keys: [question.key],
-          label: question.line.length > 60 ? `${question.line.slice(0, 57)}...` : question.line,
+          label: line,
         };
   return {
     ...answer,
-    no,
-    forOnce: isForOnce(question.line, question.factor, kinds),
+    no: {
+      ...no,
+      line: { key: `line ${question.line} in ${question.cwd ?? "."}`, label: line },
+    },
+    forOnce: question.ends !== undefined || isForOnce(question.line, question.factor, kinds),
     ...(outputs.length === 0
       ? {}
       : { starts: () => facts.noteOutputs(question.callId, question.key, outputs) }),
   };
+}
+
+const LEAVE_IT =
+  /(?:^|[^\p{L}])(?:never|do(?:es)? ?n[o'’]?t|not|stop|skip|without|nicht|nie|niemals|kein\p{L}*|ohne|jamais|nunca)(?:\s+[\p{L}'’]+){0,3}\s+["'`„“]?$/iu;
+const LEFT_BEHIND = /^["'`“”]?\s+(?:never|not|nicht|nie|niemals|jamais|nunca)(?!\p{L})/iu;
+
+/** Whether the words that the person wrote on a card ask for the line itself. "Never run npm test again" names it and does not. */
+export function asksForLine(words: string, line: string): boolean {
+  const parts = words.split(line);
+  return parts
+    .slice(1)
+    .some((behind, at) => !regExpTest(LEAVE_IT, parts[at]!) && !regExpTest(LEFT_BEHIND, behind));
+}
+
+/** Whether a line does nothing but run scripts and tools of the project, and look. Git is none of them. */
+export function onlyRunsTheProject(
+  root: string | undefined,
+  line: string | undefined,
+  cwd: string | undefined,
+): boolean {
+  const folder = root === undefined ? undefined : openFolder(root);
+  const kinds =
+    folder === undefined || line === undefined
+      ? undefined
+      : kindsOfLine(folder, line, cwd ?? ".", () => false);
+  const steps = kinds?.steps ?? [];
+  return (
+    steps.some(({ kind }) => kind === "runs") &&
+    steps.every(
+      (step) =>
+        step.kind === "looks" || (step.kind === "runs" && !regExpTest(/^git\b/u, step.family.name)),
+    )
+  );
 }
 
 function judge(
@@ -132,7 +179,8 @@ function judge(
   const place =
     folder === undefined || kinds === undefined ? undefined : nameOfFolder(folder, kinds.place);
   const always =
-    folder === undefined ? undefined : whyAlwaysAsked(folder, line, question.factor, kinds);
+    question.ends ??
+    (folder === undefined ? undefined : whyAlwaysAsked(folder, line, question.factor, kinds));
   const leaves = (question.leaves ?? []).join("; ");
   const because = always === undefined ? whyAsked(line, question.factor, kinds) : undefined;
   const card: CardYes = {
@@ -240,7 +288,7 @@ function judge(
         card: {
           ...shown,
           place: yesFor,
-          again: `don't ask again for ${listed(names)} in this chat`,
+          again: `don't ask again for ${listed(names)} ${open.every((one) => keptFor(one, standing) !== undefined) ? "in this chat" : UNTIL_CLOSED}`,
           brief: listed(names),
           note: `Also covered: ${listed(open.map(({ name }) => name))} with plain options and with other files of ${yesFor}${open.some(({ name }) => regExpTest(NAMES_A_FILE, name)) ? ", also after the file has changed" : ""}. Other commands and other folders still ask.`,
           ...(isGits ? yesToGit(yesFor) : {}),
@@ -250,11 +298,11 @@ function judge(
             ...(standing.fenced || isGits
               ? []
               : [
-                  `This computer cannot hold commands inside ${yesFor}. What ${listed(names)} starts can reach everything you can.`,
+                  REACHES_OUTSIDE,
                 ]),
             ...(answers.allowsEditsOf([open[0]!.place], forEdits)
               ? [
-                  "Omega may already change files here. With 2 it can also change the tests and run them without asking.",
+                  `Omega may already change files here. With 2 it can also change ${open.every(({ name }) => regExpTest(RUNS_TESTS, name)) ? "the tests and run them" : `${listed(names)} and run it`} without asking.`,
                 ]
               : []),
           ],
@@ -343,7 +391,7 @@ function keepable(
 }
 
 export const SAME_COMMAND: Pick<CardYes, "again" | "brief" | "note"> = {
-  again: "don't ask again for exactly this command in this chat",
+  again: `don't ask again for exactly this command ${UNTIL_CLOSED}`,
   brief: "exactly this command",
   note: "Any other command still asks.",
 };

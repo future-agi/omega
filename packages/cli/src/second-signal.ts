@@ -236,9 +236,12 @@ export function createSecondSignal(
       groups.clear();
       handle(false);
       // A part of Omega that holds something for the end of the process handles the signal too, and ends the process by it.
-      // It is called here: a signal sent to it waits for the event loop, and the process could end with code 0 before.
-      if (process.listenerCount(signal) > 0) process.emit(signal, signal);
-      else process.kill(process.pid, signal); // process 1 of a container outlives it, and then stops in the usual way
+      // It is called here: a signal sent to it waits for the event loop, and the process could end with code 0 before. Not
+      // at once: while a signal is being handled that part has stepped aside, and is back in the next microtask.
+      queueMicrotask(() => {
+        if (process.listenerCount(signal) > 0) process.emit(signal, signal);
+        else process.kill(process.pid, signal); // process 1 of a container outlives it, and then stops in the usual way
+      });
     };
     controller.abort();
     update();

@@ -68,7 +68,7 @@ export const GATED_SITES: readonly GatedSite[] = [
 /** BASE rows whose call text was replaced, keyed `file:baseLine`, with what reads trust there in this tree. */
 export const REPLACED_SITES: Readonly<Record<string, string>> = {
   "chat/chat-forge-wiring.ts:78": "chatForgeDirectoryPosture returns directoryTrustAllowsRelaxations(input) ? \"trusted\" : \"reduced\"",
-  "chat/tui/App.tsx:673": "the launch card opens on reduced: trustCardOpensOn({ card: \"launch\" }) reads no trust state",
+  "chat/tui/App.tsx:673": "the launch card marks no yes unless the folder brings only files to read: trustCardOpensOn({ card: \"launch\" }) reads no trust state",
   "chat-command.ts:925": "readProjectInstructions passes trustAllowsFileInstructions: instructionTrust = directoryTrustAllowsRelaxations(...); instructionTrustChanged() compares it on every input line, at each turn and in /instructions",
   "chat-command.ts:954": "chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })) keeps the predicate gate while clamping auto-edit for background lanes",
   "chat-command.ts:988": "the /instructions reload calls readProjectInstructions(true): a fresh config load and a fresh predicate read",
@@ -111,6 +111,7 @@ export const ANSWER_CONSUMERS: Readonly<Record<string, string>> = {
  * go through the predicate.
  */
 export const NON_GATING_READERS: Readonly<Record<string, string>> = {
+  "chat/other-folder-chats.ts": "a folder with a no is left out of the list of saved chats; a chat that is opened from it is a new start there, which reads the trust itself",
   "chat/directory-trust-argv.ts": "--trust-directory compares the decision being asserted with the one recorded (re-decision rules)",
   "connect/project-provider-boundary.ts": "when the folder was trusted, to tell whether an earlier release already used its providers (connect/model-registry-providers.ts reads the trust itself through the predicate)",
   "chat/directory-trust-command.ts": "omega permissions trust-directory compares the decision being recorded with the one recorded",

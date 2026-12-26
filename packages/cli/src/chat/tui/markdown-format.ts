@@ -6,6 +6,7 @@
  */
 
 import { cellWidth, headOf, lettersOf } from "../cell-width.js";
+import { partsOfDiff } from "../diff-lines.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
 import { INLINE_MARKS } from "./inline-marks.js";
@@ -233,9 +234,11 @@ export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[]
   let oldNo = 0;
   let newNo = 0;
   const out: DiffAnnotatedLine[] = [];
+  const parts = partsOfDiff(lines);
   for (let i = 0; i < lines.length; i += 1) {
     const text = lines[i]!;
-    const kind = diffLineKindAt(lines, i);
+    const part = parts[i]!;
+    const kind = part === "outside" ? diffLineKindAt(lines, i) : part === "end" ? "meta" : part;
     if (kind === "hunk") {
       const m = HUNK_RE.exec(text);
       if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); }
@@ -356,8 +359,14 @@ export function summarizeDiff(text: string): DiffSummary {
   const start = (path: string): Mut => { const f: Mut = { path, state: "edited", added: 0, removed: 0 }; files.push(f); return f; };
 
   const lines = text.split("\n");
+  const parts = partsOfDiff(lines);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!;
+    if (parts[i] !== "outside") {
+      if (cur !== undefined && parts[i] === "add") cur.added += 1;
+      if (cur !== undefined && parts[i] === "del") cur.removed += 1;
+      continue;
+    }
     if (line.startsWith("diff --git")) {
       const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
       cur = start(m !== null ? stripDiffPath(m[2]!) : "");
@@ -640,9 +649,13 @@ export function isMatchingFenceClose(line: string, opener: Pick<FenceOpener, "ma
 /** Box-drawing and block characters: a line of a diagram. */
 export const BOX_DRAWING_RE = /[─-▟]/u;
 
-/** Cells the box of a fenced code block is wide; its two borders and its padding take 4 of them. */
-export function codeBlockWidth(columns: number): number {
-  return Math.max(24, Math.max(20, columns) - 2);
+/**
+ * The empty rows of a fenced block in the place of its two fence lines: one where the text stands right against it, none where the source
+ * has an empty line there already. Nothing else marks a block of code, so that it is copied as it is.
+ */
+export function codeBlockGaps(lines: readonly string[], start: number, end: number): { readonly before: 0 | 1; readonly after: 0 | 1 } {
+  const isText = (line: string | undefined): boolean => line !== undefined && line.trim() !== "";
+  return { before: start > 0 && isText(lines[start - 1]) ? 1 : 0, after: end < lines.length && isText(lines[end]) ? 1 : 0 };
 }
 
 /**

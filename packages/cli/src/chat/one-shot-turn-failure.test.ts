@@ -18,6 +18,12 @@ const OPENAI_401 =
   'Model provider gpt-4o-mini failed: 401 {\n  "error": {\n    "message": "Incorrect API key provided: sk-test-****real.",\n    "type": "invalid_request_error",\n    "code": "invalid_api_key"\n  }\n}';
 
 describe("one-shot turn failure", () => {
+  it("names no home folder in what a script prints; a person in the chat reads the path as it is", () => {
+    const message = "Model provider m failed: cannot read /home/operator/app/ca.pem";
+    expect(buildOneShotTurnFailure({ message, model: "m1" }).cause.detail).toBe("cannot read ~/app/ca.pem");
+    expect(oneShotFailureDetail(message)).toBe("cannot read /home/operator/app/ca.pem");
+  });
+
   it("reads the provider's own words out of the error body", () => {
     expect(oneShotFailureDetail(OLLAMA_404)).toBe("404 model 'nosuchmodel' not found");
     expect(oneShotFailureDetail(OPENAI_401)).toBe("401 Incorrect API key provided: sk-test-****real.");

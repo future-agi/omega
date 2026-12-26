@@ -79,6 +79,14 @@ async function open(
   return { view, onDecide, screen, press, rows: () => lines(view.lastFrame() ?? "") };
 }
 
+type Card = Awaited<ReturnType<typeof open>>;
+/** One question with its choices below each other. Where it has no room, the older small card stands there. */
+const isQuestion = (card: Card): boolean => card.screen().includes("❯");
+/** What stands below an opened text while some of it was not on the screen yet: a yes that says so, or the marked line that shows more. */
+const NOT_ALL_SEEN = /alsoto\d+lines?youhavenotseen|\d+(?:is|are)left|❯Showmore/u;
+/** What a card says about the lines that have no room on it: in the place of every yes, or on a row of the older small card. */
+const COUNTED = /Showtherestfirst,\d+morelines?|\+\d+[a-z]*lines?/u;
+
 it("never takes a line away that a yes has counted as read when the keys of the choices appear", async () => {
   for (const [rows, columns] of ROWS.flatMap((most) =>
     COLUMNS.map((wide) => [most, wide] as const),
@@ -89,11 +97,14 @@ it("never takes a line away that a yes has counted as read when the keys of the 
         card.screen().includes(packed(line)),
       );
     const first = changed();
+    const drawn = card.rows();
     expect(card.screen()).not.toContain("1yes");
     vi.advanceTimersByTime(2_000);
-    await vi.waitFor(() => expect(card.screen()).toMatch(/1yes|reviewhidden|escnoyes/u));
+    await vi.waitFor(() => expect(card.screen()).toMatch(/❯|1yes|reviewhidden|escnoyes/u));
     await pause(20);
     expect(changed(), `${rows}x${columns}`).toEqual(first);
+    // The question names no key, so nothing at all moves on it.
+    if (isQuestion(card)) expect(card.rows(), `${rows}x${columns}`).toEqual(drawn);
     cleanup();
   }
 });
@@ -145,14 +156,13 @@ it.each(OUTSIDE)("%s: an ordinary path has its room in the smallest window", asy
 }, 30_000);
 
 /** Page by page through the opened text: a jump to the end leaves lines unread. No page is higher than the window. */
-async function readToTheEnd(card: Awaited<ReturnType<typeof open>>, rows: number): Promise<void> {
+async function readToTheEnd(card: Card, rows: number): Promise<number> {
   for (let page = 0; page < 80; page += 1) {
     expect(card.rows().length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
-    const [, last, all] = /\d+[-–](\d+)of(\d+)/u.exec(card.screen()) ?? [];
-    expect(last).toBeDefined();
-    if (last === all) return;
+    const before = card.screen();
     card.view.stdin.write(" ");
-    await vi.waitFor(() => expect(card.screen()).not.toMatch(new RegExp(`[-–]${last}of`, "u")));
+    for (let wait = 0; wait < 40 && card.screen() === before; wait += 1) await pause(10);
+    if (card.screen() === before) return page; // space goes no further on the last page
   }
   throw new Error("the text has no end");
 }
@@ -175,24 +185,45 @@ it("a path without room for all of it takes no yes", async () => {
 
 it("the card of a file outside opens on no", async () => {
   const card = await open("file outside", 20, 80);
+  expect(card.screen()).toContain("❯No");
   await card.press("\r");
-  await vi.waitFor(() => expect(card.screen()).toContain(packed("you said no")));
+  await vi.waitFor(() => expect(card.onDecide.mock.calls).toEqual([["deny"]]));
 });
 
-it("no key is silent: a first yes and a yes too early inside `v` both say why nothing happened", async () => {
+it("no key is silent: a first yes shows the text, and a yes too early inside `v` says why nothing happened", async () => {
   const card = await open("many lines", 10, 80);
   await card.press("1");
-  expect(card.screen()).toMatch(/Nothinghasrunyet·1[a-z]+,alsoto\d+linesyouhavenotseen/u);
+  expect(card.onDecide).not.toHaveBeenCalled();
+  expect(card.screen()).toMatch(/Yes,alsoto\d+linesyouhavenotseen/u);
+  expect(card.screen()).toContain("❯Showmore");
   await card.press("q");
-  expect(card.screen()).toMatch(/\+\d+lines,vshowsthem/u);
+  expect(card.screen()).not.toMatch(NOT_ALL_SEEN);
+  expect(card.screen()).toMatch(/❯Showtherestfirst,\d+morelines/u);
   card.view.stdin.write("v");
-  await vi.waitFor(() => expect(card.screen()).toContain(packed("Nothing has run yet")));
+  await vi.waitFor(() => expect(card.screen()).toMatch(NOT_ALL_SEEN));
   card.view.stdin.write("1");
-  await vi.waitFor(() => expect(card.screen()).toContain(packed("too early, this had only just opened: press 1 again")));
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("too early: press 1 again in a moment")));
+  // The last line of the change; what a wider yes covers stands behind it.
+  expect(card.screen()).not.toContain(packed("const value24 = 24;"));
   card.view.stdin.write("G");
-  await vi.waitFor(() => expect(card.screen()).toMatch(/-(\d+)of\1,/u));
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("const value24 = 24;")));
   await keyAlone();
   expect(card.onDecide).not.toHaveBeenCalled();
+});
+
+// A change that `/undo` takes back can be allowed before all of it was read, because its yes says how much was not.
+it.each([
+  [8, 40],
+  [8, 60],
+  [10, 40],
+  [10, 80],
+])("a yes to lines that were not on the screen counts only where the screen says so, at %ix%i", async (rows, columns) => {
+  const card = await open("many lines", rows, columns);
+  await card.press("1");
+  expect(card.onDecide).not.toHaveBeenCalled();
+  const [saysSo, frame] = [/Yes,alsoto\d+linesyouhavenotseen/u.test(card.screen()), card.rows().join("\n")];
+  await card.press("1");
+  expect(card.onDecide.mock.calls, frame).toEqual(saysSo ? [["once"]] : []);
 });
 
 /** The sign-in address and the long path of a folder for tests have no room there, and then the card takes only a no. */
@@ -208,22 +239,40 @@ describe.each(SMALL_WINDOW_CARDS)("%s", (name) => {
       const card = await open(name, rows, columns);
       vi.advanceTimersByTime(2_000);
       await pause(20);
-      await vi.waitFor(() => expect(card.screen()).toMatch(/yes|resume/u));
+      await vi.waitFor(() => expect(card.screen()).toMatch(/yes|resume|❯/iu));
       expect(card.rows().length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
       expect(card.screen()).toContain(packed(FIRST[name]));
-      expect(card.screen()).toMatch(/[Ee]sc(?:no|deny)/u);
-      expect(card.screen()).not.toContain(packed(APPROVAL_WINDOW_TOO_SMALL.slice(0, 27)));
+      const closed = card.screen();
+      const isUnread = closed.includes("Showtherestfirst");
+      const asQuestion = isQuestion(card);
+      if (asQuestion) {
+        expect(card.rows().filter((row) => /^\s*(?:❯ )?No\s*$/u.test(row))).toHaveLength(1);
+        // No yes stands on the card before all that has to be read was on the screen.
+        expect(card.rows().some((row) => /^\s*(?:❯ )?Yes/u.test(row))).toBe(!isUnread);
+      } else expect(closed).toMatch(/[Ee]sc(?:no|deny)/u);
+      expect(closed).not.toContain(packed(APPROVAL_WINDOW_TOO_SMALL.slice(0, 27)));
       await card.press("1");
+      if (asQuestion) expect(card.onDecide).toHaveBeenCalledTimes(isUnread ? 0 : 1);
       if (card.onDecide.mock.calls.length === 0) {
-        // Something that has to be read has no row here. The first yes opens all of it and says that nothing has run,
-        // every page fits the window, and the second yes on the last page allows.
-        expect(card.screen()).toContain(packed("Nothing has run yet · 1 "));
+        // Something that has to be read has no row here, and the card has said how much. The first yes shows all of it. Every
+        // page fits the window, below each one stands what the next key does, and a yes behind the last page allows.
+        expect(closed).toMatch(COUNTED);
+        const [opened, frame] = [card.screen(), card.rows().join("\n")];
+        expect(opened, frame).toMatch(/❯(?:Show|Yes|No)/u);
         await readToTheEnd(card, rows);
-        expect(card.screen()).not.toMatch(/youhavenotseen|areleft/u);
+        expect(card.screen()).toMatch(/❯(?:Yes|No)/u);
+        expect(card.screen()).not.toMatch(NOT_ALL_SEEN);
         expect(card.onDecide).not.toHaveBeenCalled();
+        if (NOT_ALL_SEEN.test(opened)) {
+          // The choices came only with the last page. A yes two seconds behind it is too early, and says so.
+          await card.press("1");
+          expect(card.onDecide).not.toHaveBeenCalled();
+          expect(card.screen()).toContain(packed("too early: press 1 again"));
+        }
         await card.press("1");
       }
       expect(card.onDecide.mock.calls).toEqual([["once"]]);
     },
+    30_000,
   );
 });

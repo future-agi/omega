@@ -436,6 +436,8 @@ describe("the launch refresh on a global npm install", () => {
       },
       waitForLauncherExit: async () => true,
       otherInstallProcesses: () => [],
+      waitForOthers: async () => undefined,
+      isServed: async () => true,
       platform: "linux",
       ...overrides,
     };
@@ -1253,6 +1255,7 @@ describe("an update that cannot be completed on a global npm install", () => {
   function seamsOf(c: (typeof cases)[number]): PackageManagerSeams {
     return {
       fetchLatestVersion: async () => "1.4.0",
+      isServed: async () => true,
       publishedSize: async () => undefined,
       platform: "linux",
       runStep: (step) => {
@@ -1284,6 +1287,7 @@ describe("an npm that gives an older omega than the installed one", () => {
       npmRuns: () => runs,
       seams: {
         fetchLatestVersion: async () => "1.12.0",
+        isServed: async () => true,
         publishedAt: async () => "2026-12-25T09:13:43.996Z",
         publishedSize: async () => undefined,
         waitForLauncherExit: async () => true,

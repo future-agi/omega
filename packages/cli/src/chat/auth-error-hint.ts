@@ -34,7 +34,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   format: "Message failed: Claude's reply did not match the required format, so nothing in it was used.",
   copilot: "Message failed: GitHub gives this account no access to Copilot.",
   forbidden: "Message failed: the AI provider refused the key or the model, without a reason.",
-  timeLimit: "Message failed: the model call took longer than its time limit.", repliesCut: `Message failed: ${THREE_REPLIES_CUT}.`, repliesCutOften: `Message failed: ${TEN_REPLIES_CUT}.`
+  timeLimit: "Message failed: the model call took longer than its time limit.", heldOpen: "Message failed: the provider did not answer.", heldAfterWords: "Message failed: the provider stopped in the middle of its answer.", repliesCut: `Message failed: ${THREE_REPLIES_CUT}.`, repliesCutOften: `Message failed: ${TEN_REPLIES_CUT}.`
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -669,13 +669,60 @@ function providerShortMessage(message: string): string | undefined {
   return providerDisplayText(found.trim(), 180);
 }
 
+/** `at 15:09`, or `on Monday at 15:09` when it is not today, as the clock of this computer has it. */
+function ownTime(at: number, now: number): string {
+  const [then, today] = [new Date(Math.ceil(at / 60_000) * 60_000), new Date(now)]; // a few seconds too early is refused again
+  const time = then.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (then.toDateString() === today.toDateString()) return `at ${time}`;
+  const isThisWeek = at - now < 6 * 86_400_000;
+  const day = then.toLocaleDateString("en-GB", isThisWeek ? { weekday: "long" } : { day: "numeric", month: "long" });
+  return `on ${day} at ${time}`;
+}
+
+/** Longer than this, "wait a minute" would be wrong. */
+const ABOUT_A_MINUTE_MS = 90_000;
+
+/**
+ * When the limit that is used up is free again. A provider sends one reset for each of its limits and the first one is kept
+ * here: with room left in that limit, its reset says nothing about the refusal (20 s for tokens, 7 minutes for requests).
+ */
+function freeAgainAt(status: ProviderUsageStatus | undefined): number | undefined {
+  const at = status?.resetAtMs;
+  if (at === undefined || !Number.isFinite(at)) return undefined;
+  return (status?.remainingRequests ?? status?.remainingTokens ?? 0) > 0 ? undefined : at;
+}
+
+const UNIT_MS: Readonly<Record<string, number>> = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/** `Please try again in 7m12s`: the wait in the provider's own words, in milliseconds. It is about the limit that refused. */
+function waitInItsWords(message: string): number | undefined {
+  const said = /\btry again in ((?:\s*(?:and )?\d+(?:\.\d+)?\s?[a-z]+){1,5})/iu.exec(message)?.[1];
+  if (said === undefined) return undefined;
+  let wait = 0;
+  for (const [, count, unit] of said.matchAll(/(\d+(?:\.\d+)?)\s?([a-z]+)/giu)) {
+    const ms = UNIT_MS[/^(?:ms|milli)/iu.test(unit!) ? "ms" : unit![0]!.toLowerCase()];
+    if (ms === undefined || !/^(?:ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)$/iu.test(unit!)) return undefined;
+    wait += Number(count) * ms;
+  }
+  return wait;
+}
+
+/** What a person can do when the provider said until when its limit is used up; undefined when it did not, or when that is soon. */
+function limitUsedUp(message: string, status: ProviderUsageStatus | undefined, now = Date.now()): string | undefined {
+  const wait = waitInItsWords(message);
+  const at = wait === undefined ? freeAgainAt(status) : now + wait;
+  if (at === undefined || at - now <= ABOUT_A_MINUTE_MS) return undefined;
+  const name = /^Model provider ([\w.:/-]{1,60}) failed:/u.exec(message)?.[1];
+  const until = ownTime(at, now).replace(/^at /u, "").replace(/^on /u, "");
+  return `Fix: the limit of ${name ?? "your plan or key"} is used up until ${until}. Choose another model with /model, or send it again then.`;
+}
+
 export function formatProviderUsageStatus(status: ProviderUsageStatus, now: number = Date.now()): string {
   const allowances: string[] = [];
   if (status.remainingRequests !== undefined) allowances.push(`${status.remainingRequests}${status.limitRequests !== undefined ? ` of ${status.limitRequests}` : ""} requests remaining`);
   if (status.remainingTokens !== undefined) allowances.push(`${status.remainingTokens}${status.limitTokens !== undefined ? ` of ${status.limitTokens}` : ""} tokens remaining`);
-  const reset = status.resetAtMs !== undefined && Number.isFinite(status.resetAtMs)
-    ? `reset at ${new Date(status.resetAtMs).toISOString()}${status.resetAtMs > now ? "" : " (now)"}`
-    : undefined;
+  const at = freeAgainAt(status);
+  const reset = at === undefined ? undefined : at > now ? `free again ${ownTime(at, now)}` : "free again now";
   return [...allowances, reset].filter((part): part is string => part !== undefined).join(" · ");
 }
 
@@ -752,11 +799,13 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       "Fix: pick another model with /model, or check that your account's plan includes this one."
     ]);
   }
-  if (isUsageLimitError(message)) {
+  const usedUp = limitUsedUp(message, status);
+  if (isUsageLimitError(message) || (usedUp !== undefined && isRateLimitError(message) && !isQuotaError(message))) {
+    const { resetAtMs: _toldAbove, ...left } = status ?? {};
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
-      "Fix: wait for the provider's usage window to reset, or switch providers with /login."
-    ], reply, status);
+      usedUp ?? "Fix: wait for the provider's usage window to reset, or switch providers with /login."
+    ], reply, usedUp === undefined ? status : left);
   }
   if (isQuotaError(message)) {
     return withDetails([
@@ -795,7 +844,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     ], reply, status);
   }
   const moreTime = moreTimeLines(message);
-  if (moreTime.length > 0) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.timeLimit, ...moreTime], reply, status);
+  if (moreTime.length > 0) return withDetails([...heldOpenLines(message) ?? [CLASSIFIED_TURN_FAILURE_HEADLINES.timeLimit], ...moreTime], reply, status);
   const tools = toolsRefusal(message);
   if (tools !== undefined) {
     return withDetails([
@@ -919,3 +968,12 @@ export function moreTimeLines(message: string): readonly string[] {
   const deadline = /exceeded its (\d+)ms operation deadline/u.exec(message)?.[1];
   return deadline === undefined ? [] : [`The answer was not complete after ${Math.round(Number(deadline) / 60_000)} minutes. Fix: resend, or type /model to pick a faster model.`];
 }
+
+/** The cause and the way on of a call that its provider only held open; undefined for any other failure. */
+function heldOpenLines(message: string): readonly [cause: string, fix: string] | undefined {
+  if (!isHeldOpen(message)) return undefined;
+  return hadBegun(message)
+    ? [CLASSIFIED_TURN_FAILURE_HEADLINES.heldAfterWords, "Fix: type /retry to try again, or /model to pick another model."]
+    : [CLASSIFIED_TURN_FAILURE_HEADLINES.heldOpen, "It may be busy. Fix: type /retry to try again, or /model to pick another model."];
+}
+import { hadBegun, isHeldOpen } from "./held-open-words.js";

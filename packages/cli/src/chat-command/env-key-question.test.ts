@@ -55,13 +55,13 @@ describe("who is asked about a key in the environment", () => {
     terminal = true,
   ) => envKeyToAsk(["--workspace", at.workspace, ...args], { env: at.env, ...io }, terminal);
 
-  it("a person at a terminal, in one line that names the variable, the provider and the model, never the key", async () => {
+  it("a person at a terminal, in one line that names the provider and the variable, never the key", async () => {
     const at = place();
     const key = await ask(at);
     expect(key).toEqual({ vendor: "openai", envVar: "OPENAI_API_KEY" });
     expect(await ask(at, ["--no-tui"])).toEqual(key);
     expect(envKeyQuestion(key!, { ...at.env, OPENAI_MODEL: "x" })).toMatch(
-      /^Found OPENAI_API_KEY\. Use OpenAI \(\S+\)\? Enter yes, Esc no $/u,
+      /^Found a key for OpenAI on this computer \(OPENAI_API_KEY\)\.$/u,
     );
     expect(envKeyQuestion(key!, at.env)).not.toContain("fake-env-key");
   });
@@ -162,7 +162,7 @@ describe("who is asked about a key in the environment", () => {
   it("names the host when a base URL sends the key to another address", () => {
     const { env } = place({ OPENAI_BASE_URL: "https://proxy.example.com/v1" });
     expect(envKeyQuestion({ vendor: "openai", envVar: "OPENAI_API_KEY" }, env)).toContain(
-      "Use OpenAI at proxy.example.com (",
+      "Found a key for OpenAI at proxy.example.com on this computer",
     );
   });
 });
@@ -231,6 +231,8 @@ describe("a chat with no model whose saved keys can not be read", () => {
   });
 });
 
+const ASKED = "A key.\n❯ Use it\n  Choose something else\n";
+
 describe("the one key press", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -245,7 +247,7 @@ describe("the one key press", () => {
       pause: () => undefined,
     });
     let answer: string | undefined;
-    void askEnvKeyQuestion("Use it? ", { stdin, write: (text) => written.push(text) }).then(
+    void askEnvKeyQuestion("A key.", { stdin, write: (text) => written.push(text) }).then(
       (value) => (answer = value),
     );
     return {
@@ -279,6 +281,25 @@ describe("the one key press", () => {
     }
   });
 
+  it("Down marks the other line and Enter takes it, Up goes back; what stays says what was chosen", async () => {
+    const moved = "\u001b[2A\r\u001b[J";
+    const question = await visible();
+    question.press("\u001b[B");
+    question.press("\u001b[B");
+    expect(question.written).toEqual([ASKED, `${moved}  Use it\n❯ Choose something else\n`]);
+    question.press("\r");
+    await question.wait(1);
+    expect(question.answer()).toBe("no");
+    const back = await visible();
+    for (const keys of ["\u001bOB", "\u001bOA", "\r"]) back.press(keys);
+    await back.wait(1);
+    expect(back.answer()).toBe("yes");
+    const escaped = await visible();
+    escaped.press("\u001b");
+    await escaped.wait(100);
+    expect(escaped.written.at(-1)).toContain("❯ Choose something else");
+  });
+
   it("an Enter typed before the question is shown, or as it appears, does not answer it", async () => {
     const question = asked();
     question.press("\r");
@@ -287,7 +308,7 @@ describe("the one key press", () => {
     await question.wait(ENV_KEY_QUIET_MS - 10);
     expect(question.written).toEqual([]);
     await question.wait(20);
-    expect(question.written).toEqual(["Use it? "]);
+    expect(question.written).toEqual([ASKED]);
     question.press("\r");
     await question.wait(ENV_KEY_TYPING_MS + 1);
     expect(question.answer()).toBeUndefined();
@@ -300,7 +321,7 @@ describe("the one key press", () => {
     const question = asked();
     for (const letter of "hello") question.press(letter);
     await question.wait(ENV_KEY_QUIET_MS + 1);
-    expect(question.written).toEqual(["Use it? "]);
+    expect(question.written).toEqual([ASKED]);
     await question.wait(600);
     question.press("\r");
     await question.wait(1);
@@ -328,7 +349,7 @@ describe("the one key press", () => {
     }
     question.press("\r");
     await question.wait(1);
-    expect(question.written).toEqual(["Use it? "]);
+    expect(question.written).toEqual([ASKED]);
     expect(question.answer()).toBeUndefined();
     question.press("\u001b"); // still within the pause
     await question.wait(200);

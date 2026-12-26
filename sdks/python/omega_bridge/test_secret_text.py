@@ -156,6 +156,51 @@ class SecretText(unittest.TestCase):
         self.assertEqual(hide_sent(text, sent, {}, True), text)
         self.assertEqual(hide_sent(text, sent, {}, False), f"input_value={{'diagnosis': '{MARK}...': 'in March'}}, id... vere'")
 
+    def test_a_part_of_a_value_of_the_environment_is_hidden_with_and_without_contents(self):
+        # What libraries write of an address or a setting that they cannot use: the password alone, or a piece of it.
+        word, rough, key = "sword-of-ann-4", "quay7/lane#nine@pier", made(24)
+        environment = {"DATABASE_URL": f"postgres://desk:{word}@db.h.test/claims", "CACHE_URL": "redis://:s%C3%A9same%2Fopen@cache.h.test/0",
+                       "OLD_URL": f"postgresql://desk:{rough}@db.h.test/x", "DSN": "host=db.h.test user=desk password='two words' port=5432",
+                       "STORE": "DefaultEndpointsProtocol=https;AccountName=desk;Password=pw-of-the-store;", "MODE": "a=b max_tokens=4096", "PORT": "5432",
+                       "PLAIN_URL": "postgres://db.h.test:5432/x?application_name=ann@h.test", "ESCAPED_URL": "https://desk:Bay7%3ALane@h.test", "JSON": '{"db": {"password": "pier 9 east"}}', "BACK_URL": r"https://desk:Harbour\Lane9@h.test"}
+        for text, hidden in ((f'invalid integer value "{word}" for connection option "port"', f'invalid integer value "{MARK}" for connection option "port"'),
+                             (f"Failed to resolve 'desk:{word}@db.h.test'", f"Failed to resolve 'desk:{MARK}@db.h.test'"),
+                             ("WRONGPASS for s\u00e9same/open", f"WRONGPASS for {MARK}"), ("cannot use two words here", f"cannot use {MARK} here"),
+                             ("Port could not be cast to integer value as 'quay7'", f"Port could not be cast to integer value as '{MARK}'"),
+                             ("nonnumeric port: 'Lane'", f"nonnumeric port: '{MARK}'"), ("no host desk:Harbour", f"no host desk:{MARK}"), ("no pier 9 east", f"no {MARK}"),
+                             ("signature of pw-of-the-store is wrong", f"signature of {MARK} is wrong")):
+            for contents in (True, False):
+                self.assertEqual(hide_sent(text, ({"claim": "C-1"},), environment, contents), hidden)
+            self.assertNotRegex(hide_sent('database "lane#nine@pier@db.h.test/x" does not exist', (), environment, contents), "lane|nine|pier")
+        # The whole address goes as one without contents, its server too.
+        self.assertEqual(hide_sent(f"bad {environment['DATABASE_URL']}!", (), environment, False), f"bad {MARK}!")
+        for contents in (True, False):  # So does a key in the middle of a text that was sent.
+            self.assertEqual(hide_sent(f"bad key {key}", ({"note": f"use the key {key} for C-307"},), {}, contents), f"bad key {MARK}")
+            self.assertEqual(hide_sent("port 5432 of a is b, 4096", (), environment, contents), "port 5432 of a is b, 4096")
+
+    def test_a_password_that_is_an_ordinary_word_leaves_other_words(self):
+        for value, text in (("host=localhost dbname=shop user=shop password=shop", "no file /home/alice/shop/list.json"),
+                            ("postgres://postgres:postgres@db.h.test/postgres", 'database "postgres" does not exist'),
+                            ("postgres://desk:claims-desk-1@claims-desk-1:5432/x", "cannot reach claims-desk-1"), ("token=user", 'relation "users" does not exist'),
+                            ("http://[::1]:8080/pkg/@scope/name", "no route to [::1]:8080/pkg/"), ("redis://:%2F%2F@cache/0", "see https://docs.h.test/x")):
+            for contents in (True, False):
+                self.assertEqual(hide_sent(text, (), {"SETTING": value}, contents), text)
+        # A setting that names no secret is none.
+        for value, text in (("token_url=https://login.h.test/oauth/token", "no route to https://login.h.test/oauth/token"), ("api_key_header=X-Shop-Key", "no header X-Shop-Key"),
+                            ("ssl.key.password=/run/secrets/kafka", "no such file: /run/secrets/kafka"), ("token_ttl=86400 token_limit=8000", "more than 8000 in 86400 s"),
+                            ("mongodb://a.h.test:27017,b.h.test:27017/x?user=ann@h.test", "no answer from b.h.test:27017")):
+            self.assertEqual(hide_sent(text, (), {"SETTING": value}, True), text)
+        # In its place such a word is hidden all the same, also without the scheme in front.
+        for contents in (True, False):
+            self.assertNotIn("guest", hide_sent("cannot reach desk:guest@db.h.test", (), {"SETTING": "redis://desk:guest@db.h.test/0"}, contents))
+        self.assertEqual(hide_secrets("cannot open postgres://desk:shop@db.h.test/x with password=shop"), f"cannot open postgres://{MARK}@db.h.test/x with password={MARK}")
+
+    def test_a_long_value_of_the_environment_does_not_hold_up_an_error(self):
+        for piece in ("postgres://a:", "a=", "a='", "password=a@", "a://b:c@", "a ", "redis://:a/@", "x =", "postgres://", "p=\"'", "://a:b/@"):
+            began = time.perf_counter()
+            secrets_of_environment({"LONG": (piece * 60_000)[:120_000]}, "bad")
+            self.assertLess(time.perf_counter() - began, 2, piece)
+
     def test_a_text_is_hidden_as_json_writes_it(self):
         value = 'Z\u00fcrich: "Ann\'s" invoice\nof M\u00e4rz'
         for written in (value, repr(value), json.dumps(value), json.dumps(value, ensure_ascii=False)):

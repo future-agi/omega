@@ -379,7 +379,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   // The tree as of the last event before the deadline: the partial result names the members that finished in time.
   const retainedFold = createSocietyTreeFold();
   try {
-    return await runBoundedSocietyChatTurn({ ...input, signal: bound.signal, shareTools: shareTools ?? false,
+    return await bound.within(() => runBoundedSocietyChatTurn({ ...input, signal: bound.signal, shareTools: shareTools ?? false,
       ...(input.workerExecutor !== undefined ? { workerExecutor: ledger.fixedMemberRunner(input.workerExecutor) } : {}),
       getWorkBlockReason: () => input.getWorkBlockReason?.() ?? ledger.blockReason(),
       onEvent: (event) => {
@@ -393,7 +393,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
       ...(input.onTreeModel !== undefined ? {
         onTreeModel: (fold: SocietyTreeFold) => { if (bound.reason() === undefined) input.onTreeModel?.(fold); },
       } : {}),
-    }, bound, provider, diagnostics, planLog);
+    }, bound, provider, diagnostics, planLog));
   } catch (error) {
     if (bound.reason() !== "deadline") {
       input.signal?.throwIfAborted();
@@ -469,7 +469,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     {
       provider,
       executionRecorder: diagnostics, planLog,
-      maxWallClockMs: Math.max(0, bound.deadlineAt - Date.now()),
+      maxWallClockMs: Math.max(0, bound.timeLeftMs()),
       ...(seedRoster.length > 0 ? { roles: seedRoster } : {}),
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),

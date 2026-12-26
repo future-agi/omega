@@ -371,6 +371,32 @@ describe("background tasks on the team board", () => {
     expect(boards.message?.toBegin).toBe(2);
   });
 
+  it("what Omega does itself of its plan, after all helpers are done, is no helper that has not begun", () => {
+    const plan = {
+      mode: "tree",
+      nodes: ["researcher", "researcher", "society", "sandbox"].map((lane) => ({ lane })),
+    } as unknown as ChatTaskPlan;
+    const played = (last: "done" | "failed", how: "ended" | "stopped by you"): TeamBoardModel => {
+      const { boards, to, reports, task, end, says } = chat();
+      says(WISH);
+      tellPlan(to.onTeamWatch, plan);
+      const two = LAPTOPS.slice(0, 2).map((name, index) => task(`bg-${index + 1}`, name));
+      for (const one of two) reports.began(one, "omega");
+      const board = boards.running!;
+      end(two[0]!, "done", "Good.");
+      end(two[1]!, last, "Good.");
+      expect(rowOf(board)).toContain("2 to come");
+      boards.messageEnded(how, how === "ended" ? "I built the rest myself." : undefined);
+      return board;
+    };
+    const whole = played("done", "ended");
+    expect(rowOf(whole)).toMatch(/2 helpers: 2 done|2 tasks: 2 done/u);
+    expect(drawn(whole)).not.toMatch(/not begun|never begun|to come/u);
+    // Where one failed, or you stopped it, somebody may miss the rest: it is said.
+    expect(rowOf(played("failed", "ended"))).toContain("2 not begun");
+    expect(rowOf(played("done", "stopped by you"))).toContain("2 not begun");
+  });
+
   it("the row and /team name the same team, also when background tasks end after a later team", () => {
     const { boards, to, reports, task, end, says } = chat();
     says(WISH);

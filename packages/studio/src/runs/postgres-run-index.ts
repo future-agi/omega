@@ -11,6 +11,7 @@
 // `revisionOwnership` (the synchronous SQLite gates) does not exist here: `revisionGates` are the Postgres gates
 // (runs/postgres-revision-ownership.ts), each handing its callback the recorder's writes bound to the gate's own transaction.
 
+import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
 import type { JsonObject, WorkflowBreakpoints } from "@omega/core";
 import { publishedRequestMetadata, type StudioRunStatus } from "@omega/studio-protocol";
 import { ownRuntime, revisionOwner, runtimeKey, type RevisionOwnership, type RuntimeIdentity } from "../store/revision-ownership.js";
@@ -27,14 +28,16 @@ import { PostgresRunRevision, type AdmittedRunRecord, type QueuedRevisionWork } 
 import type { QueuedRevisionRequest, ThreadAdmissionInput, ThreadAdmissionReservation } from "../store/revision-work.js";
 import { PostgresStudioRuntimeLeases } from "./postgres-runtime-leases.js";
 import {
-  entryFromRow, json, LIGHT_COLUMNS, ownIncarnation, startMetadataJson, StudioRunOwnershipLost, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry,
+  entriesWithoutBulk, entryFromRow, json, LIGHT_COLUMNS, LISTED_COLUMNS, ownIncarnation, withNewest, startMetadataJson, StudioRunOwnershipLost, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry,
   type StudioRunOwner, type StudioRunProgress, type StudioRunStart
 } from "./run-index.js";
-import { readOf } from "./run-row.js";
+import { listOf, readOf } from "./run-row.js";
 import type { StudioGatedRunWrites, StudioRevisionGates, StudioRunIndexStore } from "./run-store.js";
 
 /** Byte order, as SQLite compares text: list order and the change signature do not depend on the database's collation. */
 const C = 'COLLATE "C"';
+/** What a NUL and half of an emoji are in a JSON text: the database's JSON functions refuse such a text whole. */
+const ODD_ESCAPE = "\\\\u(0000|d[89a-f])";
 
 /** A run that waits to start: no owner, no attempt yet. */
 export type QueuedRunRow = Pick<StudioRunStart, "id" | "workflowId" | "createdAt" | "workflow" | "input" | "breakpoints">;
@@ -78,10 +81,12 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   /** The managed-revision gates (runs/postgres-revision-ownership.ts), each handing its callback the writes bound to its transaction. */
   readonly revisionGates: StudioRevisionGates;
 
-  /** One run with every checkpoint; asked by `runRow` (runs/run-row.ts): without any. */
+  /** One run with every checkpoint; asked by `runRow` or `lightRun` (runs/run-row.ts): without any. */
   async get(id: string): Promise<StudioRunIndexEntry | undefined> {
-    if (readOf(arguments) === "whole") return this.entry(this.sql, id);
-    const row = (await this.sql("SELECT * FROM studio_runs WHERE id = $1", [id])).rows[0];
+    const how = readOf(arguments);
+    if (how === "whole") return this.entry(this.sql, id);
+    const columns = how === "row" ? "*" : `${LIGHT_COLUMNS}, '[]' AS steps_json, '[]' AS checkpoints_json`;
+    const row = (await this.sql(`SELECT ${columns} FROM studio_runs WHERE id = $1`, [id])).rows[0];
     return row === undefined ? undefined : entryFromRow(row, []);
   }
 
@@ -92,7 +97,22 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
 
   /** Each run with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   async list(): Promise<StudioRunIndexEntry[]> {
-    return this.entries(`ORDER BY created_at ${C} DESC, id ${C} ASC`);
+    const order = `ORDER BY created_at ${C} DESC, id ${C} ASC`;
+    if (listOf(arguments) === "whole") return this.entries(order);
+    const listed = entriesWithoutBulk((await this.sql(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${order}`)).rows);
+    const newest = new Map<string, unknown>();
+    for (const { id, workflow } of listed) {
+      if (!isBridgeWorkflow(workflow)) continue;
+      newest.set(id, await this.newestCheckpoint(id).catch(() => undefined)); // more than one read takes: listed without it
+    }
+    return listed.map((entry) => withNewest(entry, newest.get(entry.id)));
+  }
+
+  /** The newest checkpoint of the row, as JSON. A text with a NUL or half of an emoji, which the database's JSON functions refuse, is read whole. */
+  private async newestCheckpoint(id: string): Promise<unknown> {
+    const row = (await this.sql(`SELECT CASE WHEN odd THEN list END AS whole, CASE WHEN odd THEN NULL ELSE (list::json -> -1)::text END AS newest
+      FROM (SELECT checkpoints_json AS list, checkpoints_json ~ '${ODD_ESCAPE}' AS odd FROM studio_runs WHERE id = $1 OFFSET 0) AS one`, [id])).rows[0];
+    return typeof row?.whole === "string" ? JSON.stringify((JSON.parse(row.whole) as unknown[]).at(-1)) : row?.newest;
   }
 
   /** The runs' rows; when one answer cannot hold them, one by one, and one that cannot be read comes without its steps and checkpoints: it hides no other run. */
@@ -119,7 +139,9 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
   }
 
   async running(): Promise<StudioRunIndexEntry[]> {
-    return this.entries("WHERE status = 'running'");
+    const which = "WHERE status = 'running'";
+    return listOf(arguments) === "whole" ? this.entries(which)
+      : entriesWithoutBulk((await this.sql(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${which}`)).rows);
   }
 
   async start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void> {

@@ -139,7 +139,7 @@ The factory checks its own options: a `defaultDepth` outside 0 to 3, `defaultRol
 
 <details><summary>Source</summary>
 
-The factory, its defaults and its checks: `packages/core/src/delegate-society-tool.ts:483-541`. The default roles and depth: `packages/core/src/delegate-society-tool.ts:181-189`. The input schema: `packages/core/src/delegate-society-tool.ts:1211-1256`. The tree run: `packages/core/src/delegate-society-tool.ts:869-882`.
+The factory, its defaults and its checks: `packages/core/src/delegate-society-tool.ts:490-548`. The default roles and depth: `packages/core/src/delegate-society-tool.ts:188-196`. The input schema: `packages/core/src/delegate-society-tool.ts:1229-1274`. The tree run: `packages/core/src/delegate-society-tool.ts:887-900`.
 
 </details>
 
@@ -190,7 +190,7 @@ When a lane fails, the result says `ok: false` and carries an `answerConstraint`
 
 <details><summary>Source</summary>
 
-The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts:978-1125`. The `answerConstraint` for a failed lane: `packages/core/src/delegate-society-tool.ts:1000-1066`. Failed lanes are the members whose work threw: `packages/core/src/delegate-society-derive.ts:98-141`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9815-9818`.
+The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts:996-1143`. The `answerConstraint` for a failed lane: `packages/core/src/delegate-society-tool.ts:1018-1084`. Failed lanes are the members whose work threw: `packages/core/src/delegate-society-derive.ts:98-141`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9819-9822`.
 
 </details>
 
@@ -248,7 +248,7 @@ A refused proposal costs no member call, so the drill makes two member calls in 
 
 <details><summary>Source</summary>
 
-The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:160-169`, `packages/core/src/delegate-society-tool.ts:1259-1340`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:658-665`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1382-1393`, `packages/core/src/delegate-society-tool.ts:1416-1436`, `packages/core/src/delegate-society-tool.ts:1881-1903`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1499-1510`, `packages/core/src/delegate-society-tool.ts:1707-1722`.
+The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:161-170`, `packages/core/src/delegate-society-tool.ts:1282-1363`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:665-672`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1407-1418`, `packages/core/src/delegate-society-tool.ts:1441-1461`, `packages/core/src/delegate-society-tool.ts:1921-1943`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1524-1535`, `packages/core/src/delegate-society-tool.ts:1732-1747`.
 
 </details>
 
@@ -300,7 +300,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 >
 <details><summary>Source</summary>
 
-The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4590-4616`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:654-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:492`, `packages/core/src/delegate-society-tool.ts:788`.
+The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:730-734`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:907-922`; the quoted-text check: `packages/core/src/society-runtime.ts:4590-4616`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:840-842`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:661-724`. The peer-check default: `packages/core/src/delegate-society-tool.ts:499`, `packages/core/src/delegate-society-tool.ts:800`.
 
 </details>
 

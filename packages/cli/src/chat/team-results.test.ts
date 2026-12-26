@@ -8,9 +8,16 @@ import {
   teamResultsText,
   withoutTeamResults,
 } from "./team-results.js";
-import { createFailedTurnRecord, failedTurnMessage, stoppedTurnWork } from "./turn-checkpoint.js";
+import {
+  createFailedTurnRecord,
+  failedTurnMessage,
+  type TurnWorkInput,
+  turnWork,
+} from "./turn-checkpoint.js";
+import { TURN_STOPPED } from "./turn-work-done.js";
 import { resumedConversationMessages } from "./tui/resumed-transcript.js";
 
+const stopped = (...work: TurnWorkInput) => turnWork(TURN_STOPPED, ...work);
 const result = (name: string, content: JsonValue): ToolResult => ({
   id: `${name}-1`,
   name,
@@ -165,7 +172,7 @@ describe("the row of a turn that did not end behind a team", () => {
   });
 
   it("and when it was stopped", () => {
-    expect(stoppedTurnWork([call], [found])).toMatch(
+    expect(stopped([call], [found])).toMatch(
       /^\[the user stopped this turn before it was finished\]\nTools that ran [^\n]+\n- run_task_tree: finished\n\nWhat the teams [^\n]+\n- run_task_tree "Part one": "PART-1-RESULT"$/u,
     );
   });
@@ -179,7 +186,7 @@ describe("the row of a turn that did not end behind a team", () => {
     );
     expect(JSON.stringify(row)).toContain("the key is");
     expect(JSON.stringify(row)).not.toContain(key);
-    expect(stoppedTurnWork([call], [told])).not.toContain(key);
+    expect(stopped([call], [told])).not.toContain(key);
   });
 
   it("a chat that is opened again shows a person one line in its place", async () => {
@@ -191,10 +198,10 @@ describe("the row of a turn that did not end behind a team", () => {
     const [shown] = resumedConversationMessages([failedTurnMessage(record)]);
     expect(shown!.text).toMatch(/\n\nWhat the team found is kept, and Omega goes on from it\.$/u);
     expect(shown!.text).not.toContain("PART-1-RESULT");
-    const stopped = stoppedTurnWork([call], [found])!;
-    expect(withoutTeamResults(stopped)).not.toContain("PART-1-RESULT");
+    const row = stopped([call], [found])!;
+    expect(withoutTeamResults(row)).not.toContain("PART-1-RESULT");
     // An answer that only quotes the heading stays as it is.
-    const quoted = `${stopped}\nand then some words`;
+    const quoted = `${row}\nand then some words`;
     expect(withoutTeamResults(quoted)).toBe(quoted);
   });
 });

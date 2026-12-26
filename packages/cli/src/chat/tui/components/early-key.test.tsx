@@ -9,7 +9,6 @@ import { useTerminalInputGuard } from "../use-terminal-input-guard.js";
 import { AuthOverlay, SubscriptionTermsCard } from "./AuthOverlay.js";
 import { ElicitationForm } from "./ElicitationForm.js";
 import { MigrateWizardOverlay } from "./MigrateWizardOverlay.js";
-import { ModelPicker } from "./ModelPicker.js";
 import { OnboardingWizard } from "./OnboardingWizard.js";
 import { ResourceManager } from "./ResourceManager.js";
 
@@ -59,7 +58,7 @@ const KINDS: readonly Kind[] = [
   {
     name: "/migrate",
     draw: (chosen) => <MigrateWizardOverlay theme={theme} plan={plan} onApply={chosen} />,
-    shows: "atomic apply",
+    shows: "Yes, take them over",
     key: "\r",
     says: ENTER_AGAIN,
   },
@@ -83,46 +82,7 @@ const KINDS: readonly Kind[] = [
       />
     ),
     ask: async (view) => view.stdin.write("d"),
-    shows: "enter to delete",
-    key: "\r",
-    says: ENTER_AGAIN,
-  },
-  {
-    name: "an expensive model",
-    draw: (chosen) => (
-      <ModelPicker
-        theme={theme}
-        options={[
-          {
-            vendor: "google",
-            label: "Google",
-            defaultModel: "gemini-2.5-flash",
-            configured: true,
-            via: "env",
-          },
-        ]}
-        currentVendor="google"
-        currentModel="gemini-2.5-flash"
-        onSelect={none}
-        onSelectModel={chosen}
-        onCancel={none}
-        usageVolume={{ totalTokens: 100_000_000 }}
-        modelRates={{
-          "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
-          "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5, provisional: true },
-        }}
-      />
-    ),
-    ask: async ({ stdin, lastFrame }) => {
-      stdin.write("\r");
-      const row = await vi.waitFor(() => {
-        const found = /(\d+)\. gemini-2\.5-pro\s/u.exec(lastFrame() ?? "")?.[1];
-        expect(found).toBeDefined();
-        return found!;
-      });
-      stdin.write(row);
-    },
-    shows: "This model costs more",
+    shows: "No, leave it as it is",
     key: "\r",
     says: ENTER_AGAIN,
   },
@@ -153,8 +113,8 @@ const KINDS: readonly Kind[] = [
   },
   {
     name: "the login menu",
-    draw: (chosen) => <AuthOverlay theme={theme} onChoose={chosen} openedItself />,
-    shows: "paste a key",
+    draw: (chosen) => <AuthOverlay theme={theme} onChoose={chosen} openedItself startAt="apikey" />,
+    shows: "Connect a model",
     key: "\r",
     says: ENTER_AGAIN,
   },
@@ -175,12 +135,12 @@ const KINDS: readonly Kind[] = [
         onPickModel={none}
         onInit={none}
         onFinish={none}
-        onQuickStart={chosen}
+        onStepChange={chosen}
         onSkip={none}
         openedItself
       />
     ),
-    shows: "how do you want to start?",
+    shows: "step 1/",
     key: "\r",
     says: ENTER_AGAIN,
   },

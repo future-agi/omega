@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import {
+import { looksLikeTypedKey, mayBePieceOfKey,
   credentialValueMustBeHidden,
   isCredentialKeyName,
   isNotSecretValue,
@@ -189,5 +189,41 @@ describe("Omega command template credential verdict", () => {
   ])("hides the non-template %j", (value) => {
     expect(isNotSecretValue(value)).toBe(false);
     expect(credentialValueMustBeHidden(value)).toBe(true);
+  });
+});
+
+describe("what is a key where a word, an address or a yes belongs", () => {
+  const run = "4f8e9a1c2b7d6e5f";
+  it.each([
+    ["sk", "a"].join("-"),
+    `${run}${run}`,
+    `jina_${run}`,
+    `tvly-dev-${run}`,
+    "4f8e9a1c-2b7d-4e5f-8a9b-0c1d2e3f4a5b",
+    `export OPENAI_API_KEY=${["sk", "proj", "a"].join("-")}`,
+    "MY_TOKEN = abc",
+    `${run}${run}.${run}`,
+    `my key is ${["sk", "a"].join("-")}`,
+    "Bearer abc",
+  ])("%s", (text) => expect(looksLikeTypedKey(text)).toBe(true));
+
+  it.each([
+    "yes",
+    "no thanks",
+    "openai",
+    "gpt-6.3-astra",
+    "claude-opus-4-20250514",
+    "accounts/fireworks/models/deepseek-v4-flash",
+    "meta-llama/Llama-3.3-70B-Instruct",
+    "https://api.example.com/v1",
+    "integrate.api.nvidia.com/v1",
+    "localhost:8000/v1",
+    "/Users/alice/Library/key-2026.json",
+    "ask-me@example.com",
+  ])("not %s", (text) => expect(looksLikeTypedKey(text)).toBe(false));
+
+  it("knows what may be a piece of one", () => {
+    expect([run.slice(0, 9), "ab12cd"].every(mayBePieceOfKey)).toBe(true);
+    expect(["yes", "openai", "qwen3", "gpt-5.5", "two words 12"].some(mayBePieceOfKey)).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { withShortKeys } from "./typed-keys.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -67,8 +68,9 @@ export async function writeDeepResearchBrief(input: {
   readonly question: string;
   readonly result: string;
 }): Promise<DeepResearchFileReceipt> {
-  const slug = deepResearchSlug(input.question);
-  const markdown = ensureResearchBriefShape(input.question, input.result);
+  const question = withShortKeys(input.question);
+  const slug = deepResearchSlug(question);
+  const markdown = withShortKeys(ensureResearchBriefShape(question, input.result));
   await mkdir(path.resolve(input.workspaceRoot, "research"), { recursive: true });
   // Never overwrite an earlier (possibly edited) brief: a repeat question gets `<slug>-2.md`, `-3`, ...
   let relativePath = "";

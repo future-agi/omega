@@ -74,7 +74,7 @@ it("a prompt held from an earlier session is never sent by /resume, and still wa
   expect(reopened.turnQueue.shiftNext()).toBeUndefined(); // held: the queue sends nothing by itself
   said.length = 0;
   reopened.dispatchSlash!("/resume session-b");
-  await vi.waitFor(() => expect(said.join(" ")).toContain("switched to session session-b"), {
+  await vi.waitFor(() => expect(said.join(" ")).toContain("is open again: "), {
     timeout: 20_000,
   });
   expect(reopened.turnQueue.shiftNext()).toBeUndefined();

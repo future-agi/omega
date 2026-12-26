@@ -74,7 +74,7 @@ async function askCard(send: (stdin: PassThrough) => Promise<void>, before?: str
   try {
     if (before !== undefined) stdin.write(before);
     await delay(10);
-    const answer = reader.read(stdout, () => {}, 9_000, undefined, "card");
+    const answer = reader.read(stdout, () => void stdout.write("Card"), 9_000, undefined, "card");
     await delay(200);
     await send(stdin);
     return { ...(await answer), printed };
@@ -135,6 +135,50 @@ it("a line sent while the card settles is not an answer, and the card says so", 
     stdin.destroy();
     stdout.destroy();
   }
+});
+it("a card in the background sets the terminal, so that the system stops it there until `fg`", async () => {
+  const modes: boolean[] = [];
+  const stdin = Object.assign(new PassThrough(), { isRaw: true, setRawMode: (mode: boolean) => modes.push(mode) });
+  const stdout = new PassThrough();
+  const reader = codeWorkerAnswerReader(stdin);
+  try {
+    const answer = reader.read(stdout, () => {}, 9_000, undefined, "card");
+    await delay(200);
+    process.emit("SIGCONT");
+    expect(modes).toEqual([false, true]);
+    await delay(300);
+    stdin.write("o\r");
+    expect(await answer).toEqual({ line: "o", ending: "answer" });
+  } finally {
+    reader.close();
+    stdin.destroy();
+    stdout.destroy();
+  }
+});
+it.each([
+  ["typed behind the stop", "g", "o\r"],
+  ["begun before the stop", "", "g"],
+])("a card asks anew after a stop, and an answer %s does not count", async (_, before, behind) => {
+  const got = await askCard(async (stdin) => {
+    await typeSlowly(stdin, before);
+    stdin.write(behind);
+    process.nextTick(() => process.emit("SIGCONT")); // Node reads the keys first and tells the stop then
+    await delay(300);
+    await typeSlowly(stdin, "o\r");
+  });
+  expect(got).toMatchObject({ line: "o", ending: "answer" });
+  expect(got.printed.match(/Card/gu)).toHaveLength(2);
+});
+it("an answer right before a stop does not count behind it", async () => {
+  const got = await askCard(async (stdin) => {
+    stdin.write("g\r");
+    await delay(20);
+    process.emit("SIGCONT");
+    await delay(300);
+    await typeSlowly(stdin, "o\r");
+  });
+  expect(got).toMatchObject({ line: "o", ending: "answer" });
+  expect(process.listenerCount("SIGCONT")).toBe(0);
 });
 it("nothing between paste marks is an answer, nor what was typed before the paste on its line", async () => {
   const got = await askCard((stdin) => typeSlowly(stdin, "o", "\x1b[200~\r", "o\r", "o\r\x1b[20", "1~", "d\r"));

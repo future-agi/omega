@@ -350,7 +350,7 @@ async function chatAtComposer(
   steps: "open" | "closed" = "open",
 ): Promise<ChatSession> {
   const session = new ChatSession(freshMachine(extra), cols, rows);
-  await session.until("type a task", "the composer", 240_000);
+  await session.until("What should we do?", "the composer", 240_000);
   await sleep(1_500);
   if (steps === "open") {
     await session.submit("/verbose verbose");
@@ -509,7 +509,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      const after = await session.until(/type a task/, "the answer and the empty input", 30_000);
+      const after = await session.until(/What should we do\?/, "the answer and the empty input", 30_000);
       expect(after).not.toContain("Esc stops");
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
@@ -541,7 +541,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      await session.until(/✓ done(?: in \d+s|…)|type a task/u, "the settled summary, cut off in 60 columns", 30_000);
+      await session.until(/✓ done(?: in \d+s|…)|What should we do\?/u, "the settled summary, cut off in 60 columns", 30_000);
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
       await session.close();

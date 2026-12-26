@@ -24,11 +24,19 @@ export interface UpdateCheckState {
   readonly missingPackage?: string;
   /** The background update keeps the installed version: it cannot tell whether another Omega is open. "told" once a launch said so. */
   readonly sessionsUnclear?: "new" | "told";
+  /** When npm's background update could not install `latestVersion`. It tries that version again a day later. */
+  readonly failedAt?: number;
+  /** The person was told that Omega does not look for new versions while usage data is off. Kept by every write. */
+  readonly looksOffTold?: true;
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
 }
 
 export const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** An install that npm or Homebrew owns looks more often: in an open chat after this time, */
+export const OPEN_CHAT_LOOK_MS = 60 * 60 * 1000;
+/** and at every start, unless the last look is younger than this. Windows opened one after the other need one look. */
+export const START_LOOK_MS = 5 * 60 * 1000;
 const CACHE_FILE = "update-check.json";
 
 /** Absolute path of the per-user notice cache (`~/.omega/update-check.json`; honors OMEGA_HOME). */
@@ -64,6 +72,8 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
       ...(typeof record["missingPackage"] === "string" && record["missingPackage"].length > 0 ? { missingPackage: record["missingPackage"] } : {}),
       ...(record["sessionsUnclear"] === "new" || record["sessionsUnclear"] === "told" ? { sessionsUnclear: record["sessionsUnclear"] } : {}),
+      ...(typeof record["failedAt"] === "number" ? { failedAt: record["failedAt"] } : {}),
+      ...(record["looksOffTold"] === true ? { looksOffTold: true as const } : {}),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
   } catch {
@@ -78,7 +88,8 @@ export function persistUpdateCheckState(state: UpdateCheckState, env: NodeJS.Pro
     const file = updateCheckCachePath(env);
     mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.tmp-${process.pid.toString(36)}`;
-    writeFileSync(tmp, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+    const told = state.looksOffTold ?? readUpdateCheckState(env)?.looksOffTold;
+    writeFileSync(tmp, `${JSON.stringify({ ...state, ...(told === undefined ? {} : { looksOffTold: told }) })}\n`, { mode: 0o600 });
     try {
       chmodSync(tmp, 0o600); // `mode` only applies on create; enforce on rewrite of a leftover tmp too
     } catch {
@@ -184,5 +195,5 @@ export function updateCheckDue(state: UpdateCheckState | undefined, now: number,
   if (state?.lastCheck === undefined) {
     return true;
   }
-  return now - state.lastCheck >= intervalMs;
+  return Math.abs(now - state.lastCheck) >= intervalMs; // a clock that was set back must not stop it
 }

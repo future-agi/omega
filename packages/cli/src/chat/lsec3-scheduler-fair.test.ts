@@ -81,7 +81,7 @@ function oneShot(prompt: string, at: number): ScheduledTask {
     trigger: { kind: "once", at },
     createdAt: START_TIME,
     status: "pending",
-    fireCount: 0,
+    fireCount: 0, ranAt: "provider",
   };
 }
 
@@ -94,7 +94,7 @@ it("gives buffered operator input and exit a turn between recurring scheduled su
     prompt,
     status: "recurring",
     createdAt: START_TIME,
-    fireCount: 0,
+    fireCount: 0, ranAt: "provider",
     trigger: { kind: "every", intervalMs: 1_000, nextAt: START_TIME },
   }));
   const lineSource = inputSource.lineSource;

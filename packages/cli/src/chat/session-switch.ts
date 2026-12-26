@@ -44,6 +44,29 @@ export function bindLiveChatSession(store: object, ref: ChatLiveSessionRef): voi
   };
   liveSessionsByStore.set(store, state);
   lastBoundLiveSession = state;
+  for (const opened of [...openedListeners]) opened();
+}
+
+/** Told each time that a chat becomes the open one of this process. */
+const openedListeners = new Set<() => void>();
+
+/**
+ * Whether the chat `sessionId` becomes the open one by `command`: true as soon as it is, false when the command has ended without it.
+ * `/resume` leaves a chat closed that may not go where this window sends its messages.
+ */
+export async function becomesOpenChat(sessionId: string, command: Promise<unknown>): Promise<boolean> {
+  const isOpen = (): boolean => currentLiveChatSessionRef()?.sessionId === sessionId;
+  return await new Promise((resolve) => {
+    const end = (): void => {
+      openedListeners.delete(opened);
+      resolve(isOpen());
+    };
+    const opened = (): void => {
+      if (isOpen()) end();
+    };
+    openedListeners.add(opened);
+    command.then(end, end);
+  });
 }
 
 /** The current live session for this store, if one was bound. */
@@ -70,6 +93,7 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef)
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
   state.aliasRecordIds.delete(target.recordId);
+  for (const opened of [...openedListeners]) opened();
   return previous;
 }
 

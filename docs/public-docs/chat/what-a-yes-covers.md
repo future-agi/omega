@@ -5,20 +5,32 @@ This page says how an approval card of `omega chat` takes your answer, what a ye
 
 ## Answer a card
 
-You can answer in words too. `yes`, `y` or `ok` and Enter allows the call this one time; `no` or `n` and Enter denies it. A yes in other words or with a typing mistake, such as `yes, please`, `sure` or `yse`, is no answer yet: the card asks for `1` or Esc. Any other sentence and Enter denies the call and goes to Omega at once, so it can do what you wrote instead. What you type stands on the card, with what Enter will do; Backspace deletes it.
+You can answer in words too. `yes`, `y` or `ok` and Enter allows the call this one time; `no` or `n` and Enter denies it. A yes in other words or with a typing mistake, such as `yes, please`, `sure` or `yse`, is no answer yet: the card asks for `1` or Esc. Any other sentence and Enter denies the call and goes to Omega at once, so it can do what you wrote instead. Only that call stays denied: what you asked for gets a card of its own where it needs one. What you type stands on the card, with what Enter will do; Backspace deletes it.
 
-Enter with nothing typed takes the marked choice, which the last line of the card names. Only a file edit inside the folder opens on yes, because `/undo` takes it back; every other card opens on no. If you press Enter on a no that the card itself had marked, nothing has run yet: press `1` within four seconds to allow the call after all, or Enter to go on.
+Enter with nothing typed takes the marked choice, the one with `❯` in front. `Yes` is marked only on a file edit inside the folder, because `/undo` takes it back, on a web search, and on a page that you or a search named. On every other card, and for every command, `No` is marked, and Enter there is a no. On a card where `Yes` is marked, an Enter within three seconds of your last key for the message does nothing, since it can still be for that; press it again in a moment.
 
 A sentence you were typing for the chat never answers a card:
 
 - A card takes keys after about a third of a second, or 1.5 seconds when it comes up over another window such as `/model`. A key that came sooner is not used, and the card says so; press it again.
-- Text that you were typing when the card came goes on into your message until you pause. A `1` or `2` in it goes there too, and the card says so: press it again to answer. On a card for something that cannot be taken back, such as a delete, every number stays text until you pause.
-- A digit marks its answer at once and counts when nothing follows it for 0.7 seconds, so `1 more thing` is a sentence. With Enter it counts at once; any other key takes it back. If you press the same digit again and again, it counts 2 seconds after the first press at the latest.
+- Text that you were typing when the card came goes on into your message until you pause, and so does a number in it.
+- While you write a message, a number alone does not answer, because it can belong to your text. The card says how to give that answer: Enter twice for `1`, and the arrow to its row and Enter for an answer that holds longer. Three seconds after the last word a number alone answers again. The left and right arrows choose nothing on the card while a message stands in the box.
+- `1` marks `Yes` at once and counts when nothing follows it for 0.7 seconds, so `1 more thing` is a sentence. With Enter it counts at once; any other key takes it back. If you press it again and again, it counts 2 seconds after the first press at the latest.
+- `2` and `3` only mark the choice that covers more. Enter takes it once the mark has stood there for a second. In a window with very few rows, where the numbers stand on the card, `2` answers by itself.
 - The key that answered one card waits 0.8 seconds on the next one when that comes within a second behind your answer, and always on a card for something that cannot be taken back, such as a delete.
-- While a message you began stands in the message line, `1`, `y` or `n` and Enter does not answer at once: the card asks for a second Enter. If you write on instead, it goes into your message. `2` and Enter goes there too. A digit alone and Esc answer as always.
+- While a message you began stands in the message line, Enter alone answers nothing until you have moved the mark. `1`, `y` or `n` and Enter does not answer at once: the card asks for a second Enter. If you write on instead, it goes into your message. `2` and Enter goes there too. Esc answers at once, and a digit alone when you have not written for three seconds.
 - Pasted text goes into your message, and a key that you hold down counts once.
 
 In line mode, type `o` or `yes` and Enter to allow the call once, `s` where the question offers it for the session, and `d` or `no` to deny. A new or rewritten file is shown whole there, up to 200 changed lines, and `y` writes it. Of a longer one the question shows the first lines and says how many there are; `v` shows all of them and asks again. A wrong key, or a yes with a typing mistake such as `yse`, is asked for once more; the second time it denies the call, as Enter alone does at once. Anything else you type, `stop` and `cancel` too, denies the call at once and goes to Omega next; if you had begun a message before the question came, the line goes back behind it.
+
+## Long texts on a card
+
+A card fits the terminal and keeps your scrollback. In a terminal with few rows, as inside an editor, the choices and the first lines of the request stay, and what has no row is counted, as in `Show the rest first, 12 more lines`. No terminal cuts its rows, and characters you cannot see appear as codes such as `\u200b`. An edit card drops context before changes.
+
+A card with more text than it has room for can always be answered. Until you have seen the text there is no yes on it, only `Show the rest first, 12 more lines` and `No`. The first one opens the text and allows nothing. In the opened text it reads `Show the next 10 lines, 22 are left`, and after the last line all choices stand there. They count a moment later, so a key you were still pressing does not answer: Enter on `No` after 2 seconds, a digit and Enter on `Yes` after 3. An arrow to `Yes` or `No` ends that wait. A change to a file in the open folder that `/undo` takes back can be allowed before the end: that yes says how many lines you have not seen. A file that programs load by themselves, such as `package.json`, is read to its end. Only a window that has no room for the choices takes no yes, and the card says so.
+
+The diff on a card is the gate's preview of the change, at most 80 lines. For a longer change the choices name the lines that Omega does not show, and a yes covers only this one change.
+
+In the opened text Space shows the next lines, Up and Down move the mark, and Esc goes back to the question. Like the digits, `v` is a key when nothing follows it.
 
 ## What a yes covers
 
@@ -29,7 +41,7 @@ In line mode, type `o` or `yes` and Enter to allow the call once, `s` where the 
 | An edit, a new file or a rename | All three, in the folder the card names, also through `touch`, `mkdir`, `cp`, `mv` and output into a new file | No |
 | A change to one file outside the folder | Further changes to exactly this file | No |
 | Reading a file on another computer that your message names (Windows) | Other files on that computer that you name | No |
-| A search or a web page | Searches, and addresses that a search found, that you typed or that a page linked. An address Omega made up counts only on a site that you or a search named, and only until it has read something of yours | No |
+| A search or a web page | Searches and public pages, in your later messages too. An address that Omega made up counts until something of yours is in the chat, such as a file it read, the instructions of your project or what it remembers about you. Do not give this yes in a chat in which you typed a password, a key or something private, such as a date of birth. | No |
 | Any other tool | The same tool with the same arguments | In a trusted directory |
 
 These ask each time, and the card says why:
@@ -38,16 +50,21 @@ These ask each time, and the card says why:
 | --- | --- |
 | Commands | Lines that change the git repository, delete, publish, send code away, install packages, need administrator rights, reach another computer (`kubectl`, `ssh`, `docker`), lead outside the folder, name a file with secrets, or cannot be read to their end. A script whose text publishes, deploys or works on another computer (`npm run deploy`) |
 | Edits | `AGENTS.md`, `CLAUDE.md`, hidden settings files, `node_modules`, and files directly in your home folder |
-| Pages | An address in your own network, one with words of its own in the `query` field, and one that Omega made up after it had read something of yours |
+| Pages | An address in your own network, one that could carry something of yours away, and one that Omega made up after it had read something of yours |
+
+After you said no to a change of a file, a script of the project asks again in the same message, because it could make the change too. The card names the file.
 
 A company rule, plan mode, hidden characters and input for the command come before every answer.
 
 | What you do | What it ends |
 | --- | --- |
-| Close Omega, `/new`, `/clear context`, `/resume`, `/cd` or `/approve clear` | Every `2` |
+| `/approve clear` | Every `2` |
+| Close Omega, `/new`, `/clear context`, `/resume` or `/cd` | Every `2`; those for scripts, tools and edits hold again in the same chat (below) |
 | `/approve revoke <command>`, or a row of `/approve list` in its place | Every yes that covers it, the one kept with `3` too |
 | `/mode default` | The yes for edits, also for a file outside the folder |
 | `/clear` in the full-screen interface, `/model`, `/trust` | Nothing |
+
+When you open the same chat again on this computer, in the same folder, your yes to scripts and tools of the project and to edits in a folder holds again, and the chat says so at its start. It is kept in Omega's folder in your home, not with the chat. Where the computer cannot hold commands inside the folder, a yes to a script or tool holds again only when the folder is trusted and the project is as it was: the same commit of git is checked out, and the lock files of its packages are the same. Without git it ends when you close Omega. It does not hold for a script file such as `app/cli.js`, in a copy of the chat, in a chat that something else than Omega changed, in plan mode, while another window has the chat open, or when nobody sits at it (`-p`, pipes, `--json`, Telegram and the other channels). After such a run went on with the chat, you are asked again too. It ends when the folder is no longer trusted, when you say no to the script, and after 30 days without use. When you delete the chat, it goes with it. A folder and a home that you put back together from a backup bring it back.
 
 An answer counts while the directory's trust and the shell's confinement are at least as good as when you gave it. A background task or a team member has answers of its own.
 
@@ -88,18 +105,26 @@ A git command that changes the repository of the open folder asks first, and wor
 
 ## Commands that ask each time
 
-In every directory, each command of this list asks: it publishes something, deploys or deletes on another computer, or deletes data outside the project.
+In every directory, each command of this list asks: it publishes something, deploys or deletes on another computer, sends a message, or deletes data outside the project.
 
 | Program | Asks each time |
 | --- | --- |
 | `npm`, `pnpm`, `yarn`, `bun`, `cargo`, `gem`, `twine`, `uv`, `poetry` | `publish`, `unpublish`, `push`, `upload`, `yank` |
+| `mvn`, `gradle`, `sbt`, `dotnet nuget`, `mix`, `pod` and other build tools | `deploy`, `release`, `publish`, `push`; not `gradle publishToMavenLocal` |
 | `docker`, `podman` | `push`, `build --push`, `system prune`, `volume prune`, `volume rm`, `compose down -v`, changes on another Docker host |
 | `psql`, `mysql`, `mongosh`, `redis-cli`, `dropdb` | `drop`, `truncate`, `flushall`, `flushdb`, on another host also `delete from` and `update` |
+| `manage.py`, `rails`, `artisan`, `prisma`, `alembic`, `flyway`, `dbt` | what empties, resets or takes back a database, `manage.py migrate`, `prisma migrate deploy`, `dbt run` |
+| `rclone`, `aws s3`, `gsutil` | `delete`, `purge`, `move`, and `copy` or `sync` into the store; not a copy from there |
+| `aws`, `gcloud`, `az`, `doctl`, `hcloud`, `oci` | what creates, changes or deletes something, such as `delete`, `create`, `deploy`, `terminate-instances` |
+| `stripe`, `twilio`, `mail`, `sendmail`, `mutt` | `create`, `update`, `delete`, `cancel`, a message to somebody |
 | `gh` | `repo delete` and `archive`, `pr merge` and `close`, `workflow run`, `release create`, `upload`, `edit` and `delete`, `gist create`, a repository made public, `api` with `PUT` or `DELETE` |
-| `terraform`, `tofu`, `kubectl`, `helm`, `pulumi` | `apply`, `destroy`, `delete`, `install`, `upgrade`, `uninstall`, `up` |
+| `terraform`, `tofu`, `kubectl`, `helm`, `pulumi` | `apply`, `destroy`, `import`, `delete`, `install`, `upgrade`, `uninstall`, `up` |
+| `ansible-playbook`, `ansible` | every run but `--check`, `--syntax-check`, `--list-hosts` and `-m ping` |
 | `vercel`, `netlify`, `fly`, `heroku`, `railway`, `wrangler`, `firebase`, `supabase` | a deploy to production, `destroy`, `db push` |
 
-The card offers this one time only, and `/approve` does not cover it. An "always" that you saved earlier for exactly this line still counts; `/permissions` shows it and takes it back. Dry runs and commands that only read, such as `terraform plan`, do not ask. On macOS and Windows `kill`, `pkill` and `killall` ask as well, unless the line started that process itself. Omega also reads the scripts that a line starts from `package.json`, a Makefile or a shell file: `npm run deploy` asks when the script is `vercel --prod`. The list is not complete, and what a program does by itself, such as `node deploy.js`, Omega does not see. In full access, and where nobody can answer, these commands run as before.
+The card offers this one time only, and `/approve` does not cover it. An "always" that you saved earlier for exactly this line still counts; `/permissions` shows it and takes it back. Dry runs and commands that only read, such as `terraform plan`, do not ask. On macOS and Windows `kill`, `pkill` and `killall` ask as well, unless the line started that process itself. A program that Omega does not know asks when one of its first words says that it can act elsewhere, such as `acme deploy` or `acme users delete 5`.
+
+Omega also reads the scripts that a line starts, from `package.json`, `composer.json`, `deno.json`, a Makefile, a justfile, a Taskfile or a shell file: `npm run deploy` asks when the script is `vercel --prod`, and `npm run db:reset` when it is `dropdb shop`. A script of that kind that is too large to read asks too. A script that starts containers with `docker compose` may stop them with `down -v`, and one may drop a database on this computer with `test` in its name: that does not ask, because tests do it every day. The list is not complete, and what a program does by itself, such as `node deploy.js`, Omega does not see. In full access, and where nobody can answer, these commands run as before.
 
 ## Commands and protected names
 

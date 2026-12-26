@@ -360,7 +360,7 @@ Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund i
 
 <details><summary>Source</summary>
 
-The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:96`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
+The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:99`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
 
 </details>
 
@@ -519,7 +519,7 @@ distinct run ids: 3
 
 <details><summary>Source</summary>
 
-Resume, Continue and run command: `packages/studio-protocol/src/run.ts:245-248`, `packages/studio-protocol/src/run.ts:275-278`, `packages/studio-protocol/src/run.ts:312-314`. Interrupt decisions: `packages/studio-protocol/src/interrupt.ts:202`, `packages/studio-protocol/src/interrupt.ts:211-213`. Fork and state write: `packages/studio-protocol/src/fork.ts:190`, `packages/studio-protocol/src/fork.ts:353`. The 409: `packages/studio/src/run-execution.ts:642-648`, `packages/core/src/workflow-graph-fingerprint.ts:41-43`, `packages/studio/src/routes/run-actions.ts:51`; forks: `packages/studio/src/fork/fork-plan.ts:111-119`, `packages/studio/src/fork/fork-plan.ts:139`; batches: `packages/studio-protocol/src/interrupt.ts:165-174`, `packages/studio/src/interrupts/decisions.ts:178`. Commands with `update` or `goto`: `packages/studio/src/interrupts/decisions.ts:335`, `packages/studio/src/runs/run-command.ts:166`.
+Resume, Continue and run command: `packages/studio-protocol/src/run.ts:245-248`, `packages/studio-protocol/src/run.ts:275-278`, `packages/studio-protocol/src/run.ts:312-314`. Interrupt decisions: `packages/studio-protocol/src/interrupt.ts:202`, `packages/studio-protocol/src/interrupt.ts:211-213`. Fork and state write: `packages/studio-protocol/src/fork.ts:190`, `packages/studio-protocol/src/fork.ts:353`. The 409: `packages/studio/src/run-execution.ts:618-624`, `packages/core/src/workflow-graph-fingerprint.ts:41-43`, `packages/studio/src/routes/run-actions.ts:51`; forks: `packages/studio/src/fork/fork-plan.ts:111-119`, `packages/studio/src/fork/fork-plan.ts:139`; batches: `packages/studio-protocol/src/interrupt.ts:165-174`, `packages/studio/src/interrupts/decisions.ts:178`. Commands with `update` or `goto`: `packages/studio/src/interrupts/decisions.ts:336`, `packages/studio/src/runs/run-command.ts:166`.
 
 </details>
 

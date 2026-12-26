@@ -15,7 +15,7 @@ import {
   type RedGreenReproducer,
   type RedGreenVoid,
 } from "./red-green-evidence.js";
-import { OBSERVATIONAL_CACHE_WRITE_TOOLS, shownCommand } from "../interactive-verification.js";
+import { onlyLooks, shownCommand } from "../interactive-verification.js";
 import { workspaceMutation } from "./red-green-mutation.js";
 import { commandText, SHELL_TOOL, shellCommandOnlyLooks } from "./red-green-shell.js";
 
@@ -208,7 +208,7 @@ export function createImplementationProgressGuard(
         // The recorded command line only: `detail` is display text and can be cut.
         const looked = result.ok && shellCommandOnlyLooks(commandText({ name: result.name, ok: true, content: result.content }));
         readCommands = looked && readCommands !== undefined ? readCommands + 1 : undefined;
-      } else if (result.readOnly !== true && !OBSERVATIONAL_CACHE_WRITE_TOOLS.has(result.name)) readCommands = undefined;
+      } else if (!onlyLooks(result)) readCommands = undefined;
       const isMutation = result.ok && WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase());
       if (isMutation) {
         hasChange = true;

@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4373-4468`, `packages/core/src/runtime.ts:5527-5543`, `packages/core/src/runtime.ts:6515-6567`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:4375-4470`, `packages/core/src/runtime.ts:5529-5545`, `packages/core/src/runtime.ts:6517-6569`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4723-4728`, `packages/core/src/runtime.ts:9709-9711`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4725-4730`, `packages/core/src/runtime.ts:9713-9715`.
 
 </details>
 
@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:107-112`, `packages/core/src/baseline-bash-tools.ts:215-225`, `packages/core/src/personal-tools.ts:465-468`, `packages/core/src/personal-tools.ts:1396-1406`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:94-122`, `packages/core/src/command-output-spill.ts:161-179`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:107-112`, `packages/core/src/baseline-bash-tools.ts:215-225`, `packages/core/src/personal-tools.ts:465-468`, `packages/core/src/personal-tools.ts:1396-1406`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:95-124`, `packages/core/src/command-output-spill.ts:166-184`.
 
 </details>
 
@@ -951,7 +951,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 </details>
 
-`SocietyConfig.parts` gives a flat team its parts instead of planning them: `parts: [{ goal, owner? }]`. Unset, the planner plans the task. Set, the planner is not asked and the list is the whole plan: each part runs as one member run with its own goal, as subtask `part-<n>`, and the parts run up to `maxConcurrentSubtasks` at a time, since none depends on another. Set it when the caller already knows how the work splits, such as one part per file to write. A part that names an `owner` runs on that member, which must be one of the team's candidates. The task fails with a `RangeError` before the society plans or calls a model when the list is empty, a goal is blank, two goals are the same once case and punctuation are ignored, an owner is not a member, or there are more parts than `SocietyConfig.maxSubtaskRuns` (default 20, core's default).
+`SocietyConfig.parts` gives a flat team its parts instead of planning them: `parts: [{ goal, owner? }]`. Unset, the planner plans the task. Set, the planner is not asked and the list is the whole plan: each part runs as one member run with its own goal, as subtask `part-<n>`, and the parts run up to `maxConcurrentSubtasks` at a time, since none depends on another. Set it when the caller already knows how the work splits, such as one part per file to write. A part that names an `owner` runs on that member, which must be one of the team's candidates. The task fails with a `RangeError` before the society plans or calls a model when the list is empty, a goal is blank, two goals for one member are the same word for word (see [what does not count](../orchestration/society-options.md#parts-that-repeat-another)), an owner is not a member, or there are more parts than `SocietyConfig.maxSubtaskRuns` (default 20, core's default).
 
 `SocietyConfig.seats` seats N members: `seats: N`, a whole number from 1 to `SocietyConfig.maxSubtaskRuns` (default 20), gives a flat team a roster of N seats instead of the default three. The seats are `societySeatRoster(N)`, ids `societySeatId(1)` to `societySeatId(N)`, that is `harness:member-01` to `harness:member-NN` in two digits, and every seat has the same capabilities, which say that any member can do any kind of work. Core forms the team with one required all-work role per seat and its capability scorer as the bidder, so seat i fills role i: N seated members, deterministically, with no model call to propose roles or to bid. Given `parts` run on those members by owner (a part's `owner` names a seat), or evenly over the members free in a wave. Set it with `maxConcurrentSubtasks` to run K members at once on K seats, such as one seat per given part. Any other value fails the task with a `RangeError` before the society plans or calls a model, and seats together with `runSocietyTask`'s `candidates` or `members` fail with a `TypeError`. Unset, the default three run.
 
@@ -1259,7 +1259,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3646-3654`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3648-3656`.
 
 </details>
 

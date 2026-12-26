@@ -13,3 +13,14 @@ export function withOutputTruncationNotice(text: string, output: Pick<RunOutput,
   const notice = outputTruncationNotice(output);
   return notice.length === 0 ? text : `${text}\n\n${notice}`;
 }
+
+/** The text without the notice that {@link withOutputTruncationNotice} put at its end, and that notice; undefined when there is none. */
+export function splitOutputTruncationNotice(
+  text: string,
+): { readonly text: string; readonly notice: string } | undefined {
+  const [end, notice] =
+    /\n\n(truncated: output limit|Output cut at \d+ bytes \(of \d+\))$/u.exec(text) ?? [];
+  return end === undefined || notice === undefined
+    ? undefined
+    : { text: text.slice(0, -end.length), notice };
+}

@@ -1,3 +1,4 @@
+import { messageBoxText } from "./message-box.test-helper.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,24 +45,6 @@ const CTRL_C = "\u0003";
 const CTRL_SHIFT_Z = "\u001b[122;6u"; // kitty CSI-u; plain ⌃Z suspends
 const pause = (ms = 40): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** The composer's draft: the LAST bordered box, minus frame, prompt and caret. */
-function composerDraft(frame: string): string {
-  const lines = frame.split("\n");
-  let start = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i]?.startsWith("╭") === true) { start = i; }
-  }
-  if (start < 0) { return ""; }
-  const out: string[] = [];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (line.startsWith("╰")) { break; }
-    const inner = line.replace(/^│/, "").replace(/│\s*$/, "");
-    out.push((out.length === 0 ? inner.replace(/^ › /, "") : inner.replace(/^ {3}/, "")).replace(/▍/g, "").trimEnd());
-  }
-  const draft = out.join("\n").replace(/\n+$/, "");
-  return ["type a task, or /help", "write here: "].some((p) => draft.startsWith(p)) ? "" : draft;
-}
 
 /** A mock controller whose turns settle synchronously, recording every submitted payload. */
 function recordingController(): { readonly controller: ChatTuiController; readonly submitted: string[] } {
@@ -76,22 +59,22 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
   it("↑ after sending a big paste brings back the short token, and sending it again still carries the full payload", async () => {
     const { controller, submitted } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("why does this fail: ");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("why does this fail:"));
     const paste = Array.from({ length: 20 }, (_, i) => `FAIL t${String(i).padStart(3, "0")} got -1 MARK_${i}`).join("\n");
     stdin.write(paste);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("why does this fail: [pasted 20 lines — sent in full]"));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("why does this fail: [pasted 20 lines — sent in full]"));
     await pause(COMPOSER_ALT_ENTER_MS + 20);
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]).toContain("MARK_17");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(""));
 
     stdin.write(UP);
     // Measured on the sweep build: ↑ filled the composer with all the raw lines of the paste.
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("why does this fail: [pasted 20 lines — sent in full]"));
-    expect(composerDraft(lastFrame() ?? "")).not.toContain("MARK_7");
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("why does this fail: [pasted 20 lines — sent in full]"));
+    expect(messageBoxText(lastFrame() ?? "")).not.toContain("MARK_7");
 
     await pause(COMPOSER_ALT_ENTER_MS + 20);
     stdin.write("\r");
@@ -110,37 +93,36 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     const originalStop = controller.stop.bind(controller);
     controller.stop = () => { stop(); originalStop(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write(DRAFT);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
 
     stdin.write(CTRL_C);
-    // Measured on the sweep build: the draft stayed, "press Ctrl-C again to exit" armed the exit, and a
+    // Measured on the sweep build: the draft stayed, "Ctrl+C again leaves" armed the exit, and a
     // second press inside the window quit and dropped the unsent draft.
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
-    expect(lastFrame() ?? "").toMatch(/draft cleared/u);
-    expect(lastFrame() ?? "").toMatch(/↑/u);
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(""));
+    expect(lastFrame() ?? "").toMatch(/Cleared\. Up brings it back\./u);
 
     // The next press is the FIRST press on an empty prompt: it arms, it does not exit.
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
     expect(stop).not.toHaveBeenCalled();
     // ↑ brings the cleared draft back.
     stdin.write(UP);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
     expect(stop).not.toHaveBeenCalled();
   });
 
   it.each([["kitty", CTRL_SHIFT_Z], ["modifyOtherKeys", "\u001b[27;6;90~"]])("⌃⇧Z (%s) also brings the cleared draft back", async (_name, chord) => {
     const { controller } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write(DRAFT);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(""));
     stdin.write(chord);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
   });
 
   it("an empty prompt keeps the double press: the first Ctrl-C hints, the second exits", async () => {
@@ -149,10 +131,10 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     const originalStop = controller.stop.bind(controller);
     controller.stop = () => { stop(); originalStop(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
-    expect(lastFrame() ?? "").not.toMatch(/draft cleared/u);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
+    expect(lastFrame() ?? "").not.toMatch(/Cleared\. Up brings it back\./u);
     stdin.write(CTRL_C);
     await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   });
@@ -173,11 +155,11 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
         <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
           workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       handlers!.onStatus({ busy: true, statusLabel: "running /delegate" });
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/delegate/u));
       stdin.write("next I want the tests fixed");
-      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("next I want the tests fixed"));
+      await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("next I want the tests fixed"));
       stdin.write(CTRL_C);
       await pause(60);
       stdin.write(CTRL_C);
@@ -207,23 +189,23 @@ describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys
   it("ESC+'.' steps effort up and ESC+',' steps it down; neither types into the composer", async () => {
     const { controller, dispatched } = effortController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     // What iTerm2 / Terminal.app / xterm with Option-as-Meta write for ⌥. — one ESC-prefixed chunk.
     stdin.write("\u001b.");
-    // Measured on the sweep build: the composer showed "› ." and effort stayed medium.
+    // Measured on the sweep build: the composer showed "❯ ." and effort stayed medium.
     await vi.waitFor(() => expect(dispatched).toEqual(["/effort high"]));
     stdin.write("\u001b,");
     await vi.waitFor(() => expect(dispatched).toEqual(["/effort high", "/effort low"]));
     await pause(60);
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 
   it("a plain '.' is still text", async () => {
     const { controller, dispatched } = effortController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("v1.2");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("v1.2"));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("v1.2"));
     expect(dispatched).toEqual([]);
   });
 });
@@ -231,12 +213,12 @@ describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys
 describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-conflict f0022)", () => {
   async function runSlash(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
     stdin.write(line);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(line));
     await pause(150);
     stdin.write("\u001b"); // close whatever slash panel the line opened; the text stays
     await pause(COMPOSER_ALT_ENTER_MS + 150);
     stdin.write("\r");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(""));
   }
 
   it("after `/keymap set palette ctrl+n`, /keys names ⌃N for the palette and lists ⌃T", async () => {
@@ -246,7 +228,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={keymapStore} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await runSlash(stdin, lastFrame, "/keymap set palette ctrl+n");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+n/u));
     await runSlash(stdin, lastFrame, "/keys");
@@ -262,14 +244,14 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({ palette: chord }), save: () => {} }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await pause(150);
     const letter = chord.at(-1)!;
     stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("search commands"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Type to search the commands"));
     stdin.write("\u001b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("search commands"));
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Type to search the commands"));
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 
   it("refuses ⌃D, which goes on leaving the chat, and saves nothing", async () => {
@@ -278,7 +260,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({}), save }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await runSlash(stdin, lastFrame, "/keymap set palette ctrl+d");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+d is reserved (leaves the chat). Free: ctrl+n, ctrl+f"));
     expect(save).not.toHaveBeenCalled();
@@ -288,7 +270,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
 describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f0009)", () => {
   async function submitLine(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
     stdin.write(line);
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(line));
     await pause(150);
     stdin.write("\u001b");
     await pause(COMPOSER_ALT_ENTER_MS + 150);
@@ -301,11 +283,11 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} readClipboard={readClipboard} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitLine(stdin, lastFrame, "/paste");
     // Measured on the sweep build: "Clipboard contents (57 chars) — copy into the next prompt:" and the
     // text were printed into the transcript, and the composer stayed empty.
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("Sure — here is a short answer to: summarize the auth flow"));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("Sure — here is a short answer to: summarize the auth flow"));
     expect(readClipboard).toHaveBeenCalledTimes(1);
     expect(lastFrame() ?? "").not.toMatch(/Clipboard contents/u);
     expect(lastFrame() ?? "").toMatch(/pasted into the prompt/u);
@@ -319,9 +301,9 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
         readClipboard={() => Promise.resolve({ kind: "text" as const, text: big })} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitLine(stdin, lastFrame, "/paste");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("[pasted 12 lines — sent in full]"));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("[pasted 12 lines — sent in full]"));
     await pause(COMPOSER_ALT_ENTER_MS + 20);
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual([big]));
@@ -332,10 +314,10 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} readClipboard={() => ({ kind: "empty" as const })} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitLine(stdin, lastFrame, "/paste");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/nothing to paste/u));
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 });
 
@@ -387,7 +369,7 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     controller.cyclePermissionMode = () => { modeCycles += 1; return "auto-edit"; };
 
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     stdin.write("first");
     stdin.write("\x1b[13;2:1u"); // Kitty Shift+Enter press
@@ -408,16 +390,18 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     stdin.write("\x1b[9;2u");
     await vi.waitFor(() => expect(modeCycles).toBe(1));
 
-    // Kitty Escape clears draft after the Alt+Enter disambiguation window.
+    // The second Kitty Escape clears the draft; none of them waits for the other half of an Alt+Enter.
     stdin.write("discard me");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("discard me"));
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("discard me"));
     stdin.write("\x1b[27u");
-    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Esc again clears it"));
+    stdin.write("\x1b[27u");
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(""));
 
     // Kitty Ctrl+C press + release arms once (does not exit); a second press exits.
     stdin.write("\x1b[99;5:1u");
     stdin.write("\x1b[99;5:3u");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
     expect(stop).not.toHaveBeenCalled();
     stdin.write("\x1b[99;5:1u");
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));

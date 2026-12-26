@@ -26,10 +26,15 @@ export function callsHeading(kind: string | undefined, rows: readonly StudioNode
  * The calls of the run of a step shown (its record), for what it was told and given, what it used and the call Try this
  * call opens first: every call of a node that ran once in the turn; for one that ran more than once, those that began
  * while that run did (from its record's start to its end, as the runner times both). A call whose time says no run is
- * none of them, so what a run was given is then its record's input, never another run's prompt.
+ * none of them, so what a run was given is then its record's input, never another run's prompt. A tool's step makes one
+ * call each time it runs: where there are as many calls as runs, they are paired in order, because quick rounds of a loop
+ * can share a millisecond.
  */
 export function recordCalls(rows: readonly StudioNodeCall[], view: Pick<StudioRunView, "steps"> | undefined, record: NodeStepRecord): readonly StudioNodeCall[] {
-  if ((view?.steps.filter((step) => step.nodeId === record.nodeId).length ?? 0) <= 1) return rows;
+  const runs = view?.steps.filter((step) => step.nodeId === record.nodeId) ?? [];
+  if (runs.length <= 1) return rows;
+  const nth = runs.indexOf(record);
+  if (nth >= 0 && rows.length === runs.length && rows.every((row) => row.kind === "tool" && row.call.source === "node")) return [rows[nth]!];
   const from = Date.parse(record.startedAt);
   const to = Date.parse(record.endedAt);
   return rows.filter((row) => {

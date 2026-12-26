@@ -29,6 +29,8 @@ const TRUTHY_VALUES = new Set(["1", "true", "yes", "on"]);
 
 export interface AutoUpdateConfig {
   readonly autoUpdate?: boolean;
+  /** True when the person turned usage data off in the same file. */
+  readonly usageDataOff?: true;
 }
 
 /** Fail-soft read of `autoUpdate` from `~/.omega/config.json`. Never throws. */
@@ -40,7 +42,10 @@ export function readAutoUpdateConfig(env: NodeJS.ProcessEnv = process.env): Auto
       return {};
     }
     const record = parsed as Record<string, unknown>;
-    return typeof record["autoUpdate"] === "boolean" ? { autoUpdate: record["autoUpdate"] } : {};
+    return {
+      ...(typeof record["autoUpdate"] === "boolean" ? { autoUpdate: record["autoUpdate"] } : {}),
+      ...(usageDataOffIn(record) ? { usageDataOff: true as const } : {})
+    };
   } catch {
     return {};
   }
@@ -87,6 +92,24 @@ export function isAutoUpdateExplicitlyEnabled(env: NodeJS.ProcessEnv = process.e
     return true;
   }
   return config.autoUpdate === true;
+}
+
+/** `telemetry` of a parsed config.json: a feature switch counts first, then the chat's own, then the one for all. */
+function usageDataOffIn(record: Readonly<Record<string, unknown>>): boolean {
+  const { features, chat, telemetry } = record as {
+    readonly features?: { readonly telemetry?: unknown } | null;
+    readonly chat?: { readonly telemetry?: unknown } | null;
+    readonly telemetry?: unknown;
+  };
+  return [features?.telemetry, chat?.telemetry, telemetry].find((value) => typeof value === "boolean") === false;
+}
+
+/**
+ * Does Omega leave the look for a new version alone, because the person wants it to send nothing by itself? So it has
+ * always been with `"telemetry": false` in config.json. Whoever asks for automatic updates gets them all the same.
+ */
+export function looksAreOff(env: NodeJS.ProcessEnv = process.env, config: AutoUpdateConfig = readAutoUpdateConfig(env)): boolean {
+  return config.usageDataOff === true && !isAutoUpdateExplicitlyEnabled(env, config);
 }
 
 /** Path to the per-user auto-update lock directory (`~/.omega/auto-update.lock`). */
@@ -221,16 +244,41 @@ export async function withAutoUpdateLock<T>(
   env: NodeJS.ProcessEnv,
   action: () => Promise<T>,
   now: number = Date.now()
-): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly writeError?: string }> {
-  const lockDir = autoUpdateLockPath(env);
+): Promise<LockResult<T>> {
+  return withLock(autoUpdateLockPath(env), action, now);
+}
+
+/**
+ * Run `action` as the one background update of `installDir` that waits until no Omega runs from it. Every open window
+ * can start one, and two that wait would take each other for an open Omega. `isMine` is false once another took over.
+ */
+export async function withUpdateWait<T>(
+  env: NodeJS.ProcessEnv,
+  installDir: string,
+  action: (isMine: () => boolean) => Promise<T>
+): Promise<LockResult<T>> {
+  const install = createHash("sha256").update(installDir).digest("hex").slice(0, 8);
+  return withLock(path.join(connectHomeDir(env), `auto-update.wait-${install}.lock`), action, Date.now());
+}
+
+type LockResult<T> =
+  | { readonly acquired: true; readonly value: T }
+  | { readonly acquired: false; readonly writeError?: string };
+
+async function withLock<T>(
+  lockDir: string,
+  action: (isMine: () => boolean) => Promise<T>,
+  now: number
+): Promise<LockResult<T>> {
   const problem = lockProblem(lockDir, now);
   if (problem !== undefined) return problem === "held" ? { acquired: false } : { acquired: false, writeError: problem };
   try {
-    return { acquired: true, value: await action() };
+    return { acquired: true, value: await action(() => isOwn(lockDir, now)) };
   } finally {
     if (isOwn(lockDir, now)) removeLock(lockDir);
   }
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { createHash } from "node:crypto";
 import { processInfo } from "./process-info.js";

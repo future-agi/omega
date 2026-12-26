@@ -118,6 +118,10 @@ function show(columns: number, rows: number, chat: Parameters<typeof render>[0])
   return { window, keys };
 }
 
+/** The marked yes on the question, or on the small card where the window has no room for the question. */
+const YES_MARKED = /❯Yes|1yes/u;
+const NO_SHOWN = /(?:chat|❯Yes)No|escno/u;
+
 async function ask(columns: number, rows: number) {
   const answers: string[] = [];
   let handlers: TuiEventHandlers | undefined;
@@ -146,7 +150,7 @@ async function ask(columns: number, rows: number) {
   await vi.waitFor(() => expect(handlers).toBeDefined());
   handlers!.onStatus({ busy: true, statusLabel: "working" });
   handlers!.onApproval(cards["one line"]);
-  await vi.waitFor(() => expect(window.screen()).toMatch(/1yes/u), { timeout: 8_000 });
+  await vi.waitFor(() => expect(window.screen()).toMatch(YES_MARKED), { timeout: 8_000 });
   return { window, keys, answers };
 }
 
@@ -158,14 +162,9 @@ it.each([
   "a change of one line stands on the screen with its choices, and 1 allows it, at %ix%i",
   async (columns, rows) => {
     const { window, keys, answers } = await ask(columns, rows);
-    for (const part of [
-      "editsrc/app.ts",
-      "-constvalue20=20;",
-      "+constvalue20=21;",
-      "escno",
-      "1yes",
-    ])
+    for (const part of ["src/app.ts", "-constvalue20=20;", "+constvalue20=21;"])
       expect(window.screen()).toContain(part);
+    expect(window.screen()).toMatch(NO_SHOWN);
     await promptTakesEnter();
     await keys.press("1");
     expect(answers).toEqual(["once"]);
@@ -176,13 +175,14 @@ it.each([
 it("the marked choice stays the same when the window gets few rows", async () => {
   const { window, keys, answers } = await ask(120, 40);
   window.resize(60, 12);
-  await vi.waitFor(() => expect(window.screen()).toContain("⏎yes"), { timeout: 8_000 });
+  await vi.waitFor(() => expect(window.screen()).toContain("❯Yes"), { timeout: 8_000 });
+  expect(window.screen().split("❯")).toHaveLength(2);
   await promptTakesEnter();
   await keys.press("\r");
   expect(answers).toEqual(["once"]);
 }, 20_000);
 
-it("a folder can be trusted in a window of eight rows, and the card says that the answer is kept", async () => {
+it("a folder can be trusted in a window of eight rows, and the answer is kept", async () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-small-trust-")));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const folder = path.join(root, "shop");
@@ -199,7 +199,7 @@ it("a folder can be trusted in a window of eight rows, and the card says that th
       env={env}
     />,
   );
-  for (const part of [/1Trust/u, /2Reduced/u, /shop/u, /alsonexttime|Remember:on/u, /Fileshere/u])
+  for (const part of [/Doyoutrustthefoldershop/u, /❯Yes/u, /Notnow/u, /Itcanthenrun|Omegathenfollows/u])
     await vi.waitFor(() => expect(window.screen()).toMatch(part), { timeout: 8_000 });
   await promptTakesEnter();
   await keys.press("1");

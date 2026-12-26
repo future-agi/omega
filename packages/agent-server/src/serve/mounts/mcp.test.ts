@@ -188,7 +188,7 @@ describe("deployment MCP over real HTTP", () => {
     expect(first.map((tool: { name: string }) => tool.name).sort()).toEqual(["a-b", "a.b", "a_b", "broken", "greet"]);
     expect(first.every((tool: { name: string }) => /^[A-Za-z0-9_.-]{1,64}$/.test(tool.name))).toBe(true);
     expect(first.find((tool: { name: string }) => tool.name === "greet").inputSchema).toEqual({
-      type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S" } }, required: ["input"], additionalProperties: false
+      type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S", description: expect.any(String) } }, required: ["input"], additionalProperties: false
     });
     f.state.reverse = true;
     expect((await (await f.rpc("tools/list")).json()).result.tools).toEqual(first);

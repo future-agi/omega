@@ -44,6 +44,7 @@ function colorOf(theme: WithTheme["theme"], tone: Tone | undefined): string {
     case "soft":
       return theme.muted;
     case "need":
+    case "held":
       return theme.warn;
     case "bad":
       return theme.danger;

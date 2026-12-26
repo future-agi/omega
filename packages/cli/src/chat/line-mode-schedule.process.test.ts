@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,7 +12,7 @@ async function chat(dir: string, steps: readonly (readonly [number, string])[]):
   // The workspace's `.omega/scheduled-tasks.json` is read and drained only in a trusted folder.
   const p = spawn(process.execPath, [CLI, "chat", "--backend", "echo", "--classic", "--workspace", dir, "--trust-directory", "trusted"], {
     cwd: dir,
-    env: { ...process.env, HOME: dir, OMEGA_NO_UPDATE_CHECK: "1" },
+    env: { ...process.env, HOME: dir, OMEGA_HOME: join(dir, ".omega-home"), OMEGA_NO_UPDATE_CHECK: "1" },
     stdio: ["pipe", "pipe", "pipe"]
   });
   let out = "";
@@ -57,15 +57,42 @@ describe("line-mode chat can create scheduled tasks (12c), real process", () => 
       trigger: { kind: "once", at: Date.now() - 1_000 },
       status: "pending",
       createdAt: Date.now() - 60_000,
-      fireCount: 0
+      fireCount: 0, ranAt: "provider"
     }]));
     const out = await chat(dir, [
       [3_000, "tick-one"],
       [2_000, "/exit"]
     ]);
-    expect(out).toContain("scheduled task sch_shipped not run: its workflow is not a loaded saved workflow");
+    expect(out.split("scheduled task sch_shipped not run: its workflow is not a loaded saved workflow")).toHaveLength(2);
     expect(out).not.toContain("curl");
   }, 60_000);
+
+  it("schedules a workflow that the chat has loaded, and keeps one due whose file is gone until a chat has it again", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "el-l03-chat-"));
+    const folder = join(dir, ".omega-home", "workflows"), file = join(folder, "nightly.workflow.json"), store = join(dir, ".omega", "scheduled-tasks.json");
+    const workflow = JSON.stringify({
+      id: "nightly", name: "Nightly", entryNodeIds: ["in"], outputNodeId: "out",
+      nodes: [{ id: "in", kind: "input" }, { id: "out", kind: "output", config: { inputFrom: "nodes.in" } }], edges: [{ id: "a", source: "in", target: "out" }]
+    });
+    const read = () => JSON.parse(readFileSync(store, "utf8")) as { status: string; fireCount: number }[];
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, workflow);
+    const loaded = await chat(dir, [[4_000, "/schedule in 1s workflow /nightly tonight"], [4_000, "tick-one"], [4_000, "/exit"]]);
+    expect(loaded).toMatch(/scheduled sch_\S+\s+\[pending\].*workflow \/nightly tonight/u);
+    expect(loaded).toMatch(/Started background workflow \S+: \/nightly tonight/u);
+    expect(read()).toMatchObject([{ status: "fired", fireCount: 1 }]);
+
+    const made = await chat(dir, [[4_000, "/schedule in 5s workflow /nightly"], [1_000, "/exit"]]);
+    expect(made).toContain("[pending]");
+    unlinkSync(file);
+    const gone = await chat(dir, [[9_000, "tick-one"], [2_000, "tick-two"], [2_000, "/exit"]]);
+    expect(gone.split("not run: its workflow is not a loaded saved workflow (/nightly). It stays due")).toHaveLength(2);
+    expect(read()[1]).toMatchObject({ status: "pending", fireCount: 0 });
+    writeFileSync(file, workflow);
+    const back = await chat(dir, [[4_000, "tick-one"], [4_000, "/exit"]]);
+    expect(back).toMatch(/Started background workflow \S+: \/nightly/u);
+    expect(read()[1]).toMatchObject({ status: "fired", fireCount: 1 });
+  }, 90_000);
 
   it("every / list / monitor refusal against the same on-disk store", async () => {
     const dir = mkdtempSync(join(tmpdir(), "el-l03-chat-"));

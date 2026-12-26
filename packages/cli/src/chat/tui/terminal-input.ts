@@ -45,8 +45,11 @@ const PASTE_END = /\x1b?\[201~/;
 export const PASTE_FLUSH_MS = 250;
 
 export type TerminalInputEvent =
-  /** Assembled paste payload — insert verbatim, never interpret as keys, never submit. */
-  | { readonly kind: "paste"; readonly text: string }
+  /**
+   * Assembled paste payload — insert verbatim, never interpret as keys, never submit. `unmarked`: nothing marked it as a
+   * paste, it only holds line breaks, so it can also be a message that somebody typed, with its Enter.
+   */
+  | { readonly kind: "paste"; readonly text: string; readonly unmarked?: true }
   /** Printable text that arrived alongside a marker or a submit; insert at the cursor. */
   | { readonly kind: "text"; readonly text: string }
   /** The user pressed Enter to send. */
@@ -235,7 +238,8 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
   if (!endsWithBreak || body.length > 1) {
     // Interior line breaks ⇒ multi-line content. This is a paste from a terminal that did not
     // bracket it; inserting it must never submit, or half the paste would be sent as a message.
-    return pasteEvent(normalized);
+    // A terminal that has marked a paste can send this too: `paste-buffer` of tmux marks nothing.
+    return pasteEvent(normalized).map((event) => (event.kind === "paste" && !nextToMarker ? { ...event, unmarked: true } : event));
   }
 
   // Exactly one line followed by one break: the user typed a line and pressed Enter, and the

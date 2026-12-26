@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,6 +64,56 @@ describe("fileTuiInputHistoryStore", () => {
     store.append("!ls -la");
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["first prompt", "/help", "!ls -la"]);
     expect(store.persistent).toBe(true);
+  });
+
+  const key = `sk-ant-${"api03-"}${"aB3dE5gH7jK9".repeat(7)}9f2c`; // made up
+
+  it("never stores a line that holds a key", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("before");
+    store.append(`use ${key}`);
+    store.append(`first line\n${key}`);
+    store.append("behind");
+    expect(readFileSync(file(), "utf8")).not.toContain("9f2c");
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["before", "behind"]);
+  });
+
+  it("takes the lines with a key out of the file of an earlier version, and only these", () => {
+    const line = (text: string) => `${JSON.stringify({ at: "2025-12-01T00:00:00.000Z", text })}\n`;
+    const rest = `${line("one")}not a line of ours\n${line("two")}`;
+    writeFileSync(file(), `${line(`my key ${key}`)}${rest}${line(`a paste\n${key}\nend`)}`, { mode: 0o640 });
+    chmodSync(file(), 0o640);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["one", "two"]);
+    expect(readFileSync(file(), "utf8")).toBe(rest);
+    if (process.platform !== "win32") expect(statSync(file()).mode & 0o777).toBe(0o640);
+  });
+
+  it("leaves every other byte as it was", () => {
+    const broken = Buffer.from([0x7b, 0xff, 0xc3, 0x28, 0x0d, 0x0a]);
+    const own = Buffer.from(`${JSON.stringify({ text: "grüße 日本語" })}\r\n`);
+    const old = Buffer.from(`${JSON.stringify({ text: key })}\r\n`);
+    writeFileSync(file(), Buffer.concat([broken, old, own]));
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["grüße 日本語"]);
+    expect(readFileSync(file())).toEqual(Buffer.concat([broken, own]));
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "recalls the other lines of a file that can not be written",
+    () => {
+      const old = `${JSON.stringify({ text: "one" })}\n${JSON.stringify({ text: key })}\n`;
+      writeFileSync(file(), old, { mode: 0o400 });
+      expect(fileTuiInputHistoryStore(file()).load()).toEqual(["one"]);
+      expect(readFileSync(file(), "utf8")).toBe(old);
+    },
+  );
+
+  it("does not write a file in which no key stands", () => {
+    const old = JSON.stringify({ text: "look at 85ddc353d73453d537231b160902adcfc311e1ae" });
+    writeFileSync(file(), old);
+    const { mtimeNs } = statSync(file(), { bigint: true });
+    fileTuiInputHistoryStore(file()).load();
+    expect(readFileSync(file(), "utf8")).toBe(old);
+    expect(statSync(file(), { bigint: true }).mtimeNs).toBe(mtimeNs);
   });
 
   it("skips consecutive duplicates — including against the previous session's newest entry", () => {

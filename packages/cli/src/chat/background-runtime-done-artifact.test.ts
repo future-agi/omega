@@ -91,7 +91,7 @@ async function coderLaneSummarizing(prepare: (workspace: string) => void = () =>
     provider,
     memory,
     tools: [],
-    io: { stdout: { write: (text: string) => { print(text); return true; } } },
+    io: { stdout: { write: (text: string) => { print(text); return true; } }, stderr: { write: (text: string) => { print(text); return true; } } },
     isTty: false,
     json: false,
     sessionStore,
@@ -442,7 +442,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     makeOld(checkout);
     await startAgain();
     expect(existsSync(checkout)).toBe(true);
-    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removal(checkout)}`);
+    expect(printed).toContain(`A helper of an earlier chat left work that is saved nowhere else, in ${checkout}. To remove it: ${removal(checkout)}`);
   });
 
   it("names the folder of an old checkout whose project is gone: git removes nothing there", async () => {
@@ -453,7 +453,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     makeOld(checkout);
     await startAgain();
     expect(existsSync(checkout)).toBe(true);
-    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: delete the folder ${checkout}\n`);
+    expect(printed).toContain(`A helper of an earlier chat left work that is saved nowhere else, in ${checkout}. To remove it: delete that folder\n`);
   });
 
   const ignoring = (workspace: string): void => { writeFileSync(path.join(workspace, ".gitignore"), "*.log\n"); git(workspace, "add", "-A"); git(workspace, "commit", "-qm", "ignore"); };
@@ -703,7 +703,7 @@ exec '${real}' "$@"
     makeOld(checkout);
     const next = await startAgain();
     expect(existsSync(checkout)).toBe(false);
-    expect(printed).toContain(`their files that are not merged are saved in ${next.tasks[0]!.recoveryPatch!.path}. To take them: git apply <patch>`);
+    expect(printed).toContain(`Their changes that you have not taken over are saved in ${next.tasks[0]!.recoveryPatch!.path}. To take them: git apply <patch>`);
     expect(formatBackgroundArtifact(next.tasks[0]!, false)).toContain(`patch     : ${next.tasks[0]!.recoveryPatch!.path}`);
     expect(formatBackgroundTasks(next.tasks, false)).toContain(`patch   : ${next.tasks[0]!.recoveryPatch!.path}`);
     expect(readFileSync(next.tasks[0]!.recoveryPatch!.path, "utf8")).toContain("+later\n");

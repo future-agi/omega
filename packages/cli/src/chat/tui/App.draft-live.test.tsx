@@ -1,3 +1,4 @@
+import { EMPTY_WHILE_IT_WORKS, messageBoxText } from "./message-box.test-helper.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -61,33 +62,6 @@ function burst(stdin: { write: (data: string) => void }, text: string): void {
 /** Long enough for a queued microtask AND the React commit it schedules to land. */
 const settle = (ms = 250): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-const PLACEHOLDER_PREFIXES = ["type a task, or /help", "write here: ", "talking to "];
-
-/**
- * The composer's draft as a human reads it off the screen: the LAST bordered box in the frame, with
- * the border, the `›` marker, the continuation indent and the cursor glyph removed. Asserting on the
- * draft — rather than on "does the frame contain the text somewhere" — is deliberate: the transcript
- * echoes steers and queue notices, so a frame-wide `toContain` would pass while the draft was gone.
- */
-function composerDraft(frame: string): string {
-  const lines = frame.split("\n");
-  let start = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i]?.startsWith("╭") === true) { start = i; }
-  }
-  if (start < 0) { return ""; }
-  const out: string[] = [];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (line.startsWith("╰")) { break; }
-    const inner = line.replace(/^│/, "").replace(/│$/, "");
-    const body = out.length === 0 ? inner.replace(/^ › /, "") : inner.replace(/^ {3}/, "");
-    out.push(body.replace(/▍/g, "").trimEnd());
-  }
-  const draft = out.join("\n").replace(/\n+$/, "");
-  return PLACEHOLDER_PREFIXES.some((p) => draft.startsWith(p)) ? "" : draft;
-}
-
 /**
  * The steering surface App narrows off the controller (`tuiSteerOf`), plus the shared turn queue.
  * Register-only-while-busy mirrors the live controller, so the submit/Esc routing under test is real.
@@ -121,11 +95,11 @@ async function goBusy(
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
 ): Promise<void> {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
   burst(stdin, "first job");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
   stdin.write("\r");
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(EMPTY_WHILE_IT_WORKS));
   await settle(60);
 }
 
@@ -179,7 +153,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     burst(stdin, "steer alpha");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("steer alpha"));
     stdin.write("\u0013"); // Ctrl+S while busy → steers the running turn
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("steering in"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega reads this"));
     await settle(60);
 
     burst(stdin, "draft gamma");
@@ -189,7 +163,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     await settle();
     // Pre-fix the flush composed the MIRROR (empty), so it restored "steer alpha" alone and wrote it
     // over the composer — the typed draft was destroyed, not merely omitted.
-    expect(composerDraft(lastFrame() ?? "")).toBe("draft gamma\nsteer alpha");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("draft gamma\nsteer alpha");
   });
 
   it("the Esc flush keeps the live draft AND the queued item, in order", async () => {
@@ -210,7 +184,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
 
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await settle();
-    expect(composerDraft(lastFrame() ?? "")).toBe("draft gamma\nqueue beta");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("draft gamma\nqueue beta");
     expect(turnQueue.size()).toBe(0);
   });
 
@@ -219,15 +193,17 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     burst(stdin, "abc");
     stdin.write("\u001B"); // Esc, while "abc" is still uncommitted in App's mirror
-
+    await settle();
+    expect(messageBoxText(lastFrame() ?? "")).toBe("abc"); // the first Esc says what the second one does
+    stdin.write("\u001B");
     await settle();
     // Pre-fix App sees an EMPTY draft here, skips the clear, and arms the double-Esc history rewind —
     // so the next Esc pastes an old message over text the user is still looking at.
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 
   it("idle Esc clears a CJK draft typed as a burst (IME commit in one window)", async () => {
@@ -235,13 +211,15 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     burst(stdin, "日本語");
     stdin.write("\u001B");
-
     await settle();
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("日本語");
+    stdin.write("\u001B");
+    await settle();
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 
   it("split Esc then Return (advertised ⌥⏎) inserts a newline and does not submit", async () => {
@@ -249,7 +227,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     burst(stdin, "omega-alt-a");
     stdin.write("\u001B");
@@ -258,10 +236,10 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     burst(stdin, "omega-alt-b");
     await settle();
 
-    const draft = composerDraft(lastFrame() ?? "");
+    const draft = messageBoxText(lastFrame() ?? "");
     expect(draft).toContain("omega-alt-a");
     expect(draft).toContain("omega-alt-b");
-    expect(lastFrame() ?? "").not.toMatch(/Enter sends it when this is done/u);
+    expect(lastFrame() ?? "").not.toMatch(EMPTY_WHILE_IT_WORKS);
   });
 
   it("$EDITOR opens on the live draft, not the last painted one", async () => {
@@ -275,7 +253,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
         editInEditor={(line) => { opened.push(line); return line; }}
       />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     burst(stdin, "fix the flaky test");
     stdin.write("\u0007"); // Ctrl-G — the default `editor` binding
@@ -299,7 +277,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} editInEditor={(line) => { opened.push(line); return line; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("ask @bo");
     await asked();
     await settle();
@@ -310,7 +288,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the editor opens once this turn finishes"));
     await settle(1_200); // past the longest wait for a folder
     expect(submit.mock.calls.map(([text]) => text)).toEqual(["ask @bob"]);
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
     expect(opened).toEqual([]);
   });
 
@@ -329,6 +307,6 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     await settle(1_200); // past the longest wait for a folder
     expect(steer.mock.calls.map(([text]) => text)).toEqual(["ask @bob"]);
     expect(turnQueue.size()).toBe(0);
-    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(messageBoxText(lastFrame() ?? "")).toBe("");
   });
 });

@@ -47,6 +47,7 @@ async function session(input: readonly string[], provider: SlowLaneProvider): Pr
   const out: string[] = [];
   await chatCommand(["--model", "fixture-slow-lane", "--session", `lane-eof-${dirs.length}`], {
     stdout: { write: (value: string) => { out.push(value); return true; } },
+    stderr: { write: (value: string) => { out.push(value); return true; } },
     isTty: false,
     provider,
     workspace,

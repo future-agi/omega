@@ -19,6 +19,7 @@ import type { StudioCallsState } from "../calls/routes.js";
 import { StudioReviewerNotesRead, withReviewerNotesRead } from "../content-lane/reviewer-notes.js";
 import { DEFAULT_STUDIO_CONTENT_LANE } from "../content-lane/content-lane.js";
 import { StudioSessionKeys } from "../keys/session-keys.js";
+import { countProjectKeys } from "../keys/project-keys.js";
 import { StudioPriceBook } from "../prices/price-book.js";
 import { StudioOriginPolicy } from "../auth/origins.js";
 import { RUN_SHARE_PRIVATE_OPERATIONS } from "../shares/routes.js";
@@ -361,6 +362,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   try { const core = sqliteRunCore(devStore.runStore.index, devStore.runStore.events).index; calls.trace.sweep((runId) => core.get(runId) !== undefined); } catch { /* a trace file is best effort */ }
   // Env values only accumulate: one a save rotated out stays redacted in the runs that echoed it.
   const secrets = new StudioSecretValues(project.secretValues, project.exactSecretValues);
+  countProjectKeys(calls.keys, project);
   const redact: StudioRedactor = secrets.redact;
   const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, replica);
   bindStudioDeploymentStop(state, (runId) => cancelStudioRunWith(state, runId, "interrupt"));
@@ -385,6 +387,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   const stopProject = options.dev?.onProject((next) => {
     Object.assign(state, projectState(next, devStore, registry, serverId, options, secrets, controls, calls, replica));
     secrets.add(next.secretValues, next.exactSecretValues);
+    countProjectKeys(calls.keys, next);
   });
   // A worker names its values before its code runs, even one that then dies while loading.
   const stopSecrets = options.dev?.onSecretValues((values, exactValues) => { secrets.add(values, exactValues); });

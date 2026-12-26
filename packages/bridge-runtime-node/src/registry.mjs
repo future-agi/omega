@@ -232,17 +232,18 @@ export async function selectLangGraph(projectRoot, id, target, exported) {
   let loaded;
   if (/\.[cm]?ts$/.test(file)) installTypeScriptResolution(root);
   try { loaded = await import(pathToFileURL(file).href); } catch (error) {
-    // A TypeScript file that does not compile (or no compiler installed) is one fixed answer, not a stack trace.
-    if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw new LangGraphSelectionError(error.message);
-    throw error;
+    // A TypeScript file that does not compile (or no compiler installed) is one fixed answer with its place, not a stack trace.
+    if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw Object.assign(new LangGraphSelectionError(error.message), { projectFile: error.projectFile, line: error.line });
+    throw ofFile(error, file);
   }
   // A CommonJS module (a .cts) reaches import() as its module.exports on `default`, its names not always visible.
   if (!Object.hasOwn(loaded, exported) && record(loaded.default) && Object.hasOwn(loaded.default, exported)) loaded = { ...loaded, [exported]: loaded.default[exported] };
   if (!Object.hasOwn(loaded, exported)) throw new LangGraphSelectionError('export_not_found');
   const module = Object.freeze({ [exported]: loaded[exported], __name__: name, __file__: file });
-  const found = await adapter.find(module);
+  let found;
+  try { found = await adapter.find(module); } catch (error) { throw typeof error?.refusal === 'string' ? new LangGraphSelectionError(error.refusal) : ofFile(error, file); }
   requireContract(Array.isArray(found));
-  if (found.length !== 1) throw new LangGraphSelectionError('kind_mismatch');
+  if (found.length !== 1) throw new LangGraphSelectionError(adapter.refusalOf?.(loaded[exported]) ?? 'kind_mismatch');
   const item = found[0];
   requireContract(record(item) && Object.keys(item).length === 2 && Object.hasOwn(item, 'agent') && Object.hasOwn(item, 'entry'));
   validateEntry(item.entry);

@@ -13,6 +13,7 @@ import type {
   TuiToolCard
 } from "./types.js";
 import { looksLikeDiff, summarizeDiff } from "./markdown-format.js";
+import { withShortKeys } from "../typed-keys.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
 import { classifyToolProgressCategory, coalesceProgressSegments } from "./tool-progress.js";
@@ -126,7 +127,7 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
     ...(tool.executionTarget !== undefined ? { executionTarget: tool.executionTarget } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
-    ...(diffTruncated ? { diffTruncated: true } : {}),
+    ...(diffTruncated ? { diffTruncated: true } : tool.shownWhole === true ? { shownWhole: true } : {}),
     ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
   };
 }
@@ -279,7 +280,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       return { ...state, onboarding: event.show };
     case "localEcho": {
       const flushed = flushToolRun(state);
-      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("u"), role: "user", text: event.text, ...(event.steered === true ? { steered: true as const } : {}) }] };
+      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("u"), role: "user", text: withShortKeys(event.text), ...(event.steered === true ? { steered: true as const } : {}) }] };
     }
     case "system": {
       const flushed = flushToolRun(state);

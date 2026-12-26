@@ -38,7 +38,7 @@ type TierRow = readonly [string, ApprovalTierInput, "once" | "deny"];
  * never just the missing source marker.
  */
 const LOCAL_ROWS: readonly TierRow[] = [
-  // ── once: a file edit inside the folder that /undo takes back, and nothing else ──
+  // ── once: a file edit inside the folder that /undo takes back (and what only reads: approval-marks.test.ts) ──
   ["edit_file inside the workspace (/undo reverts it)", EDIT_INSIDE, "once"],
   ["file_write inside the workspace", without(EDIT_INSIDE, "kind"), "once"],
   // ── deny: no file edit, however low its risk ──
@@ -135,8 +135,9 @@ describe("approvalEnterDefault — the tier table", () => {
     }
   });
 
-  it("the only card that opens on once is a file edit the gate placed inside the workspace, whatever the risk", () => {
+  it("apart from a page or a search that only reads, a card opens on once only for a file edit the gate placed inside the workspace, whatever the risk", () => {
     const shapes: ApprovalTierInput[] = [
+      ...["npm test", "npm install", "git status"].map((command) => ({ ...LOCAL, risk: "low", command })),
       ...["low", "moderate", "high", "critical"].map((risk) => ({ ...LOCAL, risk })),
       { ...LOCAL, risk: "low", workspaceContained: true },
       { ...LOCAL, risk: "high", kind: "orchestration" },

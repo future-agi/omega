@@ -142,7 +142,7 @@ function shownSetting(setting: string): string {
   return [...JSON.stringify(setting)].map((char) => SETTING_CONTROL.test(char) ? `\\u${char.codePointAt(0)!.toString(16).padStart(4, "0")}` : char).join("");
 }
 
-export function readConfinedEnvFileText(root: string, setting: string, subject: string): string {
+export function readConfinedEnvFileText(root: string, setting: string, subject: string, largest = LANGGRAPH_DOTENV_MAX_BYTES): string {
   const shown = shownSetting(setting);
   const label = shown.length > 80 ? `${shown.slice(0, 77)}...` : shown;
   if (setting === "" || setting.includes("\u0000")) throw new Error(`${subject} must name a dotenv file inside the project.`);
@@ -163,7 +163,7 @@ export function readConfinedEnvFileText(root: string, setting: string, subject: 
   let real: string;
   try { real = realpathSync(file); } catch { throw new Error(`${subject} file ${label} could not be read.`); }
   if (!info.isFile() || real !== file) throw new Error(`${subject} file ${label} must be a regular file inside the project without symbolic links.`);
-  if (info.size > LANGGRAPH_DOTENV_MAX_BYTES) throw new Error(`${subject} file ${label} is larger than ${LANGGRAPH_DOTENV_MAX_BYTES} bytes.`);
+  if (info.size > largest) throw new Error(`${subject} file ${label} is larger than ${largest} bytes.`);
   // Open without following a link and without blocking, then check the opened file itself and read at most cap + 1
   // bytes: a path swapped after the checks above cannot block on a pipe or stream past the cap.
   const prefix = `${subject} file`;
@@ -173,14 +173,14 @@ export function readConfinedEnvFileText(root: string, setting: string, subject: 
     fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     const opened = fstatSync(fd);
     if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino) throw new Error(`${subject} file ${label} must be a regular file inside the project without symbolic links.`);
-    const buffer = Buffer.alloc(LANGGRAPH_DOTENV_MAX_BYTES + 1);
+    const buffer = Buffer.alloc(largest + 1);
     let filled = 0;
     while (filled < buffer.length) {
       const count = readSync(fd, buffer, filled, buffer.length - filled, null);
       if (count === 0) break;
       filled += count;
     }
-    if (filled > LANGGRAPH_DOTENV_MAX_BYTES) throw new Error(`${subject} file ${label} is larger than ${LANGGRAPH_DOTENV_MAX_BYTES} bytes.`);
+    if (filled > largest) throw new Error(`${subject} file ${label} is larger than ${largest} bytes.`);
     text = decodeProjectText(buffer.subarray(0, filled));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith(prefix)) throw error;

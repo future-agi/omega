@@ -41,9 +41,15 @@ const TIMER_RE = /\bset(?:Interval|Timeout)\s*\(/;
  */
 const TIMER_ALLOWLIST: readonly string[] = [
   "App.tsx",
+  // Non-animation: how long a person waits for the lists of their own services (ANSWER_MS) after `/model <name>`. It must end with
+  // motion off too, or a service that does not answer holds the question for the key back.
+  "ask-own-services.ts",
   // Non-animation: the offline slash-command bridge's time-out and "still running" notice
   // (TUI-BRIDGE-003) — a deadline on a boot that can hang, which must fire with motion off.
   "backend-bridge.ts",
+  // Non-animation: the chat scrolls on while a mark is held at its edge, and the word that text was copied goes away again.
+  // Both must also run with motion off.
+  "chat-selection.ts",
   // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
   "cache-expiry-clock.ts",
   // Non-animation: what is typed and not sent is saved a quarter of a second later (SAVE_AFTER_MS), also with motion off.
@@ -71,6 +77,10 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the rest between two writes of the saved chat (restAfterWrite in save-pace.ts). It must also end
   // with motion off, or the newest tool cards are not saved.
   "tool-output-artifacts.ts",
+  // Non-animation: the newest lines of a running command are looked at twice a second at most, a line without an end once
+  // nothing more comes, and a very long output is written down in pieces. All of it must go on with motion off, or a
+  // prompt that waits for an answer is never shown.
+  "whole-output.ts",
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
   "terminal-input-guard.ts",
@@ -116,6 +126,12 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/AuthOverlay.tsx",
   // Non-animation: the sentence that an Enter did not send the message goes away after four seconds, also with motion off.
   "components/enter-again.tsx",
+  // Non-animation: "Esc again clears it" goes away after four seconds, and with it what it promised, also with motion off.
+  "esc-again.ts",
+  // Non-animation: the question about a new folder waits two seconds for the list of what the folder brings, also with motion off.
+  "use-directory-trust-inventory.ts",
+  // Non-animation: how long a saved chat has been opening, in seconds, also with motion off.
+  "fast-boot.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

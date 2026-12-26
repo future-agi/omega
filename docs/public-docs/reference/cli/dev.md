@@ -135,7 +135,7 @@ If the marker appears, confirm `content-lane-off` on that server. If the check s
 - `packages/cli/src/dev/dev-start.ts:245`: The cleanup removes the export on shutdown.
 - `packages/cli/src/dev/token-file.ts:15-34`: Lock, symbolic-link refusal, exclusive 0600 temp file, rename over the path.
 - `packages/cli/src/dev/token-file.ts:62-78`: Removal only when the file is the one this start created.
-- `packages/cli/src/dev/dev-print.ts:71`: The startup line names the file and does not print the key.
+- `packages/cli/src/dev/dev-print.ts:72`: The startup line names the file and does not print the key.
 
 </details>
 
@@ -155,6 +155,7 @@ The API's `401` for a missing or invalid key names `.omega/studio.key` and gives
 A project's agents read a vendor's key from the variable your code names, such as `OPENAI_API_KEY`, in the environment `omega dev` started with. You can also paste a key in Studio:
 
 - **When it counts.** An API key counts from the next message on, with no restart and no saved file. A key you forget in Studio is no longer sent from the next message on, and a run under way that has no other key fails at its next model call. A key that the project had before counts again, whether it comes from the environment `omega dev` started with or from `env` in `omega.studio.json`. This needs a project whose `@omega/core` is as new as the CLI; with an older one, save a file of the project after each change of a key. A `vertex:` or `futureagi:` model needs its credential while the project loads, so save a file after you give that one too. A pasted key is kept in memory only and is gone when `omega dev` stops, so set the variable to keep it for good.
+- **Which key is taken.** The one pasted in Studio goes first, then the one in the environment `omega dev` started with, then the one that `env` in `omega.studio.json` gives. A `.env` in the project is not read by itself: start with `omega --env-file .env dev`, and its variables count as that environment, except one that is set there already.
 - **Which calls it is for.** Those of a provider that your code made with no key, with the key the project started with, or with an earlier key from the page. A key that your code puts into the variable itself or passes as `apiKey` stays with the provider made from it.
 - **Where it is checked.** At the address your runs use: with `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` set, that vendor's key is checked there.
 - **When it cannot be checked.** Offline, or behind a gateway without a model list, Studio keeps the key, says that it could not check it, and offers **Send anyway**. A key the vendor refused is not kept.
