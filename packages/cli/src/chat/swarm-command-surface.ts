@@ -15,6 +15,7 @@ import {
   createSwarmFabricHttpClient,
   formatCompactCount,
   formatMicroUsd,
+  mergeRibbonMetadata,
   projectFromSocietyLaneSummary,
   projectFromSocietyTree,
   type SwarmComputeNodeRow,
@@ -29,6 +30,11 @@ import {
   type SwarmScaleResult,
   type SwarmZoomLevel,
 } from "./tui/swarm-projection-client.js";
+import {
+  replaceControlCharsWithSpaces,
+  sanitizeExternalTerminalText,
+  stringifyTerminalSafeJson,
+} from "./terminal-text-sanitizer.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -121,6 +127,14 @@ function parsePositiveInt(raw: string, min: number, max: number): number | undef
   return num;
 }
 
+function parseErr(
+  reason: SwarmParseError["reason"],
+  message: string,
+  json: boolean,
+): SwarmParseError {
+  return { ok: false, reason, message, json };
+}
+
 /** Pure parser for `/swarm [status|tree|scale|board|nodes|org|mcp|watch|fork|evolve|race] ...`. */
 export function parseSwarmArgs(
   line: string,
@@ -128,7 +142,7 @@ export function parseSwarmArgs(
 ): ParsedSwarmCommand | SwarmParseError {
   const rawTokens = tokenizeLine(line.trim());
   const args = rawTokens.slice(1);
-  let json = defaultJson;
+  let json = defaultJson || args.includes("--json");
   let dryRun = false;
   let zoom: SwarmZoomLevel | undefined;
   let swarmId: string | undefined;
@@ -158,12 +172,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val !== "0" && val !== "1" && val !== "2") {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--zoom must be 0, 1, or 2.",
-          json,
-        };
+        return parseErr("invalid-arguments", "--zoom must be 0, 1, or 2.", json);
       }
       zoom = Number.parseInt(val, 10) as SwarmZoomLevel;
       continue;
@@ -172,12 +181,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return {
-          ok: false,
-          reason: "missing-arguments",
-          message: "--swarm requires a swarm id.",
-          json,
-        };
+        return parseErr("missing-arguments", "--swarm requires a swarm id.", json);
       }
       swarmId = val;
       continue;
@@ -186,12 +190,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return {
-          ok: false,
-          reason: "missing-arguments",
-          message: "--squad requires a squad id.",
-          json,
-        };
+        return parseErr("missing-arguments", "--squad requires a squad id.", json);
       }
       squadId = val;
       continue;
@@ -200,12 +199,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return {
-          ok: false,
-          reason: "missing-arguments",
-          message: "--parent requires a node id.",
-          json,
-        };
+        return parseErr("missing-arguments", "--parent requires a node id.", json);
       }
       parentId = val;
       continue;
@@ -214,12 +208,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return {
-          ok: false,
-          reason: "missing-arguments",
-          message: "--pool requires a compute pool name.",
-          json,
-        };
+        return parseErr("missing-arguments", "--pool requires a compute pool name.", json);
       }
       pool = val;
       continue;
@@ -228,12 +217,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return {
-          ok: false,
-          reason: "missing-arguments",
-          message: "--goal requires a non-empty goal.",
-          json,
-        };
+        return parseErr("missing-arguments", "--goal requires a non-empty goal.", json);
       }
       goal = val;
       continue;
@@ -242,12 +226,7 @@ export function parseSwarmArgs(
       const val = args[i + 1];
       i += 1;
       if (val === undefined || (!val.startsWith("http://") && !val.startsWith("https://"))) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--url must start with http:// or https://.",
-          json,
-        };
+        return parseErr("invalid-arguments", "--url must start with http:// or https://.", json);
       }
       fabricUrl = val;
       continue;
@@ -257,12 +236,11 @@ export function parseSwarmArgs(
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 10_000_000) : undefined;
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--scale must be an integer between 1 and 10000000.",
+        return parseErr(
+          "invalid-arguments",
+          "--scale must be an integer between 1 and 10000000.",
           json,
-        };
+        );
       }
       scaleCount = parsed;
       continue;
@@ -272,12 +250,7 @@ export function parseSwarmArgs(
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 500) : undefined;
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--limit must be an integer between 1 and 500.",
-          json,
-        };
+        return parseErr("invalid-arguments", "--limit must be an integer between 1 and 500.", json);
       }
       limit = parsed;
       continue;
@@ -287,12 +260,11 @@ export function parseSwarmArgs(
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 0, 100_000_000) : undefined;
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--since must be a non-negative integer sequence number.",
+        return parseErr(
+          "invalid-arguments",
+          "--since must be a non-negative integer sequence number.",
           json,
-        };
+        );
       }
       sinceSeq = parsed;
       continue;
@@ -302,12 +274,11 @@ export function parseSwarmArgs(
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 100) : undefined;
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--generations must be an integer between 1 and 100.",
+        return parseErr(
+          "invalid-arguments",
+          "--generations must be an integer between 1 and 100.",
           json,
-        };
+        );
       }
       generations = parsed;
       continue;
@@ -317,23 +288,17 @@ export function parseSwarmArgs(
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 2, 16) : undefined;
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: "--candidates must be an integer between 2 and 16.",
+        return parseErr(
+          "invalid-arguments",
+          "--candidates must be an integer between 2 and 16.",
           json,
-        };
+        );
       }
       candidates = parsed;
       continue;
     }
     if (tok.startsWith("--")) {
-      return {
-        ok: false,
-        reason: "unexpected-arguments",
-        message: `Unknown /swarm option: ${tok}.`,
-        json,
-      };
+      return parseErr("unexpected-arguments", `Unknown /swarm option: ${tok}.`, json);
     }
     positionals.push(tok);
   }
@@ -362,12 +327,12 @@ export function parseSwarmArgs(
   }
 
   if (!SWARM_SUBCOMMAND_SET.has(first)) {
-    return {
-      ok: false,
-      reason: "unexpected-arguments",
-      message: `Unknown /swarm subcommand "${positionals[0]}". Expected one of: ${SWARM_SUBCOMMANDS.join(", ")}.`,
+    const allowed = SWARM_SUBCOMMANDS.join(", ");
+    return parseErr(
+      "unexpected-arguments",
+      `Unknown /swarm subcommand "${positionals[0]}". Expected one of: ${allowed}.`,
       json,
-    };
+    );
   }
 
   const subcommand = first as SwarmSubcommand;
@@ -376,63 +341,58 @@ export function parseSwarmArgs(
   if (subcommand === "scale") {
     const rawTarget = rest[0];
     if (rawTarget === undefined && scaleCount === undefined) {
-      return {
-        ok: false,
-        reason: "missing-arguments",
-        message: "/swarm scale requires a target agent count (1..10000000).",
+      return parseErr(
+        "missing-arguments",
+        "/swarm scale requires a target agent count (1..10000000).",
         json,
-      };
+      );
     }
     if (rawTarget !== undefined) {
       const parsed = parsePositiveInt(rawTarget, 1, 10_000_000);
       if (parsed === undefined) {
-        return {
-          ok: false,
-          reason: "invalid-arguments",
-          message: `Invalid agent count "${rawTarget}". Expected integer 1..10000000.`,
+        return parseErr(
+          "invalid-arguments",
+          `Invalid agent count "${rawTarget}". Expected integer 1..10000000.`,
           json,
-        };
+        );
       }
       scaleCount = parsed;
     }
   } else if (subcommand === "fork") {
     const rawSeq = rest[0];
     if (rawSeq === undefined) {
-      return {
-        ok: false,
-        reason: "missing-arguments",
-        message: "/swarm fork requires a board sequence number, e.g. /swarm fork 3.",
+      return parseErr(
+        "missing-arguments",
+        "/swarm fork requires a board sequence number, e.g. /swarm fork 3.",
         json,
-      };
+      );
     }
     const cleanSeq = rawSeq.startsWith("#") ? rawSeq.slice(1) : rawSeq;
     const parsed = parsePositiveInt(cleanSeq, 0, 100_000_000);
     if (parsed === undefined) {
-      return {
-        ok: false,
-        reason: "invalid-arguments",
-        message: `Invalid board sequence "${rawSeq}". Expected non-negative integer.`,
+      return parseErr(
+        "invalid-arguments",
+        `Invalid board sequence "${rawSeq}". Expected non-negative integer.`,
         json,
-      };
+      );
     }
     sinceSeq = parsed;
   } else if (subcommand === "mcp") {
     const target = rest[0]?.toLowerCase();
     if (target !== undefined && !MCP_CLIENT_TARGETS.has(target)) {
-      return {
-        ok: false,
-        reason: "invalid-arguments",
-        message: `Unknown MCP client "${rest[0]}". Expected one of: claude, cursor, codex, antigravity, windsurf, all.`,
+      const clients = "claude, cursor, codex, antigravity, windsurf, all";
+      return parseErr(
+        "invalid-arguments",
+        `Unknown MCP client "${rest[0]}". Expected one of: ${clients}.`,
         json,
-      };
+      );
     }
   } else if (subcommand === "status" && rest.length > 0) {
-    return {
-      ok: false,
-      reason: "unexpected-arguments",
-      message: `/swarm status does not take positional arguments: ${rest.join(" ")}.`,
+    return parseErr(
+      "unexpected-arguments",
+      `/swarm status does not take positional arguments: ${rest.join(" ")}.`,
       json,
-    };
+    );
   }
 
   return {
@@ -456,76 +416,126 @@ export function parseSwarmArgs(
   };
 }
 
+export interface SwarmWatchLiveSource {
+  readonly client: SwarmFabricClient;
+  readonly swarmId: string;
+}
+
 export interface SwarmSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
   readonly getModel?: () => string;
+  readonly getSignal?: () => AbortSignal | undefined;
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly getSocietyTree?: () => SocietyTree | undefined;
   readonly fabricClient?: SwarmFabricClient;
   readonly fabricBaseUrl?: string;
-  readonly onOpenWatch?: (projection: SwarmProjectionSnapshot, zoom: SwarmZoomLevel) => void;
+  readonly onOpenWatch?: (
+    projection: SwarmProjectionSnapshot,
+    zoom: SwarmZoomLevel,
+    liveSource?: SwarmWatchLiveSource,
+  ) => void;
+}
+
+function safeLineText(raw: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(raw));
+}
+
+function writeSafeJson(io: ChatCommandIo, value: unknown): void {
+  writeOut(io, `${stringifyTerminalSafeJson(value)}\n`);
 }
 
 function writeCommandError(io: ChatCommandIo, err: SwarmParseError): void {
   if (err.json) {
-    writeOut(
-      io,
-      `${JSON.stringify({
-        commandError: {
-          protocol: "omega-chat-command-error/v0",
-          token: "/swarm",
-          reason: err.reason,
-          message: err.message,
-          valid: [...SWARM_SUBCOMMANDS],
-        },
-      })}\n`,
-    );
+    writeSafeJson(io, {
+      commandError: {
+        protocol: "omega-chat-command-error/v0",
+        token: "/swarm",
+        reason: err.reason,
+        message: err.message,
+        valid: [...SWARM_SUBCOMMANDS],
+      },
+    });
     return;
   }
-  writeOut(
-    io,
-    `\n  /swarm: ${err.message}\n  Usage: /swarm [${SWARM_SUBCOMMANDS.join("|")}] [--json]\n\n`,
-  );
+  const usage = SWARM_SUBCOMMANDS.join("|");
+  writeOut(io, `\n  /swarm: ${safeLineText(err.message)}\n  Usage: /swarm [${usage}] [--json]\n\n`);
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === "localhost" || lower === "127.0.0.1" || lower === "::1" || lower === "[::1]";
 }
 
 function resolveLiveClient(
   input: SwarmSlashCommandInput,
   parsed: ParsedSwarmCommand,
-): { readonly client?: SwarmFabricClient; readonly endpoint?: string } {
-  if (input.fabricClient !== undefined) {
-    return {
-      client: input.fabricClient,
-      endpoint: input.fabricBaseUrl ?? "injected-fabric-client",
-    };
+): {
+  readonly client?: SwarmFabricClient;
+  readonly fabricOrigin?: string;
+  readonly error?: string;
+} {
+  const injectedClient = ownField(input, "fabricClient") as SwarmFabricClient | undefined;
+  const configuredBaseUrl = ownField(input, "fabricBaseUrl") as string | undefined;
+  if (injectedClient !== undefined) {
+    const fabricOrigin = configuredBaseUrl ?? "injected-fabric-client";
+    return { client: injectedClient, fabricOrigin };
   }
   const envUrl =
     input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_URL") : undefined;
-  const resolvedUrl =
-    parsed.fabricUrl ??
-    input.fabricBaseUrl ??
-    (typeof envUrl === "string" && envUrl.trim().length > 0 ? envUrl.trim() : undefined);
+  const trimmedEnvUrl =
+    typeof envUrl === "string" && envUrl.trim().length > 0 ? envUrl.trim() : undefined;
+  const resolvedUrl = parsed.fabricUrl ?? configuredBaseUrl ?? trimmedEnvUrl;
   if (resolvedUrl === undefined) {
     return {};
   }
+  let parsedTarget: URL;
+  try {
+    parsedTarget = new URL(resolvedUrl);
+  } catch {
+    return { error: `Invalid swarm fabric URL "${resolvedUrl}".` };
+  }
+  if (parsedTarget.protocol !== "https:" && parsedTarget.protocol !== "http:") {
+    return { error: "Swarm fabric URL must use https:// (or http:// on loopback)." };
+  }
+  if (parsedTarget.protocol === "http:" && !isLoopbackHostname(parsedTarget.hostname)) {
+    return {
+      error:
+        "Refusing cleartext http:// swarm fabric URL for non-loopback host; use https:// instead.",
+    };
+  }
   const envToken =
     input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_TOKEN") : undefined;
-  const bearerToken = typeof envToken === "string" && envToken.length > 0 ? envToken : undefined;
+  let tokenBoundOrigin: string | undefined;
+  const tokenAnchorUrl = trimmedEnvUrl ?? configuredBaseUrl;
+  if (tokenAnchorUrl !== undefined) {
+    try {
+      tokenBoundOrigin = new URL(tokenAnchorUrl).origin;
+    } catch {
+      tokenBoundOrigin = undefined;
+    }
+  }
+  const tokenAllowed =
+    parsed.fabricUrl === undefined ||
+    (tokenBoundOrigin !== undefined && parsedTarget.origin === tokenBoundOrigin);
+  const bearerToken =
+    tokenAllowed && typeof envToken === "string" && envToken.length > 0 ? envToken : undefined;
   return {
     client: createSwarmFabricHttpClient({
       baseUrl: resolvedUrl,
       ...(bearerToken !== undefined ? { bearerToken } : {}),
     }),
-    endpoint: resolvedUrl,
+    fabricOrigin: resolvedUrl,
   };
 }
 
 function buildLocalProjection(
   input: SwarmSlashCommandInput,
   parsed: ParsedSwarmCommand,
+  allowScalePreview: boolean,
 ): SwarmProjectionSnapshot {
-  if (parsed.scaleCount !== undefined) {
+  if (allowScalePreview && parsed.scaleCount !== undefined) {
     return createHyperscaleRollupProjection({
       totalAgents: parsed.scaleCount,
       ...(parsed.swarmId !== undefined ? { swarmId: parsed.swarmId } : {}),
@@ -549,26 +559,42 @@ function buildLocalProjection(
 function formatRibbonText(snapshot: SwarmProjectionSnapshot): string {
   const r = snapshot.ribbon;
   const cap = r.budgetCapMicroUsd !== "0" ? `/${formatMicroUsd(r.budgetCapMicroUsd)}` : "";
+  const total = formatCompactCount(r.totalAgents);
+  const active = formatCompactCount(r.activeAgents);
+  const done = formatCompactCount(r.doneAgents);
+  const failed = formatCompactCount(r.failedAgents);
+  const arm = formatCompactCount(r.computeMix.arm64);
+  const cloud = formatCompactCount(r.computeMix.cloud);
+  const e2b = formatCompactCount(r.computeMix.e2b);
+  const shared = formatCompactCount(r.computeMix.shared);
+  const spend = `${formatMicroUsd(r.spendMicroUsd)}${cap}`;
+  const proofPct = Number.isFinite(r.proofPassPct) ? r.proofPassPct.toFixed(1) : "0.0";
+  const proof = `${proofPct}% proved`;
+  const leases = `leases ${r.activeLeases} (${r.leaseConflicts} conflicts)`;
+  const m = r.merkleProof;
+  const mStatus = m.verified ? "verified" : "unverified";
   return [
-    `  ⧉ swarm ${r.swarmId} (${r.state})`,
-    `    agents   ${formatCompactCount(r.totalAgents)} total (${formatCompactCount(r.activeAgents)} active · ${formatCompactCount(r.doneAgents)} done · ${formatCompactCount(r.failedAgents)} failed)`,
-    `    compute  ARM64:${formatCompactCount(r.computeMix.arm64)} · Cloud:${formatCompactCount(r.computeMix.cloud)} · E2B:${formatCompactCount(r.computeMix.e2b)} · Shared:${formatCompactCount(r.computeMix.shared)}`,
-    `    budget   ${formatMicroUsd(r.spendMicroUsd)}${cap} · ${r.proofPassPct.toFixed(1)}% proved · leases ${r.activeLeases} (${r.leaseConflicts} conflicts)`,
-    `    merkle   ◆ ${r.merkleProof.shortRoot} (${r.merkleProof.verifiedCount}/${r.merkleProof.leafCount} leaves · ${r.merkleProof.verified ? "verified" : "unverified"})`,
+    `  ⧉ swarm ${safeLineText(r.swarmId)} (${safeLineText(r.state)})`,
+    `    agents   ${total} total (${active} active · ${done} done · ${failed} failed)`,
+    `    compute  ARM64:${arm} · Cloud:${cloud} · E2B:${e2b} · Shared:${shared}`,
+    `    budget   ${spend} · ${proof} · ${leases}`,
+    `    merkle   ◆ ${safeLineText(m.shortRoot)} (${m.verifiedCount}/${m.leafCount} leaves · ${mStatus})`,
   ].join("\n");
 }
 
 function baseReceiptEnvelope(
   subcommand: SwarmSubcommand,
   source: "live" | "local",
-  endpoint: string | undefined,
+  fabricOrigin: string | undefined,
   snapshot: SwarmProjectionSnapshot,
 ): Record<string, unknown> {
+  const fabricEndpoint =
+    fabricOrigin !== undefined ? `${fabricOrigin}${SWARM_FABRIC_BASE_PATH}` : undefined;
   return {
     protocol: SWARM_COMMAND_PROTOCOL,
     subcommand,
     source,
-    ...(endpoint !== undefined ? { fabricEndpoint: `${endpoint}${SWARM_FABRIC_BASE_PATH}` } : {}),
+    ...(fabricEndpoint !== undefined ? { fabricEndpoint } : {}),
     ribbon: snapshot.ribbon,
     tree: {
       totalNodeCount: snapshot.tree.totalNodeCount,
@@ -606,87 +632,177 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
         return;
       }
 
-      const resolved = resolveLiveClient(input, parsed);
-      const client = Object.hasOwn(resolved, "client") ? resolved.client : undefined;
-      const endpoint = Object.hasOwn(resolved, "endpoint") ? resolved.endpoint : undefined;
+      const signal = input.getSignal?.();
+      if (signal?.aborted) {
+        return;
+      }
+
+      const live = resolveLiveClient(input, parsed);
+      if (live.error !== undefined) {
+        writeCommandError(input.io, {
+          ok: false,
+          reason: "invalid-arguments",
+          message: live.error,
+          json: parsed.json,
+        });
+        return;
+      }
+      const client = ownField(live, "client") as SwarmFabricClient | undefined;
+      const endpoint = ownField(live, "fabricOrigin") as string | undefined;
       const source: "live" | "local" = client !== undefined ? "live" : "local";
+      const canMutate = client !== undefined && !parsed.dryRun;
 
       const fetchSnapshot = async (
         zoomOverride?: SwarmZoomLevel,
+        opts?: {
+          readonly allowScalePreview?: boolean;
+          readonly includeBoard?: boolean;
+          readonly optionalLive?: boolean;
+        },
       ): Promise<SwarmProjectionSnapshot> => {
+        if (signal?.aborted) {
+          throw new Error("Swarm command cancelled.");
+        }
         if (client !== undefined) {
-          const swarmId = parsed.swarmId ?? (await client.listSwarms())[0]?.swarmId ?? "default";
-          return client.fetchTree(swarmId, {
+          const swarms = await client.listSwarms({
+            ...(signal !== undefined ? { signal } : {}),
+          });
+          if (signal?.aborted) {
+            throw new Error("Swarm command cancelled.");
+          }
+          const matchedSummary =
+            parsed.swarmId !== undefined
+              ? swarms.find((s) => s.swarmId === parsed.swarmId)
+              : swarms[0];
+          const swarmId = parsed.swarmId ?? matchedSummary?.swarmId;
+          if (swarmId === undefined) {
+            if (opts?.optionalLive === true) {
+              return buildLocalProjection(input, parsed, false);
+            }
+            return projectFromSocietyLaneSummary(undefined, { swarmId: "none" });
+          }
+          let snap = await client.fetchTree(swarmId, {
             zoom: parsed.zoom ?? zoomOverride ?? 1,
             ...(parsed.parentId !== undefined ? { parentId: parsed.parentId } : {}),
             ...(parsed.limit !== undefined ? { limit: parsed.limit } : {}),
+            ...(signal !== undefined ? { signal } : {}),
           });
+          snap = mergeRibbonMetadata(snap, matchedSummary);
+          if (
+            opts?.includeBoard === true &&
+            snap.board.messages.length === 0 &&
+            client.fetchBoard !== undefined &&
+            !signal?.aborted
+          ) {
+            try {
+              const msgs = await client.fetchBoard(swarmId, {
+                ...(parsed.sinceSeq !== undefined ? { since: parsed.sinceSeq } : {}),
+                ...(parsed.limit !== undefined ? { limit: parsed.limit } : {}),
+                ...(signal !== undefined ? { signal } : {}),
+              });
+              if (msgs.length > 0) {
+                const lastSeq = msgs.reduce((acc, m) => Math.max(acc, m.seq), snap.board.lastSeq);
+                snap = {
+                  ...snap,
+                  board: {
+                    ...snap.board,
+                    messages: msgs,
+                    totalMessages: Math.max(snap.board.totalMessages, msgs.length),
+                    lastSeq,
+                  },
+                };
+              }
+            } catch {
+              // Fail-soft if remote fabric omits GET /board.
+            }
+          }
+          return snap;
         }
-        const local = buildLocalProjection(input, parsed);
+        const local = buildLocalProjection(input, parsed, opts?.allowScalePreview === true);
         return zoomOverride !== undefined && parsed.zoom === undefined
           ? { ...local, zoom: zoomOverride }
           : local;
       };
 
-      switch (parsed.subcommand) {
-        case "status": {
-          const snapshot = await fetchSnapshot(0);
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({ swarm: baseReceiptEnvelope("status", source, endpoint, snapshot) })}\n`,
-            );
+      const requireExplicitSwarmForLiveMutation = (verb: string): boolean => {
+        if (!canMutate || parsed.swarmId !== undefined) return true;
+        writeCommandError(input.io, {
+          ok: false,
+          reason: "missing-arguments",
+          message: `Live /swarm ${verb} requires --swarm <id> (or pass --dry-run to preview).`,
+          json: parsed.json,
+        });
+        return false;
+      };
+
+      try {
+        switch (parsed.subcommand) {
+          case "status": {
+            const snapshot = await fetchSnapshot(0, { allowScalePreview: true });
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              const payload = baseReceiptEnvelope("status", source, endpoint, snapshot);
+              writeSafeJson(input.io, { swarm: payload });
+              return;
+            }
+            const nextRow = "/swarm tree · /swarm board · /swarm nodes · /swarm mcp · /swarm watch";
+            writeOut(input.io, `\n${formatRibbonText(snapshot)}\n    next     ${nextRow}\n\n`);
             return;
           }
-          writeOut(
-            input.io,
-            `\n${formatRibbonText(snapshot)}\n    next     /swarm tree · /swarm board · /swarm nodes · /swarm mcp · /swarm watch\n\n`,
-          );
-          return;
-        }
 
-        case "tree": {
-          const snapshot = await fetchSnapshot(1);
-          const maxRows = parsed.limit ?? 16;
-          const expanded = new Set(snapshot.tree.nodes.filter((n) => n.expanded).map((n) => n.id));
-          const { rows, hiddenCount } = buildVisibleOrgRows(
-            snapshot.tree.nodes,
-            expanded,
-            maxRows,
-            snapshot.tree.totalNodeCount,
-          );
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "tree": {
+            const snapshot = await fetchSnapshot(1, { allowScalePreview: true });
+            if (signal?.aborted) return;
+            const maxRows = parsed.limit ?? 16;
+            const expanded = new Set(
+              snapshot.tree.nodes.filter((n) => n.expanded).map((n) => n.id),
+            );
+            const { rows, hiddenCount } = buildVisibleOrgRows(
+              snapshot.tree.nodes,
+              expanded,
+              maxRows,
+              snapshot.tree.totalNodeCount,
+              snapshot.tree.parentId,
+            );
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("tree", source, endpoint, snapshot),
                   visibleRows: rows,
                   hiddenCount,
                 },
-              })}\n`,
+              });
+              return;
+            }
+            const lines = rows.map((n) => {
+              const safeDepth = Math.max(0, Math.min(32, Math.floor(n.depth)));
+              const pad = "  ".repeat(safeDepth);
+              const glyph = n.childCount > 0 ? (n.expanded ? "▾" : "▸") : "·";
+              const count = formatCompactCount(n.agentCount);
+              const archSuffix = n.arch !== undefined ? `/${safeLineText(n.arch)}` : "";
+              const poolTag =
+                n.computePool !== undefined ? ` [${safeLineText(n.computePool)}${archSuffix}]` : "";
+              return `    ${pad}${glyph} ${safeLineText(n.label)} (${count})${poolTag}`;
+            });
+            const moreLine =
+              hiddenCount > 0 ? `\n    … ${formatCompactCount(hiddenCount)} more nodes` : "";
+            writeOut(
+              input.io,
+              `\n${formatRibbonText(snapshot)}\n${lines.join("\n")}${moreLine}\n\n`,
             );
             return;
           }
-          const lines = rows.map(
-            (n) =>
-              `    ${"  ".repeat(n.depth)}${n.childCount > 0 ? (n.expanded ? "▾" : "▸") : "·"} ${n.label} (${formatCompactCount(n.agentCount)})${n.computePool !== undefined ? ` [${n.computePool}${n.arch !== undefined ? `/${n.arch}` : ""}]` : ""}`,
-          );
-          writeOut(
-            input.io,
-            `\n${formatRibbonText(snapshot)}\n${lines.join("\n")}${hiddenCount > 0 ? `\n    … ${formatCompactCount(hiddenCount)} more nodes` : ""}\n\n`,
-          );
-          return;
-        }
 
-        case "scale": {
-          const targetAgents = parsed.scaleCount ?? 1;
-          const snapshot = await fetchSnapshot(0);
-          const result: SwarmScaleResult =
-            client !== undefined && !parsed.dryRun
+          case "scale": {
+            const targetAgents = parsed.scaleCount ?? 1;
+            if (!requireExplicitSwarmForLiveMutation("scale")) return;
+            const snapshot = await fetchSnapshot(0, { allowScalePreview: false });
+            if (signal?.aborted) return;
+            const result: SwarmScaleResult = canMutate
               ? await client.scaleSwarm(snapshot.ribbon.swarmId, targetAgents, {
                   ...(parsed.pool !== undefined ? { pool: parsed.pool } : {}),
-                  dryRun: parsed.dryRun,
+                  dryRun: false,
+                  ...(signal !== undefined ? { signal } : {}),
                 })
               : {
                   swarmId: snapshot.ribbon.swarmId,
@@ -697,191 +813,264 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
                   applied: false,
                   mode: client !== undefined ? "live" : "plan",
                 };
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("scale", source, endpoint, snapshot),
                   scale: result,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const prevStr = formatCompactCount(result.previousAgents);
+            const nextStr = formatCompactCount(result.targetAgents);
+            const modeLabel = result.applied ? "applied" : "plan";
+            const mix = result.computeMix;
+            const mixLine =
+              `ARM64:${formatCompactCount(mix.arm64)} · Cloud:${formatCompactCount(mix.cloud)} · ` +
+              `E2B:${formatCompactCount(mix.e2b)} · Shared:${formatCompactCount(mix.shared)}`;
+            const burn = formatMicroUsd(result.estimatedBurnMicroUsdPerMin);
+            const out =
+              `\n  ⧉ swarm scale ${safeLineText(result.swarmId)}: ${prevStr} -> ${nextStr} (${modeLabel})\n` +
+              `    mix      ${mixLine}\n` +
+              `    est burn ${burn}/min\n\n`;
+            writeOut(input.io, out);
             return;
           }
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm scale ${result.swarmId}: ${formatCompactCount(result.previousAgents)} -> ${formatCompactCount(result.targetAgents)} (${result.applied ? "applied" : "plan"})\n    mix      ARM64:${formatCompactCount(result.computeMix.arm64)} · Cloud:${formatCompactCount(result.computeMix.cloud)} · E2B:${formatCompactCount(result.computeMix.e2b)} · Shared:${formatCompactCount(result.computeMix.shared)}\n    est burn ${formatMicroUsd(result.estimatedBurnMicroUsdPerMin)}/min\n\n`,
-          );
-          return;
-        }
 
-        case "board": {
-          const snapshot = await fetchSnapshot(2);
-          const since = parsed.sinceSeq ?? 0;
-          const maxMsgs = parsed.limit ?? 20;
-          const filtered = snapshot.board.messages
-            .filter(
-              (m) =>
-                m.seq > since && (parsed.squadId === undefined || m.squadId === parsed.squadId),
-            )
-            .slice(-maxMsgs);
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "board": {
+            const snapshot = await fetchSnapshot(2, {
+              allowScalePreview: true,
+              includeBoard: true,
+            });
+            if (signal?.aborted) return;
+            const since = parsed.sinceSeq ?? 0;
+            const maxMsgs = parsed.limit ?? 20;
+            const filtered = snapshot.board.messages
+              .filter((m) => {
+                const squadMatch = parsed.squadId === undefined || m.squadId === parsed.squadId;
+                return m.seq > since && squadMatch;
+              })
+              .slice(-maxMsgs);
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("board", source, endpoint, snapshot),
                   filteredMessages: filtered,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const msgLines =
+              filtered.length === 0
+                ? ["    (no board messages in scope)"]
+                : filtered.map(
+                    (m) => `    #${m.seq} ${safeLineText(m.author)}: ${safeLineText(m.text)}`,
+                  );
+            const workerCnt = snapshot.board.workers.length;
+            const leaseCnt = snapshot.board.leases.length;
+            const header =
+              `  ◈ swarm board · ${safeLineText(snapshot.board.squadLabel)} ` +
+              `(${workerCnt} workers · ${leaseCnt} leases)`;
+            writeOut(input.io, `\n${header}\n${msgLines.join("\n")}\n\n`);
             return;
           }
-          const msgLines =
-            filtered.length === 0
-              ? ["    (no board messages in scope)"]
-              : filtered.map((m) => `    #${m.seq} ${m.author}: ${m.text}`);
-          writeOut(
-            input.io,
-            `\n  ◈ swarm board · ${snapshot.board.squadLabel} (${snapshot.board.workers.length} workers · ${snapshot.board.leases.length} leases)\n${msgLines.join("\n")}\n\n`,
-          );
-          return;
-        }
 
-        case "nodes": {
-          const snapshot = await fetchSnapshot(0);
-          const nodes: readonly SwarmComputeNodeRow[] =
-            client !== undefined ? await client.listNodes() : snapshot.computeNodes;
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "nodes": {
+            const snapshot = await fetchSnapshot(0, { optionalLive: true });
+            if (signal?.aborted) return;
+            const nodes: readonly SwarmComputeNodeRow[] =
+              client !== undefined
+                ? await client.listNodes({ ...(signal !== undefined ? { signal } : {}) })
+                : snapshot.computeNodes;
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("nodes", source, endpoint, snapshot),
                   computeNodes: nodes,
                 },
-              })}\n`,
+              });
+              return;
+            }
+            const nodeLines = nodes.map((n) => {
+              const active = formatCompactCount(n.activeAgents);
+              const cap = formatCompactCount(n.maxAgents);
+              const zone = n.zone !== undefined ? ` · ${safeLineText(n.zone)}` : "";
+              const label = safeLineText(n.label);
+              const prov = safeLineText(n.provider);
+              const arch = safeLineText(n.arch);
+              const health = safeLineText(n.health);
+              return `    ${label} [${prov}/${arch}] · ${health} · ${active}/${cap} agents${zone}`;
+            });
+            const plural = nodes.length === 1 ? "" : "s";
+            writeOut(
+              input.io,
+              `\n  ⧉ swarm compute fleet (${nodes.length} node${plural}):\n${nodeLines.join("\n")}\n\n`,
             );
             return;
           }
-          const nodeLines = nodes.map(
-            (n) =>
-              `    ${n.label} [${n.provider}/${n.arch}] · ${n.health} · ${formatCompactCount(n.activeAgents)}/${formatCompactCount(n.maxAgents)} agents${n.zone !== undefined ? ` · ${n.zone}` : ""}`,
-          );
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm compute fleet (${nodes.length} node${nodes.length === 1 ? "" : "s"}):\n${nodeLines.join("\n")}\n\n`,
-          );
-          return;
-        }
 
-        case "org": {
-          const snapshot = await fetchSnapshot(0);
-          const orgs: readonly SwarmOrgBlueprint[] =
-            client !== undefined ? await client.listOrgs() : BUILTIN_SWARM_ORG_BLUEPRINTS;
-          const action = parsed.positionals[0]?.toLowerCase() ?? "list";
-          const targetId = parsed.positionals[1];
-          const selected =
-            targetId !== undefined ? orgs.find((o) => o.blueprintId === targetId) : undefined;
-          const launched =
-            action === "launch" && selected !== undefined && client !== undefined
-              ? await client.launchOrg(selected.blueprintId, {
-                  ...(parsed.scaleCount !== undefined ? { targetAgents: parsed.scaleCount } : {}),
-                })
-              : undefined;
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "org": {
+            const snapshot = await fetchSnapshot(0, { optionalLive: true });
+            if (signal?.aborted) return;
+            const orgs: readonly SwarmOrgBlueprint[] =
+              client !== undefined
+                ? await client.listOrgs({ ...(signal !== undefined ? { signal } : {}) })
+                : BUILTIN_SWARM_ORG_BLUEPRINTS;
+            if (signal?.aborted) return;
+            const action = parsed.positionals[0]?.toLowerCase() ?? "list";
+            const targetId = parsed.positionals[1];
+            const selected =
+              targetId !== undefined ? orgs.find((o) => o.blueprintId === targetId) : undefined;
+            if (action === "launch") {
+              if (targetId === undefined) {
+                writeCommandError(input.io, {
+                  ok: false,
+                  reason: "missing-arguments",
+                  message: "/swarm org launch requires a blueprint id.",
+                  json: parsed.json,
+                });
+                return;
+              }
+              if (selected === undefined) {
+                const known = orgs.map((o) => o.blueprintId).join(", ");
+                writeCommandError(input.io, {
+                  ok: false,
+                  reason: "invalid-arguments",
+                  message: `Unknown org blueprint "${targetId}". Known blueprints: ${known}.`,
+                  json: parsed.json,
+                });
+                return;
+              }
+            }
+            const launched =
+              action === "launch" && selected !== undefined && canMutate
+                ? await client.launchOrg(selected.blueprintId, {
+                    ...(parsed.scaleCount !== undefined ? { targetAgents: parsed.scaleCount } : {}),
+                    ...(signal !== undefined ? { signal } : {}),
+                  })
+                : undefined;
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("org", source, endpoint, snapshot),
                   action,
+                  dryRun: parsed.dryRun,
                   orgs,
                   ...(selected !== undefined ? { selectedOrg: selected } : {}),
                   ...(launched !== undefined ? { launched } : {}),
                 },
-              })}\n`,
+              });
+              return;
+            }
+            if (action === "launch" && selected !== undefined) {
+              if (launched !== undefined) {
+                const count = formatCompactCount(launched.totalAgents);
+                const msg =
+                  `\n  ⧉ launched org ${safeLineText(selected.blueprintId)} -> ` +
+                  `${safeLineText(launched.swarmId)} (${count} agents · ${safeLineText(launched.state)})\n\n`;
+                writeOut(input.io, msg);
+                return;
+              }
+              const targetCount = formatCompactCount(parsed.scaleCount ?? selected.defaultAgents);
+              const reason = parsed.dryRun ? "dry-run plan" : "local plan";
+              const msg =
+                `\n  ⧉ swarm org launch ${safeLineText(selected.blueprintId)} ` +
+                `(${targetCount} agents · ${reason} — no live launch executed)\n\n`;
+              writeOut(input.io, msg);
+              return;
+            }
+            const rows = orgs.map((o) => {
+              const def = formatCompactCount(o.defaultAgents);
+              const id = safeLineText(o.blueprintId);
+              const title = safeLineText(o.title);
+              return `    ${id} — ${title} (${def} default · ${safeLineText(o.verificationMode)})`;
+            });
+            writeOut(
+              input.io,
+              `\n  ⧉ swarm org blueprints (${orgs.length}):\n${rows.join("\n")}\n\n`,
             );
             return;
           }
-          const rows = orgs.map(
-            (o) =>
-              `    ${o.blueprintId} — ${o.title} (${formatCompactCount(o.defaultAgents)} default · ${o.verificationMode})`,
-          );
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm org blueprints (${orgs.length}):\n${rows.join("\n")}\n\n`,
-          );
-          return;
-        }
 
-        case "mcp": {
-          const snapshot = await fetchSnapshot(0);
-          const target = parsed.positionals[0]?.toLowerCase() ?? "all";
-          const allConfigs: readonly SwarmMcpClientConfig[] =
-            client !== undefined
-              ? await client.fetchMcpConfigs()
-              : buildSwarmMcpClientConfigs({
-                  ...(endpoint !== undefined ? { fabricBaseUrl: endpoint } : {}),
-                });
-          const configs =
-            target === "all" ? allConfigs : allConfigs.filter((c) => c.client === target);
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "mcp": {
+            const snapshot = await fetchSnapshot(0, { optionalLive: true });
+            if (signal?.aborted) return;
+            const target = parsed.positionals[0]?.toLowerCase() ?? "all";
+            const allConfigs: readonly SwarmMcpClientConfig[] =
+              client !== undefined
+                ? await client.fetchMcpConfigs({ ...(signal !== undefined ? { signal } : {}) })
+                : buildSwarmMcpClientConfigs({
+                    ...(endpoint !== undefined ? { fabricBaseUrl: endpoint } : {}),
+                  });
+            if (signal?.aborted) return;
+            const configs =
+              target === "all" ? allConfigs : allConfigs.filter((c) => c.client === target);
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("mcp", source, endpoint, snapshot),
                   toolCount: SWARM_MCP_TOOL_COUNT,
                   mcpConfigs: configs,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const lines = configs.map((c) => {
+              const body = stringifyTerminalSafeJson(c.config, 2);
+              const name = safeLineText(c.displayName);
+              const cfgPath = safeLineText(c.configPath);
+              return `    ${name} (${cfgPath}) · ${c.toolCount} tools\n${body}`;
+            });
+            const header = `  ⧉ omega-swarm MCP client configs (${SWARM_MCP_TOOL_COUNT} tools):`;
+            writeOut(input.io, `\n${header}\n${lines.join("\n\n")}\n\n`);
             return;
           }
-          const lines = configs.map(
-            (c) =>
-              `    ${c.displayName} (${c.configPath}) · ${c.toolCount} tools\n${JSON.stringify(c.config, null, 2)}`,
-          );
-          writeOut(
-            input.io,
-            `\n  ⧉ omega-swarm MCP client configs (${SWARM_MCP_TOOL_COUNT} tools):\n${lines.join("\n\n")}\n\n`,
-          );
-          return;
-        }
 
-        case "watch": {
-          const watchZoom: SwarmZoomLevel = parsed.zoom ?? 1;
-          const snapshot = await fetchSnapshot(watchZoom);
-          input.onOpenWatch?.(snapshot, watchZoom);
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+          case "watch": {
+            const watchZoom: SwarmZoomLevel = parsed.zoom ?? 1;
+            const snapshot = await fetchSnapshot(watchZoom, {
+              allowScalePreview: true,
+              includeBoard: true,
+            });
+            if (signal?.aborted) return;
+            const liveSource: SwarmWatchLiveSource | undefined =
+              client !== undefined && snapshot.ribbon.swarmId !== "none"
+                ? { client, swarmId: snapshot.ribbon.swarmId }
+                : undefined;
+            input.onOpenWatch?.(snapshot, watchZoom, liveSource);
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("watch", source, endpoint, snapshot),
                   watchZoom,
                   keys: ["0", "1", "2", "↑/↓", "j/k", "Enter", "q", "Esc"],
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const watchNote =
+              input.onOpenWatch !== undefined
+                ? `zoom ${watchZoom} · keys: 0 ribbon · 1 tree · 2 board · ↑↓/jk · Enter expand · q close`
+                : `zoom ${watchZoom} · snapshot (interactive overlay available in TUI mode)`;
+            writeOut(input.io, `\n${formatRibbonText(snapshot)}\n    watch    ${watchNote}\n\n`);
             return;
           }
-          writeOut(
-            input.io,
-            `\n${formatRibbonText(snapshot)}\n    watch    zoom ${watchZoom} · keys: 0 ribbon · 1 tree · 2 board · ↑↓/jk · Enter expand · q close\n\n`,
-          );
-          return;
-        }
 
-        case "fork": {
-          const snapshot = await fetchSnapshot(2);
-          const fromSeq = parsed.sinceSeq ?? snapshot.board.lastSeq;
-          const goal = parsed.goal ?? "counterfactual branch";
-          const forkResult: SwarmForkResult =
-            client !== undefined
-              ? await client.forkSwarm(snapshot.ribbon.swarmId, fromSeq, { goal })
+          case "fork": {
+            if (!requireExplicitSwarmForLiveMutation("fork")) return;
+            const snapshot = await fetchSnapshot(2, { includeBoard: true });
+            if (signal?.aborted) return;
+            const fromSeq = parsed.sinceSeq ?? snapshot.board.lastSeq;
+            const goal = parsed.goal ?? "counterfactual branch";
+            const forkResult: SwarmForkResult = canMutate
+              ? await client.forkSwarm(snapshot.ribbon.swarmId, fromSeq, {
+                  goal,
+                  ...(signal !== undefined ? { signal } : {}),
+                })
               : {
                   parentSwarmId: snapshot.ribbon.swarmId,
                   forkedSwarmId: `${snapshot.ribbon.swarmId}-fork-seq-${fromSeq}`,
@@ -890,43 +1079,50 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
                   merkleAnchor: snapshot.ribbon.merkleProof.shortRoot,
                   goal,
                   applied: false,
-                  mode: "plan",
+                  mode: client !== undefined ? "live" : "plan",
                 };
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("fork", source, endpoint, snapshot),
                   fork: forkResult,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const modeLabel = forkResult.applied ? "applied" : "plan";
+            const head =
+              `  ⧉ swarm fork #${forkResult.fromSeq} -> ` +
+              `${safeLineText(forkResult.forkedSwarmId)} (${modeLabel})`;
+            const anchor =
+              `    anchor   ◆ merkle:${safeLineText(forkResult.merkleAnchor)} · ` +
+              `inherited ${forkResult.inheritedMessages} msgs · goal: ${safeLineText(forkResult.goal)}`;
+            writeOut(input.io, `\n${head}\n${anchor}\n\n`);
             return;
           }
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm fork #${forkResult.fromSeq} -> ${forkResult.forkedSwarmId} (${forkResult.mode})\n    anchor   ◆ merkle:${forkResult.merkleAnchor} · inherited ${forkResult.inheritedMessages} msgs · goal: ${forkResult.goal}\n\n`,
-          );
-          return;
-        }
 
-        case "evolve": {
-          const snapshot = await fetchSnapshot(1);
-          const generation = parsed.generations ?? 1;
-          const goal = parsed.goal ?? "optimize throughput and verification latency";
-          const mutations = [
-            "split hot verification bottleneck into 2 parallel shards",
-            "pin ARM64 local workers to low-latency AST lease paths",
-            "promote high-proof verifier templates across squads",
-          ];
-          const evolvedProof = buildMerkleProofBadge(
-            [snapshot.ribbon.merkleProof.rootHash, ...mutations],
-            mutations.length + 1,
-          );
-          const evolveResult: SwarmEvolveResult =
-            client !== undefined
-              ? await client.evolveSwarm(snapshot.ribbon.swarmId, { generations: generation, goal })
+          case "evolve": {
+            if (!requireExplicitSwarmForLiveMutation("evolve")) return;
+            const snapshot = await fetchSnapshot(1);
+            if (signal?.aborted) return;
+            const generation = parsed.generations ?? 1;
+            const goal = parsed.goal ?? "optimize throughput and verification latency";
+            const mutations = [
+              "split hot verification bottleneck into 2 parallel shards",
+              "pin ARM64 local workers to low-latency AST lease paths",
+              "promote high-proof verifier templates across squads",
+            ];
+            const evolvedProof = buildMerkleProofBadge(
+              [snapshot.ribbon.merkleProof.rootHash, ...mutations],
+              mutations.length + 1,
+            );
+            const evolveResult: SwarmEvolveResult = canMutate
+              ? await client.evolveSwarm(snapshot.ribbon.swarmId, {
+                  generations: generation,
+                  goal,
+                  ...(signal !== undefined ? { signal } : {}),
+                })
               : {
                   swarmId: snapshot.ribbon.swarmId,
                   generation,
@@ -935,57 +1131,56 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
                   projectedSpeedupPct: 24,
                   merkleRoot: evolvedProof.shortRoot,
                   applied: false,
-                  mode: "plan",
+                  mode: client !== undefined ? "live" : "plan",
                 };
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("evolve", source, endpoint, snapshot),
                   evolve: evolveResult,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const modeLabel = evolveResult.applied ? "applied" : "plan";
+            const head =
+              `  ⧉ swarm evolve gen ${evolveResult.generation} (${modeLabel}) · ` +
+              `+${evolveResult.projectedSpeedupPct}% projected · ◆ merkle:${safeLineText(evolveResult.merkleRoot)}`;
+            const body = evolveResult.mutations.map((m) => `    • ${safeLineText(m)}`).join("\n");
+            writeOut(input.io, `\n${head}\n${body}\n\n`);
             return;
           }
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm evolve gen ${evolveResult.generation} (${evolveResult.mode}) · +${evolveResult.projectedSpeedupPct}% projected · ◆ merkle:${evolveResult.merkleRoot}\n${evolveResult.mutations.map((m) => `    • ${m}`).join("\n")}\n\n`,
-          );
-          return;
-        }
 
-        case "race": {
-          const snapshot = await fetchSnapshot(1);
-          const candidateCount = parsed.candidates ?? 3;
-          const goal = parsed.goal ?? "speculative verified patch race";
-          const topologies = ["balanced-dag", "verifier-heavy", "arm64-burst", "tribunal-strict"];
-          const candidates: SwarmRaceCandidate[] = Array.from(
-            { length: candidateCount },
-            (_, idx) => {
-              const topology = topologies[idx % topologies.length] ?? `topology-${idx + 1}`;
-              const candidateId = `race-c${idx + 1}`;
-              const proofScore = Number((99.4 - idx * 0.6).toFixed(1));
-              return {
-                candidateId,
-                topology,
-                proofScore,
-                spendMicroUsd: String(320_000 + idx * 45_000),
-                merkleShortRoot: computeMerkleRootHex([
-                  snapshot.ribbon.swarmId,
+          case "race": {
+            if (!requireExplicitSwarmForLiveMutation("race")) return;
+            const snapshot = await fetchSnapshot(1);
+            if (signal?.aborted) return;
+            const candidateCount = parsed.candidates ?? 3;
+            const goal = parsed.goal ?? "speculative verified patch race";
+            const topologies = ["balanced-dag", "verifier-heavy", "arm64-burst", "tribunal-strict"];
+            const candidates: SwarmRaceCandidate[] = Array.from(
+              { length: candidateCount },
+              (_, idx) => {
+                const topology = topologies[idx % topologies.length] ?? `topology-${idx + 1}`;
+                const candidateId = `race-c${idx + 1}`;
+                const proofScore = Number((99.4 - idx * 0.6).toFixed(1));
+                const leafKey = [snapshot.ribbon.swarmId, candidateId, topology];
+                return {
                   candidateId,
                   topology,
-                ]).slice(0, 12),
-                winner: idx === 0,
-              };
-            },
-          );
-          const raceResult: SwarmRaceResult =
-            client !== undefined
+                  proofScore,
+                  spendMicroUsd: String(320_000 + idx * 45_000),
+                  merkleShortRoot: computeMerkleRootHex(leafKey).slice(0, 12),
+                  winner: idx === 0,
+                };
+              },
+            );
+            const raceResult: SwarmRaceResult = canMutate
               ? await client.raceSwarm(snapshot.ribbon.swarmId, {
                   candidates: candidateCount,
                   goal,
+                  ...(signal !== undefined ? { signal } : {}),
                 })
               : {
                   swarmId: snapshot.ribbon.swarmId,
@@ -993,30 +1188,43 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
                   candidates,
                   winnerId: candidates[0]?.candidateId ?? "race-c1",
                   applied: false,
-                  mode: "plan",
+                  mode: client !== undefined ? "live" : "plan",
                 };
-          if (parsed.json) {
-            writeOut(
-              input.io,
-              `${JSON.stringify({
+            if (signal?.aborted) return;
+            if (parsed.json) {
+              writeSafeJson(input.io, {
                 swarm: {
                   ...baseReceiptEnvelope("race", source, endpoint, snapshot),
                   race: raceResult,
                 },
-              })}\n`,
-            );
+              });
+              return;
+            }
+            const lines = raceResult.candidates.map((c) => {
+              const star = c.winner ? "★" : " ";
+              const spend = formatMicroUsd(c.spendMicroUsd);
+              const cid = safeLineText(c.candidateId);
+              const topo = safeLineText(c.topology);
+              const mroot = safeLineText(c.merkleShortRoot);
+              return `    ${star} ${cid} (${topo}) · proof ${c.proofScore}% · ${spend} · ◆ ${mroot}`;
+            });
+            const modeLabel = raceResult.applied ? "applied" : "plan";
+            const head =
+              `  ⧉ swarm race (${raceResult.candidates.length} candidates · ` +
+              `winner ${safeLineText(raceResult.winnerId)} · ${modeLabel}):`;
+            writeOut(input.io, `\n${head}\n${lines.join("\n")}\n\n`);
             return;
           }
-          const lines = raceResult.candidates.map(
-            (c) =>
-              `    ${c.winner ? "★" : " "} ${c.candidateId} (${c.topology}) · proof ${c.proofScore}% · ${formatMicroUsd(c.spendMicroUsd)} · ◆ ${c.merkleShortRoot}`,
-          );
-          writeOut(
-            input.io,
-            `\n  ⧉ swarm race (${raceResult.candidates.length} candidates · winner ${raceResult.winnerId} · ${raceResult.mode}):\n${lines.join("\n")}\n\n`,
-          );
-          return;
         }
+      } catch (err) {
+        if (signal?.aborted) return;
+        const message = err instanceof Error ? err.message : String(err);
+        writeCommandError(input.io, {
+          ok: false,
+          reason: "invalid-arguments",
+          message,
+          json: parsed.json,
+        });
       }
     },
   };

@@ -75,6 +75,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the society wait line's rate limit. Forty refused calls are one update, which must also come with
   // motion off, or the screen says nothing about the wait.
   "society-retry-wait.ts",
+  // Non-animation: swarm fabric SSE reconnect backoff and idle stream deadline, which must fire with motion off.
+  "swarm-projection-client.ts",
   // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
   // newest title (a turn that just ended) and must fire with motion off, or the tab keeps a stale title.
   "terminal-title.ts",

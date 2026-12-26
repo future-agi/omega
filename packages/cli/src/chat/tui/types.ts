@@ -29,6 +29,7 @@ import type { PendingLoginInfo } from "./pending-login.js";
 import type { ChangedFiles } from "./changed-files.js";
 import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { SwarmFabricClient, SwarmProjectionSnapshot, SwarmZoomLevel } from "./swarm-projection-client.js";
 import type { TerminalPicture } from "./terminal-pictures.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -923,6 +924,8 @@ export interface TuiEventHandlers {
   onSocietyBoardEvent?(event: SocietyBoardEvent): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
+  /** Opens the interactive hyperscale `/swarm watch` overlay with the current snapshot and zoom. */
+  onSwarmWatch?(projection: SwarmProjectionSnapshot, zoom: SwarmZoomLevel, liveSource?: { readonly client: SwarmFabricClient; readonly swarmId: string }): void;
   /** Canonical society stream event, preserved for board consumers before the legacy tree view is derived. */
   onSocietyEvent?(event: SocietyTreeStreamEvent): void;
   /**

@@ -5742,7 +5742,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // surfaces (`/status`, `society_status`) read it — a per-turn or per-route store would recreate the
   // split that was already a shipped bug for `onSocietyTree`. The hooks FAIL OPEN (see
   // `society-lane-tree`), so attaching them cannot change whether a delegation succeeds.
-  const societyLaneTree = createSocietyLaneTree();
+  const societyLaneTree = createSocietyLaneTree(); let latestSocietyTree: SocietyTree | undefined;
   let activeSocietyControl: SocietyTreeControl | undefined;
   let foregroundSocietyEpoch: number | undefined;
   // The turn identity lanes are stamped with. Mutable + read lazily per hook call because `/resume`
@@ -6939,7 +6939,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const now = Date.now();
           const final = tree.final !== undefined;
           if (!final && now - lastTaskTreeSocietyTreeMs < 120) { return; }
-          lastTaskTreeSocietyTreeMs = now;
+          lastTaskTreeSocietyTreeMs = now; latestSocietyTree = tree;
           h.onSocietyTree?.(tree);
         };
         const delegateSocietyWiring = createDelegateSocietyWiring();
@@ -8542,7 +8542,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         for (const failedTurn of session.history.flatMap((message) => chatFailedTurnOf(message) ?? []).slice(-TUI_RECENT_FAILURE_LIMIT)) {
           recentFailures.push({ stage: "turn.error", detail: failedTurnCard(failedTurn).split("\n", 1)[0]! });
         }
-        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
+        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { latestSocietyTree = undefined; if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
         const restoredQueueItems = queuePersistence.begin(
           session.sessionStore, session.sessionRecord.id, session.restoredTuiTurnQueue
         );
@@ -9227,7 +9227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack,
           editRedoStack: structuredEditRedoStack,
-          onClearEditUndoStack: () => { shellWriteTurns.length = 0; }, onNewChat: (previous, next) => { if (previous === next) chatShellJobs.setAside(previous); },
+          onClearEditUndoStack: () => { shellWriteTurns.length = 0; }, onNewChat: (previous, next) => { latestSocietyTree = undefined; if (previous === next) chatShellJobs.setAside(previous); },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
           onSessionDeleted: notifySessionDeleted,
@@ -9241,7 +9241,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts, onTaskTreeStarted: (ids) => { for (const id of ids) taskTreesStartedHere.add(id); },
           getProviderUsageStatus: () => lastProviderUsageStatus,
           getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
-          getSocietyLanes: () => societyLaneTree.summary(),
+          getSocietyLanes: () => societyLaneTree.summary(), getSocietyTree: () => latestSocietyTree, onOpenSwarmWatch: (projection, zoom, liveSource) => { handlers?.onSwarmWatch?.(projection, zoom, liveSource); },
           persistPinnedContexts: () => persistPinnedContexts(session.sessionStore, resolveLiveChatSessionRecordId(session.sessionStore, session.sessionRecord.id), pinnedContexts),
           healthRuntime,
           // W1-03 — /queue (and the /now·/activity chips) read + mutate the REAL TUI queue: the same
@@ -9390,7 +9390,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
-          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; } const liveAdvOrUndo = await handleLiveAdvisorOrShadowUndoSlash(line, options.workspaceRoot, options.io.env ?? process.env); if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); return liveAdvOrUndo.text; }
+          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; } if (/^\/(?:advisor(?:\s|$)|undo\s)/iu.test(line.trim())) { const liveAdvOrUndo = await handleLiveAdvisorOrShadowUndoSlash(line, options.workspaceRoot, options.io.env ?? process.env); if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); return liveAdvOrUndo.text; } }
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -11544,7 +11544,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // agent.start tree, and Society Watch read "0 members" while a member worked (sweep f0016).
             const societyTreeThrottle = createSocietyTreeThrottle((tree) => {
               if (signal.aborted) { return; }
-              h.onSocietyTree?.(tree);
+              latestSocietyTree = tree; h.onSocietyTree?.(tree);
               const progress = societyLiveProgressLabel(tree);
               if (progress !== undefined) { h.onStatus({ statusLabel: progress }); }
             });
@@ -11725,7 +11725,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // The run settled (or threw): a held tree must never land after the settled one below.
               societyTreeThrottle.cancel();
             });
-            if (signal.aborted || !ownsTurn()) return;
+            if (signal.aborted || !ownsTurn()) { latestSocietyTree = society.tree; return; }
             if (!signal.aborted) {
               turnCandidateReconciliation = society.candidateReconciliation;
               candidateResolutionRequired = candidateResolutionEnabled && (
@@ -11737,7 +11737,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 turnCandidateResolution = pendingCandidateResolutionReceipt(turnAnswerContractShape);
               }
               // Always show the FINAL folded tree (the throttle may have dropped the last/structural update).
-              h.onSocietyTree?.(society.tree);
+              latestSocietyTree = society.tree; h.onSocietyTree?.(society.tree);
               turnAgentCount = society.tree.totalAgents; // W2-17 — the worked-for separator's agent count
               // X-6 (d) — CLOSE WITH THE TRUTH. "Team starting…" opened the turn; this states what the
               // engine's own event stream showed actually running — including "1 agent ran (no fan-out)"

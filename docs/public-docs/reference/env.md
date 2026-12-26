@@ -822,8 +822,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:287` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:1170` | `@omega/cli` |
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:72`; named at `packages/cli/src/chat/state-directory.ts:6` | `@omega/cli` |
-| `OMEGA_SWARM_FABRIC_TOKEN` | named only: `packages/cli/src/chat/swarm-command-surface.ts:513` | `@omega/cli` |
-| `OMEGA_SWARM_FABRIC_URL` | named only: `packages/cli/src/chat/swarm-command-surface.ts:504` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_TOKEN` | named only: `packages/cli/src/chat/swarm-command-surface.ts:509` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_URL` | named only: `packages/cli/src/chat/swarm-command-surface.ts:486` | `@omega/cli` |
 | `OMEGA_SWARM_TOKEN` | `packages/cli/src/cli-main.ts:9444`, `packages/cli/src/society-run-command.ts:1237`, `packages/core/src/harness-os/machine/swarm-pool.ts:566` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:150`, `packages/cli/src/telemetry/detached-flush.ts:215`; named at `packages/cli/src/telemetry/detached-flush.ts:35` | `@omega/cli` |
 | `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
