@@ -6,7 +6,7 @@
 
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { diffStudioSourceLines } from "@omega/studio-protocol/client";
-import { Mark, Name, Seen, seenJson } from "./seen-text.js";
+import { JsonLine, Mark, Name, Seen, seenJson } from "./seen-text.js";
 
 type Arguments = Readonly<Record<string, unknown>>;
 
@@ -334,7 +334,11 @@ function ValueView({ label, value }: { readonly label: string; readonly value: u
             {numbered ? at + 1 : ""}
           </span>
           <span>
-            {isText ? <Seen text={line} place={numbered ? "line" : "name"} /> : line}
+            {isText ? (
+              <Seen text={line} place={numbered ? "line" : "name"} />
+            ) : (
+              <JsonLine>{line}</JsonLine>
+            )}
             {"\n"}
           </span>
         </span>
@@ -419,7 +423,15 @@ export function CallLine({
           {" "}
           <span className="muted">with</span> <Name>{first[0]}</Name>{" "}
           <span className="muted">{isText && text !== "" ? "text" : valueWords(first[1])}</span>{" "}
-          {isText && text !== "" ? <Name>{shown}</Name> : text !== "" && <code>{shown}</code>}
+          {isText && text !== "" ? (
+            <Name>{shown}</Name>
+          ) : (
+            text !== "" && (
+              <code>
+                <JsonLine>{shown}</JsonLine>
+              </code>
+            )
+          )}
           {shown.length < text.length && (
             <Mark says="cut here; the whole of it stands above">…</Mark>
           )}

@@ -7,7 +7,7 @@ import {
   pendingRequestsOf,
   valueWords,
 } from "./pending-requests.js";
-import { seenJson, seenParts } from "./seen-text.js";
+import { seenJson, seenParts, turnsOrder } from "./seen-text.js";
 
 const call = (toolName: string, args: Record<string, unknown>) => ({
   callId: "c1",
@@ -193,6 +193,37 @@ describe("what does not show", () => {
     expect(read("ls  \r", "line")).toBe("ls[␣␣][CR]");
     expect(read("\tmake", "line")).toBe("[⇥]\tmake");
     expect(read(`ls${" ".repeat(500)}; more`, "line")).toBe("ls[␣×500]; more");
+  });
+
+  it("says of a name's letters what cannot be seen: an accent of its own, another alphabet", () => {
+    expect(read("caf\u00e9.txt")).toBe("caf\u00e9.txt");
+    expect(read("cafe\u0301.txt")).toBe("cafe\u0301[+U+0301].txt");
+    expect(read("5 \u212A")).toBe("5 \u212A[U+212A]");
+    // "paypal" with two Cyrillic letters, and "pay" of Cyrillic letters alone.
+    expect(read("p\u0430yp\u0430l_send")).toBe("p\u0430yp\u0430l[Cyrillic \u0430]_send");
+    expect(read("src/\u0440\u0430\u0443.ts")).toBe(
+      "src/\u0440\u0430\u0443[Cyrillic \u0440 \u0430 \u0443].ts",
+    );
+    expect(read("\u03A1ay")).toBe("\u03A1ay[Greek \u03A1]");
+    // Two marks at one place, and one beside what does not show.
+    expect(read("\u0430e\u0301\u200B")).toBe("\u0430e\u0301[+U+0301][Cyrillic \u0430][U+200B]");
+    // A name in its own alphabet is what it seems, also with a word of look-alikes, and the lines of a text stay as they are.
+    for (const text of [
+      "отчёт о продажах.txt",
+      "docs/отчёт.md",
+      "Λόγος.md",
+      "नमस्ते.txt",
+      "tiếng Việt",
+    ])
+      expect(read(text)).toBe(text);
+    expect(read("cafe\u0301 p\u0430y", "line")).toBe("cafe\u0301 p\u0430y");
+  });
+
+  it("knows where letters that run from the right can turn a number around", () => {
+    expect(turnsOrder("100 \u05D0\u05D1 200")).toBe(true);
+    expect(turnsOrder("\u0627\u0628 \u0661\u0662")).toBe(true);
+    for (const text of ["\u05D0\u05D1", "100 euro", "\u0661\u0662", "\u06F1\u06F2", ""])
+      expect(turnsOrder(text)).toBe(false);
   });
 
   it("is a JSON escape in JSON, which stays the same value", () => {

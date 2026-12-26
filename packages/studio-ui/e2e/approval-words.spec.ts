@@ -79,6 +79,17 @@ const PAIRS: readonly (readonly [name: string, one: Call, other: Call])[] = [
     pay({}),
     pay({}, { ask: { question: { text: "All?" }, schema: {} } }),
   ],
+  ["an accent of its own in a path", write("out/caf\u00E9.txt"), write("out/cafe\u0301.txt")],
+  ["another alphabet in a path", write("out/pay.txt"), write("out/p\u0430y.txt")],
+  ["another alphabet in a name", pay({ to: "paypal" }), pay({ to: "p\u0430yp\u0430l" })],
+  // Hebrew letters and a number: as a browser orders them, both show the number at the left.
+  ["a number beside a path", write("\u05D0\u05D1 100"), write("100 \u05D0\u05D1")],
+  ["a number beside a word", pay({ sum: "\u05D0\u05D1 100" }), pay({ sum: "100 \u05D0\u05D1" })],
+  [
+    "a number beside a word in a list",
+    pay({ sum: ["\u05D0\u05D1 100"] }),
+    pay({ sum: ["100 \u05D0\u05D1"] }),
+  ],
   ["a space in a tool's name", pay({}), { ...pay({}), toolName: "pay " }],
   ["a space in an argument's name", pay({ to: "a" }), pay({ "to ": "a" })],
   [
@@ -181,6 +192,7 @@ describe.each(e2eEngines())("the words of a waiting request, in %s", (engine: En
       ["a number or its text", pay({ euro: 5 }), pay({ euro: "5" })],
       ["spaces in a path", write("out/a b.txt"), write("out/a  b.txt")],
       ["a tool's name", pay({}), { ...pay({}), toolName: "pay\u3164" }],
+      ["a tool of another alphabet", pay({}), { ...pay({}), toolName: "p\u0430y" }],
     ] as const)
       if ((await boxes(one, other)) === (await boxes(two, other))) same.push(name);
     expect(same).toEqual([]);
