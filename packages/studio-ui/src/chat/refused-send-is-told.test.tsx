@@ -47,7 +47,7 @@ const refused = (status: number, code: string, words: string) =>
 
 function mount(first: string | undefined) {
   const connection = new StudioConnection("http://127.0.0.1:4190", "local-test-key");
-  vi.spyOn(connection.api, "info").mockResolvedValue(info);
+  const answers = vi.spyOn(connection.api, "info").mockResolvedValue(info);
   const read = vi.spyOn(connection.api, "chat").mockImplementation(async (id) => viewOf(id));
   vi.spyOn(connection.api, "streamRun").mockReturnValue({
     done: new Promise<void>(() => undefined),
@@ -80,6 +80,8 @@ function mount(first: string | undefined) {
     </ConnectionProvider>
   ));
   return {
+    connection,
+    answers,
     read,
     createThread,
     send,
@@ -134,6 +136,31 @@ it("does so for an edit, and forgets it in another conversation", async () => {
   await chat.settle();
   expect(chat.controls().problem).toBe("the store is full");
   await chat.show("B");
+  expect(chat.controls().problem).toBeUndefined();
+  chat.unmount();
+});
+
+it.each([
+  ["an open chat", "A"],
+  ["a new one", undefined],
+])("says in %s that omega dev isn't answering, until it does", async (_what, thread) => {
+  const chat = mount(thread);
+  await chat.settle();
+  const gone = new TypeError("Failed to fetch");
+  for (const call of [chat.answers, chat.read, chat.createThread, chat.send])
+    call.mockRejectedValue(gone);
+  expect(await chat.controls().send("Where is order 7?")).toBe(false);
+  await chat.settle();
+  const words =
+    "omega dev isn't answering. Your text is kept: send it again when it is back.";
+  expect(chat.controls().problem).toBe(words);
+  expect((await chat.connection.probe()).kind).toBe("unreachable");
+  await chat.settle();
+  expect(chat.controls().problem).toBe(words);
+  chat.answers.mockResolvedValue(info);
+  chat.read.mockImplementation(async (id) => viewOf(id));
+  expect((await chat.connection.probe()).kind).toBe("ready");
+  await chat.settle();
   expect(chat.controls().problem).toBeUndefined();
   chat.unmount();
 });

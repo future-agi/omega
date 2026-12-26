@@ -82,4 +82,39 @@ describe.each(e2eEngines())("a message that cannot go in %s (built omega dev)", 
       await context.close();
     }
   }, 90_000);
+
+  it("says that omega dev isn't answering, keeps the text, and takes the words away when it is back", async () => {
+    const { context } = await watchedContext(browser, { viewport: { width: 1280, height: 800 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(dev.link);
+      await page.waitForSelector(S.entriesHome);
+      await page.locator(S.entryRow("support")).click();
+      const box = page.locator('[data-testid="chat-input"]'),
+        note = page.locator('[data-testid="chat-note"]');
+      const answers = page.locator(
+        '[data-testid="chat-message"][data-role="agent"][data-status="succeeded"]',
+      );
+      await box.fill("Where is my order 1042?");
+      await box.press("Enter");
+      await answers.first().waitFor({ timeout: 30_000 });
+      const { port } = dev;
+      dev.child.kill("SIGKILL");
+      await dev.exited;
+      await box.fill("And order 7?");
+      await box.press("Enter");
+      await expect
+        .poll(() => note.textContent())
+        .toBe("omega dev isn't answering. Your text is kept: send it again when it is back.");
+      await page.waitForTimeout(1_500);
+      expect(await note.textContent()).toContain("omega dev isn't answering.");
+      dev = await startDev(ws.project, ws.env, port);
+      await expect.poll(() => note.textContent(), { timeout: 15_000 }).toBe("");
+      expect(await box.inputValue()).toBe("And order 7?");
+      await box.press("Enter");
+      await expect.poll(() => answers.count(), { timeout: 30_000 }).toBe(2);
+    } finally {
+      await context.close();
+    }
+  }, 90_000);
 });

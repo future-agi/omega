@@ -12,6 +12,7 @@ import {
 } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
+import { gateForFailure, type ServerKind } from "../connection/gate.js";
 import { deploymentStopView, noteDeploymentStopRefusal, subscribeDeploymentStop } from "../deployment/stop-state.js";
 import { deploymentRefusal, servedBy, STOP_REFUSED, STOP_REFUSED_SERVER, STOP_REGRESSED } from "../deployment/stop-words.js";
 import { createNamedThread } from "../threads/run-target.js";
@@ -53,7 +54,9 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   const [stopRefusal, setStopRefusal] = useState<string | undefined>();
   // Why the last message, edit or retry was refused: it stays until the next one goes, or another conversation is shown.
   const [refused, setRefused] = useState<string | undefined>();
-  const problem = stopRefusal ?? refused ?? transientProblem;
+  // It did not reach the server: that is said until the server answers again.
+  const [away, setAway] = useState<string | undefined>();
+  const problem = stopRefusal ?? refused ?? away ?? transientProblem;
   const [graphRun, setGraphRun] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
   const [reads, setReads] = useState(0);
@@ -67,6 +70,7 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
 
   // A refusal belongs to the conversation that produced it, not the next conversation on this page.
   useEffect(() => { setStopRefusal(undefined); setRefused(undefined); setProblem(undefined); }, [threadId]);
+  useEffect(() => { setAway(undefined); setProblem(undefined); }, [threadId, epoch]);
   // The conversation made for a first message that was refused: the next try goes into it, so none is left empty in the list.
   const made = useRef<{ readonly entryId: string; readonly connection: object; readonly thread: string } | undefined>();
 
@@ -118,10 +122,11 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
     return () => controller.abort();
   }, [connection, followed, ready, epoch, reload, refollow]);
 
-  const write = useCallback(async (start: (api: StudioClient, thread: string) => Promise<StudioRunView>): Promise<boolean> => {
+  const write = useCallback(async (start: (api: StudioClient, thread: string) => Promise<StudioRunView>, text = true): Promise<boolean> => {
     setSending(true);
     setStopRefusal(undefined);
     setRefused(undefined);
+    setAway(undefined);
     setProblem(undefined);
     const waiting = made.current?.entryId === entryId && made.current.connection === connection ? made.current.thread : undefined;
     let creating = threadId === undefined && waiting === undefined;
@@ -142,6 +147,7 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
       const role = refusedOnAttempt(error, creating ? "threads:create" : "run", connection.info);
       if (role === undefined && deploymentRefusal(error) !== undefined) setStopRefusal(refusal(error, servedBy(connection.info)));
       else if (error instanceof StudioClientError && error.code === "thread_busy") setProblem(BUSY_COPY);
+      else if (gateForFailure(error, true)?.kind === "unreachable") setAway(awayWords(connection.server, text));
       else setRefused(role ?? words(error));
       // It was deleted meanwhile: the next try makes another.
       if (error instanceof StudioClientError && error.status === 404) made.current = undefined;
@@ -164,7 +170,7 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
     send: (message) => (threadId !== undefined && view === undefined ? Promise.resolve(false)
       : write((api, thread) => api.sendChatMessage(thread, { message, after: threadId === undefined ? null : sendAfter(view), ...withPreset, ...(project === undefined || project === "" ? {} : { project }) }, background))),
     edit: (turnId, message) => write((api, thread) => api.editChatMessage(thread, turnId, { message, ...withPreset }, background)),
-    retry: (runId) => write((api, thread) => api.retryChatReply(thread, runId, background, withPreset)),
+    retry: (runId) => write((api, thread) => api.retryChatReply(thread, runId, background, withPreset), false),
     stop: () => {
       if (followed === undefined) return;
       void connection.call((api) => api.cancel(followed)).then(reload, (error: unknown) => { setProblem(words(error)); reload(); });
@@ -183,6 +189,12 @@ export function refusal(error: unknown, served: boolean = deploymentStopView().s
   noteDeploymentStopRefusal(served, stop);
   // Under omega serve for a project (the page's stop reader says so), the refusal names this server.
   return stop === "regressed" ? STOP_REGRESSED : deploymentStopView().serveOwn === true ? STOP_REFUSED_SERVER : STOP_REFUSED;
+}
+
+/** A write that nothing answered, by the server's name; `text`: the person had written something, which stays in its box. */
+export function awayWords(server: ServerKind | undefined, text = true): string {
+  const name = server === "dev" ? "omega dev" : server === "serve" ? "omega serve" : "The server";
+  return `${name} isn't answering. ${text ? "Your text is kept: send it again" : "Try again"} when it is back.`;
 }
 
 function words(error: unknown): string {
