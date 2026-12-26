@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { readStoreIndex, storeIndexTexts } from "./memory-store-index.js"; import { serveEmbeddingCache, type ServeEmbeddingCachePass, type ServeMemoryStoreEmbeddingCacheSetting } from "./memory-store-embedding-cache.js";
+import { readStoreIndex, storeIndexTexts } from "./memory-store-index.js"; import { serveEmbeddingCache, type ServeMemoryStoreEmbeddingCacheSetting } from "./memory-store-embedding-cache.js";
 import { cosineSimilarity, embedTextsBatched, type JsonObject, type MemoryEmbedder } from "@omega/core";
 import type { StudioDevStore, StudioProject } from "@omega/studio";
 import type { BridgeStoreOpItem, BridgeStoreOpRequest, BridgeStoreOpResult } from "@omega/studio-adapter-bridge";
@@ -574,20 +574,20 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
           storeIndexTexts(JSON.parse(row.value), readStoreIndex(JSON.parse(row.indexFields ?? "null"))).map((text) => ({ text, index }))) : [];
         if (mode === "semantic") scores.fill(-Infinity);
         if (text && embedder !== undefined && fieldsToEmbed.length > 0) {
-          let pass: ServeEmbeddingCachePass | undefined; try {
+          try {
             const identity = embedder.id;
-            pass = documentCache?.open(embedder, identity, fieldsToEmbed.map((field) => [rows[field.index]!.namespace, field.text] as const)); const documents = await (pass?.documents ?? embedTextsBatched(embedder, fieldsToEmbed.map((field) => field.text), "document"));
+            const pass = documentCache?.open(embedder, identity, fieldsToEmbed.map((field) => [rows[field.index]!.namespace, field.text] as const)); const documents = await (pass?.documents ?? embedTextsBatched(embedder, fieldsToEmbed.map((field) => field.text), "document"));
             const queries = await embedTextsBatched(embedder, [text], "query");
             const q = queries[0]!.vector;
             const unusable = [...documents, ...queries].some(({ vector, degraded }) => {
               const norm = vector.reduce((sum, value) => sum + value * value, 0);
               return degraded === true || vector.length !== q.length || !vector.every(Number.isFinite) || !Number.isFinite(norm) || norm <= 0;
             });
-            if (unusable || embedder.id !== identity) throw new Error("Unusable embedding space."); pass?.commit();
+            if (unusable || embedder.id !== identity) { pass?.refuse(queries[0]!); throw new Error("Unusable embedding space."); } pass?.commit();
             fieldsToEmbed.forEach(({ index }, i) => {
               scores[index] = Math.max(scores[index]!, cosineSimilarity(q, documents[i]!.vector));
             });
-          } catch { pass?.abandon(); return context.sendError(503, "embedding_unavailable", "Semantic embeddings are unavailable; no semantic results were returned.", context.cors); }
+          } catch { return context.sendError(503, "embedding_unavailable", "Semantic embeddings are unavailable; no semantic results were returned.", context.cors); }
         }
         const visibleAt = clock();
         const items = rows.map((row, index) => ({ row, score: scores[index] ?? null }))

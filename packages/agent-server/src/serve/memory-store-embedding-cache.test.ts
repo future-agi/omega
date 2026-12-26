@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MemoryEmbedder, MemoryEmbedding, MemoryEmbeddingKind } from "@omega/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { deployEnvNameProblem } from "../deploy/protocol.js";
 import { startAgentServer, type AgentServerHandle } from "./agent-server.js";
 import { readMemoryStoreConfig } from "./memory-store-config.js";
 import {
@@ -49,6 +51,10 @@ function countingEmbedder(
     embedMany?: boolean;
     dim?: () => number;
     bad?: (text: string) => Partial<MemoryEmbedding> | undefined;
+    /** Runs after the vectors of a call are made and before it answers: it may wait, or throw. */
+    before?: (texts: readonly string[], kind: MemoryEmbeddingKind | undefined) => unknown;
+    /** True: embedMany answers one result too few for documents, and `embed` gives a substitute it cannot mark. */
+    short?: () => boolean;
   } = {},
 ) {
   const log = {
@@ -69,6 +75,7 @@ function countingEmbedder(
       log.calls.push({ texts: [text], kind });
       log.texts += 1;
       log.requests += 1;
+      if (options.short?.() === true) return new Array(DIM).fill(1);
       return one(text, kind).vector;
     },
     ...(options.embedMany === false
@@ -84,7 +91,8 @@ function countingEmbedder(
               log.texts += chunk.length;
               out.push(...chunk.map((text) => one(text, kind)));
             }
-            return out;
+            await options.before?.(texts, kind);
+            return kind === "document" && options.short?.() === true ? out.slice(1) : out;
           },
         }),
   };
@@ -118,11 +126,11 @@ async function serve(
     memoryStore: { embedder, ...(embeddingCache === undefined ? {} : { embeddingCache }) },
   });
   handles.push(handle);
-  const call = async (method: string, route: string, body: unknown) => {
+  const call = async (method: string, route: string, body?: unknown) => {
     const response = await fetch(handle.url + route, {
       method,
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { status: response.status, body: (await response.json()) as any };
   };
@@ -252,6 +260,162 @@ describe("serve store opt-in embedding cache", () => {
     expect(shifting.take().texts).toBe(2);
   });
 
+  it("a failed or degraded provider answer drops nothing, and keeps nothing of its own search", async () => {
+    let failure: "throws" | "degraded" | undefined;
+    const stub = countingEmbedder({
+      bad: (text) => (text === "q" && failure === "degraded" ? { degraded: true } : undefined),
+      before: (_texts, kind) => {
+        if (kind === "query" && failure === "throws") throw new Error("429");
+      },
+    });
+    const served = await serve(stub.embedder, { maxEntries: 100, maxBytes: 1_000_000 });
+    await served.put(["a"], "one", "first text");
+    await served.put(["a"], "two", "second text");
+    expect((await served.search("q")).status).toBe(200);
+    expect(stub.take().texts).toBe(3);
+    for (const [index, kind] of (["throws", "degraded"] as const).entries()) {
+      failure = kind;
+      await served.put(["a"], `new-${index}`, `new text ${index}`);
+      expect((await served.search("q")).status).toBe(503);
+      expect(stub.take().texts).toBe(2);
+      failure = undefined;
+      // The new text again and the query. The vectors that were cached before the failure still serve.
+      expect((await served.search("q")).status).toBe(200);
+      expect(stub.take().texts).toBe(2);
+      expect((await served.search("q")).status).toBe(200);
+      expect(stub.take().texts).toBe(1);
+    }
+  });
+
+  it("a changed vector length costs one 503 over all namespaces, and a search from before it puts nothing back", async () => {
+    let dim = DIM;
+    let release = () => {};
+    let waiting = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => (waiting = resolve));
+    const stub = countingEmbedder({
+      dim: () => dim,
+      before: (texts, kind) => {
+        if (kind !== "query" || texts[0] !== "slow") return undefined;
+        waiting();
+        return gate;
+      },
+    });
+    const served = await serve(stub.embedder, { maxEntries: 100, maxBytes: 1_000_000 });
+    for (const name of ["a", "b", "c"]) await served.put([name], "k", `text of ${name}`);
+    for (const name of ["a", "b"]) expect((await served.search("q", [name])).status).toBe(200);
+    const slow = served.search("slow", ["c"]); // Its vectors are of the old length; it answers last.
+    await reached;
+    dim = DIM * 2;
+    expect((await served.search("q", ["a"])).status).toBe(503);
+    expect((await served.search("q", ["b"])).status).toBe(200);
+    release();
+    expect((await slow).status).toBe(200);
+    stub.take();
+    expect((await served.search("q", ["c"])).status).toBe(200);
+    expect(stub.take().texts).toBe(2);
+    expect((await served.search("q")).status).toBe(200);
+    expect(stub.take().texts).toBe(2); // Only a's text is still missing.
+  });
+
+  it("vectors of the one-by-one fallback after a wrong embedMany count are not cached", async () => {
+    let short = true;
+    const stub = countingEmbedder({ short: () => short });
+    const plain = countingEmbedder();
+    const served = await serve(stub.embedder, { maxEntries: 100, maxBytes: 1_000_000 });
+    const plainServed = await serve(plain.embedder);
+    for (const target of [served, plainServed]) {
+      await target.put(["a"], "one", "first text");
+      await target.put(["a"], "two", "second text");
+    }
+    expect((await served.search("q")).status).toBe(200); // As without the cache.
+    short = false;
+    stub.take();
+    const healthy = await served.search("q");
+    expect(stub.take().texts).toBe(3);
+    expect(ranked(healthy)).toEqual(ranked(await plainServed.search("q")));
+    expect((await served.search("q")).status).toBe(200);
+    expect(stub.take().texts).toBe(1);
+  });
+
+  it("searches at the same time, with a PUT and a DELETE in between, rank as without the cache", async () => {
+    const texts = 6;
+    let gate: Promise<void> | undefined;
+    let waiting = () => {};
+    const stub = countingEmbedder({
+      before: (_texts, kind) => {
+        if (kind !== "document") return undefined;
+        waiting();
+        return gate;
+      },
+    });
+    const plain = countingEmbedder();
+    // Exactly room for the corpus: a vector counted twice would push another one out.
+    const served = await serve(stub.embedder, {
+      maxEntries: texts,
+      maxBytes: texts * (8 * DIM + 2 * 64 + 160),
+    });
+    const plainServed = await serve(plain.embedder);
+    const both = [served, plainServed];
+    for (const target of both)
+      for (let i = 0; i < texts; i++) await target.put(["a"], `k${i}`, `text ${i}`);
+    const expected = ranked(await plainServed.search("q"));
+    for (const answer of await Promise.all([1, 2, 3].map(() => served.search("q"))))
+      expect(ranked(answer)).toEqual(expected);
+    stub.take();
+    expect(ranked(await served.search("q"))).toEqual(expected);
+    expect(stub.take().texts).toBe(1);
+
+    let release = () => {};
+    gate = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => (waiting = resolve));
+    await served.put(["a"], "k5", "written before the search");
+    await plainServed.put(["a"], "k5", "written before the search");
+    const before = await plainServed.search("q");
+    const running = served.search("q");
+    await reached;
+    for (const target of both) {
+      await target.put(["a"], "k1", "written during the search");
+      const item = new URLSearchParams({ namespace: JSON.stringify(["a"]), key: "k2" });
+      const removed = await target.call("DELETE", `${ITEMS}?${item}`);
+      expect(removed.status).toBe(200);
+    }
+    gate = undefined;
+    release();
+    expect(ranked(await running)).toEqual(ranked(before)); // It ranks the rows it read, as without the cache.
+    stub.take();
+    const after = await served.search("q");
+    expect(stub.take().texts).toBe(2);
+    expect(ranked(after)).toEqual(ranked(await plainServed.search("q")));
+    expect(after.body.items.map((item: any) => item.key)).not.toContain("k2");
+  });
+
+  it("many rows with one text take time in step with the rows", async () => {
+    const cache = serveEmbeddingCache({ maxEntries: 10, maxBytes: 1_000_000 })!;
+    const stub = countingEmbedder();
+    const rows = Array.from({ length: 60_000 }, () => ["[]", "one text"] as const);
+    const started = performance.now();
+    const pass = cache.open(stub.embedder, "counting-stub-v1", rows)!;
+    // About 0.3 s. Work that grows with the square of the rows takes over 20 s on the same machine.
+    expect(performance.now() - started).toBeLessThan(8_000);
+    expect(await pass.documents).toHaveLength(rows.length);
+    expect(stub.take().texts).toBe(1);
+  });
+
+  it("a hit is the provider's vector, holes included, so it passes the same checks", async () => {
+    const holed = new Array<number>(DIM); // The route's checks pass over a hole and the score reads it as 0.
+    holed[0] = 1;
+    holed[2] = 2;
+    const sparse = countingEmbedder({
+      bad: (text) => (text === "holed" ? { vector: holed } : undefined),
+    });
+    const served = await serve(sparse.embedder, { maxEntries: 10, maxBytes: 1_000_000 });
+    await served.put(["a"], "k", "holed");
+    const first = await served.search("q");
+    expect(first.status).toBe(200);
+    expect(await served.search("q")).toEqual(first);
+  });
+
   it("namespaces are isolated, an id change misses, and embedders without an id or embedMany skip the cache", async () => {
     const stub = countingEmbedder();
     const served = await serve(stub.embedder, { maxEntries: 100, maxBytes: 1_000_000 });
@@ -346,13 +510,40 @@ describe("serve store opt-in embedding cache", () => {
     const first = cache.open(stub.embedder, "counting-stub-v1", [["[]", "x"]])!;
     const fresh = await first.documents;
     first.commit();
-    first.abandon(); // Settled: does nothing.
     const a = await cache.open(stub.embedder, "counting-stub-v1", [["[]", "x"]])!.documents;
     const b = await cache.open(stub.embedder, "counting-stub-v1", [["[]", "x"]])!.documents;
     expect(a[0]!.vector).toBe(b[0]!.vector);
     expect(a[0]!.vector).not.toBe(fresh[0]!.vector); // Copied once, when stored.
     expect(a[0]!.vector).toEqual(fresh[0]!.vector);
     expect(cache.open(stub.embedder, undefined, [["[]", "x"]])).toBeUndefined();
+
+    // Emptied by a query vector of another length: the full byte bound is free again.
+    const entryBytes = 8 * DIM + 2 * 64 + 160;
+    const tight = serveEmbeddingCache({ maxEntries: 10, maxBytes: 2 * entryBytes })!;
+    const items = [
+      ["[]", "x"],
+      ["[]", "y"],
+    ] as const;
+    for (const [length, texts] of [
+      [DIM, 2],
+      [DIM, 0],
+      [DIM * 2, 0],
+      [DIM, 2],
+      [DIM, 0],
+    ] as const) {
+      stub.take();
+      const pass = tight.open(stub.embedder, "counting-stub-v1", items)!;
+      await pass.documents;
+      expect(stub.take().texts).toBe(texts);
+      if (length === DIM) pass.commit();
+      else {
+        pass.refuse({ vector: new Array(length).fill(0) }); // Says nothing about the space.
+        pass.refuse({ vector: new Array(length).fill(1), degraded: true });
+        await tight.open(stub.embedder, "counting-stub-v1", items)!.documents;
+        expect(stub.take().texts).toBe(0);
+        pass.refuse({ vector: new Array(length).fill(1) });
+      }
+    }
     expect(serveEmbeddingCache(undefined)).toBeUndefined();
     for (const bad of [
       { maxEntries: 0, maxBytes: 1 },
@@ -364,6 +555,24 @@ describe("serve store opt-in embedding cache", () => {
         /^Invalid memory store embedding cache bounds$/,
       );
     }
+  });
+
+  it("bad bounds in the option stop startup before a store is opened, and deployments may set both names", async () => {
+    const embeddingCache = { maxEntries: 0, maxBytes: 1 };
+    const storePath = path.join(directory, "never-opened.sqlite");
+    const { embedder } = countingEmbedder();
+    await expect(
+      startAgentServer({
+        projectPath: FIXTURE,
+        port: 0,
+        token: mintServeToken(),
+        storePath,
+        memoryStore: { embedder, embeddingCache },
+      }),
+    ).rejects.toThrow(/^Invalid memory store embedding cache bounds$/);
+    expect(existsSync(storePath)).toBe(false);
+    for (const name of ["OMEGA_STORE_EMBEDDING_CACHE_ENTRIES", "OMEGA_STORE_EMBEDDING_CACHE_BYTES"])
+      expect(deployEnvNameProblem(name)).toBeUndefined();
   });
 
   it("env: both variables are required, bad values stop startup, and an explicit option wins", async () => {
