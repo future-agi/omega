@@ -1,17 +1,18 @@
 // Why a step failed, in words that lead to the fix (STUDIO-10X §6.9): one concern, pure. The error the run recorded is
-// shown as it was written, with one exception: a provider that refused a model's credentials answers with its own
+// shown as it was written, with one exception: a provider that refused a request answers with its own
 // response body (JSON, a grant error), which goes to Raw events and the run record, never the calm card or the map; the
-// card says in one sentence who refused (the model's provider) and why, when the response says why. Missing credentials
+// card says the sentence inside it, and for refused credentials who refused (the model's provider) and why. Missing credentials
 // are Studio's own sentence, which names the variables to set, so it is shown as written. This adds the cause the text
 // names, and what to do next. A cause is
-// named only when the text says it (a key refused, a rate limit, a timeout, code that no longer loads); anything else
+// named only when the text says it (a key refused, no credit, a text too long, a model nobody knows, a busy provider, a
+// rate limit, a timeout, code that no longer loads); anything else
 // is the step's own error with "Retry this step". Nothing here guesses a cause the text does not state: a model's key
 // and a provider's rate limit are named only for a step that calls a model (never a tool, whose own words, "permission
 // denied" on a file or "no order A-403", are about something else), and only from a provider's own phrasing (a status
 // code beside its word, "API key", "credentials"), never from a bare number or word that a step's data can contain.
 // The model a step calls is the one its error names, else the one its graph node declares (`config.model`).
 
-export type FailureCauseKind = "credentials" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool";
+export type FailureCauseKind = "credentials" | "no-credit" | "too-long" | "unknown-model" | "overloaded" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool";
 
 export interface FailureCause {
   readonly kind: FailureCauseKind;
@@ -32,7 +33,7 @@ export interface FailureCause {
 const STATUS = (codes: string, words: string) => `(?:\\b(?:${codes})\\s+(?:${words})\\b|\\b(?:status|http|code|error)["']?\\s*[:=]?\\s*["']?(?:${codes})\\b)`;
 const CREDENTIALS = new RegExp([
   "needs? (?:google )?credentials", "credentials (?:are|is) (?:required|missing|not set)", "credentials file is not readable",
-  "refused the credentials", "no api key", "api key (?:is )?(?:missing|invalid|not valid|not set|expired)", "(?:invalid|incorrect) api key",
+  "refused the credentials", "refused the key \\(", "no api key", "api key (?:is )?(?:missing|invalid|not valid|not set|expired)", "(?:invalid|incorrect) api key",
   "invalid_grant", "\\bunauthenticated\\b", "permission_denied", "authentication_error", STATUS("401|403", "unauthori[sz]ed|forbidden")
 ].join("|"), "i");
 // Studio's own sentence when no credential was found: it names the variables to set, so the card shows it as written.
@@ -40,6 +41,13 @@ const MISSING = /needs? (?:google |\w+ )?credentials|none were found|credentials
 const RATE = new RegExp([
   "rate.?limit", "resource.?exhausted", "quota exceeded", "too many requests", STATUS("429", "too many requests")
 ].join("|"), "i");
+/** Omega's error for a provider's refusal (core model-provider-http-error.ts): whose it is, the status, and its response. */
+const ANSWERED = /\bmodel provider (\S+) failed: (\d{3})\b\s*([\s\S]*)/i;
+/** What a provider refuses that waiting does not cure, or that is no fault of the request; read in its own answer only. */
+const NO_CREDIT = /insufficient[_ ]quota|exceeded your current quota|credit balance is too low|insufficient (?:credits?|balance|funds)|out of credits?|payment required/i;
+const TOO_LONG = /context_length_exceeded|maximum context length|prompt is too long|input is too long|exceeds? (?:the )?context (?:window|limit)|input token count .{0,40}exceeds/i;
+const UNKNOWN_MODEL = /model_not_found|the model .{1,120} does not exist|"not_found_error"[\s\S]{0,40}"message"\s*:\s*"model:|models\/\S+ is not found/i;
+const OVERLOADED = /overloaded/i;
 const TIMEOUT = /(timed out|deadline.?exceeded|\betimedout\b|no reply from|timeout (?:after|exceeded|reached|elapsed|of \d))/i;
 const CODE = /(no longer loads|cannot find module|failed to load (?:module|the (?:agent|workflow|entry))|ReferenceError: .* is not defined at module)/i;
 
@@ -89,6 +97,26 @@ export function failureCause(error: string | undefined, nodeKind: string, declar
       ...(model === undefined ? {} : { model })
     };
   }
+  const answered = callsModel ? ANSWERED.exec(text) : null;
+  if (answered !== null) {
+    const [, id, status, answer] = answered as unknown as [string, string, string, string];
+    const who = providerName(modelOf(text) ?? (id.includes(":") || declared === undefined || declared === "" ? `${id}:` : declared));
+    if (status === "402" || NO_CREDIT.test(answer) && !passes(answer)) {
+      return { kind: "no-credit", headline: `${who} says that this account has no credit left.`,
+        next: "Add credit to the account, or use another model. Then press Retry this step: the steps before it are reused.", waitSeconds: undefined };
+    }
+    if (TOO_LONG.test(answer)) {
+      return { kind: "too-long", headline: "This step was given more text than the model takes.",
+        next: "Give the step less text, or use a model that takes more. The same text is refused again.", waitSeconds: undefined };
+    }
+    if (UNKNOWN_MODEL.test(answer)) {
+      return { kind: "unknown-model", headline: `${who} does not know this model, or this account may not use it.`,
+        next: "Correct the model's name in your code, or use another one. Then press Retry this step.", waitSeconds: undefined };
+    }
+    if (status === "529" || OVERLOADED.test(answer)) {
+      return { kind: "overloaded", headline: `${who} has too much to do at the moment.`, next: "Wait a little, then press Retry this step: the steps before it are reused.", waitSeconds: undefined };
+    }
+  }
   if (callsModel && RATE.test(text)) {
     const waitSeconds = waitSecondsOf(text);
     return {
@@ -132,21 +160,34 @@ export function providerName(model: string | undefined): string {
   }
 }
 
+/** Gemini says "exceeded your current quota" of its limit per minute too: with a short wait named, it passes (core model-provider-http-error.ts). */
+const passes = (answer: string): boolean => /retry(?:delay|[- ]after| in)\W{0,6}\d/i.test(answer) && !/insufficient[_ ]quota|per[ _-]?day/i.test(answer);
+
 /** The provider's own short reason inside its response body (`error_description`, else `message`), when it gave one. */
 export function providerReason(error: string): string | undefined {
-  const said = /"error_description"\s*:\s*"((?:[^"\\]|\\.){1,200})"/.exec(error)?.[1] ?? /"message"\s*:\s*"((?:[^"\\]|\\.){1,200})"/.exec(error)?.[1];
-  const reason = said?.replace(/\\(.)/g, "$1").trim().replace(/\.$/, "");
+  const reason = saidIn(error, 200)?.replace(/\.$/, "");
   return reason === undefined || reason === "" ? undefined : reason;
 }
 
+function saidIn(response: string, most: number): string | undefined {
+  const field = (name: string) => new RegExp(`"${name}"\\s*:\\s*"((?:[^"\\\\]|\\\\.){1,${most}})"`).exec(response)?.[1];
+  const said = field("error_description") ?? field("message");
+  if (said === undefined) return undefined;
+  try { return (JSON.parse(`"${said}"`) as string).trim(); } catch { return said.replace(/\\(.)/g, "$1").trim(); }
+}
+
 /**
- * The error as the card and the map show it: as recorded, except a refusal of credentials, which is said in one
- * sentence (who refused, and the provider's own short reason when it gave one), never as the provider's raw response.
+ * The error as the card and the map show it: as recorded, except a provider's refusal. Of credentials it is said in one
+ * sentence (who refused, and the provider's own short reason when it gave one); of anything else it is the sentence in the
+ * provider's response. Never the raw response, and Omega's own sentence about a key, which names what to set, stays.
  */
 export function failureDisplayText(error: string | undefined, cause: FailureCause): string {
-  if (cause.kind === "credentials" && cause.credentials === "refused") {
+  if (cause.kind === "credentials" && cause.credentials === "refused" && !/refused the key \(/i.test(error ?? "")) {
     const reason = error === undefined ? undefined : providerReason(error);
     return `${providerName(cause.model)} refused the credentials Studio found on this machine${reason === undefined ? "." : ` (${reason}).`}`;
   }
+  const answered = cause.kind === "tool" || cause.kind === "code" || cause.kind === "credentials" ? null : ANSWERED.exec(error ?? "");
+  const said = answered === null ? undefined : saidIn(answered[3]!, 1_000);
+  if (said !== undefined && said !== "") return said;
   return error ?? "The step failed without a message.";
 }

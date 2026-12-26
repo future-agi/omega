@@ -13,9 +13,11 @@
 // it takes it from the box the turn was sent from too, until someone types there again (input/send-focus.ts, K5).
 // A model whose credentials were missing or refused gets Add a model as the card's primary (6.9, 6.16): the sheet opens,
 // and once it has a key (or another model) the step runs again, reusing the steps before it; Retry this step stays beside
-// it. The raw response of a provider that refused is never shown here (failure-cause.ts); Raw events keep it.
+// it. The raw response of a provider that refused is never shown here (failure-cause.ts); Raw events keep it. What a tool
+// was given are its call's arguments, read when they are asked for; the step's own input is what the step before said.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useNodeCalls } from "../calls/useNodeCalls.js";
 import { useEntryModel } from "../add-model/useEntryModel.js";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import { StudioClientError, type StudioForkPlan, type StudioRunView } from "@omega/studio-protocol/client";
@@ -89,6 +91,18 @@ export function givenText(input: unknown): string {
 // composer's place says why and what brings Retry back (failure/CannotRunBar.tsx); never the server's "cannot be forked".
 type Plan = { readonly state: "loading" } | { readonly state: "ready"; readonly plan: StudioForkPlan; readonly checkpointId: string }
   | { readonly state: "refused"; readonly message: string } | { readonly state: "unavailable" };
+
+/** What a failed tool was given: the arguments of its last call, or what the step before said where they were not kept. */
+function ToolGiven({ runId, nodeId, input }: { readonly runId: string; readonly nodeId: string; readonly input: unknown }): ReactElement {
+  const { calls, problem } = useNodeCalls(runId, nodeId, false, "");
+  if (calls === undefined && problem === undefined) return <p className="quiet" role="status">Reading what it was given…</p>;
+  const last = calls?.calls.filter((item) => item.kind === "tool").at(-1);
+  if (last?.kind === "tool" && last.call.arguments !== null) return <ValueBlock label="Given" text={valueText(last.call.arguments)} />;
+  return <>
+    <p className="quiet" data-testid="failure-given-before">The arguments of its call were not kept. This is what the step before it gave:</p>
+    <ValueBlock label="Given" text={givenText(input)} />
+  </>;
+}
 
 export function FailureCard({ runId, view, agent, failed, rejected, title, canRetry, onRetried, primary: filled, onPlan }: FailureCardProps): ReactElement {
   const { connection } = useConnection();
@@ -202,9 +216,9 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
         {failed.input !== undefined && failed.input !== null && (
           <div className="failure-given">
             <button type="button" className="text-button" aria-expanded={given} onClick={() => setGiven(!given)} data-testid="failure-given-toggle">
-              {given ? "Hide" : "Show"} what it was given{led === undefined ? "" : ` (from ${led.step === 0 ? "your input" : title(led.nodeId)})`}
+              {given ? "Hide" : "Show"} what it was given{led === undefined || failed.nodeKind === "tool" ? "" : ` (from ${led.step === 0 ? "your input" : title(led.nodeId)})`}
             </button>
-            {given && <ValueBlock label="Given" text={givenText(failed.input)} />}
+            {given && (failed.nodeKind === "tool" ? <ToolGiven runId={runId} nodeId={failed.nodeId} input={failed.input} /> : <ValueBlock label="Given" text={givenText(failed.input)} />)}
           </div>
         )}
         {canRetry && checkpoint !== undefined && plan.state !== "refused" && plan.state !== "unavailable" && (

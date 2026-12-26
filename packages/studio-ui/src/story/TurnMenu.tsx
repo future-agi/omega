@@ -181,12 +181,13 @@ function ActionItem({ item, runId, act }: {
   readonly item: TurnAction; readonly runId: string; readonly act: (what: () => void) => void;
 }): ReactElement {
   const reason = Object.hasOwn(item, "reason") ? item.reason : undefined;
+  const why = reason ?? item.note;
   return (
-    <button type="button" role="menuitem" className="turn-menu-item" data-testid={`turn-action-${item.id}`} disabled={reason !== undefined}
-      title={reason} aria-describedby={reason === undefined ? undefined : `turn-action-${item.id}-why`}
+    <button type="button" role="menuitem" className={item.note === undefined || reason !== undefined ? "turn-menu-item" : "turn-menu-item turn-menu-noted"} data-testid={`turn-action-${item.id}`} disabled={reason !== undefined}
+      title={reason} aria-describedby={why === undefined ? undefined : `turn-action-${item.id}-why`}
       {...(item.key === undefined ? {} : { "aria-keyshortcuts": item.key })} onClick={() => act(() => item.select(runId))}>
       {item.label}{item.key !== undefined && <> <kbd>{item.key}</kbd></>}
-      {reason !== undefined && <span className="turn-menu-why quiet" id={`turn-action-${item.id}-why`}> {reason}</span>}
+      {why !== undefined && <span className="turn-menu-why quiet" id={`turn-action-${item.id}-why`}> {why}</span>}
     </button>
   );
 }

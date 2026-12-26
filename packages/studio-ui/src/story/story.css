@@ -239,6 +239,9 @@ form.map-run { display: block; padding: 6px 16px; border-bottom: 1px solid var(-
 }
 .turn-menu-item:hover, .turn-menu-item:focus-visible { background: var(--surface-2); }
 .turn-menu-item kbd { margin-left: auto; }
+/* An item with a word on what it does: the word under the label. */
+.turn-menu-noted { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 34ch; }
+.turn-menu-noted .turn-menu-why { font-size: 12px; }
 .turn-menu-divider { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 /* Near the composer the menu opens upward (TurnMenu measures the room), so it never runs under the composer. */
 .turn-menu-list[data-up="true"] { top: auto; bottom: calc(100% + 4px); }

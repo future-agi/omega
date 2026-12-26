@@ -111,6 +111,9 @@ export function testsRunWords(input: Pick<WorkspaceActionsInput, "readOnly" | "a
   return `Running them needs ${input.agent} to run here.`;
 }
 
+/** The words the step's "Run again from the beginning" has too (inspector/StepView.tsx). */
+export const RUN_AGAIN_NOTE = "Runs every step for real: what it books, sends or pays happens again.";
+
 /** An item the caller's list refuses: shown off, with the reason, on every turn (turn-actions.ts `blocked`). */
 const offWith = (reason: string | null): Pick<TurnAction, "blocked" | "reason"> => (reason === null ? {} : { blocked: () => reason, reason });
 
@@ -146,7 +149,7 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
       ...(refusedShare === null ? {} : { reason: refusedShare })
     });
     // What the caller's list refuses shows off, with the reason (caller-controls.ts).
-    if (!readOnly) items.push({ id: "run-again", label: "Run this turn again", group: "turn", select: runAgain, ...offWith(refusedRun) });
+    if (!readOnly) items.push({ id: "run-again", label: "Run this turn again", note: RUN_AGAIN_NOTE, group: "turn", select: runAgain, ...offWith(refusedRun) });
     if (!readOnly && settable) items.push({ id: "settings", label: "Agents…", group: "agent", select: () => setSheet("settings") });
     // Tests… at every width (P10: Compare works at 390): where nothing can be started here, the sheet reads and compares only.
     if (tests) items.push({ id: "tests", label: "Tests…", group: "agent", select: () => setSheet("tests") });
