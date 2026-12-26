@@ -12,7 +12,7 @@
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:39-43": [{ "text": "history = [ModelRequest(parts=[UserPromptPart(content=text(t[\"content\"]))]) if t[\"role\"] == \"user\" else ModelResponse(parts=[TextPart(content=text(t[\"content\"]))]) for t in run[\"history\"]]", "sha": "abb24270a9a1" }],
       "packages/studio-adapter-bridge/src/events.ts:355-358": [{ "text": "const request: BridgeRunRequest = {", "sha": "34f97edc5933" }],
       "packages/studio-adapter-bridge/src/events.ts:671-686": [{ "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }, { "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }, { "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }],
-      "packages/studio-adapter-bridge/src/runtimes.ts:1-29": [{ "text": "// Explicit bridge.command launcher; project imports happen only in the Python child.", "sha": "f9440d189cc1" }],
+      "packages/studio-adapter-bridge/src/runtimes.ts:1-29": [{ "text": "// Explicit bridge.command launcher; project imports happen only in the Python child.", "sha": "7a2c6e0b8d7d" }],
       "sdks/python/omega_bridge/adapters/pydantic_ai.py:10-53": [{ "text": "def find(module):", "sha": "bd05c739ad78" }],
       "sdks/python/omega_bridge/adapters/pydantic_ai.py:31-53": [{ "text": "async def run(agent, input, thread_state):", "sha": "1e6eb5b2464d" }, { "text": "async def run(agent, input, thread_state):", "sha": "1e6eb5b2464d" }],
       "sdks/python/omega_bridge/adapters/pydantic_ai.py:6-28": [{ "text": "ADAPTER_ID = \"pydantic-ai\"", "sha": "5e0f426a5cdc" }],

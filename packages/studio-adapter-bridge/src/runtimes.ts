@@ -11,7 +11,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
   !/^(PYTHON|FI_)/i.test(name) && (!/^OMEGA_/i.test(name) || controls.has(name))));
 const venv = path.join(process.cwd(), ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const child = spawn(existsSync(venv) ? venv : "python3", [
-  "-I", "-B", fileURLToPath(new URL("./omega_bridge/bootstrap.py", import.meta.url)), ...process.argv.slice(2)
+  "-I", "-B", "-u", fileURLToPath(new URL("./omega_bridge/bootstrap.py", import.meta.url)), ...process.argv.slice(2) // -u: what the project prints comes at once, not when the process ends.
 ], { env, stdio: "inherit", shell: false });
 child.once("error", () => {
   process.stderr.write("Python callable interpreter could not start\n");

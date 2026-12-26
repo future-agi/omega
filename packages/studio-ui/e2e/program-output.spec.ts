@@ -1,7 +1,7 @@
 // What a project prints, on the page, end to end against the BUILT `omega dev`, in Chromium, Firefox and WebKit: a project
 // whose tool really prints while its run goes on. From the turn's ⋯ the drawer shows the lines of the time this turn ran,
 // follows new ones, never shows the project's secret, says that lines are placed by time, finds, saves, and closes with Esc.
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -228,5 +228,75 @@ describe.each(e2eEngines())(
         await context.close();
       }
     }, 60_000);
+  },
+);
+
+const VENV = process.env.LANGGRAPH_STATELESS_VENV ?? "";
+const GRAPH = `import sys, time
+from typing import TypedDict
+from langgraph.graph import END, START, StateGraph
+
+
+class State(TypedDict, total=False):
+    order: str
+
+
+def pack(state):
+    print("packing order " + state["order"])
+    time.sleep(6)
+    print("shelf 7 is empty", file=sys.stderr)
+    return {"order": state["order"] + " packed"}
+
+
+builder = StateGraph(State)
+builder.add_node("pack", pack)
+builder.add_edge(START, "pack")
+builder.add_edge("pack", END)
+warehouse = builder.compile()
+`;
+
+// It needs a Python environment with langgraph and langgraph-checkpoint-sqlite: LANGGRAPH_STATELESS_VENV.
+describe.skipIf(VENV === "").each(e2eEngines())(
+  "the output of a Python project in %s (built omega dev)",
+  (engine: EngineName) => {
+    let ws: Awaited<ReturnType<typeof workspace>>;
+    let dev: DevServer;
+    let browser: Browser;
+    beforeAll(async () => {
+      ws = await workspace(`output-python-${engine}`);
+      const project = path.join(ws.dir, "warehouse");
+      mkdirSync(project);
+      writeFileSync(path.join(project, "warehouse.py"), GRAPH);
+      writeFileSync(
+        path.join(project, "langgraph.json"),
+        JSON.stringify({ dependencies: ["."], graphs: { warehouse: "./warehouse.py:warehouse" } }),
+      );
+      symlinkSync(VENV, path.join(project, ".venv"));
+      dev = await startDev(project, ws.env);
+      browser = await launchEngine(engine, ws.env);
+    }, 120_000);
+    afterAll(async () => {
+      killAllDevServers();
+      await browser?.close();
+      if (ws !== undefined) await rm(ws.dir, { recursive: true, force: true });
+    });
+
+    it("shows a print while the step still runs, as an ordinary line", async () => {
+      const { context } = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(dev.link);
+        await openEntry(page, "warehouse");
+        await startRun(page, { order: "first" });
+        await turnAction(page, "output");
+        await expect.poll(() => rows(page), { timeout: 15_000 }).toContain("packing order first");
+        // The step sleeps: its last line is not there yet.
+        expect(await rows(page)).not.toContain("shelf 7 is empty");
+        expect(await problems(page)).not.toContain("packing order first");
+        await expect.poll(() => problems(page), { timeout: 15_000 }).toContain("shelf 7 is empty");
+      } finally {
+        await context.close();
+      }
+    }, 90_000);
   },
 );
