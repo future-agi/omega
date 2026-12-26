@@ -36,7 +36,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `asTool` | function | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. | `./remote/index.js` | `packages/sdk/src/remote/as-tool.ts:63` |
 | `connect` | function | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:211` |
 | `compilePrompt` | function | Fills the `{{variables}}` of a version's template. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:170` |
-| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2044` |
+| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2049` |
 | `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core/framework` | `packages/core/src/framework.ts:2894` |
 | `createRunStreamStore` | function | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. | `./remote/index.js` | `packages/sdk/src/remote/stream-store.ts:222` |
 | `defineHarness` | function | Validate a harness config and return a not-yet-started definition. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/define-harness.ts:75` |

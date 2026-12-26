@@ -2157,6 +2157,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["fleet-command.ts", "const field = colon < 0 ? line : line.slice(0, colon);", "not-display", 1, ["BC-329"]],
 // census sync: fleet-command.ts non-display/bounded cut.
 ["fleet-command.ts", "(res.rawText.trim().length > 0 ? res.rawText.trim().slice(0, 300) : `HTTP ${res.status}`);", "not-display", 1, ["BC-330"]],
+// fleet-command.ts, runsOfAgent: an array slice: the first runs of an agent, each whole, up to --limit; no text is cut.
+["fleet-command.ts", "return limit !== undefined && /^\\d+$/.test(limit.trim()) ? runs.slice(0, Number.parseInt(limit.trim(), 10) || undefined) : runs;", "not-display", 1, ["BC-590"]],
 // census sync: gateway-auth-store.ts non-display/bounded cut.
 ["gateway-auth-store.ts", "return trimmed.endsWith(\"/v1\") ? trimmed.slice(0, -3) : trimmed;", "not-display", 1, ["BC-331"]],
 // census sync: gateway-cli-commands.ts non-display/bounded cut.
