@@ -1,6 +1,6 @@
 // A declared input with a value that may be null and one that has no control still gets its form, in a real browser against the
 // built omega dev: with nothing filled in no run starts and the required fields say so; filled in, the run gets exactly what
-// was typed. Function models only.
+// was typed, also a day where a date and time is declared: that is remarked on and holds nothing back. Function models only.
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Browser } from "playwright";
@@ -33,6 +33,7 @@ beforeAll(async () => {
         question: { type: "string", title: "Question" },
         quantity: { type: "integer", title: "Quantity", minimum: 1, maximum: 20 },
         note: { type: ["string", "null"], title: "Note" },
+        when: { type: "string", format: "date-time", title: "When" },
         where: { title: "Where", oneOf: [{ type: "string" }, { type: "object" }] },
       },
     },
@@ -89,10 +90,25 @@ describe.each(e2eEngines())("a form with a value that may be null in %s", (engin
         .getByText("Where must be JSON: put text in double quotes.", { exact: true })
         .waitFor();
       await where.fill('{"city": "Bonn"}');
+      await form.getByLabel(/^When/).fill("2026-03-31");
+      const remark = form.getByText(
+        "This does not look like a date and time, for example 2026-03-31T09:30:00Z. It is sent as it is.",
+        { exact: true },
+      );
+      expect(await remark.count(), "nothing is said while it is typed").toBe(0);
+      await where.focus();
+      await remark.waitFor();
       await form.getByTestId("run-submit").click();
       await expect
         .poll(() => sent, { timeout: 15_000 })
-        .toEqual([{ question: "Which route is this?", quantity: 3, where: { city: "Bonn" } }]);
+        .toEqual([
+          {
+            question: "Which route is this?",
+            quantity: 3,
+            when: "2026-03-31",
+            where: { city: "Bonn" },
+          },
+        ]);
       expect([watched.errors, watched.violations, watched.elsewhere]).toEqual([[], [], []]);
     } finally {
       await watched.context.close();

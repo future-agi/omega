@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { formFromSchema, type FormField } from "./form-schema.js";
-import { draftFromValue, draftValue, emptyDraft, formValue, setDraft, valueProblems, type Draft } from "./form-value.js";
+import { draftFromValue, draftValue, emptyDraft, formatRemark, formValue, setDraft, valueProblems, valueRemarks, type Draft } from "./form-value.js";
 
 const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../../../studio/fixtures/studio-fixture/omega.studio.json", import.meta.url)), "utf8"));
 const schemaOf = (id: string) => manifest.entries.find((entry: { id: string }) => entry.id === id).inputSchema;
@@ -141,22 +141,37 @@ describe("a run's input, whose form one field never takes away", () => {
     expect(formValue(field, draftFromValue(field, value)!)).toEqual({ ok: true, value });
   });
 
-  it("checks what a text's schema asks of it, typed or in JSON, and leaves a rule it cannot read", () => {
-    const field = of({
-      day: { type: "string", format: "date" }, at: { type: "string", format: "date-time" }, mail: { type: "string", format: "email" }, page: { type: "string", format: "uri" },
-      zip: { type: "string", pattern: "^[0-9]{5}$" }, code: { type: "string", minLength: 3, maxLength: 4 }, odd: { type: "string", pattern: "(", format: "colour" }
-    });
-    const wrong = { day: "tomorrow", at: "2026-02-30T10:00:00Z", mail: "nora", page: "example.com", zip: "10a", code: "ab", odd: "x" };
-    const words = [
-      "must be a date, for example 2026-03-31.", "must be a date and time, for example 2026-03-31T09:30:00Z.", "must be an email address, for example name@example.com.",
-      "must be a whole address, for example https://example.com/page.", "must match the pattern ^[0-9]{5}$.", "must have at least 3 characters."
-    ];
+  it("checks the length and the pattern of a text, typed or in JSON, and leaves a pattern it cannot read", () => {
+    const field = of({ zip: { type: "string", pattern: "^[0-9]{5}$" }, code: { type: "string", minLength: 3, maxLength: 4 }, odd: { type: "string", pattern: "(" } });
+    const wrong = { zip: "10a", code: "ab", odd: "x" };
+    const words = ["must match the pattern ^[0-9]{5}$.", "must have at least 3 characters."];
     const typed = Object.fromEntries(Object.entries(wrong).map(([key, value]) => [`/${key}`, value]));
     const result = formValue(field, type(emptyDraft(field), typed));
     expect(result.ok ? [] : result.problems.map((problem) => problem.message.replace(/^\w+ /, ""))).toEqual(words);
     expect(valueProblems(field, wrong).map((problem) => problem.message.replace(/^\S+ /, ""))).toEqual(words);
-    expect(valueProblems(field, { day: "2026-12-26", at: "2026-12-26T09:30:00+01:00", mail: "nora@example.com", page: "https://example.com", zip: "10115", code: "abc" })).toEqual([]);
+    expect(valueProblems(field, { zip: "10115", code: "abc" })).toEqual([]);
     expect(valueProblems(field, { code: "abcde" }).map((problem) => problem.message)).toEqual(["/code must have at most 4 characters; it has 5."]);
+  });
+
+  it("remarks on a format and holds nothing back for it: the agent's code says what it takes for a date", () => {
+    const formats = { day: "date", at: "date-time", mail: "email", page: "uri", id: "uuid", odd: "colour" };
+    const field = of(Object.fromEntries(Object.entries(formats).map(([key, format]) => [key, { type: "string", format }])));
+    // A day alone is a date and time for Pydantic.
+    const loose = { day: "tomorrow", at: "2026-03-31", mail: "nora", page: "example.com", id: "7", odd: "x" };
+    const typed = type(emptyDraft(field), Object.fromEntries(Object.entries(loose).map(([key, value]) => [`/${key}`, value])));
+    expect(formValue(field, typed)).toEqual({ ok: true, value: loose });
+    expect(valueProblems(field, loose)).toEqual([]);
+    expect(valueRemarks(field, loose)).toEqual([
+      "/day does not look like a date, for example 2026-03-31.", "/at does not look like a date and time, for example 2026-03-31T09:30:00Z.",
+      "/mail does not look like an email address, for example name@example.com.", "/page does not look like a whole address, for example https://example.com/page.",
+      "/id does not look like a UUID, for example 123e4567-e89b-12d3-a456-426614174000."
+    ]);
+    const right = { day: "2026-12-26", at: "2026-12-26T09:30:00+01:00", mail: "nora@example.com", page: "https://example.com", id: "123e4567-e89b-12d3-a456-426614174000" };
+    expect(valueRemarks(field, right)).toEqual([]);
+    expect(formatRemark({ format: "date" }, "2026-02-30")).toBe("does not look like a date, for example 2026-03-31");
+    expect(formatRemark({ format: "date" }, "")).toBeUndefined();
+    const list = of({ days: { type: "array", items: { type: "string", format: "date" } } });
+    expect(valueRemarks(list, { days: ["2026-12-26", "soon"] })).toEqual(["/days/1 does not look like a date, for example 2026-03-31."]);
   });
 
   it("leaves out an optional group nobody touched, whatever it needs", () => {

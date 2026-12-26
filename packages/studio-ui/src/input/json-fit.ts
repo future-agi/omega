@@ -5,7 +5,7 @@
 import type { Json } from "../state/json-patch.js";
 import type { InputSchema } from "./composer-shape.js";
 import { formFromSchema, type FormField } from "./form-schema.js";
-import { valueProblems } from "./form-value.js";
+import { valueProblems, valueRemarks } from "./form-value.js";
 
 /**
  * The declared schema as fields to check an input against; undefined with no schema, or one a form cannot read. `partial`: a
@@ -33,4 +33,10 @@ export function fitProblem(agent: string, raw: string, plain: boolean, field: Fo
       : `${agent} has no input fields: this is sent as one message, its JSON text. To ask something, write it in double quotes.`;
   }
   return field === undefined ? undefined : valueProblems(field, value).map((item) => item.message).join(" ") || undefined;
+}
+
+/** What looks odd in a JSON text that fits, in words: a date that is none. Run goes on with it. */
+export function fitRemark(raw: string, field: FormField | undefined): string | undefined {
+  if (field === undefined) return undefined;
+  try { return valueRemarks(field, JSON.parse(raw) as Json).join(" ") || undefined; } catch { return undefined; }
 }

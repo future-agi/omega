@@ -22,7 +22,7 @@ import {
 import { ComposerBar, type ComposerPhase } from "./ComposerBar.js";
 import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";
-import { fieldsHint, fitProblem, schemaField } from "./json-fit.js";
+import { fieldsHint, fitProblem, fitRemark, schemaField } from "./json-fit.js";
 import { RecentInputs } from "./RecentInputs.js";
 import { rememberInput } from "./recall.js";
 import { commandKeyLabel } from "../app/platform-keys.js";
@@ -362,14 +362,15 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   const live = problem === undefined && found !== undefined && !found.unfinished ? jsonProblemWords(found) : undefined;
   const unfinished = problem === undefined && found !== undefined && found.unfinished && paused === raw ? jsonProblemWords(found) : undefined;
   const fit = mode === "raw" && found === undefined && typedText === undefined ? fitProblem(agent, raw, plain, checked) : undefined;
+  const remark = mode === "raw" && found === undefined && typedText === undefined && fit === undefined ? fitRemark(raw, checked) : undefined;
   const sends = mode === "raw" && found === undefined && typedText === undefined && !plain ? sendsNote(raw) : undefined;
   const formatted = mode === "raw" && raw.trim() !== "" && found === undefined && typedText === undefined ? formatJson(raw) : undefined;
   // JSON that is more than a message, for an entry that takes one: the mode is said, with the one click back.
   const back = mode === "raw" && shape.kind === "message" && !inspecting ? messageBack(raw, shape.key) : undefined;
-  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : undefined;
+  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : remark !== undefined ? "composer-json-remark" : undefined;
   // The box is marked invalid (and red) only when Run is stopped by what it says; the quiet note for an Agent that takes one
-  // message (Run still goes) only describes it.
-  const rawInvalid = rawDescribed !== undefined && !(rawDescribed === "composer-json-fit" && plain);
+  // message, and the remark on a format (Run still goes), only describe it.
+  const rawInvalid = rawDescribed !== undefined && rawDescribed !== "composer-json-remark" && !(rawDescribed === "composer-json-fit" && plain);
   // What else the next turn can be: inline beside Send, or, in an Agent entry's Graph, behind its one Options button.
   const choices = (
     <>
@@ -468,6 +469,7 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
             : unfinished !== undefined ? <p key="unfinished" id="composer-json-unfinished" className="quiet composer-note" data-testid="input-json-unfinished">{unfinished}</p>
               : hint !== undefined ? <p key="hint" id="composer-json-hint" className="form-problem" data-testid="input-json-hint">{hint}</p>
                 : fit !== undefined ? <p key="fit" id="composer-json-fit" className={plain ? "quiet composer-note" : "form-problem"} role={plain ? "status" : undefined} data-testid="input-json-shape">{fit}</p>
+                : remark !== undefined ? <p key="remark" id="composer-json-remark" className="quiet composer-note" role="status" data-testid="input-json-remark">{remark} It is sent as it is.</p>
                 : sends !== undefined && <p key="sends" id="composer-send-note" className="quiet composer-note" data-testid="input-send-note">{sends}</p>}
       </div>}
       {offered !== undefined && (

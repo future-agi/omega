@@ -1,7 +1,8 @@
 // What the form holds and the JSON it sends: one concern, pure. A draft keeps what was typed (text for text
 // and number fields, a box for booleans, the chosen option, an object of drafts, a list of drafts); the
 // value is built from it exactly: an optional field left empty is left out, a number is the number typed, and
-// nothing else is added. Problems name the field (by pointer) and say what to fix, before any request.
+// nothing else is added. Problems name the field (by pointer) and say what to fix, before any request. A declared `format` is
+// a remark only: what the entry's code takes for a date or an address is its own to say, so such a value is sent.
 
 import { jsonEqual, type Json } from "../state/json-patch.js";
 import { atPath, type FormField, type TextRules } from "./form-schema.js";
@@ -53,7 +54,7 @@ export function editedDraftValue(field: FormField, draft: Draft): Json {
   return build(field, draft, true, [], true) ?? (field.kind === "object" ? {} : null);
 }
 
-const EXAMPLES: Readonly<Record<string, readonly [is: string, fits: (text: string) => boolean]>> = {
+const FORMATS: Readonly<Record<string, readonly [is: string, fits: (text: string) => boolean]>> = {
   email: ["an email address, for example name@example.com", (text) => /^[^\s@]+@[^\s@]+$/.test(text)],
   date: ["a date, for example 2026-03-31", (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && isDay(text)],
   "date-time": ["a date and time, for example 2026-03-31T09:30:00Z", (text) => /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}/.test(text) && isDay(text.slice(0, 10)) && !Number.isNaN(Date.parse(text))],
@@ -66,14 +67,18 @@ function isDay(text: string): boolean {
   return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
 }
 
-/** What a text's declared rules find wrong with it ("must be a date, for example 2026-03-31"); a pattern this browser cannot read is not checked. */
+/** The remark on a text that does not have its declared format ("does not look like a date, for example 2026-03-31"): it holds nothing back. */
+export function formatRemark(rules: TextRules | undefined, text: string): string | undefined {
+  const format = rules?.format === undefined || !Object.hasOwn(FORMATS, rules.format) ? undefined : FORMATS[rules.format];
+  return format === undefined || text === "" || format[1](text) ? undefined : `does not look like ${format[0]}`;
+}
+
+/** What a text's declared length and pattern find wrong with it ("must have at least 3 characters"); a pattern this browser cannot read is not checked. */
 function textFault(rules: TextRules | undefined, text: string): string | undefined {
   if (rules === undefined) return undefined;
   const length = [...text].length, characters = (count: number) => `${count} ${count === 1 ? "character" : "characters"}`;
   if (rules.minLength !== undefined && length < rules.minLength) return `must have at least ${characters(rules.minLength)}`;
   if (rules.maxLength !== undefined && length > rules.maxLength) return `must have at most ${characters(rules.maxLength)}; it has ${length}`;
-  const format = rules.format === undefined || !Object.hasOwn(EXAMPLES, rules.format) ? undefined : EXAMPLES[rules.format];
-  if (format !== undefined && !format[1](text)) return `must be ${format[0]}`;
   if (rules.pattern === undefined) return undefined;
   let pattern: RegExp;
   try { pattern = new RegExp(rules.pattern, "u"); } catch { return undefined; }
@@ -201,6 +206,18 @@ export function valueProblems(field: FormField, value: Json): FieldProblem[] {
   const problems: FieldProblem[] = [];
   check(field, value, problems);
   return problems;
+}
+
+/** The remarks on a value typed as JSON: each text without its declared format, by pointer. They hold no run back. */
+export function valueRemarks(field: FormField, value: Json): string[] {
+  if (field.kind === "text") {
+    const remark = typeof value === "string" ? formatRemark(field.rules, value) : undefined;
+    return remark === undefined ? [] : [`${field.path === "" ? "The input" : field.path} ${remark}.`];
+  }
+  if (field.kind === "list") return Array.isArray(value) ? value.flatMap((item, index) => valueRemarks(atPath(field.item, `${field.path}/${index}`), item)) : [];
+  if (field.kind !== "object" || typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  const object = value as { readonly [key: string]: Json };
+  return field.properties.flatMap((property) => Object.hasOwn(object, property.key) ? valueRemarks(property.field, object[property.key]!) : []);
 }
 
 function check(field: FormField, value: Json, problems: FieldProblem[]): void {

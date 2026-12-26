@@ -9,7 +9,7 @@
 import { useRef, useState, type ReactElement } from "react";
 import { Icon } from "../icons/icons.js";
 import { atPath, type FormField } from "./form-schema.js";
-import { draftAt, emptyDraft, type Draft } from "./form-value.js";
+import { draftAt, emptyDraft, formatRemark, type Draft } from "./form-value.js";
 
 export interface SchemaFormProps {
   readonly field: FormField;
@@ -70,8 +70,12 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
   const value = draftAt(draft, field.path);
   const id = fieldId(field.path) + idScope;
   const problem = problems.get(field.path);
+  // Said once the field is left, not at each key of a date being typed; Run goes on with the value as it is.
+  const [typing, setTyping] = useState(false);
+  const remark = field.kind === "text" && !typing && problem === undefined && typeof value === "string" ? formatRemark(field.rules, value) : undefined;
+  const leaves = { onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
   const asJson = field.kind === "json" ? `Write this one as JSON: its schema ${field.reason}.` : undefined;
-  const described = [field.description === undefined && asJson === undefined ? "" : `${id}-about`, problem === undefined ? "" : `${id}-problem`].filter(Boolean).join(" ");
+  const described = [field.description === undefined && asJson === undefined ? "" : `${id}-about`, problem === undefined ? "" : `${id}-problem`, remark === undefined ? "" : `${id}-remark`].filter(Boolean).join(" ");
   const common = {
     id, "data-field": field.path, "aria-invalid": problem !== undefined, ...(marked ? { "aria-required": true } : {}),
     ...(described === "" ? {} : { "aria-describedby": described })
@@ -80,6 +84,7 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
     <>
       {(field.description !== undefined || asJson !== undefined) && <span id={`${id}-about`} className="field-about">{[field.description, asJson].filter(Boolean).join(" ")}</span>}
       {problem !== undefined && <span id={`${id}-problem`} className="form-problem" role="alert">{problem}</span>}
+      {remark !== undefined && <span id={`${id}-remark`} className="field-about" role="status">This {remark}. It is sent as it is.</span>}
     </>
   );
   const requiredWord = marked ? <span className="field-required"> (required)</span> : null;
@@ -96,7 +101,7 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
           <div className="field">
             {label}
             <textarea {...common} className="text-field text-box" rows={Math.min(8, Math.max(3, lines + 1))} value={typeof value === "string" ? value : ""}
-              readOnly={readOnly} spellCheck={false} onChange={(event) => onChange(field.path, event.target.value)} />
+              readOnly={readOnly} spellCheck={false} {...leaves} onChange={(event) => onChange(field.path, event.target.value)} />
             {notes}
           </div>
         );
@@ -107,7 +112,7 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
         <div className="field">
           {label}
           <input {...common} className="text-field" type="text" inputMode={field.kind === "number" ? (field.integer ? "numeric" : "decimal") : undefined}
-            value={typeof value === "string" ? value : ""} readOnly={readOnly} autoComplete="off" spellCheck={false}
+            value={typeof value === "string" ? value : ""} readOnly={readOnly} autoComplete="off" spellCheck={false} {...leaves}
             onChange={(event) => onChange(field.path, event.target.value)} />
           {notes}
         </div>
