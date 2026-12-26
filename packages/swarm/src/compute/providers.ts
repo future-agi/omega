@@ -132,8 +132,30 @@ function stripTrailingSlashes(raw: string): string {
   return end === raw.length ? raw : raw.slice(0, end);
 }
 
+function isSafeSegmentChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 45 ||
+    code === 46 ||
+    code === 95
+  );
+}
+
 function sanitizeSegment(raw: string, fallback: string): string {
-  let cleaned = raw.replace(/[^a-zA-Z0-9._-]+/g, "-");
+  let cleaned = "";
+  let prevDash = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch !== undefined && isSafeSegmentChar(raw.charCodeAt(i))) {
+      cleaned += ch;
+      prevDash = false;
+    } else if (!prevDash) {
+      cleaned += "-";
+      prevDash = true;
+    }
+  }
   while (cleaned.startsWith("-")) cleaned = cleaned.slice(1);
   while (cleaned.endsWith("-")) cleaned = cleaned.slice(0, -1);
   return cleaned.length > 0 ? cleaned.slice(0, 48) : fallback;

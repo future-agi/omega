@@ -431,7 +431,7 @@ export class LiveSwarmServeDaemon {
   public readonly federationNode: LiveSwarmFederationNode;
 
   private readonly requestedPort: number;
-  private readonly authToken?: string;
+  private readonly bearerCredential?: string;
   private readonly allowExec: boolean;
   private readonly signingSecret: string;
   private readonly sseSubscribers = new Map<string, SseSubscriber>();
@@ -460,9 +460,9 @@ export class LiveSwarmServeDaemon {
       if (token.trim().length === 0) {
         throw new TypeError("authToken must not be empty");
       }
-      this.authToken = token;
+      this.bearerCredential = token;
     }
-    if (!LOOPBACK_HOSTS.has(this.host) && this.authToken === undefined) {
+    if (!LOOPBACK_HOSTS.has(this.host) && this.bearerCredential === undefined) {
       throw new TypeError(`Non-loopback host "${this.host}" requires a non-empty authToken`);
     }
 
@@ -490,7 +490,7 @@ export class LiveSwarmServeDaemon {
     this.mcpServer = server;
     this.mcpAdapter = adapter;
 
-    const fedSecret = this.authToken ?? createFederationSecret();
+    const fedSecret = this.bearerCredential ?? createFederationSecret();
     this.federationNode = new LiveSwarmFederationNode({
       clusterId: this.clusterId,
       region: "local",
@@ -738,7 +738,7 @@ export class LiveSwarmServeDaemon {
   }
 
   private checkAuth(req: IncomingMessage, res: ServerResponse): boolean {
-    if (this.authToken === undefined) return true;
+    if (this.bearerCredential === undefined) return true;
     const authHeader = firstHeader(req, "authorization") ?? "";
     const prefix = "Bearer ";
     if (!authHeader.startsWith(prefix)) {
@@ -746,7 +746,7 @@ export class LiveSwarmServeDaemon {
       return false;
     }
     const candidate = authHeader.slice(prefix.length);
-    if (!constantTimeEquals(candidate, this.authToken)) {
+    if (!constantTimeEquals(candidate, this.bearerCredential)) {
       sendJson(res, 401, { error: "Unauthorized" });
       return false;
     }
@@ -917,8 +917,9 @@ export class LiveSwarmServeDaemon {
     if (raw["method"] !== "tools/call" || !isPlainRecord(raw["params"])) return raw;
 
     const params = raw["params"];
-    const name = params["name"];
-    const rawArgs = isPlainRecord(params["arguments"]) ? { ...params["arguments"] } : {};
+    const name = ownField(params, "name");
+    const rawArgsValue = ownField(params, "arguments");
+    const rawArgs = isPlainRecord(rawArgsValue) ? { ...rawArgsValue } : {};
 
     if (name === "swarm_spawn") {
       return {
@@ -1021,10 +1022,16 @@ export class LiveSwarmServeDaemon {
     rpcMessage: unknown,
     rpcResponse: JsonRpcResponse | readonly JsonRpcResponse[] | null,
   ): string | undefined {
-    if (isPlainRecord(rpcMessage) && isPlainRecord(rpcMessage["params"])) {
-      const args = rpcMessage["params"]["arguments"];
-      if (isPlainRecord(args) && typeof args["swarmId"] === "string") {
-        return args["swarmId"];
+    if (isPlainRecord(rpcMessage)) {
+      const rpcParams = ownField(rpcMessage, "params");
+      if (isPlainRecord(rpcParams)) {
+        const args = ownField(rpcParams, "arguments");
+        if (isPlainRecord(args)) {
+          const sid = ownField(args, "swarmId");
+          if (typeof sid === "string") {
+            return sid;
+          }
+        }
       }
     }
     if (
