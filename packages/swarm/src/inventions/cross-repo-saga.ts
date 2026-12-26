@@ -150,6 +150,19 @@ export interface CrossRepoCoordinatorOptions {
   readonly signingKey?: Buffer | string;
 }
 
+function sanitizeRepoSlug(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    const isUpper = code >= 65 && code <= 90;
+    const isLower = code >= 97 && code <= 122;
+    const isDigit = code >= 48 && code <= 57;
+    const isPunct = code === 45 || code === 46 || code === 95;
+    out += isUpper || isLower || isDigit || isPunct ? (raw[i] ?? "_") : "_";
+  }
+  return out.length > 0 ? out : "repo";
+}
+
 function validateBranchName(branch: string): void {
   if (
     branch.length === 0 ||
@@ -897,7 +910,7 @@ export function createGitRepoSagaParticipant(
         "--verify",
         `${targetRef}^{commit}`,
       ]);
-      const safeRepoSlug = opts.repoId.replace(/[^A-Za-z0-9._-]/gu, "_");
+      const safeRepoSlug = sanitizeRepoSlug(opts.repoId);
       const branchName = `saga/${ctx.sagaId.slice(0, 14)}/${safeRepoSlug}`;
       validateBranchName(branchName);
 

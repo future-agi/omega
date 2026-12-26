@@ -609,12 +609,19 @@ const EMPTY_ROOT_HASH = createHash("sha256")
   .digest("hex");
 
 function sanitizeMarkdownInline(raw: string): string {
-  return raw
-    .replaceAll("\r", " ")
-    .replaceAll("\n", " ")
-    .replaceAll("`", "'")
-    .replace(/[\u0000-\u001f\u007f]/gu, "")
-    .slice(0, 200);
+  let out = "";
+  const limit = Math.min(raw.length, 200);
+  for (let i = 0; i < limit; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 10 || code === 13) {
+      out += " ";
+    } else if (code === 96) {
+      out += "'";
+    } else if (code >= 32 && code !== 127) {
+      out += raw[i] ?? "";
+    }
+  }
+  return out;
 }
 
 function normalizeReceiptForHash(

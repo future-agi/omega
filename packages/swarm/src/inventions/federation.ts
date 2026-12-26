@@ -144,7 +144,8 @@ class PayloadTooLargeError extends Error {
 }
 
 function isLoopbackHost(rawHost: string): boolean {
-  const host = rawHost.toLowerCase().replace(/^\[|\]$/gu, "");
+  const lower = rawHost.toLowerCase();
+  const host = lower.startsWith("[") && lower.endsWith("]") ? lower.slice(1, -1) : lower;
   return host === "localhost" || host === "::1" || regExpTest(LOOPBACK_IPV4_PATTERN, host);
 }
 
