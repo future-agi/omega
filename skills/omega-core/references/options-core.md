@@ -7852,6 +7852,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/workflow-no
 
 Fields: `table`, `namespace (from WorkflowNodeCacheByteStoreOptions)`.
 
+## SqliteWorkflowRunStoreOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/sqlite.ts`; reached from `openSqliteWorkflowRunStore(options) (@future-agi/omega-core API imported by a docs example)`.
+
+Fields: `workflowCheckpointEncoding`, `timeoutMs (from SqliteStoreOptions)`, `workflowRunOwnershipGuard (from SqliteStoreOptions)`.
+
 ## SqlQuestionAnswererOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sql-question-answering.ts`; reached from `createSqlQuestionAnswerer(options) (@future-agi/omega-core API imported by a docs example)`.

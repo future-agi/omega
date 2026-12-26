@@ -3,7 +3,7 @@
 // calls waiting for a person on every read. Creating one honours `Idempotency-Key`. Deleting one deletes its runs
 // with it, and is refused while one of them executes (a run waiting on a tool call too: its attempt is live).
 
-import { revokeThreadShares } from "../shares/share-store.js";
+import { revokeThreadShares } from "../shares/share-store.js"; import { coreRecordWithFullCheckpoints } from "../runs/core-record-checkpoints.js";
 import { createId, type JsonValue, type WorkflowRunRecord } from "@omega/core";
 import {
   isJsonObject, parseStudioThreadCount, parseStudioThreadCreate, parseStudioThreadQuery, parseStudioThreadUpdate, parseStudioThreadPrune, STUDIO_RECEIPT_HEADER, StudioProtocolError, studioPresetRunOf, studioThreadExecuting, type StudioThreadDeleted,
@@ -659,7 +659,7 @@ function endedNow(state: StudioServerState, runId: string): boolean {
 function trimmedCoreRecord(db: StudioServerState["devStore"]["sqlite"], runId: string, newest: string): string | false | undefined {
   const row = db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(runId);
   if (row === undefined) return undefined;
-  const record = JSON.parse(String(row.payload_json)) as WorkflowRunRecord;
+  const record = coreRecordWithFullCheckpoints(JSON.parse(String(row.payload_json)) as WorkflowRunRecord); // decoded first: a delta kept without its base is lost state
   const metadata: unknown = record.metadata;
   const claimed = typeof metadata === "object" && metadata !== null && Object.hasOwn(metadata, "workflowRunClaim");
   if (claimed || record.run.checkpoints.at(-1)?.id !== newest) return false;

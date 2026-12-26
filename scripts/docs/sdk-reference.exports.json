@@ -614,7 +614,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6946,
+      "valueCount": 6947,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -6052,6 +6052,7 @@
         "openKuzuLocalDatabase",
         "openLanceDbConnection",
         "openSqliteVectorDatabase",
+        "openSqliteWorkflowRunStore",
         "openSupabasePgVectorStore",
         "openTemporalContradictionDecision",
         "operationalLessonClassification",
