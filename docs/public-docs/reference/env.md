@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 710 variables: 533 with a description here and 177 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 712 variables: 533 with a description here and 179 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -664,7 +664,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-177 variables the scan found without a description.
+179 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -822,6 +822,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:287` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:1170` | `@omega/cli` |
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:72`; named at `packages/cli/src/chat/state-directory.ts:6` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_TOKEN` | named only: `packages/cli/src/chat/swarm-command-surface.ts:412` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_URL` | named only: `packages/cli/src/chat/swarm-command-surface.ts:407` | `@omega/cli` |
 | `OMEGA_SWARM_TOKEN` | `packages/cli/src/cli-main.ts:9444`, `packages/cli/src/society-run-command.ts:1237`, `packages/core/src/harness-os/machine/swarm-pool.ts:566` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:150`, `packages/cli/src/telemetry/detached-flush.ts:215`; named at `packages/cli/src/telemetry/detached-flush.ts:35` | `@omega/cli` |
 | `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
