@@ -6,7 +6,7 @@
       "packages/cli/src/chat-command.ts:679-705": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "115763e9f17b" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "115763e9f17b" }],
       "packages/cli/src/chat-command.ts:877-878": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2040-2311": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "fea06c58a602" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2041-2312": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "fea06c58a602" }],
       "packages/cli/src/chat/tui/App.tsx:1008-1013": [{ "text": "const clearComposerDraft = (): void => {", "sha": "d375c3716530" }],
       "packages/cli/src/chat/tui/App.tsx:2731-2742": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "32aa694dead8" }],
       "packages/cli/src/chat/tui/App.tsx:3413-3421": [{ "text": "const draft = liveInput();", "sha": "57f6e3331f15" }],

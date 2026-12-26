@@ -56,7 +56,7 @@
       "packages/cli/src/chat/scheduled-continuation.ts:86-193": [{ "text": "/**", "sha": "017964dc8a3b" }],
       "packages/cli/src/chat/scheduler.ts:118-267": [{ "text": "const USAGE =", "sha": "6f4dfbce663e" }],
       "packages/cli/src/chat/scheduler.ts:757-959": [{ "text": "export class ScheduledRuns {", "sha": "4534ef7f3e4c" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2616-2641": [{ "text": "", "sha": "e7cef285d4d8" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2624-2649": [{ "text": "", "sha": "e7cef285d4d8" }],
       "packages/cli/src/chat/steer-delivery.ts:329-335": [{ "text": "export function formatSteerDeliveredReceipt(steer: PendingSteer): string {", "sha": "accfff4b22da" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/subagents.ts:52-67": [{ "text": "export const CHAT_TEAM_COMMAND_REFERENCE: ChatTeamCommandReference = {", "sha": "2c4f7e19b51f" }],

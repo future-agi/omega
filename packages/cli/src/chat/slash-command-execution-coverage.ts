@@ -333,6 +333,7 @@ const INVALID_ARGUMENT_SCENARIOS: readonly ChatSlashInvalidArgumentScenario[] = 
   { command: "/task-tree", invocation: "/task-tree drive --json --route nope", reason: "unexpected-arguments", family: "task-distribution" },
   { command: "/society", invocation: "/society unknown --json", reason: "unexpected-arguments", family: "society" },
   { command: "/society", invocation: "/society schedule-plan --schedule-id nightly --json", reason: "missing-arguments", family: "society" },
+  { command: "/swarm", invocation: "/swarm unknown --json", reason: "unexpected-arguments", family: "society" },
   { command: "/delegate", invocation: "/delegate --json", reason: "missing-arguments", family: "society" },
   { command: "/channels", invocation: "/channels extra --json", reason: "unexpected-arguments", family: "delivery" },
   { command: "/notifications", invocation: "/notifications extra --json", reason: "unexpected-arguments", family: "delivery" },
@@ -1403,6 +1404,15 @@ const JSON_RECEIPT_SCENARIOS: readonly ChatSlashJsonReceiptScenario[] = [
     protocol: "omega-chat-society-schedule-plan/v0",
     requiredPaths: [["status"], ["readOnly"], ["executed"], ["planBuilt"], ["cliCommand"], ["bridge"], ["requiredInputs"], ["dueRun"], ["sideEffects"], ["safeNextCommands"]],
     falsePaths: [["executed"], ["planBuilt"], ["dueRun", "executed"], ["sideEffects", "schedulesDurableTasks"], ["sideEffects", "writesFiles"], ["sideEffects", "launchesAgents"], ["bridge", "durableScheduleWritten"], ["bridge", "commandExecution"]],
+  },
+  {
+    command: "/swarm",
+    invocation: "/swarm --json",
+    family: "society",
+    receiptPath: ["swarm"],
+    protocol: "omega-chat-swarm/v1",
+    requiredPaths: [["subcommand"], ["source"], ["ribbon"], ["tree"], ["board"], ["merkleProof"], ["sideEffects"], ["safeNextCommands"]],
+    falsePaths: [["sideEffects", "modelTurns"], ["sideEffects", "writesFiles"]],
   },
   {
     command: "/clear",

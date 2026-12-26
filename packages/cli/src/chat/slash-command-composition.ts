@@ -121,6 +121,7 @@ import type { OrchestrationRunRegistry } from "./orchestration-script-registry.j
 import { createOrchestrationScriptSlashCommands } from "./orchestration-script-slash.js";
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createClaimsSlashCommand } from "./claims-surface.js";
+import { createSwarmSlashCommand } from "./swarm-command-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
@@ -2516,6 +2517,13 @@ export function createChatSlashComposition(
       })
     ],
     claims: createClaimsSlashCommand<ChatSlashContext>({ io, json: input.json, workspaceRoot: input.workspaceRoot }),
+    swarm: createSwarmSlashCommand<ChatSlashContext>({
+      io,
+      json: input.json,
+      workspaceRoot: input.workspaceRoot,
+      getModel: input.getModel,
+      ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
+    }),
     taskTree: taskTreeSlashCommand,
     process: processSlashCommand,
     feedback: feedbackSlashCommand,
