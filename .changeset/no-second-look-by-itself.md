@@ -1,9 +1,0 @@
----
-"@omega/cli": patch
----
-
-Changed: Omega no longer reads its answer a second time by itself after a change or a command. We counted 682 such looks in real chats. 41 of them found something, at most three of those made the answer better, about 25 were wrong, and a look cost half of what the answer had cost. An ordinary message now has no such look, no "Not verified" line and no second round of work behind it. Say "double-check it" or "check your work", and a second model looks at the answer; the rounds of `/goal run` have their look as before. `OMEGA_CHAT_VERIFY_RETRIES` (0 to 3) or `OMEGA_CHAT_COMPLETION_AUDIT=always` brings it back for every message, also on the page of `omega web`. As before, Omega opens a web page or a game that it made and tries it, and a line below the answer says when the last test run failed.
-
-Fixed: when a page or a game that Omega made was not opened, one line below the answer says why and what helps, once for each page: "I did not open game.html to try it, because this folder is not trusted. /trust allows it, then say: try it." The other reasons are no browser on this computer, a browser that cannot start its sandbox, a project that is not built, and more than three pages in one message. "Try it" then opens the page, and what is broken is repaired. Before, the model had to write its whole answer again without what it had checked, a chat said it once at the most, and a broken game could be handed over with "Not everything above could be checked."
-
-Fixed: when a line ran the tests and something else, as in `npm test && node server.js > log`, and only the other part failed, Omega said "Couldn't verify this answer: 1 of 4 checks failed" although the tests had passed. Now nothing is said about such a line. A test command that fails by itself is still named, in one line and not in two: "The last test run failed: npm test".
