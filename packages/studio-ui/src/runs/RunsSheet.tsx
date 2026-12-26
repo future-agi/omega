@@ -21,6 +21,7 @@ import { useQueuedRuns } from "../annotation-queues/queued-runs.js";
 import { AddToQueue } from "../annotation-queues/AddToQueue.js";
 import { ADD_TO_QUEUE_LABEL } from "../annotation-queues/AddToQueueRowItem.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
+import { MemoryStays } from "../memory/MemoryStays.js";
 import { readAllProjects } from "../projects/read-projects.js";
 import { deletedProjectOf } from "../projects/was-in.js";
 import { runHref } from "../projects/project-words.js";
@@ -37,6 +38,7 @@ import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studi
 import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords } from "./runs-frame.js";
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
+import { DeleteRuns } from "./DeleteRuns.js";
 import { isGoing, StopRuns } from "./StopRuns.js";
 import "../presets/presets.css";
 import "./runs.css";
@@ -398,6 +400,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   // Every listed run can be picked at once, so that a filter picks many ("Running", then all of them).
   const pickable = studioRuns(shown).map((run) => run.id), allPicked = pickable.every((id) => picked.includes(id));
   const going = shown.filter((run) => picked.includes(run.id) && isGoing(run));
+  const ended = studioRuns(shown).filter((run) => picked.includes(run.id) && !isGoing(run));
   // A run's number, counted from the oldest run: only while the list is the server's whole, unfiltered count, so a run
   // keeps one number (a filter would count it again from its own list).
   // A list that holds saved omega chat sessions counts them in its total, so its runs are not numbered from it.
@@ -443,6 +446,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
         if (two.length === 2) compare(two[0]!, two[1]!);
       }}>Compare the 2 selected runs</button></p>}
     {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, still) => stopped(filterKey, result, still)} />}
+    {writable && ended.length > 0 && <DeleteRuns ended={ended} agentName={(entryId) => entryNames.get(entryId) ?? entryId} refused={deleteRefused} done={(result, still) => stopped(filterKey, result, still)} />}
     {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>
       {picked.length > 100 && <p className="form-problem">You can add at most 100 runs at once. Select fewer runs.</p>}
@@ -501,6 +505,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
         </div>}
         {deletable && confirming === run.id && <div className="runs-confirm" role="group" aria-label="Confirm delete">
           <p className="sheet-text">Delete this run? Its stored data is deleted; its chat stays. This can't be undone.</p>
+              <MemoryStays runIds={[run.id]} />
           {deleteProblem !== undefined && <p className="form-problem" role="alert">{deleteProblem}</p>}
           <div className="sheet-actions">
             {deleting !== run.id && <button type="button" className="button" data-variant="danger" data-testid="run-delete-confirm" onClick={() => { void remove(run.id); }}>Delete run</button>}
@@ -649,6 +654,7 @@ function RunsDrillSheet({ close, readOnly: readOnlyProp, drill }: {
                 onClick={() => { setConfirming(run.id); setDeleteProblem(undefined); setNotice(undefined); }}>Delete run</button>}
             {deletable && confirming === run.id && <div className="runs-confirm" role="group" aria-label="Confirm delete">
               <p className="sheet-text">Delete this run? Its stored data is deleted; its chat stays. This can't be undone.</p>
+              <MemoryStays runIds={[run.id]} />
               {deleteProblem !== undefined && <p className="form-problem" role="alert">{deleteProblem}</p>}
               <div className="sheet-actions">
                 {deleting !== run.id && <button type="button" className="button" data-variant="danger" data-testid="run-delete-confirm" onClick={() => { void remove(run.id); }}>Delete run</button>}

@@ -36,6 +36,7 @@ import { feedbackRunQuery, filtersActive, NO_FILTERS, noMatchWords, threadLabels
 import { titleRun } from "./title-run.js";
 import { useFirstInputs } from "../home/first-inputs.js";
 import { ThreadRow } from "./ThreadRow.js";
+import { MemoryStays } from "../memory/MemoryStays.js";
 import { Menu } from "./Menu.js";
 import { useThreadList } from "./useThreads.js";
 import "./threads.css";
@@ -265,10 +266,12 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   const keepsRuns = info?.store.deletesRuns === false;
   const choosePrune = (days: number) => {
     setPrune({ step: "reading", days });
-    // One cutoff for the whole prune: confirm reads again with it, so the age chosen is the age deleted.
-    const before = Date.now() - days * DAY_MS;
-    connection.call((api) => oldThreadsBefore(api, entryId, before, isAlive)).then(
-      ({ ids, capped }) => setPrune((now) => now?.step === "reading" && now.days === days ? { step: "confirm", days, before, ids, capped } : now),
+    // One cutoff for the whole prune: confirm reads again with it, so the age chosen is the age deleted. For all chats it is
+    // the newest one's own time: this browser's clock may be behind the server's.
+    const age = days === PRUNE_ALL ? Number.POSITIVE_INFINITY : Date.now() - days * DAY_MS;
+    connection.call((api) => oldThreadsBefore(api, entryId, age, isAlive)).then(
+      ({ ids, capped, newest }) => setPrune((now) => now?.step === "reading" && now.days === days
+        ? { step: "confirm", days, before: days === PRUNE_ALL ? newest + 1 : age, ids, capped } : now),
       (error: unknown) => setPrune((now) => now?.step === "reading" && now.days === days ? { step: "failed", message: problemWords(error) } : now)
     );
   };
@@ -328,7 +331,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
             </button>
             {menu && (
               <Menu close={() => setMenu(false)} back={railMore} items={[
-                { label: "Delete chats older than…", testId: "rail-prune", refused: deleteRefused,
+                { label: "Delete chats…", testId: "rail-prune", refused: deleteRefused,
                   act: () => { setPruned(undefined); setPrune({ step: "age" }); } }
               ]} />
             )}
@@ -342,7 +345,9 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
       <RailFilters filters={filters} change={setFilters} open={filtersOpen} toggle={() => setFiltersOpen((value) => !value)} searchRef={search} />
       <div className="rail-body">
         {prune !== undefined && !readOnly && (
-          <PrunePanel step={prune} keepsRuns={keepsRuns} choose={choosePrune} confirm={confirmPrune} close={() => setPrune(undefined)} />
+          <PrunePanel step={prune} keepsRuns={keepsRuns} choose={choosePrune}
+            lastRuns={prune.step === "confirm" ? shown.flatMap(({ thread: { id, lastRunId } }) => lastRunId !== null && prune.ids.includes(id) ? [lastRunId] : []) : []}
+            confirm={confirmPrune} close={() => setPrune(undefined)} />
         )}
         {pruned !== undefined && <p className="quiet rail-note" role="status" data-testid="prune-result">{pruned}</p>}
         {byFeedback && <FeedbackRuns entryId={entryId} filters={filters} change={setFilters} go={go} />}
@@ -429,6 +434,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
 
 /** The ages "Delete conversations older than…" offers, in days. */
 export const PRUNE_AGES: readonly number[] = [7, 30, 90];
+/** The age that takes every chat of the agent, also one of just now. */
+export const PRUNE_ALL = 0;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The prune request's limit (thread-prune.ts). */
 const PRUNE_BATCH = 100;
@@ -482,9 +489,11 @@ export const PRUNE_CAP = 1000;
  */
 export async function oldThreadsBefore(
   api: StudioClient, entryId: string, before: number, alive: () => boolean = () => true
-): Promise<{ readonly ids: string[]; readonly capped: boolean }> {
+): Promise<{ readonly ids: string[]; readonly capped: boolean; readonly newest: number }> {
   const ids: string[] = [];
-  const done = (capped = false) => ({ ids, capped });
+  /** When the newest of them was updated; 0 for none. */
+  let newest = 0;
+  const done = (capped = false) => ({ ids, capped, newest });
   for (let offset = 0; ;) {
     if (!alive()) return done();
     const page = await api.listThreads({ entry: entryId, select: "updatedAt", sort: "updatedAt", order: "asc", limit: String(PRUNE_BATCH), offset: String(offset) });
@@ -498,6 +507,7 @@ export async function oldThreadsBefore(
       if (typeof id !== "string" || !Number.isFinite(time) || time >= before) return done();
       if (ids.length === PRUNE_CAP) return done(true);
       ids.push(id);
+      newest = time;
     }
     const next: unknown = Object.hasOwn(page, "nextOffset") ? page.nextOffset : null;
     if (typeof next !== "number" || !Number.isSafeInteger(next) || next <= offset) return done();
@@ -561,13 +571,15 @@ export function prunedWords(outcome: PruneOutcome): string {
 interface PrunePanelProps {
   readonly step: PruneStep;
   readonly keepsRuns: boolean;
+  /** The last run of each chat that is to go, as far as the list shows it. */
+  readonly lastRuns: readonly string[];
   readonly choose: (days: number) => void;
   readonly confirm: (days: number, before: number, ids: readonly string[]) => void;
   readonly close: () => void;
 }
 
 /** "Delete conversations older than…", inline at the top of the rail: pick an age, see how many, confirm. */
-function PrunePanel({ step, keepsRuns, choose, confirm, close }: PrunePanelProps): ReactElement {
+function PrunePanel({ step, keepsRuns, lastRuns, choose, confirm, close }: PrunePanelProps): ReactElement {
   const keep = (label: string) => <button type="button" className="button" data-variant="secondary" onClick={close} data-testid="prune-cancel">{label}</button>;
   return (
     <div className="rail-prune" role="group" aria-label="Delete old chats" data-testid="prune-panel"
@@ -578,21 +590,23 @@ function PrunePanel({ step, keepsRuns, choose, confirm, close }: PrunePanelProps
           {PRUNE_AGES.map((days) => (
             <button key={days} type="button" className="button" data-variant="secondary" onClick={() => choose(days)} data-testid="prune-age">{days} days</button>
           ))}
+          <button type="button" className="button" data-variant="secondary" onClick={() => choose(PRUNE_ALL)} data-testid="prune-all">All chats</button>
           {keep("Cancel")}
         </div>
       </>)}
-      {step.step === "reading" && <p className="quiet" role="status">Finding chats not updated in the last {step.days} days…</p>}
+      {step.step === "reading" && <p className="quiet" role="status">{step.days === PRUNE_ALL ? "Finding this agent's chats…" : `Finding chats not updated in the last ${step.days} days…`}</p>}
       {step.step === "confirm" && step.ids.length === 0 && (<>
-        <p className="sheet-text" role="status">This agent has no chats older than {step.days} days. Nothing was deleted.</p>
+        <p className="sheet-text" role="status">{step.days === PRUNE_ALL ? "This agent has no chats." : `This agent has no chats older than ${step.days} days.`} Nothing was deleted.</p>
         <div className="rail-prune-actions">{keep("Close")}</div>
       </>)}
       {step.step === "confirm" && step.ids.length > 0 && (<>
         <p className="sheet-text" role="alert">
-          Delete {chats(step.ids.length)} not updated in the last {step.days} days?{" "}
+          {step.days === PRUNE_ALL ? `Delete ${step.capped ? "" : "all of "}this agent's chats (${step.ids.length.toLocaleString("en-US")})?` : `Delete ${chats(step.ids.length)} not updated in the last ${step.days} days?`}{" "}
           {keepsRuns ? "Their runs stay in the workflow's own run store, which Studio does not delete from." : "Their runs are deleted with them."}
           {" "}This can't be undone.
           {step.capped && ` These are the oldest ${PRUNE_CAP.toLocaleString("en-US")}; run it again for more.`}
         </p>
+        <MemoryStays runIds={lastRuns} />
         <div className="rail-prune-actions">
           <button type="button" className="button" data-variant="danger" onClick={() => confirm(step.days, step.before, step.ids)} data-testid="prune-confirm">
             Delete {chats(step.ids.length)}
