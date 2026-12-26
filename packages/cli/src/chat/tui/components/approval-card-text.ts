@@ -1,6 +1,7 @@
 import type { K1PaintFragment } from "../../decision-surface-envelope.js";
 import { approvalTextLength, drawnApprovalText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import { mostCells } from "./approval-card-cells.js";
+import { withHiddenKeys } from "../../hidden-keys.js";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import wrapAnsi from "wrap-ansi";
 import type { TuiApprovalDecision } from "../types.js";
@@ -162,7 +163,7 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
 
 /** What a person typed on a card, on one row that keeps its end, with the cursor. */
 export function approvalTypedRow(line: string, columns: number): string {
-  const units = approvalPaintUnits(drawnApprovalText(sanitizeApprovalText(line.replace(/\s+/gu, " "))), columns);
+  const units = approvalPaintUnits(drawnApprovalText(sanitizeApprovalText(withHiddenKeys(line).replace(/\s+/gu, " "))), columns);
   let from = units.length;
   let used = 0;
   while (from > 0 && used + paintUnitWidth(units[from - 1]!.value) <= columns - 4) {
@@ -566,12 +567,13 @@ export function approvalYesLabel(option: TuiApprovalDecision, yes: CardYes, size
     const isUntilClosed = yes.again === undefined || yes.again.includes(UNTIL_CLOSED);
     return option === "session" ? `${isUntilClosed ? UNTIL_CLOSED : "in this chat"}: ${yes.brief ?? "the same"}` : "and keep it";
   }
-  return option === "session" ? `yes, and ${yes.again ?? `don't ask again for this ${UNTIL_CLOSED}`}` : "yes, also after I close Omega";
+  if (option === "session") return `yes, and ${yes.again ?? `don't ask again for this ${UNTIL_CLOSED}`}`;
+  return yes.lasting === undefined ? "yes, also after I close Omega" : `yes, always for ${yes.lasting}, also after I close Omega`;
 }
 
 /** The line under the choices: what the answer for the chat covers besides, whatever is marked, so it is read before a key is pressed. */
 export function approvalYesGloss(option: TuiApprovalDecision, yes: CardYes): string {
-  if (option === "always") return `${yes.note ?? "It covers exactly this command."} It is kept until you take it back with /permissions; press Enter twice.`;
+  if (option === "always") return `${yes.lasting === undefined ? (yes.note ?? "It covers exactly this command.") : "It covers the very same call only."} It is kept until you take it back with /permissions; press Enter twice.`;
   if (yes.again !== undefined && yes.note !== undefined) return yes.note;
   if (option !== "deny") return "this time only";
   return yes.typed === true ? "nothing runs" : "nothing runs, and Omega looks for another way";

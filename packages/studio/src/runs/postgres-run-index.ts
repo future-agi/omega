@@ -97,8 +97,10 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
 
   /** Each run with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   async list(): Promise<StudioRunIndexEntry[]> {
-    const order = `ORDER BY created_at ${C} DESC, id ${C} ASC`;
-    if (listOf(arguments) === "whole") return this.entries(order);
+    const order = `ORDER BY created_at ${C} DESC, id ${C} ASC`, read = listOf(arguments);
+    if (read === "whole") return this.entries(order);
+    if (typeof read === "object") return entriesWithoutBulk((await this.sql(`SELECT ${LISTED_COLUMNS}, input_json FROM studio_runs
+      WHERE strpos(input_json, $1) > 0 OR id = ANY($2) ${order}`, [JSON.stringify(read.session), [...read.runs]])).rows);
     const listed = entriesWithoutBulk((await this.sql(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${order}`)).rows);
     const newest = new Map<string, unknown>();
     for (const { id, workflow } of listed) {

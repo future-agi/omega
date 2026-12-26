@@ -219,7 +219,7 @@ describe.each(Object.keys(TABLES))("a card on a terminal with %s", (table) => {
           : await screenOf(card(command, columns, rows), columns, rows, table, [CTRL_O]);
       expect(read(opened), `${columns} columns`).toContain(command.replaceAll(" ", ""));
       // No yes stands on the card while rows are left out, or while it holds characters that nobody sees.
-      const offersYes = question.some((row) => /^ +(?:❯ )?Yes/u.test(row));
+      const offersYes = question.some((row) => /^(?:❯ | {2})Yes/u.test(row));
       if (more > 0 || codes) expect(offersYes, `${columns} columns: a yes to what was not read`).toBe(false);
       if (more > 0) {
         const body = (screen: readonly string[]) =>

@@ -13,6 +13,7 @@ import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { withFileLock } from "@omega/core";
+import { allowAddedSince, reviewFolder } from "./chat/folder-review.js";
 import {
   LIFECYCLE_HOOK_EVENTS,
   MAX_HOOK_TIMEOUT_MS,
@@ -66,11 +67,14 @@ function isPlantedLink(file: string, workspace: string): boolean {
 }
 
 /** Replace `.omega/hooks.json` by rename, so a link a cloned repository planted there is replaced, never written through. */
-function writeHooksFile(file: string, content: string): void {
+function writeHooksFile(file: string, content: string, env: NodeJS.ProcessEnv): void {
   mkdirSync(path.dirname(file), { recursive: true });
+  const folder = { workspaceRoot: path.dirname(path.dirname(file)), env };
+  const before = reviewFolder(folder);
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
   renameSync(temporary, file);
+  allowAddedSince({ ...folder, before }); // the person asked for these: a model's shell does not get here
 }
 
 /** One at a time, so a hook that another command adds at the same moment stays. */
@@ -203,7 +207,7 @@ async function mergeHooks(
 
 async function addCommand(
   args: readonly string[],
-  io: Required<Pick<HooksCommandIo, "workspace" | "stdout" | "stderr">>,
+  io: Required<Pick<HooksCommandIo, "workspace" | "env" | "stdout" | "stderr">>,
 ): Promise<number> {
   const event = eventFrom(args[0]);
   if (event === undefined)
@@ -234,7 +238,7 @@ async function addCommand(
       const config = await readConfig(configPath);
       addHook(config, event, hook);
       assertHooksLoad(config);
-      writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+      writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`, io.env);
     });
     const result = { ok: true, event, configPath, hook };
     if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(result)}\n`);
@@ -583,7 +587,12 @@ async function importHooks(
     await changingHooks(targetPath, async () => {
       const merged = await mergeHooks(targetPath, cwd, preview.config.hooks);
       ({ added, kept } = merged);
-      if (added > 0) writeHooksFile(targetPath, `${JSON.stringify(merged.config, null, 2)}\n`);
+      if (added > 0)
+        writeHooksFile(
+          targetPath,
+          `${JSON.stringify(merged.config, null, 2)}\n`,
+          io.env ?? process.env,
+        );
     });
   } catch (error) {
     return cannotAdd(error);
@@ -623,7 +632,8 @@ export async function hooksCommand(
     );
     return 1;
   }
-  if (sub === "add") return await addCommand(args.slice(1), common);
+  if (sub === "add")
+    return await addCommand(args.slice(1), { ...common, env: io.env ?? process.env });
   if (sub === "test")
     return await testCommand(args.slice(1), { ...common, env: io.env ?? process.env });
   if (sub === "import")

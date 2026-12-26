@@ -264,7 +264,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1105-1109`.
+`packages/core/src/subagents.ts:1111-1115`.
 
 </details>
 
@@ -289,7 +289,7 @@ command -v code-reviewer
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1160-1180`.
+`packages/core/src/subagents.ts:1171-1193`.
 
 </details>
 
@@ -310,7 +310,7 @@ status: timed_out, exit 1, stderr: ""
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1105-1109`.
+`packages/core/src/subagents.ts:1111-1115`.
 
 </details>
 

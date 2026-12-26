@@ -32,9 +32,9 @@ export function modeForPerson(mode: ChatPermissionMode): string {
 export const levelChanged = (mode: ChatPermissionMode): string =>
   `Omega now ${LEVEL_NAMES[mode]}${mode === "full-access" ? ": it changes, runs and deletes without a question" : ""}.`;
 
-/** All four, one a row, with the mark at the one that holds. */
+/** All four, one a row, with a point at the one that holds: nothing is chosen here. */
 export function levelsForPerson(now: ChatPermissionMode): readonly string[] {
   return (Object.keys(LEVEL_NAMES) as ChatPermissionMode[]).map(
-    (mode) => `${mode === now ? "❯" : " "} ${modeForPerson(mode)}`,
+    (mode) => `${mode === now ? "●" : " "} ${modeForPerson(mode)}`,
   );
 }

@@ -45,6 +45,9 @@ describe("a step in the words of a person", () => {
     expect(past("run", "CI=1 npm test")).toBe("ran the tests");
     expect(past("run", "PORT=3000 npm start")).toBe("ran npm start");
     expect(past("use", "Shop update price · sku=12 price=3")).toBe("used Shop update price");
+    const known = "from what the model knows, nothing was looked up";
+    expect(past("answer", known)).toBe(`answered ${known}`);
+    expect(now("answer", known)).toBe("answering from what the model knows");
     expect(now("use", "Mcp Linear Get Issue · id=OPS-1")).toBe("using Linear get issue");
   });
 

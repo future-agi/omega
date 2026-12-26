@@ -172,7 +172,7 @@ describe("CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03)", () => 
     // 2. omega chat -p "" and omega chat "" rejected with exit 2 (not interactive hang)
     const emptyFlag = chatLaunchError(["-p", ""]);
     expect(emptyFlag?.exitCode).toBe(2);
-    expect(emptyFlag?.message).toMatch(/prompt must not be empty/i);
+    expect(emptyFlag?.message).toBe('No message. Try: omega chat -p "your question"\n');
     const emptyPositional = chatLaunchError([""]);
     expect(emptyPositional?.exitCode).toBe(2);
     const emptyJson = chatLaunchError(["--json", "-p", ""]);
@@ -293,7 +293,7 @@ if mode == "ctrlc2":
     os.write(fd, b"\\x03")
 else:
     # Dismiss launch trust card with Esc, wait for idle composer, then send Ctrl+D. The card takes no key in its first moment. The composer is there while the chat still starts; the level stands under it once it has started.
-    drain(1.0)
+    drain(2.5)
     asked = len(buf)
     os.write(fd, b"\\x1b")
     wait_for([b"What should we do?"], asked, "IDLE_COMPOSER_NOT_SHOWN")

@@ -1212,3 +1212,7 @@ function lastMessageMark(record: DurableRunRecord, secrets: readonly string[], n
   const answer = rows[index + 1];
   return `${at}:${length(rows[index]!.content)}:${answer === undefined || answer.isUser ? 0 : length(answer.content)}`;
 }
+
+/** The folder of a chat's long outputs and running steps, for one who only looks and opens no store. */
+export const sessionOutputsBeside = (storePath: string, sessionId: string | undefined): string | undefined =>
+  sessionId === undefined ? undefined : toolOutputSessionDirectory(path.join(chatSessionStoreV2Root(storePath), TOOL_OUTPUT_DIRECTORY), sessionId);

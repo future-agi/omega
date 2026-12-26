@@ -224,14 +224,14 @@ describe("StreamingAssistant JSON hold + fence hold (no dumps, no flicker)", () 
     unmount();
   });
 
-  it("holds an open fence as dim raw text instead of an empty bordered markdown card", () => {
+  it("shows the lines of an open fence without its row of marks", () => {
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={"Here is the fix:\n```ts\nconst x = 1\n"} tools={[]} />
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Here is the fix:");
-    expect(frame).toContain("```ts");
-    expect(frame).toContain("const x = 1");
+    expect(frame).not.toContain("```");
+    expect(frame).toMatch(/Here is the fix:\n\nconst x = 1\n/u); // as in the finished answer
     unmount();
   });
 
@@ -269,24 +269,22 @@ describe("StreamingAssistant live row budget (F16)", () => {
     expect(height(frame)).toBeLessThanOrEqual(12);
     expect(frame).toContain("const v29 = 29 * 2;"); // the arriving line stays in view
     expect(frame).not.toContain("const v0 = 0 * 2;");
-    expect(frame).toMatch(/↑ \d+ earlier lines/);
+    expect(frame).toMatch(/^\d+ earlier lines · the whole answer stands here at the end/mu);
     unmount();
   });
 
-  it("the earlier-lines note names where the full answer lands: scrollback, or the fullscreen transcript", () => {
+  it("the note about earlier lines says where the whole answer will be, in both screens", () => {
     const text = `Here is code:\n\n\`\`\`js\n${codeLines.join("\n")}\n`;
     const scrollback = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={text} tools={[]} columns={COLUMNS} maxRows={12} />
     );
-    expect(scrollback.lastFrame() ?? "").toContain("lands in scrollback");
+    expect(scrollback.lastFrame() ?? "").toContain("the whole answer stands here at the end");
     scrollback.unmount();
     const fullscreen = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={text} tools={[]} columns={COLUMNS} maxRows={12} fullscreen />
     );
     const frame = fullscreen.lastFrame() ?? "";
-    expect(frame).toMatch(/↑ \d+ earlier lines/);
-    expect(frame).not.toContain("scrollback"); // fullscreen has none
-    expect(frame).toContain("PgUp");
+    expect(frame).toMatch(/^\d+ earlier lines · the whole answer stands here at the end/mu);
     fullscreen.unmount();
   });
 
@@ -393,5 +391,18 @@ describe("StreamingAssistant beside the live activity line", () => {
     );
     expect(lastFrame() ?? "").toMatch(/thinking…\n\*\*Planning the migration\*\*/u);
     unmount();
+  });
+});
+
+import { openBlockRows } from "./StreamingAssistant.js";
+
+describe("code while it is written", () => {
+  it("shows its lines without the row of marks and language, one empty row behind the text", () => {
+    expect(openBlockRows("Run this:", "```bash\nnpm test\n")).toEqual(["", "npm test", ""]);
+    expect(openBlockRows("Run this:\n", "```bash\nnpm test")).toEqual(["", "npm test"]);
+    expect(openBlockRows("", "~~~\nnpm test")).toEqual(["npm test"]);
+    expect(openBlockRows("Run this:", "```bash")).toEqual([""]);
+    expect(openBlockRows("Run this:", "")).toEqual([]);
+    expect(openBlockRows("", "| a table |\n| of two rows |")).toEqual(["| a table |", "| of two rows |"]);
   });
 });

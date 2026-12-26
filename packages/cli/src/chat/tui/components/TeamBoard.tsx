@@ -220,7 +220,11 @@ export function TeamBoard({
       if (typing) return take(pressTeam(screen(), ch, key));
       // A pasted text is for no key of the board, and neither is a word: only letters that come alone are.
       const letters = Array.from(ch);
-      if (pasted || letters.length > 3) return "drop";
+      if (pasted) {
+        take({ view: { ...view.current, notice: "Your paste is kept for your message." } });
+        return "for-message";
+      }
+      if (letters.length > 3) return "drop";
       if (letters.length < 2) return take(pressTeam(screen(), ch, key));
       for (const letter of letters)
         if (take(pressTeam(screen(), letter, {})) === "closed") return "closed";

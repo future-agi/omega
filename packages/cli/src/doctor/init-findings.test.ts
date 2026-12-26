@@ -71,7 +71,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off", ...extra } as NodeJS.ProcessEnv);
+  const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, XDG_CACHE_HOME: path.join(home, "cache"), PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off", ...extra } as NodeJS.ProcessEnv);
   const run = async (args: string[], extra: Record<string, string> = {}, cwd: string = workspace): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {

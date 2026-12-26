@@ -172,6 +172,36 @@ it.each([
   20_000,
 );
 
+it.each([
+  [60, 8],
+  [70, 8],
+  [80, 8],
+])(
+  "the choice says what it covers besides wherever the sentence has no row: %ix%i",
+  async (columns, rows) => {
+    const { window } = await ask(columns, rows);
+    expect(window.screen()).toContain("-constvalue20=20;");
+    expect(window.screen()).toContain("+constvalue20=21;");
+    expect(window.screen()).toMatch(/alleditsandwhatnpmtestruns|can(?:also)?changewhattheyrun/u);
+  },
+  20_000,
+);
+
+it("where the change needs the row of what the wider yes covers besides, the choice says it, and v shows the sentence", async () => {
+  expect(cards["one line"].yes?.alsoOf).toBe("what npm test runs");
+  const { window, keys } = await ask(40, 8);
+  expect(window.screen()).toContain("+constvalue20=21;");
+  expect(window.screen()).toContain("2alleditsandwhatnpmtestruns");
+  await promptTakesEnter();
+  let seen = "";
+  await keys.press("v");
+  for (let page = 0; page < 12 && !seen.includes("whattheyrun"); page += 1) {
+    seen += window.screen();
+    await keys.press(" ");
+  }
+  expect(seen).toContain("whattheyrun");
+}, 20_000);
+
 it("the marked choice stays the same when the window gets few rows", async () => {
   const { window, keys, answers } = await ask(120, 40);
   window.resize(60, 12);
@@ -199,10 +229,16 @@ it("a folder can be trusted in a window of eight rows, and the answer is kept", 
       env={env}
     />,
   );
-  for (const part of [/Doyoutrustthefoldershop/u, /❯Yes/u, /Notnow/u, /Itcanthenrun|Omegathenfollows/u])
+  for (const part of [
+    /Doyoutrustthefoldershop/u,
+    /❯Yes/u,
+    /Notnow/u,
+    /Itcanthenrun|Omegathenfollows/u,
+  ])
     await vi.waitFor(() => expect(window.screen()).toMatch(part), { timeout: 8_000 });
   await promptTakesEnter();
   await keys.press("1");
+  await keys.press("\r");
   await vi.waitFor(
     () => expect(savedDirectoryTrustDecision({ workspaceRoot: folder, env })).toBe("trusted"),
     { timeout: 8_000 },

@@ -37,7 +37,7 @@
       "packages/core/src/society-runtime.ts:7407-7458": [{ "text": "const result: SocietyRunResult = {", "sha": "74dfe019d85a" }],
       "packages/core/src/society-tree.ts:1039-1040": [{ "text": "// Recursion bound — hard stop", "sha": "4e75a1844053" }],
       "packages/core/src/society-tree.ts:2156": [{ "text": "depthRemaining: updatedNode.charter.budget.depthRemaining - 1,", "sha": "7cf13bb27e52" }],
-      "packages/core/src/society-tree.ts:2442-2509": [{ "text": "export async function runSocietyTree(", "sha": "0d1ef115a706" }],
+      "packages/core/src/society-tree.ts:2442-2509": [{ "text": "export async function runSocietyTree(", "sha": "28d8eb0a3012" }],
       "packages/core/src/society-tree.ts:2556-2587": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "473a54584c4e" }],
       "packages/core/src/society-tree.ts:2637-2654": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "7666e1af7bcb" }],
       "packages/core/src/society-tree.ts:909-926": [{ "text": "* An independent check of each node's answer. Without it, runSociety marks a subtask done when the", "sha": "3c60f6069cbc" }],

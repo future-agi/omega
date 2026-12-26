@@ -2,12 +2,15 @@ import { spawnSync } from "node:child_process";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { describe, expect, it } from "vitest";
 import { KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
 import {
   redactSecretsInText,
   redactSecretValuesInText,
   SECRET_VALUE_PATTERNS,
+  type SecretShapeClass,
+  secretValueShape,
 } from "./secret-redaction.js";
 
 const small = "abcdefghijklmnopqrstuvwxyz";
@@ -99,6 +102,13 @@ const MADE_UP: Readonly<Record<string, () => string>> = {
   "Sentry, a person's": () => `sntryu_${some(hex, 64)}`,
   "Grafana, a service's": () => `glsa_${some(letters, 32)}_${some(hex, 8)}`,
   "Grafana Cloud": () => `glc_eyJ${some(letters, 90)}==`,
+  Fireworks: () => `fw_${some(letters, 24)}`,
+  Together: () => `tgp_v1_${some(web, 43)}`,
+  Bedrock: () => `ABSK${some(`${letters}+/`, 128)}=`,
+  Tavily: () => `tvly-dev-${some(letters, 32)}`,
+  Pinecone: () => `pcsk_${some(letters, 6)}_${some(letters, 63)}`,
+  E2B: () => `e2b_${some(hex, 40)}`,
+  Daytona: () => `dtn_${some(hex, 64)}`,
   // Known before, but one of 64 ends in "-" and was shown.
   "Google, a key": () => `AIza${some(web, 35)}`,
 };
@@ -144,6 +154,48 @@ describe("a key without a name before it", () => {
       );
   });
 });
+
+/** A key of each named shape. A shape that is new in the table has no row here, and the types say so. */
+const NAMED: Readonly<Record<SecretShapeClass, () => string>> = {
+  "private-key": () =>
+    [`-----BEGIN ${"PRIVATE"} KEY-----`, some(letters, 64), `-----END ${"PRIVATE"} KEY-----`].join(
+      "\n",
+    ),
+  "openai-key": () => `sk-${"proj"}-${some(letters, 60)}`,
+  "anthropic-key": () => `sk-${"ant"}-api03-${some(letters, 93)}`,
+  "github-token": () => `ghp_${some(letters, 36)}`,
+  "stripe-key": () => `sk_${"live"}_${some(letters, 24)}`,
+  "aws-access-key-id": () => `AKIA${some(capital + digit, 16)}`,
+  "huggingface-token": () => `hf_${some(letters, 34)}`,
+  "slack-token": () => `xoxb-${some(digit, 12)}-${some(letters, 24)}`,
+  "google-api-key": MADE_UP["Google, a key"]!,
+  "groq-key": () => `gsk_${some(letters, 52)}`,
+  "xai-key": () => `xai-${some(letters, 80)}`,
+  "fireworks-key": MADE_UP["Fireworks"]!,
+  "together-key": MADE_UP["Together"]!,
+  "bedrock-key": MADE_UP["Bedrock"]!,
+  "tavily-key": MADE_UP["Tavily"]!,
+  "pinecone-key": MADE_UP["Pinecone"]!,
+  "e2b-key": MADE_UP["E2B"]!,
+  "daytona-key": MADE_UP["Daytona"]!,
+  "json-web-token": () =>
+    [{ alg: "HS256" }, { sub: some(letters, 12) }]
+      .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+      .concat(some(web, 43))
+      .join("."),
+};
+
+it.each(Object.entries(NAMED))(
+  "%s is hidden in a command's output as in every other text",
+  (shape, make) => {
+    for (let round = 0; round < 80; round += 1) {
+      const key = make();
+      expect(secretValueShape(key)).toBe(shape);
+      const text = PLACES[round % PLACES.length]!(key);
+      expect(shown(key, redactFindings(text, scanSecretsAndPii(text))), text).toBe(false);
+    }
+  },
+);
 
 describe("ordinary text stays as it is", () => {
   const same = (text: string): void => {

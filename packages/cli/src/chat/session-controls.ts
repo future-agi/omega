@@ -991,7 +991,7 @@ export function peekChatSessions(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env, onUnreadable?: () => void
 ): Promise<DurableRunRecord[]> {
-  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env), onUnreadable);
+  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env), onUnreadable).then((records) => records.map((record) => withLastStep(record, sessionOutputsBeside(resolveSessionStorePath(args, workspaceRoot, env), metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)))));
 }
 
 /** Usage reported by a remote session, when the server includes it in a list or detail response. */
@@ -1086,7 +1086,7 @@ export async function listChatSessionSummaries(
   if (typeof lookup.listSessionIndexEntries === "function") {
     try {
       const entries = await lookup.listSessionIndexEntries.call(store);
-      return chatSessionSummariesFromIndex(entries, currentProjectId, currentSessionId, userId);
+      return chatSessionSummariesFromIndex(entries.map((entry) => withLastStep(entry, stepsFolder(store, entry.chatSessionId))), currentProjectId, currentSessionId, userId);
     } catch {
       // Fall through to the contract-preserving full record path.
     }
@@ -2460,7 +2460,7 @@ export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunR
 
 /** The messages of `record` as a chat goes on with them: the steps of a turn whose process ended stand in files beside it. */
 export function withKeptSteps(store: DurableRunStore, record: DurableRunRecord, messages: readonly Message[]): Message[] {
-  return withStepsFromFiles(messages, stepsFolder(store, metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)), record.id);
+  return withStepsFromFiles(messages, stepsFolder(store, metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)), record.id, metadataString(record.metadata, CHAT_SESSION_METADATA_KEY));
 }
 
 /** The folder for the steps of a running turn; undefined for a store that keeps no files beside a chat. */
@@ -2677,4 +2677,10 @@ export async function freeBackgroundTaskNumber(
     return atLeast; // the chat is not saved at the moment
   }
 }
-import { canReadModifyWrite, routeWasRead, savedSessionRoute, type SavedSessionRoute } from "./session-route.js"; import { restoredTurnWork, savedTurnWork, withoutAnsweredTurnWork, withTurnWork } from "./turn-work.js"; import { withStepsFromFiles } from "./running-steps.js";
+import { canReadModifyWrite, routeWasRead, savedSessionRoute, type SavedSessionRoute } from "./session-route.js"; import { restoredTurnWork, savedTurnWork, withoutAnsweredTurnWork, withTurnWork } from "./turn-work.js"; import { lastStepAt, withStepsFromFiles } from "./running-steps.js"; import { sessionOutputsBeside } from "./session-store-v2.js";
+
+/** A chat in which a message ran last was written last when its newest step was, not when the whole chat was. */
+function withLastStep<Row extends { readonly updatedAt: string }>(row: Row, directory: string | undefined): Row {
+  const at = lastStepAt(directory);
+  return at > Date.parse(row.updatedAt) ? { ...row, updatedAt: new Date(at).toISOString() } : row;
+}

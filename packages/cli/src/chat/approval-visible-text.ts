@@ -70,6 +70,11 @@ export function drawnApprovalText(text: string): string {
   return regExpReplace(text, DRAWN_OTHERWISE, (character) => drawnAs(character));
 }
 
+/** A name, an address or a sentence as a card draws it: in one line, so a line break in it cannot begin a row of its own. */
+export function drawnInOneLine(text: string): string {
+  return drawnApprovalText(text).replaceAll("\n", characterCode("\n"));
+}
+
 /** How much of `text` the first `length` characters of its {@link drawnApprovalText} stand for. */
 export function approvalTextLength(text: string, length: number): number {
   let added = 0;

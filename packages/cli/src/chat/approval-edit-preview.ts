@@ -197,7 +197,9 @@ export function writeApprovalPreviewWithCount(
   maxLines = APPROVAL_PREVIEW_MAX_LINES
 ): WriteApprovalPreviewResult {
   if (current === undefined) {
-    const { lines, count, maskedSpanCount } = shownLines(proposed);
+    // Line ends of Windows throughout are nothing to show.
+    const isWindows = !/(?:^|[^\r])\n/u.test(proposed);
+    const { lines, count, maskedSpanCount } = shownLines(isWindows ? proposed.replace(/\r\n/gu, "\n") : proposed);
     return {
       text: capLines([`@@ new file · ${count} @@`, ...lines.map((line) => `+${line}`)], maxLines),
       maskedSpanCount

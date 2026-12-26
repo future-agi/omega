@@ -96,6 +96,23 @@ export function undoKeepsDeletedFile(workspaceRoot: string, target: string): boo
   }
 }
 
+/** Can /undo give this file back as it is now when Omega changes it in the chat? Not one that a link leads to, itself or on the way. */
+export function undoKeepsChange(workspaceRoot: string, target: string): boolean {
+  const file = path.resolve(workspaceRoot, target);
+  try {
+    const own = path.join(realpathSync.native(workspaceRoot), path.relative(workspaceRoot, file));
+    if (!landsInWorkspace(workspaceRoot, file) || realExistingPrefix(file) !== own) return false;
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    return stat === undefined || (stat.isFile() && stat.size <= KEPT_MAX_BYTES);
+  } catch {
+    return false;
+  }
+}
+
+/** For the card of a delete, or with `isChange` of a write or an edit. */
+export const undoKeeps = (workspaceRoot: string, target: string, isChange = false): boolean =>
+  (isChange ? undoKeepsChange : undoKeepsDeletedFile)(workspaceRoot, target);
+
 /**
  * The file a path stands for now. `itself`: a link stands for itself, as it does for a delete and a move. Undefined for
  * a link that leads nowhere: a write through it makes the file it names.

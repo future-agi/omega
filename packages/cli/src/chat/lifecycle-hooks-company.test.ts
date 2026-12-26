@@ -18,19 +18,20 @@ const folder = (): string => {
   return dir;
 };
 
-const own = (command: string): unknown => ({ hooks: { PreToolUse: [{ command }] } });
+/** A hook that is a line for node, so it is the same on every system: the shell of Windows knows no `;` and no `true`. */
+const js = (code: string) => ({ command: [process.execPath, "-e", code] });
+const idle = js("");
+const own = JSON.stringify({ hooks: { PreToolUse: [idle] } });
 /** The most hooks that one event may have. They are switched off, and still take their places. */
-const many = (): unknown => Array.from({ length: 32 }, () => ({ command: "true", enabled: false }));
+const many = (): unknown => Array.from({ length: 32 }, () => ({ ...idle, enabled: false }));
 
 it.each([
   ["there is none", undefined],
-  ["it is whole", JSON.stringify(own("true"))],
+  ["it is whole", own],
   ["it is no JSON", "{ not json"],
   [
     "one entry of it is not valid",
-    JSON.stringify({
-      hooks: { PreToolUse: [{ command: "true" }], NoSuchEvent: [{ command: "true" }] },
-    }),
+    JSON.stringify({ hooks: { PreToolUse: [idle], NoSuchEvent: [idle] } }),
   ],
   ["none of it is valid", JSON.stringify({ hooks: "all" })],
   [
@@ -52,14 +53,12 @@ it.each([
     mkdirSync(path.dirname(file), { recursive: true });
     if (text === "folder") mkdirSync(file);
     else if (text === "link") {
-      writeFileSync(path.join(root, "elsewhere.json"), JSON.stringify(own("true")));
+      writeFileSync(path.join(root, "elsewhere.json"), own);
       symlinkSync(path.join(root, "elsewhere.json"), file);
     } else if (text !== undefined) writeFileSync(file, text);
     const company = path.join(root, "company.json");
-    writeFileSync(
-      company,
-      JSON.stringify({ hooks: { PreToolUse: [{ command: "echo by the company >&2; exit 2" }] } }),
-    );
+    const refuses = js("console.error('by the company'); process.exit(2);");
+    writeFileSync(company, JSON.stringify({ hooks: { PreToolUse: [refuses] } }));
     setManagedSettingsSystemPathForTests(company);
     const env = { PATH: process.env.PATH ?? "", HOME: root, OMEGA_HOME: path.join(root, "home") };
     recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env });

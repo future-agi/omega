@@ -8,9 +8,12 @@
  * "why is the sky blue?" would then have to be answered from the notes only.
  *
  * `OMEGA_CHAT_MEMORY_PROFILE=conversational-model100` lets the model choose.
+ *
+ * A question about the person ("what do you know about me?") gets every saved fact (about-the-person.ts).
  */
-import type { MemoryStore } from "@omega/core";
-import { resolveChatMemoryProfile } from "./agent-runtime.js";
+import type { MemoryQuery, MemorySearchResult, MemoryStore } from "@omega/core";
+import { withFactsAboutThePerson } from "./about-the-person.js";
+import { CHAT_AGENT_ID, resolveChatMemoryProfile } from "./agent-runtime.js";
 import { isFixedMember } from "./fixed-member.js";
 
 export function withRankedRecall<S extends MemoryStore>(store: S): S {
@@ -27,6 +30,15 @@ export function withRankedRecall<S extends MemoryStore>(store: S): S {
         isFixedMember(target, property)
       )
         return value;
+      if (property === "search") {
+        return async (query: MemoryQuery, ...rest: unknown[]): Promise<MemorySearchResult[]> =>
+          withFactsAboutThePerson(
+            target,
+            query,
+            (await value.call(target, query, ...rest)) as MemorySearchResult[],
+            CHAT_AGENT_ID,
+          );
+      }
       return value.bind(target);
     },
     getOwnPropertyDescriptor(target, property) {

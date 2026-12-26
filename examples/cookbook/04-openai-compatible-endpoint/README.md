@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1086-1088`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1261-1266`. The streaming body fields: `packages/core/src/models.ts:1705-1721`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10589`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1086-1088`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1261-1266`. The streaming body fields: `packages/core/src/models.ts:1705-1721`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10623`.
 
 </details>
 
@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:436-449`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6972-6982`, `packages/core/src/models.ts:7243-7279` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:439-452`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6972-6982`, `packages/core/src/models.ts:7243-7279` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
@@ -216,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7785-7798`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:119-122`, `packages/cli/src/chat/backend-resolution.ts:436-449`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7785-7798`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:119-122`, `packages/cli/src/chat/backend-resolution.ts:439-452`.
 
 </details>
 

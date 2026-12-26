@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -164,5 +164,89 @@ describe("another service with its own address", () => {
     stdin.write("http://api.example.com/v1");
     stdin.write("\r");
     await sees("has to begin with https://");
+  });
+});
+
+describe("a saved service that has no model yet", () => {
+  let count = 0;
+  function saved(answer: "silent" | "no-list" = "silent", refused?: string) {
+    const id = `own${(count += 1)}`;
+    mkdirSync(path.join(home, ".omega"), { recursive: true });
+    const file = path.join(home, ".omega", "models.json");
+    writeFileSync(file, JSON.stringify({ version: 1, providers: { [id]: { baseUrl: `http://${place}/v1`, auth: { env: "OWN_KEY" } } } }));
+    const onConnected = vi.fn(), onBack = vi.fn(), onMessage = vi.fn();
+    const view = render(
+      <OwnServiceScreen
+        theme={defaultTuiTheme}
+        columns={100}
+        host={{ env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OWN_KEY: KEY }, cwd: home }}
+        saved={{ id, name: `own at ${place}`, answer, refused }}
+        onConnected={onConnected}
+        onMessage={onMessage}
+        onBack={onBack}
+      />,
+    );
+    const sees = (text: string) => vi.waitFor(() => expect(view.lastFrame() ?? "").toContain(text));
+    return { ...view, id, file, onConnected, onBack, onMessage, sees };
+  }
+
+  it("is asked for the name of one", async () => {
+    status = 404;
+    const { stdin, sees, onConnected, id } = saved();
+    await sees("Which model does this server have?");
+    await sees("does not say which models it has. Type the name of one:");
+    stdin.write("stub-large");
+    await sees("❯ stub-large");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith(id, "stub-large"));
+  });
+
+  it("goes on by itself once its server runs", async () => {
+    status = 503;
+    const down = saved("silent");
+    await down.sees("has not answered yet");
+    down.unmount();
+    status = 200;
+    const up = saved("silent");
+    await vi.waitFor(() => expect(up.onConnected).toHaveBeenCalledWith(up.id, undefined));
+  });
+
+  it("a list that comes while a name is typed does not take the field away", async () => {
+    const { stdin, onConnected, file } = saved();
+    stdin.write("st");
+    await vi.waitFor(() => expect(readFileSync(file, "utf8")).toContain("gpt-6.3-astra"));
+    await new Promise((done) => setTimeout(done, 100));
+    expect(onConnected).not.toHaveBeenCalled();
+  });
+
+  it("letters that no model name has are a message, and a name that the server refused is named", async () => {
+    const words = saved("no-list");
+    words.stdin.write("\u5e2e\u6211");
+    await vi.waitFor(() => expect(words.onMessage).toHaveBeenCalledWith("\u5e2e\u6211"));
+    const again = saved("no-list", "stub-lrage");
+    await again.sees("It does not have stub-lrage.");
+  });
+
+  it("words with a space are a message and a slash begins a command: both go to the message box; Esc leaves", async () => {
+    status = 404;
+    const words = saved("no-list");
+    words.stdin.write("hello");
+    await words.sees("❯ hello");
+    words.stdin.write(" ");
+    await vi.waitFor(() => expect(words.onMessage).toHaveBeenCalledWith("hello "));
+    const command = saved("no-list");
+    command.stdin.write("/");
+    await vi.waitFor(() => expect(command.onMessage).toHaveBeenCalledWith("/"));
+    const left = saved("no-list");
+    left.stdin.write(ESC);
+    await vi.waitFor(() => expect(left.onBack).toHaveBeenCalled());
+  });
+
+  it("a key that is typed there is not shown", async () => {
+    status = 404;
+    const { stdin, sees, lastFrame } = saved("no-list");
+    stdin.write("sk-proj-madeupmadeupmadeupmadeup0000");
+    await sees("That looks like a key, so it is not shown.");
+    expect(lastFrame()).not.toContain("sk-proj-");
   });
 });

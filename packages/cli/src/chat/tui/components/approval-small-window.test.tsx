@@ -203,7 +203,6 @@ it("no key is silent: a first yes shows the text, and a yes too early inside `v`
   await vi.waitFor(() => expect(card.screen()).toMatch(NOT_ALL_SEEN));
   card.view.stdin.write("1");
   await vi.waitFor(() => expect(card.screen()).toContain(packed("too early: press 1 again in a moment")));
-  // The last line of the change; what a wider yes covers stands behind it.
   expect(card.screen()).not.toContain(packed("const value24 = 24;"));
   card.view.stdin.write("G");
   await vi.waitFor(() => expect(card.screen()).toContain(packed("const value24 = 24;")));

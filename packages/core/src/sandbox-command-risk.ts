@@ -1460,7 +1460,32 @@ function collectPsHardenedHits(args: readonly string[]): SegmentRiskHit[] {
   return [];
 }
 
-function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
+/**
+ * A command line whose every `sed` only prints, leaves out, counts or replaces: `cat a.js | sed -n -e '1,5p'`. It has one closed shape from
+ * its first sign to its last: commands joined by `|` or `&&`, and each is a `sed` with plain options, then plain scripts behind `-e` and
+ * plain names of files, or holds neither a quote nor the word sed. Everything else is rated by what it may start.
+ */
+const SED_ADDRESS = String.raw`(?:\d+|\$|/[^/\\\s';|&]*/)`;
+const SED_SCRIPT = String.raw`(?:(?:${SED_ADDRESS}(?:,${SED_ADDRESS})?)?[pdq=]|s/[^/\\\s';|&]*/[^/\\\s';|&]*/[gIp\d]*)`;
+const SED_EXPRESSION = String.raw` -e (?:'${SED_SCRIPT}'|(?![^ ]*[*?[$])${SED_SCRIPT})(?![^ ])`;
+const PLAIN_SED = new RegExp(String.raw`^sed(?: -[nErsuz]+)*${SED_EXPRESSION}(?:${SED_EXPRESSION}| -[nErsuz]+| [\w./][\w./*@+-]*)*$`);
+const NO_SED = /^(?!.*sed)[\w./*@+:=, -]+$/i;
+function onlyReadsWithSed(whole: string | undefined): boolean {
+  if (whole === undefined || !whole.includes("sed") || /[\n;"\\`{}()<>#~!]|&(?!&)(?<!&&)/.test(whole)) return false;
+  const parts = whole.split(/\||&&/).map((part) => part.replace(/ +/g, " ").trim());
+  return parts.every((part) => PLAIN_SED.test(part) || NO_SED.test(part));
+}
+
+/** Whether a script of `sed` ends in its command `e`: the script is what stands behind `-e`, or else the first word that is no option. */
+function endsInSedCommand(args: readonly string[]): boolean {
+  const behind = args.flatMap((arg, index) => (/^-[nErsuz]*e$/.test(args[index - 1] ?? "") ? [arg] : (/^(?:--expression=|-[nErsuz]*e(?=.))(.*)$/s.exec(arg)?.slice(1) ?? [])));
+  const hasFile = args.some((arg) => /^(?:-[nErsuz]*f|--file)/.test(arg));
+  const scripts = behind.length > 0 || hasFile ? behind : args.filter((arg) => !arg.startsWith("-")).slice(0, 1);
+  return scripts.some((script) => /(?:^|[;{},/$!~\s])\d*e\s*$/.test(script));
+}
+
+/** `whole`: the command that `segment` is a part of, where that is known. */
+function classifySingleSegment(segment: string, depth = 0, whole?: string): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
@@ -1628,7 +1653,7 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "inline_code_execution" });
   } else if (program === "osascript") {
     hits.push({ level: "high", factor: "inline_code_execution" });
-  } else if (program === "sed" && /(?:\b\d*e\s|\bs\/[^/]*\/[^/]*\/[a-z]*e)/.test(joinedArgs)) {
+  } else if (program === "sed" && !onlyReadsWithSed(whole) && (/(?:\b\d*e\s|\bs\/[^/]*\/[^/]*\/[a-z]*e)/.test(joinedArgs) || endsInSedCommand(args))) {
     hits.push({ level: "high", factor: "inline_code_execution" });
   }
 
@@ -1681,7 +1706,7 @@ function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCom
   for (const candidate of candidates) {
     const base = classifyOmegaCommandRisk(candidate);
     for (const factor of base.factors) raise(base.level, factor);
-    for (const hit of classifySingleSegment(candidate)) {
+    for (const hit of classifySingleSegment(candidate, 0, command)) {
       raise(hit.level, hit.factor);
     }
   }

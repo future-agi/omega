@@ -9,6 +9,13 @@ import {
 } from "./approval-edit-preview.js";
 
 describe("approval edit previews", () => {
+  it("the line ends of Windows are nothing to show, one alone is", () => {
+    const before = "a\r\nb\r\nc";
+    expect(writeApprovalPreview("x.txt", before, "a\r\nB\r\nc")).toBe("@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n\\ No newline at end of file");
+    expect(writeApprovalPreview("x.txt", undefined, "a\r\n")).not.toContain("000d");
+    expect(writeApprovalPreview("x.txt", undefined, "a\nb\r\n")).toContain("000d");
+  });
+
   it("reads both edit shapes the tool accepts (a non-empty edits[] wins)", () => {
     expect(editRequestsFromArguments({ oldString: "a", newString: "b" })).toEqual([{ oldString: "a", newString: "b" }]);
     expect(editRequestsFromArguments({ oldString: "a", newString: "" })).toEqual([{ oldString: "a", newString: "" }]);

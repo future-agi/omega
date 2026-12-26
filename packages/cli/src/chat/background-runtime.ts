@@ -1,3 +1,4 @@
+import { type ChatBackgroundWorktreeResult } from "./background-worktrees.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 import { AsyncLocalStorage } from "node:async_hooks"; import { besideTheTurns } from "./deleted-chat-memory.js";
 import { existsSync, writeSync } from "node:fs";
@@ -25,7 +26,7 @@ import {
 import { ownField, setOwn } from "../own-fields.js"; import { turnOriginRunFields, withTurnOrigin } from "./transcript-turns.js";
 import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressGate } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, levelInFolder } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
 import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
 import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createLaneTurns } from "./lane-waits.js";
@@ -38,6 +39,7 @@ import {
   backgroundTaskFromRecord,
   backgroundTaskToRecord,
   buildMergeBackgroundArtifactPrompt,
+  bestOfAttempts,
   findBackgroundTask,
   formatBackgroundArtifactOnlyWorkspaceNotice,
   formatBackgroundCancelUnavailable,
@@ -269,7 +271,8 @@ export interface ChatBackgroundRuntime {
    * A lane that is not through by then stays resumable, as the others.
    */
   readonly settleAnsweredForExit: (maxMs?: number) => Promise<void>;
-  readonly startBackgroundTask: (args: string, commandJson: boolean) => Promise<void>;
+  /** `signal`: the stop of the typed command. While the task starts it cancels the task; later the task is on its own. */
+  readonly startBackgroundTask: (args: string, commandJson: boolean, signal?: AbortSignal) => Promise<void>;
   /** Starts the researcher lane with the deep-research contract and writes its brief to research/<slug>.md. */
   readonly startDeepResearchTask?: (question: string, commandJson: boolean) => Promise<void>;
   /**
@@ -983,7 +986,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit"; laneContainers.starts(record, record.worktree !== undefined);
     // P1 — the checkout runs off the event loop with a deadline (background-worktrees.ts); the TUI
     // keeps rendering and reading keys while git works.
-    const preparing = checkouts.begin(record.worktree !== undefined
+    const preparing = checkouts.begin<ChatBackgroundWorktreeResult>(record.worktree !== undefined
       ? Promise.resolve({ ok: true as const, worktree: record.worktree })
       : continuation !== undefined // a continued lane never gets a new checkout: same worktree, or artifact-only again
         ? Promise.resolve({ ok: false as const, reason: record.worktreeUnavailableReason ?? "read_only_agent" })
@@ -1172,7 +1175,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           getSubagents,
           ...(input.declinedWritePaths !== undefined ? { declinedWritePaths: input.declinedWritePaths } : {}),
           permissionMode: () => {
-            const mode = input.permissionMode?.() ?? "default";
+            const mode = levelInFolder(input.permissionMode?.() ?? "default", { workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env });
             return mode === "auto-edit" && !allowsAutoEdit ? "default" : mode;
           },
           ...(input.browserAutonomy !== undefined ? { browserAutonomy: input.browserAutonomy } : {}),
@@ -1257,7 +1260,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
         // Automatic approval can lapse in the model gate queue, even with the same roster.
         if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError();
-        const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent
+        const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; askedTheModel.add(record.id); }; // charged once a model request is sent
         const { onLaneUsage } = input;
         // The lane's calls are its own spend, not the turn's that started it. A runtime whose provider is not metered has
         // no calls to count, and its responses are then the only reading.
@@ -1543,7 +1546,40 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     void sweepOrphanedWorktrees();
   };
 
-  const startBackgroundTask = async (args: string, commandJson: boolean): Promise<void> => {
+  /** The tasks of this chat that have sent a request to the model. */
+  const askedTheModel = new Set<string>();
+
+  /**
+   * The row under a starting task says "Esc stops", so `signal` cancels it: no further attempt starts, and those that work are
+   * stopped as by /cancel-task. The command ends at once with one line; what has to be cleared away is cleared behind it.
+   */
+  const startBackgroundTask = async (args: string, commandJson: boolean, signal?: AbortSignal): Promise<void> => {
+    const begun: { task?: ChatBackgroundTask } = {};
+    const starting = startTypedTask(args, commandJson, begun, signal);
+    if (signal === undefined) return starting;
+    const stopped = new Promise<true>((resolve) => {
+      if (signal.aborted) resolve(true);
+      else signal.addEventListener("abort", () => resolve(true), { once: true });
+    });
+    if (await Promise.race([starting.then(() => false), stopped]) === false) return;
+    starting.catch(() => undefined);
+    const { task } = begun;
+    if (task !== undefined && task.status !== "running") return; // /cancel-task was first, and has said it
+    const asked = task === undefined ? 0 : bestOfAttempts(task, backgroundTasks).filter((attempt) => askedTheModel.has(attempt.id)).length;
+    if (task !== undefined) void cancelBackgroundTask(task.id, commandJson).catch(() => undefined);
+    if (commandJson) return;
+    const were = asked === 1 ? "attempt had already asked the model and was" : "attempts had already asked the model and were";
+    writeOut(input.io, asked === 0
+      ? "  Cancelled, nothing was started.\n"
+      : `  Cancelled. ${asked} ${were} stopped. /cost has the answers that came in; a request that was cut off is not in it. /task ${task!.id} names the work that was saved, if there was any.\n`);
+  };
+
+  /** Closes a command whose task was cancelled, by /cancel-task, before it had started; after Esc the command has its own line. */
+  const sayCancelledAtStart = (task: ChatBackgroundTask, commandJson: boolean, signal: AbortSignal | undefined): void => {
+    if (!commandJson && signal?.aborted !== true) writeOut(input.io, `  ${task.id} was cancelled during its start.\n`);
+  };
+
+  const startTypedTask = async (args: string, commandJson: boolean, begun: { task?: ChatBackgroundTask }, signal: AbortSignal | undefined): Promise<void> => {
     if (!acceptingBackgroundLaunches) {
       return;
     }
@@ -1562,6 +1598,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const laneExtras = parsed.baseRef === undefined ? undefined : { laneOptions: { baseRef: parsed.baseRef } }; // every attempt starts from the chosen ref
     if (parsed.tries === 1) {
       const id = `bg-${numberAtOnce() ?? await nextTaskNumber()}`;
+      if (signal?.aborted === true) return;
       const record: ChatBackgroundTask = {
         id,
         target: parsed.agent.id,
@@ -1572,12 +1609,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         promise: Promise.resolve()
       };
       keepTask(record);
+      begun.task = record;
       const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, laneExtras);
       if (backgroundDescriptor === undefined) {
         // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
         if (record.status !== "cancelled") {
           discardUnlaunchedTask(record);
-        }
+        } else sayCancelledAtStart(record, commandJson, signal);
         return;
       }
       writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
@@ -1585,6 +1623,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
 
     const groupId = `bg-${numberAtOnce() ?? await nextTaskNumber()}`;
+    if (signal?.aborted === true) return;
     const group: ChatBackgroundTask = {
       id: groupId,
       target: parsed.agent.id,
@@ -1596,10 +1635,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       bestOf: { groupId, role: "group", tries: parsed.tries, verifyCommand: verifyCommand! }
     };
     keepTask(group);
+    begun.task = group;
     const attempts: ChatBackgroundTask[] = [];
     let descriptor: ChatSubAgentDescriptor | undefined;
-    for (let attempt = 1; attempt <= parsed.tries; attempt += 1) {
+    // A cancel can land while an attempt gets its checkout. No further attempt starts then: it would run on, and /tasks does not list it.
+    const groupCancelled = (): boolean => group.status === "cancelled";
+    for (let attempt = 1; attempt <= parsed.tries && !groupCancelled(); attempt += 1) {
       const id = `bg-${numberAtOnce() ?? await nextTaskNumber()}`;
+      if (groupCancelled()) break;
       const record: ChatBackgroundTask = {
         id,
         target: parsed.agent.id,
@@ -1616,7 +1659,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       if (launched !== undefined) descriptor = launched;
     }
     if (attempts.length === 0 || descriptor === undefined) {
-      discardUnlaunchedTask(group);
+      if (groupCancelled()) sayCancelledAtStart(group, commandJson, signal);
+      else discardUnlaunchedTask(group);
       return;
     }
     group.promise = Promise.allSettled(attempts.map((attempt) => attempt.promise)).then(async () => {
@@ -1627,7 +1671,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       group.error = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
       await checkpointBackgroundTasks();
     });
-    writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
+    if (groupCancelled()) sayCancelledAtStart(group, commandJson, signal);
+    else writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
   };
 
   const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
@@ -1858,7 +1903,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const worktreeReleased = await releaseStoppedAttempts(live);
       await checkpointBackgroundTasks();
       emitTaskSettled(task, "cancelled");
-      return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, settled, waitedMs, worktreeReleased: worktreeReleased && task.worktree === undefined, ...(task.worktree !== undefined ? { worktreeKept: "it holds the work of the lane's earlier attempts" } : {}) });
+      return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, settled, waitedMs, worktreeReleased: worktreeReleased && task.worktree === undefined, ...(task.worktree !== undefined ? { worktreeKept: "it holds the work of the lane's earlier attempts" } : {}) }, bestOfAttempts(task, backgroundTasks));
     }
     const previousStatus = task.status;
     // W1-10 — mark cancelled BEFORE aborting so the run's rejection handler (a later microtask)
@@ -2209,7 +2254,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return { settled, waitedMs: Math.max(0, Date.now() - started) };
   };
 
-  /** Gives back the checkouts of stopped attempts. Answers whether one went. */
+  /** Gives back the checkouts of stopped attempts. Answers whether all of them went. */
   const releaseStoppedAttempts = async (attempts: readonly ChatBackgroundTask[]): Promise<boolean> => {
     const held = attempts.filter((attempt) => attempt.worktree !== undefined);
     await releasing(held, async () => {
@@ -2220,7 +2265,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }));
       for (const attempt of held) await releaseRegisteredWorktree(attempt);
     });
-    return held.some((attempt) => attempt.worktree === undefined);
+    return held.length > 0 && held.every((attempt) => attempt.worktree === undefined || !existsSync(attempt.worktree.path));
   };
 
   const stopContainersAtQuit = async (stoppedRuns: readonly Promise<void>[]): Promise<void> => {

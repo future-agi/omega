@@ -1,4 +1,5 @@
-import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
+import { saysOnlyNow } from "../../answer-words.js";
+import { drawnApprovalText, drawnInOneLine, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput, useStdout } from "ink";
@@ -364,7 +365,13 @@ export function ApprovalOverlay({
   const isQuestion = !browserLoginTakeover && cardKind !== "orchestration-script" && cardKind !== "orchestration-script-refusal";
   // What the card cannot show to its end is allowed one time only.
   const offered = approvalOptionsForRequest(request).filter((option) => option === "once" || option === SAFE_DECISION || (notShownAtAll === 0 && !(option === "always" && typesIntoPage(request.yes))));
-  const opts = isQuestion ? QUESTION_ORDER.filter((option) => offered.includes(option)) : offered;
+  const chatFirst = request.yes?.chatFirst === true && offered.includes("session");
+  const opts = isQuestion ? (chatFirst ? CHAT_FIRST_ORDER : QUESTION_ORDER).filter((option) => offered.includes(option)) : offered;
+  /** Where the answer for the chat stands first, 1 marks that line, as 2 does, and 3 the plain yes. No digit answers there by itself. */
+  const digitChoice = (digit: string): TuiApprovalDecision | undefined =>
+    chatFirst && digit === "1" ? "session" : chatFirst && digit === "3" ? "once" : approvalDigitDecision(digit, opts);
+  /** What "yes" means in words: the first line. */
+  const plainYes: TuiApprovalDecision = chatFirst ? "session" : "once";
   const isEdit = cardKind === "file_edit";
   const pendingFileEdits = pendingRequests.filter((pending) => approvalCardKind(pending.kind, pending.allowedDecisions) === "file_edit");
   const otherPendingFileEdits = pendingFileEdits.filter((pending) => pending.id !== request.id);
@@ -513,22 +520,24 @@ export function ApprovalOverlay({
   const selRef = useRef(sel);
   /** The lines of the last drawing. */
   const linesRef = useRef<readonly QuestionLine[]>(opts);
-  const markNow = (): QuestionLine => markedLine(selRef.current, linesRef.current, ownMark);
+  const markNow = (): QuestionLine => markedLine(selRef.current, linesRef.current, ownMark, viewTopRef.current !== undefined && !readsToTheEnd);
+  /** The beginning of a change stands on the closed card, and the plain yes to it counts. */
+  const isBeginning = useRef(false);
   /** A yes that does not stand there yet, because its text was not read: its key shows the text. */
-  const isUnread = (option: TuiApprovalDecision): boolean => option !== SAFE_DECISION && linesRef.current.includes("rest") && !linesRef.current.includes(option);
+  const isUnread = (option: TuiApprovalDecision): boolean => option !== SAFE_DECISION && (linesRef.current.includes("rest") || isBeginning.current) && !linesRef.current.includes(option);
   /** The choices stand below each other without their digits. */
   const drawsLines = useRef(isQuestion);
   /**
    * There the second line is "No", so who counts the lines means that with a 2. The digit of a yes for more than this one time only
    * moves the mark, and an Enter chooses once the mark has stood there for a moment.
    */
-  const onlyMarks = (option: TuiApprovalDecision): boolean => drawsLines.current && option !== "once" && option !== SAFE_DECISION && !isUnread(option) && awaitingRef.current !== option;
+  const onlyMarks = (option: TuiApprovalDecision): boolean => drawsLines.current && (chatFirst || option !== "once") && option !== SAFE_DECISION && !isUnread(option) && awaitingRef.current !== option;
   const markedByDigit = useRef(false);
   /** Such a digit waits to be alone, and the card draws the mark on its line already. An arrow that takes its place goes on from there. */
   const drawnByDigit = useRef<{ readonly waits?: QuestionLine; readonly gone?: QuestionLine }>({});
   /** The marked line in the last drawing, and since when. */
   const markStands = useRef<{ readonly line: QuestionLine; readonly at: number }>({ line: ownMark, at: 0 });
-  const choiceText = (option: TuiApprovalDecision, short = false): string => drawnApprovalText(sanitizeApprovalText(questionChoice(option, yes, cardKind, short)));
+  const choiceText = (option: TuiApprovalDecision, short = false): string => drawnInOneLine(sanitizeApprovalText(questionChoice(option, yes, cardKind, short, chatFirst)));
   const whatEnterChooses = (option: TuiApprovalDecision): string => {
     const text = choiceText(option);
     return `Enter: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
@@ -705,6 +714,7 @@ export function ApprovalOverlay({
   };
 
   const closeReview = (): void => {
+    hadRest.current = false; // the closed card had stood there before
     viewTopRef.current = undefined;
     setViewTop(undefined);
     viewScopeRef.current = "request";
@@ -724,7 +734,7 @@ export function ApprovalOverlay({
 
   /** The keys that answer this card, in words. */
   const keysInWords = (): string => [
-    ...opts.flatMap((option) => APPROVAL_SHORTCUT_DIGITS[option] === undefined || (option !== "once" && (isUnread(option) || onlyMarks(option))) ? [] : [`${APPROVAL_SHORTCUT_DIGITS[option]} ${isUnread(option) ? "show the rest" : labelOf(option)}`]),
+    ...opts.flatMap((option) => APPROVAL_SHORTCUT_DIGITS[option] === undefined || (option !== "once" && isUnread(option)) || onlyMarks(option) ? [] : [`${APPROVAL_SHORTCUT_DIGITS[option]} ${isUnread(option) ? "show the rest" : labelOf(option)}`]),
     ...(opts.includes(SAFE_DECISION) ? ["Esc deny"] : [])
   ].join(" · ");
   /** What the key of a choice does now. */
@@ -795,6 +805,8 @@ export function ApprovalOverlay({
     (isOpen ? openedAt : changedAt).current = Date.now();
     return true;
   };
+  const asksToSave = (decision: TuiApprovalDecision): string =>
+    `“${labelOf(decision)}” is saved and holds next time too: press Enter once more, or ${APPROVAL_SHORTCUT_DIGITS[decision]}, to save it · nothing is saved yet`;
   /** A yes, whichever key asks for it. Nobody allows what they never had in front of them, and nobody is refused: the key shows it first. */
   const allow = (decision: TuiApprovalDecision): boolean => {
     if (!paintFitsRef.current || !warningVisibleRef.current) return say(browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT : APPROVAL_WINDOW_TOO_SMALL);
@@ -802,18 +814,21 @@ export function ApprovalOverlay({
     if (!isQuestion && !editReviewRef.current.allowed) return say(isScriptCard && fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
     if (isQuestion) {
       const review = editReviewRef.current;
-      if (isUnread(decision) || (viewTopRef.current === undefined ? hidden || !review.allowed : readsToTheEnd && !review.read)) return showRest();
+      const isEnough = decision === "once" && isBeginning.current;
+      if (isUnread(decision) || (viewTopRef.current === undefined ? !isEnough && (hidden || !review.allowed) : readsToTheEnd && !review.read)) return showRest();
       if (isForBefore()) return say(CAME_TOO_EARLY);
     }
     if (PERSISTED_DECISIONS.includes(decision) && awaitingRef.current !== decision) {
       awaitingRef.current = decision;
       mark(decision);
       chosenRef.current = true;
-      return say(`“${labelOf(decision)}” is saved and holds next time too: press Enter once more, or ${APPROVAL_SHORTCUT_DIGITS[decision]}, to save it · nothing is saved yet`);
+      return say(asksToSave(decision));
     }
     return decide(decision);
   };
   const openView = (scope: "request" | "transaction"): void => {
+    // Who opens the text wants to read it, so Enter goes on in it.
+    if (isBeginning.current) mark("rest");
     openedAt.current = undefined;
     cameLast.current = false;
     viewScopeRef.current = scope;
@@ -842,8 +857,8 @@ export function ApprovalOverlay({
     if (!chosenRef.current && draftNow().trim().length > 0) return say(isQuestion ? TYPED_NOT_CHOSEN : keyNotUsedNotice(ENTER_KEY, "typing", keysInWords()));
     if (isQuestion) {
       if (line === "rest") return showRest();
-      // The mark is the card's own until the person moves it, and a second Enter of the message can come only now.
-      if (!chosenRef.current && marked !== SAFE_DECISION && msSince(lastKeyElsewhereAt()) < AFTER_MESSAGE_MS) return say(ENTER_OF_THE_MESSAGE);
+      // The mark is the card's own until the person moves it, and while the card is this new a second Enter of the message can still come.
+      if (!chosenRef.current && marked !== SAFE_DECISION && clock.unchangedMs() < SEEN_MS && msSince(lastKeyElsewhereAt()) < AFTER_MESSAGE_MS) return say(undefined);
       if (marked !== SAFE_DECISION) return allow(marked);
       return isForBefore() ? say(CAME_TOO_EARLY) : decide(marked);
     }
@@ -853,15 +868,23 @@ export function ApprovalOverlay({
     noGoesOutLater();
     return say(SAID_NO);
   };
-  const onWords = (line: string): boolean => {
+  /** While a message waits, a "yes" can belong to it, and here it would hold for the whole chat: it goes on with the message. */
+  const wordsOf = (line: string): ReturnType<typeof approvalWords> | { readonly kind: "once" } => {
     const words = approvalWords(line, draftNow());
+    if (!chatFirst) return words;
+    if (draftNow().trim().length > 0) return words.kind === "yes" ? { kind: "message" } : words;
+    return saysOnlyNow(line) ? { kind: "once" } : words;
+  };
+  const onWords = (line: string): boolean => {
+    const words = wordsOf(line);
     keys.line = "";
     setTyped({ line: "" });
-    if (words.kind === "yes") return opts.includes("once") ? allow("once") : say(keysInWords());
+    if (words.kind === "once") return allow("once");
+    if (words.kind === "yes") return opts.includes(plainYes) ? allow(plainYes) : say(keysInWords());
     if (words.kind === "no") return decide(SAFE_DECISION);
     if (words.kind === "agrees") {
       toMessage(line);
-      return say(opts.includes("once") ? PRESS_A_KEY : keysInWords());
+      return say(!opts.includes(plainYes) ? keysInWords() : chatFirst ? PRESS_A_KEY.replace("1 to allow", "1 and Enter to allow") : PRESS_A_KEY);
     }
     if (words.kind === "none") return say(words.digit === undefined ? `“${line.trim()}” is no answer · ${keysInWords()}` : `for “${line.trim()}” press ${words.digit}`);
     if (words.kind === "wish" && opts.includes(SAFE_DECISION)) {
@@ -895,7 +918,7 @@ export function ApprovalOverlay({
       clock.restart(); // the next key may be for the pager too
       return say(routed.notice);
     }
-    const decision = approvalDigitDecision(key, opts);
+    const decision = digitChoice(key);
     if (decision === undefined) return say(`this card has no ${key} · ${keysInWords()}`);
     // What it does was said when it was pressed: the window can have become low since.
     if (!onlyMarks(decision) && !wasToMark) return allow(decision);
@@ -909,20 +932,20 @@ export function ApprovalOverlay({
     || (isScriptCard && (key === "a" || key === "d"));
   /** What a second Enter may give while a message waits: yes for this one time, or no. A wider yes only by its digit alone. */
   const asksAgain = (text: string): boolean => {
-    const digit = approvalDigitDecision(text, opts);
+    const digit = digitChoice(text);
     const { kind } = approvalWords(text, "");
-    return digit === "once" || digit === SAFE_DECISION || (kind === "yes" && opts.includes("once")) || (kind === "no" && opts.includes(SAFE_DECISION));
+    return (!chatFirst && (digit === "once" || (kind === "yes" && opts.includes("once")))) || digit === SAFE_DECISION || (kind === "no" && opts.includes(SAFE_DECISION));
   };
   /** How this digit is given while a message is being written: Enter twice, or the arrow to its row for what holds longer. */
   const wayOf = (digit: string, stands = false): string => {
-    const decision = approvalDigitDecision(digit, opts);
+    const decision = digitChoice(digit);
     if (decision === undefined) return keysInWords();
     if (asksAgain(digit)) return `${stands ? "" : `Press ${digit}, then `}Enter twice: ${decision === SAFE_DECISION ? "no" : "yes, this one time"}`;
     return `For “${labelOf(decision, "short")}”: ${arrowWay(opts.indexOf(decision) - opts.indexOf(asDecision(markNow())))}`;
   };
   const onInput = (input: QuestionInput): boolean => {
     const { waits, gone } = drawnByDigit.current;
-    const waiting = keys.pressed() === undefined ? undefined : approvalDigitDecision(keys.pressed()!, opts);
+    const waiting = keys.pressed() === undefined ? undefined : digitChoice(keys.pressed()!);
     drawnByDigit.current = waiting !== undefined && onlyMarks(waiting) ? { waits: waiting }
       : input.kind === "line" && waits !== undefined && keys.line.length === 0 ? { gone: waits } : {};
     if (input.kind !== "message" && input.kind !== "erase") clock.tookKey();
@@ -970,12 +993,12 @@ export function ApprovalOverlay({
       default: {
         const key = input.kind === "enter" ? undefined : input.key;
         setTyped({ line: keys.line });
-        if (awaitingRef.current !== undefined && key !== undefined && approvalDigitDecision(key, opts) !== awaitingRef.current) awaitingRef.current = undefined;
-        return key === undefined ? onEnter() : onKey(key, waits !== undefined && waits === approvalDigitDecision(key, opts));
+        if (awaitingRef.current !== undefined && key !== undefined && digitChoice(key) !== awaitingRef.current) awaitingRef.current = undefined;
+        return key === undefined ? onEnter() : onKey(key, waits !== undefined && waits === digitChoice(key));
       }
     }
   };
-  const answers = (key: string): boolean => !pagerUnderRef.current && approvalDigitDecision(key, opts) !== undefined;
+  const answers = (key: string): boolean => !pagerUnderRef.current && digitChoice(key) !== undefined;
   latest.current = { draftNow, begun: () => draftNow().trim().length > 0, asksAgain, needsCare: approvalNeedsCare(request), isKey, answers, onInput, onStrayInput };
 
   useInput((ch, inkKey) => {
@@ -1012,11 +1035,11 @@ export function ApprovalOverlay({
       const at = Math.min(viewTopRef.current, last); // the lines can have become fewer
       const step = Math.max(1, page - 1);
       // The choices stand below the text, so their keys work here as on the card: alone, not held, and not at once.
-      if (!isScriptCard && key.meta !== true && key.ctrl !== true && (key.return === true || (/^\d+[\r\n]*$/u.test(ch) && approvalDigitDecision(ch[0]!, opts) !== undefined))) {
+      if (!isScriptCard && key.meta !== true && key.ctrl !== true && (key.return === true || (/^\d+[\r\n]*$/u.test(ch) && digitChoice(ch[0]!) !== undefined))) {
         // It counts from the moment it could be read, so a key before that is not kept for later either.
         const isEarly = isTooEarly(openedWait(key.return !== true));
         // Of a digit that only marks, an Enter in one piece with it is none: the mark has to stand there first.
-        const digit = key.return === true ? undefined : approvalDigitDecision(ch[0]!, opts);
+        const digit = key.return === true ? undefined : digitChoice(ch[0]!);
         const text = digit !== undefined && onlyMarks(digit) ? ch.replace(/^(\d)[\r\n]+$/u, "$1") : ch;
         const isRun = (sinceKey < KEY_OF_ITS_OWN_MS && !isChosen) || text.length > 1;
         const marked = markNow();
@@ -1096,23 +1119,27 @@ export function ApprovalOverlay({
   });
 
   // A digit that waits to be alone already shows what it chooses.
-  const pressed = typed.pressed === undefined ? undefined : approvalDigitDecision(typed.pressed, opts);
-  const selected = pressed ?? asDecision(markedLine(sel, linesRef.current, ownMark));
+  const pressed = typed.pressed === undefined ? undefined : digitChoice(typed.pressed);
+  /** In the opened text of a change that can be allowed before its end, "Show more" is one line, whatever is left of the text. */
+  const showsMore = viewTop !== undefined && !readsToTheEnd;
+  const selected = pressed ?? asDecision(markedLine(sel, linesRef.current, ownMark, showsMore));
   const whatEnterDoes = (line: string): string => {
     if (typed.stands !== undefined && typed.again !== true) return isQuestion ? TYPED_NOT_CHOSEN : youWereTyping(typed.stands, wayOf(typed.stands, true));
     const said = typed.stands ?? line.trim();
-    const digit = approvalDigitDecision(said, opts);
-    const yesNow = isUnread("once") ? "show the rest" : "yes, this one time";
-    const words = digit === "once" ? { kind: "yes" as const } : digit === SAFE_DECISION ? { kind: "no" as const } : approvalWords(line, draftNow());
+    const digit = digitChoice(said);
+    const firstLine = choiceText(plainYes);
+    const yesNow = isUnread("once") ? "show the rest" : chatFirst ? `${firstLine.charAt(0).toLowerCase()}${firstLine.slice(1)}` : "yes, this one time";
+    const words = digit === "once" && !chatFirst ? { kind: "yes" as const } : digit === SAFE_DECISION ? { kind: "no" as const } : wordsOf(line);
     if (draftNow().trim().length > 0 && asksAgain(said)) {
       // Two keys away from the answer, or one: the message that waits can also go on.
       const does = words.kind === "yes" ? yesNow : "no";
       return typed.again === true ? enterAgainNotice(does) : `Enter twice: ${does}`;
     }
     const does = words.kind === "yes" ? yesNow
+      : words.kind === "once" ? isUnread("once") ? "show the rest" : "only this time"
       : words.kind === "no" ? "no"
         : words.kind === "wish" ? "no, and Omega reads this"
-        : words.kind === "agrees" ? "no answer yet: 1 allows, Esc is no"
+        : words.kind === "agrees" ? `no answer yet: 1 ${chatFirst ? "and Enter allow" : "allows"}, Esc is no`
           : words.kind === "message" ? "kept for your message"
             : "no answer";
     return `Enter: ${does} · Backspace deletes`;
@@ -1156,8 +1183,10 @@ export function ApprovalOverlay({
   const smallKeyed = makePills("small", true);
   // The parts of a question (approval-question.ts). What a yes covers besides, and the tool's own fields, stand in the whole text only.
   const drawn = (text: string): string => drawnApprovalText(redactApprovalTextWithCount(sanitizeApprovalText(text)).text);
+  const inOneLine = (text: string): string => drawnInOneLine(redactApprovalTextWithCount(sanitizeApprovalText(text)).text);
   // Nothing stands behind the last line end, so it is no line that could be left out.
-  const mainLines = displayRequest.command.replace(/\n+$/u, "").split("\n");
+  const isOneName = yes?.about === "file" || yes?.about === "address" || yes?.about === "key";
+  const mainLines = isOneName ? [drawnInOneLine(displayRequest.command)] : displayRequest.command.replace(/\n+$/u, "").split("\n");
   const oneLine = mainLines.length > 1 ? undefined : mainLines[0]!.trim();
   /** The rows of a field. Only a field begins at the edge: a value that goes on in the next row cannot look like one. */
   const wrapField = (line: string, width: number): readonly string[] =>
@@ -1165,13 +1194,14 @@ export function ApprovalOverlay({
   const wrapMain = (line: string, width: number): readonly string[] =>
     yes?.shows === undefined || yes.about === "text" ? wrapWords(line, width) : wrapField(line, width);
   const saysCommand = cardKind === "command" && yes?.title === undefined && oneLine !== undefined && oneLine.length <= 60;
-  const sentence = !isQuestion ? "" : drawn(questionHeadline(cardKind, displayRequest.command, yes, saysCommand ? oneLine : undefined, request.detail?.startsWith("@@ new file ") === true));
+  const sentence = !isQuestion ? "" : inOneLine(questionHeadline(cardKind, displayRequest.command, yes, saysCommand ? oneLine : undefined, request.detail?.startsWith("@@ new file ") === true));
   const unsaid = (yes?.beware ?? []).filter((text) => text !== REACHES_OUTSIDE);
   /** Something that the person has to know, or that the tool gets, stands in the whole text only. */
   const hasWider = yes?.again !== undefined && opts.some((option) => option !== "once" && option !== SAFE_DECISION);
-  const isLeftOut = yes?.fields !== undefined || (hasWider && unsaid.length > 0);
+  const isLeftOut = yes?.fields !== undefined || (hasWider && !chatFirst && unsaid.length > 0);
   const besides = !isQuestion || yes === undefined ? [] : [
-    ...(!hasWider ? [] : [...unsaid, ...(yes.note === undefined ? [] : [yes.note])].map((text) => drawn(text.replace("With 2 it", "With the yes for this chat it")))),
+    // What all edits cover is no word about this one, and below its lines it would read like one.
+    ...(!hasWider ? [] : [...(chatFirst ? [] : unsaid), ...(yes.note === undefined || isEdit ? [] : [yes.note])].map((text) => drawn(text.replace("With 2 it", "With the yes for this chat it")))),
     ...(yes.fields === undefined ? [] : drawn(yes.fields).split("\n"))
   ];
   // Signs that join letters or pictures stay as they are: only for the others stands a code.
@@ -1188,10 +1218,15 @@ export function ApprovalOverlay({
   ];
   const reasons = !isQuestion ? [] : [
     ...always,
-    ...(yes === undefined ? [drawn(asSentence(approvalFactorSuffix(factor)))] : questionReasons(yes).map((text) => drawn(text))),
+    ...(yes === undefined ? [inOneLine(asSentence(approvalFactorSuffix(factor)))] : questionReasons(yes).map((text) => inOneLine(text))),
+    // What the first answer covers besides is read before it is given.
+    ...(chatFirst ? unsaid.map((text) => drawn(text)) : []),
     ...(trustBit === undefined ? [] : [trustBit]),
     ...(countdownLabel === undefined || waitLabel === undefined ? [] : [countdownLabel])
   ];
+  const isApart = useRef(false);
+  const beginning = !isEdit || readsToTheEnd || yes?.takesBack !== true || notShownAtAll > 0 || maskedSpanCount > 0 || displayRequest.detail === undefined ? undefined
+    : beginningOf(displayRequest.detail, nameInSentence(drawn(displayRequest.command.replace(/^(?:edit|write) /u, ""))), displayRequest.command.startsWith("write "));
   const makeQuestion = (): ReturnType<typeof planApprovalCard> | undefined => {
     if (!isQuestion) return undefined;
     const width = Math.max(1, Math.min(QUESTION_COLUMNS, panelWidth - 2));
@@ -1207,13 +1242,17 @@ export function ApprovalOverlay({
       choices: opts.map((option) => ({ line: option, text: choiceText(option), short: choiceText(option, true) })),
       unread: hidden || !wasRead,
       opens: hidden || notShownAtAll > 0,
+      beginning,
       foot, hint: `${QUESTION_HINT}${moreWait === "" ? "" : ` ${moreWait}.`}`, columns: panelWidth, rows: approvalCardRowBudget(rows)
     });
     // Which card stands there does not depend on a line that comes and goes: another card would be read from its beginning.
     const asIs = planWith(undefined);
     if (!asIs.fits) return undefined;
     const said = notice === undefined || viewTop !== undefined ? asIs : planWith(notice);
-    const plan = said.fits ? said : asIs;
+    // A line that comes for a moment does not take the yes away that stood there.
+    const plan = said.fits && said.isBeginning === asIs.isBeginning ? said : asIs;
+    // Asked of the question without a notice, so nothing above it moves when one comes.
+    isApart.current = standsApart(asIs, approvalCardRowBudget(rows));
     return {
       question: plan, tier: "full", inner: plan.width, bodyWidth: plan.width - 2, body: plan.body, paintFits: true, metaHidden: false,
       chrome: { headline: undefined, warning: undefined, wait: undefined, meta: [], pillGroups: [], pills: [], gloss: undefined, footer: undefined, tip: undefined, margin: 0, border: false },
@@ -1223,11 +1262,11 @@ export function ApprovalOverlay({
       anythingHidden: plan.hiddenRows > 0, bodyRows: plan.body.length
     };
   };
-  const makePlan = () => makeQuestion() ?? planApprovalCard({
-    ...layoutInput,
+  const makePlan = () => makeQuestion() ?? withTheChange(isEdit && yes?.alsoOf !== undefined ? { sentence: yes.beware ?? [], choice: labelOf("session", "small"), says: drawn(`all edits and ${yes.alsoOf}`) } : undefined, layoutInput.readMeta, (readMeta, pill) => planApprovalCard({
+    ...layoutInput, readMeta,
     pills: makePills(),
     ...(yes === undefined ? {} : { tightPills: makePills("brief") }),
-    smallPills: makePills("small").map((now, index) => ({ now, keyed: smallKeyed[index]! })),
+    smallPills: makePills("small").map((now, index) => ({ now: pill(now), keyed: pill(smallKeyed[index]!) })),
     ...(waitLabel !== undefined ? { waitLine: countdownLabel !== undefined ? `${waitLabel} · ${countdownLabel}` : waitLabel } : {}),
     gloss: { text: notice ?? glossOf(selected), notice: notice !== undefined },
     footer: isScriptCard
@@ -1235,7 +1274,7 @@ export function ApprovalOverlay({
       : { full: approvalFooterHint(labelOf(selected, "short"), hasLine, noWord), tight: approvalTightFooterHint(labelOf(selected, "short"), hasLine, noWord) },
     ...(!isEdit && !browserLoginTakeover ? { commandHiddenLine } : {}),
     viewKey
-  });
+  }));
   let plan = makePlan();
   // Count the longer labels/gloss as well as the byte notice. Each pass can only shorten the preview;
   // there are at most PREVIEW_LINES rows to remove, so this remains bounded without relaxing the budget.
@@ -1316,7 +1355,7 @@ export function ApprovalOverlay({
   const viewHintFor = (rowsShown: number, isEnd: boolean): string => {
     if (isScriptCard) return `${viewNote !== undefined ? `${viewNote} · ` : ""}${takesKeys ? "a approve · d deny · " : ""}${APPROVAL_FULL_VIEW_HINT}`;
     const all = viewLines(rowsShown, isEnd);
-    const marked = markedLine(sel, all.map(({ line }) => line), ownMark);
+    const marked = markedLine(sel, all.map(({ line }) => line), ownMark, showsMore);
     const left = notSeenWith(rowsShown);
     return `${left > 0 && marked === SAFE_DECISION ? `· ${left} ${left === 1 ? "is" : "are"} left before a yes ` : ""}${markOf(true)}${all.find(({ line }) => line === marked)?.text ?? "No"}${viewNote ?? refusal ? ` · ${viewNote ?? refusal}` : ""}`;
   };
@@ -1349,23 +1388,23 @@ export function ApprovalOverlay({
   const viewNotice = viewNote ?? (pressed !== undefined && !onlyMarks(pressed) ? keyArrivedNotice(typed.pressed!, doesNow(pressed), panelWidth, draftNow().trim().length === 0) : refusal);
   /** What an opened text gives up in a low window, one after the other: the empty rows, the last line, the choices but the yes (it says what was not seen) and the marked one, and that yes. */
   let givesUp = 0;
-  const questionPage = (count: number) => {
+  const questionPage = (count: number, said: string | undefined) => {
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
     const end = Math.min(fullViewRows.length, start + count);
     const all = viewLines(end - start, end >= fullViewRows.length);
-    const marked = markedLine(sel, all.map(({ line }) => line), ownMark);
+    const marked = markedLine(sel, all.map(({ line }) => line), ownMark, showsMore);
     const choices = givesUp < 3 ? all : all.filter(({ line }, index) => line === marked || (givesUp === 3 && index === 0));
     // The page has the room beside all choices, so the last one holds the lines that were counted before it.
     const beside = givesUp === 0 ? viewAnswers([]) : [];
     const heightOf = (some: readonly QuestionChoice[]): number => some.reduce((sum, { text }) => sum + wrappedRows(text, inner - 2), 0);
-    const foot = viewNotice ?? (givesUp < 2 ? `Nothing has run yet · ${CHOICE_HINT}${moreWait === "" ? "" : ` · ${moreWait}`}` : "");
+    const foot = said ?? (givesUp < 2 ? `Nothing has run yet · ${CHOICE_HINT}${moreWait === "" ? "" : ` · ${moreWait}`}` : "");
     const gap = givesUp === 0 ? 1 : 0;
     const height = wrapWords(sentence, inner).length + always.reduce((sum, text) => sum + wrappedRows(text, inner), 0) + gap * (foot === "" ? 2 : 3) + fullViewRows.slice(start, end).reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0)
       + Math.max(heightOf(choices), heightOf(beside)) + (foot === "" ? 0 : wrappedRows(foot, inner));
     return { start, position: "", viewHint: foot, choices, gap, fits: height <= approvalCardRowBudget(rows) };
   };
   const page = (count: number, small: boolean, isBare = false): { readonly start: number; readonly position: string; readonly viewHint: string; readonly fits: boolean; readonly choices?: readonly QuestionChoice[]; readonly gap?: number } => {
-    if (plan.question !== undefined) return questionPage(count);
+    if (plan.question !== undefined) return questionPage(count, viewNotice);
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
     const end = Math.min(fullViewRows.length, start + count);
     const viewHint = viewHintFor(end - start, end >= fullViewRows.length);
@@ -1390,6 +1429,12 @@ export function ApprovalOverlay({
   };
   // In a window with few rows the frame, the headline and the long key line would leave next to nothing to read in.
   if (plan.question !== undefined) {
+    // What has room without the empty rows stands there whole: nobody turns a page for the last lines. The question before a yes is saved takes none of them away.
+    const hasRoomForAll = (said: string | undefined): boolean => fullViewRows.length <= approvalCardRowBudget(rows) && questionPage(fullViewRows.length, said).fits;
+    if (!hasRoomForAll(viewNotice)) {
+      givesUp = 1;
+      if (![undefined, ...opts.filter((option) => PERSISTED_DECISIONS.includes(option)).map(asksToSave)].every(hasRoomForAll)) givesUp = 0;
+    }
     while (givesUp < 3 && viewRowsIn(false) < Math.min(FULL_VIEW_ROWS, fullViewRows.length)) givesUp += 1;
     if (givesUp === 3 && viewRowsIn(false) === 0) givesUp = 4;
   }
@@ -1421,7 +1466,8 @@ export function ApprovalOverlay({
         : (hidden || !(review.allowed || standsWhole)) && opts.some((option) => option !== SAFE_DECISION) ? ["rest", ...opts.filter((option) => option === SAFE_DECISION)] : opts;
   linesRef.current = lines;
   drawsLines.current = isQuestion && (plan.question !== undefined || viewTop !== undefined);
-  const marked = markedLine(sel, lines, ownMark);
+  isBeginning.current = viewTop === undefined && plan.question?.isBeginning === true;
+  const marked = markedLine(sel, lines, ownMark, showsMore);
   // A digit that waits to be alone already shows what it chooses.
   const shownMark: QuestionLine = pressed === undefined || viewTop !== undefined ? marked : lines.includes(pressed) ? pressed : "rest";
   // What a key decides on is on the terminal first: the highlight, the typed text, a notice, and the rows the review below counts as seen. Frames wait their turn on a slow screen; these do not.
@@ -1438,7 +1484,9 @@ export function ApprovalOverlay({
     if (markStands.current.line !== shownMark) markStands.current = { line: shownMark, at: Date.now() };
     // The answers came in the place of a line that only shows text, so a key that was on its way was not for them.
     const before = selRef.current;
-    const isNew = (hadRest.current && !lines.includes("rest")) || (before === "whole" && !lines.includes("whole"));
+    // In an opened text the mark is on "rest" also when all of it stands there at once.
+    const isNew = (hadRest.current && !lines.includes("rest"))
+      || ((before === "whole" || (before === "rest" && viewTop !== undefined)) && !lines.includes("whole") && !lines.includes("rest"));
     hadRest.current = lines.includes("rest");
     if (hadRest.current) cameLast.current = false;
     if (isQuestion && markNow() !== before) mark(markNow());
@@ -1473,8 +1521,10 @@ export function ApprovalOverlay({
   });
 
   if (plan.question !== undefined) {
-    const { width, headline: head, reasons: why, body, choices, foot, gap } = plan.question;
+    const { width, reasons: why, body, choices, foot, gap } = plan.question;
     const isOpen = viewTop !== undefined;
+    // "The first 9:" is true of the closed card only.
+    const head = isOpen ? wrapWords(sentence, width) : plan.question.headline;
     // There is no fill behind a question, so what has to be read takes the colour that reads in every window.
     const plainText = readInEveryWindow(theme.text);
     const rowsNow = isOpen ? fullViewRows.slice(viewStart, viewStart + viewRows).map((row) => ({ text: row.text, color: row.main === true ? plainText : toneColor(row.tone) }))
@@ -1484,7 +1534,7 @@ export function ApprovalOverlay({
     const space = isOpen ? viewPage.gap ?? 0 : gap;
     const lineColor = isOpen || (notice === undefined) ? theme.dim : visibleError !== undefined ? theme.danger : theme.warn;
     return (
-      <Box width={panelWidth} flexDirection="column" paddingLeft={1} flexShrink={0}>
+      <Box width={panelWidth} flexDirection="column" marginY={isApart.current && !isOpen ? 1 : 0} flexShrink={0}>
         <Box width={width} flexShrink={0}><Text bold color={plainText}>{head.join("\n")}</Text></Box>
         {(isOpen ? always : why).map((text, i) => <Box key={`why-${i}`} width={width} flexShrink={0}><Text color={theme.muted}>{wrapApprovalText(text, width).join("\n")}</Text></Box>)}
         {rowsNow.length === 0 ? null : <Box marginTop={space} paddingLeft={2} flexDirection="column" width={width} flexShrink={0}>
@@ -1585,15 +1635,18 @@ interface EditReview {
 
 /** The choices of a question: yes, no, and what covers more than this one time below them, where one key too many does not land. */
 const QUESTION_ORDER: readonly TuiApprovalDecision[] = ["once", "deny", "session", "always"];
+/** The same for a command that only tests, checks or builds the project. The keys keep their meaning: 1 is only this time. */
+const CHAT_FIRST_ORDER: readonly TuiApprovalDecision[] = ["session", "deny", "once", "always"];
 
 /**
  * The line that is marked. When the one with this name is gone, the text was read, or other text stands there: then it is the
- * yes that the card marks itself, or "no".
+ * choice that the card marks itself, or "no". `showsMore`: `whole` is the same line on the screen as `rest`.
  */
-function markedLine(mark: QuestionLine, lines: readonly QuestionLine[], own: TuiApprovalDecision): QuestionLine {
+function markedLine(mark: QuestionLine, lines: readonly QuestionLine[], own: TuiApprovalDecision, showsMore: boolean): QuestionLine {
   if (lines.includes(mark)) return mark;
-  if (mark === "once" && lines.includes("rest")) return "rest";
-  if (mark === "rest" && lines.includes(own)) return own;
+  if ((mark === "once" || mark === "whole") && lines.includes("rest")) return "rest";
+  if (mark === "rest" && showsMore && lines.includes("whole")) return "whole";
+  if ((mark === "rest" || mark === "whole") && lines.includes(own)) return own;
   return lines.includes(SAFE_DECISION) ? SAFE_DECISION : lines[0] ?? SAFE_DECISION;
 }
 
@@ -1601,10 +1654,11 @@ function markedLine(mark: QuestionLine, lines: readonly QuestionLine[], own: Tui
 const asDecision = (line: QuestionLine): TuiApprovalDecision => line === "rest" || line === "whole" ? "once" : line;
 const QUESTION_HINT = "Or write what it should do instead.";
 const TYPED_NOT_CHOSEN = "You were typing, so nothing was chosen. Up or Down, then Enter.";
-const ENTER_OF_THE_MESSAGE = "That Enter came right after your message. In a moment, press it again to say yes.";
 const CAME_TOO_EARLY = "The choices had only just changed: press it again in a moment.";
-/** How long the last key for the message, the Enter that sent it included, is over before an Enter takes the choice that the card marked itself. */
+/** So long after the last key for the message, the Enter that sent it included, another Enter can still be for that. */
 const AFTER_MESSAGE_MS = 3_000;
+/** But not once the card has stood there as it is for this long: whoever looks has seen it by then, and a finger on its way has stopped. */
+const SEEN_MS = 1_200;
 
 const asSentence = (text: string): string => text === "" ? text : `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`;
 
@@ -1614,6 +1668,9 @@ function questionHeadline(kind: ReturnType<typeof approvalCardKind>, command: st
   if (kind === "file_edit" && yes?.title === undefined) return `Omega wants to ${isNewFile ? "write" : "change"} ${command.replace(/^(?:edit|write) /u, "")}`;
   return (yes === undefined ? approvalHeadline(kind) : approvalHeadlineIn(kind, yes)).replace(/^⚠ /u, "");
 }
+
+/** A name that numbers follow: in marks when it could be read as a part of the sentence. */
+const nameInSentence = (name: string): string => /[\s,:;.](?=\s|\d)|[,:;]|\s/u.test(name) ? `“${name.replace(/[“”]/gu, '"')}”` : name;
 
 /** The line that shows more of the text, and what is left of it. */
 const nextLines = (next: number, left: number): string =>
@@ -1633,16 +1690,19 @@ function questionReasons(yes: CardYes): readonly string[] {
 }
 
 /** A choice in words. What the wider yes covers is said by the choice itself. */
-function questionChoice(option: TuiApprovalDecision, yes: CardYes | undefined, kind: ReturnType<typeof approvalCardKind>, short = false): string {
+function questionChoice(option: TuiApprovalDecision, yes: CardYes | undefined, kind: ReturnType<typeof approvalCardKind>, short = false, chatFirst = false): string {
   if (option === "deny") return "No";
+  // The answer for the chat stands before it.
+  if (option === "once" && chatFirst) return asSentence(yes?.once ?? "only this time").replace(/\.$/u, "");
   if (option === "once") return short ? "Yes" : asSentence(yes?.once ?? "yes").replace(/\.$/u, "");
-  if (option === "always") return "Yes, also after I close Omega";
+  if (option === "always") return yes?.lasting === undefined ? "Yes, also after I close Omega" : `Yes, always for ${yes.lasting}, also after I close Omega`;
   const what = yes?.brief ?? (kind === "file_edit" ? "all edits in this folder" : kind === "orchestration" ? "splitting work into tasks" : "exactly this");
   // Only an answer that is kept with the chat holds when the chat is opened again.
   const isKept = yes?.again === undefined ? kind === "file_edit" : !yes.again.endsWith(UNTIL_CLOSED);
+  if (chatFirst) return `Yes, ${short ? "" : `${what.replaceAll('"', "")} `}${isKept ? "in this chat" : "until I close Omega"}`;
   if (!isKept) return short ? "Yes, until I close Omega" : `Yes, for ${what} until I close Omega`;
   if (short) return "Yes, for this chat";
-  return what.startsWith("all edits") ? `Yes, and ${what} in this chat` : `Yes, always for ${what} in this chat`;
+  return what.startsWith("all edits") ? `Yes, and ${what} in this chat${yes?.alsoOf === undefined ? "" : `, also of ${yes.alsoOf}`}` : `Yes, always for ${what} in this chat`;
 }
 
 /** How long the whole text stands there before a yes to it counts: who pressed twice did not see it. */
@@ -1674,7 +1734,7 @@ function linesNotShownAtAll(request: TuiApprovalRequest): number {
 }
 
 import { splitApprovalPreviewCap } from "./approval-card-text.js";
-import { planQuestion, QUESTION_COLUMNS, type QuestionChoice, type QuestionLine, type QuestionPlan } from "./approval-question.js";
+import { beginningOf, planQuestion, QUESTION_COLUMNS, standsApart, type QuestionChoice, type QuestionLine, type QuestionPlan } from "./approval-question.js";
 import { typesIntoPage } from "../../plain-tool-card.js";
 import { UNTIL_CLOSED } from "../../kept-families.js";
 import { CHOICE_HINT, markOf } from "./choice-hint.js";
@@ -1691,3 +1751,20 @@ import { smallViewHint } from "./approval-card-small.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ASKED_FOR_LACK_OF_TRUST } from "../../approval-decline-copy.js";
 import { readInEveryWindow, textOnCard } from "../theme.js";
+
+/**
+ * In a window of a few rows the sentence about what the wider yes covers besides would push out a changed line, or has no row
+ * itself. There the choice says it, in place of the sentence; `v` still shows the whole of it.
+ */
+function withTheChange(
+  wider: { readonly sentence: readonly string[]; readonly choice: string; readonly says: string } | undefined,
+  lines: readonly string[],
+  planWith: (lines: readonly string[], pill: (text: string) => string) => ReturnType<typeof planApprovalCard>
+): ReturnType<typeof planApprovalCard> {
+  const plan = planWith(lines, (text) => text);
+  if (wider === undefined || !(plan.hidesChanges || plan.metaHidden)) return plan;
+  const says = (text: string): string => text.replace(wider.choice, () => wider.says);
+  const without = lines.filter((line) => !wider.sentence.includes(line));
+  // Where a change is not whole, no yes counts before `v` has shown all of it.
+  return [without, lines].map((some) => planWith(some, says)).find((said) => !said.hidesChanges) ?? plan;
+}

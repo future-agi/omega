@@ -38,8 +38,8 @@ describe("G6: the card promises no key that does not work yet", () => {
     const { frame } = show();
     const before = frame();
     expect(before).not.toMatch(/\b(?:1 (?:once|yes)|2 (?:session|yes)|esc (?:deny|no))\b/iu);
-    expect(before).toMatch(/^ {3}Yes\s*$/mu);
-    expect(before).toMatch(/^ ❯ No\s*$/mu);
+    expect(before).toMatch(/^ {2}Yes\s*$/mu);
+    expect(before).toMatch(/^❯ No\s*$/mu);
 
     await vi.advanceTimersByTimeAsync(QUESTION_NEW_MS - 1);
     expect(frame()).toBe(before);

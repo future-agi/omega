@@ -4,7 +4,7 @@ import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import {
   SLASH_ENTER_GUARDED,
   markedSlashArg,
-  slashMenuEnterTakes,
+  slashMenuEnterTakes, slashOpensACard,
   resolveSlashArgEnter,
   resolveSlashMenuEnter
 } from "./slash-menu-enter.js";
@@ -154,11 +154,27 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
       .toEqual({ kind: "run", text: "/status" });
   });
 
-  it("on a bare / nothing is typed: Enter fills the highlighted row unless the arrows chose it", () => {
-    expect(resolveSlashMenuEnter({ typed: "/", picked: { name: "/status", matchKind: "browse" }, fromEnter: true, navigated: false }))
-      .toEqual({ kind: "complete", name: "/status" });
-    expect(resolveSlashMenuEnter({ typed: "/", picked: { name: "/status", matchKind: "browse" }, fromEnter: true, navigated: true }))
-      .toEqual({ kind: "run", text: "/status" });
+  it("on a bare / Enter opens the marked command at once, as it does from a part of its name", () => {
+    const enter = (name: string, more: object = {}, navigated = false) =>
+      resolveSlashMenuEnter({ typed: "/", picked: { name, matchKind: "browse", source: "builtin", turnEffect: "command-only", ...more }, fromEnter: true, navigated });
+    for (const name of ["/model", "/login", "/resume", "/status"]) {
+      expect(enter(name), name).toEqual({ kind: "run", text: name });
+      expect(enter(name, {}, true), name).toEqual({ kind: "run", text: name });
+    }
+    // What ends or changes something, asks the AI or belongs to the person waits in the message box, unless the arrows chose it.
+    for (const [name, more] of [["/new", {}], ["/restart", {}], ["/review", { turnEffect: "model-turn" }], ["/mine", { source: "own" }], ["/deploy", { source: "project" }]] as const) {
+      expect(enter(name, more), name).toEqual({ kind: "complete", name });
+      expect(enter(name, more, true), name).toEqual({ kind: "run", text: name });
+    }
+  });
+
+  it("a card of its own is opened, also where values can be typed; a person's own command under that name is theirs", () => {
+    for (const name of ["/mode", "/permissions", "/trust", "/theme", "/skin", "/indicator", "/keymap"]) {
+      expect(slashOpensACard({ name }), name).toBe(true);
+      expect(slashOpensACard({ name, source: "own" }), name).toBe(false);
+    }
+    expect(slashOpensACard({ name: "/omega:mode", builtinName: "/mode", source: "builtin" })).toBe(true);
+    for (const name of ["/effort", "/add", "/model"]) expect(slashOpensACard({ name }), name).toBe(false);
   });
 
   it("a line is marked where Enter takes it, by running it or by filling it in, and not where Enter sends what is typed", () => {

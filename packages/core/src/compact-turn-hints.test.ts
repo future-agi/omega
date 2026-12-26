@@ -7,7 +7,7 @@ import type { Message } from "./types.js";
 // Step 0 (root cause), measured on the fixture in history-census.fixture.ts: a long-horizon loop of 8 tool turns on the
 // real Anthropic provider (caching on, claude-opus-5-5) with the embodiment organ on, as the harness agent runs it.
 // The third message of every turn is the memory-recall hint: `embodiment.beforeTurn` returns `recallAddendum`
-// (runtime.ts, the embodiment block before the turn's request), `keepTurnHints` writes it into the transcript so the next
+// (runtime.ts, the embodiment block before the turn's request) when the profile lists episodes that stand in the request, `keepTurnHints` writes it into the transcript so the next
 // request carries it byte for byte (runtime.ts keepTurnHints), and models.ts `splitAnthropicSystemWithTurnHints` sends it
 // as a `{ role: "system" }` entry after the tool results. The recall lists the same episodes again, re-ranked, every turn.
 // `compactTurnHints` (default off) writes only the lines an earlier hint did not carry, inside the user turn.
@@ -17,7 +17,10 @@ const embodiment = () => {
   tick = 0;
   const clock = () => 1_700_000_000_000 + (tick += 1_000);
   // a fixed clock: the memory ranks by activation, which reads the time
-  return createEmbodimentProfile({ enabled: true, memory: { now: clock, lifecycle: { now: clock, backend: { now: clock } } } });
+  const profile = createEmbodimentProfile({ enabled: true, memory: { now: clock, lifecycle: { now: clock, backend: { now: clock } } } })!;
+  // The runtime names its request for the turn it hands over, and what stands there is not recalled. These tests are about hints that come
+  // with every turn, so this profile gets a copy without that name and recalls every episode, as a profile of the host's own may.
+  return { ...profile, beforeTurn: (turn: Parameters<typeof profile.beforeTurn>[0]) => profile.beforeTurn({ ...turn }) };
 };
 const run = (compact: boolean | undefined) =>
   runCensus({ turns: 8, runtimeOptions: { embodiment: embodiment(), ...(compact === undefined ? {} : { compactTurnHints: compact }) } });

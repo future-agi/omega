@@ -1,9 +1,11 @@
 import { Box, Text, useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
+import type { DiffRow } from "../diff-rows.js";
 import type { WithTheme } from "../types.js";
 import { cellWidth, headOf } from "../../cell-width.js";
 import { createPasteDecoder, PASTE_FLUSH_MS, type TerminalInputEvent } from "../terminal-input.js";
 import { CHOICE_HINT, ChoiceHint, markOf } from "./choice-hint.js";
+import { DiffLines } from "./DiffView.js";
 import { usePaintAtOnce } from "./use-shown-ms.js";
 
 export interface BottomChoice {
@@ -16,6 +18,8 @@ export interface BottomListProps extends WithTheme {
   readonly title: string;
   /** What is so, above the choices, and not to choose. */
   readonly facts?: readonly string[];
+  /** Changed lines of a file, below the facts. */
+  readonly lines?: readonly DiffRow[];
   readonly choices: readonly BottomChoice[];
   /** The line that is marked at first, when a person comes back to it. Without it the first one. */
   readonly startAt?: string;
@@ -29,7 +33,7 @@ export interface BottomListProps extends WithTheme {
 /** Rows of a list that the rest of the screen leaves it at least. */
 const LEAST_ROWS = 3;
 /** The title, the empty row, the hint, the two rows at the bottom, and one row of the chat. */
-const OTHER_ROWS = 8;
+export const OTHER_ROWS = 8;
 
 /** How long a paste may pause before what is there goes to the message: as long as the box waits for the rest of one (ms). */
 const PASTE_PAUSE_MS = PASTE_FLUSH_MS + 1_000;
@@ -81,6 +85,7 @@ export function BottomList({
   theme,
   title,
   facts = [],
+  lines = [],
   choices,
   startAt,
   columns,
@@ -118,7 +123,7 @@ export function BottomList({
       paste.push(input);
   });
   usePaintAtOnce(`${title}\n${at}\n${choices.map(({ text }) => text).join("\n")}`);
-  const room = Math.max(LEAST_ROWS, rows - OTHER_ROWS - facts.length);
+  const room = Math.max(LEAST_ROWS, rows - OTHER_ROWS - facts.length - lines.length);
   const from = Math.min(Math.max(0, at - room + 1), Math.max(0, choices.length - room));
   const width = Math.max(8, columns - 4);
   const fit = (text: string): string =>
@@ -131,6 +136,7 @@ export function BottomList({
           {fit(fact)}
         </Text>
       ))}
+      <DiffLines theme={theme} rows={lines} indent={0} />
       {choices.slice(from, from + room).map(({ id, text }, index) => {
         const isMarked = from + index === at;
         return (

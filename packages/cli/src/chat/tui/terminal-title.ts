@@ -6,8 +6,9 @@
  * is for. Whoever looks for one of many tabs looks for that name, so it never leaves the title; what the chat
  * does stands in front of it: `● <name>` while it works, `needs you: <name>` while a question waits for the
  * person, `✓ <name>` when the last message is done and `✗ <name>` when it failed. `/title` (alias `/rename`)
- * names the session by hand, and that name wins over the derived heading. `/new`, `/reset`, `/resume`
- * and `/clear` (alias `/cls`) start the heading again, so the next message names the task. The App
+ * names the session by hand, and that name wins over the derived heading. A chat that is opened again has its
+ * name at once, from its first message. `/new`, `/reset`, `/resume`
+ * and `/clear` (alias `/cls`) start the heading again: from the first message of the chat that is open then, or from the next one. The App
  * clears the view itself, without the controller, and reports it through `noteViewCleared`.
  *
  * The heading is derived without a model call ({@link deriveTaskHeading}), and is ready the moment
@@ -34,6 +35,7 @@ import {
   replaceControlCharsWithSpaces,
   sanitizeExternalTerminalText,
 } from "../terminal-text-sanitizer.js";
+import { withoutPrivateWords } from "./private-words.js";
 import type { ChatTuiController } from "./types.js";
 import { formatLaneAttentionSummary, type LaneAttentionSummary } from "../lane-attention.js";
 
@@ -78,6 +80,9 @@ const HEADING_RESET_COMMANDS: ReadonlySet<string> = new Set([
   "/clear",
   "/cls",
 ]);
+
+/** Of these the ones that leave the open chat for a new one, which has no name yet. */
+const OPENS_A_CHAT: ReadonlySet<string> = new Set(["/resume", "/continue"]);
 
 /** Openers that say nothing about the task, matched as whole words from the start, longest first. */
 const LEADING_FILLER: readonly (readonly string[])[] = [
@@ -177,11 +182,11 @@ function charCount(text: string): number {
 
 /** One word of a heading, or undefined when the token says nothing a title should show. */
 function headingWord(token: string): string | undefined {
-  // A credential the redactor masked; the masks read `[redacted]`, `[redacted-key]`, `Bearer [redacted]`.
-  if (/\[redacted/iu.test(token)) return undefined;
-  const host = URL_HOST.exec(token)?.[1];
-  // A link reads as its host (without any user:password@ part).
-  const word = (host !== undefined ? (host.split("@").pop() ?? "") : token)
+  // A link reads as its host, without the user:password@ part, where the redactor may have masked the password.
+  const host = URL_HOST.exec(token)?.[1]?.split("@").pop();
+  // Any other credential the redactor masked; the masks read `[redacted]`, `[redacted-key]`, `Bearer [redacted]`.
+  if (/\[redacted/iu.test(host ?? token)) return undefined;
+  const word = (host ?? token)
     .replace(LEADING_PUNCTUATION, "")
     .replace(TRAILING_PUNCTUATION, "");
   if (!LETTER_OR_DIGIT.test(word)) return undefined;
@@ -206,7 +211,7 @@ function withoutLeadingFiller(words: readonly string[]): readonly string[] {
  * A short heading for the task a message asks for: the first meaningful line's first words, at most
  * {@link TASK_HEADING_MAX_WORDS} and {@link TASK_HEADING_MAX_CHARS} characters, the user's own words in
  * their own case. Openers such as "can you" or "please" are dropped, a link becomes its host, and
- * anything secret-shaped is left out. Deterministic and model-free. Undefined when the message holds
+ * anything secret-shaped or private (private-words.ts) is left out. Deterministic and model-free. Undefined when the message holds
  * nothing to name (a greeting, a lone `?`), so a later message can name the task instead.
  */
 export function deriveTaskHeading(message: string): string | undefined {
@@ -217,7 +222,7 @@ export function deriveTaskHeading(message: string): string | undefined {
     .map((candidate) => candidate.trim())
     .find((candidate) => LETTER_OR_DIGIT.test(candidate));
   if (line === undefined) return undefined;
-  const tokens = redactSensitiveText(replaceControlCharsWithSpaces(line)).split(/\s+/u);
+  const tokens = withoutPrivateWords(redactSensitiveText(replaceControlCharsWithSpaces(line))).split(/\s+/u);
   const words = withoutLeadingFiller(
     tokens.map(headingWord).filter((word): word is string => word !== undefined),
   );
@@ -308,6 +313,8 @@ export interface TerminalTitle {
   noteSubmitted(text: string): void;
   /** The session's own title (`/title`, a resumed session's), which wins over the heading; undefined for none. */
   noteSessionTitle(title: string | undefined): void;
+  /** Another chat is open now. When something was said in it before, its first message is its name. */
+  noteOpened(id: string, firstMessage: () => string | undefined): void;
   noteBusy(busy: boolean): void;
   /** How the last message ended; undefined when it was stopped. It shows once nothing runs any more. */
   noteTurnEnd(end: "done" | "failed" | undefined): void;
@@ -363,6 +370,9 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   const project = options.project !== undefined ? sanitizeTitleText(options.project) : "";
   let heading: string | undefined;
   let sessionTitle: string | undefined;
+  let openId: string | undefined;
+  /** The open chat has no name yet. Its messages are there a moment after its id. */
+  let wantsName = false;
   let busy = false;
   let ended: "done" | "failed" | undefined;
   const questions = new Set<string>();
@@ -423,11 +433,14 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
         if (command !== undefined && HEADING_RESET_COMMANDS.has(command)) {
           heading = undefined;
           ended = undefined;
+          // The chat that is open can be chosen again: then it keeps the name it has in the list.
+          wantsName = openId !== undefined && OPENS_A_CHAT.has(command);
         }
       } else {
         // The sign of the message before says nothing about this one.
         ended = undefined;
         if (!line.startsWith("!") && heading === undefined) heading = deriveTaskHeading(text);
+        if (heading !== undefined) wantsName = false;
         timer ??= setTimer(flush, MESSAGE_STARTS_MS);
         return;
       }
@@ -439,6 +452,15 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
       const value = cleaned.length > 0 ? cleaned : undefined;
       if (value === sessionTitle) return;
       sessionTitle = value;
+      update();
+    },
+    noteOpened(id, firstMessage) {
+      if (id !== openId) wantsName = true;
+      openId = id;
+      const first = wantsName ? firstMessage() : undefined;
+      if (first === undefined) return;
+      wantsName = false;
+      heading = deriveTaskHeading(first) ?? heading;
       update();
     },
     noteBusy(next) {
@@ -507,6 +529,12 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
       /* the title is cosmetic */
     }
   };
+  const nameOpenChat = (): void => {
+    guarded(() => {
+      const chat = controller.openChat?.();
+      if (chat !== undefined) title.noteOpened(chat.id, chat.firstMessage);
+    });
+  };
   const submit = controller.submit.bind(controller);
   controller.submit = (text) => {
     guarded(() => title.noteSubmitted(text));
@@ -516,7 +544,10 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
   if (dispatchSlash !== undefined) {
     controller.dispatchSlash = (line) => {
       guarded(() => title.noteSubmitted(line));
-      return dispatchSlash(line);
+      const done = dispatchSlash(line);
+      // It can have opened another chat, and no status frame has to come after that.
+      void Promise.resolve(done).then(nameOpenChat, nameOpenChat);
+      return done;
     };
   }
   const viewCleared = controller.noteViewCleared?.bind(controller);
@@ -566,6 +597,7 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
           if (status.backgroundAttention !== undefined) title.noteBackgroundAttention(status.backgroundAttention);
           title.noteSessionTitle(controller.sessionTitle?.());
         });
+        nameOpenChat();
       },
     });
 }

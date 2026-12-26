@@ -1,4 +1,6 @@
 import type { UndoPlan } from "../undo-plan.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js"; import type { StandingYes } from "../take-back-yes.js";
+import type { UnlistedService } from "../unlisted-service.js";
+import type { StartState } from "./bottom-rows.js";
 import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
@@ -200,6 +202,8 @@ export interface TuiStatus {
   readonly editsAllowed?: boolean;
   /** False while the person has not said yes to the folder. */
   readonly folderTrusted?: boolean;
+  /** A check that the project ran before each step has changed or is gone: every step asks, whatever the level says. */
+  readonly checkMissing?: boolean;
   /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
   readonly temporaryPermissionMode?: {
     readonly mode: ChatPermissionMode;
@@ -281,6 +285,10 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /** The chat has no model yet, and this address of the person's own waits for the name of one. */
+  readonly unlisted?: UnlistedService | undefined;
+  /** A start that takes long says what it waits for; one that ended without a chat says so. Neither is known once the level is. */
+  readonly start?: StartState | undefined;
   /** "ready" | "thinking" | "running tools" | "error" | … */
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
@@ -649,7 +657,7 @@ export interface ChatTuiController {
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
    * The full-screen menu passes only the vendors allowed by its shared menu rule.
    */
-  loginReuse?(vendors?: readonly import("../reusable-login.js").ReusableLoginVendor[]): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
+  loginReuse?(vendors?: readonly import("../reusable-login.js").ReusableLoginVendor[]): Promise<{ ok: boolean; vendor?: string; reason?: string; readonly models?: readonly string[] }>;
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
@@ -851,6 +859,8 @@ export interface ChatTuiController {
   permissionModePending?(): boolean;
   /** Every yes that stands: of this chat, and saved for later ones. */
   standingYeses?(): readonly StandingYes[];
+  /** That skills of this folder are not used because nobody has said yes to it; undefined when there are none. */
+  skillsNotUsed?(): string | undefined;
   /** Ends a yes, in this chat and where it is saved, and says so in a sentence. */
   takeBackYes?(yes: StandingYes): string;
   /** Current browser-autonomy posture. */
@@ -908,6 +918,8 @@ export interface ChatTuiController {
   stop(): void;
   /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
   sessionTitle?(): string | undefined;
+  /** The chat that is open, once it is, and the first message in it; the terminal title names a chat that is opened again by it. */
+  openChat?(): { readonly id: string; readonly firstMessage: () => string | undefined } | undefined;
   /** The App cleared the view itself (`/clear`, `/cls`), without the controller; the terminal title starts its heading over. */
   noteViewCleared?(): void;
 }
@@ -976,6 +988,8 @@ export interface TuiOAuthLoginWaitHooks extends TuiOAuthLoginHooks {
 export interface TuiOAuthLoginResult {
   readonly ok: boolean;
   readonly vendor?: string;
+  /** The models that the company names for this account, where it tells them. */
+  readonly models?: readonly string[];
   /** The one line to show when `ok` is false. */
   readonly reason?: string;
   /** The user went back from the subscription terms card. */

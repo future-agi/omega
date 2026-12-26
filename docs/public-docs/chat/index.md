@@ -70,7 +70,9 @@ session chat-<id> ended (1 turn).
 session saved — resume: omega chat --continue --backend echo (or --session chat-<id>)
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed in a terminal, it opens the full-screen interface.
+
+Each piped line is one message. `omega chat -p "your question"` prints one answer and ends; `npm test | omega chat -p` sends the whole pipe as one message.
 
 ## Answer display and check calls
 
@@ -122,7 +124,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--rsi` | flag | off | After each turn, derive a proposed change to the agent's spec from the turn's trace and, outside `--json`, print one line, starting `[RSI]` (recursive self-improvement), that summarises it. The chat runs no evaluation of a proposal, so it adopts none |
 | `--lean`, `--organs lean\|flagship` | flag | `flagship` | Choose the organ profile; `--lean` is the no-organs profile and removes the skeptic and its check/repair calls. With a streaming provider and no other output check, lean can show text as it arrives. Separate full-screen completion checks remain. [Default display and check-call cost](#answer-display-and-check-calls) |
 | `--forge-tools`, `--forge-governed` | flag | off | Let the agent write, test and adopt new tools during the session; `--forge-governed` sends each adoption through the promotion rules and needs a configured tool store. `--no-forge-tools` wins over `--forge-tools` |
-| `--verify-gate on\|off` | choice | on for a one-shot run | After a one-shot run (a prompt given as an argument) writes, edits, moves or deletes a file, or runs a command, its answer is sent back with a reminder to run the workdir's own tests or checks, up to 3 times while none of the workdir's test entry points has passed since the change (in a workdir with none, any successful command counts). A passing `vitest`, `jest` or `tsc` run (also through `npx` or `pnpm exec`) or a package's `typecheck` script counts as a check, and a command that only reads, such as `git status` or `git diff`, does not count as a change; the answer after the third reminder is accepted. A turn that only reads files or answers gets no reminder, and an interactive session is not checked. `off` turns it off; config key `verifyGate` (`"on"` or `"off"`). With `--json` the turn record carries the counters as `verifyGate` |
+| `--verify-gate on\|off` | choice | on for a one-shot run | After a one-shot run (a prompt given as an argument) has changed files of the project, its answer is sent back once with a reminder to run the tests that cover them, unless one of the workdir's test entry points has passed since the change (in a workdir with none, any successful command counts). It is told to repair only what its own change broke, and to name the other tests that fail. A command counts as a change only when files of the project differ behind it, so a request to run the tests and report ends with the report. A passing `vitest`, `jest` or `tsc` run (also through `npx` or `pnpm exec`) or a package's `typecheck` script counts as a check, and the answer after the reminder is accepted. A turn that only reads files or answers gets no reminder, and an interactive session is not checked. `off` turns it off; config key `verifyGate` (`"on"` or `"off"`). With `--json` the turn record carries the counters as `verifyGate` |
 
 `--backend` and `--model` choose where your text goes. With neither flag, the chat uses the backend saved in `.omega/chat.config.json`. Without a saved one, it uses Vertex AI when Google Cloud credentials are in your environment, and otherwise the offline `echo` backend. An explicit `--backend` wins over a model name that points at another vendor, so text does not reach a vendor you did not name.
 
@@ -178,7 +180,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:592-640`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1062-1125`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:598-620`. The full-access posture is set at `packages/cli/src/chat-command.ts:865-958`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:355-367`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3523-3529`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:560-572`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:484-486`, and `--preaction-deny` builds a default-deny authorizer at `:487-499`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:592-640`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1062-1125`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:601-623`. The full-access posture is set at `packages/cli/src/chat-command.ts:867-964`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:355-367`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:122-126`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3535-3541`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:560-572`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:484-486`, and `--preaction-deny` builds a default-deny authorizer at `:487-499`.
 
 </details>
 
@@ -295,7 +297,7 @@ A live planner writes its own tree instead of the two-node fallback, so the plan
 
 <details><summary>Source</summary>
 
-Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:33-51`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist and the team board: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/team-draw.ts:1-4`, `packages/cli/src/chat/tui/keybindings.ts:57-58`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:206-230`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1396-1400`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:890-897`.
+Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:33-51`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist and the team board: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/team-draw.ts:1-4`, `packages/cli/src/chat/tui/keybindings.ts:57-58`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:206-230`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1400-1404`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:895-902`.
 
 </details>
 
@@ -387,7 +389,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2393-2439`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2399-2445`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -433,7 +435,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:592-640`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:389-433` and `:155-169`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:76-135` and `:492-512`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:592-640`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:392-436` and `:155-169`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:76-135` and `:497-517`.
 
 </details>
 
@@ -458,7 +460,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:592-640`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1232-1280`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1235-1283`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

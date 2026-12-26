@@ -149,6 +149,25 @@ const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
   },
 });
 
+/**
+ * Hooks under the name of their event. A list whose entries name it is brought into that form. Anything else stays in as a name that no event has, so
+ * that whoever reads the hooks says it (lifecycle-hooks.ts): a guard that is not understood must not be missing without a word.
+ */
+function hooksByEventName(raw: unknown): Record<string, unknown> {
+  if (isPlainObject(raw)) return raw;
+  const entries: readonly unknown[] = Array.isArray(raw) ? raw : [raw];
+  const hooks: Record<string, unknown[]> = {};
+  for (const entry of entries) {
+    const event = isPlainObject(entry) ? ownField(entry, "event") : undefined;
+    const isHook = isPlainObject(entry) && typeof event === "string";
+    const name = isHook ? event : (JSON.stringify(entry) ?? "nothing").slice(0, 80);
+    const list = ownField(hooks, name) ?? [];
+    hooks[name] = list;
+    if (isHook) list.push(Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "event")));
+  }
+  return hooks;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -321,7 +340,7 @@ export function parseManagedSettingsObject(raw: unknown): {
   const disableHooks = readBool(raw, "disableHooks");
   const defaultPermissionProfile = readString(raw, "defaultPermissionProfile");
   const rawHooks = ownField(raw, "hooks");
-  const hooks = isPlainObject(rawHooks) ? rawHooks : undefined;
+  const hooks = rawHooks === undefined ? undefined : hooksByEventName(rawHooks);
 
   const tools = normalizeToolPolicy(ownField(raw, "tools"));
 
@@ -412,14 +431,10 @@ export function parseManagedSettingsObject(raw: unknown): {
   let sandbox: ManagedSandboxPolicy | undefined;
   const rawSandbox = ownField(raw, "sandbox");
   if (isPlainObject(rawSandbox)) {
-    const rawConfine = readString(rawSandbox, "confineShell");
-    const confineShell: SandboxShellConfinementMode | undefined =
-      rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
-        ? rawConfine
-        : undefined;
+    const confineShell = closedUnlessKnown(rawSandbox, "confineShell", confinementMode, "required", "sandbox", "auto, required or off", errors);
     const confineMcp = readBool(rawSandbox, "confineMcp");
-    const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
+    const network = managedNetwork(rawSandbox, "network", "sandbox", egressAllowlist, errors);
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
       ...(confineMcp !== undefined ? { confineMcp } : {}),
@@ -455,8 +470,8 @@ export function parseManagedSettingsObject(raw: unknown): {
         continue;
       }
       const description = readString(entry, "description");
-      const sandboxNetwork = normalizeSandboxNetworkPolicy(readString(entry, "sandboxNetwork"));
       const egressAllowlist = readStringArray(entry, "egressAllowlist");
+      const sandboxNetwork = managedNetwork(entry, "sandboxNetwork", `permissionProfiles.${key}`, egressAllowlist, errors);
       const profileTools = normalizeToolPolicy(ownField(entry, "tools"));
       map[key] = {
         ...(description !== undefined ? { description } : {}),
@@ -1695,3 +1710,43 @@ export function permitsShortClaudeName(allowlist: readonly string[], name: strin
 export function canDenyClaude(rule: string): boolean {
   return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || modelAliasNames("anthropic").some((name) => ruleNamesModel(rule, canonicalizeModelAlias("anthropic", name), "anthropic", false));
 }
+
+const confinementMode = (word: string | undefined): SandboxShellConfinementMode | undefined => {
+  const mode = word?.trim().toLowerCase();
+  return mode === "auto" || mode === "required" || mode === "off" ? mode : undefined;
+};
+
+/**
+ * The setting `key` of `from`; undefined when it is not there. A value that Omega does not know counts as `closed`: whoever wrote a
+ * limit for a company and mistyped it must not get less than was asked for. `errors` gets one sentence that names it.
+ */
+function closedUnlessKnown<Value extends string>(
+  from: Record<string, unknown>,
+  key: string,
+  read: (word: string | undefined) => Value | undefined,
+  closed: Value,
+  where: string,
+  known: string,
+  errors: string[],
+): Value | undefined {
+  const written = ownField(from, key);
+  if (written === undefined || written === null) return undefined;
+  const value = read(typeof written === "string" ? written : undefined);
+  if (value !== undefined) return value;
+  const shown = maskEchoedSpan(typeof written === "string" ? written : (JSON.stringify(written) ?? "")).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?").slice(0, 60);
+  errors.push(`${where}.${key} is set to "${shown}", which Omega does not know. Use ${known}. Until then it counts as ${closed === "egress" ? "allowlist" : closed}.`);
+  return closed;
+}
+
+/** The network setting `key` of `from`. A value that Omega does not know means the hosts written beside it, and no network where there are none. */
+const managedNetwork = (from: Record<string, unknown>, key: string, where: string, hosts: readonly string[] | undefined, errors: string[]): SandboxNetworkPolicy | undefined =>
+  closedUnlessKnown(from, key, normalizeSandboxNetworkPolicy, hosts !== undefined && hosts.length > 0 ? "egress" : "none", where, "full, allowlist or none", errors);
+
+/** What a person is told at the start about managed settings that could not be read as they were meant. Undefined when there is nothing to say, or when they close everything: the start is refused then, with its reason. */
+export function managedSettingsNotice(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const { failClosed, errors, sourcePath } = loadManagedSettings(env);
+  if (failClosed === true || errors.length === 0) return undefined;
+  const follows = errors.some((error) => error.includes("Until then it counts as")) ? " Where this computer cannot hold to that, no command runs." : "";
+  return `The managed settings${sourcePath === undefined ? "" : ` (${sourcePath})`} have a value to correct: ${errors.join(" ")}${follows} Whoever manages this computer can correct it.`;
+}
+import { maskEchoedSpan } from "../environment-variable-name.js";

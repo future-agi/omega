@@ -24,6 +24,58 @@ describe("retryAfterMsFromHeaders", () => {
     expect(retryAfterMsFromHeaders(new Headers())).toBeUndefined();
     expect(retryAfterMsFromHeaders(new Headers({ "retry-after": "soon" }))).toBeUndefined();
   });
+  it("reads a moment on the clock of the server that names it", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-10-08T10:00:00Z") });
+    try {
+      for (const behind of [0, 7_000, 300_000, -40_000]) {
+        const server = Date.now() + behind, inTen = server + 10_000;
+        const date = new Date(server).toUTCString();
+        for (const headers of [
+          { "retry-after": new Date(inTen).toUTCString() },
+          { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(inTen) },
+          { "anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-reset": String(inTen / 1_000) },
+        ] as readonly Record<string, string>[]) {
+          expect(retryAfterMsFromHeaders(new Headers({ ...headers, date })), JSON.stringify(headers)).toBe(9_001);
+          const error = await modelProviderHttpError("x", reply(429, { ...headers, date }));
+          expect(error.retryAfterMs).toBe(9_001);
+          expect((error as unknown as Record<symbol, unknown>)[Symbol.for("omega.model-error.named-wait")]).toBe(9_001);
+        }
+        const limits = modelProviderRateLimitFromHeaders(new Headers({ date, "anthropic-ratelimit-requests-reset": new Date(inTen).toISOString() }));
+        expect(limits?.resetAtMs).toBe(Date.now() + 9_001);
+      }
+      expect(retryAfterMsFromHeaders(new Headers({ date: "yesterday", "retry-after": "Thu, 08 Oct 2026 10:00:07 GMT" }))).toBe(7_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("reads the moment at which a used-up limit ends, and no other moment", () => {
+    const now = Date.parse("2026-10-08T10:00:00Z"), end = now + 9_000_000;
+    const wait = (headers: Record<string, string>) => retryAfterMsFromHeaders(new Headers(headers), now);
+    const plan = { "anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-reset": String(end / 1000) };
+    expect(wait(plan)).toBe(9_000_000);
+    expect(wait({ ...plan, "retry-after": "344" })).toBe(344_000);
+    expect(wait({ ...plan, "anthropic-ratelimit-unified-status": "allowed_warning" })).toBeUndefined();
+    expect(wait({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(end) })).toBe(9_000_000);
+    expect(wait({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(end / 1000) })).toBe(9_000_000);
+    expect(wait({ "x-ratelimit-remaining": "3", "x-ratelimit-reset": String(end) })).toBeUndefined();
+    for (const reset of ["", "soon", "60", String(now - 1), "1e300", "-5"]) {
+      expect(wait({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset }), reset).toBeUndefined();
+    }
+  });
+  it("says that the plan is used up when only a header tells it", async () => {
+    const said = async (headers: Record<string, string>, status = 429) => (await modelProviderHttpError("x", reply(status, headers))).message;
+    const plan = { "anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-representative-claim": "five_hour" };
+    expect(await said(plan)).toBe('Model provider x failed: 429 {"error":{"message":"slow down"}} Plan usage limit reached.');
+    expect(await said({ ...plan, "anthropic-ratelimit-unified-representative-claim": "seven_day_opus" })).toMatch(/ Plan usage limit reached for this model\.$/);
+    expect(await said({ "x-ratelimit-exceeded": "quota_exceeded" })).toMatch(/ Plan usage limit reached\.$/);
+    for (const [headers, status] of [[{ ...plan, "anthropic-ratelimit-unified-status": "allowed" }, 429], [plan, 529], [{ "x-ratelimit-exceeded": "requests" }, 429]] as const) {
+      expect(await said(headers, status)).toBe(`Model provider x failed: ${status} {"error":{"message":"slow down"}}`);
+    }
+  });
+  it("does not send a request again when a spending limit of the month is reached", async () => {
+    const body = JSON.stringify({ error: { type: "rate_limit_error", message: "You have reached your API usage limits.", details: { error_code: "enforced_spend_limit_reached" } } });
+    expect(isRefusedModelRequest(await modelProviderHttpError("x", reply(429, {}, body)))).toBe(false);
+  });
   it("captures request and token allowance headers without exposing their values in the error message", () => {
     const now = Date.parse("2026-10-08T10:00:00Z");
     expect(modelProviderRateLimitFromHeaders(new Headers({

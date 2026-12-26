@@ -33,7 +33,7 @@ import {
 } from "../chat-gate-agreement.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, formatApprovalMaskedNotice, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { confirmAddressed, hasControlPromptTransport, withControlPrompt } from "./terminal-io.js";
-import { pauseChatActivity } from "./activity-indicator.js"; import { askOnceMore, lineChoice, noLineAnswer, QUICK_PICK_QUESTION, type QuestionLine, readableAnswer, saysNo, type YesInLine, YES_OR_NO_QUESTION } from "./answer-words.js";
+import { pauseChatActivity } from "./activity-indicator.js"; import { askOnceMore, CHAT_FIRST_QUESTION, lineChoice, noLineAnswer, QUICK_PICK_QUESTION, type QuestionLine, readableAnswer, saysNo, saysOnlyNow, type YesInLine, YES_OR_NO_QUESTION, EDIT_QUICK_PICK_QUESTION, YES_NO_OR_SESSION_QUESTION } from "./answer-words.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
@@ -60,7 +60,7 @@ import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js"
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
-import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { commandAnswerKey, SessionToolApprovals } from "./session-tool-approvals.js"; import { approvalAlwaysLine, approvalRunsLines } from "./approval-runs-lines.js";
+import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { commandAnswerKey, SessionToolApprovals } from "./session-tool-approvals.js"; import { approvalAlwaysLine, approvalRunsLines, approvalSessionLine, chatFirstAnswer } from "./approval-runs-lines.js";
 import { safeReportText, safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { commandsOfCall, commandsStartedByCall, commandsWrittenInCall } from "./tool-rule-commands.js"; import { terminalExecPlanOf } from "./terminal-exec-plan.js"; import { FAR_ACT_FACTOR, farAct, mayActFar, whomItEnds } from "./far-acts.js"; import { farActOfScripts } from "./far-scripts.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
@@ -156,7 +156,7 @@ async function approveFileWrite(
     if (!json) {
       const color = io.color ?? process.env.NO_COLOR === undefined;
       writeOut(io, renderEditDiffCard(pathArg, diff, isNew, color,
-        hasHiddenApprovalText([request.toolName, request.arguments, current]), origin, whole, outside?.card.outsideFolder?.rows));
+        hidesInEdit(request, current), origin, whole, outside?.card.outsideFolder?.rows, offer?.card));
     }
   };
   const resumeActivity = pauseChatActivity(io);
@@ -174,7 +174,7 @@ async function approveFileWrite(
       const preview = writeApprovalPreviewWithCount(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
       ({ approved, cause } = await confirmOutcome(io, {
         command: `${outside?.verb ?? "write"} ${pathArg}`,
-        ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
+        ...(hidesInEdit(request, current) ? { hasHiddenControlCharacters: true } : {}),
         ...(preview.maskedSpanCount > 0 ? { maskedSpanCount: preview.maskedSpanCount } : {}),
         risk: "high",
         factor: "file_edit",
@@ -187,18 +187,20 @@ async function approveFileWrite(
         ...(outside?.card ?? editWorkspaceScope(sandbox, pathArg))
       }));
     } else {
-      approved = await confirmOnLine(io, { command: `write ${pathArg}`, risk: "high", factor: "file_edit" },
+      const grants = editGrants(offer), forChat = grants.onApprovalScope !== undefined;
+      approved = await confirmOnLine(io, { command: `write ${pathArg}`, risk: "high", factor: "file_edit", ...grants },
         (_request, origin) => renderDiff(origin),
-        (answer) => {
-          const token = answer?.trim().toLowerCase(), isYes = token === "y" || token === "yes";
+        (answer, asked) => {
+          const token = answer?.trim().toLowerCase(), isForChat = forChat && (token === "s" || token === "session"), isYes = isForChat || token === "y" || token === "yes";
           if (token === "n" || token === "no") return false;
+          if (whole && isForChat) void asked.onApprovalScope?.("session");
           if (whole) return isYes ? true : undefined;
           if (!isYes && token !== "v" && token !== "view") return undefined;
           // A yes counts only for rows that were on the screen, and nobody hears that they declined.
           if (isYes) writeOut(io, "  Not written yet: only a part of the change was on the screen. Here is all of it.\n");
           whole = true;
           return "show-all";
-        }, YES_OR_NO_QUESTION);
+        }, forChat ? YES_NO_OR_SESSION_QUESTION : YES_OR_NO_QUESTION);
     }
     return approved
       ? { approved: true, reason: `Edit applied to ${pathArg} (operator-approved).`, reviewerId: CHAT_CONFIRM_REVIEWER }
@@ -246,9 +248,10 @@ const FILE_WRITE_DECLINED_REASON = (pathArg: string): string =>
  * the unified diff (`approval-edit-preview.ts`). Fail-closed exactly as before: no answer is a deny.
  *
  * No "always" (`grants` never holds it): the card's `command` is `edit <path>`, a label, and a saved rule
- * keyed on it would approve every future edit of that file — far more than the one diff read. A card
- * surface (an interactive `io.confirm`) also offers "session": all edits, new files and renames in the folder
- * the card names, for the rest of the chat ({@link answerToEdit}). The mode stays what the person picked.
+ * keyed on it would approve every future edit of that file — far more than the one diff read. A person in
+ * front of either chat also gets "session": all edits, new files and renames in the folder the card names, for
+ * the rest of the chat ({@link answerToEdit}). The mode stays what the person picked. The line chat prints a long
+ * change only in part, and then it offers this one change and no more.
  */
 async function approveFileEdit(
   request: ToolApprovalRequest,
@@ -265,15 +268,17 @@ async function approveFileEdit(
     current = undefined;
   }
   const edit = editApprovalPayload(pathArg, current, request.arguments);
+  const change = editApprovalPreview(pathArg, current, request.arguments, Number.POSITIVE_INFINITY);
+  const shown = io.confirm !== undefined ? change : editApprovalPreview(pathArg, current, request.arguments, APPROVAL_PREVIEW_MAX_LINES);
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: `edit ${pathArg || "(unknown path)"}`,
-    ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
+    ...(hidesInEdit(request, current) ? { hasHiddenControlCharacters: true } : {}),
     risk: "high",
     factor: "file_edit",
     kind: "file_edit",
     tool: String(request.toolName),
-    detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
-    ...(isTty && io.confirm !== undefined ? editGrants(offer) : { grants: [] }),
+    detail: shown,
+    ...(!isTty ? { grants: [] } : shown === change ? editGrants(offer) : { ...editGrants(offer), grants: [] }),
     ...(edit !== undefined ? { edit } : {}),
     ...editWorkspaceScope(sandbox, pathArg)
   });
@@ -642,8 +647,8 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  /** True when /undo of this chat can bring the file back that a `file_delete` names. The card says so only then. */
-  undoKeeps?: (path: string) => boolean,
+  /** True when /undo of this chat can bring the file back that a `file_delete` names, or with `isChange` a write or an edit. The card says so only then. */
+  undoKeeps?: (path: string, isChange?: boolean) => boolean,
   /** The card of a command offers an answer for the rest of the chat ("session"). It covers exactly that command line. */
   remembersCommands = false,
   permissionMode?: () => ChatPermissionMode,
@@ -863,8 +868,8 @@ function makeChatApproveToolBase(
     const ownFileTool = builtIn === "file_write" || builtIn === "edit_file";
     // "2" on an earlier card of an edit, a new file or a rename: it covers this one in the folders that card named.
     const editOffer = HELD.edits && (ownFileTool || isOwnFileMove(request)) && lane === undefined && personAnswers(io, isTty) && trustAllowsAutoApprovals?.refused?.() !== true
-      ? answerToEditRequest(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), chatToolApprovals, trustAllowsAutoApprovals?.() === true) : undefined;
-    const editCovered = editOffer?.covered === true && !forcedAskByPolicy && !hasHiddenApprovalText([request.toolName, request.arguments]);
+      ? answerToEditRequest(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), chatToolApprovals, trustAllowsAutoApprovals?.() === true, !chatShellConfined(sandbox) && !chatShellUnconfined(sandbox), undoKeeps) : undefined;
+    const editCovered = editOffer?.covered === true && !forcedAskByPolicy && !hidesInEdit(request);
     const editApproved = { approved: true, reason: `Session approval matched edits in ${editOffer?.card.place ?? "this folder"}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
     if (ownFileTool && builtIn === "file_write") {
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write).
@@ -961,11 +966,11 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, commandAnswers,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, asksFarActs: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, asksFarActs: true, editsRun: mode === "auto-edit" });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, commandAnswers, lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
-        honorRememberedApprovals: false, asksFarActs: true,
+        honorRememberedApprovals: false, asksFarActs: true, editsRun: mode === "auto-edit",
         ...SHELL_LINE_ESCALATIONS
       });
     }
@@ -1080,12 +1085,12 @@ export async function inspectBeforeApproval(sandbox: LocalSandbox, request: Tool
 
 /**
  * Does this shell-like call run a delete program the sandbox ASKS about (`confined_file_delete`: `rm`
- * while the shell is kernel-confined), or a line it could not check to its end? Such a call is asked every time — no mode, session grant or
+ * while the shell is kernel-confined), a git command that can lose work, or a line it could not check to its end? Such a call is asked every time — no mode, session grant or
  * saved rule skips it.
  */
 async function isAskedEveryTime(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<boolean> {
   const inspection = await inspectBeforeApproval(sandbox, request);
-  return canLoseWork(inspection) || inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete" || entry.factor === UNFINISHED_LINE_FACTOR) === true;
+  return canLoseWork(inspection) || inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete" || entry.factor === UNFINISHED_LINE_FACTOR) === true || await startsReplacingPush(request, sandbox, sandboxScopeFromSandbox(sandbox));
 }
 
 /**
@@ -1160,6 +1165,8 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
   readonly honorRememberedApprovals?: boolean;
   /** Ask about the commands of far-acts.ts each time. Not in full access. */
   readonly asksFarActs?: boolean;
+  /** The level is auto-edit: changes to files of the project run without a question. */
+  readonly editsRun?: boolean;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -1240,8 +1247,9 @@ async function approveTerminalCommand(
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
   const detailLines = [
-    ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
-    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
+    // The question of the full-screen chat names the open folder itself.
+    ...(cwd !== undefined && !(io.confirm !== undefined && isOpenFolder(sandboxScopeFromIo(io), cwd)) ? [`cwd: ${cwd}`] : []),
+    ...(outsidePath !== undefined && !isTextOfProgram(command, outsidePath) ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : []),
     ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])
   ];
@@ -1354,7 +1362,7 @@ async function approveTerminalCommand(
   };
   const answerText = evaluatedByShell ? command : answerLine;
   const answerToLine = commandAnswers === undefined || answersRoot === undefined || !personAnswers(io, isTty) ? undefined : answerToCommand({
-    root: answersRoot, line: git?.outline ?? answerText, writes: git?.commands, leaves: git?.leaves, cwd, callId: String(request.callId), key: answerKey, answers: commandAnswers, standing, factor, ends,
+    root: answersRoot, line: git?.outline ?? answerText, writes: git?.commands, leaves: git?.leaves, cwd, callId: String(request.callId), key: answerKey, answers: commandAnswers, standing, factor, ends, editsRun: options.editsRun === true,
     stopped: far !== undefined || trifectaEgress || hiddenInput || stdin !== undefined || outsidePath !== undefined || untrustedArtifactEscalated || confinedDelete !== undefined
       || unresolved !== undefined || gitStarts.length > 0 || directoryTrustAllowsAutoApprovals?.refused?.() === true,
     kept: () => keptFamilies(durableApprovalRules?.() ?? []),
@@ -1554,7 +1562,12 @@ async function approveNonShellTool(
     ? undefined
     : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustedFolder) === true, durableApprovalRules);
   if (trustedFolder && rememberedNonShell !== undefined) return rememberedNonShell; // elsewhere it only tells a script what it lacks
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustedFolder));
+  // A yes for a connector's tool counts for every call of it, but not after the chat read something from outside together with private data.
+  const wide = trustedFolder && !trifectaEgress ? connectorYes(request) : undefined, everyCall = wide?.key;
+  if (everyCall !== undefined && sessionApprovedNonShellCommands?.allows(everyCall, request, trustedFolder) === true) {
+    return { approved: true, reason: `Session approval matched every call of ${request.toolName}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
+  }
+  const ruleFields = wide !== undefined ? connectorGrants(wide, baseRuleFields, everyCall === undefined ? undefined : sessionApprovedNonShellCommands?.onCard(everyCall, request, trustedFolder, wide.covers)) : withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustedFolder));
   const fullArgsDetail = (editOffer ?? webOffer)?.shows !== undefined ? undefined : nonShellFullArgsDetail(request, assessment.preview);
   const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
   // A card on the screen says it in words; the text card of the line chat stays as scripts know it.
@@ -1566,9 +1579,9 @@ async function approveNonShellTool(
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
     ...(trifectaEgress ? { ...ruleFields, ...(webOffer === undefined ? {} : { yes: { ...withoutAnswer(webOffer.card), always: AFTER_READING } }) } : webOffer !== undefined ? webGrants(webOffer, webFetchEgress?.highEntropy === true, () => { grantedSessionScope = true; for (const host of webFetchEgress?.unallowlistedHosts ?? []) onEgressHostRecorded?.(host, "session_grant"); }) : editOffer !== undefined ? editGrants(editOffer) : ruleFields),
-    ...(plain === undefined ? {} : { yes: {
+    ...(plain === undefined ? wide === undefined ? {} : { yes: wide.card } : { yes: {
       ...plain.card, shows: plain.shows, ...(plainFields === "" ? {} : { fields: plainFields }),
-      ...(trifectaEgress ? { because: "this chat has read web pages and private data" } : { again: `don't ask again for exactly this ${UNTIL_CLOSED}`, brief: "exactly this", note: "It covers the same tool with the same fields. Anything else still asks." })
+      ...(trifectaEgress ? { because: "this chat has read web pages and private data" } : wide !== undefined ? wide.card : { again: `don't ask again for exactly this ${UNTIL_CLOSED}`, brief: "exactly this", note: "It covers the same tool with the same fields. Anything else still asks." })
     } })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
@@ -2644,7 +2657,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
         if (explanation.length > 0) {
           writeOut(io, explanation);
         }
-      }, decideConfirmChoice);
+      }, decideConfirmChoice, isChatFirst(request) ? CHAT_FIRST_QUESTION : request.kind === "file_edit" ? EDIT_QUICK_PICK_QUESTION : QUICK_PICK_QUESTION);
       return { approved };
     }
     // Non-interactive with no handler: fail-closed deny. A high/critical command never runs unattended.
@@ -2660,9 +2673,13 @@ function offersLineSessionGrant(request: ChatConfirmRequest): boolean {
   return grants === undefined || grants.includes("session");
 }
 
+/** The answer for the chat stands first on this card, so a plain yes gives it. */
+const isChatFirst = (request: ChatConfirmRequest): boolean => request.yes?.chatFirst === true && offersLineSessionGrant(request);
+
 /** Map the listed quick picks to a decision; an invalid or missing answer has no decision. */
 function decideConfirmChoice(answer: string | undefined, request: ChatConfirmRequest): boolean | undefined {
-  const choice = lineChoice(answer);
+  const said = lineChoice(answer);
+  const choice = !isChatFirst(request) ? said : saysOnlyNow(answer ?? "") ? "once" : said === "once" ? "session" : said;
   if (choice === "once") return true;
   if (choice === "deny") return false;
   if (choice === "session" && offersLineSessionGrant(request)) {
@@ -2731,7 +2748,8 @@ export function renderConfirmGate(
     ? confirmFactorReason(request.factor)
     : "no specific factor supplied; gated conservatively";
   const sandboxScope = options.sandboxScope?.trim();
-  const choices = offersLineSessionGrant(request) ? CONFIRM_QUICK_PICK_CHOICES : CONFIRM_ONCE_ONLY_CHOICES;
+  const choices = !offersLineSessionGrant(request) ? CONFIRM_ONCE_ONLY_CHOICES
+    : request.yes !== undefined && isChatFirst(request) ? `[y] ${chatFirstAnswer(request.yes)} / [o] only this time / [d] deny` : CONFIRM_QUICK_PICK_CHOICES;
   const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([
     request.command, request.tool, request.detail, request.risk, request.factor, request.kind, request.origin,
     reason, options.sandboxScope
@@ -2754,7 +2772,7 @@ export function renderConfirmGate(
     ...(request.yes === undefined ? [] : approvalRunsLines(request.yes).flatMap((line, at) => renderSafetyCardField(at === 0 ? "runs" : "", line))),
     ...(request.yes?.always === undefined ? [] : renderSafetyCardField("why", approvalAlwaysLine(request.yes))),
     ...(request.yes?.once === undefined ? [] : renderSafetyCardField("once", `${request.yes.once}${request.yes.brief === undefined ? "" : `: ${request.yes.brief}, until your next message`}.`)),
-    ...(request.yes?.again === undefined || !offersLineSessionGrant(request) ? [] : renderSafetyCardField("session", [`yes, and ${request.yes.again}.`, ...(request.yes.note === undefined ? [] : [request.yes.note]), ...(request.yes.beware ?? [])].join(" "))),
+    ...(request.yes?.again === undefined || !offersLineSessionGrant(request) ? [] : renderSafetyCardField(isChatFirst(request) ? "yes" : "session", approvalSessionLine(request.yes))),
     ...renderSafetyCardField("choices", choices)
   ];
   return [
@@ -3778,11 +3796,13 @@ import { bringsOutsideText } from "./settled-lane-results.js"; import { refuseTo
 import { changeNextRun } from "./changed-run.js";
 import { keptFamilies, UNTIL_CLOSED } from "./kept-families.js";
 import { withoutSearchPatterns } from "./search-patterns.js";
-import { withReplacedParts } from "./plain-command-line.js";
+import { withReplacedParts } from "./plain-command-line.js"; import { startsReplacingPush } from "./replacing-push.js";
 import { openFolder, type LineChange } from "./looking-commands.js";
 import { outsideBehindCd } from "./yes-kinds.js";
 import type { CardYes } from "./types.js";
+import { isOpenFolder, isTextOfProgram } from "./place-on-card.js";
 import { plainCall } from "./plain-tool-card.js";
+import { connectorYes, type ConnectorYes } from "./connector-yes.js";
 
 /** A person sits at this chat and can be shown a card: not a script, one prompt given at the start, or a program that answers. */
 function personAnswers(io: ChatCommandIo, isTty: boolean): boolean {
@@ -3823,11 +3843,11 @@ function webGrants({ card, keep }: WebAnswer, holdsSecret: boolean, onKept: () =
 }
 
 /** What the chat's answers say about a call of Omega's own edit tools. A fence around commands does not matter for them. */
-function answerToEditRequest(request: ToolApprovalRequest, root: string | undefined, answers: SessionToolApprovals, trustedFolder: boolean): EditAnswer | undefined {
+function answerToEditRequest(request: ToolApprovalRequest, root: string | undefined, answers: SessionToolApprovals, trustedFolder: boolean, isLoose: boolean, undoKeeps?: (path: string, isChange?: boolean) => boolean): EditAnswer | undefined {
   if (root === undefined) return undefined;
   const from = stringField(request.arguments, "from"), to = stringField(request.arguments, "to"), file = stringField(request.arguments, "path");
   if (from !== undefined && to !== undefined && ownField(request.arguments, "overwrite") === true) return undefined;
-  const where = { root, answers, standing: { trustedFolder, fenced: true } }, move = moveOf(request.callId, request.arguments);
+  const where = { root, answers, standing: { trustedFolder, fenced: true }, freeCommands: trustedFolder && isLoose, ...(undoKeeps === undefined ? {} : { undoKeeps: (one: string) => undoKeeps(one, true) }) }, move = moveOf(request.callId, request.arguments);
   if (move !== undefined) return answerToMoves(where, move, answers.facts.replyOf(request.callId).flatMap((call) => call.name === request.toolName ? moveOf(call.id, call.arguments) ?? [] : []));
   return file === undefined ? undefined : answerToEdit(where, { write: file });
 }
@@ -4052,3 +4072,19 @@ const foldersAdded = (words: readonly string[]): string[] =>
 
 /** Whether a command line names a file or a folder that holds keys or passwords: `.env`, `~/.ssh`, `~/.aws`. */
 export const namesPrivateFile = (line: string): boolean => sensitivePathSource(line, "command") !== undefined;
+
+/** Hidden characters in the call of an edit tool or in the file. The line ends of Windows hide nothing in a text; in a path they do. */
+function hidesInEdit(request: ToolApprovalRequest, current?: string): boolean {
+  const args = Object.entries(request.arguments ?? {});
+  const isText = ([key]: readonly [string, unknown]): boolean => /^(?:content|oldString|newString|edits)$/.test(key);
+  const plain = (text: unknown): unknown =>
+    typeof text === "string" ? text.replace(/\r\n/g, "\n") : text !== null && typeof text === "object" ? Object.entries(text).map((one) => one.map(plain)) : text;
+  return hasHiddenApprovalText([request.toolName, args.filter((one) => !isText(one)), plain(args.filter(isText)), plain(current)]);
+}
+
+/** The choices of a connector's card: once, and the whole tool for this chat where a yes can cover it. */
+function connectorGrants({ card }: ConnectorYes, base: Pick<ChatConfirmRequest, "ruleKey" | "grants">, keep: (() => void) | undefined): Pick<ChatConfirmRequest, "ruleKey" | "grants" | "onApprovalScope"> {
+  if (card.again === undefined || keep === undefined) return { ...base, grants: [] };
+  // An answer that is saved is for this very call, as before.
+  return { ...base, onApprovalScope: laneLocalApprovalGrant((scope) => { if (scope === "session") keep(); }) };
+}

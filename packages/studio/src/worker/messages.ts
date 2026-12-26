@@ -94,6 +94,8 @@ export interface StudioWorkerResumePoint {
 
 export interface StudioWorkerRunRequest {
   readonly attempt: string;
+  /** The Studio run the attempt is of, when it has an id before the attempt's first event. */
+  readonly runId?: string;
   readonly entryId: string;
   readonly input: AgentWorkflowRunInput["input"];
   readonly context: Omit<AgentWorkflowRunInput, "input" | "signal">;
@@ -181,6 +183,8 @@ export interface StudioParentCalls {
   steer: [{ readonly runId: string; readonly message: string; readonly from?: string }, RunSteerOutcome];
   /** Apply a society control to the society registry in the worker process. */
   societyControl: [StudioSocietyControlCall, StudioSocietyControlOutcome];
+  /** Ends the chosen helpers of runs whose turn may be over, and answers the runs that still have one (subagents/running-helpers.ts). */
+  helpers: [{ readonly end: readonly string[] | "all" }, { readonly runIds: readonly string[] }];
   forgetBridgeThread: [{ readonly entryId: string; readonly threadId: string }, boolean | "ambiguous"];
   /** Deployment data erase: `stop` stops every live bridge child in the worker and refuses new starts; `allow` lifts the refusal. */
   bridgeLifecycle: [{ readonly action: "stop" | "allow" }, { readonly stopped: number }];

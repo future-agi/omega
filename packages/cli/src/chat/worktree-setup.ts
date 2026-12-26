@@ -3,7 +3,8 @@ import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { isProviderCredentialEnvName, isSensitiveSecretFieldName } from "@omega/core";
-import { startCache } from "../compile-cache-folder.js"; import { execGit } from "./git-exec.js";
+import { startCache } from "../compile-cache-folder.js";
+import { execGit } from "./git-exec.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { HOOK_ENV_ALLOWLIST, runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 
@@ -139,7 +140,9 @@ export async function setupCreatedWorktree(
       ...(input.env !== undefined ? { env: input.env } : {}),
     });
   if (!trusted) {
-    return { ...EMPTY_RESULT, skipped: true };
+    // Nothing of the project runs. A hook of the company's does, in every folder.
+    const hook = await runCreateHook(input);
+    return { ...EMPTY_RESULT, ...hook, ok: hook.errors.length === 0, skipped: true };
   }
 
   const loaded = await loadWorktreeSetupConfig(input.sourceRoot);
@@ -197,23 +200,9 @@ export async function setupCreatedWorktree(
 
   let hookRan = false;
   if (errors.length === 0) {
-    const hook = await runWorkspaceLifecycleHooks({
-      workspaceRoot: input.sourceRoot,
-      event: "WorktreeCreate",
-      trusted,
-      ...(input.env !== undefined ? { env: input.env } : {}),
-      hookCwd: input.worktreeRoot,
-      worktreePath: input.worktreeRoot,
-      worktreeBranch: input.branch,
-      worktreeCreated: true,
-    });
-    hookRan = hook.outcomes.length > 0;
-    if (hook.blocked) errors.push(hook.blockReason ?? "WorktreeCreate hook blocked setup.");
-    for (const outcome of hook.outcomes) {
-      if (outcome.outcome === "error" || outcome.outcome === "timeout") {
-        errors.push(outcome.error ?? `WorktreeCreate hook ${outcome.outcome}.`);
-      }
-    }
+    const hook = await runCreateHook(input);
+    hookRan = hook.hookRan;
+    errors.push(...hook.errors);
   }
 
   return {
@@ -225,6 +214,30 @@ export async function setupCreatedWorktree(
     hookRan,
     skipped: false,
     errors,
+  };
+}
+
+async function runCreateHook(
+  input: WorktreeSetupInput,
+): Promise<Pick<WorktreeSetupResult, "hookRan" | "errors">> {
+  const { blocked, blockReason, outcomes } = await runWorkspaceLifecycleHooks({
+    workspaceRoot: input.sourceRoot,
+    event: "WorktreeCreate",
+    ...(input.trusted !== undefined ? { trusted: input.trusted } : {}),
+    ...(input.env !== undefined ? { env: input.env } : {}),
+    hookCwd: input.worktreeRoot,
+    worktreePath: input.worktreeRoot,
+    worktreeBranch: input.branch,
+    worktreeCreated: true,
+  });
+  return {
+    hookRan: outcomes.length > 0,
+    errors: [
+      ...(blocked ? [blockReason ?? "WorktreeCreate hook blocked setup."] : []),
+      ...outcomes
+        .filter(({ outcome }) => outcome === "error" || outcome === "timeout")
+        .map(({ error, outcome }) => error ?? `WorktreeCreate hook ${outcome}.`),
+    ],
   };
 }
 
@@ -398,7 +411,8 @@ function runSetupCommand(
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
-    }); const ended = startCache()?.started(); // the project's setup runs without a sandbox
+    });
+    const ended = startCache()?.started(); // the project's setup runs without a sandbox
     const output: Buffer[] = [];
     let bytes = 0;
     const capture = (chunk: Buffer): void => {
@@ -423,7 +437,8 @@ function runSetupCommand(
     }, SETUP_TIMEOUT_MS);
     const finish = (error?: Error): void => {
       if (settled) return;
-      settled = true; ended?.(true);
+      settled = true;
+      ended?.(true);
       clearTimeout(timer);
       if (error !== undefined) reject(error);
       else resolve();
@@ -459,9 +474,9 @@ function failedResult(error: string): WorktreeSetupResult {
 }
 
 function errorSummary(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error))
-    .replace(/\s+/gu, " ")
-    .slice(0, 300);
+  return error instanceof GitProgramRefusal
+    ? error.tell()
+    : (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").slice(0, 300);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.

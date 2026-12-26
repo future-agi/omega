@@ -44,6 +44,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: how long a person waits for the lists of their own services (ANSWER_MS) after `/model <name>`. It must end with
   // motion off too, or a service that does not answer holds the question for the key back.
   "ask-own-services.ts",
+  // Non-animation: asks a service that does not answer yet once more after a while (ASK_AGAIN_MS), so that its models come by
+  // themselves; with motion off too.
+  "components/OwnServiceScreen.tsx",
   // Non-animation: the offline slash-command bridge's time-out and "still running" notice
   // (TUI-BRIDGE-003) — a deadline on a boot that can hang, which must fire with motion off.
   "backend-bridge.ts",

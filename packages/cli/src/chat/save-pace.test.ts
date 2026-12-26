@@ -1,11 +1,19 @@
-import { InMemoryDurableRunStore, type DurableRunPatch } from "@omega/core";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { InMemoryDurableRunStore, type DurableRunPatch, type Message } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstructionFileEvents } from "./instruction-file-events.js";
 import { restAfterWrite } from "./save-pace.js";
 import {
   afterPendingToolOutputs,
+  outputsNotListed,
+  outputsWithoutCard,
   persistToolOutputArtifact,
   restoreToolOutputArtifacts,
+  saveWaitingToolOutputs,
+  toolOutputSessionDirectory,
+  writeToolOutputFile,
   type StoredToolOutputArtifact,
 } from "./tui/tool-output-artifacts.js";
 
@@ -99,9 +107,129 @@ describe("saving with every step", () => {
     });
   });
 
-  it("writes the names of read files together once a write takes long", async () => {
+  it("writes the cards of a running turn when as many are new as the saved chat holds, and the rest at the end of the turn", async () => {
     vi.useFakeTimers();
-    const { store, id, sessionId, record, write } = await slowStore(() => 100);
+    const { store, id, write } = await slowStore(() => 0);
+    const saved = async () => restoreToolOutputArtifacts((await store.get(id))!);
+    for (let n = 0; n < 300; n += 1) await persistToolOutputArtifact(store, id, card(n), 1);
+    expect(write.mock.calls.length).toBeLessThanOrEqual(10);
+    expect((await saved()).length).toBeGreaterThanOrEqual(150);
+    await saveWaitingToolOutputs(store);
+    const rows = await saved();
+    expect(rows.map((row) => row.artifactId)).toEqual(
+      Array.from({ length: 300 }, (_, n) => `card-${n}`),
+    );
+    expect(rows.filter((row) => row.output !== undefined)).toHaveLength(200);
+    // One that comes between two messages does not wait.
+    await persistToolOutputArtifact(store, id, card(300));
+    expect(await saved()).toHaveLength(301);
+    await saveWaitingToolOutputs(store);
+    expect(write.mock.calls.length).toBeLessThanOrEqual(12);
+  });
+
+  it("brings nothing back into a chat that another window has deleted meanwhile", async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    const { store, id, sessionId, record } = await slowStore(() => 0);
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-cards-"));
+    const outputs = path.join(folder, "tool-output", "chat");
+    mkdirSync(outputs, { recursive: true });
+    const onDisk = (n: number) => {
+      const outputPath = path.join(outputs, `${n}.txt`);
+      writeFileSync(outputPath, `text ${n}`);
+      return { ...card(n), outputPath };
+    };
+    const events = new InstructionFileEvents();
+    events.restore(sessionId, record, store, "/work");
+    const read = async (n: number) =>
+      events.record(
+        sessionId,
+        { id: `c${n}`, name: "file_read", ok: true, content: { path: `f${n}.txt` } },
+        { id: `c${n}`, name: "file_read", arguments: {} },
+      );
+    try {
+      for (let n = 0; n < 7; n += 1) {
+        await persistToolOutputArtifact(store, id, onDisk(n), 10_000);
+        await read(n);
+      }
+      await vi.advanceTimersByTimeAsync(1_000);
+      const metadata = (await store.get(id))!.metadata ?? {};
+      const names = Object.keys(metadata).filter((key) => key.startsWith("instructionFileTouch:"));
+      expect(names).toHaveLength(4);
+      await store.update(id, {
+        metadata: { deletedAt: new Date(11_000).toISOString(), chatToolOutputArtifacts: [] },
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      // The turn goes on in this window: what it reads now can hold the deleted words too.
+      await persistToolOutputArtifact(store, id, onDisk(7), 10_000);
+      await saveWaitingToolOutputs(store);
+      await events.endTurn();
+      const after = (await store.get(id))!;
+      expect(restoreToolOutputArtifacts(after)).toEqual([]);
+      expect([4, 5, 6, 7].map((n) => existsSync(path.join(outputs, `${n}.txt`)))).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(
+        Object.keys(after.metadata ?? {}).filter((key) => key.startsWith("instructionFileTouch:")),
+      ).toHaveLength(4);
+      await persistToolOutputArtifact(store, id, onDisk(8), 12_000);
+      expect(restoreToolOutputArtifacts((await store.get(id))!)).toHaveLength(1);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("finds the long outputs again whose card the end of the process took, and says how many it does not know", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-cards-"));
+    try {
+      const outputs = path.join(root, "tool-output");
+      const [first, second] = ["call_1", "call_2", "call_3"].map(
+        (id) => writeToolOutputFile(outputs, "chat", id, `text of ${id}`)!,
+      );
+      const record = {
+        metadata: { chatToolOutputArtifacts: [{ ...card(1), outputPath: first!.outputPath }] },
+      };
+      const call = { id: "call_2", name: "file_read", arguments: { path: "notes/2.md" } };
+      const steps = [
+        { role: "assistant", content: "", toolCalls: [call] },
+        { role: "tool", name: "file_read", toolCallId: "call_2", content: "text" },
+      ] as unknown as Message[];
+      const folder = toolOutputSessionDirectory(outputs, "chat");
+      const { found, others } = outputsWithoutCard(record, folder, steps);
+      const { artifactId, outputPath } = second!;
+      const seen = { artifactId, outputPath, name: "file_read", state: "ok", detail: "notes/2.md" };
+      expect(found).toEqual([seen]);
+      expect(others).toBe(1);
+      expect(outputsNotListed(others, folder).text).toContain(
+        `1 more long output is not listed here`,
+      );
+      expect(outputsWithoutCard({}, path.join(outputs, "none"), steps)).toEqual({
+        found: [],
+        others: 0,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("removes what it wrote for a chat that was erased meanwhile", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-cards-"));
+    try {
+      const { store, id } = await slowStore(() => 0);
+      const file = writeToolOutputFile(path.join(root, "tool-output"), "chat", "call_1", "text")!;
+      vi.spyOn(store, "get").mockResolvedValue(undefined);
+      await persistToolOutputArtifact(store, id, { ...card(1), outputPath: file.outputPath }, 1);
+      expect(existsSync(file.outputPath)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes the names of read files when as many are new as the saved chat holds, and the rest at the end of the turn", async () => {
+    vi.useFakeTimers();
+    const { store, id, sessionId, record, write } = await slowStore(() => 0);
     const events = new InstructionFileEvents();
     events.restore(sessionId, record, store, "/work");
     for (let n = 0; n < 50; n += 1) {
@@ -111,13 +239,16 @@ describe("saving with every step", () => {
         { id: call.id, name: call.name, ok: true, content: { path: `f${n}.txt` } },
         call,
       );
-      await vi.advanceTimersByTimeAsync(20);
     }
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(write.mock.calls.length).toBeLessThanOrEqual(3);
-    const names = Object.keys((await store.get(id))!.metadata ?? {}).filter((key) =>
-      key.startsWith("instructionFileTouch:"),
-    );
-    expect(names).toHaveLength(50);
+    const names = async () =>
+      Object.keys((await store.get(id))!.metadata ?? {}).filter((key) =>
+        key.startsWith("instructionFileTouch:"),
+      );
+    expect(write.mock.calls.length).toBeLessThanOrEqual(7);
+    expect((await names()).length).toBeGreaterThanOrEqual(25);
+    await events.endTurn();
+    expect(await names()).toHaveLength(50);
+    await events.endTurn();
+    expect(write.mock.calls.length).toBeLessThanOrEqual(8);
   });
 });

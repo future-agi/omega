@@ -29,6 +29,12 @@ describe("studioSubagentEventOf output", () => {
     expect(JSON.stringify(finished)).not.toMatch(/tool output|tool err|masked/);
   });
 
+  it("says why a helper was stopped when its trace does, and nothing for any other end", () => {
+    const stopped = { id: "run_5", status: "cancelled", program: "node", argCount: 2, durationMs: 5, exitCode: 1, code: "turn_ended", message: "Stopped because the turn ended." };
+    expect(studioSubagentEventOf(traceEvent("subagent.cancelled", stopped))).toMatchObject({ phase: "cancelled", code: "turn_ended", message: null });
+    expect(studioSubagentEventOf(traceEvent("subagent.failed", stopped))).toMatchObject({ phase: "failed", code: null });
+  });
+
   it("an inherited evidence or command is not read", () => {
     const data = Object.assign(Object.create({ command: "/bin/inherited", evidence: { stdoutPreview: "inherited" } }) as object, {
       id: "run_3", status: "succeeded", durationMs: 1, exitCode: 0

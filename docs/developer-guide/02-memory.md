@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9797-9811`
+- `packages/core/src/runtime.ts:9831-9845`
 - `packages/core/src/contexts.ts:242-254`
-- `packages/core/src/runtime.ts:9832-9847`
-- `packages/core/src/runtime.ts:9772`
+- `packages/core/src/runtime.ts:9866-9881`
+- `packages/core/src/runtime.ts:9806`
 
 </details>
 
@@ -165,8 +165,8 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 <details><summary>Source</summary>
 
 Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writes
-(`packages/core/src/runtime.ts:9797-9811`, `packages/core/src/runtime.ts:9832-9847`) and the
-`enabled` gate on them (`packages/core/src/runtime.ts:9772`); the session match on recall
+(`packages/core/src/runtime.ts:9831-9845`, `packages/core/src/runtime.ts:9866-9881`) and the
+`enabled` gate on them (`packages/core/src/runtime.ts:9806`); the session match on recall
 (`packages/memory/src/stores/memory.ts:12245-12255`); the fresh session id
 (`packages/core/src/runtime.ts:2763`).
 
@@ -198,9 +198,9 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9769`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12007-12009`);
-`namespace` on shared blocks (`packages/core/src/contexts.ts:724`) and the block binding rules
-(`packages/core/src/contexts.ts:726-733`); the `topK` default (`packages/core/src/contexts.ts:206`).
+(`packages/core/src/runtime.ts:9803`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12007-12009`);
+`namespace` on shared blocks (`packages/core/src/contexts.ts:723`) and the block binding rules
+(`packages/core/src/contexts.ts:725-732`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
 </details>
 
@@ -291,7 +291,7 @@ agents' memories apart, give them different ids.
 <details><summary>Source</summary>
 
 - `packages/memory/src/stores/memory.ts:12199-12207`
-- `packages/core/src/contexts.ts:724`
+- `packages/core/src/contexts.ts:723`
 
 </details>
 

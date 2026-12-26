@@ -14,7 +14,7 @@ import type { WithTheme } from "../types.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { useShownAt } from "../use-shown-at.js";
 import { notYet } from "./approval-keys.js";
-import { ChoiceHint, markOf } from "./choice-hint.js";
+import { ChoiceHint, markOf, moreInList } from "./choice-hint.js";
 import { modelPickerRowBudget } from "./model-picker-window.js";
 
 export interface PickRow {
@@ -32,7 +32,7 @@ export interface PickRow {
 
 /** From this many lines on, the list says that typing searches it. */
 const SEARCHED_FROM = 10;
-/** Room, title, the line of what is typed, room, "more" below, room, hint. */
+/** Room, title, the line of what is typed, room, how many more there are, room, hint. */
 const FIXED_ROWS = 7;
 
 /** The lines that hold every word of `typed`, those that begin with it first. */
@@ -192,7 +192,8 @@ export function PickList({
     Math.max(0, ...shown.filter((row) => row.more !== undefined).map((row) => row.words.length)),
     Math.floor(width * 0.6),
   );
-  const below = lines.length - start - shown.length;
+  /** The same number wherever the mark stands: the line under the list says it all the time, and not only above its end. */
+  const hidden = lines.length - shown.length;
   const isSearched = typed !== "" || lines.length + lastRows.length >= SEARCHED_FROM;
 
   const line = (row: PickRow): React.ReactNode => {
@@ -220,7 +221,7 @@ export function PickList({
           {note}
         </Text>
       )}
-      {isSearched ? (
+      {isSearched && (typed !== "" || hidden === 0) ? (
         <Text color={typed === "" ? theme.dim : theme.text} wrap="truncate-start">
           {typed === "" ? "Type to search" : `Search: ${typed}▏`}
         </Text>
@@ -231,7 +232,9 @@ export function PickList({
         ) : (
           shown.map(line)
         )}
-        {below > 0 ? <Text color={theme.dim}>{`  ${below} more below`}</Text> : null}
+        {hidden > 0 ? (
+          <Text color={theme.dim} wrap="truncate-end">{`  ${typed === "" ? moreInList(hidden) : `${hidden} more`}`}</Text>
+        ) : null}
         {lastRows.map(line)}
       </Box>
       <Box marginTop={1}>

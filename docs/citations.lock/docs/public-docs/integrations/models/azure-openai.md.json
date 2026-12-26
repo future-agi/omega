@@ -50,10 +50,10 @@
       "packages/core/src/models.ts:9027-9133": [{ "text": "readonly index: number;", "sha": "6cbb663482ef" }],
       "packages/core/src/models.ts:9182-9191": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:10571-10574": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
-      "packages/core/src/runtime.ts:5425-5432": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/runtime.ts:5425-5462": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
-      "packages/core/src/runtime.ts:5449-5451": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:10605-10608": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
+      "packages/core/src/runtime.ts:5456-5463": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5456-5493": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
+      "packages/core/src/runtime.ts:5480-5482": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
       "packages/core/src/spend-budget.ts:1068-1076": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

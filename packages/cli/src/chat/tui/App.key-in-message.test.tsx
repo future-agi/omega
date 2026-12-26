@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { withHiddenKeys } from "../hidden-keys.js";
 import { ChatApp } from "./App.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -73,7 +74,9 @@ async function chat(
   const send = async (text: string) => {
     stdin.write(text);
     await vi.waitFor(() =>
-      expect(frame().replace(/\s+/gu, "")).toContain(text.slice(-12).replace(/\s+/gu, "")),
+      expect(frame().replace(/\s+/gu, "")).toContain(
+        withHiddenKeys(text).slice(-12).replace(/\s+/gu, ""),
+      ),
     );
     await press("\r");
   };
@@ -152,7 +155,7 @@ it("changes nothing with one Enter too many when a key is stored for that provid
   await shows("No, use it to sign in (replaces the stored key)");
   await shows("❯ Back to my message");
   await press("\r");
-  await shows(KEY.slice(0, 30));
+  await shows("sk-ant-••••••");
   expect(loginApiKey).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
 });
@@ -161,7 +164,7 @@ it("marks the way back while the settings are still being read", async () => {
   const { loginApiKey, shows, press } = await chat(KEY, { isRead: false });
   await shows("❯ Back to my message");
   await press("\r");
-  await shows(KEY.slice(0, 30));
+  await shows("sk-ant-••••••");
   expect(loginApiKey).not.toHaveBeenCalled();
 });
 

@@ -46,7 +46,7 @@ export const DIRECTORY_TRUST_PROTOCOL = "omega-directory-trust/v1";
 const GENESIS_HASH = "genesis";
 /** Bumped whenever the gate-policy contract copy changes — stamped into every receipt so we know
  *  which contract the user acknowledged. */
-export const TRUST_CONTRACT_VERSION = "v1";
+export const TRUST_CONTRACT_VERSION = "v2"; // v1: a yes covered whatever the folder brought later. Since v2 it covers what is there then (folder-things.ts).
 const KEY_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 /** A directory is either `trusted` (full posture) or `reduced` (untrusted; recorded but not trusted). */
@@ -507,7 +507,7 @@ export function directoryTrustAutoApprovalGate(input: {
   return () => directoryTrustAllowsRelaxations({
     workspaceRoot: input.workspaceRoot,
     env: input.env ?? process.env
-  });
+  }) && !isGuardMissing(input);
 }
 
 /** "full" only when the directory's latest verified decision is `trusted`; every other state is "reduced". */
@@ -1133,6 +1133,39 @@ export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): rea
 export function directoriesWithNo(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
   const last = new Map(loadDirectoryTrustLog(env).entries.map((entry) => [entry.dir, entry.decision]));
   return new Set([...last].filter(([, decision]) => decision === "reduced").map(([dir]) => dir));
+}
+
+/**
+ * Whether the yes that holds for this folder is from a version whose yes covered whatever the folder brought later ({@link TRUST_CONTRACT_VERSION}
+ * `v1`). The version is part of the sealed receipt, so nothing else can make a folder look like one of those.
+ */
+export function isTrustedSinceEarlierVersion(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): boolean {
+  const { decision, inHand } = resolveDirectoryTrust(input);
+  if (decision !== "trusted" || inHand === true) return false;
+  const dirs = directoryTrustLookupKeys(input.workspaceRoot);
+  return loadDirectoryTrustLog(input.env ?? process.env).entries.filter((entry) => dirs.includes(entry.dir)).at(-1)?.contractVersion === "v1";
+}
+
+/** A seal over `text` that only this computer's key can make; undefined while there is no key, so before the first decision is saved. */
+export function sealOfThisComputer(text: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const key = readTrustKey(env);
+  return key === undefined ? undefined : createHmac("sha256", key).update(text).digest("hex");
+}
+
+let guardsInForce: ((workspaceRoot: string, env: NodeJS.ProcessEnv) => boolean) | undefined;
+/** Set by what runs a folder's guards (lifecycle-hooks.ts): while one that the person knows is missing, every step asks as in a folder without a yes. */
+export function askWhileGuardsAreMissing(inForce: (workspaceRoot: string, env: NodeJS.ProcessEnv) => boolean): void {
+  guardsInForce = inForce;
+}
+
+/** Whether a check that the person's yes to this folder counted on does not run now. */
+export function isGuardMissing(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): boolean {
+  return directoryTrustAllowsRelaxations(input) && guardsInForce?.(input.workspaceRoot, input.env ?? process.env) === false;
+}
+
+/** The permission level that holds in this folder now: while a guard is missing no level lets a step go without a question. "Only plans" stays. */
+export function levelInFolder<Level extends string>(level: Level, input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): Level | "default" {
+  return level !== "plan" && level !== "default" && isGuardMissing(input) ? "default" : level;
 }
 
 import { askTrustOfFolder } from "../own-programs.js";

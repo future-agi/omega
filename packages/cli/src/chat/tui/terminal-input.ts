@@ -610,6 +610,133 @@ export function isComposerCtrlEnterSequence(chunk: string): boolean {
   return eventType !== 3 && Number.isInteger(mod) && mod >= 1 && ((mod - 1) & ~KITTY_LOCK_MODIFIER_MASK) === 4;
 }
 
+// ── A paste on its way ─────────────────────────────────────────────────────────────────────────
+
+const PASTE_START_EVENT = "\u001b[200~";
+const PASTE_END_EVENT = "\u001b[201~";
+
+/**
+ * A terminal sends a paste in pieces, over a slow link with pauses between them. When none came for this long (ms), its
+ * end is taken for lost and what is there is given. A key that is only typed does not start this time anew.
+ */
+export const PASTE_REST_MS = 5_000;
+/** A key pressed by hand comes at least this long (ms) after the last piece. */
+const BY_HAND_MS = 250;
+/** Single characters that follow each other sooner than this (ms) come from the terminal and not from a hand. */
+const PIECE_MS = 50;
+
+/** `text`: a whole paste, or all that came of one. `then`: the key behind it, which ended the waiting. */
+export interface GivenPaste {
+  readonly kind: "paste";
+  readonly text: string;
+  readonly then?: string;
+}
+
+/**
+ * Holds a paste from its start mark to its end mark, so that whatever is on the screen gets it whole and in one go: a
+ * page can open or close while it comes, and a line end in it is never Enter. One for all screens of a start.
+ */
+export interface PasteHold {
+  /** A paste has begun and its end mark has not come. */
+  isOpen(): boolean;
+  /** What an event of the terminal is to a paste: `"held"` when it is a part of one, undefined when it is none of it. */
+  take(event: string): GivenPaste | "held" | undefined;
+  /** How long to wait for the next piece (ms); undefined while no paste is open. */
+  waitMs(): number | undefined;
+  /** The end does not come: all that is there. */
+  giveUp(): GivenPaste | undefined;
+}
+
+export function createPasteHold(now: () => number = () => Date.now()): PasteHold {
+  let pieces: string[] | undefined;
+  let lastAt = 0;
+  let pieceAt = 0;
+  /** A paste was given without its end mark, and until then more of it may come. */
+  let restUntil = Number.NEGATIVE_INFINITY;
+  /** The beginning of an end mark that was cut between two reads. */
+  let cut = "";
+
+  const give = (then?: string): GivenPaste => {
+    const text = (pieces ?? []).join("");
+    pieces = undefined;
+    cut = "";
+    restUntil = now() + PASTE_REST_MS;
+    return { kind: "paste", text, ...(then !== undefined ? { then } : {}) };
+  };
+  return {
+    isOpen: () => pieces !== undefined,
+    waitMs: () => (pieces === undefined ? undefined : Math.max(0, pieceAt + PASTE_REST_MS - now())),
+    giveUp: () => (pieces === undefined ? undefined : give()),
+    take(read) {
+      const at = now();
+      let event = read;
+      const pause = at - lastAt;
+      lastAt = at;
+      if (pieces === undefined) {
+        if (event === PASTE_START_EVENT) {
+          pieces = [];
+          pieceAt = at;
+          return "held";
+        }
+        if (event === PASTE_END_EVENT) {
+          restUntil = Number.NEGATIVE_INFINITY;
+          return "held"; // its paste was given already
+        }
+        // A mark whose beginning came in the read before stands in one read with the text behind it.
+        if (event.startsWith(PASTE_START_EVENT)) {
+          pieces = [event.slice(PASTE_START_EVENT.length)];
+          pieceAt = at;
+          return "held";
+        }
+        // The rest of a paste that was given: a line end between other text is a part of it. Enter alone is Enter.
+        if (at > restUntil || event.startsWith("\u001b") || !/[^\r\n][\r\n]|[\r\n][^\r\n]/u.test(event)) return undefined;
+        if (/[\r\n][^\r\n]/u.test(event)) restUntil = at + PASTE_REST_MS;
+        return { kind: "paste", text: event };
+      }
+      if (cut !== "" && !event.startsWith("\u001b")) event = cut + event;
+      cut = "";
+      if (event.startsWith(PASTE_END_EVENT)) {
+        const behind = event.slice(PASTE_END_EVENT.length);
+        const given = give(behind === "" ? undefined : behind);
+        restUntil = Number.NEGATIVE_INFINITY;
+        return given;
+      }
+      // ESC alone is the beginning of it when it comes right behind the text, and the key when somebody presses it.
+      if (PASTE_END_EVENT.startsWith(event) && (event.length > 1 || pause < BY_HAND_MS)) {
+        cut = event;
+        pieceAt = at;
+        return "held";
+      }
+      if (event !== read) event = read; // it was no end mark, and an escape sequence in a paste is no text
+      if (at - pieceAt > PASTE_REST_MS) return give(event); // the machine slept
+      if (event === PASTE_START_EVENT && pause >= BY_HAND_MS) {
+        const given = give();
+        pieces = [];
+        pieceAt = at;
+        return given;
+      }
+      if (pause >= BY_HAND_MS && ESCAPE_ALONE.test(event)) return give();
+      if (pause >= BY_HAND_MS && CTRL_C_ALONE.test(event)) return give(event);
+      // What a program printed in colour holds escape sequences. In a paste they are no keys and no text.
+      const isText = !event.startsWith("\u001b");
+      // Nobody presses Enter by hand while the screen says that a paste is still coming in: a line end alone is a piece.
+      if ((isText && (event.length > 1 || /[\r\n]/u.test(event))) || pause < PIECE_MS) pieceAt = at;
+      if (isText) pieces.push(event);
+      return "held";
+    },
+  };
+}
+
+/** The key alone in a read, as a byte or as the report of a terminal that names its keys. */
+const ESCAPE_ALONE = /^\u001b(?:\[27(?:;1)?(?::1)?u)?$/;
+const CTRL_C_ALONE = /^(?:\u0003|\u001b\[99;5(?::1)?u)$/;
+
+/** The text of a paste as the message box takes it. */
+export function pastedText(text: string): string {
+  const [event] = pasteEvent(normalizeNewlines(text));
+  return event?.kind === "paste" ? event.text : "";
+}
+
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";

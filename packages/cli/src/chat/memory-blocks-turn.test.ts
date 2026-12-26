@@ -183,7 +183,14 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // Re-recorded (was 7edecb11) once the model is told what to say when somebody asks how to download a file ("It is on the person's own computer
 // already: … and no `sandbox:` address."), in place of "There are no `sandbox:` addresses and no downloads here.". With the earlier sentence put
 // back into both requests they are the same text as before and hash to 7edecb11; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "613dcce7cb4f8ee214a69cf7b610a40594862bd63aff1b13abdf7ae29f785123";
+// Re-recorded (was 613dcce7) once an answer that stands in the chat is not recalled as an earlier turn as well. With that message ("[MEMORY CONTEXT —
+// prior turns of this task] ... Turn 0 (terminal): ok") put back at the end of the second request the requests hash to 613dcce7; no memory block.
+// Re-recorded (was 17602384) once what the person orders is decided ("What the user orders in their own words is decided, …") in place of "Pause to
+// confirm only for decisions that are the user's to make or are hard to reverse: …". With the earlier sentence put back into both requests they are the
+// same text as before and hash to 17602384; no memory block.
+// Re-recorded (was 418fadd7) once the list of tools behind `tool_search` says of `wide_research` that it answers from memory and looks nothing up,
+// in place of "fan-out research and batch fetch". With the earlier words put back the requests hash to 418fadd7; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "a74431e4a15e0d8a9da478638a3bda4e0e696f378d3ef544b4f2099b3a3f0d9d";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

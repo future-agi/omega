@@ -22,6 +22,8 @@ interface AllowedCall {
   readonly definition: unknown;
   readonly changes: number;
   readonly trustedFolder: boolean;
+  /** What it stands for, when that is more than this one call: `every call`. */
+  readonly covers?: string;
 }
 
 function allowedCall(request: ToolApprovalRequest, trustedFolder: boolean): AllowedCall {
@@ -108,9 +110,9 @@ export class SessionToolApprovals {
    * For the card of this call: the function its "session" answer runs. The answer is for what was true when the card
    * was made, and one that comes after `clear()` is not kept. `key` names the tool and its arguments.
    */
-  onCard(key: string, request: ToolApprovalRequest, trustedFolder: boolean): () => void {
+  onCard(key: string, request: ToolApprovalRequest, trustedFolder: boolean, covers?: string): () => void {
     const calls = this.#calls;
-    const call = allowedCall(request, trustedFolder);
+    const call = { ...allowedCall(request, trustedFolder), ...(covers === undefined ? {} : { covers }) };
     return () => void calls.set(key, call);
   }
 
@@ -217,6 +219,7 @@ export class SessionToolApprovals {
     this.#message += 1;
     this.#together.clear();
     this.#outside.nextMessage();
+    this.#facts.noteTurn();
     this.#facts.noteTyped(text);
     for (const [key, { label }] of this.#noes) if (text.includes(label)) this.#noes.delete(key);
   }
@@ -322,7 +325,7 @@ export class SessionToolApprovals {
       ...this.computers.map((name) => `reading files on ${name} that you name`),
       ...(this.pagesForChat ? ["searches and public pages"] : []),
       ...(this.#helpers.approved ? ["helpers that work on a task"] : []),
-      ...this.tools.map((tool) => `${tool} (this exact tool call)`),
+      ...new Set([...this.#calls.values()].map(({ tool, covers }) => `${tool} (${covers ?? "this exact tool call"})`)),
     ];
   }
 

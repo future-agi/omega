@@ -31,7 +31,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { VERTEX_CREDENTIAL_ENV_KEYS } from "./vertex-credentials.js";
 import { maskKnownCredentialValues, maskKnownSecretSpellings, registerKnownSecretValuesSource, secretValueSpellings } from "./provider-secret-mask.js";
-import { ModelProviderHttpError, modelRequestDispatchState, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
+import { ModelProviderHttpError, modelRequestDispatchState, retryAfterMsFromHeaders } from "./model-provider-http-error.js"; import { answerClock } from "./provider-error-body.js";
 import { parseGatewayAdmissionRefusal, type GatewayAdmissionRefusal } from "./gateway-admission-refusal.js";
 import { DEFAULT_MODEL_MAX_RETRY_AFTER_MS } from "./model-retry.js";
 import { ownField } from "./own-fields.js";
@@ -944,6 +944,7 @@ interface GatewayErrorAnswer {
   readonly limitSource: unknown;
   readonly remedyHint: unknown;
   readonly reason: unknown;
+  readonly resetsAt: unknown;
 }
 
 function gatewayErrorOf(text: string): GatewayErrorAnswer | undefined {
@@ -966,7 +967,18 @@ function gatewayErrorOf(text: string): GatewayErrorAnswer | undefined {
   }
   if (typeof code !== "string") return undefined;
   const metadata = objectField(error, "metadata");
-  return { code, accepted, limitSource: objectField(metadata, "limit_source"), remedyHint: objectField(metadata, "remedy_hint"), reason: objectField(metadata, "reason") };
+  return { code, accepted, limitSource: objectField(metadata, "limit_source"), remedyHint: objectField(metadata, "remedy_hint"), reason: objectField(metadata, "reason"), resetsAt: objectField(metadata, "resets_at") };
+}
+
+/**
+ * Notes on the refusal when the budget or the spending window works again: `error.metadata.resets_at`, a time in RFC 3339.
+ * It is only for telling a person (chat/asked-wait.ts of the CLI) and permits no resend.
+ */
+function withLimitEnd(refusal: OneKeyGatewayRefusalError, resetsAt: unknown, headers: Headers): OneKeyGatewayRefusalError {
+  const isTime = typeof resetsAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/iu.test(resetsAt);
+  const wait = isTime ? Date.parse(resetsAt) - answerClock(headers) : Number.NaN;
+  if (wait > 0) Object.defineProperty(refusal, Symbol.for("omega.model-error.named-wait"), { value: wait });
+  return refusal;
 }
 
 function authReasonOf(value: unknown): OneKeyAuthReason | undefined {
@@ -1115,7 +1127,7 @@ async function settleGatewayAnswer(
       }
     }
     const refusalKind = rule.code !== "ONE_KEY_GATEWAY_REFUSED" ? "setup" : response.status === 403 && (answer.code === "permission_denied" || answer.code === "model_not_permitted") ? "policy" : undefined; // others transient
-    const refusal = new OneKeyGatewayRefusalError({
+    const refusal = withLimitEnd(new OneKeyGatewayRefusalError({
       providerId: context.modelSpec,
       status: response.status,
       gatewayCode: answer.code,
@@ -1126,7 +1138,7 @@ async function settleGatewayAnswer(
       admissionRefusal: parseGatewayAdmissionRefusal(response.status, masked),
       gatewayEvidence: attempt.settled(!final && retryClass !== "no-retry" && retryClass !== "conditional-in-flight"),
       final
-    });
+    }), answer.resetsAt, response.headers);
     throw refusalKind === undefined ? refusal : markCoreRefusal(refusal, refusalKind);
   }
   if (body.complete && (answer === undefined || answer.code === "") && (response.status === 408 || response.status === 429 || (response.status >= 500 && response.status <= 599))) {

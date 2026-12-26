@@ -30,7 +30,7 @@ import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./chat/handoff-command-paths.js";
 import { CHAT_SETUP_FIRST_RUN_LOCAL_COMMANDS } from "./chat/setup-command-paths.js";
 import { answerSetupWizard, manualChatInput } from "./chat/control-input.test-helper.js";
 import { readStoreFileSync } from "../../../scripts/lib/store-text.mjs";
-import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js"; import { trustFolderAsItIs } from "./chat/trusted-folder.test-helper.js";
 
 const RELEASE_V1_HELP_ORGAN_COMMANDS = [
   "/memory --json",
@@ -1276,21 +1276,24 @@ describe("chatCommand (X10 recall card — memory made visible)", () => {
   }, 15_000);
 
   it("shows the durable recall count plus per-memory provenance once project memory is in context", async () => {
-    const out = capture();
-    await chatCommand(["--model", "fixture", "--session", "x10r", "--project", "recall-proj"], {
-      stdout: out.stdout,
-      isTty: false,
-      provider: new FixtureStreamingProvider(),
-      workspace: PINNED_WORKSPACE,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      // The two turns share the keyword "database" so the relevance-gated recall surfaces turn 1's
-      // workspace fact on turn 2 (recall is query-relevance-driven, not unconditional).
-      stdin: scriptedLines(["the database is postgres", "which database did i mention", "/exit"])
-    });
-    const text = out.text();
-    // Turn 1 recalls nothing durable (no card before the first reply). Turn 2 recalls turn 1's
-    // workspace fact → exactly one recall card appears.
+    const memory = new InMemoryMemoryStore();
+    const chat = async (session: string, message: string) => {
+      const out = capture();
+      await chatCommand(["--model", "fixture", "--session", session, "--project", "recall-proj"], {
+        stdout: out.stdout,
+        isTty: false,
+        provider: new FixtureStreamingProvider(),
+        workspace: PINNED_WORKSPACE,
+        memory,
+        sessionStore: new InMemoryDurableRunStore(),
+        stdin: scriptedLines([message, "/exit"])
+      });
+      return out.text();
+    };
+    // The two messages share the keyword "database" so the relevance-gated recall surfaces the first chat's
+    // workspace fact in the second (recall is query-relevance-driven, not unconditional).
+    expect(await chat("x10r", "the database is postgres")).not.toContain("↺ recalled");
+    const text = await chat("x10r-later", "which database did i mention");
     const cards = text.split("\n").filter((l) => l.includes("↺ recalled"));
     expect(cards.length).toBe(2);
     expect(cards[0]).toMatch(/↺ recalled \d+ memory item.* \[\/memory\]/);
@@ -14501,8 +14504,6 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
 
       omega
         reply to "second ask" (prior turns: 1)
-        ↺ recalled 1 memory item for this project [/memory]
-        ↺ recalled: "first ask" (working · #conversation,#project · today) [/why]
         status: turn=2 | status=ready | model=fixture | session=snap-session | project=omega-chat-fixture-ws | ctx=4msg/0pin | tok=0 | cost=n/a | bg=0
 
       session snap-session ended (2 turns).
@@ -15721,12 +15722,15 @@ class RecordingProvider implements ModelProvider {
   readonly supports = ["text"] as const;
   /** System message content seen on each request, in call order. */
   readonly systemMessages: string[] = [];
+  /** What the user says in each request. */
+  readonly userMessages: unknown[][] = [];
 
   constructor(private readonly reply = "acknowledged") {}
 
   private record(request: ModelRequest): void {
     const system = request.messages.find((message) => message.role === "system");
     this.systemMessages.push(typeof system?.content === "string" ? system.content : "");
+    this.userMessages.push(request.messages.filter(({ role }) => role === "user").map(({ content }) => content));
   }
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -15748,7 +15752,7 @@ describe("chatCommand (Phase 2A session + project-scoped governed memory)", () =
   // in assembleContextPack surfaces it deterministically.
   const fact = "my deployment region is frankfurt-7";
 
-  it("(a) within a session, turn 2's context recalls a fact stated in turn 1 (session scope)", async () => {
+  it("(a) within a session, turn 2 reads a fact stated in turn 1 in the conversation, and not once more out of memory", async () => {
     const provider = new RecordingProvider();
     const out = capture();
 
@@ -15765,12 +15769,10 @@ describe("chatCommand (Phase 2A session + project-scoped governed memory)", () =
     });
 
     expect(code).toBe(0);
-    // Two turns ⇒ two model requests. Turn 1's system message has no recall (nothing stored yet);
-    // turn 2's system message must carry the turn-1 fact, recalled from session-scoped memory.
+    // Two turns ⇒ two model requests. Turn 1's fact stands in turn 2's request as the message that said it.
     expect(provider.systemMessages).toHaveLength(2);
-    expect(provider.systemMessages[0]).not.toContain("frankfurt-7");
-    expect(provider.systemMessages[1]).toContain("Relevant memory");
-    expect(provider.systemMessages[1]).toContain("frankfurt-7");
+    for (const system of provider.systemMessages) expect(system).not.toContain("frankfurt-7");
+    expect(provider.userMessages[1]).toEqual([fact, "what is my deployment region"]);
   });
 
   it("(b) a NEW session in the SAME project recalls a project(workspace)-scoped fact from session 1", async () => {
@@ -17949,9 +17951,9 @@ describe("headless chat refuses unknown --flags like the TUI launch does", () =>
     rmSync(home, { recursive: true, force: true });
   });
 
-  it("a non-TTY `chat --print hello` exits 1 and names --print, before any session starts", async () => {
+  it("a non-TTY `chat --printed hello` exits 1 and names --printed, before any session starts", async () => {
     const out = capture();
-    const code = await chatCommand(["--print", "hello"], {
+    const code = await chatCommand(["--printed", "hello"], {
       stdout: out.stdout,
       isTty: false,
       env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
@@ -17961,7 +17963,7 @@ describe("headless chat refuses unknown --flags like the TUI launch does", () =>
       stdin: scriptedLines([])
     });
     expect(code).toBe(1);
-    expect(out.text()).toContain("omega chat did not start: unknown flag --print.");
+    expect(out.text()).toContain("omega chat did not start: unknown flag --printed.");
     expect(out.text()).toContain("Supported flags:");
     expect(out.text()).not.toContain("ended (0 turns)");
   });
@@ -18078,6 +18080,7 @@ describe("chatCommand (line-mode notification hooks)", () => {
         }]
       }
     }), "utf8");
+    trustFolderAsItIs({ workspaceRoot: workspace });
     const out = capture();
     const code = await chatCommand(["--model", "fixture-tools", "--session", "line-notification"], {
       stdout: out.stdout,

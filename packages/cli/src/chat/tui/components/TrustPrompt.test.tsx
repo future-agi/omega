@@ -2,7 +2,7 @@ import { CONSENT_SHORTCUT_ARM_MS, QUESTION_NEW_MS } from "../consent-gesture.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import {
-  TRUST_KEY_HELD, TRUST_MEANS, TRUST_TEXT_KEPT, TRUST_TOO_EARLY, TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustPromptChoice
+  TRUST_ENTER_TAKES, TRUST_KEY_HELD, TRUST_MEANS, TRUST_TEXT_KEPT, TRUST_TOO_EARLY, TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import type { DirectoryTrustInventory } from "../../directory-trust-inventory.js";
@@ -24,6 +24,8 @@ const SETTLE = 50;
 const takesKeys = (): Promise<void> => sleep(QUESTION_NEW_MS + TYPING_PAUSE_MS + 100);
 /** A key of the card counts once nothing has followed it. */
 const alone = (): Promise<void> => sleep(KEY_ALONE_MS + 100);
+/** An Enter behind a word or a number that moved the mark is a new one after this. */
+const newEnter = (): Promise<void> => sleep(1_100);
 
 beforeEach(noAnswerBefore);
 afterEach(() => void vi.useRealTimers());
@@ -98,6 +100,8 @@ describe("TrustPrompt render", () => {
       const { stdin, unmount } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} reach="unread" />);
       await takesKeys();
       stdin.write(key);
+      await alone();
+      stdin.write("\r");
       await alone();
       expect(onDecide).toHaveBeenCalledTimes(calls);
       unmount();
@@ -197,7 +201,41 @@ describe("TrustPrompt render", () => {
       await takesKeys();
       await type(stdin, keys);
       await alone();
+      if (keys !== "no\r") {
+        expect(onDecide).not.toHaveBeenCalled();
+        await newEnter();
+        stdin.write("\r");
+        await alone();
+      }
       expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision, remember: false, id }]]);
+      unmount();
+    }
+  }, 30_000);
+
+  it("where something came into a trusted folder later, yes in words means the answer that leaves it out, and a number the one it stands for", async () => {
+    const answers = [
+      { words: "Yes, use it", decision: "trusted" as const },
+      { words: "Yes, but leave out what is new", decision: "trusted" as const, id: "leave-out" },
+      { words: "No, ask me before every step", decision: "reduced" as const },
+    ];
+    for (const [keys, marked, answer] of [
+      ["yes\r", "❯ Yes, but leave out", { decision: "trusted", id: "leave-out" }],
+      ["1", "❯ Yes, use it", { decision: "trusted" }],
+      ["3", "❯ No, ask me", { decision: "reduced" }],
+    ] as const) {
+      noAnswerBefore();
+      const onDecide = vi.fn();
+      const { stdin, lastFrame, unmount } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} rows={40} onDecide={onDecide} answers={answers} marks="leave-out" leftOut="New in this project: a hook." current="Now: yes." />);
+      await promptTakesEnter();
+      expect(lastFrame() ?? "").toContain("❯ Yes, but leave out");
+      await type(stdin, keys);
+      await alone();
+      expect(onDecide).not.toHaveBeenCalled();
+      expect(lastFrame() ?? "").toContain(marked);
+      await newEnter();
+      stdin.write("\r");
+      await alone();
+      expect(onDecide.mock.calls).toEqual([[{ kind: "decide", remember: false, ...answer }]]);
       unmount();
     }
   }, 30_000);
@@ -260,8 +298,29 @@ describe("TrustPrompt render", () => {
   };
 
   it.each([
-    ["1", TRUSTED_SESSION], ["2", REDUCED_SESSION],
-    ["y\r", TRUSTED_SESSION], ["yes\r", TRUSTED_SESSION], ["ok\r", TRUSTED_SESSION],
+    ["1", TRUSTED_SESSION], ["2", REDUCED_SESSION], ["1\r", TRUSTED_SESSION], ["2\r", REDUCED_SESSION],
+    ["y\r", TRUSTED_SESSION], ["yes\r", TRUSTED_SESSION], ["ok\r", TRUSTED_SESSION], ["是\r", TRUSTED_SESSION]
+  ])("%j only moves the mark, whichever row the card opened on, and a new Enter takes it", async (keys, expected) => {
+    for (const opensOn of ["trusted", "reduced"] as const) {
+      noAnswerBefore();
+      const card = await open(opensOn);
+      await type(card.stdin, keys);
+      await sleep(100);
+      if (keys.endsWith("\r")) card.stdin.write("\r"); // pressed twice, as many do
+      await alone();
+      expect(card.onDecide).not.toHaveBeenCalled();
+      expect(card.frame()).toContain(expected === TRUSTED_SESSION ? "❯ Yes" : "❯ Not now");
+      expect(card.frame()).toContain(TRUST_ENTER_TAKES);
+      await newEnter();
+      card.stdin.write("\r");
+      await alone();
+      expect(card.onDecide.mock.calls).toEqual([[expected]]);
+      expect(card.message()).toBe("");
+      card.unmount();
+    }
+  }, 20_000);
+
+  it.each([
     ["n\r", REDUCED_SESSION], ["no\r", REDUCED_SESSION]
   ])("%j answers, whichever row the card opened on", async (keys, expected) => {
     for (const opensOn of ["trusted", "reduced"] as const) {
@@ -286,6 +345,8 @@ describe("TrustPrompt render", () => {
     expect(card.frame()).toContain("This answer is kept for the next time.");
     expect(card.onDecide).not.toHaveBeenCalled();
     card.stdin.write("1");
+    await alone();
+    card.stdin.write("\r");
     await alone();
     expect(card.onDecide.mock.calls).toEqual([[{ kind: "decide", decision: "trusted", remember: true }]]);
   });
@@ -319,6 +380,8 @@ describe("TrustPrompt render", () => {
       expect(card.message()).toBe(text);
       expect(card.frame()).not.toContain("is kept for the next time");
       card.stdin.write("2");
+      await alone();
+      card.stdin.write("\r");
       await alone();
       expect(card.onDecide.mock.calls).toEqual([[REDUCED_SESSION]]);
       card.unmount();
@@ -360,6 +423,148 @@ describe("TrustPrompt render", () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(onStrayInput).not.toHaveBeenCalled();
     expect(flatten(lastFrame() ?? "")).toContain("Ctrl+C again leaves");
+  });
+});
+
+/** The question over a chat, whose message line gets the words and which sends them. */
+describe("TrustPrompt · a message typed at the question", () => {
+  const WROTE = { kind: "later", wrote: true };
+  const over = (opensOn: "trusted" | "reduced", keysWereTaken = false, waiting?: string) => {
+    noAnswerBefore();
+    const box = { text: "" };
+    const onDecide = vi.fn(), onSent = vi.fn();
+    const view = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn={opensOn} keysWereTaken={keysWereTaken} onDecide={onDecide}
+        onStrayInput={(text) => { box.text += text; }} draft={() => box.text} onSent={onSent} waiting={waiting} />
+    );
+    return { ...view, box, onDecide, onSent, frame: () => flatten(view.lastFrame() ?? "") };
+  };
+
+  it.each([
+    "fix the login page", "1. fix the login page", "1) fix it", "2 files are missing", "修复这个错误", "1、修复", "बग ठीक करो", "/help", "yes but only the tests", "?!", "continue", "go on", "run it", "ok do it", "yes please", "on", "sure",
+  ])("goes out with its Enter and says nothing about the folder: %s", async (message) => {
+    for (const opensOn of ["trusted", "reduced"] as const) {
+      const card = over(opensOn);
+      await takesKeys();
+      await type(card.stdin, message);
+      await vi.waitFor(() => expect(card.frame()).toContain("Enter sends it · Backspace deletes"));
+      await type(card.stdin, "\r");
+      await alone();
+      expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+      expect(card.onSent).toHaveBeenCalledTimes(1);
+      expect(card.box.text).toBe(message);
+      card.unmount();
+    }
+  }, 20_000);
+
+  // The number moves the mark first, and then the rest of the sentence comes.
+  it.each([["1", ". fix the login page"], ["2", ") fix the login page"], ["1", " fix the login page"], ["1 ", "fix the login page"]] as const)("the same when somebody rests behind the number: %j and %j", async (first, rest) => {
+    const card = over("reduced");
+    await takesKeys();
+    for (const key of first) {
+      card.stdin.write(key);
+      await alone();
+    }
+    await alone();
+    expect(card.onDecide).not.toHaveBeenCalled();
+    await type(card.stdin, rest);
+    await vi.waitFor(() => expect(card.frame()).toContain(`› ${first}${rest}▍`));
+    await type(card.stdin, "\r");
+    await alone();
+    expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+    expect(card.box.text).toBe(first + rest);
+  });
+
+  it.each(["1. fix the login page", "1", "yes"])("pasted, it waits for its Enter: %s", async (message) => {
+    const card = over("trusted");
+    await takesKeys();
+    for (const chunk of [`${ESC}[200~`, message, `${ESC}[201~`]) card.stdin.write(chunk);
+    await alone();
+    expect(card.onDecide).not.toHaveBeenCalled();
+    await type(card.stdin, "\r");
+    await alone();
+    expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+    expect(card.box.text).toBe(message);
+  });
+
+  it.each(["1", "1\r", "yes", "\r", "\r\r"])("%j in the first second behind a box that took keys decides nothing", async (keys) => {
+    const card = over("trusted", true);
+    await sleep(700);
+    await type(card.stdin, keys);
+    await sleep(300);
+    expect(card.onDecide).not.toHaveBeenCalled();
+    await alone();
+    await newEnter();
+    expect(card.onDecide).not.toHaveBeenCalled();
+  });
+
+  it.each(["fix it", "1. fix it", "yes"])("words and Enter in that second go out at once: %s", async (words) => {
+    const card = over("trusted", true);
+    await sleep(300);
+    await type(card.stdin, `${words}\r`);
+    await sleep(300);
+    expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+    expect(card.box.text).toBe(words);
+  });
+
+  it("words that stood in the box before the question go out with the Enter, however often it is pressed, and give no yes", async () => {
+    const card = over("trusted", true);
+    card.box.text = "fix it";
+    for (const gap of [300, 500, 900, 1_100]) {
+      await sleep(gap);
+      card.stdin.write("\r");
+    }
+    await alone();
+    expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+    expect(card.box.text).toBe("fix it");
+  });
+
+  // "is this 1" is a message: the person reads it once more, and presses Enter.
+  it.each([["1", 90], ["1", 1_100], ["2", 1_100], [" ", 1_100], ["p", 1_100], ["12", 300]] as const)("a number or a sign behind words that stand in the box is a part of them: %j", async (end, rest) => {
+    for (const [opensOn, waiting] of [["trusted", undefined], ["reduced", undefined], ["trusted", "fix the login page"]] as const) {
+      const card = over(opensOn, true, waiting);
+      await sleep(1_700);
+      for (const chunk of [`${ESC}[200~`, "is this ", `${ESC}[201~`]) card.stdin.write(chunk);
+      await sleep(rest);
+      await type(card.stdin, end);
+      await sleep(900);
+      expect(card.frame()).not.toContain("is kept for the next time");
+      card.stdin.write("\r");
+      await alone();
+      expect(card.onDecide.mock.calls, `${opensOn} ${waiting}`).toEqual([[WROTE]]);
+      expect(card.box.text.trimEnd()).toBe(`is this ${end}`.trimEnd());
+      card.unmount();
+    }
+  }, 40_000);
+
+  it.each([["a space", " "], ["Backspace", "\u007f"], ["a letter", "x"]])("%s behind the arrow gives Enter back to the words", async (_name, key) => {
+    const card = over("trusted");
+    card.box.text = "fix it";
+    await takesKeys();
+    for (const pressed of [UP, key]) {
+      card.stdin.write(pressed);
+      await alone();
+    }
+    card.stdin.write("\r");
+    await alone();
+    expect(card.onDecide.mock.calls).toEqual([[WROTE]]);
+  });
+
+  it("only an arrow leaves words in the box and answers with the Enter behind it", async () => {
+    for (const [keys, decision] of [[[DOWN], "reduced"], [[DOWN, UP], "trusted"]] as const) {
+      const card = over("trusted");
+      card.box.text = "fix it";
+      await takesKeys();
+      for (const key of keys) {
+        card.stdin.write(key);
+        await sleep(SETTLE);
+      }
+      await alone();
+      card.stdin.write("\r");
+      await alone();
+      expect(card.onDecide.mock.calls).toEqual([[{ kind: "decide", decision, remember: false }]]);
+      card.unmount();
+    }
   });
 });
 
@@ -501,7 +706,7 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     }
     expect(onDecide).not.toHaveBeenCalled();
     expect(flatten(lastFrame() ?? "")).toContain(TRUST_TOO_EARLY);
-    await sleep(CONSENT_SHORTCUT_ARM_MS + TYPING_PAUSE_MS + SETTLE);
+    await sleep(1_200 + TYPING_PAUSE_MS + SETTLE); // at a start the question takes keys after this
     stdin.write("\r");
     await alone();
     expect(onDecide).not.toHaveBeenCalled(); // the arrow before it was not used either, and the card says so

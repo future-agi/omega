@@ -185,12 +185,13 @@ describe("a resumed session with failed turns", () => {
   });
 
   it("takes the end of OpenRouter's own limit from its answer", () => {
-    const body = `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429,"metadata":{"headers":{"X-RateLimit-Reset":"7200000"}}}}`;
+    const now = Date.UTC(2026, 9, 8, 10), end = now + 7_200_000;
+    const body = `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429,"metadata":{"headers":{"X-RateLimit-Reset":"${end}"}}}}`;
     const error = `Model provider some/model failed: 429 ${body}`;
     const words =
       "the provider's limit was reached (429): Rate limit exceeded: free-models-per-day.";
-    expect(providerFailureWords({ error }, 0)).toBe(`${words} Try again in 2 hours.`);
-    expect(providerFailureWords({ error }, 7_200_001)).toBe(words);
+    expect(providerFailureWords({ error }, now)).toBe(`${words} Try again in 2 hours.`);
+    expect(providerFailureWords({ error }, end + 1)).toBe(words);
   });
 
   it("counts the same in the full-screen chat, and a turn that failed and then answered is not failed", () => {

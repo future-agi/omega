@@ -5,7 +5,7 @@
 
 import { StudioClientError, type StudioClient } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
-import { deploymentRefusal } from "../deployment/stop-words.js";
+import { NotSentError } from "../connection/connection.js"; import { deploymentRefusal } from "../deployment/stop-words.js";
 import { rememberCreatedThread } from "../threads/created-threads.js";
 import { flatWords, THREAD_NAME_LIMIT, titleOf } from "./title-words.js";
 
@@ -37,6 +37,7 @@ export interface ConversationIntent {
  * admission, so nothing ran); not timeouts, conflicts, other server errors or unreadable responses.
  */
 export function isSendRejection(error: unknown): boolean {
+  if (error instanceof NotSentError) return !error.sent;
   return error instanceof StudioClientError && ([400, 401, 403, 404, 405, 413, 415, 422, 429].includes(error.status) || deploymentRefusal(error) !== undefined);
 }
 

@@ -59,6 +59,8 @@ describe("a failed subagent's reason", () => {
     expect(subagentStatusWords(node({ id: "b", status: "failed", exitCode: 1, code: "spawn_enoent" }))).toBe("Failed: spawn_enoent");
     expect(subagentStatusWords(node({ id: "c", status: "failed", exitCode: null }))).toBe("Failed");
     expect(subagentStatusWords(node({ id: "d", status: "finished", exitCode: 0 }))).toBe("Finished");
+    expect(subagentStatusWords(node({ id: "e", status: "cancelled", exitCode: 1 }))).toBe("Stopped");
+    expect(subagentStatusWords(node({ id: "f", status: "cancelled", exitCode: 1, code: "turn_ended" }))).toBe("Stopped because the turn ended");
   });
 
   it("the row and its detail show it, and the detail does not call the code a refusal", async () => {

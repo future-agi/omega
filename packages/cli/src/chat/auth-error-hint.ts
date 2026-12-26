@@ -6,7 +6,7 @@
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { saysKeyRefused } from "./key-refused-words.js";
-import { waitInWords } from "./asked-wait.js";
+import { answerBody, atMoment, clockAheadMs, countsByTheMinute, endInWords, limitEndIn, limitWaitMs, LONGEST_NAMED_WAIT_MS, untilMoment, waitInWords } from "./asked-wait.js";
 import { withoutStreamCounts } from "./stream-counts.js"; import { REPLIES_CUT_IN_CHAT, TEN_REPLIES_CUT, THREE_REPLIES_CUT, repliesCutCause } from "./replies-cut-short.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
@@ -19,7 +19,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   entitlement: "Message failed: your account is not allowed to use this model or route.",
   model: "Message failed: this model is not available on your account.",
   usage: "Message failed: your provider plan's usage limit has been reached.",
-  quota: "Message failed: your provider account is out of credit.",
+  quota: "Message failed: your provider account is out of credit.", limit: "Message failed: the limit of your provider account is used up.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
   temporary: "Message failed: the AI provider hit a temporary request error.",
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
@@ -45,7 +45,7 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 }
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
-function hasStatusCode(message: string, code: string): boolean {
+export function hasStatusCode(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
 }
 
@@ -95,6 +95,14 @@ export function isRevokedOAuthError(message: string): boolean {
 }
 
 export { isUsageLimitError };
+
+/**
+ * Anthropic's words for the month of an account, or for a spending limit of one's own, that is used up. Not a part of
+ * {@link isQuotaError}: more credit does not cure it, and scripts read what kind of failure that function names.
+ */
+export function isAccountLimitError(message: string): boolean {
+  return /enforced_spend_limit_reached|reached your (?:specified (?:workspace )?)?API usage limits/iu.test(message);
+}
 
 /**
  * True when a refusal that mentions the plan or a billing page says itself that a short wait is enough. Groq links its
@@ -346,17 +354,11 @@ export function providerFailureWords({ error, retryAt }: { readonly error: strin
   const answer = /^Model provider (?:\S+ )?failed: (\d{3})?/u.exec(error);
   const sentence = answer === null ? undefined : providerSentence(error);
   if (sentence === undefined || answer?.[1] !== "429") return sentence;
-  const wait = (typeof retryAt === "string" ? Date.parse(retryAt) : limitResetIn(providerPayload(error))) - now;
+  const wait = (typeof retryAt === "string" ? Date.parse(retryAt) : limitEndIn(answerBody(error), now) ?? Number.NaN) - now;
   const words = sentence.replace(/[.\s]+$/u, "");
   const said = isQuotaError(error) || /\boverloaded\b/iu.test(words) ? `${words} (429)`
     : `the provider's limit was reached (429)${RELAYED.test(sentence) ? "" : `: ${words}`}`;
   return `${said}.${wait > 0 ? ` Try again in ${waitInWords(wait)}.` : ""}`;
-}
-
-/** When OpenRouter's own limit ends. It stands in the body, in milliseconds: `error.metadata.headers`. */
-function limitResetIn(payload: unknown): number {
-  const at = (value: unknown, key: string): unknown => (isRecord(value) ? ownField(value, key) : undefined);
-  return finiteNonNegative(at(at(at(at(payload, "error"), "metadata"), "headers"), "X-RateLimit-Reset")) ?? Number.NaN;
 }
 
 /** Extract only a provider's reason field; never render a request or the raw error envelope. */
@@ -383,6 +385,8 @@ export interface ProviderUsageStatus {
   readonly limitTokens?: number;
   readonly remainingTokens?: number;
   readonly resetAtMs?: number;
+  /** The moment that the provider named itself for the end of a limit; `resetAtMs` can also be the reset of another one. */
+  readonly limitEndsAtMs?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -396,15 +400,7 @@ function finiteNonNegative(value: unknown): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function providerPayload(message: string): unknown {
-  const start = message.indexOf("{");
-  if (start < 0) return undefined;
-  try {
-    return JSON.parse(message.slice(start)) as unknown;
-  } catch {
-    return undefined;
-  }
-}
+const providerPayload = answerBody;
 
 export interface ProviderTurnDiagnostic {
   readonly route: string;
@@ -587,7 +583,7 @@ function bodyUsageStatus(message: string, now: number): ProviderUsageStatus | un
   let remainingRequests: number | undefined;
   let limitTokens: number | undefined;
   let remainingTokens: number | undefined;
-  let resetAtMs: number | undefined;
+  const resetAtMs = limitEndIn(payload, now) ?? endInWords(message, now);
   const visit = (value: unknown, depth: number): void => {
     if (depth > 8 || !isRecord(value)) return;
     for (const [key, child] of Object.entries(value)) {
@@ -598,10 +594,6 @@ function bodyUsageStatus(message: string, now: number): ProviderUsageStatus | un
         else if (name.includes("limit") && name.includes("request")) limitRequests ??= number;
         else if (name.includes("remaining") && name.includes("token")) remainingTokens ??= number;
         else if (name.includes("limit") && name.includes("token")) limitTokens ??= number;
-        else if (name === "resets_in_seconds" || name === "reset_in_seconds" || name === "retry_after") resetAtMs ??= now + number * 1000;
-      } else if (typeof child === "string" && (name === "reset_at" || name === "resets_at" || name === "reset")) {
-        const parsed = Date.parse(child);
-        if (Number.isFinite(parsed)) resetAtMs ??= parsed;
       }
       visit(child, depth + 1);
     }
@@ -613,7 +605,7 @@ function bodyUsageStatus(message: string, now: number): ProviderUsageStatus | un
     ...(remainingRequests !== undefined ? { remainingRequests } : {}),
     ...(limitTokens !== undefined ? { limitTokens } : {}),
     ...(remainingTokens !== undefined ? { remainingTokens } : {}),
-    ...(resetAtMs !== undefined ? { resetAtMs } : {})
+    ...(resetAtMs !== undefined ? { resetAtMs, limitEndsAtMs: resetAtMs } : {})
   };
 }
 
@@ -625,7 +617,8 @@ function mergeProviderUsage(left: ProviderUsageStatus | undefined, right: Provid
     ...(left.remainingRequests !== undefined || right.remainingRequests !== undefined ? { remainingRequests: left.remainingRequests ?? right.remainingRequests } : {}),
     ...(left.limitTokens !== undefined || right.limitTokens !== undefined ? { limitTokens: left.limitTokens ?? right.limitTokens } : {}),
     ...(left.remainingTokens !== undefined || right.remainingTokens !== undefined ? { remainingTokens: left.remainingTokens ?? right.remainingTokens } : {}),
-    ...(left.resetAtMs !== undefined || right.resetAtMs !== undefined ? { resetAtMs: left.resetAtMs ?? right.resetAtMs } : {})
+    ...(left.resetAtMs !== undefined || right.resetAtMs !== undefined ? { resetAtMs: left.resetAtMs ?? right.resetAtMs } : {}),
+    ...(left.limitEndsAtMs !== undefined || right.limitEndsAtMs !== undefined ? { limitEndsAtMs: left.limitEndsAtMs ?? right.limitEndsAtMs } : {})
   };
 }
 
@@ -638,14 +631,21 @@ export function providerUsageStatusFromError(error: unknown, now: number = Date.
   const typedLimitTokens = typed === undefined ? undefined : finiteNonNegative(typed.limitTokens);
   const typedRemainingTokens = typed === undefined ? undefined : finiteNonNegative(typed.remainingTokens);
   const typedResetAtMs = typed === undefined ? undefined : finiteNonNegative(typed.resetAtMs);
-  const typedStatus = typed === undefined ? undefined : {
+  const wait = typeof error === "string" ? 0 : limitWaitMs(error, now);
+  const named = wait > 0 ? { limitEndsAtMs: now + wait } : undefined;
+  const typedStatus = typed === undefined ? named : {
+    ...named,
     ...(typedLimitRequests !== undefined ? { limitRequests: typedLimitRequests } : {}),
     ...(typedRemainingRequests !== undefined ? { remainingRequests: typedRemainingRequests } : {}),
     ...(typedLimitTokens !== undefined ? { limitTokens: typedLimitTokens } : {}),
     ...(typedRemainingTokens !== undefined ? { remainingTokens: typedRemainingTokens } : {}),
     ...(typedResetAtMs !== undefined ? { resetAtMs: typedResetAtMs } : {})
   } satisfies ProviderUsageStatus;
-  return mergeProviderUsage(typedStatus, message === undefined ? undefined : bodyUsageStatus(message, now));
+  const ahead = clockAheadMs(error);
+  const said = message === undefined ? undefined : bodyUsageStatus(message, now + ahead);
+  // A moment in the body is one on the clock of the server.
+  const own = said?.limitEndsAtMs === undefined ? said : { ...said, resetAtMs: said.limitEndsAtMs - ahead, limitEndsAtMs: said.limitEndsAtMs - ahead };
+  return mergeProviderUsage(typedStatus, own);
 }
 
 /** A short provider explanation is useful; credentials and bearer values are not. */
@@ -669,52 +669,23 @@ function providerShortMessage(message: string): string | undefined {
   return providerDisplayText(found.trim(), 180);
 }
 
-/** `at 15:09`, or `on Monday at 15:09` when it is not today, as the clock of this computer has it. */
-function ownTime(at: number, now: number): string {
-  const [then, today] = [new Date(Math.ceil(at / 60_000) * 60_000), new Date(now)]; // a few seconds too early is refused again
-  const time = then.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  if (then.toDateString() === today.toDateString()) return `at ${time}`;
-  const isThisWeek = at - now < 6 * 86_400_000;
-  const day = then.toLocaleDateString("en-GB", isThisWeek ? { weekday: "long" } : { day: "numeric", month: "long" });
-  return `on ${day} at ${time}`;
-}
-
-/** Longer than this, "wait a minute" would be wrong. */
-const ABOUT_A_MINUTE_MS = 90_000;
-
 /**
- * When the limit that is used up is free again. A provider sends one reset for each of its limits and the first one is kept
- * here: with room left in that limit, its reset says nothing about the refusal (20 s for tokens, 7 minutes for requests).
+ * When the limit that refused is free again: what the provider said about it, or the reset of its headers. A provider sends
+ * one reset for each of its limits and the first one is kept: with room left in that limit, its reset says nothing about the
+ * refusal (20 s for tokens, 7 minutes for requests).
  */
 function freeAgainAt(status: ProviderUsageStatus | undefined): number | undefined {
-  const at = status?.resetAtMs;
-  if (at === undefined || !Number.isFinite(at)) return undefined;
-  return (status?.remainingRequests ?? status?.remainingTokens ?? 0) > 0 ? undefined : at;
+  const hasRoom = (status?.remainingRequests ?? status?.remainingTokens ?? 0) > 0;
+  const at = status?.limitEndsAtMs ?? (hasRoom ? undefined : status?.resetAtMs);
+  return at !== undefined && Number.isFinite(at) ? at : undefined;
 }
 
-const UNIT_MS: Readonly<Record<string, number>> = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
-
-/** `Please try again in 7m12s`: the wait in the provider's own words, in milliseconds. It is about the limit that refused. */
-function waitInItsWords(message: string): number | undefined {
-  const said = /\btry again in ((?:\s*(?:and )?\d+(?:\.\d+)?\s?[a-z]+){1,5})/iu.exec(message)?.[1];
-  if (said === undefined) return undefined;
-  let wait = 0;
-  for (const [, count, unit] of said.matchAll(/(\d+(?:\.\d+)?)\s?([a-z]+)/giu)) {
-    const ms = UNIT_MS[/^(?:ms|milli)/iu.test(unit!) ? "ms" : unit![0]!.toLowerCase()];
-    if (ms === undefined || !/^(?:ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)$/iu.test(unit!)) return undefined;
-    wait += Number(count) * ms;
-  }
-  return wait;
-}
-
-/** What a person can do when the provider said until when its limit is used up; undefined when it did not, or when that is soon. */
+/** What a person can do when the provider said until when its limit is used up; undefined when it did not, or when a retry waits that long. */
 function limitUsedUp(message: string, status: ProviderUsageStatus | undefined, now = Date.now()): string | undefined {
-  const wait = waitInItsWords(message);
-  const at = wait === undefined ? freeAgainAt(status) : now + wait;
-  if (at === undefined || at - now <= ABOUT_A_MINUTE_MS) return undefined;
+  const at = freeAgainAt(status);
+  if (at === undefined || at - now <= LONGEST_NAMED_WAIT_MS || countsByTheMinute(message)) return undefined;
   const name = /^Model provider ([\w.:/-]{1,60}) failed:/u.exec(message)?.[1];
-  const until = ownTime(at, now).replace(/^at /u, "").replace(/^on /u, "");
-  return `Fix: the limit of ${name ?? "your plan or key"} is used up until ${until}. Choose another model with /model, or send it again then.`;
+  return `Fix: the limit of ${name ?? "your plan or key"} is used up ${untilMoment(at, now)}. Choose another model with /model, or send it again then.`;
 }
 
 export function formatProviderUsageStatus(status: ProviderUsageStatus, now: number = Date.now()): string {
@@ -722,7 +693,7 @@ export function formatProviderUsageStatus(status: ProviderUsageStatus, now: numb
   if (status.remainingRequests !== undefined) allowances.push(`${status.remainingRequests}${status.limitRequests !== undefined ? ` of ${status.limitRequests}` : ""} requests remaining`);
   if (status.remainingTokens !== undefined) allowances.push(`${status.remainingTokens}${status.limitTokens !== undefined ? ` of ${status.limitTokens}` : ""} tokens remaining`);
   const at = freeAgainAt(status);
-  const reset = at === undefined ? undefined : at > now ? `free again ${ownTime(at, now)}` : "free again now";
+  const reset = at === undefined ? undefined : at > now ? `free again ${atMoment(at, now)}` : "free again now";
   return [...allowances, reset].filter((part): part is string => part !== undefined).join(" · ");
 }
 
@@ -800,12 +771,15 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     ]);
   }
   const usedUp = limitUsedUp(message, status);
-  if (isUsageLimitError(message) || (usedUp !== undefined && isRateLimitError(message) && !isQuotaError(message))) {
-    const { resetAtMs: _toldAbove, ...left } = status ?? {};
+  const { resetAtMs: _toldAbove, limitEndsAtMs: _toldToo, ...left } = status ?? {};
+  if (isUsageLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
       usedUp ?? "Fix: wait for the provider's usage window to reset, or switch providers with /login."
     ], reply, usedUp === undefined ? status : left);
+  }
+  if (isAccountLimitError(message) || (usedUp !== undefined && (isQuotaError(message) || (hasStatusCode(message, "429") && !/overloaded/iu.test(message))))) {
+    return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.limit, usedUp ?? "Fix: raise the limit with your provider, or choose another model with /model."], reply, usedUp === undefined ? status : left);
   }
   if (isQuotaError(message)) {
     return withDetails([
@@ -945,9 +919,9 @@ export function accountFailureLines(message: string): readonly [cause: string, f
 }
 
 /** Which failure of the account behind a request `message` is, or undefined for one that is not about the account. */
-export function accountFailureKind(message: string) {
-  const [headline] = decorateTurnError(message).split("\n");
-  const kinds = ["revoked", "auth", "usage", "quota", "copilot", "entitlement"] as const;
+export function accountFailureKind(message: string, usage?: ProviderUsageStatus) {
+  const [headline] = decorateTurnError(message, usage).split("\n");
+  const kinds = ["revoked", "auth", "usage", "limit", "quota", "copilot", "entitlement"] as const;
   return kinds.find((kind) => CLASSIFIED_TURN_FAILURE_HEADLINES[kind] === headline);
 }
 

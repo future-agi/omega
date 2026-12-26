@@ -244,7 +244,8 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
     return !json && interactive ? 0 : 1; // a person here has a model (else `connects`) and can chat; scripts keep the 1
   }
-  const connected = (code: number): number => {
+  const connected = (code: number, backend?: string): number => {
+    if (code === 0) io.onConnected?.(backend);
     if (code === 0 && sandboxBlock !== undefined) {
       writeOut(io, `Shell commands are refused in this project: ${sandboxBlock.project.file} sets a ${sandboxBlock.project.mode} sandbox with ` +
         `network "${sandboxBlock.project.network}", which this computer cannot run. The chat answers without them. How to change it: omega doctor sandbox\n`);
@@ -255,7 +256,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   if (namedClaudeCode) {
     const makeDefault = args.includes("--default") || args.includes("--set-default");
     return await emitSetupTelemetry(
-      connected(await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)),
+      connected(await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args), CLAUDE_CODE_BACKEND),
       "claude-code"
     );
   } const failClosedReason = setupManagedFailClosedReason(env); if (failClosedReason !== undefined) return writeSetupManagedPolicyBlock(io, { reason: failClosedReason }, { json, workspaceRoot, projectId, env });
@@ -367,7 +368,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (way !== undefined && way.kind !== "leave" && way.kind !== "key") {
         const code = await connectPickedWay(way, { io, store, env, workspaceRoot, makeDefault: args.includes("--default") || args.includes("--set-default"), args, prompt });
         if (askAgain(code)) continue;
-        return connected(code);
+        return connected(code, backendOfWay(way));
       }
       const picked = way?.kind === "key" ? way : undefined;
       const which = way?.kind === "leave" ? "" : picked?.vendor ?? vendorToKey ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it, or the key before was refused
@@ -388,12 +389,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           ? await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)
           : await authCommand(["login", firstReuse === "github-copilot" ? "--github-copilot" : "--openai", "--reuse"], { ...io, env, store, prompt });
         if (askAgain(code)) continue;
-        return connected(code);
+        return connected(code, firstReuse === "codex" ? "openai" : firstReuse);
       }
       if (isClaudeCodeAnswer(chosenRaw)) {
         const code = await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
         if (askAgain(code)) continue;
-        return connected(code);
+        return connected(code, CLAUDE_CODE_BACKEND);
       }
       const wantsInlineOAuth = args.includes("--oauth") || /\s+(?:--)?oauth$/iu.test(chosenRaw);
       const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
@@ -408,7 +409,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           ? await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)
           : await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
         if (namedVendor === undefined && !args.includes("--oauth") && askAgain(code)) continue;
-        return connected(code);
+        return connected(code, vendor === "anthropic" ? CLAUDE_CODE_BACKEND : vendor);
       }
 
       // A local server answers with no key; a key is stored only for one that asks for it.
@@ -432,13 +433,13 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
         if (keyless && isLocalServerVendor(vendor)) {
           const code = await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
           if (namedVendor === undefined && askAgain(code)) continue;
-          return connected(code);
+          return connected(code, vendor);
         }
         if (allowEnterOAuth) {
           try {
             const code = await behindHiddenField(async () => await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt));
             if (askAgain(code)) continue;
-            return connected(code);
+            return connected(code, vendor);
           } catch (error) {
             if (!(error instanceof KeyTypedError)) throw error;
             writeOut(io, KEY_TYPED_NOTE); // Enter came a moment before the paste
@@ -511,9 +512,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (!defaultUpdated && !makeDefault) {
         writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
       }
-      writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
+      writeOut(io, withoutNext(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey")));
       if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
-      return connected(0);
+      return connected(0, vendor);
     }
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
@@ -547,7 +548,7 @@ async function saveLocalServerChoice(
   const choice = chooseLocalServerModel(probe, requested, "run `omega setup` again", `set ${modelEnv} to one of those`);
   if (!choice.ok) {
     writeOut(io, `${maskEchoedSpan(choice.reason)} Nothing saved.\n`);
-    writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
+    if (!probe.running) writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
     return 1;
   }
   const policy = checkCurrentModelPolicy(env, choice.model, vendor);
@@ -1473,7 +1474,7 @@ async function runSetupClaudeCode(
   const configured = cfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND;
   const next = configured ? "omega chat" : `omega chat --backend ${CLAUDE_CODE_BACKEND}`;
   const displayedModel = modelPolicyInForce(env) ? effectiveModel : CLAUDE_CODE_DEFAULT_MODEL;
-  writeOut(io, `Ready. Model: ${displayedModel} (change with /model). Next: ${next}\n`);
+  writeOut(io, withoutNext(io, `Ready. Model: ${displayedModel} (change with /model). Next: ${next}\n`));
   return 0;
 }
 
@@ -1525,8 +1526,20 @@ async function runSetupOAuth(
     writeOut(io, `Credential stored, but ${maskEchoedSpan(postOAuthPolicy.reason)}\n`);
     return 1;
   }
-  writeOut(io, setupReadyLine(vendor, workspaceRoot, env, authMode));
+  writeOut(io, withoutNext(io, setupReadyLine(vendor, workspaceRoot, env, authMode)));
   return 0;
+}
+
+/** The ready line without the command to run next, where the question after the command starts the chat itself (after-sign-in.ts). */
+const withoutNext = (io: AuthCommandIo, line: string): string =>
+  io.onConnected === undefined ? line : line.replace(/ Next: omega[^\n]*\n$/u, "\n");
+
+/** What a chat runs on after this way of connecting. */
+function backendOfWay(way: Exclude<SetupWay, { readonly kind: "leave" | "stopped" | "key" }>): string | undefined {
+  if (way.kind === "service") return way.service.id;
+  if (way.kind === "gateway") return undefined;
+  const name = way.kind === "found" ? way.login : way.vendor;
+  return name === "codex" ? "openai" : name;
 }
 
 // Re-export so index.ts can dispatch `auth` through the same module group if desired.
@@ -1843,7 +1856,7 @@ async function connectPickedWay(way: Exclude<SetupWay, { readonly kind: "leave" 
   if (way.kind === "gateway") {
     const { gatewayLoginCommand } = await import("./gateway-cli-commands.js");
     const code = await gatewayLoginCommand(way.key !== undefined ? ["--api-key", way.key] : ["--device"], { stdout: io.stdout, stderr: io.stderr ?? process.stderr, env, isTty: true });
-    if (code === 0) writeOut(io, "Ready. Next: omega chat\n");
+    if (code === 0) writeOut(io, withoutNext(io, "Ready. Next: omega chat\n"));
     return code;
   }
   const args = way.acceptsTerms ? [...context.args, "--accept-subscription-terms"] : context.args;
@@ -1855,7 +1868,7 @@ async function connectPickedWay(way: Exclude<SetupWay, { readonly kind: "leave" 
   const flags = [...(way.acceptsTerms ? ["--accept-subscription-terms"] : []), ...(makeDefault ? ["--default"] : [])];
   const code = await authCommand(["login", `--${vendor}`, "--reuse", ...flags], { ...io, env, store, prompt });
   const stored = code === 0 ? (await store.load()).credentials[vendor] : undefined;
-  if (stored !== undefined && canChatOn(vendor, stored, env)) writeOut(io, setupReadyLine(vendor, workspaceRoot, env, stored.authMode));
+  if (stored !== undefined && canChatOn(vendor, stored, env)) writeOut(io, withoutNext(io, setupReadyLine(vendor, workspaceRoot, env, stored.authMode)));
   return code;
 }
 
@@ -1893,6 +1906,6 @@ async function connectOwnService(
   const saved = loadChatConfig(workspaceRoot, env);
   const isNext = saved.backend === id && (saved.model === undefined || saved.model === model);
   writeOut(io, `✓ Connected ${maskEchoedSpan(new URL(address).host)}.\n`);
-  writeOut(io, `Ready. Model: ${maskEchoedSpan(model)} (change with /model). Next: ${isNext ? "omega chat" : `omega chat --backend ${wordToCopy(id, "NAME")} --model ${wordToCopy(model, "MODEL")}`}\n`);
+  writeOut(io, withoutNext(io, `Ready. Model: ${maskEchoedSpan(model)} (change with /model). Next: ${isNext ? "omega chat" : `omega chat --backend ${wordToCopy(id, "NAME")} --model ${wordToCopy(model, "MODEL")}`}\n`));
   return 0;
 }

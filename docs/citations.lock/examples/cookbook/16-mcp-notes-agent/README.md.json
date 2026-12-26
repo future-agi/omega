@@ -4,10 +4,10 @@
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
       "packages/cli/src/chat/config.ts:1045-1063": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "de4929a3e876" }],
-      "packages/cli/src/chat/mcp-bridge.ts:1392": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
-      "packages/cli/src/chat/mcp-bridge.ts:1476-1510": [{ "text": "/**", "sha": "c7c5370b0562" }],
-      "packages/cli/src/chat/mcp-bridge.ts:689": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
-      "packages/cli/src/chat/mcp-bridge.ts:691": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
+      "packages/cli/src/chat/mcp-bridge.ts:1406": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:1490-1524": [{ "text": "/**", "sha": "c7c5370b0562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:694": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
+      "packages/cli/src/chat/mcp-bridge.ts:696": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
       "packages/cli/src/mcp-command.ts:30": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
       "packages/cli/src/mcp-command.ts:605": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],
       "packages/cli/src/mcp-command.ts:783": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],
@@ -22,9 +22,9 @@
       "packages/core/src/mcp.ts:3344": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
       "packages/core/src/mcp.ts:4247": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
       "packages/core/src/mcp.ts:4909-4947": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:11044-11060": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11804-11837": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6171-6235": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
+      "packages/core/src/runtime.ts:11078-11094": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11838-11871": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6204-6268": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
     }
   }
 }

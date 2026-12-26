@@ -42,8 +42,8 @@ export function privacyTranscriptStorageLine(): string {
  */
 export function clearViewOnlyReceipt(): string {
   return (
-    "transcript view cleared — the conversation continues and the stored transcript is unchanged. " +
-    `${TRANSCRIPT_DELETE_COMMAND} deletes it; /new starts a fresh chat and keeps this one.`
+    "The screen is empty again. The chat goes on, and nothing of it was deleted: " +
+    `${TRANSCRIPT_DELETE_COMMAND} does that. /new starts a new chat.`
   );
 }
 

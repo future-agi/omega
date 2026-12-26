@@ -110,7 +110,7 @@ describe("standard output and standard error never echo a stored key typed on th
       expect(text.length, args.join(" ")).toBeGreaterThan(0);
       expect(text, args.join(" ")).not.toContain(KEY);
     }
-  });
+  }, 30_000); // it loads three commands first
 
   it("a command that does not echo its long argument reads no store", async () => {
     await omega(["learn", "--help", "--dataset", path.join(home, "a-long-dataset-file-name.json")]);

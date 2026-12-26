@@ -9,8 +9,8 @@
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/fan-out-limits.ts:49-52": [{ "text": "/**", "sha": "44bd19190395" }],
       "packages/core/src/fan-out-limits.ts:55": [{ "text": "export const OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV = \"OMEGA_SOCIETY_FAN_OUT_CONCURRENCY\" as const;", "sha": "1824d9cec1d1" }],
-      "packages/core/src/harness-os/wide-research/wide-research.ts:281-330": [{ "text": "annotations: withBuiltInToolIdentity(\"wide_research\", {", "sha": "4b2ba43f4aea" }],
-      "packages/core/src/harness-os/wide-research/wide-research.ts:306-308": [{ "text": "// Cancellation rides BOTH the construction-time signal (the managed mount passes its task-scoped", "sha": "82424260ff87" }],
+      "packages/core/src/harness-os/wide-research/wide-research.ts:290-340": [{ "text": "annotations: withBuiltInToolIdentity(\"wide_research\", {", "sha": "f1a962939f6e" }],
+      "packages/core/src/harness-os/wide-research/wide-research.ts:315-317": [{ "text": "// Cancellation rides BOTH the construction-time signal (the managed mount passes its task-scoped", "sha": "82424260ff87" }],
       "packages/core/src/harness-os/wide-research/wide-research.ts:77-168": [{ "text": "export async function runWideResearch<T, R>(input: {", "sha": "3d9849e4b878" }],
       "packages/core/src/workflow.ts:1527-1529": [{ "text": "// Without a cap, every ready node starts at once, exactly as before the option existed.", "sha": "07115bd57174" }],
       "packages/core/src/workflow.ts:922-925": [{ "text": "if (options.maxConcurrency !== undefined && !(Number.isInteger(options.maxConcurrency) && options.maxConcurrency > 0)) {", "sha": "9b53595b980c" }]

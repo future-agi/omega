@@ -3,7 +3,7 @@
  * The release dry-run (E17): what the next release's version is, and whether the policy allows it.
  *
  *   node scripts/version-policy/release-plan.mjs [--version x.y.z] [--line <major>]
- *          [--record-from <ref>] [--date YYYY-MM-DD] [--json <file>] [--notes <file>] [--full-notes <file>]
+ *          [--needs-whats-new] [--record-from <ref>] [--date YYYY-MM-DD] [--json <file>] [--notes <file>] [--full-notes <file>]
  *
  * Reads the pending changesets (`.changeset/*.md`; a release deletes those it ships), the last release
  * (`release/version-policy.json`), the changelogs, package names, `.github/workflow-policy.json`
@@ -37,6 +37,8 @@
  *     ancestor of HEAD (the record names a commit this history did not release from);
  *   - the notes are longer than the text of a GitHub release may be, in their shortest form too
  *     (lib/github-release-text.mjs; `--notes` writes what the release shows, `--full-notes` all of it);
+ *   - with `--needs-whats-new`, or by itself in the pull request of a release: the release brings more than repairs and the chat has no lines
+ *     "New" for it, or they are old, too long or for another version (lib/whats-new.mjs);
  *   - with `--line`: the bump is not a patch, a changeset is not `Security:`, or the line's security
  *     fixes have ended;
  *   - the checked-out branch is a maintenance branch `release/<N>.x` and the plan is not `--line N`
@@ -62,6 +64,7 @@ import { addMonths, latestRelease, releaseLines, validatePolicy } from "./lib/re
 import { branchProblems, lineRelease, recordFrom, unshipped } from "./lib/release-line.mjs";
 import { bumpBetween, bumpRank, bumpVersion, isVersion, maxBump } from "./lib/semver.mjs";
 import { readTreeJson, workingTree } from "./lib/tree.mjs";
+import { WHATS_NEW_FILE, checkWhatsNew, isReleasePullRequest } from "./lib/whats-new.mjs";
 
 /** A report's text parsed, or an error that names the file and where it was read. */
 function parseAt(text, file, where) {
@@ -153,7 +156,7 @@ function checkOlderLine(plan, policy, line, date, valid, checks, problems) {
  * branch. A supplied tree owns every repository read, including history and release refs;
  * `root` only selects the default working tree when no tree is supplied.
  */
-export function planRelease({ root = REPO_ROOT, tree = workingTree(root), version, line, recordFrom: recordRef, record: givenRecord, branch = tree.commit ? null : checkedOutBranch(tree.root), date = new Date().toISOString().slice(0, 10) } = {}) {
+export function planRelease({ root = REPO_ROOT, tree = workingTree(root), version, line, needsWhatsNew = false, recordFrom: recordRef, record: givenRecord, branch = tree.commit ? null : checkedOutBranch(tree.root), date = new Date().toISOString().slice(0, 10) } = {}) {
   if (givenRecord !== undefined && recordRef !== undefined) throw new Error("planRelease takes a record or a ref to read it from, not both");
   const problems = [...branchProblems(branch, line, recordRef)];
   const checks = [];
@@ -258,6 +261,15 @@ export function planRelease({ root = REPO_ROOT, tree = workingTree(root), versio
       const until = addMonths(date, policy.securityFixes.previousMajorMonths);
       plan.previousLine = { major: Number(last.version.split(".")[0]), securityFixesUntil: until };
       checks.push({ check: "security-window", result: "info", detail: `${last.version.split(".")[0]}.x gets security fixes until ${until} (${policy.securityFixes.previousMajorMonths} months after ${date})` });
+    }
+  }
+
+  if (plan.kind === "next" && plan.version !== null) {
+    const text = tree.read(WHATS_NEW_FILE);
+    if (text !== null) {
+      const { problems: wrong, detail } = checkWhatsNew(text, plan.version, valid);
+      if (needsWhatsNew) problems.push(...wrong);
+      checks.push({ check: "whats-new", result: wrong.length === 0 ? "pass" : needsWhatsNew ? "fail" : "info", detail });
     }
   }
 
@@ -507,10 +519,10 @@ function changelogBreaking(tree, { shippedAt = null, problems = [] } = {}) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { version: { type: "string" }, line: { type: "string" }, "record-from": { type: "string" }, date: { type: "string" }, json: { type: "string" }, notes: { type: "string" }, "full-notes": { type: "string" }, root: { type: "string" } } });
+  const { values } = parseArgs({ options: { version: { type: "string" }, line: { type: "string" }, "needs-whats-new": { type: "boolean" }, "record-from": { type: "string" }, date: { type: "string" }, json: { type: "string" }, notes: { type: "string" }, "full-notes": { type: "string" }, root: { type: "string" } } });
   let plan;
   try {
-    plan = planRelease({ root: values.root ? path.resolve(values.root) : REPO_ROOT, version: values.version, line: values.line || undefined, recordFrom: values["record-from"] || undefined, date: values.date });
+    plan = planRelease({ root: values.root ? path.resolve(values.root) : REPO_ROOT, version: values.version, line: values.line || undefined, needsWhatsNew: values["needs-whats-new"] ?? isReleasePullRequest(process.env), recordFrom: values["record-from"] || undefined, date: values.date });
   } catch (error) {
     process.stderr.write(`release-plan: ${error.message}\n`);
     process.exit(2);

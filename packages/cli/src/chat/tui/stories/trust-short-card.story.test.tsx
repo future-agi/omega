@@ -14,8 +14,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "../App.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
-import { TRUST_MESSAGE_GOES, TrustPrompt } from "../components/TrustPrompt.js";
-import { buildTrustCeremony, resolveDirectoryTrust } from "../../directory-trust.js";
+import { TrustPrompt } from "../components/TrustPrompt.js";
+import { FOLDER_NOT_SAID } from "../../trust-answer-kept.js";
+import { buildTrustCeremony, resolveDirectoryTrust, savedDirectoryTrustDecision } from "../../directory-trust.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createMockTuiController } from "../mock-controller.js";
 import { STORY_STATUS } from "./story-helpers.js";
@@ -136,7 +137,7 @@ describe("story: trust short-card", () => {
     }
   });
 
-  it("App: typing a sentence then Enter refuses and records nothing", async () => {
+  it("App: a sentence and Enter open the chat, trust nothing and record nothing", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-story-trust-"));
     try {
       const env = { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv;
@@ -155,10 +156,10 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
       stdin.write("stop, run the tests first");
       stdin.write("\r");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(TRUST_MESSAGE_GOES));
-      expect(lastFrame() ?? "").toMatch(/do you trust the folder/i);
+      await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(FOLDER_NOT_SAID));
+      expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i);
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("trusted");
-      expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("reduced");
+      expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBeUndefined();
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

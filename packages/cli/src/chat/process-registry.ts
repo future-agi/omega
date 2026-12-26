@@ -12,6 +12,7 @@
  * controller translates at the seam (see the integration hook in the slice report).
  */
 
+import { ownField } from "../own-fields.js";
 import type { LaneAttention } from "./lane-attention.js";
 
 /** The kinds of work surfaced in the process panel. */
@@ -30,6 +31,9 @@ export type McpLifecycleState = "starting" | "ready" | "degraded" | "restarting"
  */
 export type ProcessStatus = "running" | "done" | "stale" | "failed";
 
+/** The detail of a command that a step of an answer waits for: the step names it, so the rows at the bottom do not. */
+export const COMMAND_OF_A_STEP = "shell tool · this turn";
+
 /** One normalized row in the process panel. */
 export interface RunningProcess {
   readonly id: string;
@@ -46,6 +50,8 @@ export interface RunningProcess {
   readonly attention?: LaneAttention;
   /** A `!` line that ended without a result, and how ("refused", "declined"). */
   readonly noResult?: string;
+  /** A command beside the chat that somebody stopped: it did not fail. */
+  readonly stopped?: true;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -94,7 +100,7 @@ export interface SnapshotScheduledJob {
  */
 export interface SnapshotMcpServer {
   readonly name: string;
-  /** Bridge status ("imported" | "unavailable"); omitted means a legacy connected entry. */
+  /** Bridge status ("imported" | "unavailable" | "off", turned off by the person); omitted means a legacy connected entry. */
   readonly status?: string;
   /** Tools currently bridged from this server (shown on running rows when known). */
   readonly toolCount?: number;
@@ -274,7 +280,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
       ...(job.detail !== undefined ? { detail: job.detail } : {}),
       ...(output.length > 0 ? { output } : {}),
-      ...(job.noResult !== undefined ? { noResult: job.noResult } : {})
+      ...(job.noResult !== undefined ? { noResult: job.noResult } : {}),
+      ...(state === "killed" ? { stopped: true as const } : {})
     });
   }
 
@@ -325,7 +332,7 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       id: `mcp:${entry.name}`,
       kind: "mcp",
       label: entry.name,
-      status: connected ? "running" : "failed",
+      status: connected ? "running" : ownField(entry, "status") === "off" ? "done" : "failed",
       detail
     });
   }

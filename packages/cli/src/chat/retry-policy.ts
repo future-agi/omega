@@ -153,21 +153,22 @@ function isAbortShape(error: unknown): boolean {
 /** The longest wait of a refused request that a retry waits out, as in core's retry wrapper. */
 const SHORT_WAIT_MS = 60_000;
 /**
- * True when the plan of the account is used up until it resets, so asking again at once cannot help. A limit that is
- * counted by the minute, or for which the provider names a wait of a minute at the most, passes by itself: a rate limit.
+ * True when the plan of the account, or a limit of it, is used up until it resets, so asking again at once cannot help. A
+ * limit that is counted by the minute, or for which the provider names a wait of a minute at the most, passes by itself: a
+ * rate limit. One that lasts longer than a retry waits is used up.
  */
 export function isPlanUsedUp(error: unknown): boolean {
   const chain = errorCauseChain(error).filter((entry): entry is Error => entry instanceof Error);
+  if (modelErrorHttpStatus(error) === 429 && usedUpMs(error) > 0) return true;
   return chain.some((entry) => isUsageLimitError(entry.message)) && !chain.some(passesByItself);
 }
 
 function passesByItself(error: Error): boolean {
-  if (/per[ _-]?(?:second|minute)/iu.test(error.message)) return true;
+  if (countsByTheMinute(error.message)) return true;
   const { retryAfterMs } = error as { retryAfterMs?: unknown };
   // ChatGPT names the wait in its answer, not in a header.
-  const resets = /\bresets?_in_seconds\\?"\s*:\s*(\d+)/u.exec(error.message)?.[1];
-  const wait = typeof retryAfterMs === "number" ? retryAfterMs : resets === undefined ? undefined : Number(resets) * 1000;
-  return wait !== undefined && wait <= SHORT_WAIT_MS;
+  const wait = typeof retryAfterMs === "number" ? retryAfterMs : namedWaitMs(error);
+  return (wait > 0 || retryAfterMs === 0) && wait <= SHORT_WAIT_MS;
 }
 
 /** A plan that is used up is asked once, so no retry was spent. It resets by itself, and `--retry-window` can wait for that. */
@@ -184,14 +185,14 @@ export function exceptUsedUpPlan(options: ModelRetryOptions): ModelRetryOptions 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { modelErrorHttpStatus, type ModelRetryOptions } from "@omega/core";
 import { isSpentAccount } from "../providers/quota-failover.js"; import { isHeldOpen } from "./held-open-words.js";
-import { isUsageLimitError } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
+import { countsByTheMinute, isUsageLimitError, namedWaitMs, RATE_LIMIT_WAIT_MS, usedUpMs } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
 
 /**
  * How long a model call waits for a rate limit to pass: longer than the minute that most of them count. Not when the user
  * named the number of tries: that number then holds. And not for a plan that is used up or an account without credit,
  * which gets nothing back in that time, nor for a call {@link BESIDE_THE_WORK}.
  */
-export const RATE_LIMIT_WAIT_MS = 90_000;
+export { RATE_LIMIT_WAIT_MS };
 /**
  * The agents of the chat's own calls beside the work: a look at the answer or at the state of the turn, and a summary of
  * the chat. The work is done or goes on without them, and no line tells of their waits, so they keep to the usual tries.

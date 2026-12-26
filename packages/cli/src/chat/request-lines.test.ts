@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { CardFacts } from "./card-facts.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { trustFolderAsItIs } from "./trusted-folder.test-helper.js";
 import { ChatLines, omegaWrote } from "./request-lines.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 
@@ -228,12 +229,15 @@ describe("the real chat, two messages long", () => {
   }
   const ASKED = ["which laptop is quiet, please", "and which laptop is light, please"];
 
-  it("holds nothing of the person's, although Omega's note about its work goes along with the second", async () => {
-    const { facts, sent, foreign } = await chat("one", ASKED);
+  // In the chat itself the messages stand there, and the note on them is left out; in another chat of the folder it goes along.
+  it("holds nothing of the person's, although Omega's note about its work goes along with another chat", async () => {
+    const one = await chat("one", ASKED);
+    expect(one.facts.hasRead, one.foreign).toBe(false);
+    const { facts, sent, foreign } = await chat("two", ASKED);
     expect(sent.includes("Memory context (")).toBe(true);
     expect(sent.includes("<prior_trajectories>")).toBe(true);
     expect(facts.hasRead, foreign).toBe(false);
-  }, 90_000);
+  }, 120_000);
 
   it("the names of the person's folders are in it, and go into no address that Omega makes up", async () => {
     workspace = path.join(home, "acme-merger", "projects");
@@ -286,6 +290,7 @@ describe("the real chat, two messages long", () => {
         const say = 'process.stdout.write(JSON.stringify({ context: "the plan is red" }))';
         const hooks = { UserPromptSubmit: [{ command: [process.execPath, "-e", say] }] };
         writeFileSync(path.join(workspace, ".omega", "hooks.json"), JSON.stringify({ hooks }));
+        trustFolderAsItIs({ workspaceRoot: workspace });
       },
     ],
     [

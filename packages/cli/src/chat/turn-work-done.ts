@@ -114,15 +114,17 @@ export const saysTurnEnded = (row: string): boolean => cutAtList(row) !== undefi
 
 /**
  * The row as a person reads it: what was said before the turn ended, and one line on how it did. The list is for the model.
- * `goesOn`: it is the last turn, and `/continue` takes it up.
+ * `goesOn`: it is the last turn, and `/continue` takes it up. `known`: the steps that stand beside the row, which can be newer.
  */
 export function endOfTurn(
   row: string,
   goesOn: boolean,
+  known = 0,
 ): { readonly said: string; readonly line: string } | undefined {
   const cut = cutAtList(row);
   if (cut === undefined) return undefined;
-  const steps = `${cut.steps} step${cut.steps === 1 ? "" : "s"}`;
+  const count = Math.max(cut.steps, known);
+  const steps = `${count} step${count === 1 ? "" : "s"}`;
   const ends = new Map([
     [TURN_STOPPED, `You stopped here after ${steps}.`],
     [TURN_LOST, `The chat ended here after ${steps}, before the answer.`],

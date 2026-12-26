@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { StudioClient, StudioPreset, StudioPresetCatalog, StudioPresetRef } from "@omega/studio-protocol/client";
 import type { StudioConnection } from "../connection/connection.js";
-import { useConnection } from "../connection/ConnectionProvider.js";
+import { useConnection } from "../connection/ConnectionProvider.js"; import { perPerson } from "../connection/account.js";
 import { recordRefusal } from "../connection/refusals-seen.js";
 import { splitCatalog, type HiddenPreset } from "./preset-reduced.js";
 
@@ -24,32 +24,33 @@ interface EntryPresets {
 }
 
 const CHOICE_KEY = (entryId: string) => `omega-studio-preset:${entryId}`;
-const state = new Map<string, EntryPresets>();
+const state = perPerson(() => new Map<string, EntryPresets>());
 /** The choice per entry for this page's life, also when the browser keeps no storage. */
 const choices = new Map<string, string>();
 /** The version pinned per entry for this page's life: the preset it belongs to and the version. No pin follows the active version. */
 const pins = new Map<string, { readonly presetId: string; readonly version: number } | null>();
 const listeners = new Set<() => void>();
 /** Per entry: the number of the last read started, and of the last read whose answer was kept. */
-const started = new Map<string, number>();
-const kept = new Map<string, number>();
+const started = perPerson(() => new Map<string, number>());
+const kept = perPerson(() => new Map<string, number>());
 const NONE_REFUSED: Readonly<Record<string, string>> = Object.freeze({});
 const EMPTY: EntryPresets = { catalog: undefined, hidden: [], problem: undefined, refused: NONE_REFUSED, reads: 0 };
 
 function update(entryId: string, next: Partial<EntryPresets>): void {
-  state.set(entryId, { ...(state.get(entryId) ?? EMPTY), ...next });
+  state().set(entryId, { ...(state().get(entryId) ?? EMPTY), ...next });
   for (const listener of listeners) listener();
 }
 
 /** Reads the entry's catalog; its answer is kept only if no read started after it was kept first. */
 async function readCatalog(connection: StudioConnection, entryId: string): Promise<void> {
-  const number = (started.get(entryId) ?? 0) + 1;
-  started.set(entryId, number);
+  const mine = state(), number = (started().get(entryId) ?? 0) + 1;
+  started().set(entryId, number);
   try {
     const { catalog, hidden } = splitCatalog(await connection.call((api) => api.presets(entryId)));
-    if (number > (kept.get(entryId) ?? 0)) { kept.set(entryId, number); update(entryId, { catalog, hidden, problem: undefined }); }
+    if (number > (kept().get(entryId) ?? 0)) { kept().set(entryId, number); update(entryId, { catalog, hidden, problem: undefined }); }
   } catch (error) {
-    if (number > (kept.get(entryId) ?? 0)) update(entryId, { problem: error instanceof Error ? error.message : String(error) });
+    // Not on the list of another person who signed in meanwhile.
+    if (mine === state() && number > (kept().get(entryId) ?? 0)) update(entryId, { problem: error instanceof Error ? error.message : String(error) });
     throw error;
   }
 }
@@ -85,7 +86,7 @@ export interface PresetControls {
 
 export function usePresets(entryId: string): PresetControls {
   const { connection, epoch, gate } = useConnection();
-  const current = useSyncExternalStore(subscribe, () => state.get(entryId) ?? EMPTY);
+  const current = useSyncExternalStore(subscribe, () => state().get(entryId) ?? EMPTY);
   const ready = gate.kind === "ready";
   useEffect(() => {
     if (ready) readCatalog(connection, entryId).catch(() => undefined);
@@ -94,18 +95,18 @@ export function usePresets(entryId: string): PresetControls {
   const chosen = chosenOf(entryId, catalog);
   const refuse = useCallback((action: string, reason: string) => {
     recordRefusal(`assistants:${action}`, reason);
-    update(entryId, { refused: { ...(state.get(entryId)?.refused ?? NONE_REFUSED), [action]: reason } });
+    update(entryId, { refused: { ...(state().get(entryId)?.refused ?? NONE_REFUSED), [action]: reason } });
   }, [entryId]);
   // Choosing a preset ("use this", from the picker, a node's settings or Try this call) follows its active version.
   const choose = useCallback((presetId: string | null) => {
     // A preset the caller sees by name only cannot be run with (the server answers it as unknown): never chosen.
-    if (presetId !== null && state.get(entryId)?.hidden.some((item) => item.id === presetId)) return;
+    if (presetId !== null && state().get(entryId)?.hidden.some((item) => item.id === presetId)) return;
     writeChoice(entryId, presetId);
     writePin(entryId, undefined);
     update(entryId, {});
   }, [entryId]);
   const chooseVersion = useCallback((version: number | null) => {
-    const preset = chosenOf(entryId, state.get(entryId)?.catalog);
+    const preset = chosenOf(entryId, state().get(entryId)?.catalog);
     // Pinning the active version is following it: the next activation moves the runs on, as "(active)" says.
     const follow = version === null || preset === null || version === preset.activeVersion;
     writePin(entryId, follow ? undefined : { presetId: preset.id, version });
@@ -118,7 +119,7 @@ export function usePresets(entryId: string): PresetControls {
     try { return await connection.call(call); } finally {
       // Read again before resolving; if that read fails, every view reads again on its own.
       try { await readCatalog(connection, entryId); }
-      catch { update(entryId, { reads: (state.get(entryId)?.reads ?? 0) + 1 }); }
+      catch { update(entryId, { reads: (state().get(entryId)?.reads ?? 0) + 1 }); }
       // A write here that made or activated a version of the pinned preset ("Saved as v4", "Use v2") is what the
       // next runs use: the pin gives way, so runs never keep an older version while the page says the new one is live.
       const after = pinnedVersions(entryId);
@@ -157,7 +158,7 @@ function writeChoice(entryId: string, presetId: string | null): void {
 /** The pinned preset's active and latest versions as the catalog has them now; undefined when nothing is pinned. */
 function pinnedVersions(entryId: string): { readonly presetId: string; readonly active: number; readonly latest: number } | undefined {
   const pin = pinFor(entryId);
-  const preset = pin === undefined ? undefined : state.get(entryId)?.catalog?.presets.find((item) => item.id === pin.presetId);
+  const preset = pin === undefined ? undefined : state().get(entryId)?.catalog?.presets.find((item) => item.id === pin.presetId);
   return preset === undefined ? undefined : { presetId: preset.id, active: preset.activeVersion, latest: preset.latestVersion };
 }
 

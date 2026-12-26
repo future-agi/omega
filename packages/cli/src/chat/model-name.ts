@@ -1,5 +1,5 @@
-/** `opus-5-6`, `sonnet-5`: a family with its version, and no date or addition behind it that would make it another model. */
-const CLAUDE = /^(?:claude-)?(opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?:-(\d{1,2}))?$/u;
+/** `opus-5-6`, `sonnet-5`, `opus-5.6` at GitHub Copilot: a family with its version, and no date or addition that would make it another model. */
+const CLAUDE = /^(?:claude-)?(opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?:[-.](\d{1,2}))?$/u;
 /** `gpt-6.3-astra`, `gemini-3.5-flash`: the maker's name, the version, and words. */
 const WITH_VERSION = /^(gpt|gemini)-(\d+(?:\.\d+)?)((?:-[a-z]+)*)$/u;
 

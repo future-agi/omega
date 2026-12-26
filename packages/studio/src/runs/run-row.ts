@@ -74,13 +74,29 @@ export type StudioListedRun = Pick<
 
 type Many = "list" | "running";
 
+/**
+ * Which runs belong to a chat session, wherever they were started: those whose input holds the name of the `session` anywhere, and
+ * those with these ids. The caller asks each one's input which session it names; of every other run nothing leaves the database.
+ */
+export interface SessionRuns {
+  readonly session: string;
+  readonly runs: readonly string[];
+}
+
+/** How much is read of many runs. */
+type ManyRead = "whole" | "row" | SessionRuns;
+
+/** A run of a session's own, with its input. */
+export type StudioSessionRun = Omit<StudioListedRun, "checkpoints"> &
+  Pick<StudioRunIndexEntry, "input">;
+
 /** Every indexed run (`list`, newest first), or those some process says it executes now, read as asked. */
 export function readRuns<Index extends { readonly [one in Many]: () => unknown }, One extends Many>(
   index: Index,
   which: One,
-  read: StudioRunRead,
+  read: ManyRead,
 ): ReturnType<Index[One]> {
-  return (index[which] as unknown as (read: StudioRunRead) => ReturnType<Index[One]>).call(index, read);
+  return (index[which] as unknown as (read: ManyRead) => ReturnType<Index[One]>).call(index, read);
 }
 
 /** Every indexed run, newest first, as a list needs it: a thousand long runs take no more memory than their names and graphs. */
@@ -90,7 +106,24 @@ export function listedRuns(
   return readRuns(index, "list", "row");
 }
 
+/** The runs that may belong to the session, newest first. An index that does not look at what is asked says every run, which is right as well. */
+export function sessionRuns(
+  index: Pick<StudioRunIndexStore, "list" | "running">,
+  of: SessionRuns,
+): Promise<readonly StudioSessionRun[]> {
+  return readRuns(index, "list", of);
+}
+
+/** The same on the SQLite core, for a caller that cannot wait. */
+export function sessionRunsSync(
+  index: Pick<StudioRunIndex, "list" | "running">,
+  of: SessionRuns,
+): readonly StudioSessionRun[] {
+  return readRuns(index, "list", of);
+}
+
 /** The kind of read a call of an index's `list` or `running` asked for: `given` is that call's `arguments`. */
-export function listOf(given: ArrayLike<unknown>): StudioRunRead {
-  return given[0] === "row" ? "row" : "whole";
+export function listOf(given: ArrayLike<unknown>): ManyRead {
+  const read = given[0] as ManyRead | undefined;
+  return read === "row" || (typeof read === "object" && read !== null) ? read : "whole";
 }

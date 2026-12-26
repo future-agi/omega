@@ -62,12 +62,26 @@ describe("the permission level at the bottom", () => {
   });
 
   it("says how many answers stand beside it, where the level would say too much, and drops that first", () => {
-    expect(row(80, { mode: "default", allowedInChat: 1 })).toBe("asks first, 1 allowed · 62% context left");
+    expect(row(80, { mode: "default", allowedInChat: 1 })).toBe(
+      "asks first, 1 allowed · 62% context left",
+    );
     expect(row(32, { mode: "default", allowedInChat: 1 })).toBe("asks first · 62% context left");
+    expect(row(80, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, 1 allowed, folder not trusted · 62% context left",
+    );
+    expect(row(50, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, folder not trusted · 62% context left",
+    );
     // The yes to all edits is in the words of the level.
-    expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe("asks before commands · 62% context left");
-    expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe("asks before commands, 2 allowed · 62% context left");
-    expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe("rarely asks · 62% context left");
+    expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe(
+      "asks before commands · 62% context left",
+    );
+    expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe(
+      "asks before commands, 2 allowed · 62% context left",
+    );
+    expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe(
+      "rarely asks · 62% context left",
+    );
   });
 
   it("stands out only when everything is allowed", () => {
@@ -81,6 +95,9 @@ describe("the permission level at the bottom", () => {
 
   it("is not guessed before the settings are read", () => {
     expect(row(80, { mode: undefined })).toBe("reading your settings · 62% context left");
+    expect(row(80, { mode: undefined, start: { waitsFor: "the saved chat" } })).toBe("still starting, waits for the saved chat · 62% context left");
+    expect(row(80, { mode: undefined, start: "ended" })).toBe("not started, / and Enter choose a model · 62% context left");
+    expect(row(80, { mode: "default", start: "ended" })).toContain("asks first");
   });
 
   it("says that nobody said yes to the folder, and not when everything is allowed", () => {

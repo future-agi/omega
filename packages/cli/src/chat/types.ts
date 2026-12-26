@@ -45,7 +45,7 @@ export interface ChatCommandIo {
    * (chat-command.ts); every surface that would suggest a slash command or a key to press prints a shell
    * command instead, or nothing.
    */
-  readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
+  readonly oneShot?: boolean; /** The message came through a pipe: it is text, not what a person typed: nothing in it is a command, a rule to learn, an order or the name of a file to read. */ readonly messageOnly?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   /** The chat sends this first: `--tui "<prompt>"`, or a message typed in line mode before a model was connected. */
   readonly firstMessage?: string;
   /** `--resume <title>` was typed: the word names a saved chat, also at a terminal, and is never the prompt. */
@@ -121,6 +121,8 @@ export interface CardYes {
   readonly again?: string;
   /** The same in a few words, for a terminal with few rows: `all edits in shop`. */
   readonly brief?: string;
+  /** That answer stands first and the plain yes last: the command only tests, checks or builds this project. */
+  readonly chatFirst?: true;
   /** One or two sentences more about that. */
   readonly note?: string;
   /** Why this is asked about each time, behind "Always asks: ". */
@@ -139,10 +141,16 @@ export interface CardYes {
   readonly shows?: string;
   /** What the tool gets besides, as it gets it. It stands only in the whole text. */
   readonly fields?: string;
+  /** What an answer for all edits changes as well, because it runs without a question: `what npm test runs`. */
+  readonly alsoOf?: string;
+  /** The answer that is saved covers less than the one for the chat: `exactly this`. */
+  readonly lasting?: string;
   /** Omega knows that this only reads: its card opens on "yes". */
   readonly onlyReads?: true;
   /** Programs load this file without being told: the change is read to its end before a yes to it. */
   readonly loadedAlone?: true;
+  /** /undo gives the file back as it is now, and nobody else's text can have led to the change: its beginning is enough for a yes. */
+  readonly takesBack?: true;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {

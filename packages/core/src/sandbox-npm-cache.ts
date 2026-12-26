@@ -31,9 +31,12 @@
  *   so an `npm install` downloads its packages again. To keep the shared cache, add the absolute
  *   `$HOME/.npm` path (`/Users/<you>/.npm`, not `~/.npm`) to `extraWritablePaths`.
  */
+import { lstatSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { ownField } from "./own-fields.js";
 import { canonicalizeForPolicy } from "./sandbox-kernel-rules.js";
+import { homeCredentialStoreHolding } from "./sandbox-shell-confinement.js";
 
 /** The directory, inside the sandbox's temp directory, that `npm_config_cache` names. */
 export const SANDBOX_NPM_CACHE_DIRECTORY = "npm-cache";
@@ -68,10 +71,58 @@ function namesVariable(env: NodeJS.ProcessEnv, name: string): boolean {
   return Object.keys(env).some((key) => key.toLowerCase() === name && env[key] !== undefined);
 }
 
-function isWritable(target: string, writableRoots: readonly string[]): boolean {
+/** Whether `target` lies in one of `writableRoots`. */
+export function isWritable(target: string, writableRoots: readonly string[]): boolean {
   const canonical = canonicalizeForPolicy(target);
   return writableRoots.some((root) => {
     const prefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
     return canonical === root || canonical.startsWith(prefix);
   });
+}
+
+// Where other tools keep theirs: only the folder. Which tools, and how each is told, is in sandbox-build-caches.ts.
+
+/** The policy's field for {@link SandboxBuildCaches}. Not part of the public options: chat sets it. */
+export const BUILD_CACHES: unique symbol = Symbol.for("omega.sandbox.build-caches");
+
+export interface SandboxBuildCaches {
+  /**
+   * The absolute path of the project's folder. It is made when the first confined command runs. Without one the caches are in
+   * the sandbox's own temp directory and go with it: for a project that is itself in a folder for temporary files.
+   */
+  readonly directory?: string;
+}
+
+/** What `policy` says about build caches; `undefined` when it says nothing. */
+export function buildCachesOf(policy: object): SandboxBuildCaches | undefined {
+  const given = Object.hasOwn(policy, BUILD_CACHES)
+    ? (policy as { readonly [BUILD_CACHES]?: SandboxBuildCaches })[BUILD_CACHES]
+    : undefined;
+  if (given === undefined) return undefined;
+  const directory = ownField(given, "directory");
+  return typeof directory === "string" && path.isAbsolute(directory) ? { directory } : {};
+}
+
+/**
+ * The folder that `policy` names, made if it is not there yet, or `undefined`: without one, or where it cannot be made, a
+ * command runs as if the policy named none. Omega never takes anything away in it: `omega doctor` names it and its size.
+ */
+export function makeBuildCaches(
+  policy: object,
+  tempDirectory: string | undefined,
+): string | undefined {
+  const caches = buildCachesOf(policy);
+  if (caches === undefined) return undefined;
+  const directory = caches.directory ?? (tempDirectory && path.join(tempDirectory, "build-caches"));
+  if (directory === undefined || directory === "") return undefined;
+  if (caches.directory !== undefined && homeCredentialStoreHolding(directory) !== undefined)
+    return undefined;
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    // Commands can write in the temp directory, and put a link there under this name.
+    if (caches.directory === undefined && !lstatSync(directory).isDirectory()) return undefined;
+    return directory;
+  } catch {
+    return undefined;
+  }
 }

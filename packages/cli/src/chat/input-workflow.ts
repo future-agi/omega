@@ -483,7 +483,7 @@ function writeQuickShellBlocked(io: ChatCommandIo, cmd: string, detail: string, 
   if (json) {
     writeOut(io, `${JSON.stringify({ bash: cmd, blocked: detail.slice(0, 200) })}\n`);
   } else {
-    writeOut(io, `\n  \u26a0 ${detail}\n`);
+    writeOut(io, `\n  \u26a0 ${noCommandRunsHere(detail, io.env)?.join("\n    ") ?? detail}\n`);
   }
 }
 
@@ -648,3 +648,4 @@ export function shellCommandTypedInChatNotice(text: string): string | undefined 
   const chatForm = `${CHAT_FORM_OF_SHELL_COMMAND[command]}${mcpVerb === undefined ? "" : ` ${mcpVerb}${mcpVerb === "list" ? "" : " …"}`}`;
   return `that is a command for your shell — here, type ${chatForm}`;
 }
+import { noCommandRunsHere } from "./sandbox-policy.js";

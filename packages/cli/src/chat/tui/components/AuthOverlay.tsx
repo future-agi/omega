@@ -9,7 +9,7 @@ import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { regExpTest } from "../../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js"; import { notYet } from "./approval-keys.js";
-import { asConsentKey, mayStillBeHeld, terminalQuietBefore, wasPressedAgain } from "../terminal-input-guard.js";
+import { asConsentKey, isPasteText, mayStillBeHeld, terminalQuietBefore, wasPressedAgain } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { CHOICE_HINT, markOf } from "./choice-hint.js";
 import { PickList } from "./PickList.js";
@@ -467,7 +467,7 @@ export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecli
   const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   const [onYes, setOnYes, liveOnYes] = useLiveState(true);
   useInput((ch, inkKey) => {
-    if (answered.current) { return; }
+    if (answered.current || isPasteText()) { return; }
     const key = asConsentKey(inkKey);
     const armed = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current, keyHeld: mayStillBeHeld(), again: wasPressedAgain() });
     const action = subscriptionTermsAction(ch, key, armed, liveOnYes());

@@ -2,6 +2,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import {
   BACKGROUND_LANE_PROTOCOL,
+  bestOfAttempts,
   findBackgroundTask,
   formatBackgroundArtifact,
   formatBackgroundMergeUnavailable,
@@ -57,7 +58,8 @@ export interface BackgroundLaneSlashCommandsInput {
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
   /** What became of checkouts that earlier chats left behind (`ChatBackgroundRuntime.housekeepingNotes`). */
   readonly housekeepingNotes?: () => readonly string[];
-  readonly startBackgroundTask: (args: string, json: boolean) => Promise<void>;
+  /** `signal`: the stop of the typed command, which cancels a task that is still starting. */
+  readonly startBackgroundTask: (args: string, json: boolean, signal?: AbortSignal) => Promise<void>;
   // GATE-CT-003 — both RETURN their receipt; this surface writes it to the io the command was
   // dispatched with, which is the only io that reaches the operator on every surface.
   readonly resumeBackgroundTask: (id: string, json: boolean) => Promise<string>;
@@ -122,7 +124,7 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           );
           return;
         }
-        await input.startBackgroundTask(parsed.rest, parsed.json);
+        await input.startBackgroundTask(parsed.rest, parsed.json, input.getSignal?.());
       },
     },
     {
@@ -237,9 +239,10 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        const task = findBackgroundTask(input.getBackgroundTasks(), parsed.id);
+        const tasks = input.getBackgroundTasks();
+        const task = findBackgroundTask(tasks, parsed.id);
         if (parsed.action === undefined) {
-          writeOut(input.io, formatBackgroundArtifact(task, parsed.json));
+          writeOut(input.io, formatBackgroundArtifact(task, parsed.json, bestOfAttempts(task, tasks)));
           return;
         }
         if (task === undefined) {

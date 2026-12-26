@@ -6,7 +6,7 @@
 import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, type GateState, type ServerKind } from "./gate.js";
-import { accountOf, setActiveAccount } from "./account.js";
+import { accountOf, setActiveAccount, setPerson } from "./account.js";
 import { setActiveProject } from "./project-scope.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
@@ -24,10 +24,31 @@ export const REPORT_DELAY_MS = 250;
 
 const browserOffline = () => globalThis.navigator?.onLine === false;
 
+/** How long a request waits while the server is asked whose another key is. */
+export const ANSWER_WAIT_MS = 10_000;
+export const SOMEBODY_ELSE = "Not sent: somebody else signed in on this page.";
+export const SOMEBODY_ELSE_SINCE = "Somebody else signed in on this page since. The server got the request, but its answer is not shown here.";
+export const KEY_NOT_ANSWERED = "Not sent: the server has not said yet whose the other key is. Try again.";
+
+/** A request that was not sent (`sent` false), or whose answer is given to nobody, because the page is, or may be, another person's by now. */
+export class NotSentError extends Error {
+  constructor(message: string, readonly sent: boolean) { super(message); this.name = "NotSentError"; }
+}
+
 export class StudioConnection {
   private client: StudioClient;
   private current: GateState = { kind: "checking" };
   private generation = 0;
+  /** The person the server last accepted here, and how often another one came after them. */
+  private person: string | undefined;
+  private changes = 0;
+  /** The client the server last accepted, and for each accepted one the person (`people` then) and the key it was accepted with. */
+  private personsClient: StudioClient | undefined;
+  private readonly acceptedFor = new WeakMap<StudioClient, { readonly people: number; readonly key: string | undefined }>();
+  /** Set while another key than the accepted one is asked about, until the server says whose it is or refuses it. */
+  private asking: { readonly done: Promise<void>; readonly end: () => void } | undefined;
+  /** What this person's views hold (forPerson). */
+  private handed: { readonly people: number; readonly view: StudioConnection } | undefined;
   private probing: Promise<GateState> | undefined;
   /**
    * The key and client that held a ready connection while another key is asked about (useKey): a refusal of that key
@@ -70,6 +91,8 @@ export class StudioConnection {
 
   get gate(): GateState { return this.current; }
   get epoch(): number { return this.generation; }
+  /** Moves when the server accepts another person than before on this page (never under omega dev, which names nobody). */
+  get people(): number { return this.changes; }
   get wasReady(): boolean { return this.everReady; }
   get api(): StudioClient { return this.client; }
   /** Whether the page holds a key (a link's key is used at once only by a page that holds none, key-links.ts). */
@@ -197,6 +220,10 @@ export class StudioConnection {
     if (this.offered !== undefined) this.setOffer(undefined);
     const keeper = this.held ?? (this.current.kind === "ready" && this.key !== undefined ? { key: this.key, client: this.client } : undefined);
     this.held = keeper === undefined || keeper.key === token ? undefined : { ...keeper, offered };
+    if (this.personsClient !== undefined && this.asking === undefined) {
+      let end: () => void = () => undefined;
+      this.asking = { done: new Promise<void>((resolve) => { end = resolve; }), end: () => end() };
+    }
     this.replace(token);
     return this.probe();
   }
@@ -207,6 +234,7 @@ export class StudioConnection {
     this.onSignOut?.();
     setActiveAccount(accountOf(this.baseUrl, undefined), true);
     this.client = this.makeClient();
+    this.accept();
   }
 
   /**
@@ -275,6 +303,101 @@ export class StudioConnection {
     return probing;
   }
 
+  /**
+   * This connection as one person's views hold it (ConnectionProvider gives it to them). Whatever they start, at once or after a wait,
+   * goes out with the key that was accepted for them. Once somebody else is signed in, nothing of theirs is sent any more and no answer
+   * is given to them; the views are made anew then, with a connection of their own.
+   */
+  forPerson(): StudioConnection {
+    const people = this.changes;
+    if (this.handed?.people === people) return this.handed.view;
+    let gone: StudioClient | undefined;
+    const client = () => this.changes !== people ? gone ??= this.nobodysClient() : this.personsClient ?? this.client;
+    const own: Readonly<Record<string, unknown>> = {
+      call: <T,>(request: (api: StudioClient) => Promise<T>) => this.callFor(people, client, request),
+      fetchText: (path: string, signal?: AbortSignal) => this.fetchText(path, signal, (request) => this.callFor(people, client, request)),
+      requestJson: async (path: string, init?: RequestInit) => {
+        if (this.asking !== undefined) await this.answered();
+        return this.requestJson(path, init, client());
+      }
+    };
+    // Every other method runs on this connection itself: what it changes, it changes for the page.
+    const methods = new Map<PropertyKey, { readonly of: unknown; readonly bound: unknown }>();
+    const view = new Proxy<StudioConnection>(this, {
+      get: (target, name) => {
+        if (name === "api") return client();
+        if (typeof name === "string" && Object.hasOwn(own, name)) return own[name];
+        const value: unknown = Reflect.get(target, name, target);
+        if (typeof value !== "function") return value;
+        const known = methods.get(name);
+        if (known !== undefined && known.of === value) return known.bound;
+        const bound: unknown = value.bind(target);
+        methods.set(name, { of: value, bound });
+        return bound;
+      }
+    });
+    this.handed = { people, view };
+    return view;
+  }
+
+  /** The page's one connection, whoever is on it: what is kept for a person until they sign in again is kept under it. */
+  get page(): StudioConnection { return this; }
+
+  /** The client of a person who is gone: it sends nothing. */
+  private nobodysClient(): StudioClient {
+    const client = this.makeClient();
+    this.acceptedFor.set(client, { people: -1, key: undefined });
+    return client;
+  }
+
+  /** `call` for one person's views: what they asked before somebody else signed in is answered to nobody. */
+  private async callFor<T>(people: number, client: () => StudioClient, request: (api: StudioClient) => Promise<T>): Promise<T> {
+    if (this.asking !== undefined) await this.answered();
+    try {
+      const answer = await this.call((current) => { const own = client(); return request(own === this.client ? current : own); });
+      if (this.changes !== people) throw new NotSentError(SOMEBODY_ELSE_SINCE, true);
+      return answer;
+    } catch (error) {
+      throw this.changes === people || error instanceof NotSentError ? error : new NotSentError(SOMEBODY_ELSE_SINCE, true);
+    }
+  }
+
+  /** Waits until the server has said whose the key is that it is being asked about; gives up after ANSWER_WAIT_MS. */
+  private async answered(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new NotSentError(KEY_NOT_ANSWERED, false)), ANSWER_WAIT_MS); });
+    try { while (this.asking !== undefined) await Promise.race([this.asking.done, late]); } finally { clearTimeout(timer); }
+  }
+
+  /**
+   * The one place where this page sends something with a person's key: requests, uploads and streams, and every retry of these
+   * (one-place-sends.test.ts). A client is one person's from the moment the server accepts it; before that it only asks whose its key is.
+   */
+  private async sendAs(client: StudioClient, input: string, init?: RequestInit): Promise<Response> {
+    const of = this.acceptedFor.get(client)?.people;
+    if (of !== undefined && this.asking !== undefined && client !== this.client) await this.answered();
+    if (of !== undefined && of !== this.changes) throw new NotSentError(SOMEBODY_ELSE, false);
+    const response = await fetch(input, init);
+    if (of === undefined || of === this.changes) return response;
+    void response.body?.cancel().catch(() => undefined);
+    throw new NotSentError(SOMEBODY_ELSE_SINCE, true);
+  }
+
+  /** The server accepted the client in use: it is this person's, and what waited for the answer goes on. */
+  private accept(): void {
+    const before = this.personsClient;
+    this.acceptedFor.set(this.client, { people: this.changes, key: this.key });
+    this.personsClient = this.client;
+    this.answerCame();
+    if (before !== undefined && before !== this.client) this.publishIdentity();
+  }
+
+  private answerCame(): void {
+    const asking = this.asking;
+    this.asking = undefined;
+    asking?.end();
+  }
+
   /** Runs a request; when it fails in a way that concerns the connection, the gate is checked again. */
   async call<T>(request: (client: StudioClient) => Promise<T>): Promise<T> {
     try { return await request(this.client); }
@@ -288,9 +411,9 @@ export class StudioConnection {
    * GETs a `/studio/v1` path that answers with text, not JSON (a component bundle), with this connection's key; a refusal
    * is a StudioClientError, and one that concerns the connection is reported as `call` does.
    */
-  async fetchText(path: string, signal?: AbortSignal): Promise<string> {
-    return this.call(async () => {
-      const response = await fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
+  async fetchText(path: string, signal?: AbortSignal, call: StudioConnection["call"] = (request) => this.call(request)): Promise<string> {
+    return call(async (client) => {
+      const response = await this.sendAs(client, this.baseUrl + path, withStudioToken(this.keyOf(client) ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
       if (!response.ok) throw new StudioClientError(response.status, "invalid_request", `Request failed (${String(response.status)})`);
       return response.text();
     });
@@ -342,8 +465,12 @@ export class StudioConnection {
     setActiveAccount(accountOf(this.baseUrl, undefined));
     this.client = client ?? this.makeClient();
     this.probing = undefined;
-    // The API was replaced: tell its observers before the probe. Dispatch over a snapshot: a listener that
-    // unsubscribes and re-subscribes must not be revisited, and an observer cannot prevent the probe.
+    // The API was replaced: tell its observers before the probe.
+    this.publishIdentity();
+  }
+
+  /** Dispatch over a snapshot: a listener that unsubscribes and re-subscribes must not be revisited, and an observer cannot prevent the probe. */
+  private publishIdentity(): void {
     for (const listener of [...this.identityListeners]) {
       try { listener(); } catch { /* An observer cannot prevent the probe or change gate listener behavior. */ }
     }
@@ -354,27 +481,43 @@ export class StudioConnection {
     this.current = gate;
     if (gate.kind === "ready") { this.everReady = true; this.servedBy = gate.info.server?.name; }
     // What this browser keeps per account follows the caller info names; a refused key reads as no one's.
-    if (gate.kind === "ready") { setActiveProject(gate.info, !wasReady); setActiveAccount(accountOf(this.baseUrl, gate.info)); }
+    if (gate.kind === "ready") {
+      const person = accountOf(this.baseUrl, gate.info), somebodyElse = this.person !== undefined && this.person !== person;
+      // The epoch moves with the person too: what a view keeps for an accepted key (Home's agents) is not the next person's.
+      if (somebodyElse) { this.changes += 1; if (wasReady) this.generation += 1; }
+      this.person = person;
+      // In this order: who it is tells nobody; the project and the account tell their listeners, who find the person set; `accept` lets go
+      // what waited for this answer, so it comes last. Somebody else is an answer anew: a project that has no place for its store keeps
+      // the model chosen on this page no longer than that.
+      setPerson(person); setActiveProject(gate.info, !wasReady || somebodyElse); setActiveAccount(person);
+      this.accept();
+    }
     else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") setActiveAccount(accountOf(this.baseUrl, undefined));
+    // A refusal is an answer too: the page stays the person's who was on it. A server that does not answer has not said anything.
+    if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") this.answerCame();
     if (gate.kind === "ready" && !wasReady) this.generation += 1;
     for (const listener of this.listeners) listener(gate, this.generation);
     return gate;
   }
 
   /** Authenticated same-origin request using this session's active bearer token. */
-  requestJson(path: string, init: RequestInit = {}): Promise<Response> {
+  requestJson(path: string, init: RequestInit = {}, client: StudioClient = this.client): Promise<Response> {
     const headers = new Headers(init.headers);
-    if (this.key !== undefined && this.key.length > 0) {
-      headers.set("authorization", `Bearer ${this.key}`);
+    const key = this.keyOf(client);
+    if (key !== undefined && key.length > 0) {
+      headers.set("authorization", `Bearer ${key}`);
     }
     if (init.body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
-    return fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    return this.sendAs(client, `${this.baseUrl}${path}`, { ...init, headers });
   }
+
+  private keyOf(client: StudioClient): string | undefined { return client === this.client ? this.key : this.acceptedFor.get(client)?.key; }
 
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
-    return new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    const client: StudioClient = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => this.sendAs(client, input, init), startedIn: "graph" });
+    return client;
   }
 }

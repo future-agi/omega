@@ -615,6 +615,69 @@ describe("attachTerminalTitle", () => {
     expect(h.title.current()).toBe("omega · work");
   });
 
+  it("names a chat that is opened again by its first message, at once", async () => {
+    const h = harness();
+    const fake = fakeController();
+    let chat: { id: string; first?: string } | undefined;
+    fake.controller.openChat = () => (chat === undefined ? undefined : { id: chat.id, firstMessage: () => chat?.first });
+    attachTerminalTitle(fake.controller, h.title);
+    h.title.open();
+    await fake.controller.start({ onStatus() {} } as unknown as TuiEventHandlers);
+    const frame = (): string => {
+      fake.handlers().onStatus({ turn: 1 });
+      return h.title.current();
+    };
+    expect(frame()).toBe("omega · work");
+    chat = { id: "a", first: "can you fix the flaky login test?" };
+    expect(frame()).toBe("omega · fix the flaky login test");
+    // The next message does not rename it.
+    fake.controller.submit("and now the weather");
+    expect(frame()).toBe("omega · fix the flaky login test");
+    // Another chat, by the command or from the list, has its own name, also when its messages come after its id.
+    fake.controller.dispatchSlash?.("/resume 2");
+    chat = { id: "b" };
+    expect(frame()).toBe("omega · work");
+    chat = { id: "b", first: "add retries to the webhook sender" };
+    expect(frame()).toBe("omega · add retries to the webhook sender");
+    // Chosen again it is still the same chat.
+    fake.controller.dispatchSlash?.("/resume 1");
+    expect(frame()).toBe("omega · add retries to the webhook sender");
+    // After the screen was emptied the next message names the tab, and no status frame brings the old name back.
+    fake.controller.noteViewCleared?.();
+    expect(frame()).toBe("omega · work");
+    fake.controller.submit("rename the config loader");
+    expect(frame()).toBe("omega · rename the config loader");
+    // A new chat has none until something is said, also while the old one is still open for a moment.
+    fake.controller.dispatchSlash?.("/new");
+    expect(frame()).toBe("omega · work");
+    chat = { id: "c" };
+    expect(frame()).toBe("omega · work");
+    fake.controller.submit("write the release notes");
+    chat = { id: "c", first: "write the release notes, with what the program adds to a message" };
+    expect(frame()).toBe("omega · write the release notes");
+    // A name given by hand wins.
+    fake.setSessionTitle("Release prep");
+    chat = { id: "d", first: "something else" };
+    expect(frame()).toBe("omega · Release prep");
+  });
+
+  it("names the chat that a command opened when the command is done, without a status frame", async () => {
+    const h = harness();
+    const fake = fakeController();
+    let first: string | undefined;
+    fake.controller.openChat = () => ({ id: first === undefined ? "a" : "b", firstMessage: () => first });
+    fake.controller.dispatchSlash = async () => {
+      await Promise.resolve();
+      first = "add retries to the webhook sender";
+    };
+    attachTerminalTitle(fake.controller, h.title);
+    h.title.open();
+    await fake.controller.start({ onStatus() {} } as unknown as TuiEventHandlers);
+    await fake.controller.dispatchSlash?.("/resume 2");
+    await Promise.resolve();
+    expect(h.title.current()).toBe("omega · add retries to the webhook sender");
+  });
+
   it("names what waits for the person, and how a message ended", async () => {
     const h = harness();
     const fake = fakeController();

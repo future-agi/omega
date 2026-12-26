@@ -30,7 +30,8 @@ const PLAIN = {
 } as const;
 
 // SHA-256 of the skeptic and main provider request bodies of the scenarios below, recorded at BASE f2b36d83.
-const BASE_SKEPTIC_BODY_SHA256 = "d8433200bdc622ecb3ab0312a7a0a382cb77e23150aee6eb7e259757e7438f65";
+// The skeptic's was recorded again when each observation in its evidence got the input of its call (runtime-adversarial-evidence.ts).
+const BASE_SKEPTIC_BODY_SHA256 = "10373399ddb0a649c6d948b8d241303664e2773242dc0a49f4d279442c8bcc7a";
 const BASE_MAIN_BODIES_SHA256 = "0f6df55de15892652d6c483a4aa584994726565e3a66dad40b0c3b58915ca158";
 
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");

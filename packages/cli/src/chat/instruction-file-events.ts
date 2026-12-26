@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { DurableRunRecord, DurableRunStore, ToolCall, ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { restAfterWrite } from "./save-pace.js";
+import { isDeletedSince } from "./save-pace.js";
 import { liveChatSessionRef } from "./session-switch.js";
 
 /** An explicit --workspace is the file tools' root, even when launched elsewhere. */
@@ -30,9 +30,8 @@ export class InstructionFileEvents {
   private readonly records = new Map<string, string>();
   private readonly persisted = new Map<string, Set<string>>();
   private touchPrefix = "";
-  /** What the last write took; files that come while the writes rest wait here and go into one write. */
-  private lastWriteMs = 0;
-  private resting: { readonly id: string; readonly saved: Set<string>; readonly files: Set<string> } | undefined;
+  /** Files that do not stand in the saved chat yet and when they were read, by its session. */
+  private readonly waiting = new Map<string, Map<string, number>>();
 
   restore(sessionId: string, record: DurableRunRecord, store: DurableRunStore, workspaceRoot: string): void {
     this.store = store;
@@ -54,34 +53,37 @@ export class InstructionFileEvents {
     let paths = this.sessions.get(sessionId);
     if (!paths) this.sessions.set(sessionId, paths = new Set());
     paths.add(file);
-    const id = this.records.get(sessionId);
     const saved = this.persisted.get(sessionId);
-    if (id && this.store && saved && !saved.has(file)) {
-      const rest = restAfterWrite(this.lastWriteMs);
-      if (this.resting?.id === id) this.resting.files.add(file);
-      else if (rest === 0 || this.resting !== undefined) await this.write(id, saved, [file]);
-      else {
-        const resting = { id, saved, files: new Set([file]) };
-        this.resting = resting;
-        setTimeout(() => {
-          this.resting = undefined;
-          void this.write(id, saved, [...resting.files]);
-        }, rest).unref?.();
-      }
-    }
+    if (saved === undefined || saved.has(file)) return;
+    const waiting = this.waiting.get(sessionId) ?? new Map<string, number>();
+    this.waiting.set(sessionId, waiting.set(file, Date.now()));
+    // Every write is one of the whole chat. So a file waits until as many wait as stand there, and at most to the end of the turn.
+    if (waiting.size >= saved.size) await this.save(sessionId);
   }
 
-  private async write(id: string, saved: Set<string>, files: readonly string[]): Promise<void> {
-    const started = Date.now();
+  /** Writes the files that still wait, of every chat. */
+  async endTurn(): Promise<void> {
+    for (const sessionId of [...this.waiting.keys()]) await this.save(sessionId);
+  }
+
+  private async save(sessionId: string): Promise<void> {
+    const id = this.records.get(sessionId);
+    const saved = this.persisted.get(sessionId);
+    const waiting = [...(this.waiting.get(sessionId) ?? [])];
+    if (id === undefined || saved === undefined || waiting.length === 0) return;
+    this.waiting.delete(sessionId);
     try {
+      const record = await this.store?.get(id);
+      const files = waiting.flatMap(([file, since]) => (record === undefined || isDeletedSince(record, since) ? [] : [file]));
+      if (files.length === 0) return;
       // Metadata patches merge keys. Distinct touches never replace a concurrent client's set.
       await this.store?.update(id, { metadata: Object.fromEntries(files.map((file) => [this.touchPrefix + file, true])) });
       for (const file of files) saved.add(file);
     } catch { /* Ephemeral sessions still retain touches in memory. */ }
-    this.lastWriteMs = Date.now() - started;
   }
 
   async beginTurn(sessionId: string): Promise<boolean> {
+    await this.endTurn();
     if (!this.records.has(sessionId) && this.store && this.workspace) {
       const live = liveChatSessionRef(this.store);
       if (live?.sessionId === sessionId) {

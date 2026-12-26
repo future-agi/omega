@@ -29,7 +29,7 @@ const CATALOG: Readonly<Record<string, readonly string[]>> = {
 const vendorModels = (option: TuiModelOption): readonly string[] => CATALOG[option.vendor] ?? [];
 
 describe("modelArgChoices — the `/model <id>` value list", () => {
-  it("lists the current model first, then the active vendor's ids bare, other configured vendors as vendor/id, then vendor names", () => {
+  it("lists the current model first, then the newest of each account, then the rest; other vendors as vendor/id, and the vendor names last", () => {
     const values = modelArgChoices(
       OPTIONS,
       { vendor: "openai", model: "gpt-5-mini" },
@@ -37,8 +37,8 @@ describe("modelArgChoices — the `/model <id>` value list", () => {
     ).map((choice) => choice.value);
     expect(values).toEqual([
       "gpt-5-mini",
-      "gpt-5",
       "anthropic/claude-opus-5",
+      "gpt-5",
       "anthropic/claude-sonnet-5",
       "openai",
       "anthropic",
@@ -52,7 +52,7 @@ describe("modelArgChoices — the `/model <id>` value list", () => {
     expect(choices.find((choice) => choice.value === "vertex")?.summary).toContain(
       "needs sign-in or a key",
     );
-    expect(choices.find((choice) => choice.value === "gpt-5")?.summary).toContain("current model");
+    expect(choices[0]).toMatchObject({ value: "gpt-5", summary: "OpenAI" });
   });
 
   it("every value is one the typed `/model <value>` parser switches to", () => {
@@ -65,6 +65,22 @@ describe("modelArgChoices — the `/model <id>` value list", () => {
         "switch",
       );
     }
+  });
+
+  it("has the models of before behind the one in use, and none that answers no chat", () => {
+    const wide = (option: TuiModelOption): readonly string[] =>
+      option.vendor === "openai" ? ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-image-2", "whisper-1"] : vendorModels(option);
+    const values = modelArgChoices(OPTIONS, { vendor: "openai", model: "gpt-5", used: ["openai:gpt-5", "openai:gpt-4.1", "anthropic:claude-sonnet-5"] }, wide).map(({ value }) => value);
+    expect(values.slice(0, 4)).toEqual(["gpt-5", "gpt-4.1", "anthropic/claude-sonnet-5", "anthropic/claude-opus-5"]);
+    expect(values.join(" ")).not.toMatch(/image|whisper/u);
+  });
+
+  it("has the models of before behind the one in use, and none that answers no chat", () => {
+    const wide = (option: TuiModelOption): readonly string[] =>
+      option.vendor === "openai" ? ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-image-2", "whisper-1"] : vendorModels(option);
+    const values = modelArgChoices(OPTIONS, { vendor: "openai", model: "gpt-5", used: ["openai:gpt-5", "openai:gpt-4.1", "anthropic:claude-sonnet-5"] }, wide).map(({ value }) => value);
+    expect(values.slice(0, 4)).toEqual(["gpt-5", "gpt-4.1", "anthropic/claude-sonnet-5", "anthropic/claude-opus-5"]);
+    expect(values.join(" ")).not.toMatch(/image|whisper/u);
   });
 
   it("is capped, and a vendor whose catalog throws is skipped rather than breaking the list", () => {

@@ -78,7 +78,7 @@ function partsOf(frame: string): string[][] {
     if (row === "") parts.push([]);
     else parts.at(-1)!.push(row);
   }
-  return parts;
+  return parts.filter(({ length }) => length > 0); // an empty row can stand above the question and below it
 }
 const isOpen = (frame: string): boolean => prose(frame).includes("Nothing has run yet");
 

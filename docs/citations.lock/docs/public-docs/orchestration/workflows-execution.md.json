@@ -28,7 +28,7 @@
       "packages/core/src/workflow-run-lineage.ts:115-162": [{ "text": "/** Extra metadata, merged over the record's own. The lineage keys this function writes win over both. */", "sha": "5617cd0e05e0" }],
       "packages/core/src/workflow-runs.ts:449-1150": [{ "text": "private readonly records = new Map<string, WorkflowRunRecord>();", "sha": "3588239529cb" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],
-      "packages/core/src/workflow.ts:1006-1055": [{ "text": "*", "sha": "1d1f0658351f" }],
+      "packages/core/src/workflow.ts:1006-1055": [{ "text": "*", "sha": "95c2ad47d724" }],
       "packages/core/src/workflow.ts:1098-1107": [{ "text": "nodeInputs.set(nodeId, inFlightInput);", "sha": "57cfe9587904" }],
       "packages/core/src/workflow.ts:1214-1250": [{ "text": "", "sha": "0c7a1fa74533" }],
       "packages/core/src/workflow.ts:1460-1465": [{ "text": "if (seed.resumeError !== undefined) {", "sha": "feb686e1f25b" }],

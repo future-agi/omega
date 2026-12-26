@@ -2032,3 +2032,20 @@ function hideLinkedStores(homes: readonly string[], input: LinkedStoresInput, hi
   for (const place of found.places) hide(place, place, what);
   return found.report;
 }
+
+/** The `setpriv` that has `--pdeathsig` (util-linux 2.33 and later), once it was looked for. */
+let endsWithUs: string | false | undefined;
+/**
+ * A command that starts with `unshare`, so that the kernel ends it when this program ends, also by SIGKILL: the program that waits
+ * for a stopped command and kills what is left of it is gone then. `setpriv` asks the kernel for that and becomes `unshare`, whose
+ * end takes everything in its PID namespace with it. Any other command, or a host whose `setpriv` cannot do it: as it is.
+ */
+export function linuxCommandThatEndsWithUs<T extends { readonly command: string; readonly args: readonly string[] }>(confined: T): T {
+  if (process.platform !== "linux" || path.basename(confined.command) !== "unshare") return confined;
+  if (endsWithUs === undefined) {
+    const setpriv = firstExecutable(CANDIDATES.setpriv);
+    const tried = setpriv === undefined ? undefined : spawnSync(setpriv, ["--pdeathsig", "KILL", "--", "true"], { stdio: "ignore", timeout: 5_000, env: { PATH: "/usr/bin:/bin" } });
+    endsWithUs = tried?.status === 0 && setpriv !== undefined ? setpriv : false;
+  }
+  return endsWithUs === false ? confined : { ...confined, command: endsWithUs, args: ["--pdeathsig", "KILL", "--", confined.command, ...confined.args] };
+}

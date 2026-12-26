@@ -22,7 +22,7 @@
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:45-62": [{ "text": "/**", "sha": "300e2d0941c1" }],
       "packages/cli/src/delegated-work-mailbox-run-command.ts:337": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }, { "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
       "packages/cli/src/delegated-work-run-command.ts:432": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }, { "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
-      "packages/cli/src/shell-confinement-flag.ts:20-29": [{ "text": "export function resolveSurfaceShellConfinement(", "sha": "b1296a8d4618" }],
+      "packages/cli/src/shell-confinement-flag.ts:21-30": [{ "text": "export function resolveSurfaceShellConfinement(", "sha": "b1296a8d4618" }],
       "packages/cli/src/subagent-env-policy.ts:23-39": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }, { "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }],
       "packages/cli/src/terminal-bench-release-policy.ts:28-66": [{ "text": "export function resolveTerminalBenchReleasePolicy(", "sha": "5df1f2a70130" }],
       "packages/code-worker-adapter/package.json:12-14": [{ "text": "\"bin\": {", "sha": "d6d8492c801d" }],
@@ -41,10 +41,10 @@
       "packages/core/src/delegated-worker-adapters.ts:152-185": [{ "text": "export function createDelegatedWorkerAdapterSubagentProfile(", "sha": "f4611c4c181e" }],
       "packages/core/src/delegated-worker-adapters.ts:188-201": [{ "text": "export function delegatedWorkerAdapterEnvironment(", "sha": "81965d91fcfd" }],
       "packages/core/src/delegated-worker-adapters.ts:329-338": [{ "text": "function taskArgs(", "sha": "3b7f05d995c1" }],
-      "packages/core/src/sandbox.ts:1127-1130": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
+      "packages/core/src/sandbox.ts:1137-1140": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
       "packages/core/src/sandbox.ts:691-694": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }, { "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
-      "packages/core/src/sandbox.ts:7269-7277": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
-      "packages/core/src/subagents.ts:1024-1101": [{ "text": "", "sha": "8e088f2f9cf7" }]
+      "packages/core/src/sandbox.ts:7310-7318": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
+      "packages/core/src/subagents.ts:1030-1107": [{ "text": "", "sha": "8e088f2f9cf7" }]
     }
   }
 }

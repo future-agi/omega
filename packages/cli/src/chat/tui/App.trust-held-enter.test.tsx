@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { ChatApp } from "./App.js";
-import { TRUST_TEXT_KEPT } from "./components/TrustPrompt.js";
+import { TRUST_ENTER_SENDS } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
   createGitTestWorkspace,
@@ -84,14 +84,14 @@ async function openCard(waiting: readonly string[]) {
     async answerHoldingEnter(typed: string, answer: "trust" | "no"): Promise<void> {
       if (typed !== "") {
         stdin.write(typed);
-        await vi.waitFor(() => expect(screen()).toContain(TRUST_TEXT_KEPT));
+        await vi.waitFor(() => expect(screen()).toContain(TRUST_ENTER_SENDS));
       }
       await promptTakesEnter();
       if (answer === "no") {
         stdin.write(DOWN);
         await sleep(50);
-      } else if (typed !== "") {
-        // A key for the question, so that the Enter behind it is one too and does not send the words.
+      } else {
+        // A key for the question, so that the Enter behind it is one too and does not send what waits.
         for (const key of [DOWN, UP]) {
           stdin.write(key);
           await sleep(50);

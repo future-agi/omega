@@ -510,12 +510,12 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     plain: [],
     once: [" "],
     preview: ["p"],
-    typed: ["hello", "\r"], // no answer: it goes to the message, and the card says so
+    pasted: [`${ESC}[200~hello${ESC}[201~`], // it goes into the message line, which takes a row
   } as const;
   type State = keyof typeof STATES;
   /** The notice of either answer. The group is there for "Not now". */
   const ANSWERED = /(Running(?:reduced|untrusted))|(?:D|d)irectorytrusted/u;
-  const ALL: readonly State[] = ["plain", "once", "preview", "typed"];
+  const ALL: readonly State[] = ["plain", "once", "preview", "pasted"];
 
   /** Opens the card, brings it into a state, chooses trust and presses Enter: what the screen said, and the answer. */
   async function answer(columns: number, rows: number, name: string, state: State) {
@@ -561,7 +561,7 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
           ALL.slice(0, -1).map((state) => answer(columns, rows, name, state)),
         );
         // One keyboard for the whole process: text typed at one card is text for the others too.
-        if (plain.length > 0) answers.push(await answer(columns, rows, name, "typed"));
+        if (plain.length > 0) answers.push(await answer(columns, rows, name, "pasted"));
         expect(ALL.filter((_, index) => answers[index]?.trusted)).toEqual(expected);
         for (const { screen, trusted } of answers) {
           if (trusted) {

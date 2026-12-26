@@ -381,6 +381,7 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
 
     // Continue runs the society again, as one of its own: nobody stays stopped, and the note goes.
     await page.locator("button", { hasText: /^Continue/ }).first().click();
+    await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
     await page.locator('[data-testid="society-cut-off"]').waitFor({ state: "detached" });
     await expect.poll(async () => (await serverFrames(dev, cutRunId)).at(-1)?.frame.type, { timeout: 60_000 }).toBe("end");
     const again = await settled(page, dev, cutRunId);

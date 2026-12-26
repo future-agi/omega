@@ -7,13 +7,13 @@
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
       "packages/core/src/models.ts:1478-1498": [{ "text": "", "sha": "81cfc5e12354" }],
       "packages/core/src/models.ts:2966-2979": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "bbf10a313637" }],
-      "packages/core/src/runtime.ts:10576-10578": [{ "text": "if (this.streaming === \"required\" && !isStreamingModelProvider(provider)) {", "sha": "0f5f9af429e4" }],
-      "packages/core/src/runtime.ts:10743-10749": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, event.kind, {", "sha": "a9ffc62c18f5" }],
+      "packages/core/src/runtime.ts:10610-10612": [{ "text": "if (this.streaming === \"required\" && !isStreamingModelProvider(provider)) {", "sha": "0f5f9af429e4" }],
+      "packages/core/src/runtime.ts:10777-10783": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, event.kind, {", "sha": "a9ffc62c18f5" }],
       "packages/core/src/runtime.ts:2382-2384": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2405": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:5629-5632": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8622-8631": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/runtime.ts:9826-9830": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:5660-5663": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
+      "packages/core/src/runtime.ts:8656-8665": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/runtime.ts:9860-9864": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "27f8bea995a9" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

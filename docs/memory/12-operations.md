@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1332-1352`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1338-1358`.
 
 </details>
 
@@ -1823,7 +1823,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1332-1352`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1338-1358`.
 
 </details>
 

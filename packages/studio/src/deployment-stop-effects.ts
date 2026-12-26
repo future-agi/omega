@@ -1,12 +1,12 @@
 import type { RunControlAffected, StudioRunView } from "@omega/studio-protocol";
-import { runRow } from "./runs/run-row.js";
+import { listedRuns, runRow } from "./runs/run-row.js";
 import type { StudioDeploymentStop } from "./deployment-stop.js";
 import type { StudioServerState } from "./routes/route.js";
 import { StudioRunCancelled } from "./runs/cancel.js"; import { studioRunRecordActor } from "./receipts/receipt-actor.js"; import { recordStudioRunStopper, type StudioRunStopper } from "./runs/run-stopper.js";
 import { recordStudioStopCancel } from "./runs/run-control.js";
-import { existingStudioScheduler } from "./runs/schedule.js";
+import { existingStudioScheduler, scheduleOrphanedQueueSweep } from "./runs/schedule.js";
 import { randomUUID } from "node:crypto";
-import { runtimeKey, type RuntimeIdentity } from "./store/revision-ownership.js";
+import { runtimeKey, type RuntimeIdentity } from "./store/revision-ownership.js"; import { endAllHelpers, endHelpersOfGoneRuns, HELPER_LOOK_MS } from "./subagents/running-helpers.js";
 
 type CancelRun = (runId: string) => Promise<StudioRunView>;
 export interface StudioStopCancellations {
@@ -174,15 +174,18 @@ export function bindStudioDeploymentStop(state: StudioServerState, cancel: Cance
     if (current === undefined) return current = pass().finally(() => { current = undefined; });
     return next ??= current.then(() => { next = undefined; return guarded(); });
   };
+  // A helper is ended only by the server that runs it: this one looks now and then for what another server on the store decided.
+  const stopLooking = scheduleOrphanedQueueSweep(() => endHelpersOfGoneRuns(state), HELPER_LOOK_MS);
   reconcilers.set(stop, { run: guarded, close: async () => {
     closed = true;
+    void stopLooking();
     expire?.();
     // The abort checks fence the passes. The cancel map also includes issued work from startup replay or a stop call,
     // whose caller can finish with an incomplete result while its cancellation and receipt still use storage.
     const issuedCancellations = Array.from(inFlight.values(), ({ work }) => work);
     await Promise.allSettled([...pendingWork, ...issuedCancellations]);
   } });
-  cancellations.set(stop, async (by) => {
+  const cancelAll = async (by: string): Promise<StudioStopCancellations> => {
     const stopped = stop.state().stopped, peers = await foreign();
     let unenrolled = 0;
     // A shared row lifted (or downgraded to a plain stop) since this local emergency stop was taken, by a peer while this
@@ -200,7 +203,7 @@ export function bindStudioDeploymentStop(state: StudioServerState, cancel: Cance
           }
         } catch { unenrolled = 1; } // A lost lease cannot enroll peers; this process still cancels its own, and the stop says incomplete.
       }
-      for (const run of await state.devStore.runStore.index.list()) if (cancellable.has(run.status) && !peers.has(run.id) && !elsewhere(run.owner)) stop.enrollCancellation(run.id, stopped.by);
+      for (const run of await listedRuns(state.devStore.runStore.index)) if (cancellable.has(run.status) && !peers.has(run.id) && !elsewhere(run.owner)) stop.enrollCancellation(run.id, stopped.by);
       for (const id of registry.runControllers.keys()) stop.enrollCancellation(id, stopped.by);
     }
     const counts = await cancelRuns(state, (id) => cancelOne(id, by), stop.pendingCancellations().map((row) => row.runId).filter((id) => !peers.has(id)));
@@ -210,6 +213,14 @@ export function bindStudioDeploymentStop(state: StudioServerState, cancel: Cance
     let left = await guarded();
     while (!closed && left !== 0 && Date.now() < deadline) { await new Promise((resolve) => setTimeout(resolve, 20)); left = await guarded(); }
     return { ...counts, incomplete: Math.max(counts.incomplete, Math.abs(left), unenrolled) };
+  };
+  // Helpers go on after a turn, so no run is left to cancel them by: they are ended at once, and again when the runs have been
+  // cancelled, for one that a run started or left meanwhile.
+  cancellations.set(stop, async (by) => {
+    const ending = stop.state().stopped?.cancelInFlight ? endAllHelpers(state).catch(() => 0) : undefined;
+    let counts: StudioStopCancellations;
+    try { counts = await cancelAll(by); } finally { await ending; }
+    return ending === undefined ? counts : { ...counts, incomplete: counts.incomplete + await endAllHelpers(state).catch(() => 0) };
   });
   // First-event registration touches synchronously after publishing the controller, for every execution path.
   registry.onTouch((id) => {
@@ -248,7 +259,7 @@ async function bounded<T>(work: Promise<T>, expired: () => void = () => undefine
 }
 async function cancelRuns(state: StudioServerState, cancelOne: (id: string) => Promise<boolean>, ids: readonly string[]): Promise<StudioStopCancellations> {
   // Read the index first: from the controller snapshot to the onTouch listeners below nothing may yield.
-  const listed = await state.devStore.runStore.index.list();
+  const listed = await listedRuns(state.devStore.runStore.index);
   const registry = state.reads.registry, scheduler = existingStudioScheduler(state), known = new Set(registry.runControllers.values());
   const pending = state.controls.deploymentStop.state().stopped?.cancelInFlight
     ? [...registry.controllers].filter((controller) => !known.has(controller) && !scheduler?.startingControllers.has(controller)) : [];

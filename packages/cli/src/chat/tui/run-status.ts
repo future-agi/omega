@@ -7,6 +7,7 @@
  * Ctrl+S and the rounds of `/goal` belong to the same run. A step only changes numbers here and one kept row
  * (step-source.ts), so step 1,000,000 costs what step 5 costs and nothing about single steps is printed.
  */
+import { withShortKeys } from "../typed-keys.js";
 import { commandWords, type CommandWords } from "./command-words.js";
 import { ownStopInNotice } from "./context-recovery-notice.js";
 import { DEFAULT_MOTION_LEVEL, motionIntervalMs } from "./motion.js";
@@ -14,6 +15,7 @@ import { screenNotice } from "./plain-screen.js";
 import { createRunBlock, pausedWords, type BlockRow } from "./run-block.js";
 import { closingRows, lateOwnStop, timeRow, type RunEnd } from "./run-closing.js";
 import { isSameAnswer } from "../refused-answer.js";
+import { Beside } from "./run-beside.js";
 import { noteReached, noteSaid, RECENT_STEPS } from "./run-reached.js";
 import { splitOutputTruncationNotice } from "../../output-truncation.js";
 import { isFailedMessage, whereRowGoes } from "./run-rows.js";
@@ -32,6 +34,7 @@ import {
   type RunState,
   type RunWindow,
 } from "./run-state.js";
+import { ChatFiles } from "./file-changes.js";
 import { finishedRow, runningRow, stepCard } from "./step-record.js";
 import { noteProof, testedWords } from "./run-tested.js";
 import { stepName } from "./step-names.js";
@@ -51,7 +54,8 @@ import {
   stepKind,
   writtenCall,
 } from "./step-words.js";
-import { isFileWriterTool } from "./tool-diff-evidence.js"; import { opensNoTurn } from "../begins-with-file.js";
+import { isFileWriterTool } from "./tool-diff-evidence.js";
+import { opensNoTurn } from "../begins-with-file.js";
 import type { TuiMessage, TuiTool, TuiToolWriting } from "./types.js";
 
 export interface RunView {
@@ -120,6 +124,8 @@ export interface RunTally {
   readonly clear: () => void;
   readonly dispose: () => void;
 
+  /** What the steps of this chat did with its files. */
+  readonly files: ChatFiles;
   /** Files changed in this chat by Omega's own edits; without those of a team when `mainOnly`. */
   readonly touched: (mainOnly: boolean) => readonly string[];
   /** The rows of a chat with the kept steps in their places, for the reader of the whole chat. */
@@ -187,6 +193,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
   const otherRows = { engine: 0, app: 0 };
   /** Changed files of the whole chat; true: by the agent of this chat, false: only by a team. */
   const touched = new Map<string, boolean>();
+  const files = new ChatFiles();
 
   // ── drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   const listeners = new Set<() => void>();
@@ -300,6 +307,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     return text === undefined || s.open ? [] : [answerRow(text)];
   };
   let testsFailSaid = false;
+  const beside = new Beside();
   /** The work is over: the rows that stay, in front of the answer. */
   const finish = (how: RunEnd, answer = ""): readonly TuiMessage[] => {
     const { run } = s;
@@ -311,15 +319,16 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     if ((run.steps > run.ownSteps || ownStopSaid) && !s.open) {
       const once = options.firstClosing?.();
       if (once !== undefined) out.push(systemRow("run-once", once));
-      const text = closingRows(s, run, how, now());
-      const files = run.files.shown();
+      const text = closingRows(s, run, how, now(), beside.words(run, answer));
+      files.take(run.files);
+      const shown = run.files.shown();
       testsFailSaid = how === "done" && testedWords(run)?.failed === true;
       if (text !== "")
         out.push({
           id: `run-closed-${run.id}`,
           role: "system",
           text,
-          ...(files.length === 0 ? {} : { files }),
+          ...(shown.length === 0 ? {} : { files: shown }),
         });
     }
     out.push(...unprintedWords(run));
@@ -405,7 +414,8 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     s.window.calm ? [systemRow("run-now", text)] : [];
 
   /** A row of the list that is no step. */
-  const list = (word: string, text: string, whole: string): void => {
+  const list = (word: string, said: string, wholly: string): void => {
+    const [text, whole] = [withShortKeys(said), withShortKeys(wholly)]; // as the chat shows them
     const what = fit(oneLine(text), 400);
     memory.put({
       seq: memory.nextSeq(),
@@ -686,6 +696,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
         readOutput,
       });
       memory.put(row);
+      if (end.state === "ok") files.note(kind, row, end);
       const { call } = done;
       const command = before?.command ?? wordsOf({ ...done, detail: row.what });
       const counted = { kind, about: row.what, command, call, end, elapsedMs: row.elapsedMs };
@@ -696,6 +707,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
           : undefined;
       const output = saved ?? tool.output ?? "";
       countStep(run, tool.name, counted, output);
+      beside.note(run, tool.name, counted, tool.raw);
       if (!isOwnStep(tool.name))
         noteProof(run.proof, tool.name, counted, output, /^exit 0\b/u.test(tool.summary ?? ""));
       s.quietSince = now();
@@ -731,11 +743,11 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     if (end.state === "ok") {
       run.times[kind] += 1;
       if (kind === "read") run.read.add(about);
-      const files = end.files.length > 0 ? end.files : [about];
+      const own = end.files.length > 0 ? end.files : [about];
       if (kind === "change")
-        for (const file of files)
+        for (const file of own)
           run.files.change(file, end.outside, end.created?.includes(file) === true);
-      if (kind === "delete") for (const file of files) run.files.delete(file);
+      if (kind === "delete") for (const file of own) run.files.delete(file);
       if (kind === "move" && end.moved !== undefined) run.files.move(...end.moved);
       else if (kind === "move" || kind === "copy") run.files.change(end.moved?.[1] ?? about);
     }
@@ -986,6 +998,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       s.answered = false;
       otherRows.engine = otherRows.app = 0;
       touched.clear();
+      files.clear();
       memory.clear();
       asked = "";
       newWork = false;
@@ -997,6 +1010,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       clock = timer = undefined;
       listeners.clear();
     },
+    files,
     touched: (mainOnly) =>
       [...touched].filter(([, main]) => main || !mainOnly).map(([file]) => file),
     withSteps: (messages) => {

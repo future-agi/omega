@@ -187,11 +187,37 @@ describe("lines that only look", () => {
     ["a program that is not on the list", "awk '{print $1}' src/a.js"],
     ["a file it writes", "sort src/a.js > src/a.js"],
     ["a folder that is not there", "cd nowhere && ls"],
-    ["a loop", "for f in src/a.js; do cat src/a.js; done"],
+    ["a loop over what it reads", "while read f; do cat src/a.js; done"],
+    ["a loop with a command that does more", "for f in src/a.js; do cat $f; rm $f; done"],
+    ["a loop over a file that holds secrets", "for f in README.md .env.local; do cat $f; done"],
+    ["a loop over a pattern", "for f in src/*.js; do cat $f; done"],
+    ["a loop over what a program prints", "for f in $(ls src); do cat src/$f; done"],
+    ["a loop with a value from outside", 'for f in a.js; do cat "$HOME/$f"; done'],
+    ["a loop over a name that a shell uses", "for PATH in src; do ls; done"],
+    ["the same in small letters, as zsh has it", "for path in src; do ls; done"],
+    ["a loop over very many values", "for i in {1..21}; do echo $i; done"],
+    ["a loop that writes a file", "for f in a b; do cat src/$f.js; done > out.txt"],
+    ["a loop whose words go into a shell", "for f in a b; do echo rm $f; done | sh"],
+    ["a loop whose words become names", "for f in a b; do echo $f; done | xargs rm"],
+    ["a choice with a command that does more", "if [ -f README.md ]; then rm README.md; fi"],
+    ["a test that is a command", "if npm test; then cat README.md; fi"],
     ["another git command", "git fetch"],
     ["a filter that reads the environment", "jq '.[env.HOME]' package.json"],
     ["a version the project can choose", "go version"],
   ])("does not count %s", (_what, line) => expect(kindOf(line)).not.toBe("looks"));
+
+  it.each([
+    "for f in src/a.js; do cat src/a.js; done",
+    'for f in package.json pyproject.toml Makefile; do if [ -f "$f" ]; then echo "### $f"; sed -n \'1,220p\' "$f"; fi; done',
+    "find . -maxdepth 2 -type f | sort && printf '\\n--- files ---\\n' && for f in README.md Makefile; do cat $f; done",
+    "if [ -f README.md ]; then head -5 README.md; else echo none; fi",
+    "if grep -q x README.md; then echo yes; fi; ls",
+    "for f in a b; do head -20 src/$f.js; done | wc -l",
+    "(cd src && ls)",
+    'for d in src tests; do echo "== $d"; ls $d | head -20; done',
+  ])("reads a loop, a choice and brackets as their commands: %s", (line) => {
+    expect(new Set(kindOf(line).split(" + "))).toEqual(new Set(["looks"]));
+  });
 
   it("asks when the project's git settings can start a program", () => {
     git("config", "diff.external", "./show");
@@ -425,7 +451,13 @@ describe("why a line is asked about each time", () => {
       "this address is on this computer (localhost)",
     ],
     ["curl http://192.168.1.4/", "network_fetch", "this address is inside your own network"],
-    ["for f in a; do cat a; done", undefined, "Omega cannot read everything this line will run"],
+    ["while :; do cat a; done", undefined, "Omega cannot read everything this line will run"],
+    [
+      "if curl -fsS http://localhost:3000/; then echo up; else echo down; fi",
+      "network_fetch",
+      "this address is on this computer (localhost)",
+    ],
+    ["for f in a b; do npm publish; done", undefined, "this publishes something (publish)"],
     [
       "npm install lodash",
       undefined,

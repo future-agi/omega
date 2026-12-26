@@ -105,7 +105,8 @@ const DEFERRED_FAMILY_LABELS: readonly (readonly [label: string, test: (name: st
   ["PDF and spreadsheet extraction", (name) => name === "extract_pdf" || name === "extract_spreadsheet"],
   ["video/audio transcripts (`video_transcript`)", (name) => name === "video_transcript"],
   ["scheduling (`schedule_task`)", (name) => name === "schedule_task"],
-  ["fan-out research and batch fetch (`wide_research`, `web_fetch_many`)", (name) => name === "wide_research" || name === "web_fetch_many"],
+  ["batch fetch (`web_fetch_many`)", (name) => name === "web_fetch_many"],
+  ["many answers from memory, nothing looked up (`wide_research`)", (name) => name === "wide_research"],
 ];
 
 function deferredToolInstructions(names: readonly string[]): string[] {

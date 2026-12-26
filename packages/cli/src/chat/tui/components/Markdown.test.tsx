@@ -328,6 +328,15 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
+  it("draws changed lines without numbers when the agent wrote none", () => {
+    const text = ["```diff", " <h1>Shop</h1>", "+<p>new</p>", "```"].join("\n");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} columns={80} />);
+    // eslint-disable-next-line no-control-regex
+    const frame = (lastFrame() ?? "").replace(/\u001b\[[0-9;]*m/gu, "");
+    expect(frame.split("\n").filter((line) => line.trim() !== "")).toEqual([" <h1>Shop</h1>", "+<p>new</p>"]);
+    unmount();
+  });
+
   it("renders unified diffs inside markdown fences with their line numbers", () => {
     const diff = ["```diff", "@@ -1,2 +1,3 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "```"].join("\n");
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={diff} columns={80} />);

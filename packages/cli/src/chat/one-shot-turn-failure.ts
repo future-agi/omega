@@ -11,9 +11,9 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
-import { TOOL_CALLS_ON_FIX, isAuthError, isBareForbidden, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, isUsageLimitError, isWithoutCopilotPlan, moreTimeSetting, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
+import { TOOL_CALLS_ON_FIX, hasStatusCode, isAccountLimitError, isAuthError, isBareForbidden, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, isUsageLimitError, isWithoutCopilotPlan, moreTimeSetting, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { hadBegun, isHeldOpen } from "./held-open-words.js"; import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
-import { requestedChatBackend } from "./requested-backend.js"; import { waitInWords } from "./asked-wait.js";
+import { requestedChatBackend } from "./requested-backend.js"; import { countsByTheMinute, forHowLong, LONGEST_NAMED_WAIT_MS, waitInWords } from "./asked-wait.js";
 import type { PathsAre } from "./shown-secrets.js"; import { safeTuiDetailText } from "./tui/error-safety.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
@@ -87,7 +87,7 @@ export function oneShotFailureDetail(message: string, paths: PathsAre = "shown")
 
 export function classifyOneShotTurnFailure(reply: string, record?: true): OneShotTurnFailureCause {
   const message = withoutQuotedText(reply); if (isAuthError(message, record !== true)) return "credential";
-  if (isQuotaError(message)) return "quota";
+  if (isQuotaError(message) || (record !== true && isAccountLimitError(message))) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
   if (NOT_FOUND.test(message) || isModelUnavailableError(message)) return "model-not-found";
@@ -131,9 +131,12 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
           : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
       case "rate-limit":
+        if (input.record !== true && input.askedWaitMs !== undefined && input.askedWaitMs > LONGEST_NAMED_WAIT_MS && hasStatusCode(input.message, "429") && !/overloaded/iu.test(input.message) && !countsByTheMinute(input.message)) return { fix: `The limit of the ${name} account is used up ${forHowLong(input.askedWaitMs)}. Wait that long, or use another provider with --backend, ${again}.`, next: [] };
         return { fix: `${name} is rate-limiting or overloaded. ${input.askedWaitMs ? `The provider asks to wait ${waitInWords(input.askedWaitMs)}. Wait that long` : "Wait a minute"}, ${again}.`, next: [] };
       case "quota":
-        if (input.record !== true && isUsageLimitError(input.message)) return { fix: `The plan of the ${name} account has reached its usage limit. Wait until it resets, or use another provider with --backend, ${again}.`, next: [] };
+        if (input.record !== true && isUsageLimitError(input.message)) return { fix: `The plan of the ${name} account has reached its usage limit. ${input.askedWaitMs ? `It is used up ${forHowLong(input.askedWaitMs)}. Wait that long` : "Wait until it resets"}, or use another ${/ for this model\.$/u.test(input.message.trim()) ? "model with --model" : "provider with --backend"}, ${again}.`, next: [] };
+        if (input.record !== true && input.askedWaitMs) return { fix: `The limit of the ${name} account is used up ${forHowLong(input.askedWaitMs)}. Wait that long, or use another provider with --backend, ${again}.`, next: [] };
+        if (input.record !== true && isAccountLimitError(input.message)) return { fix: `The limit of the ${name} account is used up. Raise it with the provider, or use another provider with --backend, ${again}.`, next: [] };
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       case "connection-dropped":
         return resume !== undefined

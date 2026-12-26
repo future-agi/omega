@@ -1066,11 +1066,11 @@ describe("ChatApp (Ink integration)", () => {
     // Asserted line by line: the receipt is longer than the 100-column frame and wraps, so a single
     // `toContain` on the whole sentence would fail on the wrap, not on the copy.
     await vi.waitFor(() => {
-      expect(lastFrame() ?? "").toContain("transcript view cleared — the conversation continues and the stored transcript is unchanged.");
+      expect(lastFrame() ?? "").toContain("The screen is empty again. The chat goes on, and nothing of it was deleted");
     });
     const cleared = lastFrame() ?? "";
     const joined = cleared.replace(/\s+/gu, " ");
-    expect(joined).toContain("/delete confirm deletes it; /new starts a fresh chat and keeps this one.");
+    expect(joined).toContain("/delete confirm does that. /new starts a new chat.");
     // The receipt rendered here IS the shared copy, not a lookalike — so the privacy screen, line
     // mode and this surface cannot describe `/clear` differently again.
     for (const line of clearViewOnlyReceipt().split(". ").map((part) => part.trim()).filter((part) => part.length > 0)) {
@@ -1095,7 +1095,7 @@ describe("ChatApp (Ink integration)", () => {
     const framesBeforeCls = stdout.frames.length;
     await submitSlashLine(stdin, lastFrame, "/cls");
     await vi.waitFor(() => {
-      expect(lastFrame() ?? "").toContain("transcript view cleared — the conversation continues and the stored transcript is unchanged.");
+      expect(lastFrame() ?? "").toContain("The screen is empty again. The chat goes on, and nothing of it was deleted");
     });
     expect(controller.dispatched).toEqual(["/status"]);
     // The terminal really was cleared (the same erase-display + scrollback sequence /clear writes).

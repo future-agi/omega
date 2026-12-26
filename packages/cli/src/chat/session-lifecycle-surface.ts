@@ -39,7 +39,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import { placeFinder, replaceEach } from "../forward-match.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, failedTurnsFields, isCompactionSummaryMessage, openAgainLine, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { textAndBytes, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -302,15 +302,11 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         }));
         return;
       }
-      if (parsed.values.length > 1) {
-        writeOut(input.io, formatLifecycleArgumentError(token, parsed, "/resume <session-id> --json"));
-        return;
-      }
-      const requested = parsed.values[0] ?? "";
+      const { name: requested, isQuoted } = chatNamed(behindCommand(line));
       // Session picker: a bare positive integer resolves to the 1-based position in the newest-first
       // /sessions list (so `/resume 1` = most recent), in addition to an explicit session id.
       let target = requested;
-      if (/^\d+$/.test(requested)) {
+      if (!isQuoted && /^\d+$/.test(requested)) {
         const index = Number.parseInt(requested, 10);
         let ids: readonly string[] = [];
         try {
@@ -333,6 +329,10 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         target = picked;
       }
       const loaded = await loadSessionTranscript(input.sessionStore, target, undefined, input.userId);
+      if (!loaded.ok && parsed.values.length > 1 && !isQuoted) {
+        writeOut(input.io, formatLifecycleArgumentError(token, parsed, "/resume <session-id> --json"));
+        return;
+      }
       if (!loaded.ok) {
         writeOut(input.io, formatResumeReceipt({
           json: parsed.json,
@@ -1290,12 +1290,6 @@ function formatResumePicker(input: {
   ].join("\n");
 }
 
-/** `2 messages answered, 2 summarized, 1 failed`: how much of the chat is there. */
-function resumedTurns(input: { readonly turns: number; readonly turnCount?: TranscriptTurnCount }): string {
-  const answered = input.turnCount === undefined ? input.turns : answeredTurns(input.turnCount);
-  return `${answered} ${answered === 1 ? "message" : "messages"} answered${input.turnCount === undefined ? "" : failedTurnsSuffix(input.turnCount)}`;
-}
-
 function formatResumeReceipt(input: ResumeReceiptInput): string {
   const receipt = input.ok
     ? {
@@ -1344,7 +1338,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
   }
   return [
     "",
-    `  ${input.title === undefined ? "Your chat" : `"${input.title}"`} is ${input.switched ? "open" : "loaded"} again: ${resumedTurns(input)}.`,
+    `  ${openAgainLine(input.turnCount ?? { live: input.turns, summarized: 0, summaries: 0, uncountedSummaries: 0 }, input.title, input.switched ? "open" : "loaded")}`,
     ...(input.taskTreeReceipts !== undefined
       ? ["  Its plan is there too: /task-tree drive goes on with it."]
       : []),
@@ -1913,4 +1907,4 @@ import { chatMemoryFields, chatMemoryLines, type ForgottenChat } from "./deleted
 import { TOOL_OUTPUT_DIRECTORY, afterPendingToolOutputs, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { typedWords } from "./steer-delivery.js";
 import { keepSessionRouteInFork, type SavedSessionRoute } from "./session-route.js";
-import { runningChatEnvironment } from "./startup-runtime.js"; import { withoutWorkList } from "./turn-work-done.js";
+import { behindCommand, chatNamed } from "./resume-line.js"; import { runningChatEnvironment } from "./startup-runtime.js"; import { withoutWorkList } from "./turn-work-done.js";

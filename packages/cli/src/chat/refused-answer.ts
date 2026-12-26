@@ -183,8 +183,10 @@ export interface RefusedAnswers {
   listen(sink: Pick<TraceSink, "record">): void;
   /**
    * What the person has read in this turn, for the conversation: each shown answer, with what the check found at its end. In one
-   * row, because a system row is not saved with the chat, and a reopened one would hold a refuted claim as true. The surface
-   * writes it before the turn's last answer, however the turn ends: what stands on the screen, the model knows too. Once.
+   * row, because a system row is not saved with the chat, and a reopened one would hold a refuted claim as true. When a later answer
+   * passed its check, the row says that and leaves out what was found: the model took it for a fact ("No, one mail is missing"), also
+   * beside the word that the later answer is right. The surface writes the row before the turn's last answer, however the turn ends:
+   * what stands on the screen, the model knows too. Once.
    */
   takeRows(): Message[];
   /** The agent went on by itself after this answer, which the person has read: it goes into the same rows. */
@@ -242,12 +244,17 @@ export function withoutSameAnswer<Context>(
 export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): RefusedAnswers {
   let waiting: RefusedAnswer | undefined;
   const shown = new Set<string>();
-  let rows: Message[] = [];
+  let rows: ((isRightNow: boolean) => Message)[] = [];
+  /** The run of the refused answer, and whether its check has passed a later one. */
+  let run: string | undefined;
+  let isRightNow = false;
   let onScreen: string | undefined;
   let printed: string | undefined;
   /** The text on the screen was cut, and the model has not been told yet. */
   let isCut = false;
   const observe = (event: TraceEvent): boolean => {
+    if (event.kind === "model.adversarial_verify.accepted" && event.runId === run)
+      isRightNow = ownField(event.data, "verificationStatus") === "verified";
     // The flaw names the check: a member's own check in between has another one.
     if (
       event.kind !== "model.adversarial_verify.refuted" ||
@@ -265,10 +272,16 @@ export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): Re
         show(refused);
         onScreen = refused.answer;
         printed = undefined; // what comes now is another answer
-        rows.push({
+        run = event.runId;
+        isRightNow = false;
+        rows.push((isRight) => ({
           role: "assistant",
-          content: `${refused.answer.trimEnd()}\n\n[a check found something in this answer: ${withStop(safeTuiDetailText(refused.flaw))} Omega went on working after it]`,
-        });
+          content: `${refused.answer.trimEnd()}\n\n${
+            isRight
+              ? "[Omega went on working after this answer; the later answer was checked and is right]"
+              : `[a check found something in this answer: ${withStop(safeTuiDetailText(refused.flaw))} Omega went on working after it]`
+          }`,
+        }));
       } catch {
         // A screen that cannot draw it never ends the work.
       }
@@ -290,12 +303,12 @@ export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): Re
       };
     },
     takeRows() {
-      const taken = rows;
+      const taken = rows.map((row) => row(isRightNow));
       rows = [];
       return taken;
     },
     wentOn(answer, reason) {
-      rows.push(wentOnRow(answer, reason));
+      rows.push(() => wentOnRow(answer, reason));
       isCut = reason === "output_truncation";
     },
     goOnAfterCut: {
@@ -311,8 +324,9 @@ export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): Re
     },
     isPrinted: (answer) => isSameAnswer(answer, printed),
     newTurn() {
-      waiting = onScreen = printed = undefined;
+      waiting = onScreen = printed = run = undefined;
       rows = [];
+      isRightNow = false;
       isCut = false;
       shown.clear();
     },

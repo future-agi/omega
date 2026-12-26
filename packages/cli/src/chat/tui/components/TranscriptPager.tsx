@@ -153,7 +153,8 @@ export function TranscriptPager({
   usePickerInput((ch, key, pasted) => {
     const searchDraft = liveSearchDraft();
     if (pasted) {
-      const text = searchDraft === undefined ? undefined : filterChunkText(ch);
+      if (searchDraft === undefined) return "for-message";
+      const text = filterChunkText(ch);
       if (text !== undefined) setSearchDraft((draft) => (draft ?? "") + text);
       return;
     }

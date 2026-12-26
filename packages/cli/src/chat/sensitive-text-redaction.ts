@@ -1,4 +1,4 @@
-import { regExpReplace } from "../own-fields.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
@@ -112,10 +112,24 @@ function applyRedactionRules(text: string, rules: readonly RedactionRule[], isSt
  * one place redaction is defined for the ledger recorder and feedback-pack export.
  */
 export function redactSensitiveText(text: string): string {
-  return applyRedactionRules(text, REDACTION_RULES);
+  return regExpReplace(
+    applyRedactionRules(text, REDACTION_RULES),
+    URL_PASSWORD_RE,
+    (match: string, before: string, password: string) =>
+      regExpTest(PASSWORD_STAND_IN_RE, password) ? match : `${before}:[redacted]@`,
+  );
 }
 
-const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi;
+/**
+ * The password in an address, such as `postgres://user:password@host/db` or `redis://:password@host`. Who and where stay to be read. It
+ * ends at the last `@` before the path, because a password can have one, and never goes on over a quotation mark.
+ */
+const URL_PASSWORD_RE =
+  /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/@:?#"'<>\\]*):([^\s/?#"'<>\\]+)@/gi;
+/** What only stands for a password: a variable, a place to fill in, or a mark that hides one already. */
+const PASSWORD_STAND_IN_RE = /^(?:\$\{?\w+\}?|\$\(\w+\)|%\w+%|\{+\w+\}+|\*+|\[redacted[^\]]*\])$/iu;
+
+const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*):\/\/[^\s/@:]*:[^\s/@]+@/gi;
 /** `~/.omega/kept/` holds the person's own files (kept-files.ts): they have to read where. */
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
   /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/(?!kept\/)[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;

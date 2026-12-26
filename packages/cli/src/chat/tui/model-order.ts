@@ -97,7 +97,7 @@ const WELL_KNOWN: readonly string[] = [
 export function bestModel(ids: readonly string[], preferred?: string): string | undefined {
   if (preferred !== undefined && ids.includes(preferred)) return preferred;
   const known = WELL_KNOWN.find((id) => ids.includes(id));
-  if (known !== undefined) return newestFor(ids, known);
+  if (known !== undefined) return newestOf(ids, known);
   const ordered = [...ids].sort(compareNewest);
   return ordered.find(canChat) ?? ordered[0];
 }
@@ -107,10 +107,58 @@ export function bestModel(ids: readonly string[], preferred?: string): string | 
  * `standard`, the one Omega knows, where that is as new. Undefined when the list has none of that family.
  */
 export function newestFor(ids: readonly string[], standard: string): string | undefined {
+  return standard === FREE_AT_GOOGLE && ids.includes(standard) ? standard : newestOf(ids, standard);
+}
+
+/**
+ * Google's list names every model to every key, also to one of the free plan, which has no answer from the newest ones (`limit: 0`).
+ * This model is on that plan (ai.google.dev/gemini-api/docs/pricing, read 2026-12-26), so a key of Google begins with it.
+ */
+const FREE_AT_GOOGLE = VENDOR_PROFILES.google.defaultModel;
+
+function newestOf(ids: readonly string[], standard: string): string | undefined {
   const own = ids.filter((id) => canChat(id) && familyOf(id) === familyOf(standard));
   const newest = own.sort(compareNewest)[0];
   if (newest === undefined) return undefined;
   return own.includes(standard) && generationOf(standard) >= generationOf(newest)
     ? standard
     : newest;
+}
+
+/** A model of one of the person's accounts, as a list over all of them holds it. */
+export interface ModelOfAccount {
+  readonly vendor: string;
+  readonly id: string;
+  /** Its company ends it soon. */
+  readonly isEnding?: boolean;
+}
+
+/**
+ * The order of every list over all accounts: the model in use, the ones that were in use before it (`vendor:model`, the latest first), the
+ * newest one of each account, and then the rest by family with the newest first. `standards`: the model that Omega takes by itself there.
+ */
+export function orderOverAccounts(
+  models: readonly ModelOfAccount[],
+  { isInUse, used, standards }: {
+    readonly isInUse: (model: ModelOfAccount) => boolean;
+    readonly used: readonly string[];
+    readonly standards: ReadonlyMap<string, string>;
+  },
+): (one: ModelOfAccount, other: ModelOfAccount) => number {
+  const nameOfModel = ({ vendor, id }: ModelOfAccount): string => `${vendor}:${id}`;
+  const usedAt = new Map(used.map((name, at) => [name, at]));
+  const newest = new Set<string>();
+  for (const [vendor, standard] of standards) {
+    const ids = models.filter((model) => model.vendor === vendor && model.isEnding !== true).map(({ id }) => id);
+    // Who passes on the models of others lists all there are: there it is the one that Omega takes by itself.
+    const best = standard.includes("/") && ids.includes(standard) ? standard : (newestFor(ids, standard) ?? bestModel(ids));
+    if (best !== undefined) newest.add(`${vendor}:${best}`);
+  }
+  const placeOf = (model: ModelOfAccount): number => {
+    if (isInUse(model)) return -1;
+    const at = usedAt.get(nameOfModel(model));
+    if (at !== undefined) return at;
+    return newest.has(nameOfModel(model)) ? used.length : used.length + (model.isEnding === true ? 2 : 1);
+  };
+  return (one, other) => placeOf(one) - placeOf(other) || compareNewest(one.id, other.id);
 }

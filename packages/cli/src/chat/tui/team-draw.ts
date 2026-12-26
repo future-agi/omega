@@ -18,6 +18,7 @@ import {
 import { CHOICE_HINT, MARKED, markOf } from "./components/choice-hint.js";
 import { teamRow } from "./error-safety.js";
 import type { TeamInRun } from "./run-state.js";
+import { withHiddenKeys } from "../hidden-keys.js";
 import { involves, type TeamMessage, type TeamParty } from "./team-feed.js";
 import {
   byNeed,
@@ -2180,7 +2181,7 @@ function footRow(screen: TeamScreen): Row {
   if (view.input !== undefined) {
     const label = view.input.mode === "search" ? "Find" : `To ${board.nameOf(view.input.to ?? "")}`;
     const room = columns - cells(label) - 5;
-    const text = view.input.text;
+    const text = withHiddenKeys(view.input.text);
     return [
       { text: ` ${label}: `, tone: "title", bold: true },
       { text: `${cells(text) > room ? `…${text.slice(-Math.max(1, room - 2))}` : text}▍` },

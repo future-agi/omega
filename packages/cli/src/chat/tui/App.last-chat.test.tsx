@@ -10,22 +10,10 @@ import type { TuiEventHandlers, TuiMessage } from "./types.js";
 
 afterEach(cleanup);
 
-const STATUS = { model: "stand-in", branch: "main", statusLabel: "ready" } as unknown as Parameters<
-  typeof ChatApp
->[0]["initialStatus"];
-const SAFETY: TuiMessage = {
-  id: "start-safety-1",
-  role: "system",
-  text: "It asks before it changes anything.",
-};
-const EARLIER: ChatSessionSummary = {
-  id: "chat-1",
-  turns: 3,
-  current: false,
-  createdAt: "2026-12-01T00:00:00.000Z",
-  firstMessage: "What does this project do?",
-};
-const ROW = "Last chat: What does this project do? · /resume";
+const STATUS = { model: "stand-in", branch: "main", statusLabel: "ready" } as unknown as Parameters<typeof ChatApp>[0]["initialStatus"];
+const SAFETY: TuiMessage = { id: "start-safety-1", role: "system", text: "It asks before it changes anything." };
+const EARLIER: ChatSessionSummary = { id: "chat-1", turns: 3, current: false, createdAt: "2026-12-01T00:00:00.000Z", firstMessage: "What does this project do?" };
+const ROW = "Last chat: What does this project do · /resume";
 
 function chat(
   props: Partial<Parameters<typeof ChatApp>[0]> = {},

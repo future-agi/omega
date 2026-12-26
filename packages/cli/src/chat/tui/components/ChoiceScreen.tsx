@@ -88,7 +88,7 @@ export function ChoiceScreen<Value>({
   );
   const [early, setEarly] = useState<string | undefined>(undefined);
   usePickerInput((ch, key, pasted) => {
-    if (pasted) return undefined;
+    if (pasted) return "for-message";
     if (!digits && /^\d$/u.test(ch)) return "drop";
     const choose = (value: Value): "closed" | undefined => {
       const why = tooEarly?.(value, key.return ? "Enter" : ch);

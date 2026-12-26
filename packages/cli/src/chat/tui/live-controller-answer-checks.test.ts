@@ -251,6 +251,26 @@ describe("live controller answer checks", () => {
     ).toMatchObject({ answer: "Three.", forced: 0 });
   }, 60_000);
 
+  it("asks for no command when the number that the person wants is one of the turn's own steps", async () => {
+    const keep: ToolCall = {
+      id: "keep",
+      name: "remember",
+      arguments: { fact: "The cat is called Tom." },
+    };
+    const turn = await ask(
+      "Remember that the cat is called Tom and double-check it. Tell me how many facts you kept.",
+      new AnsweringProvider("I kept one.", keep),
+    );
+    expect(turn).toMatchObject({ answer: "I kept one.", forced: 0 });
+    expect(turn.system).not.toContain(NOT_COMPUTED);
+    // Nor when it did nothing yet and waits for a yes.
+    const waits = await ask(
+      "Send all 26 and double-check it. Tell me how many you sent.",
+      new AnsweringProvider("There are 26 customers. Shall I send the mails now?"),
+    );
+    expect(waits).toMatchObject({ forced: 0, requests: 1 });
+  }, 30_000);
+
   it("keeps the answer when the person refuses the command, and does not ask for another", async () => {
     const command: ToolCall = {
       id: "refused",

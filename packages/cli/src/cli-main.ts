@@ -1299,7 +1299,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       });
       return;
     }
-    ({ loginCommand } = await import("./auth-command.js")); process.exitCode = await loginCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ loginCommand } = await import("./auth-command.js")); process.exitCode = await (await import("./after-sign-in.js")).thenChat(args, async (onConnected) => await loginCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive, onConnected }));
     return;
   }
 
@@ -1381,7 +1381,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "setup" || command === "connect" || command === "onboarding" || command === "onboard") {
-    ({ setupCommand } = await import("./setup-command.js")); process.exitCode = await setupCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ setupCommand } = await import("./setup-command.js")); process.exitCode = await (await import("./after-sign-in.js")).thenChat(args, async (onConnected) => await setupCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive, onConnected }));
     return;
   }
 

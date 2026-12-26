@@ -961,7 +961,7 @@ export class AgentWorkflowRunner {
    * @throws Error when the workflow has validation errors, and `WorkflowBreakpointError` when a breakpoint could never fire.
    */
   async run(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
-    return this.runGraph(workflow, callerWorkflowInput(input));
+    return asTurn(() => this.runGraph(workflow, callerWorkflowInput(input)), endedOrWaits);
   }
 
   private async runGraph(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
@@ -1009,7 +1009,7 @@ export class AgentWorkflowRunner {
    */
   async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {
     assertGraphChangeSwitches(options, "AgentWorkflowRunner.resume");
-    return this.resumeGraph(workflow, callerWorkflowInput(input), options);
+    return asTurn(() => this.resumeGraph(workflow, callerWorkflowInput(input), options), endedOrWaits);
   }
 
   private async resumeGraph(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {
@@ -5631,3 +5631,7 @@ function resolveWorkflowAgentHistory(
 
 // Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
 import { inputOfCall } from "./given-call-id.js";
+import { asTurn } from "./shell-background-jobs.js";
+
+/** Whether a workflow's run ended well or waits: it was not stopped, did not fail and met no limit. */
+const endedOrWaits = ({ status }: AgentWorkflowRunOutput): boolean => status === "succeeded" || status === "waiting";

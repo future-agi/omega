@@ -228,11 +228,19 @@ function diffLineKindAt(lines: readonly string[], i: number): DiffLineKind {
 /**
  * Annotate unified-diff lines with old/new gutter line numbers (ST9b), tracking the counters across
  * `@@` hunk headers: context lines advance both, additions advance new, deletions advance old, and
- * headers/hunks/meta carry no numbers. Pure + testable.
+ * headers/hunks/meta carry no numbers. Only a hunk header says where the lines stand in their file: lines without one
+ * in front of them, as a model writes them, get no numbers. Pure + testable.
  */
 export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[] {
-  let oldNo = 0;
-  let newNo = 0;
+  // Until a hunk says where it stands no number is known: a diff in an answer often has none.
+  let oldNo: number | undefined;
+  let newNo: number | undefined;
+  const next = (number: number | undefined): number | undefined => (number === undefined ? undefined : number + 1);
+  const numbered = (row: DiffAnnotatedLine, numbers: { readonly oldNo?: number | undefined; readonly newNo?: number | undefined }): DiffAnnotatedLine => ({
+    ...row,
+    ...(numbers.oldNo === undefined ? {} : { oldNo: numbers.oldNo }),
+    ...(numbers.newNo === undefined ? {} : { newNo: numbers.newNo })
+  });
   const out: DiffAnnotatedLine[] = [];
   const parts = partsOfDiff(lines);
   for (let i = 0; i < lines.length; i += 1) {
@@ -241,21 +249,23 @@ export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[]
     const kind = part === "outside" ? diffLineKindAt(lines, i) : part === "end" ? "meta" : part;
     if (kind === "hunk") {
       const m = HUNK_RE.exec(text);
-      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); }
+      oldNo = m === null ? undefined : Number.parseInt(m[1]!, 10);
+      newNo = m === null ? undefined : Number.parseInt(m[2]!, 10);
       out.push({ text, kind });
       continue;
     }
     if (kind === "add") {
-      out.push({ text, kind, newNo });
-      newNo += 1;
+      out.push(numbered({ text, kind }, { newNo }));
+      newNo = next(newNo);
     } else if (kind === "del") {
-      out.push({ text, kind, oldNo });
-      oldNo += 1;
+      out.push(numbered({ text, kind }, { oldNo }));
+      oldNo = next(oldNo);
     } else if (kind === "context") {
-      out.push({ text, kind, oldNo, newNo });
-      oldNo += 1;
-      newNo += 1;
+      out.push(numbered({ text, kind }, { oldNo, newNo }));
+      oldNo = next(oldNo);
+      newNo = next(newNo);
     } else {
+      if (kind === "header") oldNo = newNo = undefined; // another file begins
       out.push({ text, kind }); // header / meta — no line numbers
     }
   }

@@ -118,6 +118,10 @@ export class FileWork {
       (name) => !this.outside.all.has(name) && !IS_TEXT.test(name),
     );
   }
+  /** Whether the file was not there before the run. */
+  isNew(name: string): boolean {
+    return this.created.has(name);
+  }
   /** Whether `/diff` shows anything of it. */
   get inDiff(): boolean {
     return this.size > this.outside.size;
@@ -228,7 +232,7 @@ export class FileWork {
 const IS_TEXT =
   /\.(?:md|mdx|markdown|txt|text|rst|adoc|org|tex|rtf|docx?|odt|pdf|csv|tsv|log|eml|ics|srt|svg|png|jpe?g|gif|webp|ico|xlsx?|pptx?|html?|css)$|(?:^|\/)(?:licen[cs]e|notice|authors|changelog|readme|codeowners|\.gitignore|\.gitattributes|\.editorconfig)$/iu;
 
-function plainPath(file: string): string {
+export function plainPath(file: string): string {
   return file.replace(/^(?:\.\/)+(?=.)/u, "");
 }
 
@@ -337,6 +341,8 @@ export interface Run {
   /** Commands and changes that were cut off: how many, and those that did not run again since. */
   cutOff: number;
   readonly leftCutOff: Map<string, DoneStep>;
+  /** What Omega stopped again of the commands beside the chat, by their words, with the ports that they named. */
+  readonly stoppedBeside: Map<string, ReadonlySet<string>>;
   /** Commands that failed, and how often without a success in between. */
   readonly failedInARow: Map<string, number>;
   said: Sentence | undefined;
@@ -392,6 +398,7 @@ export function newRun(id: number, text: string, startedAt: number): Run {
       delete: 0,
       move: 0,
       copy: 0,
+      answer: 0,
       use: 0,
     },
     notRun: 0,
@@ -412,6 +419,7 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     answerUnchecked: false,
     cutOff: 0,
     leftCutOff: new Map(),
+    stoppedBeside: new Map(),
     failedInARow: new Map(),
     said: undefined,
     reached: [],

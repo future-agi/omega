@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 32,
+  "maxEntries": 29,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -140,17 +140,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/tui/golive-g3-input.test.tsx",
-      "tests": [
-        "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
-      ],
-      "reason": "Fails on main (1 of 13 tests fails): CT-26 /exit after denied-card typing fails its retained-draft assertion.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/tui/live-activity.pty.test.ts",
       "tests": [
         "live activity in a real terminal slow, quiet, stalled, held, unreachable and rate-limited turns each say what is happening"
@@ -186,25 +175,6 @@
         "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
       ],
       "reason": "Fails on main (9 of 12 tests fail). First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected [ 'edit_file', 'file_delete', …(12) ] to deeply equal [ 'edit_file', 'file_delete', …(13) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/login-first-screen.pty.test.ts",
-      "reason": "Fails on main (4 of 4 tests fail). First failure: the first screen's login menu in a real terminal (X03, s11-tour-80) 80x24: 'Use an API key' is row 1 and highlighted; Enter opens the key entry and no browser: AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/model-binds.pty.test.ts",
-      "tests": [
-        "the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it"
-      ],
-      "reason": "Fails on main (1 of 9 tests fails). First failure: the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

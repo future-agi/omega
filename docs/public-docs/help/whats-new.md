@@ -112,7 +112,7 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:10055-10095`
+- `packages/browser-tools-provider/src/index.ts:10072-10112`
 - `packages/cli/src/agent-platform-tools.ts:261-261`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
@@ -126,9 +126,9 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 
 Source:
 
-- `packages/browser-tools-provider/src/index.ts:447-463`
-- `packages/browser-tools-provider/src/index.ts:7839-7863`
-- `packages/browser-tools-provider/src/index.ts:8166-8182`
+- `packages/browser-tools-provider/src/index.ts:448-464`
+- `packages/browser-tools-provider/src/index.ts:7856-7880`
+- `packages/browser-tools-provider/src/index.ts:8183-8199`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -252,7 +252,7 @@ Studio records a run's subagent events and shows them as a tree grouped by paren
 Source:
 
 - `packages/studio-protocol/src/subagents.ts:121-161`
-- `packages/core/src/subagents.ts:2835-2852`
+- `packages/core/src/subagents.ts:2861-2878`
 - `packages/studio-ui/src/subagents/subagents-menu.ts:31-33`
 - `packages/studio-ui/src/subagents/subagent-keys.ts:5-5`
 
@@ -314,8 +314,8 @@ A local sandbox gives its commands a private temp directory by default and point
 Source:
 
 - `packages/core/src/sandbox.ts:604-621`
-- `packages/core/src/sandbox.ts:771-781`
-- `packages/core/src/sandbox-temp-directory.ts:20-29`
+- `packages/core/src/sandbox.ts:771-784`
+- `packages/core/src/sandbox-temp-directory.ts:20-30`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7116-7190`
+- `packages/core/src/sandbox.ts:7157-7231`
 
 </details>
 

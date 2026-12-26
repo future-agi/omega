@@ -37,9 +37,17 @@ export function openFolder(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): OpenFolder | undefined {
-  const real = process.platform === "win32" ? undefined : realPlace(path.resolve(root));
+  return process.platform === "win32" ? undefined : folderForEdits(root, env);
+}
+
+/** The same for what needs no command line to be read, so on Windows too: the answer to edits. */
+export function folderForEdits(
+  root: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): OpenFolder | undefined {
+  const real = placeOnDisk(path.resolve(root));
   if (real === undefined || !isFolder(real)) return undefined;
-  const home = realPlace(homedir());
+  const home = placeOnDisk(homedir());
   return {
     root: real,
     home: home !== undefined && placeIn(real, home) !== undefined,
@@ -142,14 +150,17 @@ const asPattern = (name: string): string =>
   name.includes("*") ? name : `${name.slice(0, -1)}[${name.at(-1)}]`;
 
 /** `target` with links followed, also when its last parts do not exist yet; undefined for a link that leads nowhere. */
-export function realPlace(target: string): string | undefined {
+export function realPlace(
+  target: string,
+  look: (place: string) => string = realpathSync,
+): string | undefined {
   let at = target;
   const rest: string[] = [];
   for (;;) {
     try {
       if (lookupSpelling(at) !== at) return undefined; // on another computer
       // A link that leads there says where in its text, and nobody follows it.
-      return path.join(placeElsewhere(at) ?? realpathSync(at), ...rest);
+      return path.join(placeElsewhere(at) ?? look(at), ...rest);
     } catch {
       if (path.dirname(at) === at || exists(at)) return undefined;
       rest.unshift(path.basename(at));
@@ -157,6 +168,10 @@ export function realPlace(target: string): string | undefined {
     }
   }
 }
+
+/** The same place in the one spelling the disk has for it: on Windows without short names, and with its own capitals. */
+export const placeOnDisk = (target: string): string | undefined =>
+  realPlace(target, process.platform === "win32" ? realpathSync.native : undefined);
 
 /** Something of this name is there, also a link that leads nowhere. */
 export function exists(target: string): boolean {
@@ -303,6 +318,9 @@ const LOOKERS: ReadonlyMap<string, Looker> = new Map<string, Looker>([
  * can name the program that answers.
  */
 const SAY_THEIR_VERSION = /^(?:node|npm|bun|python3?|pip3?|git|java|ruby|php|deno|make|omega)$/u;
+/** Whether a format of `printf` asks for text and numbers, and for nothing else. */
+const onlyPrints = (format: string): boolean =>
+  !regExpTest(/%[-+ #0'*.,\d]*[hjlLqtz]*n/u, format.replaceAll("%%", ""));
 /** Words the shell answers itself, wherever a program of that name lies. */
 const OF_THE_SHELL = new Set(["echo", "printf", "pwd", "true", "cd"]);
 
@@ -506,6 +524,13 @@ export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): 
   if (name === "grep" || name === "rg")
     return lookOfSearch(folder, name, program, rest, command.afterPipe, dir);
   if (name === "git") return lookOfGit(folder, program, rest, dir);
+  if (name === "printf") {
+    // The words up to the format have to stand there as they are.
+    const format = rest.findIndex(({ text }) => !text.startsWith("-"));
+    const first = format < 0 ? rest : rest.slice(0, format + 1);
+    if (first.some(({ pattern }) => pattern) || rest.some(({ text }) => !onlyPrints(text)))
+      return not("printf does more than look here");
+  }
   const looker = LOOKERS.get(name);
   return looker === undefined
     ? not(`${name} does more than look`)

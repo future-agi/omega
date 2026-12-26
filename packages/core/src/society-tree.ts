@@ -2449,7 +2449,7 @@ export async function runSocietyTree(
   } = {},
   options: RunSocietyTreeOptions = {}
 ): Promise<SocietyTreeResult> {
-  if (societyRunStartsInsideTurn(options, options.runtimeOptions?.runLimiter)) return runSocietyTree(rootCharter, candidates, policy, inheritedSocietyTreeOptions(options)); const pin = currentManagedMemberTaskPin();
+  if (!insideTurn()) return asTurn(() => runSocietyTree(rootCharter, candidates, policy, options), ({ rootResult }) => rootResult.succeeded && options.signal?.aborted !== true); if (societyRunStartsInsideTurn(options, options.runtimeOptions?.runLimiter)) return runSocietyTree(rootCharter, candidates, policy, inheritedSocietyTreeOptions(options)); const pin = currentManagedMemberTaskPin();
   if (pin === undefined) return runSocietyTreeImpl(rootCharter, candidates, policy, options);
   return pin.runRoot(() => {
     const snapshot = { ...options };
@@ -2905,3 +2905,4 @@ import {
   type SocietyStoppedPart, type SocietyStoppedWork,
 } from "./society-tree-stopped-parts.js";
 import { WorkClock } from "./work-clock.js";
+import { asTurn, insideTurn } from "./shell-background-jobs.js";

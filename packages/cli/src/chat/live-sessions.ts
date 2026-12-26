@@ -575,6 +575,9 @@ import { readdir, readFile } from "node:fs/promises";
 const otherWindowsOf = (sessionId: string, env: NodeJS.ProcessEnv): readonly LiveSessionEntry[] =>
   listLiveSessions({ env, prune: false }).filter((entry) => entry.sessionId === sessionId && entry.pid !== process.pid && !processIsGone(entry));
 
+/** Whether another running chat of this Omega home has the session open now. */
+export const isOpenElsewhere = (sessionId: string, env: NodeJS.ProcessEnv = process.env): boolean => otherWindowsOf(sessionId, env).length > 0;
+
 /** Said when a chat opens a session that another running chat has open; undefined when none has. */
 export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const others = otherWindowsOf(sessionId, env);

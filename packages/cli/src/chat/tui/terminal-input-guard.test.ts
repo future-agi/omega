@@ -1,8 +1,7 @@
 import { EventEmitter } from "node:events";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ESC_SPLIT_CHAR_DELAY_MS,
-  PASTE_STALE_MS,
   asConsentKey,
   createTerminalInputGuard,
   crashesInkKeyParser,
@@ -22,7 +21,7 @@ import {
   wasPressedAgain,
 } from "./terminal-input-guard.js";
 import { keyRuns } from "./held-key.js";
-import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createPasteHold, PASTE_REST_MS } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -74,22 +73,25 @@ describe("createTerminalInputGuard", () => {
     expect(guard.filter("hello")).toBe("hello");
   });
 
-  it("inside a bracketed paste drops EVERY escape sequence but keeps the text and both markers", () => {
+  it("gives a bracketed paste whole behind its end marker, without EVERY escape sequence in it", () => {
     const clock = { t: 1_000 };
     const { guard } = guardAt(clock);
     const events = [`${ESC}[200~`, "red ", `${ESC}[31m`, "text", `${ESC}[0m`, " done", `${ESC}[A`, `${ESC}[201~`];
     const kept = events.map((event) => guard.filter(event)).filter((event) => event !== undefined);
-    expect(kept).toEqual([`${ESC}[200~`, "red ", "text", " done", `${ESC}[201~`]);
+    expect(kept).toEqual([{ kind: "paste", text: "red text done" }]);
     // After the paste, keys are keys again.
     expect(guard.filter(`${ESC}[A`)).toBe(`${ESC}[A`);
   });
 
-  it("a paste whose end marker never arrives stops swallowing keys once the burst is over", () => {
+  it("a paste whose end marker never arrives stops swallowing keys after a long rest", () => {
     const clock = { t: 1_000 };
     const { guard } = guardAt(clock);
     guard.filter(`${ESC}[200~`);
-    expect(guard.filter(`${ESC}[A`)).toBeUndefined(); // still inside the burst
-    clock.t += PASTE_STALE_MS + 1;
+    guard.filter("half a line");
+    clock.t += PASTE_REST_MS;
+    expect(guard.filter(`${ESC}[A`)).toBeUndefined(); // still inside the paste
+    clock.t += 1;
+    expect(guard.filter(`${ESC}[A`)).toEqual({ kind: "paste", text: "half a line", then: `${ESC}[A` });
     expect(guard.filter(`${ESC}[A`)).toBe(`${ESC}[A`);
   });
 
@@ -214,11 +216,8 @@ describe("createTerminalInputGuard", () => {
   it("never decodes or buffers Win32-looking text inside a bracketed paste", () => {
     const { guard } = guardAt({ t: 1_000 });
     expect(guard.filter(`${ESC}[65;30;97;1;0;1_`)).toBe("a"); // a real Win32 session
-    expect(guard.filter(`${ESC}[200~`)).toBe(`${ESC}[200~`);
-    expect(guard.filter("[2024_Q3] report")).toBe("[2024_Q3] report");
-    expect(guard.filter("[13;28;13;1_")).toBe("[13;28;13;1_");
-    expect(guard.filter("[12")).toBe("[12");
-    expect(guard.filter(`${ESC}[201~`)).toBe(`${ESC}[201~`);
+    for (const event of [`${ESC}[200~`, "[2024_Q3] report", "[13;28;13;1_", "[12"]) expect(guard.filter(event)).toBeUndefined();
+    expect(guard.filter(`${ESC}[201~`)).toEqual({ kind: "paste", text: "[2024_Q3] report[13;28;13;1_[12" });
   });
 
   it("passes typed brackets through when they turn out not to be a Win32 record", () => {
@@ -230,7 +229,8 @@ describe("createTerminalInputGuard", () => {
     expect(win32.filter("[1")).toBeUndefined();
     expect(win32.filter("]")).toBe("[1]");
     expect(win32.filter(`${ESC}[65;30;`)).toBeUndefined();
-    expect(win32.filter(`${ESC}[200~`)).toBe(`${ESC}[200~`); // a paste marker is never absorbed
+    win32.filter(`${ESC}[200~`);
+    expect(win32.paste.isOpen()).toBe(true); // a paste marker is never absorbed
   });
 
   it("does not enable win32 input mode, so ordinary CSI input remains unchanged", () => {
@@ -717,7 +717,7 @@ describe("installTerminalInputGuard", () => {
 
     const paste = [`${ESC}[200~`, "\u0003\u0003", "\u0003", "a\u0003\u0003", `${ESC}[201~`];
     for (const event of paste) emitter.emit("input", event);
-    expect(seen).toEqual(paste);
+    expect(seen).toEqual([`${ESC}[200~`, "\u0003\u0003\u0003a\u0003\u0003", `${ESC}[201~`]);
     expect(onArmed).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
   });
@@ -747,8 +747,8 @@ describe("X12 — the guard drops a late OSC 11 / DA1 answer before any handler 
     const { guard } = guardAt(clock);
     const delivered = [`${ESC}[200~`, "]11;rgb:ffff/ffff/ffff", `${ESC}[201~`]
       .map((event) => guard.filter(event))
-      .filter((kept): kept is string => kept !== undefined);
-    expect(delivered).toEqual([`${ESC}[200~`, "]11;rgb:ffff/ffff/ffff", `${ESC}[201~`]);
+      .filter((kept) => kept !== undefined);
+    expect(delivered).toEqual([{ kind: "paste", text: "]11;rgb:ffff/ffff/ffff" }]);
   });
   it("leaves Ctrl-C counting intact around a swallowed answer", () => {
     const clock = { t: 0 };
@@ -809,10 +809,10 @@ describe("rule 6 — Esc read together with the next key", () => {
     expect(guard.filter("f")).toBe("f");
     expect(guard.filter(`${ESC}[102;3u`)).toBe(`${ESC}[102;3u`);
     expect(guard.filter(`${ESC}[`)).toBe(`${ESC}[`);
-    expect(guard.filter(`${ESC}[200~`)).toBe(`${ESC}[200~`);
+    guard.filter(`${ESC}[200~`);
     expect(guard.filter(`${ESC}x`)).toBeUndefined(); // clipboard content: an escape is dropped, never split
-    expect(guard.filter("text")).toBe("text");
-    expect(guard.filter(`${ESC}[201~`)).toBe(`${ESC}[201~`);
+    guard.filter("text");
+    expect(guard.filter(`${ESC}[201~`)).toEqual({ kind: "paste", text: "text" });
   });
 
   it("the hold outlasts the App's Esc deferral", () => {
@@ -937,5 +937,190 @@ describe("rule 6 — Esc read together with the next key", () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe("a paste on its way", () => {
+  const START = `${ESC}[200~`;
+  const END = `${ESC}[201~`;
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function screen(paste = createPasteHold()) {
+    const emitter = new EventEmitter();
+    const seen: string[] = [];
+    const slow: boolean[] = [];
+    emitter.on("input", (value: string) => { seen.push(value); });
+    const onExit = vi.fn();
+    const install = (): (() => void) =>
+      installTerminalInputGuard(
+        emitter,
+        createTerminalInputGuard({ exitWindowMs: 1_500, onExit, paste }),
+        () => undefined,
+        undefined,
+        (isSlow) => { slow.push(isSlow); },
+      );
+    const uninstall = install();
+    const type = (...events: string[]): void => { for (const event of events) emitter.emit("input", event); };
+    return { emitter, seen, slow, onExit, install, uninstall, type };
+  }
+
+  it("is given whole behind its end, however long the pauses in it are, and no line end in it comes alone", () => {
+    const { seen, type } = screen();
+    type(START, "first line\r");
+    vi.advanceTimersByTime(4_900);
+    type("second line");
+    vi.advanceTimersByTime(1_000);
+    type("\r");
+    vi.advanceTimersByTime(3_900);
+    type("third line\r");
+    expect(seen).toEqual([]);
+    type(END);
+    expect(seen).toEqual([START, "first line\rsecond line\rthird line\r", END]);
+    type("\r");
+    expect(seen.at(-1)).toBe("\r"); // behind it Enter is Enter
+  });
+
+  it("goes on when the screen changes in the middle of it", () => {
+    const { seen, type, uninstall, install } = screen();
+    type(START, "one\r");
+    uninstall();
+    install();
+    type("two\r", END);
+    expect(seen).toEqual([START, "one\rtwo\r", END]);
+  });
+
+  it.each(["1", "y", "\r"])("is no press of the key that has just answered a question: %j", (text) => {
+    const { seen, type } = screen();
+    type(text === "\r" ? "x" : text);
+    answeredWithKey(text === "\r" ? "enter" : text);
+    vi.advanceTimersByTime(20);
+    type(START, text, END);
+    expect(seen.slice(1)).toEqual([START, text === "\r" ? "\n" : text, END]);
+  });
+
+  it("is no key when it is only a line end or a control character", () => {
+    for (const [text, given] of [["\r", ["\n"]], ["\r\n", ["\n"]], ["\r\r", ["\n\n"]], ["\u0003", []], ["\u007f", []]] as const) {
+      const { seen, type } = screen();
+      type(START, text, END);
+      expect([text, seen]).toEqual([text, [START, ...given, END]]);
+    }
+  });
+
+  it("is known when the terminal cuts its mark behind the bracket", () => {
+    const { seen, type } = screen();
+    type(`${ESC}[`);
+    vi.advanceTimersByTime(1_000); // so long that it counts as Alt+[ already
+    type("200~yes\r", END);
+    expect(seen).toEqual([`${ESC}[`, START, "yes\r", END]);
+  });
+
+  it("without an end is given after a rest, and what still comes of it is text too", () => {
+    const { seen, type } = screen();
+    type(START, "a\rb");
+    vi.advanceTimersByTime(PASTE_REST_MS - 1);
+    vi.runAllTicks();
+    expect(seen).toEqual([]);
+    vi.advanceTimersByTime(2);
+    expect(seen).toEqual([START, "a\rb", END]);
+    type("c\rd\r", "e\r");
+    expect(seen.slice(3)).toEqual([START, "c\rd\r", END, START, "e\r", END]);
+    type(END); // late: nothing is left to end
+    expect(seen).toHaveLength(9);
+    type("e\r");
+    expect(seen.at(-1)).toBe("e\r"); // a line and Enter in one read, as always
+  });
+
+  it("Enter alone behind such a rest is Enter, and typing does not make the rest longer", () => {
+    const { seen, type } = screen();
+    type(START, "lost end");
+    for (let i = 0; i < 24; i += 1) {
+      vi.advanceTimersByTime(200);
+      type("x");
+    }
+    expect(seen).toEqual([]);
+    vi.advanceTimersByTime(300);
+    expect(seen).toEqual([START, `lost end${"x".repeat(24)}`, END]);
+    type("\r");
+    expect(seen.at(-1)).toBe("\r");
+  });
+
+  it("ends with Esc or Ctrl-C pressed by hand, and with neither inside a burst", () => {
+    for (const key of [ESC, "\u0003"]) {
+      const { seen, type, onExit } = screen();
+      type(START, "copied", key, " text");
+      expect(seen).toEqual([]);
+      vi.advanceTimersByTime(300);
+      type(key);
+      const text = key === ESC ? "copied text" : "copied\u0003 text";
+      expect(seen).toEqual(key === ESC ? [START, text, END] : [START, text, END, key]);
+      expect(onExit).not.toHaveBeenCalled();
+    }
+  });
+
+  it("says that it is still coming in only when it takes a while, and then that it is there", () => {
+    const { slow, type } = screen();
+    type(START, "fast", END);
+    vi.advanceTimersByTime(2_000);
+    expect(slow).toEqual([]);
+    type(START, "slow");
+    vi.advanceTimersByTime(800);
+    type(" and slower");
+    vi.advanceTimersByTime(800);
+    expect(slow).toEqual([true]);
+    type(END);
+    expect(slow).toEqual([true, false]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a second paste behind one that lost its end is a paste of its own", () => {
+    const { seen, type } = screen();
+    type(START, "one");
+    vi.advanceTimersByTime(1_000);
+    type(START, "two", END);
+    expect(seen).toEqual([START, "one", END, START, "two", END]);
+  });
+
+  it("a line end alone keeps a slow paste open", () => {
+    const { seen, type } = screen();
+    type(START);
+    for (const piece of ["one", "\r", "two", "\r", "three"]) {
+      type(piece);
+      vi.advanceTimersByTime(2_500);
+    }
+    expect(seen).toEqual([]);
+    type(END);
+    expect(seen).toEqual([START, "one\rtwo\rthree", END]);
+  });
+
+  it.each([1, 2, 3, 4, 5].flatMap((at) => [["start", at] as const, ["end", at] as const]))(
+    "knows a mark that is cut between two reads: the %s mark behind %i signs",
+    (which, at) => {
+      const { seen, type } = screen();
+      // Behind the ESC of a start mark Ink waits for the rest by itself.
+      const cutAt = (mark: string, behind: string): string[] =>
+        at === 1 && which === "start" ? [mark, behind] : [mark.slice(0, at), mark.slice(at) + behind];
+      const reads = [...(which === "start" ? cutAt(START, "one\rtwo") : [START, "one\rtwo"]), ...(which === "end" ? cutAt(END, "x") : [END, "x"])];
+      for (const read of reads) {
+        type(read);
+        vi.advanceTimersByTime(10);
+      }
+      vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS * 3);
+      expect(seen).toEqual([START, "one\rtwo", END, "x"]);
+    },
+  );
+
+  it("Alt+[ is still that key, and an escape sequence in a paste that begins like the end mark is dropped", () => {
+    const { seen, type } = screen();
+    type(`${ESC}[`);
+    vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+    type("a");
+    expect(seen).toEqual([`${ESC}[`, "a"]);
+    type(START, "red", `${ESC}[2`, "text", `${ESC}[20`, `${ESC}[31m`, " on", END);
+    expect(seen.slice(2)).toEqual([START, "redtext on", END]);
   });
 });

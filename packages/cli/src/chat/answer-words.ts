@@ -116,6 +116,26 @@ export const saysNo = (text: string): boolean =>
 export const saysStop = (text: string): boolean =>
   bareWords(text).some((words) => STOP_WORDS.has(words));
 
+/** Words that allow no more than this one time. They count where a plain yes covers more: `only this time` stands there as a line. */
+const ONLY_NOW: ReadonlySet<string> = new Set([
+  "o",
+  "once",
+  "only once",
+  "just once",
+  "yes once",
+  "this once",
+  "just this once",
+  "only this time",
+  "just this time",
+  "this time",
+  "this time only",
+  "only this run",
+  "one time",
+  "only one time",
+]);
+export const saysOnlyNow = (text: string): boolean =>
+  bareWords(text).some((words) => ONLY_NOW.has(words));
+
 const NEAR_YES = ["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "once"] as const;
 
 /** A yes with a slip in it: "yse", "ok?", "yy". Never a yes, but worth asking for once more. */
@@ -247,9 +267,26 @@ export const QUICK_PICK_QUESTION: YesInLine = {
   is: (answer) => ["once", "session"].includes(lineChoice(answer) ?? ""),
   listed: ["o", "once", "s", "session"],
 };
+/** The same where the answer for the chat stands first. A `y` that came before the question could be read is asked for once more. */
+export const CHAT_FIRST_QUESTION: YesInLine = {
+  ...QUICK_PICK_QUESTION,
+  keys: "Type y for yes in this chat, o for only this time, or d for no:",
+  is: (answer) => saysOnlyNow(answer) || QUICK_PICK_QUESTION.is(answer),
+};
+/** For one edit: `s` allows every later one as well, so it counts only once the question could be read. */
+export const EDIT_QUICK_PICK_QUESTION: YesInLine = {
+  ...QUICK_PICK_QUESTION,
+  listed: ["o", "once"],
+};
 export const YES_OR_NO_QUESTION: YesInLine = {
   keys: "Type y for yes, or n for no:",
   is: (answer) => ["y", "yes"].includes(answer),
+  listed: ["y", "yes"],
+};
+/** The same with the answer for the rest of the chat, which counts only once the question could be read. */
+export const YES_NO_OR_SESSION_QUESTION: YesInLine = {
+  keys: "Type y for yes, s for all edits in this chat, or n for no:",
+  is: (answer) => ["y", "yes", "s", "session"].includes(answer),
   listed: ["y", "yes"],
 };
 

@@ -111,7 +111,7 @@ describe("Run notifications", () => {
     expect(panel().textContent).toContain("queue_cap");
     expect(panel().textContent).not.toContain("too old to send");
   });
-  it("hides loaded evidence as soon as the credential changes while the gate stays ready", async () => {
+  it("hides loaded evidence as soon as another credential is accepted while the gate stays ready", async () => {
     f.getRun.mockResolvedValueOnce(view({ ...basePolicy, runEventsHeld: "Previous credential evidence" }));
     const { connection, readInfo } = await realConnection();
     const epoch = connection.epoch, api = connection.api, current = deferred();
@@ -123,10 +123,13 @@ describe("Run notifications", () => {
     await act(async () => { probing = connection.useKey("synthetic-replacement"); });
     expect(connection.api).not.toBe(api);
     expect(connection.gate.kind).toBe("ready"); expect(connection.epoch).toBe(epoch);
+    // Until the server has said whose it is, the page is still that of the one before, who asks for nothing more meanwhile.
+    expect(panel().textContent).toContain("Previous credential evidence");
+    expect(f.getRun).toHaveBeenCalledTimes(1);
+    await act(async () => { accept(Response.json(info)); await probing; });
     expect(panel().textContent).not.toContain("Previous credential evidence");
     expect(panel().textContent).toContain("Loading");
     expect(f.getRun).toHaveBeenCalledTimes(2);
-    await act(async () => { accept(Response.json(info)); await probing; });
     expect(connection.gate.kind).toBe("ready"); expect(connection.epoch).toBe(epoch);
     await act(async () => current.resolve(view({ ...basePolicy, runEventsHeld: "Replacement credential evidence" })));
     expect(panel().textContent).toContain("Replacement credential evidence");

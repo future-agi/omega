@@ -7,7 +7,9 @@ import { statSync } from "node:fs";
 import type { Message, RuntimeMiddleware, ToolCall, ToolResult } from "@omega/core";
 import { ownField, regExpExec, regExpMatch, regExpReplace, regExpTest } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { bringsTextAlong, holdsTextOfOthers, isOfTheFolder } from "./own-text.js";
 import { ChatLines, heldNames, plain } from "./request-lines.js";
+import { bringsOutsideText, isSettledResultsRow } from "./settled-lane-results.js";
 import { typedWords } from "./steer-delivery.js";
 import { contentToText } from "./utils.js";
 import { inOwnNetwork } from "./yes-kinds.js";
@@ -76,6 +78,31 @@ function messageIn(pattern: RegExp, line: string): string | undefined {
   const message = regExpExec(pattern, line)?.[1]?.trim();
   return message === "" || regExpTest(MORE_THAN_MESSAGE, line) ? undefined : message;
 }
+
+/**
+ * Whether something is remembered here that nobody knows the person to have typed: Omega keeps things of a chat by itself, and a
+ * page read in that chat can have led to them. A turn of this chat is known, and the note behind a message without a lesson: it
+ * holds what the person sent, the names of tools, and names of files. A name with a blank in it can be a sentence.
+ */
+const NAMES_ONLY = String.raw`[\w./@+,-]{0,400}`;
+const EARLIER_WORK = new RegExp(
+  `^- \\[[\\w-]+\\|[\\w:-]+\\|(?:ws|other)\\] (?:(?! (?:files|tools)=\\[| lesson=").)*(?: tools=\\[${NAMES_ONLY}\\])?(?: files=\\[${NAMES_ONLY}\\])?$`,
+  "u",
+);
+const PLAIN_NOTE = new RegExp(
+  `^- \\[mem:[^\\]\\s]+\\] \\[(?:workspace|user)\\] score=\\S+ reason=\\S+ tags:episode,\\S+ written=\\S+ Task \\[[^\\]]*\\]: [^|]*(?: \\| files=${NAMES_ONLY})?(?: \\| tools=${NAMES_ONLY})?$`,
+  "u",
+);
+const remembersMore = (text: string, since: number): boolean =>
+  regExpTest(/Known facts about the user/u, text) ||
+  text.split("\n").some((line) => {
+    if (regExpTest(/^- \[[\w-]+\|[\w:-]+\|(?:ws|other)\] /u, line))
+      return !regExpTest(EARLIER_WORK, line);
+    if (!line.startsWith("- [mem:")) return false;
+    const written = regExpExec(TURN_OF_SESSION, line)?.[1];
+    if (written !== undefined) return !(Date.parse(written) >= since);
+    return !regExpTest(PLAIN_NOTE, line);
+  });
 
 type CarriedMessage = Pick<Message, "role" | "content">;
 
@@ -224,6 +251,28 @@ export class CardFacts {
   #typedSigns = "";
   #page: string | undefined;
   #reply: readonly ToolCall[] = [];
+  /**
+   * Text that is not known to be the person's or the open folder's stands in this chat. It stays there, and one sentence in it
+   * can work on for many messages, so nothing but a new chat takes this back. Before the first message nobody knows.
+   */
+  #outside = true;
+  /** The person has sent a message since these facts began. */
+  #hasMessage = false;
+
+  /** The person sends a message. With the first one of a chat nothing else stands there yet ({@link noteRequest}). */
+  noteTurn(): void {
+    if (!this.#began && !this.#hasMessage) this.#outside = false;
+    this.#hasMessage = true;
+  }
+
+  noteOutside(): void {
+    this.#outside = true;
+  }
+
+  /** Somebody else's text can have led to what Omega does now: a page, a server's answer, a file from elsewhere, a report. */
+  get hasOutside(): boolean {
+    return this.#outside;
+  }
 
   /** The host of the page that Omega's own browser last said it was at. */
   get page(): string | undefined {
@@ -241,6 +290,7 @@ export class CardFacts {
     for (const kept of KEPT_OF_MESSAGE) this.#messages.add(message.slice(0, kept).trim());
     this.#lines.say(text);
     if (regExpTest(/(?:^|\s)@\S/u, text)) this.#read = true;
+    if (bringsTextAlong(text)) this.#outside = true;
     for (const address of regExpMatch(text, ADDRESS) ?? []) this.#name(address);
     for (const address of regExpMatch(text, TYPED_ADDRESS) ?? []) this.#name(`https://${address}`);
   }
@@ -323,17 +373,24 @@ export class CardFacts {
   /**
    * A request goes out. When the first one that these facts see holds more than one message, the chat is older than they are:
    * it was opened again, it carries a summary, or the person took their answers back in the middle of it. Nobody knows then
-   * what was read. A picture or a file stands in a message as a part of its own.
+   * what was read. A picture or a file stands in a message as a part of its own. `root`: the open folder.
    */
-  noteRequest(messages: readonly CarriedMessage[]): void {
-    if (!this.#began && messages.filter(({ role }) => role !== "system").length > 1)
-      this.#read = true;
+  noteRequest(messages: readonly CarriedMessage[], root?: string): void {
+    if (!this.#began) {
+      const carried = (messages as readonly Message[]).filter(({ role }) => role !== "system");
+      if (carried.length > 1) this.#read = true;
+      // Omega's own list of what runs in the background can stand in front of the first message.
+      if (carried.filter((row) => !isSettledResultsRow(row)).length > 1) this.#outside = true;
+    }
     this.#began = true;
+    if ((messages as readonly Message[]).some(bringsOutsideText)) this.#outside = true;
     for (const { role, content } of messages) {
       if (role !== "system" && role !== "user") continue;
-      if (typeof content !== "string" && content.some(({ type }) => type !== "text"))
+      if (typeof content !== "string" && content.some(({ type }) => type !== "text")) {
         this.#read = true;
-      this.#noteCarried(contentToText(content));
+        this.#outside = true;
+      }
+      this.#noteCarried(contentToText(content), root);
     }
   }
 
@@ -342,10 +399,11 @@ export class CardFacts {
    * pinned file, the words of a hook, a report from the background. All of it is something of the person's. Two kinds of line
    * hold nothing but what somebody typed: a turn of this chat, which is nothing new, and Omega's own note about its work.
    */
-  #noteCarried(text: string): void {
+  #noteCarried(text: string, root: string | undefined): void {
     const known = text.length < 200 ? text : createHash("sha256").update(text).digest("base64");
     if (this.#seen.has(known)) return;
     this.#seen.add(known);
+    if (holdsTextOfOthers(text, root) || remembersMore(text, this.#since)) this.#outside = true;
     const words = typedWords(text);
     if (words !== text) return this.noteTyped(words); // sent into the running answer
     const messages: string[] = [];
@@ -549,6 +607,8 @@ export function cardFactsMiddleware(
   isFetchedPage: (call: ToolCall, result: unknown) => boolean = () => false,
   /** One of the agents that the chat hands work to. */
   isHelper: (agent: string) => boolean = () => false,
+  /** The open folder. */
+  root?: string,
 ): RuntimeMiddleware {
   return {
     name: "chat-card-facts",
@@ -556,7 +616,7 @@ export function cardFactsMiddleware(
     beforeModel(request, { agent, runId }) {
       if (isInternal(agent.id)) return undefined;
       if (isHelper(agent.id)) facts().noteHelper(runId);
-      facts().noteRequest(request.messages);
+      facts().noteRequest(request.messages, root);
       return undefined;
     },
     afterModel(response) {
@@ -571,7 +631,16 @@ export function cardFactsMiddleware(
     afterTool(result, { call }) {
       const isOwnTool = isOwn(result.name);
       if (isOwnTool && didNotRun(result)) return undefined;
-      const name = isOwnTool && isFetchedPage(call, result.content) ? "web_fetch" : result.name;
+      // Without the call nobody knows where its result comes from.
+      const isPage = isOwnTool && call !== undefined && isFetchedPage(call, result.content);
+      const name = isPage ? "web_fetch" : result.name;
+      if (
+        !isOwnTool ||
+        name !== result.name ||
+        call === undefined ||
+        !isOfTheFolder(call, root, result.content)
+      )
+        facts().noteOutside();
       facts().noteResult(name, isOwnTool, result.content, result.id);
       return undefined;
     },

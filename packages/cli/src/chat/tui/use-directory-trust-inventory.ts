@@ -4,6 +4,8 @@ import { buildDirectoryTrustInventory, type DirectoryTrustInventory } from "../d
 import { directoryTrustPreview } from "../directory-trust-preview.js";
 import type { TrustCeremonyModel } from "../directory-trust.js";
 import { projectChatConfigPermissionMode } from "../config.js";
+import { reviewFolder } from "../folder-review.js";
+import type { FolderReview } from "../folder-things.js";
 import { holdsOmegaHome, settingsAreOwn, usedAfterYes, yesMayBeMarked } from "../trust-answer-kept.js";
 import { levelWords } from "./bottom-rows.js";
 import { AGENTS_LABEL, SETUP_LABEL, type TrustReach } from "./components/TrustPrompt.js";
@@ -32,6 +34,8 @@ export interface FolderBrings {
   /** `late`: it could not be read, or not in time. Then nothing marks a yes, and the card says so. */
   readonly state: "reading" | "read" | "late";
   readonly inventory?: DirectoryTrustInventory;
+  /** What it starts by itself: a yes keeps exactly this list (folder-review.ts). */
+  readonly review?: FolderReview;
   /** Whether "Yes" may be marked before the person chose ({@link yesMayBeMarked}). */
   readonly mayMarkYes: boolean;
   /** One line about a setting of the folder that loosens Omega's questions. */
@@ -64,6 +68,7 @@ export function useFolderBrings(ceremony: TrustCeremonyModel | undefined, env: N
     buildDirectoryTrustInventory({ workspaceRoot: ceremony.directory, ...(env !== undefined ? { env } : {}) })
       .then((listed) => {
         stop();
+        const review = reviewFolder({ workspaceRoot: ceremony.directory, ...(env !== undefined ? { env } : {}) });
         const isOwn = settingsAreOwn(ceremony.directory); // the date of the setup is Omega's own mark
         const inventory = withAgentsAndSettings(listed, directoryTrustPreview(ceremony.directory, env).filter((line) => !isOwn || !line.startsWith("project setup")));
         const level = projectChatConfigPermissionMode(ceremony.directory);
@@ -75,6 +80,7 @@ export function useFolderBrings(ceremony: TrustCeremonyModel | undefined, env: N
         say({
           state: isLate ? "late" : "read",
           inventory,
+          review,
           mayMarkYes: !isLate && !ceremony.escalation.escalated && yesMayBeMarked(ceremony.directory, inventory, env),
           ...(says.length > 0 ? { loosens: says.join(" ") } : {}),
         });

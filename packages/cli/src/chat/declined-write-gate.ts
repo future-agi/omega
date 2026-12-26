@@ -160,8 +160,11 @@ export interface TrustOrRefusal {
   readonly refused?: () => boolean;
 }
 
-/** @param personAnswers False where the surface itself denies every card (a gateway's headless turn): its "no" is nobody's. */
-export function createRefusedTeamChanges(personAnswers = true): RefusedTeamChanges {
+/**
+ * @param personAnswers False where the surface itself denies every card (a gateway's headless turn): its "no" is nobody's.
+ * @param inFolder What of a level holds in the chat's folder (`levelInFolder`).
+ */
+export function createRefusedTeamChanges(personAnswers = true, inFolder: (mode: ChatPermissionMode) => ChatPermissionMode = (mode) => mode): RefusedTeamChanges {
   let refused = false, editsAllowed = false;
   const watch: RefusedTeamChanges["watch"] = (confirm) => async (request) => {
     let cause: ChatConfirmDeclineCause | undefined;
@@ -180,7 +183,7 @@ export function createRefusedTeamChanges(personAnswers = true): RefusedTeamChang
       },
     }),
     refused: () => refused,
-    permissionMode: (mode) => (!refused || mode === "plan" ? mode : editsAllowed ? "auto-edit" : "default"),
+    permissionMode: (mode) => inFolder(!refused || mode === "plan" ? mode : editsAllowed ? "auto-edit" : "default"),
     trust: (allowed) => Object.assign(() => !refused && allowed(), { heldBack: () => refused && allowed(), refused: () => refused }),
     allowEdits: () => { editsAllowed = refused; },
     lift: () => { refused = false; editsAllowed = false; },

@@ -194,6 +194,21 @@ export async function saveService(
   return { ok: true, id, model };
 }
 
+/** Saves the name of a model for a service that was saved without one. */
+export async function saveModelOf(
+  id: string,
+  model: string,
+  host: OwnServiceHost,
+): Promise<SavedService> {
+  const said = await runModelRegistryArgv(["models", "add", model, "--provider", id, "--json"], {
+    env: host.env,
+    ...(host.cwd !== undefined ? { cwd: host.cwd } : {}),
+  });
+  return isDone(said, "add") || /already/iu.test(said)
+    ? { ok: true, id, model }
+    : { ok: false, why: whyNot(said) };
+}
+
 function isDone(printed: string, action: string): boolean {
   return printed.split("\n").some((line) => {
     if (!line.startsWith("{")) return false;

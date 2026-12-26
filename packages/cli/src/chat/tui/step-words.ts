@@ -6,7 +6,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { cellWidth, headOf } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { summarizeDiff } from "./markdown-format.js";
+import { type DiffFileSummary, summarizeDiff } from "./markdown-format.js";
 import {
   isOwnTool,
   screenCause,
@@ -19,12 +19,22 @@ import { isFileWriterTool } from "./tool-diff-evidence.js";
 import { readToolOutputFile } from "./tool-output-artifacts.js";
 import { outsideFolderSentence } from "../own-folder-refusal.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
-import { isToolCutOffCard, whyToolDidNotRun } from "./turn-error-copy.js";
+import { isToolCutOffCard, wayOutOnCard, whyToolDidNotRun } from "./turn-error-copy.js";
 import { filesTouchedInDiffs } from "./turn-summary.js";
 import type { TuiTool } from "./types.js";
 
 export type StepKind =
-  "read" | "search" | "list" | "open" | "run" | "change" | "delete" | "move" | "copy" | "use";
+  | "read"
+  | "search"
+  | "list"
+  | "open"
+  | "run"
+  | "change"
+  | "delete"
+  | "move"
+  | "copy"
+  | "answer"
+  | "use";
 /** `notRun`: a rule or the person said no. `cut`: it was running when the work was stopped. */
 export type StepState = "running" | "ok" | "failed" | "notRun" | "cut";
 
@@ -40,6 +50,7 @@ export const STEP_WORDS: Readonly<
   delete: { now: "deleting", past: "deleted" },
   move: { now: "moving", past: "moved" },
   copy: { now: "copying", past: "copied" },
+  answer: { now: "answering", past: "answered" },
   use: { now: "using", past: "used" },
 };
 
@@ -56,6 +67,8 @@ const KINDS: readonly (readonly [StepKind, RegExp])[] = [
   ["delete", /^(?:file_delete|delete_file|remove_file|rm)$/u],
   ["move", /^(?:file_move|move_file|file_rename|rename_file|mv)$/u],
   ["copy", /^(?:file_copy|copy_file|cp)$/u],
+  // Its name says research, but it opens nothing: many answers of the model at once.
+  ["answer", /^wide_research$/u],
 ];
 
 /** Steps of Omega's own file tools: it knows which files they touched. */
@@ -129,6 +142,9 @@ export function oneLine(text: string): string {
   return sanitizeExternalTerminalText(text).replace(/\s+/gu, " ").trim();
 }
 
+/** What `wide_research` did: the person must not take its answers for something that was read. */
+export const FROM_THE_MODEL = "from what the model knows, nothing was looked up";
+
 /** What a step is about: the command, the file, the words that are searched. */
 export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw">): string {
   const kind = stepKind(tool);
@@ -165,6 +181,8 @@ export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw
     }
     case "open":
       return detail || "a page";
+    case "answer":
+      return FROM_THE_MODEL;
     default:
       return [runsAgents(name) ? "Run helpers" : screenToolName(name), detail]
         .filter((part) => part !== "")
@@ -264,6 +282,10 @@ export interface StepEnd {
   readonly files: readonly string[];
   /** Those of them that were not there before. */
   readonly created?: readonly string[];
+  /** It wrote what was there already. */
+  readonly unchanged?: true;
+  /** The changed lines of each one, where the card has them. */
+  readonly changes?: readonly DiffFileSummary[];
   /** The old and the new place of a file that was moved or copied. */
   readonly moved?: readonly [from: string, to: string];
 }
@@ -317,17 +339,24 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
       const isCut = output.endsWith("\n…(truncated)") && tool.outputPath !== undefined;
       const whole = (isCut ? readOutput(tool.outputPath) : undefined) ?? output;
       const outside = outsideChange(tool.summary);
-      const { totalAdded: added, totalRemoved: removed } = outside ?? summarizeDiff(whole);
+      const lines = summarizeDiff(whole);
+      const { totalAdded: added, totalRemoved: removed } = outside ?? lines;
       return {
         state: "ok",
         result: added + removed > 0 ? `+${added} −${removed}` : "",
         added,
         removed,
         ...none,
+        ...(outside === undefined ? { changes: lines.files } : {}),
+        // An empty file has no lines that would say so.
         created:
-          tool.summary?.startsWith("new file outside ") === true
+          tool.summary?.startsWith("new file outside ") === true ||
+          (files.length === 0 && /"previousSha256":\s*null/u.test(tool.raw ?? ""))
             ? [stepAbout(tool)]
             : newFilesIn(output),
+        ...(files.length === 0 && /"unchanged":\s*true/u.test(tool.raw ?? "")
+          ? { unchanged: true as const }
+          : {}),
         ...(outside === undefined ? {} : { outside: true as const }),
       };
     }
@@ -352,7 +381,7 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
   const notRun = whyToolDidNotRun(output);
   if (notRun !== undefined) {
     const why = outsideFolderSentence(output);
-    return { state: "notRun", result: notRun, ...none, tail: why === undefined ? [] : [why] };
+    return { state: "notRun", result: notRun, ...none, tail: why === undefined ? wayOutOnCard(output) : [why] };
   }
   if (isToolCutOffCard(output)) return { state: "cut", result: "", ...none };
   if (kind !== "run") {

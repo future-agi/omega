@@ -20,6 +20,14 @@ describe("deriveToolResultState", () => {
     })).toBe("ok");
   });
 
+  it("treats a command as failed when one of its writes was refused, also when its last step ended well", () => {
+    const refused = { status: "scratch-write-refused", line: "bash: /tmp/x: Permission denied", message: "no" };
+    const content = { exitCode: 0, stdout: "checked", scratchWriteRefused: refused };
+    expect(deriveToolResultState({ name: "shell", ok: true, content })).toBe("failed");
+    expect(deriveTuiToolState({ name: "shell", state: "ok", raw: JSON.stringify(content) })).toBe("failed");
+    expect(deriveToolResultState({ name: "shell", ok: true, content: { ...content, scratchWriteRefused: undefined } })).toBe("ok");
+  });
+
   it("requires runtime ok=true even when the payload looks successful", () => {
     expect(deriveToolResultState({ name: "file_read", ok: false, content: { ok: true } })).toBe("failed");
     expect(deriveToolResultState({ name: "file_read", ok: true, content: { ok: true } })).toBe("ok");

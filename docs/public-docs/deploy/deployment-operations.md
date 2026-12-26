@@ -141,7 +141,7 @@ The health response reports `stopped` with its time and reason, and each stop an
 
 #### Emergency stop and escalation
 
-With `cancelInFlight: true` (`--emergency`), the stop also asks each run in progress to cancel and waits up to 5 seconds for each before it answers; a run executing under another revision's runtime is cancelled by that runtime on its own sweep. Cancellation is cooperative, so a run can still finish first: `result.affected` lists the runs this server cancelled, and the stop's receipt records how many it `cancelled` and how many are `incomplete`. This record is from a loopback Studio server with one run in flight:
+With `cancelInFlight: true` (`--emergency`), the stop first asks each run in progress to cancel, also one whose caller waits for the answer, so no next step of it begins. It then waits up to 5 seconds for each run and up to 10 seconds for requests that are still open before it answers; a run executing under another revision's runtime is cancelled by that runtime on its own sweep. Cancellation is cooperative, so a run can still finish first: `result.affected` lists the runs this server cancelled, and the stop's receipt records how many it `cancelled` and how many are `incomplete`. This record is from a loopback Studio server with one run in flight:
 
 <!-- verified-by: packages/studio/src/deployment-stop-control.test.ts -->
 ```text
@@ -179,7 +179,7 @@ POST /studio/v1/runs {"entry":"echo","input":"while stopped"}
 503 {"error":{"code":"deployment_stopped","message":"This deployment is stopped; new work is refused until it is resumed","details":{"refusal":{"kind":"state","code":"DEPLOY_STOPPED","message":"This deployment is stopped by you; it answers again after a resume (omega deploy start, or POST /studio/v1/deployment/resume)."}}}}
 ```
 
-Reads, run cancellation and health stay available. Requests already admitted get up to 10 seconds to finish. A stop that another runtime of the deployment wrote (revision overlap on) answers the same 503 code and message without `details.refusal` in this release.
+Reads, run cancellation and health stay available. Requests already admitted get up to 10 seconds to finish; an emergency stop cancels their runs first. A stop that another runtime of the deployment wrote (revision overlap on) answers the same 503 code and message without `details.refusal` in this release.
 
 #### Refusal codes
 

@@ -37,8 +37,8 @@ for (const producer of ["SHELL", "TERMEXEC", "EDITPATH", "DELETEPATH", "WRITEADD
   for (const probe of probes) {
     const id = `AS-O-${producer}-${probe.id}`;
     it(id, async () => {
-      // More lines than the window has rows, so that some stand in the opened text only.
-      const input = producerInput(producer, payload(probe) + "\n" + Array.from({ length: 60 }, (_, n) => `ordinary continuation ${n}`).join("\n"));
+      // More lines than the window has rows, so that some stand in the opened text only. A path is one line, its line breaks as codes.
+      const input = producerInput(producer, payload(probe) + "\n" + Array.from({ length: producer.endsWith("PATH") ? 160 : 60 }, (_, n) => `ordinary continuation ${n}`).join("\n"));
       const call: ToolCall = { id: "fixture-call", name: input.request.toolName, arguments: input.request.arguments };
       let approvalId: string | undefined;
       let started = false;

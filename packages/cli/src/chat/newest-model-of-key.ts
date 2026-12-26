@@ -1,14 +1,15 @@
 /**
  * With which model a new key begins: the newest one that the company lists for this very key, so that nobody begins with a model of years
- * ago. The one place that chooses it, for `omega setup` and for a key found in the environment. What it finds is remembered as the model
+ * ago. The same for a GitHub Copilot sign-in. The one place that chooses it, for `omega setup`, `omega login` and for a key found in the
+ * environment. What it finds is remembered as the model
  * that this person has instead of Omega's own default, which every start asks for (`startModel`); a newer default of Omega ends that.
  */
 import { modelsForKey } from "../connect/model-list-refresh.js";
-import type { ConnectVendor } from "../connect/store.js";
+import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { rememberInsteadOfDefault } from "./default-model-notice.js";
 import { isAllowed } from "./start-default-model.js";
-import { newestFor } from "./tui/model-order.js";
+import { bestModel, newestFor } from "./tui/model-order.js";
 
 /** A person waits. Without an answer in this time it stays with Omega's own default. */
 const ANSWER_WITHIN_MS = 1_000;
@@ -18,6 +19,29 @@ export interface NewKey {
   readonly key: string;
   readonly env: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch | undefined;
+}
+
+/**
+ * The same for an account that somebody signed in to. Only GitHub Copilot tells such a sign-in its models. It has those of several
+ * companies, and a company that uses it can switch off all of one: then it is the best known one of the others.
+ */
+export async function beginSignInWithNewest(
+  credential: ConnectCredential | undefined,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | undefined> {
+  if (credential?.vendor !== "github-copilot") return undefined;
+  const { vendor } = credential;
+  const { modelEnv, defaultModel } = VENDOR_PROFILES[vendor];
+  if ((env[modelEnv]?.trim() ?? "") !== "") return undefined;
+  const { copilotModels } = await import("../connect/copilot-models.js");
+  const listed = (await copilotModels(credential, env, fetchImpl))?.filter((id) =>
+    isAllowed(vendor, id, env),
+  );
+  if (listed === undefined || listed.length === 0) return undefined;
+  const newest = newestFor(listed, defaultModel) ?? bestModel(listed)!;
+  rememberInsteadOfDefault(vendor, defaultModel, newest, env);
+  return newest;
 }
 
 /** Undefined when a variable names the model, the company gives no list in time, or the rules of the organization do not allow that model. */

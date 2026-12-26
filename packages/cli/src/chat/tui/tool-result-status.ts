@@ -71,6 +71,13 @@ export function isRefusedLookup(name: string, content: unknown): boolean {
   return typeof content.reason === "string" && REFUSED_LOOKUP_REASONS.has(content.reason);
 }
 
+/**
+ * Whether a step of the command could not write where it wanted to (`scratchWriteRefused` of core's shell tools). The line can end
+ * with 0 all the same, when its last step worked.
+ */
+const wasKeptFromWriting = (content: Record<string, unknown>): boolean =>
+  Object.hasOwn(content, "scratchWriteRefused") && isRecord(content.scratchWriteRefused);
+
 function structuredContentState(name: string, content: unknown): SettledToolState | undefined {
   if (!isRecord(content)) {
     return typeof content === "string" && textProvesNonzeroExit(name, content) ? "failed" : undefined;
@@ -80,7 +87,7 @@ function structuredContentState(name: string, content: unknown): SettledToolStat
   if (isShellTool(name)) {
     for (const key of ["exitCode", "exit_code", "code", "status"] as const) {
       const code = numericExitCode(Object.hasOwn(content, key) ? content[key] : undefined);
-      if (code !== undefined) return code !== 0 ? "failed" : "ok";
+      if (code !== undefined) return code !== 0 || wasKeptFromWriting(content) ? "failed" : "ok";
     }
   }
 

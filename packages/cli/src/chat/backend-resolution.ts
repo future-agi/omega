@@ -209,6 +209,9 @@ function keylessFallbackEchoProvider(notice: string = KEYLESS_FALLBACK_NOTICE): 
   };
 }
 
+/** A chat that has no model yet: it is open, keeps what is written to it, and asks for one. */
+export const withoutModel = (): Extract<ChatBackendResolution, { readonly ok: true }> => ({ ok: true, provider: keylessFallbackEchoProvider(), keylessFallback: true });
+
 /** Map OMEGA_GATEWAY_URL onto AGENTCC_BASE_URL when AGENTCC_BASE_URL is unset so one-key routing honors both. */
 function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (env["AGENTCC_BASE_URL"]?.trim()) return env;

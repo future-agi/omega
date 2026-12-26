@@ -66,7 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
-import { startLookClock, type LookClock } from "./look-clock.js"; import { detectGoalOutcome } from "./goal-loop.js"; import { contentToText } from "./utils.js"; import { maskKnownSecretValues } from "../environment-variable-name.js"; import { CHAT_LOOKS_POLICY_ID, FINDING_AGENT, FINDING_INSTRUCTIONS, findingPrompt, hasMadeSomething, type LookFor, lookNoteOf, sendsBack, staysWithThePerson, type LookNote } from "./look-verdict.js"; import { endInPlainWords } from "./team-notice.js"; import { lastPartOf, onlySaysWhatChanged, SEND_BACK, sendBackWords, withWhatChanged, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
+import { startLookClock, type LookClock } from "./look-clock.js"; import { detectGoalOutcome } from "./goal-loop.js"; import { contentToText } from "./utils.js"; import { maskKnownSecretValues } from "../environment-variable-name.js"; import { CHAT_LOOKS_POLICY_ID, FINDING_AGENT, FINDING_INSTRUCTIONS, findingPrompt, hasMadeSomething, type LookFor, lookNoteOf, sendsBack, staysWithThePerson, type LookNote, waitsForAYes } from "./look-verdict.js"; import { endInPlainWords } from "./team-notice.js"; import { lastPartOf, onlySaysWhatChanged, SEND_BACK, sendBackWords, withWhatChanged, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions, chatSkepticPrompt,
@@ -807,7 +807,7 @@ export function createChatModelSkepticVerifier(options: {
         // evidence did state a contract — a failing test it claims to have fixed — so it is judged, and so is
         // one that changed code ("that is wrong, it should return 5"). Any other one is abstained from as before.
         // The review is read only for an effectful run, so a read-only question never computes a diff.
-        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections); const lookFor = options.lookFor?.(input.task), isAsked = lookFor === "asked" || (lookFor === "goal" && detectGoalOutcome(input.claimedSolution) === "met"); if (claimsEffects && options.lookFor !== undefined && lookFor === undefined) return NOBODY_ASKED;
+        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections); const lookFor = options.lookFor?.(input.task), isAsked = lookFor === "asked" || (lookFor === "goal" && detectGoalOutcome(input.claimedSolution) === "met"); if (options.lookFor !== undefined && (claimsEffects ? lookFor === undefined : lookFor === "asked" && waitsForAYes(input.claimedSolution))) return NOBODY_ASKED;
         let review: ChatTurnReview | undefined;
         let reviewRead = false;
         const readReview = async (): Promise<ChatTurnReview | undefined> => {
@@ -1430,7 +1430,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         ]
       : []),
     // Behind everything that adds to a request, so that it sees all of it.
-    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => isOwnTool(name) || (ASKS_A_MEMBER.has(name) && !options.tools.some((tool) => tool.name === name)), (id) => CHAT_INTERNAL_HELPER_AGENT_IDS.has(id), isFetchedPage, (id) => id !== CHAT_AGENT_ID)]),
+    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => isOwnTool(name) || (ASKS_A_MEMBER.has(name) && !options.tools.some((tool) => tool.name === name)), (id) => CHAT_INTERNAL_HELPER_AGENT_IDS.has(id), isFetchedPage, (id) => id !== CHAT_AGENT_ID, forgeWorkspace)]),
     ...(rewindCheckpoints !== undefined && benchmarkAssembly === undefined
       ? [
           createRewindCheckpointMiddleware({

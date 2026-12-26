@@ -476,9 +476,11 @@ function splitSet(set: LearnedSkillSet) {
 }
 
 /** The `/skills` rows of the full-screen terminal: each entry marked learned, with its source and admission. */
-export function learnedSkillRows(set: LearnedSkillSet | undefined): readonly string[] {
+export function learnedSkillRows(set: LearnedSkillSet | undefined, inPlainWords = false): readonly string[] {
   if (set === undefined) return [];
-  if (set.withheld !== undefined) return [`◇ Stored skills: none loaded; ${set.withheld}.`, ...withheldFileRows(set)];
+  const files = inPlainWords ? notUsedRows(set) : withheldFileRows(set);
+  // In plain words the rows of the files say why already.
+  if (set.withheld !== undefined) return inPlainWords && files.length > 0 ? files : [`◇ Stored skills: none loaded; ${set.withheld}.`, ...files];
   const split = splitSet(set);
   const rows: string[] = [];
   if (set.projectWithheld !== undefined) {
@@ -500,8 +502,18 @@ export function learnedSkillRows(set: LearnedSkillSet | undefined): readonly str
       ...split.fileSkips.map((skip) => `  ✗ ${skip.name || "(unnamed)"} — not loaded: ${skip.reason}  [skill file · ${skip.source}]`)
     );
   }
-  rows.push(...withheldFileRows(set));
+  rows.push(...files);
   return rows;
+}
+
+/** The same in the words of the full-screen chat. */
+function notUsedRows(set: LearnedSkillSet): readonly string[] {
+  const files = set.withheldFiles ?? [];
+  if (files.length === 0) return [];
+  return [
+    "Not used, because you have not said that you trust this folder. /trust asks again:",
+    ...files.map((file) => `  • ${flatText(file.name, 60) || "one without a name"}  (${file.source})`)
+  ];
 }
 
 /** The `/skills` rows for project skill files directory trust withholds: folder or name, path and reason; never a description. */
@@ -736,6 +748,15 @@ function slug(text: string): string {
 }
 
 const NAMED_WITHHELD_SKILLS = 5;
+
+/** The same for a person in the full-screen chat, who finds it on the page of what Omega may do and in `/skills`. */
+export function skillsNotUsed(set: Pick<LearnedSkillSet, "withheldFiles">): string | undefined {
+  const names = (set.withheldFiles ?? []).map((file) => flatText(file.name, 60) || "one without a name");
+  if (names.length === 0) return undefined;
+  const more = names.length - NAMED_WITHHELD_SKILLS;
+  const shown = `${names.slice(0, NAMED_WITHHELD_SKILLS).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `Omega does not use the ${names.length === 1 ? "skill" : `${names.length} skills`} of this folder (${shown}), because you have not said that you trust it. /trust asks again.`;
+}
 
 /** The start line that names the project's skill files held back in a folder that is not trusted; "" when there is none. */
 export function withheldSkillsNotice(set: LearnedSkillSet): string {

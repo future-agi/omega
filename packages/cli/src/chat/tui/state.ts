@@ -67,7 +67,8 @@ export function initialTuiState(status: TuiStatus, onboarding = false): TuiAppSt
 
 export type TuiEvent =
   | { readonly type: "message"; readonly message: TuiMessage }
-  | { readonly type: "loadTranscript"; readonly messages: readonly TuiMessage[] }
+  /** `after`: what was said behind the row with this id stays, under the messages. */
+  | { readonly type: "loadTranscript"; readonly messages: readonly TuiMessage[]; readonly after?: string }
   | { readonly type: "streamDelta"; readonly text: string }
   | { readonly type: "streamEnd" }
   | { readonly type: "tool"; readonly tool: TuiTool }
@@ -187,6 +188,12 @@ function dedupeTuiMessages(messages: readonly TuiMessage[]): readonly TuiMessage
   return deduped;
 }
 
+/** The rows behind the one with this id. */
+function saidAfter(messages: readonly TuiMessage[], id: string | undefined): readonly TuiMessage[] {
+  const at = id === undefined ? -1 : messages.findIndex((message) => message.id === id);
+  return at < 0 ? [] : messages.slice(at + 1);
+}
+
 export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
   switch (event.type) {
     case "message": {
@@ -204,7 +211,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
     }
     case "loadTranscript":
       // Replace the transcript wholesale (resume reload, SE1b). Caller bumps the Static reset key.
-      return { ...state, messages: dedupeTuiMessages(event.messages), toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
+      return { ...state, messages: dedupeTuiMessages([...event.messages, ...saidAfter(state.messages, event.after)]), toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
     case "streamDelta":
       return { ...state, streaming: state.streaming + event.text };
     case "streamEnd": {

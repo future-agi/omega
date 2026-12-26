@@ -6,7 +6,7 @@ import { Suspense, createElement, lazy, useEffect, useRef, useState, type CSSPro
 import type { StudioRunAnalytics } from "@omega/studio-protocol";
 import { STUDIO_RUN_ANALYTICS_MAX_GROUPS } from "@omega/studio-protocol/client";
 import { useModalFocus } from "../app/useModalFocus.js";
-import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js"; import { perPerson } from "../connection/account.js";
 import type { RunsDrill, RunsSheetProps } from "../runs/RunsSheet.js";
 import { BreakdownTable } from "./BreakdownTable.js";
 import { BucketRunActions } from "./BucketRunActions.js";
@@ -40,8 +40,8 @@ const RunsSheet = chunkOf<RunsSheetProps>(() => import("../runs/RunsSheet.js").t
 type Window = Omit<StudioRunAnalytics["window"], "zone"> & { readonly zone?: string | undefined };
 
 // Only filter preferences live past a close. A preset rolls forward; Custom keeps its dates.
-let monitorSession: { readonly query: MonitorQuery; readonly split: boolean; readonly preset: MonitorRange | undefined } | undefined;
-export function resetMonitorSession(): void { monitorSession = undefined; resetGroupColours(); }
+const lastMonitor = perPerson((): { session: { readonly query: MonitorQuery; readonly split: boolean; readonly preset: MonitorRange | undefined } | undefined } => ({ session: undefined }));
+export function resetMonitorSession(): void { lastMonitor().session = undefined; resetGroupColours(); }
 
 const BUCKET_WORDS: Readonly<Record<Window["bucket"], string>> = { "5m": "per 5 minutes", hour: "per hour", day: "per day" };
 const GROUP_WORDS: Readonly<Record<MonitorBy, string>> = { entry: "Entry", model: "Model", status: "Status" };
@@ -279,15 +279,15 @@ export function MonitorSheet({ close, narrow = false }: { readonly close: () => 
   const deployment = info?.server?.name === "omega serve" ? info.deployment?.name : undefined;
   const [query, setQuery] = useState(() => {
     const at = new Date();
-    const saved = monitorSession;
+    const saved = lastMonitor().session;
     if (saved === undefined) return defaultMonitorQuery(at);
     return saved.preset === undefined ? saved.query : { ...monitorPresetQuery(saved.query, saved.preset, at), bucket: saved.query.bucket };
   });
-  const [split, setSplit] = useState(() => monitorSession?.split ?? false);
+  const [split, setSplit] = useState(() => lastMonitor().session?.split ?? false);
   useEffect(() => {
-    const saved = monitorSession;
+    const saved = lastMonitor().session;
     const sameWindow = saved?.query.since === query.since && saved.query.until === query.until && saved.query.zone === query.zone;
-    monitorSession = { query, split, preset: sameWindow ? saved.preset : activeMonitorRange(query, new Date())?.id };
+    lastMonitor().session = { query, split, preset: sameWindow ? saved.preset : activeMonitorRange(query, new Date())?.id };
   }, [query, split]);
   const [clockComparison, setClockComparison] = useState<{ readonly runs: number; readonly days: boolean } | null>(null);
   const [runs, setRuns] = useState<RunsDrill | null>(null);

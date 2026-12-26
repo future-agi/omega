@@ -553,7 +553,10 @@ const NOT_SURE =
 const SIGNS = /&&|\|\||\|&|&>>?|[<>]&|>\||[;&|\n]/gu;
 const OTHER_FOLDER = /(?:^|[\s;&|(])(?:cd|pushd|popd)(?=$|[\s;&|)])/u;
 
-/** The parts of a line between `;`, `&` and the ends of its rows. None when it has something that is not sure. */
+/**
+ * The parts of a line between `;`, `&` and the ends of its rows. None when it has something that is not sure. What stands behind a
+ * `||` runs only when something before it failed; what stands before the first one runs like the rest.
+ */
 function sureParts(given: string): readonly SurePart[] {
   const text = withoutGivenText(given);
   const seen = withoutTexts(text);
@@ -567,26 +570,25 @@ function sureParts(given: string): readonly SurePart[] {
   let from = 0;
   let commands: { readonly from: number; readonly to: number }[] = [];
   let commandFrom = 0;
-  let isSure = true;
+  /** Where the first `||` of this part stands. */
+  let otherwise: number | undefined;
   let hasPipe = false;
   const endCommand = (to: number): void => {
     // In a pipe the others work on when one of them cannot start.
-    if (!hasPipe) commands.push({ from: commandFrom, to });
+    if (!hasPipe && otherwise === undefined) commands.push({ from: commandFrom, to });
   };
   const endPart = (to: number, sign: string): void => {
     endCommand(to);
-    if (isSure) {
-      const how = sign === "&" ? "in the background" : "waits";
-      const outputs = commands.flatMap((one) =>
-        outputsOf(text, signs, one, how, isHomeKnown).filter(
-          ({ file }) => !isMoved || path.isAbsolute(file),
-        ),
-      );
-      const words = text.slice(from, to);
-      parts.push({ text: isMoved || !isHomeKnown || signs !== seen ? "" : words, outputs });
-    }
+    const how = sign === "&" ? "in the background" : "waits";
+    const outputs = commands.flatMap((one) =>
+      outputsOf(text, signs, one, how, isHomeKnown).filter(
+        ({ file }) => !isMoved || path.isAbsolute(file),
+      ),
+    );
+    const words = text.slice(from, otherwise ?? to);
+    parts.push({ text: isMoved || !isHomeKnown || signs !== seen ? "" : words, outputs });
     commands = [];
-    isSure = true;
+    otherwise = undefined;
     hasPipe = false;
   };
   for (const { 0: sign, index } of signs.matchAll(SIGNS)) {
@@ -597,8 +599,10 @@ function sureParts(given: string): readonly SurePart[] {
     } else if (sign === "&&") {
       endCommand(index);
       hasPipe = false;
-    } else if (sign === "||") isSure = false;
-    else if (sign === "|" || sign === "|&") hasPipe = true;
+    } else if (sign === "||") {
+      endCommand(index);
+      otherwise ??= index;
+    } else if (sign === "|" || sign === "|&") hasPipe = true;
     else continue;
     commandFrom = end;
   }

@@ -319,7 +319,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         ...(sessionRevision === undefined ? {} : { sessionRevision }),
         ...(reviewerNotes === undefined ? {} : { reviewerNotes }),
         ...(calls === undefined ? {} : { calls }),
-        ...(attemptRecorder.runId === undefined ? {} : { runId: attemptRecorder.runId }),
+        ...(attemptRecorder.runId === undefined ? {} : { runId: attemptRecorder.runId }), server: ctx.server,
         ...(ctx.serverAuthUser === undefined ? {} : { serverAuthUser: ctx.serverAuthUser }),
         ...(admittedAskHandles === undefined ? {} : { askHandles: admittedAskHandles }),
         ...(ctx.outputTruncationBytes === undefined ? {} : { outputTruncationBytes: ctx.outputTruncationBytes }),

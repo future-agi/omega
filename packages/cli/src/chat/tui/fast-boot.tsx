@@ -4,7 +4,7 @@ import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
 import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
-import { stopStartupProgress } from "../../startup-progress.js";
+import { stopStartupProgress } from "../../startup-progress.js"; import { showTypingBehindScreen } from "../../typing-held.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import { type ChatStart, type CheckedStart, chatStart, ownFlagValue, readJsonSafe, resolveOmegaDir } from "./fast-boot-start.js";
@@ -73,6 +73,10 @@ interface FastBootSeed {
   readonly firstStart: boolean;
   /** What is new since the last start, for the header. */
   readonly news: readonly string[];
+  readonly show: StartShow;
+  readonly moves: boolean;
+  /** What the star is drawn with; nothing where the words stand alone. */
+  readonly look: () => StartLook | undefined;
   readonly motionLevel: MotionLevel;
   readonly spinnerFrames: readonly string[];
   readonly workspaceRoot: string;
@@ -208,6 +212,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
 
   const branch = branchAtOnce(workspaceRoot);
   const firstStart = noMessageSentYet(omegaDir);
+  const startedVersion = versionIn(prefs?.["startedVersion"]);
   return {
     theme,
     themeName,
@@ -216,7 +221,13 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
     ...(backend !== undefined ? { backend } : {}),
     tipsEnabled,
     firstStart,
-    news: demo || firstStart ? [] : newLines(versionIn(prefs?.["startedVersion"]), cliVersion()),
+    news: demo || firstStart ? [] : newLines(startedVersion, cliVersion()),
+    show: showFor(startedVersion, cliVersion()),
+    moves: startMoves(env, motionLevel, process.stdout.isTTY === true),
+    look: () => startLook({
+      env, depth: tuiColourDepth(), skin: typeof prefs?.["skin"] === "string" ? prefs["skin"] : undefined, isTTY: process.stdout.isTTY === true,
+      isPlain: plain || demo || fullscreen || (motionRaw === "off" && savedThemeName === "plain" && prefs?.["skin"] === "mono"),
+    }),
     motionLevel,
     spinnerFrames,
     workspaceRoot,
@@ -305,6 +316,8 @@ function BootableChatRoot({
   const [hydrationAttempt, setHydrationAttempt] = useState(0);
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
+  // The star comes when the app's code is there and the keys that waited for it are read: neither the box nor a letter waits for a picture.
+  const [isLoaded, setLoaded] = useState(false);
   const lastCtrlCRef = useRef(0);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
   // While the chat loads, keys can wait so long that a message, its Enter and the next words come in one piece.
@@ -341,6 +354,8 @@ function BootableChatRoot({
         try {
           const { prepareChatTuiLaunch } = await loadChatApp();
           if (active && !cancelledRef.current) onAppLoaded(writeAboveScreen);
+          await inputTurn();
+          if (active) setLoaded(true);
           const result =
             checked !== undefined
               ? await runChecks(checks.current)
@@ -473,6 +488,7 @@ function BootableChatRoot({
         <ChatAppComp
           {...prepared.appProps}
           {...(answerFor(seed.themeName) !== undefined ? { theme: resolveTuiTheme(DEFAULT_TUI_THEME_NAME) } : {})}
+          {...(checked?.opening === undefined && checked?.prompt === undefined ? {} : { show: undefined })}
           keysWereTaken
           linesKept={enterAgain.said === "lines" || (beginsNew && queuedRef.current.length > 0)}
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
@@ -484,6 +500,7 @@ function BootableChatRoot({
     );
   }
 
+  const look = seed.look();
   const waiting = [...(checked?.prompt !== undefined ? [{ text: plainNameText(checked.prompt) }] : []), ...queued];
   return (
     <Box flexDirection="column" {...(seed.fullscreen ? { height: Math.max(8, rows) } : {})}>
@@ -492,6 +509,9 @@ function BootableChatRoot({
         safetyComes
         cwd={seed.workspaceRoot}
         news={seed.news}
+        {...(look === undefined || checked?.opening !== undefined || checked?.prompt !== undefined ? {} : {
+          picture: { look, show: seed.show, phase: !isLoaded ? "comes" : seed.show === "arrives" && seed.moves ? "waits" : "rests", version: cliVersion(), rows },
+        })}
         {...(seed.branch === undefined ? {} : { branch: seed.branch })}
         columns={cols}
       />
@@ -627,6 +647,7 @@ export async function tryRunFastChatTui(
   }
 
   stopStartupProgress();
+  showTypingBehindScreen();
   // From the first picture on the box tells a paste from typing. The app keeps the marks on, and they end with the process.
   holdPasteMarks(out);
   let preparedRef: PreparedChatTuiLaunch | undefined;
@@ -792,3 +813,5 @@ import { EnterAgainLine, useEnterAgain } from "./components/enter-again.js";
 import { plainNameText } from "../terminal-text-sanitizer.js";
 import { clearFirstScreen, standFirstScreen } from "../first-screen.js";
 import { newLines, noMessageSentYet } from "./whats-new.js";
+import { showFor, startLook, startMoves, type StartLook, type StartShow } from "./start-picture.js";
+import { tuiColourDepth } from "./theme.js";

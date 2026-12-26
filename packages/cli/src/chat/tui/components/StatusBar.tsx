@@ -9,6 +9,7 @@ import { contextShare } from "../../context-left.js";
 import { modelName } from "../../model-name.js";
 import { ownField } from "../../../own-fields.js"; import { nameOnScreen } from "../../terminal-text-sanitizer.js";
 import {
+  LIST_BELOW,
   NOTHING_RUNS,
   STAYS,
   TWO_ROWS_FROM,
@@ -93,6 +94,11 @@ export function cacheExpiryWarning(
 function modelLabel(model: string): string {
   const bare = model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
   return bare.replace(/^claude[-_]/, "");
+}
+
+/** The name of the model as the second row says it: `Opus 5.6`. */
+export function modelOnScreen(status: Pick<TuiStatus, "model" | "keylessFallback">): string {
+  return status.keylessFallback === true ? "none yet" : modelName(modelLabel(status.model));
 }
 
 /** Keep workspace identity readable without letting an absolute home path consume the HUD. */
@@ -228,6 +234,8 @@ export interface StatusBarProps extends WithTheme {
   /** The keys of a card that owns the keyboard: they stand in place of the second row. */
   readonly keys?: string; /** What the next key does, for a moment: it stands in place of the second row, so that nothing moves. */ readonly said?: string | undefined;
   readonly details?: boolean;
+  /** Down opens the list behind the rows now, and the person may not know it yet. */
+  readonly more?: boolean;
   readonly settle?: StatusBarSettle;
   readonly motion?: MotionLevel;
   /** What runs beside the answer. */
@@ -256,6 +264,7 @@ export const StatusBar = memo(function StatusBar({
   keys, said,
   settle,
   details = false,
+  more = false,
   running = NOTHING_RUNS,
   signIn,
   onTick,
@@ -322,12 +331,13 @@ export const StatusBar = memo(function StatusBar({
       </Box>
     );
   const second = said !== undefined ? saidRow(said) : secondBottomRow({ status, details, columns: width - INDENT.length, settle, cacheWarning, running: low ? { ...running, needsYou: 0 } : running });
+  const listBelow = more ? [LIST_BELOW] : [];
   // In one row the model and the chat give way before anything of the first row but its long words.
   if (low)
-    return row([...first, ...second.map((part) => ({ ...part, forms: part.forms.map(([text, givesWay]) => [text, givesWay === STAYS ? 47 : givesWay / 10] as const) }))]);
+    return row([...first, ...second.map((part) => ({ ...part, forms: part.forms.map(([text, givesWay]) => [text, givesWay === STAYS ? 47 : givesWay / 10] as const) })), ...listBelow]);
   return (
     <Box flexDirection="column" width={statusWidth}>
-      {row(first)}
+      {row([...first, ...listBelow])}
       {row(second)}
     </Box>
   );

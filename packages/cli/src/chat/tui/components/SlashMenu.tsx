@@ -8,11 +8,11 @@ import {
   slashDiscoveryVisibility,
 } from "../slash-discovery.js";
 import { slashMenuOffers, slashMenuOrder, slashMenuText } from "../slash-menu-words.js";
-import { slashCommandArgumentHint } from "../slash-command-preview.js";
+import { slashAsks } from "../slash-asks.js";
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { SLASH_ENTER_GUARDED } from "../slash-menu-enter.js";
-import { markOf } from "./choice-hint.js";
+import { markOf, moreInList } from "./choice-hint.js";
 import { cellWidth, cutToCells, headOf, padToCells, tailOf } from "../../cell-width.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -304,6 +304,16 @@ export function slashMenuAction(
   return { kind: "none" };
 }
 
+/**
+ * How many of `lines` a menu shows in `room` rows, ten at most, and whether a line below them says how many more there are. That line is an
+ * extra one where the window has a row to spare. In a lower one the list gives a row for it, so the menu is never higher than without it.
+ */
+export function menuRows(lines: number, room: number, saysMore: boolean): { readonly rows: number; readonly hasMore: boolean } {
+  const rows = Math.min(MENU_ROWS, room);
+  const hasMore = saysMore && lines > rows && room > 2;
+  return { rows: hasMore && room < MENU_ROWS + 2 ? rows - 1 : rows, hasMore };
+}
+
 /** Which list this is: the commands, the values of one (`/effort <value>`), or the files behind `@`. */
 export type SlashMenuSurface = "command" | "value" | "file";
 
@@ -315,6 +325,8 @@ export interface SlashMenuProps extends WithTheme {
   /** Rows the list may take; from the height of the window ({@link slashMenuRowBudget}) without it. */
   readonly maxRows?: number;
   readonly surface?: SlashMenuSurface;
+  /** Nothing is typed to search it yet: a list that does not fit says how many more there are, and that typing finds one. */
+  readonly saysMore?: boolean;
 }
 
 /**
@@ -397,7 +409,7 @@ export function menuNameWidth(names: readonly string[], width: number): number {
  * The list that opens above the message box for `/`, for the values of a command and for `@`: as high as it has lines, ten at most, and the
  * marked line is always in it.
  */
-export function SlashMenu({ theme, entries, selected, columns, maxRows, surface = "command" }: SlashMenuProps) {
+export function SlashMenu({ theme, entries, selected, columns, maxRows, surface = "command", saysMore = false }: SlashMenuProps) {
   const { stdout } = useStdout();
   useOverTheChat(entries.length > 0);
   if (entries.length === 0) {
@@ -406,7 +418,8 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, surface 
   const width = slashMenuInnerWidth(columns);
   const budget = maxRows ?? slashMenuRowBudget(stdout?.rows);
   const gap = budget > 4 ? 1 : 0; // the empty row that keeps the list apart from the chat above it
-  const { start, count } = slashMenuWindow(entries.length, selected, Math.min(MENU_ROWS, budget - gap));
+  const { rows, hasMore } = menuRows(entries.length, budget - gap, saysMore);
+  const { start, count } = slashMenuWindow(entries.length, selected, rows);
   const shown = entries.slice(start, start + count);
   const isFile = surface === "file";
   // One column for the whole list, so that the sentences keep their place while it moves. A path takes the whole line and keeps its end.
@@ -434,6 +447,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, surface 
           />
         );
       })}
+      {hasMore ? <Text color={theme.dim} wrap="truncate-end">{`  ${moreInList(entries.length - count, surface === "command" ? "type" : undefined)}`}</Text> : null}
     </Box>
   );
 }
@@ -477,15 +491,15 @@ export interface SlashCommandHintProps extends WithTheme {
   readonly columns?: number;
 }
 
-/** Behind a command that takes free words: what it does, and dim the form that it takes. */
+/** Behind a command that takes free words: what it does, and dim what to type. */
 export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProps) {
   useOverTheChat(true);
-  const form = slashCommandArgumentHint(entry);
+  const asks = slashAsks(entry);
   const name = plainName(entry.name);
   return (
     <Box flexDirection="column" paddingX={2} marginTop={1} {...(columns !== undefined ? { width: columns } : {})}>
       <MenuLine theme={theme} isMarked={false} name={name} nameWidth={cellWidth(name)} words={entry.enter ?? slashMenuText(entry)} width={slashMenuInnerWidth(columns)} />
-      {form === undefined ? null : <Text color={theme.muted} wrap="truncate-end">{`  ${entry.name} ${form}`}</Text>}
+      {asks === undefined ? null : <Text color={theme.muted} wrap="truncate-end">{`  ${asks}`}</Text>}
     </Box>
   );
 }

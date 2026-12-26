@@ -336,15 +336,22 @@ describe("Composer slash picker — what each key does", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("on a bare / Enter fills the highlighted command; it runs only a row the arrows chose", async () => {
+  it("on a bare / Enter runs the marked command at once; Tab puts it into the box", async () => {
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<Harness onSubmit={onSubmit} history={["/status"]} />);
     await settle();
     stdin.write("/");
     await vi.waitFor(() => expect(plain(lastFrame())).toContain("❯ status"));
-    stdin.write("\r");
+    stdin.write("\t");
     await vi.waitFor(() => expect(draftLine(lastFrame())).toBe("/status"));
     expect(onSubmit).not.toHaveBeenCalled();
+    stdin.write("\u0015");
+    await vi.waitFor(() => expect(draftLine(lastFrame())).not.toContain("/status"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("❯ status"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0]![0]).toBe("/status");
   });
 
   it("from a partial name, a command that asks the AI is filled in, never run", async () => {

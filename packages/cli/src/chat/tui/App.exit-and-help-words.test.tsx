@@ -79,6 +79,20 @@ describe("words without a slash", () => {
     expect(sent).toEqual(["an old one"]);
   });
 
+  it("who asks for another model gets the list of models; after Esc the words are back, and Enter sends them", async () => {
+    const { stdin, frame, say, sent } = await chat();
+    const words = "I want to use another model";
+    await say(words);
+    await vi.waitFor(() => expect(frame()).not.toContain(words));
+    await vi.waitFor(() => expect(frame()).toMatch(/Esc/u));
+    expect(frame()).not.toContain("What should we do?");
+    expect(sent).toEqual([]);
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(frame()).toContain(words));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual([words]));
+  });
+
   it("with other words beside them they are a message", async () => {
     const { say, sent, stop, settle, frame } = await chat();
     await say("help me with the exit code");

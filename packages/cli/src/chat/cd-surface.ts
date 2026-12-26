@@ -158,7 +158,8 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   // Directory trust for the target, as a launch there would ask.
   if (!trusted) {
     const providers = projectProviderEntries(target, own); // read before the question: the answer covers what it shows
-    const answer = await askTrust(input, target, json, providers, provider.ask?.text);
+    const review = reviewFolder({ workspaceRoot: target, env: own });
+    const answer = await askTrust(input, target, json, providers, provider.ask?.text, review);
     if (answer !== "yes") {
       say(
         { moved: false, reason: answer === "no" ? "trust-declined" : "no-answer", target, current },
@@ -172,6 +173,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       const gitRoot = resolveGitRoot(target);
       recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env: own });
       saved = confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env: own });
+      allowFolder({ workspaceRoot: target, review, save: true, env: own }); // what cannot be saved stays out at the next start
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
@@ -246,9 +248,10 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   );
 }
 
-async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[], runsOn?: string): Promise<CdAnswer> {
+async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[], runsOn: string | undefined, review: FolderReview): Promise<CdAnswer> {
   const listed = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
-  const connects = `${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}`;
+  const starts = review.things.length > 0 ? ` It starts by itself: ${review.things.map(folderThingInWords).join("; ")}.` : "";
+  const connects = `${listed}${starts}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}`;
   return askYesNo(
     input,
     json,
@@ -319,3 +322,5 @@ import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
 import { isDeepStrictEqual } from "node:util";
 import { outsideLines, printableName, terminalColumns, wrapOutside } from "../consent-text.js";
+import { allowFolder, folderThingInWords, reviewFolder } from "./folder-review.js";
+import type { FolderReview } from "./folder-things.js";

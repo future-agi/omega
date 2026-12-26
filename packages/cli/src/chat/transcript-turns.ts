@@ -240,6 +240,12 @@ export function formatTranscriptTurnCount(count: TranscriptTurnCount, verb: stri
   return `${answered} ${answered === 1 ? "turn" : "turns"} ${verb}${failedTurnsSuffix(count)}`;
 }
 
+/** `Your chat is open again: 2 messages answered, 1 failed.`: said once, whichever way it was opened. */
+export function openAgainLine(count: TranscriptTurnCount, title?: string, verb: "open" | "loaded" = "open"): string {
+  const answered = answeredTurns(count);
+  return `${title === undefined ? "Your chat" : `"${title}"`} is ${verb} again: ${answered} ${answered === 1 ? "message" : "messages"} answered${failedTurnsSuffix(count)}.`;
+}
+
 /** The turns that did not end in a failure. */
 export function answeredTurns(count: TranscriptTurnCount): number {
   return count.live - (count.failed ?? 0);

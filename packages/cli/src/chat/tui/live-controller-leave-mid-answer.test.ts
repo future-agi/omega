@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -45,7 +45,7 @@ const events: TuiEventHandlers = {
   onExit: () => {},
 };
 
-/** Answers "finish" at once; any other question gets a first part and then hangs until it is stopped. */
+/** Answers "finish" at once, and "look" with one call; anything else gets a first part and then hangs until it is stopped. */
 const provider: ModelProvider = {
   id: "fixture",
   supports: ["text"],
@@ -56,6 +56,12 @@ const provider: ModelProvider = {
     if (JSON.stringify(request.messages.at(-1)?.content).includes("finish")) {
       yield { kind: "model.stream.delta", content: "done" };
       yield { kind: "model.stream.completed", response: { content: "done" } };
+      return;
+    }
+    if (JSON.stringify(request.messages.at(-1)?.content).includes("look")) {
+      const call = { id: "call-1", name: "file_list", arguments: { path: "." } };
+      yield { kind: "model.stream.tool_call", toolCall: call };
+      yield { kind: "model.stream.completed", response: { content: "", toolCalls: [call] } };
       return;
     }
     yield { kind: "model.stream.delta", content: "the first part of an answer that goes on. " };
@@ -124,6 +130,20 @@ it("leaving during a later answer keeps that question too", async () => {
   const kept = await texts(reopened, "session-a");
   expect(kept).toContain("finish this one");
   expect(kept).toContain("my second question");
+}, 90_000);
+
+it("leaving right after a step leaves no file of the steps beside the chat, and the chat knows the step", async () => {
+  const open = await folder();
+  const live = await open("session-a");
+  live.submit("take a look");
+  await vi.waitFor(() => expect(shown).toContain("first part"), { timeout: 20_000 });
+  await close();
+  // The steps would have been written now.
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const files = await readdir(path.join(ws!, ".omega"), { recursive: true });
+  expect(files.join("\n")).toContain("chat-sessions.v2");
+  expect(files.filter((file) => path.basename(file).startsWith("steps-"))).toEqual([]);
+  expect((await texts(await open("session-a"), "session-a")).join("\n")).toContain("take a look");
 }, 90_000);
 
 it("a chat without a turn has nothing to call saved", async () => {

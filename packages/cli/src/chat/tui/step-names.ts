@@ -23,6 +23,7 @@ export function stepPhrase(
     return [state === "running" ? "looking at" : "looked at", step.command.looksAt];
   if (step.kind === "list") return [isNow ? "looking through" : "looked through", step.about];
   const word = STEP_WORDS[step.kind][isNow ? "now" : "past"];
+  if (step.kind === "answer") return [word, isNow ? step.about.split(",")[0]! : step.about];
   return [word, step.kind === "search" ? searched(step.about) : stepName(step)];
 }
 

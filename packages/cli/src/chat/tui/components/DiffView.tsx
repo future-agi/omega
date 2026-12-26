@@ -8,6 +8,7 @@ import { Box, Text, useStdout, type DOMElement } from "ink";
 import {
   changedFiles,
   diffRows,
+  plainRows,
   stateColor,
   type ChangedFile,
   type DiffRow,
@@ -33,6 +34,8 @@ export interface DiffViewProps extends WithTheme {
   readonly diff: string;
   /** What was compared, such as "working tree". */
   readonly label: string;
+  /** For "Files of this chat": no marks of a diff, and numbers only when they are those of the file as it is now. */
+  readonly ofChat?: { readonly hasNumbers: boolean };
   readonly columns: number;
   /** Rows of the window. */
   readonly rows: number;
@@ -40,7 +43,16 @@ export interface DiffViewProps extends WithTheme {
   readonly onCopy: (text: string) => string;
 }
 
-export function DiffView({ theme, diff, label, columns, rows, onClose, onCopy }: DiffViewProps) {
+export function DiffView({
+  theme,
+  diff,
+  label,
+  ofChat,
+  columns,
+  rows,
+  onClose,
+  onCopy,
+}: DiffViewProps) {
   const { stdout } = useStdout();
   const files = useMemo(() => changedFiles(diff), [diff]);
   const isOne = files.length === 1;
@@ -57,7 +69,11 @@ export function DiffView({ theme, diff, label, columns, rows, onClose, onCopy }:
   const openRows = room + 1;
   const file = files[at]!;
   const isOpen = from !== undefined;
-  const all = useMemo(() => (isOpen ? diffRows([file], width - 2) : []), [file, isOpen, width]);
+  const all = useMemo(() => {
+    if (!isOpen) return [];
+    const rows = diffRows([file], width - 2, ofChat?.hasNumbers === false);
+    return ofChat === undefined ? rows : plainRows(rows);
+  }, [file, isOpen, width, ofChat]);
   const peek = useMemo(
     () => diffRows([{ ...file, text: file.text.slice(0, PEEK_CHARS) }], width - 2),
     [file, width],
@@ -76,7 +92,7 @@ export function DiffView({ theme, diff, label, columns, rows, onClose, onCopy }:
   };
 
   usePickerInput((ch, key, pasted) => {
-    if (pasted) return;
+    if (pasted) return "for-message";
     setSaid(undefined);
     const report = CURSOR_REPORT_RE.exec(ch);
     if (report !== null) {
@@ -147,7 +163,15 @@ export function DiffView({ theme, diff, label, columns, rows, onClose, onCopy }:
         <Text> </Text>
         <DiffLines theme={theme} rows={all.slice(from, until)} />
         <Text> </Text>
-        <Keys theme={theme} width={width} forms={[said ?? "Esc back"]} />
+        <Keys
+          theme={theme}
+          width={width}
+          forms={
+            said !== undefined || until === all.length
+              ? [said ?? "Esc back"]
+              : [`Down shows ${plural(all.length - until, "more row")} · Esc back`, "Esc back"]
+          }
+        />
       </Box>
     );
   }

@@ -13,6 +13,12 @@ export interface GovernedProcessLifetimeRow extends PsProcessRow {
   readonly provenance: string | undefined;
 }
 
+/** A process group of a command, by its leader. */
+export interface GovernedCommandRow extends PsProcessRow {
+  /** The leader has ended, and others of its group run on. */
+  readonly leaderIsGone?: true;
+}
+
 export interface GovernedProcessGroupOwnership {
   readonly lifecycleId: number;
   readonly command: string;
@@ -63,7 +69,7 @@ export function reconcileOwnedGovernedProcessGroups(
   ownedGroups: Map<number, GovernedProcessGroupOwnership>,
   ancestorPids: ReadonlySet<number>,
   options: { readonly retainUnobservable?: boolean } = {},
-): PsProcessRow[] {
+): GovernedCommandRow[] {
   const rowsByGroup = new Map<number, GovernedProcessLifetimeRow[]>();
   for (const row of rows) {
     const members = rowsByGroup.get(row.pgid) ?? [];
@@ -71,7 +77,7 @@ export function reconcileOwnedGovernedProcessGroups(
     rowsByGroup.set(row.pgid, members);
   }
 
-  const targets: PsProcessRow[] = [];
+  const targets: GovernedCommandRow[] = [];
   for (const [pgid, ownership] of ownedGroups) {
     const members = rowsByGroup.get(pgid);
     if (members === undefined || members.length === 0) {
@@ -128,7 +134,7 @@ export function reconcileOwnedGovernedProcessGroups(
     for (const member of members) {
       ownership.memberLifetimes.set(member.pid, member.lifetime!);
     }
-    targets.push({ pid: pgid, pgid, ppid: members[0]!.ppid, command: ownership.command });
+    targets.push({ pid: pgid, pgid, ppid: members[0]!.ppid, command: ownership.command, leaderIsGone: true });
   }
   return targets;
 }

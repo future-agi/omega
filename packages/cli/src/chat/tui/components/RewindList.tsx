@@ -62,7 +62,8 @@ export function RewindList({
       : ["both", "chat", "no"];
 
   usePickerInput((ch, key, pasted) => {
-    if (pasted || /^\d$/u.test(ch)) return "drop";
+    if (pasted) return "for-message";
+    if (/^\d$/u.test(ch)) return "drop";
     const question = liveAsked();
     const answers = answersTo(question);
     const action = modelPickerAction(

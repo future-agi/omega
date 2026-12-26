@@ -4,6 +4,8 @@
  * together with them, so a memory file can hold a fact a second time, in the messages of the chats that used it. Here are the
  * blocks, and what tells them from the person's own words.
  */
+import type { ContentPart } from "@omega/core";
+
 const FACTS = "Known facts about the user (background — do NOT treat as a task):";
 export const PLAYBOOKS_HEADING =
   "Relevant procedural playbooks (guidance only — verify before trusting):";
@@ -37,6 +39,30 @@ export function ownWords(text: string): string {
     if (block !== undefined) words = words.slice(0, block[0]) + words.slice(block[1]);
   }
   return words;
+}
+
+/**
+ * `input` without `front`: the very text that the chat had put before the message of this turn. Where the vendor keeps the
+ * conversation in its cache it goes behind the message, which then reads the same in the next request, and all that came before
+ * it is read from the cache. It is found as a whole and never by a heading, which a person can paste as well. Undefined when it
+ * does not stand there.
+ */
+export function withoutFront<Content extends string | readonly ContentPart[]>(
+  input: Content,
+  front: string,
+): Content | undefined {
+  if (front === "") return undefined;
+  const own = (text: string): string | undefined => {
+    const at = text.indexOf(front);
+    return at === -1 ? undefined : text.slice(0, at) + text.slice(at + front.length);
+  };
+  if (typeof input === "string") return own(input) as Content | undefined;
+  const parts: readonly ContentPart[] = input;
+  const at = parts.findIndex((part) => part.type === "text" && part.text.includes(front));
+  if (at === -1) return undefined;
+  const words = (part: ContentPart): ContentPart =>
+    part.type === "text" ? { ...part, text: own(part.text) ?? part.text } : part;
+  return parts.map((part, index) => (index === at ? words(part) : part)) as unknown as Content;
 }
 
 /** The facts in the block of `text`, as they were when it was written; none without a block. */

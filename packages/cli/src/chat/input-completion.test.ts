@@ -599,6 +599,8 @@ describe("chat input completion", () => {
   });
 
   it("adapts async completion sources for readline and fails closed", async () => {
+    const plain = createReadlineCompleter(async (input) => [["@a.js", "@b\u009bc.js", "@d\u202ee.js"], input]);
+    expect(await new Promise((resolve) => plain("@", (_error, result) => resolve(result)))).toEqual([["@a.js"], "@"]);
     const complete = createReadlineCompleter(async (input) => [["/help"], input]);
     await expect(readlineComplete(complete, "/he")).resolves.toEqual([["/help"], "/he"]);
 

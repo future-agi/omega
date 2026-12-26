@@ -202,7 +202,7 @@ The test checks what the lead was shown: one tool, `omega_handoff`, whose `agent
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4857-4862`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1909-2063`.
+`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4888-4893`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1909-2063`.
 
 </details>
 
@@ -322,7 +322,7 @@ In Deep Agents, the supervisor's model calls `task()` for each piece of work it 
 
 Deep Agents: [subagents](https://docs.langchain.com/oss/javascript/deepagents/subagents), checked 2026-09-30.
 
-The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:490-531`, `packages/core/src/delegate-society-tool.ts:1204-1275`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3333-3345`. The plan becomes waves: `packages/core/src/society-runtime.ts:3405-3409`. One subtask at a time by default: `packages/core/src/society-runtime.ts:3079`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4269-4287`, `packages/core/src/society-runtime.ts:4357-4375`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9819-9822`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
+The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:490-531`, `packages/core/src/delegate-society-tool.ts:1204-1275`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3333-3345`. The plan becomes waves: `packages/core/src/society-runtime.ts:3405-3409`. One subtask at a time by default: `packages/core/src/society-runtime.ts:3079`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4269-4287`, `packages/core/src/society-runtime.ts:4357-4375`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9853-9856`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
 
 </details>
 

@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -43,22 +43,36 @@ afterEach(() => {
 function start(
   args: readonly string[],
   more: Record<string, string> = {},
-  { work, env } = computer(more),
+  at = computer(more),
 ) {
-  const child = spawn(
-    "python3",
-    ["-I", BRIDGE, "100", "40", "--", process.execPath, CLI, ...args],
-    { cwd: work, env },
-  );
+  return startProgram([process.execPath, CLI, ...args], at);
+}
+
+/** Omega typed at the prompt of a shell, as a person does. */
+async function type(args: readonly string[], at: ReturnType<typeof computer>) {
+  const shell = startProgram(["/bin/bash", "--noprofile", "--norc", "-i"], at);
+  await shell.until("$ ");
+  await shell.type(`${commandLine(args)}; echo "code $?."\r`);
+  return shell;
+}
+
+const commandLine = (args: readonly string[]): string =>
+  [process.execPath, CLI, ...args].map((word) => `'${word}'`).join(" ");
+
+function startProgram(command: readonly string[], { work, env }: ReturnType<typeof computer>) {
+  const child = spawn("python3", ["-I", BRIDGE, "100", "40", "--", ...command], { cwd: work, env });
   open.push(child);
   let written = "";
   child.stdout.on("data", (chunk: Buffer) => (written += chunk.toString("utf8")));
   child.stderr.resume();
+  const ended = new Promise<number | null>((resolve) => child.on("close", resolve));
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   let from = 0;
   return {
     written: () => written,
     wait,
+    /** Its exit code. */
+    ended,
     /** What stands there since the last `until`. */
     async until(words: string, timeoutMs = 60_000): Promise<void> {
       const end = Date.now() + timeoutMs;
@@ -133,7 +147,7 @@ describe("omega setup at a terminal", () => {
       await named.until("Ready. Model: gpt-6.3-astra");
 
       const own = computer({ OPENAI_BASE_URL: address });
-      const login = start(["login", "openai"], {}, own);
+      const login = await type(["login", "openai"], own);
       await login.until("Paste your openai API key");
       await login.type(["sk", "proj", "MADEUP0123456789madeup0123456789"].join("-"));
       await login.type("\r");
@@ -143,6 +157,10 @@ describe("omega setup at a terminal", () => {
       const saved = readFileSync(path.join(own.env.HOME, ".omega", "config.json"), "utf8");
       expect(JSON.parse(saved)).toMatchObject({ backend: "openai" });
       expect(saved).not.toContain("astra");
+      await login.until("Signed in. Enter starts the chat, Esc is for later.");
+      await login.type("\u001b");
+      await login.until("Type omega when you want to start.");
+      await login.until("code 0.");
       const chat = start([], {}, own);
       await chat.until("rust");
       await chat.wait(1_500);
@@ -196,6 +214,54 @@ describe("omega setup at a terminal", () => {
     } finally {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
+    }
+  }, 180_000);
+});
+
+describe("a sign-in", () => {
+  const key = ["sk", "proj", "MADEUP0123456789madeup0123456789"].join("-");
+  const nobody = { OPENAI_BASE_URL: "http://127.0.0.1:9349/v1" };
+
+  it("ends in the chat with Enter when somebody typed it", async () => {
+    const setup = await type(["setup", "openai"], computer(nobody));
+    await setup.until("Paste your openai API key");
+    await setup.type(`${key}\r`);
+    await setup.until("Signed in. Enter starts the chat, Esc is for later.");
+    expect(setup.written()).not.toContain("Next: omega");
+    await setup.type("\r");
+    await setup.until("rust"); // the chat asks about the folder
+  }, 120_000);
+
+  it("ends as before for whatever waits for its end: a flag that answers, a script, npm run, a program with a terminal of its own", async () => {
+    const own = computer(nobody);
+    const flags = await type(["login", "openai", "--api-key", "--yes"], own);
+    await flags.until("Paste your openai API key");
+    await flags.type(`${key}\r`);
+    await flags.until("code 0.");
+    expect(flags.written()).not.toContain("Enter starts the chat");
+
+    writeFileSync(path.join(own.work, "sign-in.sh"), `${commandLine(["login", "openai"])}\n`);
+    const scripts = { "sign-in": "sh sign-in.sh && echo next" };
+    writeFileSync(path.join(own.work, "package.json"), JSON.stringify({ scripts }));
+    for (const line of ["sh sign-in.sh", "npm run sign-in"]) {
+      const shell = startProgram(["/bin/bash", "--noprofile", "--norc", "-i"], own);
+      await shell.until("$ ");
+      await shell.type(`${line}; echo "code $?."\r`);
+      await shell.until("Paste your openai API key");
+      await shell.type(`${key}\r`);
+      await shell.until("code 0.");
+      expect(shell.written(), line).not.toContain("Enter starts the chat");
+    }
+
+    for (const command of [
+      [process.execPath, CLI, "login", "openai"],
+      ["/bin/sh", "-c", commandLine(["login", "openai"])],
+    ]) {
+      const robot = startProgram(command, own);
+      await robot.until("Paste your openai API key");
+      await robot.type(`${key}\r`);
+      expect(await robot.ended, command[0]).toBe(0);
+      expect(robot.written()).not.toContain("Enter starts the chat");
     }
   }, 180_000);
 });
@@ -280,4 +346,29 @@ describe("a key that is pasted at a question which shows its answer", () => {
     await setup.until("That looks like a key.");
     expectUnseen(setup.written(), unknown);
   }, 60_000);
+});
+
+describe.skipIf(process.platform === "win32")("while omega starts", () => {
+  const body = "aB3dE5gH7jK9mN2pQ4rS6tU8".repeat(3);
+  /** The first words are there, and the first screen is not. */
+  const starting = async () => {
+    const chat = start(["chat"]);
+    while (!chat.written().includes("starting Omega")) await chat.wait(5);
+    await chat.wait(60);
+    return chat;
+  };
+
+  it("a key that is pasted too early is hidden, and the terminal itself writes nothing of it", async () => {
+    const chat = await starting();
+    await chat.type(`\u001b[200~sk-ant-${"api03-"}${body}\u001b[201~`);
+    await chat.until("••••••");
+    expect(chat.written()).not.toContain(body.slice(0, 8));
+  }, 90_000);
+
+  it("Ctrl-C ends it at once, before there is a screen", async () => {
+    const chat = await starting();
+    await chat.type("\u0003");
+    await chat.ended;
+    expect(chat.written()).not.toContain("\u276f");
+  }, 90_000);
 });

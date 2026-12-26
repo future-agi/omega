@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { Message } from "@omega/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUnfinishedTurn } from "./unfinished-turn.js";
@@ -53,6 +56,36 @@ it("writes seldom where a write takes long, and not at all once the turn has end
   await vi.advanceTimersByTimeAsync(20_000);
   await ended;
   expect(starts).toHaveLength(3);
+});
+
+it("writes the steps into their file while the whole chat rests after a long write", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-rest-"));
+  const folder = path.join(home, "tool-output", "chat");
+  try {
+    let saves = 0;
+    const turn = createUnfinishedTurn(
+      async () => {
+        saves += 1;
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+      },
+      () => folder,
+    );
+    for (let n = 1; n <= 30; n += 1) {
+      turn.note(work(n));
+      await vi.advanceTimersByTimeAsync(600);
+      const text = readdirSync(folder)
+        .map((name) => readFileSync(path.join(folder, name), "utf8"))
+        .join("");
+      expect(text, `step ${n}`).toContain(`"${n - 1}.txt"`);
+    }
+    // It was due at 1, 2, 4, 8 and 16 steps. The rest is 20 times as long as the write.
+    expect(saves).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(saves).toBe(2);
+    await turn.end();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 it("goes on after a write that failed", async () => {

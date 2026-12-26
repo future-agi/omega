@@ -70,9 +70,9 @@ async function verifyRun(tool: ToolDefinition, options: Partial<OmegaRuntimeOpti
 
 /** The observation line the verifier reads for the first tool call, after its identity line. */
 function observedError(evidence: string): string {
-  const line = evidence.split("\n").find((entry) => entry.startsWith("error=") || entry.startsWith("output="));
+  const line = evidence.split("\n").find((entry) => /^(?:input=\{.*?\} )?(?:error|output)=/u.test(entry));
   expect(line, "an observation follows the identity line").toBeDefined();
-  return line!;
+  return line!.replace(/^input=\{.*?\} /u, "");
 }
 
 function scriptedMcpClient(isError = false): McpClient {

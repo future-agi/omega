@@ -1,7 +1,7 @@
 import { Box, Text, Transform, useStdout } from "ink";
 import { widthMayVary } from "../../cell-width.js";
 import { Fragment, memo, type ReactNode } from "react";
-import type { WithTheme } from "../types.js"; import { pageColumns, withoutLooseSpace } from "../page.js";
+import type { WithTheme } from "../types.js"; import { codeWithoutMark, pageColumns, withoutLooseSpace, withoutMark } from "../page.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockGaps, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
 import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
@@ -22,6 +22,22 @@ export interface MarkdownProps extends WithTheme {
    * the terminal breaks cannot be drawn again in place.
    */
   readonly wholeCode?: boolean;
+}
+
+/**
+ * The lines of an answer without the mark of the person's words. In code it goes only where it can begin a row (page.ts).
+ */
+function unmarkedLines(lines: readonly string[]): readonly string[] {
+  if (!lines.some((line) => withoutMark(line) !== line)) return lines;
+  let open: ReturnType<typeof parseFenceOpen> = null;
+  return lines.map((line) => {
+    if (open === null) {
+      open = parseFenceOpen(line);
+      return withoutMark(line);
+    }
+    if (isMatchingFenceClose(line, open)) open = null;
+    return codeWithoutMark(line);
+  });
 }
 
 /** A rule in an answer. As wide as the page it would look like the line above the message box. */
@@ -237,7 +253,7 @@ function DiffLine({ theme, line, gutterWidth, wrap }: WithTheme & { readonly lin
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   // Header/hunk/meta rows span the gutter (no numbers); content rows show old/new with a crisp separator.
   const isContent = line.kind === "add" || line.kind === "del" || line.kind === "context";
-  const gutter = isContent
+  const gutter = gutterWidth === 0 ? "" : isContent
     ? `${num(line.oldNo)} ${num(line.newNo)}  `
     : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)}  `;
   const hasSign = (line.kind === "add" || line.kind === "del") && line.text.length > 0;
@@ -275,7 +291,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
   // Text is as wide as the page; code and tables may take the whole window.
   const page = pageColumns(columns ?? stdout?.columns ?? 80);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
-  const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
+  const lines = unmarkedLines(unwrapMarkdownFence(fenceBareJson(text)).split("\n"));
   const rows: ReactNode[] = [];
   let i = 0;
 
@@ -308,8 +324,8 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
             lang === "diff" || lang === "patch" ? (
               (() => {
                 const annotated = annotateDiffLines(body);
-                const maxNo = annotated.reduce((m, a) => Math.max(m, a.oldNo ?? 0, a.newNo ?? 0), 0);
-                const gutterWidth = Math.max(2, String(maxNo).length);
+                const maxNo = annotated.reduce((m, a) => Math.max(m, a.oldNo ?? -1, a.newNo ?? -1), -1);
+                const gutterWidth = maxNo < 0 ? 0 : Math.max(2, String(maxNo).length); // 0: no line says where it stands
                 return annotated.map((a, j) => <DiffLine key={j} theme={theme} line={a} gutterWidth={gutterWidth} wrap={wholeCode ? "end" : "truncate-end"} />);
               })()
             ) : (

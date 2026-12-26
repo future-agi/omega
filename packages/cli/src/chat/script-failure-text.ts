@@ -15,6 +15,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
 import {
   buildOneShotTurnFailure,
+  formatOneShotTurnFailure,
   type OneShotTurnFailure,
   type OneShotTurnFailureInput,
 } from "./one-shot-turn-failure.js";
@@ -175,6 +176,11 @@ export function writeOneShotFailureForScript(
 ): void {
   const before = failureIn190({ ...input, message: copilotRefusalIn190(input.message) });
   const now = withRefusedModel(buildOneShotTurnFailure(input), refusedModel);
+  // No script reads the screen of a person: they get one text, the better one.
+  if ((io.stdout ?? process.stdout).isTTY === true) {
+    writeOut(io, formatOneShotTurnFailure(now));
+    return;
+  }
   writeOut(io, before.text);
   if (now.cause.kind === "connection-dropped") {
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);

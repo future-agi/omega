@@ -42,11 +42,14 @@ const provider = {
 } as unknown as ModelProvider;
 
 /** Opens the chat "a" and gives what stands in it. */
-async function open(
-  headless = false,
-): Promise<{ readonly said: () => string; readonly submit: (text: string) => void }> {
+async function open(headless = false): Promise<{
+  readonly said: () => string;
+  readonly submit: (text: string) => void;
+  readonly allowed: () => number | undefined;
+}> {
   await live?.shutdown?.();
   const said: string[] = [];
+  let count: number | undefined;
   const nothing = (): void => {};
   live = createLiveTuiController({
     io: { provider, memory: new InMemoryMemoryStore(), workspace: shop, env },
@@ -60,13 +63,19 @@ async function open(
     onStreamEnd: (...ended: unknown[]) => void said.push(JSON.stringify(ended)),
     onTool: nothing,
     onThinking: nothing,
-    onStatus: nothing,
+    onStatus: ({ allowedInChat }) => {
+      count = allowedInChat ?? count;
+    },
     onApproval: nothing,
     onModelOptions: nothing,
     onSocietyTree: nothing,
     onExit: nothing,
   });
-  return { said: () => said.join("\n"), submit: (text) => live!.submit(text) };
+  return {
+    said: () => said.join("\n"),
+    submit: (text) => live!.submit(text),
+    allowed: () => count,
+  };
 }
 
 const folder = (): string => path.join(env["OMEGA_HOME"]!, "chat-answers");
@@ -100,6 +109,13 @@ async function allowed(): Promise<void> {
   leaveKeptAnswers(answers);
   expect(files()).toEqual([expect.stringMatching(/\.json$/u)]);
 }
+
+it("what is allowed stands beside the level as soon as the chat is open, before anything is typed", async () => {
+  await allowed();
+  const again = await open();
+  expect(again.said()).toContain(ROW);
+  expect(again.allowed()).toBe(1);
+}, 60_000);
 
 it("a chat that nobody sits at takes nothing along and leaves the file as it is", async () => {
   await allowed();

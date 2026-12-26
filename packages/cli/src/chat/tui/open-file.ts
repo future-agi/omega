@@ -46,8 +46,11 @@ export function fileChoices(
   seams: FileChoiceSeams,
 ): readonly { readonly text: string; readonly run: () => void }[] {
   const { env, platform = process.platform, say, start = startForPerson, now = fileNow } = seams;
-  if (!hasScreen(env, platform))
-    return [{ text: "Copy the path", run: () => say(copiedWords(seams.copy(file.path))) }];
+  const copy = {
+    text: "Copy the path",
+    run: () => say(copiedWords(seams.copy(file.path))),
+  };
+  if (!hasScreen(env, platform)) return [copy];
   const show = (how: "open" | "folder") => (): void => {
     const current = now(file);
     if (current === undefined) return say(`${file.name} is not there any more.`);
@@ -59,7 +62,8 @@ export function fileChoices(
     });
   };
   return [
-    ...(file.showsItself ? [{ text: "Open it", run: show("open") }] : []),
-    { text: "Show in its folder", run: show("folder") },
+    ...(file.showsItself ? [{ text: "Open the file", run: show("open") }] : []),
+    { text: "Show in folder", run: show("folder") },
+    copy,
   ];
 }

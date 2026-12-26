@@ -37,13 +37,13 @@
       "scripts/version-policy/lib/release-line.mjs:1-17": [{ "text": "/**", "sha": "ec2c26aa2639" }],
       "scripts/version-policy/lib/stability.mjs:1-19": [{ "text": "/**", "sha": "91c68a5ad285" }],
       "scripts/version-policy/lib/stability.mjs:145-150": [{ "text": "export function requiredBumpFor(change, tier, { compatible = false } = {}) {", "sha": "9472e427aa8f" }],
-      "scripts/version-policy/release-plan.mjs:119-137": [{ "text": "/**", "sha": "57ccbd704c50" }],
-      "scripts/version-policy/release-plan.mjs:140-147": [{ "text": "function checkOlderLine(plan, policy, line, date, valid, checks, problems) {", "sha": "9df993b31c3b" }],
-      "scripts/version-policy/release-plan.mjs:2-46": [{ "text": "/**", "sha": "eeb9c06db52a" }],
-      "scripts/version-policy/release-plan.mjs:244-248": [{ "text": "const undeprecated = findings.filter((f) => f.change === \"removed\" && f.tier === \"stable\" && !f.deprecatedBefore);", "sha": "fa5397fad901" }],
-      "scripts/version-policy/release-plan.mjs:315-326": [{ "text": "/**", "sha": "2066d0a84851" }],
-      "scripts/version-policy/release-plan.mjs:377-436": [{ "text": "/**", "sha": "05d867cda02a" }],
-      "scripts/version-policy/release-plan.mjs:476-507": [{ "text": "/**", "sha": "06710ace5a39" }],
+      "scripts/version-policy/release-plan.mjs:122-140": [{ "text": "/**", "sha": "57ccbd704c50" }],
+      "scripts/version-policy/release-plan.mjs:143-150": [{ "text": "function checkOlderLine(plan, policy, line, date, valid, checks, problems) {", "sha": "9df993b31c3b" }],
+      "scripts/version-policy/release-plan.mjs:2-48": [{ "text": "/**", "sha": "85fbda42fe44" }],
+      "scripts/version-policy/release-plan.mjs:247-251": [{ "text": "const undeprecated = findings.filter((f) => f.change === \"removed\" && f.tier === \"stable\" && !f.deprecatedBefore);", "sha": "fa5397fad901" }],
+      "scripts/version-policy/release-plan.mjs:327-338": [{ "text": "/**", "sha": "2066d0a84851" }],
+      "scripts/version-policy/release-plan.mjs:389-448": [{ "text": "/**", "sha": "05d867cda02a" }],
+      "scripts/version-policy/release-plan.mjs:488-519": [{ "text": "/**", "sha": "06710ace5a39" }],
       "tools/api-extractor/package.json:1-10": [{ "text": "{", "sha": "6ba1bfdffa74" }]
     }
   }

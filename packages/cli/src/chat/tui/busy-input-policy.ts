@@ -105,16 +105,12 @@ export function resolveSessionMutationDisposition(context: { readonly busy: bool
 export const STARTUP_STATUS_LABEL = "starting";
 
 /**
- * The one-line refusal: what is running, that nothing changed, and the way through. Startup holds the
- * HUD busy too, but Esc does not end it, so that refusal says to wait instead of to stop.
+ * The refusal, in one line: why not now, and the way through. Esc does not end the start, so there it says to wait.
  */
 export function formatSessionMutationRefusedReceipt(command: string, runningLabel?: string): string {
-  const label = runningLabel?.trim();
-  if (label === STARTUP_STATUS_LABEL) {
-    return `⏸ ${command} not run — the session is still starting, and ${command} needs it ready. Nothing was changed. Wait for the ready prompt, then ${command} again.`;
-  }
-  const what = label !== undefined && label.length > 0 && label !== "ready" ? `${label} is still running` : "work is still running";
-  return `⏸ ${command} not run — ${what}, and ${command} would change the session under it. Nothing was changed. Press Esc (or /stop) first, then ${command} again.`;
+  return runningLabel?.trim() === STARTUP_STATUS_LABEL
+    ? `Omega is still starting. Type ${command} again in a moment.`
+    : `Omega is still working. Press Esc to stop it, then type ${command} again.`;
 }
 
 const COMPACT_READ_ONLY_FLAGS: ReadonlySet<string> = new Set(["--dry-run", "--preview", "--plan", "--auto"]);

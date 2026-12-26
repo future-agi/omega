@@ -1,14 +1,23 @@
 import { nameOnScreen } from "../terminal-text-sanitizer.js";
-import { useState, type ReactNode } from "react";
+import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { cellWidth, headOf } from "../cell-width.js";
-import { fmtTokens } from "./components/StatusBar.js";
-import { BottomList, useListPaste, type BottomChoice } from "./components/BottomList.js";
+import { fmtTokens, modelOnScreen } from "./components/StatusBar.js";
+import {
+  BottomList,
+  OTHER_ROWS,
+  useListPaste,
+  type BottomChoice,
+} from "./components/BottomList.js";
+import { changedFiles, diffRows, plainRows, type DiffRow } from "./diff-rows.js";
 import { contextOnScreen, levelNow, workWords, type RunningNow } from "./bottom-rows.js";
-import type { FileOfChat, FilesOfChat } from "./answer-files.js";
+import type { FileLines, FileOfChat, FilesOfChat } from "./answer-files.js";
 import type { TrayEntry, TrayState } from "./background-tray.js";
 import { openHelpers } from "./team-draw.js";
+import { wrapWords } from "./components/approval-card-text.js";
+import { count } from "./step-words.js";
 import type { TuiStatus, WithTheme } from "./types.js";
 import type { TeamBoardHandle } from "./use-team-board.js";
+import { subscribeMotion, type MotionLevel } from "./motion.js";
 
 type Page =
   /** `at`: the line that the person comes back to. */
@@ -16,10 +25,17 @@ type Page =
   | { readonly kind: "work"; readonly id: string }
   | { readonly kind: "helpers" }
   | { readonly kind: "files"; readonly list: FilesOfChat; readonly at?: string }
-  | { readonly kind: "file"; readonly file: FileOfChat; readonly list: FilesOfChat }
+  /** `lines`: what Omega changed in it, put together when the page opens. */
+  | {
+      readonly kind: "file";
+      readonly file: FileOfChat;
+      readonly list: FilesOfChat;
+      readonly lines?: FileLines | undefined;
+    }
   | { readonly kind: "context" };
 
 export interface BottomListSeams extends WithTheme {
+  readonly motion: MotionLevel;
   readonly status: TuiStatus;
   readonly tray: TrayState;
   readonly running: RunningNow;
@@ -33,6 +49,8 @@ export interface BottomListSeams extends WithTheme {
   readonly openHelpers: () => void;
   /** What Omega may do: the levels, and what was allowed in this chat. */
   readonly openPermissions: () => void;
+  /** The list of `/model`. */
+  readonly openModels: () => void;
   readonly stopWork: (process: string) => void;
   readonly showWork: (process: string) => void;
   /** Stops the message that is being answered, and its helpers with it. */
@@ -44,6 +62,8 @@ export interface BottomListSeams extends WithTheme {
   readonly fileChoices: (
     file: FileOfChat,
   ) => readonly { readonly text: string; readonly run: () => void }[];
+  /** All changed lines of a file, over the chat. `back`: the page that comes back after them. */
+  readonly showLines: (file: FileOfChat, lines: FileLines, back: Page) => void;
 }
 
 export interface BottomListHandle {
@@ -75,6 +95,36 @@ function inRows(text: string, width: number): readonly string[] {
   return rows;
 }
 
+/** `src/cart.ts · changed, +12 −3`: a name that is too long gives way to what was done with the file. */
+function fileInWords({ name, word }: FileOfChat, cells: number): string {
+  const end = word === undefined ? "" : ` · ${word}`;
+  return `${endOf(nameOnScreen(name), Math.max(8, cells - cellWidth(end)))}${end}`;
+}
+
+/** The changed lines of a file that are looked at for its page. */
+const PEEK_CHARS = 20_000;
+
+/** The first changed lines that have room, and whether these are all. */
+function linesInRoom(
+  lines: FileLines,
+  width: number,
+  room: number,
+): { readonly rows: readonly DiffRow[]; readonly isWhole: boolean } {
+  const [file] = changedFiles(lines.diff);
+  if (file === undefined) return { rows: [], isWhole: true };
+  const part = { ...file, text: file.text.slice(0, PEEK_CHARS) };
+  const all = plainRows(diffRows([part], width, !lines.hasNumbers));
+  if (all.length <= room && part.text.length === file.text.length)
+    return { rows: all, isWhole: true };
+  return { rows: all.slice(0, Math.max(0, room)), isWhole: false };
+}
+
+/** The list that Down opens from the message: what runs, the steps, the files, the model, what Omega may do, and how much context is left. */
+
+/** One unit for all parts: beside `6.2k` a `378` reads like something else. How the whole divides is always an estimate. */
+const thousands = (tokens: number): string =>
+  tokens >= 10_000 ? fmtTokens(tokens) : `${Math.max(0.1, tokens / 1_000).toFixed(1)}k`;
+
 /** The list that Down opens from the message: what runs, the steps, what Omega may do, and how much context is left. */
 export function useBottomList(): readonly [Page | undefined, (page: Page | undefined) => void] {
   return useState<Page | undefined>(undefined);
@@ -88,6 +138,14 @@ export function BottomLists({
   const { theme, status, tray, team, columns, rows } = seams;
   const now = Date.now();
   const works = tray.entries.filter((entry) => entry.status === "running");
+  // The row below goes on counting, so the list and the question about one of them do too.
+  const [, draw] = useReducer((drawn: number) => drawn + 1, 0);
+  const isCounting = works.length > 0;
+  const { motion } = seams;
+  useEffect(
+    () => subscribeMotion({ level: motion, baseMs: 1000, essential: true, active: isCounting, onTick: draw }),
+    [motion, isCounting],
+  );
   const boards = team.boards.boards.filter((board) => board.exists && board.endedAt === undefined);
   // Helpers in the background are tasks of the tray, each with a line of its own.
   const helpers = boards.reduce((sum, board) => sum + openHelpers(board, "of the message"), 0);
@@ -187,7 +245,7 @@ export function BottomLists({
         title="Files of this chat"
         facts={[
           ...(files.length === 0
-            ? ["Omega has not changed or named a file in this chat that is there now."]
+            ? ["Omega has not made, changed or named a file in this chat that is there now."]
             : []),
           ...(isCut ? ["These are the newest. There can be more."] : []),
         ]}
@@ -195,8 +253,9 @@ export function BottomLists({
           files.length > 0
             ? files.map((file) => ({
                 id: file.path,
-                text: endOf(nameOnScreen(file.name), columns - 4),
-                onChoose: () => turnTo({ kind: "file", file, list: page.list }),
+                text: fileInWords(file, columns - 4),
+                onChoose: () =>
+                  turnTo({ kind: "file", file, list: page.list, lines: file.lines?.() }),
               }))
             : [{ id: "back", text: "Back", onChoose: back("files") }]
         }
@@ -206,23 +265,44 @@ export function BottomLists({
     );
   }
   if (page.kind === "file") {
-    const { file, list } = page;
+    const { file, list, lines } = page;
+    const facts = [
+      ...inRows(file.path, Math.max(8, columns - 4)),
+      ...(file.showsItself
+        ? []
+        : wrapWords(
+            "A file of this kind can run something, so Omega does not open it.",
+            columns - 4,
+          )),
+      ...(file.lines !== undefined && lines === undefined
+        ? ["The lines that Omega changed in it are not kept."]
+        : []),
+      ...(lines?.why === undefined ? [] : wrapWords(lines.why, columns - 4)),
+    ];
+    const does = seams.fileChoices(file);
+    const { rows: shown, isWhole } =
+      lines === undefined
+        ? { rows: [], isWhole: true }
+        : linesInRoom(lines, columns - 4, rows - OTHER_ROWS - facts.length - does.length - 1);
     return (
       <BottomList
         key={`file ${file.path}`}
         {...common}
-        title={endOf(nameOnScreen(file.name), columns - 4)}
-        facts={[
-          ...inRows(file.path, Math.max(8, columns - 4)),
-          ...(file.showsItself
+        title={fileInWords(file, columns - 4)}
+        facts={facts}
+        lines={shown}
+        choices={[
+          ...(lines === undefined || isWhole
             ? []
-            : ["A file of this kind can run something, so Omega shows it only in its folder."]),
+            : [
+                {
+                  id: "lines",
+                  text: `Show all changed lines, +${count(lines.added)} −${count(lines.removed)}`,
+                  onChoose: close(() => seams.showLines(file, lines, page)),
+                },
+              ]),
+          ...does.map(({ text, run }) => ({ id: text, text, onChoose: close(run) })),
         ]}
-        choices={seams.fileChoices(file).map(({ text, run }) => ({
-          id: text,
-          text,
-          onChoose: close(run),
-        }))}
         onBack={() => turnTo({ kind: "files", list, at: file.path })}
       />
     );
@@ -239,7 +319,6 @@ export function BottomLists({
             ["its tools", parts.toolSchemas],
             ["files you pinned", parts.pins],
           ];
-    const about = parts?.estimated === false ? "" : "about ";
     return (
       <BottomList
         key="context"
@@ -255,15 +334,16 @@ export function BottomLists({
               ]),
           ...fills
             .filter(([, many]) => many > 0)
-            .map(([what, many]) => `${what} ${about}${fmtTokens(many)}`),
+            .map(([what, many]) => `${what} about ${thousands(many)} tokens`),
         ]}
         choices={[
+          // The mark stands on the first line: one Enter too many must not shorten the chat.
+          { id: "back", text: "Leave it as it is", onChoose: back("context") },
           {
             id: "shorten",
             text: "Shorten the chat: Omega goes on with a summary of the older part",
             onChoose: close(seams.shorten),
           },
-          { id: "back", text: "Leave it as it is", onChoose: back("context") },
         ]}
         onBack={back("context")}
       />
@@ -284,6 +364,7 @@ export function BottomLists({
       text: "Files of this chat",
       onChoose: () => turnTo({ kind: "files", list: seams.files() }),
     },
+    { id: "model", text: `Model: ${modelOnScreen(status)}`, onChoose: close(seams.openModels) },
     {
       id: "level",
       text: `What Omega may do: ${levelNow(status)}`,

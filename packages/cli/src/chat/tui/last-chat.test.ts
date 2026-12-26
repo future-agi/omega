@@ -52,9 +52,7 @@ describe("the last chat of a folder", () => {
       expect(cells(row)).toBeLessThanOrEqual(width);
       expect(row).toMatch(/^Last chat: .*… · \/resume$/u);
     }
-    expect(lastChatName([chat("a", 1, { firstMessage: "a\u001b[31mb\nc\u202e  d" })], NONE)).toBe(
-      "ab c d",
-    );
+    expect(lastChatName([chat("a", 1, { firstMessage: "a\u001b[31mb\nc\u202e  d" })], NONE)).toBe("ab");
   });
 });
 

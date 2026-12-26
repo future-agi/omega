@@ -1231,4 +1231,43 @@ describe("GitHub Copilot editor login reuse", () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  it("begins with the newest model of the account's own list for a person at a terminal, and asks nobody in a script", async () => {
+    const wasTerminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    for (const isTerminal of [true, false]) {
+      const home = mkdtempSync(path.join(tmpdir(), "omega-copilot-auth-"));
+      const asked: string[] = [];
+      Object.defineProperty(process.stdin, "isTTY", { value: isTerminal, configurable: true });
+      try {
+        const env = { HOME: home, OMEGA_HOME: home } as NodeJS.ProcessEnv;
+        const code = await authCommand(["login", "--github-copilot", "--reuse", "--accept-subscription-terms"], {
+          stdout: capture().stdout,
+          stderr: capture().stdout,
+          env,
+          store: new OmegaConnectStore({ dir: home }),
+          isTty: isTerminal,
+          fetch: async (input) => {
+            asked.push(String(input));
+            return Response.json(String(input).endsWith("/models")
+              ? { data: [{ id: "claude-sonnet-5.6" }, { id: "claude-sonnet-9" }] }
+              : { token: "copilot-token", expires_at: 4_000_000_000 });
+          },
+          readCopilot: async () => ({
+            ok: true,
+            credential: { vendor: "github-copilot", authMode: "oauth", secret: new RedactedSecret("gho-made-up", "github-copilot-oauth"), source: "reuse" }
+          })
+        });
+        expect(code).toBe(0);
+        expect(asked).toHaveLength(isTerminal ? 2 : 0);
+        const { startModel } = await import("./chat/start-default-model.js");
+        expect(startModel("github-copilot", "oauth", env)).toBe(isTerminal ? "claude-sonnet-9" : "claude-sonnet-5.6");
+        // It is no choice of the person: a later default can take its place.
+        expect(readFileSync(path.join(home, "config.json"), "utf8")).not.toContain("claude-sonnet-9");
+      } finally {
+        if (wasTerminal === undefined) delete (process.stdin as { isTTY?: boolean }).isTTY;
+        else Object.defineProperty(process.stdin, "isTTY", wasTerminal);
+        rmSync(home, { recursive: true, force: true });
+      }
+    }
+  });
 });

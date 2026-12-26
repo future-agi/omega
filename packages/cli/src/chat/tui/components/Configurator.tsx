@@ -56,7 +56,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
   const [sel, setSel, liveSel] = useLiveState(configuratorInitialIndex(options, currentName));
 
   usePickerInput((ch, key, pasted) => {
-    if (pasted) return;
+    if (pasted) return "for-message";
     const sel = liveSel();
     const action = modelPickerAction(ch, key, sel, options.length);
     if (action.kind === "select") {

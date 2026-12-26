@@ -23,7 +23,7 @@ Every off control below wins over the default and over `omega telemetry on`, and
 
 | Control | Scope | How to disable |
 | --- | --- | --- |
-| CLI subcommand | Persistent per user (`~/.omega/telemetry.json`) | `omega telemetry off` (also clears any queued offline events) |
+| CLI subcommand | Persistent per user (`~/.omega/telemetry.json`) | `omega telemetry off`, typed in a terminal (also clears any queued offline events). A chat that confines its commands does not let it change the setting: it says so and ends with an error |
 | Environment variable | Current command or shell | `OMEGA_TELEMETRY=0` (or `false` / `off`) |
 | Offline mode | Current command or shell | `OMEGA_OFFLINE=1` |
 | Standard Do Not Track | Current command or shell | `DO_NOT_TRACK=1` |

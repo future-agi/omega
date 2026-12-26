@@ -83,7 +83,7 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
       : new StudioReviewerNotes(request.context.metadata, from?.previousSteps, from?.checkpoint);
     if (reviewerNotes !== undefined) reviewerNotes.includeForms(request.reviewerNoteForms!);
     const attempt = () => runStudioAttempt(fixture, {
-      input: { ...request.context, input: request.input, signal: controller.signal },
+      input: { ...request.context, input: request.input, signal: controller.signal }, ...(request.runId === undefined ? {} : { runId: request.runId }),
       onEvent: async (event) => {
         // This is the durable recorder's transport, not the compact client/event-log projection.
         const json = agentWorkflowStreamEventToJson(event, true);

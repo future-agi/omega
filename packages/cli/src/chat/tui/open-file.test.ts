@@ -70,16 +70,17 @@ describe("the choices for a file", () => {
 
   it("opens it, or shows it in its folder", async () => {
     const one = play(REPORT);
-    expect(one.texts).toEqual(["Open it", "Show in its folder"]);
-    await one.choose("Open it");
-    await one.choose("Show in its folder");
+    expect(one.texts).toEqual(["Open the file", "Show in folder", "Copy the path"]);
+    await one.choose("Open the file");
+    await one.choose("Show in folder");
     expect(one.started).toEqual([`open ${REPORT.path}`, `open -R ${REPORT.path}`]);
     expect(one.said).toEqual([]);
   });
 
   it("shows a script only in its folder", () => {
     expect(play({ ...REPORT, name: "run.sh", showsItself: false }).texts).toEqual([
-      "Show in its folder",
+      "Show in folder",
+      "Copy the path",
     ]);
   });
 
@@ -92,17 +93,17 @@ describe("the choices for a file", () => {
 
   it("looks once more: a file that is gone, or a program now, is not opened", async () => {
     const gone = play(REPORT, { now: () => undefined });
-    await gone.choose("Open it");
+    await gone.choose("Open the file");
     expect([gone.started, gone.said]).toEqual([[], ["report.csv is not there any more."]]);
     const other = play(REPORT, { now: (file) => ({ ...file, showsItself: false }) });
-    await other.choose("Open it");
+    await other.choose("Open the file");
     expect(other.started).toEqual([]);
     expect(other.said).toEqual(["report.csv is another file now, so Omega did not open it."]);
   });
 
   it("says so when there is no program for it", async () => {
     const none = play(REPORT, { start: async () => ({ opened: false, errorCode: "ENOENT" }) });
-    await none.choose("Open it");
+    await none.choose("Open the file");
     expect(none.said).toEqual([`Omega found no program that opens ${REPORT.path}`]);
   });
 });

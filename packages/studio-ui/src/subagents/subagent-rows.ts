@@ -56,6 +56,7 @@ export function subagentStatusWords(node: StudioSubagent, times?: SubagentTimes)
   if (phase === "after") return SUBAGENT_RUNNING_AFTER_TURN;
   if (phase === "unknown") return `Status unknown since ${timeOfDay(times!.readAt)}`;
   const word = phase === "ended-after" ? ENDED_AFTER_WORDS[node.status]! : SUBAGENT_STATUS_WORDS[node.status];
+  if (node.status === "cancelled" && node.code === "turn_ended") return `${SUBAGENT_STATUS_WORDS.cancelled} because the turn ended`;
   if (node.status !== "failed") return word;
   if (node.code !== null) return `${word}: ${node.code}`;
   return node.exitCode === null ? word : `${word}: exit code ${node.exitCode}`;

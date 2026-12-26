@@ -378,7 +378,7 @@ describe("the team board holds every helper, on every route", () => {
     expect(board.counts()).toMatchObject({ all: 4, done: 4 });
     expect(lane?.sentence).toBe("All three are good.");
     expect(lane?.tokens).toMatchObject({ input: 700, output: 30 });
-    expect(lane?.steps.map((step) => step.words.doing)).toEqual(["reading many things at once"]);
+    expect(lane?.steps.map((step) => step.words.doing)).toEqual(["answering many things from what the model knows"]);
     expect(read.at(-1)?.tokens?.input).toBe(40);
   }, 90_000);
 

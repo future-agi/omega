@@ -5,6 +5,8 @@
  * CLI/TUI product analytics and crash reporting.
  */
 import {
+  readTelemetryState,
+  telemetryStatePath,
   resolveTelemetryConfig,
   setTelemetryEnabled,
   type TelemetryDisableReason,
@@ -81,8 +83,17 @@ export async function telemetryCommand(
     return 2;
   }
 
+  /** Said when the setting is not there afterwards: a command that a chat runs, for one, may not write into Omega's home. */
+  const notKept = (wish: "on" | "off"): number => {
+    const msg = `Not turned ${wish}: ${telemetryStatePath(env)} could not be changed. A command inside a chat may not change it: type \`omega telemetry ${wish}\` in a terminal, outside the chat.`;
+    if (json) io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
+    else errOut.write(`${msg}\n`);
+    return 1;
+  };
+
   if (sub === "off" || sub === "disable") {
     const status = setTelemetryEnabled(false, env);
+    if (readTelemetryState(env)?.enabled !== false) return notKept("off");
     discardTelemetryQueues(env);
     const resolved = resolveTelemetryConfig(env, { allowInTest: io.allowInTest === true });
     if (json) {
@@ -90,13 +101,15 @@ export async function telemetryCommand(
         `${JSON.stringify({ ok: true, enabled: resolved.enabled, reason: resolved.reason, statePath: status.statePath })}\n`,
       );
     } else {
-      io.stdout.write("Telemetry disabled. Queued offline events cleared.\n");
+      const left = loadTelemetryQueue(env).length;
+      io.stdout.write(`Telemetry disabled. ${left === 0 ? "Queued offline events cleared." : `${left} queued event(s) could not be deleted; while telemetry is off they are not sent.`}\n`);
     }
     return 0;
   }
 
   if (sub === "on" || sub === "enable") {
     setTelemetryEnabled(true, env);
+    if (readTelemetryState(env)?.enabled !== true) return notKept("on");
     const resolved = resolveTelemetryConfig(env, { allowInTest: io.allowInTest === true });
     if (json) {
       io.stdout.write(

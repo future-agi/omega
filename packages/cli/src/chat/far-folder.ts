@@ -140,6 +140,7 @@ export async function mayOpenFolder(
     return false;
   }
   const write = (text: string): void => void (io.stdout ?? process.stdout).write(text);
+  // Nothing of the folder is read before the answer, so what it starts by itself is asked about once it is open.
   const card = (): void =>
     write(
       wrapOutside(

@@ -208,6 +208,31 @@ describe("a refused answer", () => {
     expect(answers.takeRows()).toEqual([]);
   });
 
+  it("tells the model that the later answer passed its check instead of what was found, and only then", () => {
+    const { answers } = start();
+    const checked = (verificationStatus: string, runId: string) => ({
+      ...refusal("", false),
+      kind: "model.adversarial_verify.accepted" as const,
+      runId,
+      data: { verificationStatus },
+    });
+    const told = (...after: TraceEvent[]): string => {
+      answers.newTurn();
+      answers.refused(game);
+      answers.observe(refusal(game.flaw, false));
+      for (const event of after) answers.observe(event);
+      return String(answers.takeRows()[0]!.content);
+    };
+    const { runId } = refusal("", false);
+    // What was found is left out then: the model takes it for a fact, whatever stands beside it.
+    expect(told(checked("verified", runId))).toBe(
+      `${game.answer}\n\n[Omega went on working after this answer; the later answer was checked and is right]`,
+    );
+    // Nobody judged it, a helper's own answer passed, or nothing came after it.
+    for (const after of [[checked("abstained", runId)], [checked("verified", "a helper")], []])
+      expect(told(...after)).toMatch(/Omega went on working after it\]$/u);
+  });
+
   it("an answer after which the agent went on by itself stands in the same rows, a long one with its first and last part", () => {
     const { answers } = start();
     answers.wentOn("Row 1, Row 2, Ro", "output_truncation");

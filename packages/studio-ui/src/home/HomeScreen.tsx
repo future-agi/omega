@@ -34,7 +34,7 @@ import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
 import { switchedModelOf } from "../presets/useModelChoice.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";
-import { captureSendIdentity, sendIdentityCurrent, type SendIdentity } from "./send-identity.js";
+import { pageOf } from "../connection/account.js"; import { captureSendIdentity, samePerson, sendIdentityCurrent, type SendIdentity } from "./send-identity.js";
 import { HomeHistory } from "./HomeHistory.js";
 import { useHome } from "./useHome.js";
 import { useHomeKeys } from "./useHomeKeys.js";
@@ -69,8 +69,9 @@ interface HomeBook { readonly sends: PendingSend[]; readonly drafts: HeldText[];
 // Page-lifetime memory only. Neither retained drafts nor review-only sends are automatically replayed.
 const homeBooks = new WeakMap<object, HomeBook>();
 function bookFor(connection: object): HomeBook {
-  let book = homeBooks.get(connection);
-  if (book === undefined) { book = { sends: [], drafts: heldText(connection), listeners: new Set() }; homeBooks.set(connection, book); }
+  const page = pageOf(connection);
+  let book = homeBooks.get(page);
+  if (book === undefined) { book = { sends: [], drafts: heldText(page), listeners: new Set() }; homeBooks.set(page, book); }
   return book;
 }
 function changed(book: HomeBook): void { for (const listener of book.listeners) listener(); }
@@ -214,9 +215,11 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
       else send.problem = failure;
     } finally { send.busy = false; send.asking = false; changed(book); }
   };
+  // What another person typed or sent on this page is theirs alone: it stays in the book until they sign in again.
+  const sends = book.sends.filter((send) => samePerson(send.identity, identity));
   // Outside agent cards: a removed entry or a replacement project must never hide a retained send or lock new Home.
   // Nothing is said of a send while the sheet over this page asks for its key: nothing went out, and its card holds the words.
-  const reviewed = book.sends.filter((send) => !(send.asking === true && live && sendIdentityCurrent(connection, send.identity)
+  const reviewed = sends.filter((send) => !(send.asking === true && live && sendIdentityCurrent(connection, send.identity)
     && agents.some((entry) => entry.id === send.entry.id)));
   const review = reviewed.length === 0 ? null : (
     <section className="home-section" data-testid="home-send-review" aria-label="Send review">
@@ -258,9 +261,9 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   // No durable project UUID is available: even a same-descriptor reacceptance gets a new, empty send field.
   // Retired drafts stay separately selectable/copyable, including when their original card no longer exists.
   // Submitted text already retained by the pending-send review is shown there, not as a second recovery record.
-  const savedDrafts = book.drafts.filter((draft) =>
-    (draft.identity !== identity || !live || !agents.some((entry) => entry.id === draft.entry.id))
-    && !book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim()));
+  const savedDrafts = book.drafts.filter((draft) => samePerson(draft.identity, identity)
+    && (draft.identity !== identity || !live || !agents.some((entry) => entry.id === draft.entry.id))
+    && !sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim()));
   const wordsOf = (draft: HeldText) => draft.text !== "" ? draft.text : draft.raw ?? JSON.stringify(draft.input, null, 2);
   const draftReview = savedDrafts.length === 0 ? null : (
     <section className="home-section" data-testid="home-draft-review" aria-label="Saved input">

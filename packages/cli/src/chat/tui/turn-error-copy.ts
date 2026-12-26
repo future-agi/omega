@@ -231,6 +231,13 @@ export function formatTuiStartupException(error: unknown): string {
   if (isUnknownModelError(cause) || isUnknownModelResolutionMessage(cause)) {
     return line("Startup failed: that model isn't available.", UNKNOWN_MODEL_FIX);
   }
+  const [, twice] = /Tool already registered: ([\w.-]+)/u.exec(cause) ?? [];
+  if (twice !== undefined) {
+    return line(
+      `The chat did not start: two of its tools have the same name, ${twice}.`,
+      "Fix: omega mcp list shows your MCP servers. Remove one of the two that bring this tool, or add it under another name, and start omega again.",
+    );
+  }
   if (isStartupPermissionError(cause)) {
     return line(
       "Startup failed: the OS refused access to a file this session needs.",
@@ -466,6 +473,11 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Ask again if the tool still needs to run."
     ].join("\n");
   }
+  // This computer cannot hold a limit that was asked for, so it refuses every command: what asks for it, and what to set.
+  const limit = limitNotHeld(error);
+  if (limit !== undefined) {
+    return [`Tool ${toolName} did not run: ${LIMIT_NOT_HELD[limit]}. [${TUI_TOOL_SANDBOX_CODE}]`, ...wayOutOfLimit(limit)].join("\n");
+  }
   // GATE-CT-016 — the THIRD producer of a tool that did not run: the sandbox refused it by policy.
   // This module's own docstring already names sandbox denials as a case the one-size tail is wrong
   // for, and `formatTuiTurnError` classifies them for the TURN card, but the per-TOOL card kept
@@ -541,6 +553,7 @@ export function whyToolDidNotRun(card: string): string | undefined {
   if (card.startsWith("Tool was not executed because the provider failed")) return "the model did not answer";
   if (!/^Tool \S+ (?:was declined|was refused|was not run|was blocked|did not run|did not load)\b/u.test(card)) return undefined;
   if (/you chose deny|you declined/u.test(card)) return "you said no";
+  for (const words of Object.values(LIMIT_NOT_HELD)) if (card.includes(words)) return words;
   return card.includes("got no answer") ? "nobody answered" : outsideFolderWords(card) ?? (isTooLongToShow(card) ? "too long to show for a yes" : "not allowed here");
 }
 
@@ -562,4 +575,12 @@ function spendLimitCopy(error: unknown): string | undefined {
     ...(reached === null ? [UNCOUNTED_SPEND_TURN_HEADLINE, text] : [SPEND_LIMIT_TURN_HEADLINE, `${reached[1]}${reached[2]}`]),
     `[${TUI_TURN_CODE}]`
   ].join("\n");
+}
+
+import { LIMIT_NOT_HELD, limitNotHeld, wayOutOfLimit } from "../sandbox-policy.js";
+
+/** What to do about a command that this computer refuses, as its card says it; empty for any other card. */
+export function wayOutOnCard(card: string): readonly string[] {
+  const [first = "", ...rest] = card.split("\n");
+  return Object.values(LIMIT_NOT_HELD).some((words) => first.includes(words)) ? rest : [];
 }

@@ -35,10 +35,10 @@ let entry = 0;
 /** The story composer of a graph that declares no input (the JSON box), with one earlier input kept for it. */
 async function show(caller: StudioCaller, messageAgent = false): Promise<{ page: HTMLElement; entryId: string }> {
   const entryId = `graph-${entry += 1}`;
-  rememberInput(entryId, { topic: "refunds", depth: 2 });
   const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
   vi.spyOn(connection.api, "info").mockResolvedValue(info(caller));
   await connection.probe();
+  rememberInput(entryId, { topic: "refunds", depth: 2 });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

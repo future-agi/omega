@@ -399,6 +399,17 @@ describe("a chat startup that does not finish stops the MCP servers it launched"
   }, 60_000);
 });
 
+describe("a chat startup that takes long", () => {
+  it("says after a few seconds what it waits for, and that it ended when it gave up", async () => {
+    platformStep.run = () => new Promise<never>(() => {});
+    const chat = await launch([], { startupTimeoutMs: 6_000 });
+    await vi.waitFor(() => expect(chat.status.some(({ start }) => typeof start === "object")).toBe(true), { timeout: 15_000 });
+    expect(chat.status.find(({ start }) => typeof start === "object")!.start).toEqual({ waitsFor: "your tools and MCP servers" });
+    await vi.waitFor(() => expect(chat.status.at(-1)!.statusLabel).toBe("startup timeout"), { timeout: 15_000 });
+    expect(chat.status.some(({ start }) => start === "ended")).toBe(true);
+  }, 60_000);
+});
+
 describe("a chat startup that fails keeps what the user typed", () => {
   const failures: readonly {
     readonly name: string;

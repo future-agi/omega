@@ -136,8 +136,30 @@ describe("PickList", () => {
     expect(frame()).toContain("Something else");
     for (let i = 0; i < 30; i += 1) stdin.write(DOWN);
     await vi.waitFor(() => expect(marked(frame())).toBe("Line 30."));
-    expect(frame()).toContain("more below");
     expect(frame().split("\n").length).toBeLessThanOrEqual(18);
+  });
+
+  it("says how many more it has and that typing finds one, wherever the mark stands, and not while something is typed", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ id: `${i}`, words: `Line ${i}.` }));
+    const { stdin, frame } = list({ rows, terminalRows: 24 });
+    const shown = frame().split("\n").filter((line) => /Line \d/u.test(line)).length;
+    const more = `${60 - shown} more · type a name to find one`;
+    expect(frame()).toContain(more);
+    expect(frame()).not.toContain("Type to search");
+    for (let i = 0; i < 59; i += 1) stdin.write(DOWN);
+    await vi.waitFor(() => expect(marked(frame())).toBe("Line 59."));
+    expect(frame()).toContain(more);
+    stdin.write("line 5");
+    await vi.waitFor(() => expect(frame()).toContain("Search: line 5"));
+    expect(frame()).not.toContain("type a name");
+    expect(marked(frame())).toBe("Line 5.");
+  });
+
+  it("says that typing searches it when all of a long list is on the screen", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, words: `Line ${i}.` }));
+    const { frame } = list({ rows, terminalRows: 60 });
+    expect(frame()).toContain("Type to search");
+    expect(frame()).not.toContain("more");
   });
 
   it("a step back shows it as it was left: with the typed text", async () => {

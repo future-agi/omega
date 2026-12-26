@@ -259,7 +259,10 @@ async function startOnItsRoute(
         : start.actionable.summary;
       if (start.ok && refused === undefined) {
         for (const line of notices) options.onNotice?.(line);
-        return withLine({ ...start.runtime, reopened: true }, sessionRouteKept(route));
+        return withLine(
+          { ...start.runtime, reopened: true },
+          sessionRouteKept(route, env, workspaceRoot),
+        );
       }
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error); // a key file that is refused (its mode, a link)

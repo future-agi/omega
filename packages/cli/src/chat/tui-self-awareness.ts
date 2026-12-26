@@ -17,6 +17,8 @@ export interface OmegaTuiSelfAwarenessHooks {
   readonly events: readonly string[];
   /** Count of validation errors for entries the loader skipped while the valid hooks stay active. */
   readonly invalidEntries?: number;
+  /** Hooks that came into the project after the person's yes to it: they do not run until there is an answer about them. */
+  readonly waiting?: number;
 }
 
 /**
@@ -219,8 +221,10 @@ export function inspectTuiSelfAwarenessHooks(
   if (!loaded.ok && loaded.partial !== true) {
     return { status: "invalid", totalHooks: 0, events: [] };
   }
+  const waits = loaded.review?.waiting.length ?? 0;
+  const waiting = waits > 0 ? { waiting: waits } : {};
   if (loaded.totalHooks === 0 || loaded.hooksByEvent === undefined) {
-    return { status: "none", totalHooks: 0, events: [] };
+    return { status: "none", totalHooks: 0, events: [], ...waiting };
   }
   const events = [...loaded.hooksByEvent.entries()]
     .filter(([, hooks]) => hooks.length > 0)
@@ -230,6 +234,7 @@ export function inspectTuiSelfAwarenessHooks(
     totalHooks: loaded.totalHooks,
     events,
     ...(loaded.partial === true ? { invalidEntries: loaded.errors?.length ?? 0 } : {}),
+    ...waiting,
   };
 }
 
@@ -391,8 +396,10 @@ function formatHooksCompact(hooks: OmegaTuiSelfAwarenessHooks | undefined): stri
 
 function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasHooksCmd: boolean): string {
   const cmdHint = hasHooksCmd ? " (`/hooks`)" : "";
+  const waits = hooks?.waiting ?? 0;
+  const waiting = waits > 0 ? `${waits} in \`.omega/hooks.json\` that came later and do not run until the person says yes to ${waits === 1 ? "it" : "them"} (\`/trust\`)` : "";
   if (hooks === undefined || hooks.status === "none") {
-    return `none configured in \`.omega/hooks.json\`${cmdHint}`;
+    return waiting !== "" ? `none active; ${waiting}${cmdHint}` : `none configured in \`.omega/hooks.json\`${cmdHint}`;
   }
   if (hooks.status === "untrusted") {
     return `withheld until workspace is trusted (\`/trust\`, \`.omega/hooks.json\`)${cmdHint}`;
@@ -403,7 +410,7 @@ function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasH
   const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0
     ? `; ${hooks.invalidEntries} validation error${hooks.invalidEntries === 1 ? "" : "s"}, those entries skipped`
     : "";
-  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${skipped}${cmdHint}`;
+  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${skipped}${waiting !== "" ? `; ${waiting}` : ""}${cmdHint}`;
 }
 
 function formatSkillsCompact(input: OmegaTuiSelfAwarenessInput): string {

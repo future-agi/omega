@@ -120,7 +120,14 @@ const READERS: ReadonlyMap<string, (receipt: JsonObject) => Part[]> = new Map([
         const part = textAt(one, "item");
         return text === undefined
           ? []
-          : [{ ...(part === undefined ? {} : { part }), text, isFinished: true }];
+          : [
+              {
+                ...(part === undefined ? {} : { part }),
+                text,
+                isFinished: true,
+                why: "from what the model knows, nothing was looked up",
+              },
+            ];
       }),
   ],
   [

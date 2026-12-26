@@ -167,7 +167,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2214-2218`.
+Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2218-2222`.
 
 </details>
 

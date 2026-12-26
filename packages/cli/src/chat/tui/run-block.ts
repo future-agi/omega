@@ -27,6 +27,7 @@ import {
   type WrittenCall,
 } from "./run-state.js";
 import { freeSearchWaitsSince, WHY_SEARCH_WAITS } from "../free-search-notice.js";
+import { withoutMark } from "./page.js";
 import { stepName, stepPhrase } from "./step-names.js";
 import {
   cells,
@@ -205,7 +206,7 @@ export function createRunBlock(
     const live = [...s.running.values()].find((step) => !step.own);
     if (live?.printed === undefined || isSmall() || s.window.calm) return [];
     if (secondRow?.key.startsWith(`now ${live.row.seq} `) !== true) return [];
-    const text = `  ${fit(live.printed.trim(), width() - 2)}`;
+    const text = `  ${fit(withoutMark(live.printed).trim(), width() - 2)}`;
     return [{ first: false, mark: "", text, warn: false, quoted: true }];
   };
 

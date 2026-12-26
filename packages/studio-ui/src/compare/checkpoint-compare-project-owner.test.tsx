@@ -73,6 +73,10 @@ it.each(["reconnect", "ready probe", "api replacement"])("drops old project comp
       await act(async () => { void connection.useKey("fixture-key"); });
       expect(connection.api).not.toBe(originalApi);
       expect(host.querySelector("output")?.textContent).toBe("Original");
+      // Until the server has answered for the other key, the page is as it was.
+      expect(row()).toContain("Original left value");
+      await act(async () => { info.resolve(); await connection.probe(); });
+      expect(host.querySelector("output")?.textContent).toBe("Replacement");
     } else {
       await act(async () => { if (change === "reconnect") connection.networkBack(); await connection.probe(); });
       expect(connection.api).toBe(originalApi);

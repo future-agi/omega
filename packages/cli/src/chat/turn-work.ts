@@ -16,6 +16,7 @@ import {
 import { heldSecretValuesNow, stringifyRedacted } from "../connect/known-secret-values.js";
 import { cutForDisplay } from "../display-cut.js";
 import { ownField, regExpTest } from "../own-fields.js";
+import { isOpenElsewhere } from "./live-sessions.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { saysTurnEnded } from "./turn-work-done.js";
 
@@ -36,7 +37,16 @@ export interface TurnWork {
   /** Of a turn that still ran when it was saved: the files with its older steps (running-steps.ts). */
   readonly files?: readonly string[];
   /** Set when they were read: the saved chat that names them, and what stands in it. */
-  readonly fromFiles?: { readonly recordId: string; readonly work: TurnWork };
+  readonly fromFiles?: SavedPlace;
+  /** Set when they left this conversation and not the saved chat: another window has it open, and the turn can still run there. */
+  readonly leftThere?: SavedPlace;
+}
+
+/** A saved chat, and what stands in it of the turn. */
+interface SavedPlace {
+  readonly recordId: string;
+  readonly sessionId?: string | undefined;
+  readonly work: TurnWork;
 }
 
 export const STEPS_FILE_NAME = /^steps-\d{1,16}-[0-9a-f]{8}\.jsonl$/u;
@@ -155,8 +165,11 @@ function textOfResult(result: ToolResult): string {
   }
 }
 
+const hasFiles = (work: TurnWork): boolean =>
+  ownField(work, "files") !== undefined || ownField(work, "leftThere") !== undefined;
+
 export const withTurnWork = (row: Message, work: TurnWork | undefined): Message =>
-  work === undefined || (work.rows.length === 0 && ownField(work, "files") === undefined)
+  work === undefined || (work.rows.length === 0 && !hasFiles(work))
     ? row
     : {
         ...row,
@@ -189,7 +202,22 @@ export function dropTurnWork(history: Message[]): void {
  * they stay: who stops the work to ask something goes on with it afterwards.
  */
 export function dropAnsweredTurnWork(history: Message[], message: string): void {
-  if (!isQuestionOnlyUserInput(message)) dropTurnWork(history);
+  if (isQuestionOnlyUserInput(message)) return;
+  history.forEach((row, index) => {
+    history[index] = withoutAnswered(row);
+  });
+}
+
+function withoutAnswered(row: Message): Message {
+  const work = turnWorkOf(row);
+  if (work === undefined || ownField(work, "leftThere") !== undefined) return row;
+  const from = ownField(work, "fromFiles");
+  const sessionId = from === undefined ? undefined : ownField(from, "sessionId");
+  const plain = withoutTurnWork(row);
+  // Without them in the saved chat its files would go, and a turn that still runs in the other window writes into them.
+  if (from === undefined || sessionId === undefined || !isOpenElsewhere(sessionId)) return plain;
+  const { steps, text } = work;
+  return withTurnWork(plain, { steps, text, rows: [], leftThere: from });
 }
 
 /** The same for a saved chat in which an older version went on: it had the answer, and left the steps in the file. */
@@ -325,9 +353,9 @@ const saysGoOn = (message: string): boolean =>
       .replace(/,/gu, ""),
   );
 
-/** Its steps stand in files that were not read: the row has the list of them in its text. */
+/** Its steps stand in files that were not read, or left the conversation: the row has the list of them in its text. */
 const isUnread = (work: TurnWork): boolean =>
-  ownField(work, "files") !== undefined && ownField(work, "fromFiles") === undefined;
+  hasFiles(work) && ownField(work, "fromFiles") === undefined;
 
 const placeOf = (work: TurnWork): { readonly ranAt?: string } => {
   const ranAt = ownField(work, "ranAt");
@@ -377,6 +405,8 @@ export const LAST_STEPS_CAN_BE_MISSING =
 export function savedTurnWork(row: Message, recordId?: string): JsonObject | undefined {
   const work = turnWorkOf(row);
   if (work === undefined) return undefined;
+  const there = ownField(work, "leftThere");
+  if (there !== undefined) return there.recordId === recordId ? savedWork(there.work) : undefined;
   const from = ownField(work, "fromFiles");
   if (from === undefined) return savedWork(work);
   // The row is saved as it stood, also by a second window on a running chat. Another saved chat gets the steps themselves.

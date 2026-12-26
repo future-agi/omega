@@ -290,6 +290,16 @@ export function setAutoThemeBackground(background: "light" | "dark" | undefined,
   terminalGround = { background, ...(background !== undefined && colour !== undefined ? { colour } : {}) };
 }
 
+/** The terminal's background as it is known now, with its colour when the terminal has said it. */
+export function measuredGround(): { readonly background?: "light" | "dark" | undefined; readonly colour?: string | undefined } {
+  return terminalGround;
+}
+
+/** How this terminal is drawn on, as registered below. */
+export function tuiColourDepth(): ColourDepth {
+  return terminalDepth;
+}
+
 /** Register how this terminal is drawn on: a hex means nothing to one without 24-bit colour. */
 export function setTuiColourDepth(depth: ColourDepth): void {
   terminalDepth = depth;

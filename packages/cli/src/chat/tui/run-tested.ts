@@ -38,7 +38,7 @@ const CHECKS =
   /\b(?:(?:npm|pnpm|yarn|bun)(?: run)? (?:build|compile|lint|typecheck|type-check|check)(?::[\w:-]+)?|(?:go|cargo|dotnet|mvn|mvnw|gradle|gradlew) (?:build|check|vet|clippy|compile|package)|tsc|eslint|mypy|pyright)(?![\w-])/gu;
 
 /** Ends a command that runs beside the chat. To read what one printed is not the same: that can be the result of other tests. */
-const STOPS_A_JOB = /(?:^|:)shell_kill$/iu;
+export const STOPS_A_JOB = /(?:^|:)shell_kill$/iu;
 
 export interface Proof {
   tests: TestRun | undefined;
@@ -105,7 +105,9 @@ export function noteProof(
       ...resultOf(done, output, exitedWell),
       all: command.allTests && !command.elsewhere,
       call: done.call ?? done.about,
-      name: command.name,
+      // The script in front of them did not fail: the row speaks of the tests.
+      name:
+        end.state === "failed" && command.failsAsTests && !command.tests ? THE_TESTS : command.name,
       afterChange: proof.changed,
       why: whyFailed(done),
     };
@@ -115,7 +117,7 @@ export function noteProof(
       proof.skippedThen = Math.min(proof.skippedThen ?? Infinity, tests.counts?.skipped ?? 0);
     } else if (tests.passed && ranAgain(tests, proof.failed)) proof.failed = undefined;
     proof.tests = tests;
-    proof.since = command.effect === "canChange" && !command.testsLast ? "step" : undefined;
+    proof.since = command.changesAfterTests ? "step" : undefined;
     return;
   }
   if (command.effect === "canChange" || end.state === "cut") proof.since ??= "step";
@@ -141,7 +143,7 @@ function resultOf(
   const all = readTestOutput(output);
   const { counts, failedFiles, isBroken, provesPass } =
     all.counts === undefined ? readTestOutput(`${output}\n${end.tail.join("\n")}`) : all;
-  const isSeen = end.state === "ok" && command?.endsAsAll === true && exitedWell;
+  const isSeen = end.state === "ok" && command?.endShowsTests === true && exitedWell;
   const nothing = {
     passed: undefined,
     counts: undefined,
@@ -151,13 +153,18 @@ function resultOf(
   };
   if (counts !== undefined && counts.failed > 0) return { ...nothing, passed: false, counts };
   if (failedFiles > 0 || isBroken) return { ...nothing, passed: false, failedFiles };
-  const { endsAsAll = false, showsTests = false, testsLast = false, tests = false } = command ?? {};
+  const {
+    endShowsTests = false,
+    showsTests = false,
+    testsLast = false,
+    tests = false,
+  } = command ?? {};
   if (end.state === "failed") {
     // No test failed, but the program did: too little was covered, or it broke off.
-    if (counts === undefined || tests || (testsLast && endsAsAll))
+    if (counts === undefined || tests || (testsLast && endShowsTests))
       return { ...nothing, passed: false };
     // `npm test && npm run build`: the tests were over when the other one began.
-    return endsAsAll ? { ...nothing, passed: true, counts } : nothing;
+    return endShowsTests ? { ...nothing, passed: true, counts } : nothing;
   }
   if (all.isEmpty) return { ...nothing, isEmpty: true };
   if (isSeen || (showsTests && provesPass)) return { ...nothing, passed: true, counts };
@@ -195,13 +202,19 @@ const SHORT_OUTPUT_LINES = 5;
 /** Words of a line that says itself that something is wrong. The last line of a server that was stopped says where it listens. */
 const SAYS_WRONG =
   /\b(?:can(?:not|['’]t)|could(?: not|n['’]t)|not (?:found|a|an|in|allowed|permitted|supported|recognized|defined|exist)|no (?:such|module|space|rule)|does(?: not|n['’]t)|unable|denied|refused|rejected|forbidden|unauthorized|missing|invalid|illegal|unknown|unexpected|unsupported|unrecognized|expected|required|requires|must|already (?:exists|in use)|timed out|exceeded|too (?:many|few|long|large)|fatal|abort(?:ed|ing)?|conflict|usage)\b|\*{3}|^\W*error: /iu;
-const SOUNDS_GOOD = /\b(?:as expected|no (?:\w+ )?(?:errors?|problems?|conflicts?))\b/iu;
+const SOUNDS_GOOD =
+  /^\d|\b(?:0 \w+|copied|ready|done|succe\w+|restart|the expected|as expected|no (?:\w+ )?(?:errors?|problems?|conflicts?))\b/iu;
+
+/** npm ends with where and what it ran, and the reason stands above. */
+const NPM_ABOUT_ITSELF =
+  /^\W*npm (?:error|ERR!)(?:\s*$|\s+(?:code|errno|path|workspace|location|command|cwd|syscall|signal|A complete log)\b)/u;
 
 /** Why a command failed in the words of its output, without the name of the error: `Cannot find package 'left-pad'`. */
 export function whyFailed({ kind, end }: DoneStep): string | undefined {
   if (end.state !== "failed" || end.result === "" || end.result === "without output")
     return undefined;
   if (kind !== "run") return end.result;
+  if (NPM_ABOUT_ITSELF.test(end.result)) return undefined;
   const why = end.result
     .replace(
       /^[\s✖✗✘×●*>|-]*(?:npm (?:error|ERR!) )?(?:(?:Uncaught )?\w*(?:Error|error|ERROR)(?: ?\[\w+\]| [A-Z]+\d+)?: )?/u,

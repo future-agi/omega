@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:7201-7224": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/models.ts:7263-7268": [{ "text": "", "sha": "bf065fb4c367" }],
       "packages/core/src/models.ts:741-778": [{ "text": "readonly provider?: {", "sha": "985698a89931" }],
-      "packages/core/src/one-key-gateway.ts:1006-1030": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "c5d1701e8165" }],
+      "packages/core/src/one-key-gateway.ts:1018-1042": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "c5d1701e8165" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
       "packages/core/src/open-router-options.ts:162-380": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
       "packages/core/src/runtime.ts:1699-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],

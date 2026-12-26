@@ -20,7 +20,7 @@ export function isRetryableHttpStatus(status: number): boolean {
 }
 
 /** A 429 that waiting cannot cure: the account is out of quota or credit, not briefly over a rate. */
-const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|enforced_spend_limit_reached|reached your (?:specified (?:workspace )?)?API usage limits/i;
 /** Gemini says this of its limit per minute too: with a wait of at most five minutes and no day named, it passes. */
 const UNCLEAR_QUOTA = /exceeded your current quota|plan and billing/i;
 const PER_DAY = /per[ _-]?(?:day|week|month)/i;
@@ -154,7 +154,7 @@ export async function modelProviderHttpError(providerId: string, response: Respo
   const rateLimit = modelProviderRateLimitFromHeaders(response.headers, Date.now(), retryAfterMs);
   // The status, the wait and the class come from the body as it is; only what is shown is masked.
   return withMaskedText(withNamedWait(response.headers, withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
-    `Model provider ${providerId} failed: ${response.status} ${detail}${errorMessageBody(maskErrorBody(response, (text) => maskSentHeaders(response, mask?.(text) ?? text)), body)}`,
+    `Model provider ${providerId} failed: ${response.status} ${detail}${errorMessageBody(maskErrorBody(response, (text) => maskSentHeaders(response, mask?.(text) ?? text)), body)}${usedUpPlanNote(response)}`,
     response.status,
     retryAfterMs,
     errorType,
@@ -191,7 +191,7 @@ function withMaskedText(error: ModelProviderHttpError, mask: (text: string) => s
  * The wait a vendor asks for, in ms: `retry-after-ms`, then `retry-after` (seconds or an HTTP date), then
  * the smallest of the `x-ratelimit-reset-*` durations (`20ms`, `7.66s`, `2m59.5s`, `1h2m`). Undefined if none.
  */
-export function retryAfterMsFromHeaders(headers: Headers, now: number = Date.now()): number | undefined {
+export function retryAfterMsFromHeaders(headers: Headers, now: number = answerClock(headers)): number | undefined {
   const msHeader = headers.get("retry-after-ms");
   const ms = Number(msHeader);
   if (msHeader !== null && msHeader.trim() !== "" && Number.isFinite(ms) && ms >= 0) return ms;
@@ -210,14 +210,14 @@ export function retryAfterMsFromHeaders(headers: Headers, now: number = Date.now
     if (ms !== undefined) resets.push(ms);
   });
   // Which limit tripped is unknown, so wait for the soonest reset: if that was not the one, the next 429 asks again.
-  return resets.length > 0 ? Math.min(...resets) : undefined;
+  return resets.length > 0 ? Math.min(...resets) : limitEndWaitMs(headers, now);
 }
 
 /** Capture only numeric allowance headers and reset timestamps; response bodies remain untrusted text. */
 export function modelProviderRateLimitFromHeaders(
   headers: Headers,
   now: number = Date.now(),
-  retryAfterMs: number | undefined = retryAfterMsFromHeaders(headers, now)
+  retryAfterMs: number | undefined = retryAfterMsFromHeaders(headers, answerClock(headers, now))
 ): ModelProviderRateLimitMetadata | undefined {
   const numberHeader = (names: readonly string[]): number | undefined => {
     for (const name of names) {
@@ -260,6 +260,7 @@ export function modelProviderRateLimitFromHeaders(
 }
 
 function resetAtMsFromHeaders(headers: Headers, now: number, retryAfterMs: number | undefined): number | undefined {
+  const ahead = answerClock(headers, now) - now;
   for (const name of [
     "anthropic-ratelimit-requests-reset",
     "anthropic-ratelimit-tokens-reset",
@@ -270,11 +271,11 @@ function resetAtMsFromHeaders(headers: Headers, now: number, retryAfterMs: numbe
     const value = headers.get(name);
     if (value === null || value.trim() === "") continue;
     const seconds = Number(value);
-    if (Number.isFinite(seconds) && seconds >= 0) return seconds > 10_000_000_000 ? seconds : now + seconds * 1000;
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds > 10_000_000_000 ? seconds - ahead : now + seconds * 1000;
     const duration = durationMs(value);
     if (duration !== undefined) return now + duration;
     const date = Date.parse(value);
-    if (Number.isFinite(date)) return date;
+    if (Number.isFinite(date)) return date - ahead;
   }
   return retryAfterMs !== undefined ? now + retryAfterMs : undefined;
 }
@@ -317,11 +318,11 @@ function withheldGatewayHttpError(error: unknown, evidence: OneKeyGatewayEvidenc
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { registerWithheldGatewayHttpError } from "./one-key-gateway-evidence.js";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 import { maskSentBearerTokens } from "./vertex-token-guard.js";
 import { maskSentHeaders } from "./sent-key-mask.js";
 import { markModelHttpAnswerBodyCut } from "./model-gateway-error-resend.js";
-import { errorMessageBody, maskErrorBody } from "./provider-error-body.js";
+import { answerClock, errorMessageBody, maskErrorBody } from "./provider-error-body.js";
 
 // After the imports it reads: compiled to CommonJS, an import runs where it stands (scripts/check-late-imports.mjs).
 registerWithheldGatewayHttpError(withheldGatewayHttpError);
@@ -342,7 +343,45 @@ function withNamedWait(headers: Headers, error: ModelProviderHttpError): ModelPr
     const value = headers.get(name);
     if (value !== null) named.set(name, value);
   }
-  const value = retryAfterMsFromHeaders(named);
-  if (value !== undefined) Object.defineProperty(error, Symbol.for("omega.model-error.named-wait"), { value });
+  const now = Date.now();
+  const clock = answerClock(headers, now);
+  // For the moments that stand only in the body: the CLI reads them (chat/asked-wait.ts).
+  if (clock !== now) Object.defineProperty(error, Symbol.for("omega.model-error.clock-ahead"), { value: clock - now });
+  const end = limitEndWaitMs(headers, clock);
+  const asked = retryAfterMsFromHeaders(named, clock);
+  // A used-up plan can ask for a short wait too, and is still used up after it.
+  const value = asked === undefined ? end : isUsedUpClaudePlan(headers) ? Math.max(asked, end ?? 0) : asked;
+  if (value !== undefined && value <= LONGEST_LIMIT_MS) Object.defineProperty(error, Symbol.for("omega.model-error.named-wait"), { value });
   return error;
+}
+
+const isUsedUpClaudePlan = (headers: Headers): boolean => regExpTest(/^\s*rejected\s*$/iu, headers.get("anthropic-ratelimit-unified-status") ?? "");
+
+/**
+ * The wait until a used-up limit ends, for the headers that name a moment and not a wait: `anthropic-ratelimit-unified-reset`
+ * of a Claude plan (Unix seconds), and `x-ratelimit-reset` when nothing is left (Unix milliseconds at OpenRouter, seconds
+ * elsewhere). Undefined for a moment that is over or more than a year away.
+ */
+function limitEndWaitMs(headers: Headers, now: number): number | undefined {
+  const moment = isUsedUpClaudePlan(headers) ? headers.get("anthropic-ratelimit-unified-reset")
+    : headers.get("x-ratelimit-remaining")?.trim() === "0" ? headers.get("x-ratelimit-reset") : null;
+  const unix = moment === null || moment.trim() === "" ? Number.NaN : Number(moment);
+  const wait = (unix < 100_000_000_000 ? unix * 1000 : unix) - now;
+  return wait > 0 && wait <= LONGEST_LIMIT_MS ? Math.ceil(wait) : undefined;
+}
+
+/** A wait that is longer than a year is no wait that anybody meant. */
+const LONGEST_LIMIT_MS = 366 * 86_400_000;
+
+/**
+ * Said after the body of a 429 when only a header tells that the plan of the account is used up: the body of a Claude plan
+ * reads like a limit per minute, and GitHub Copilot's is no more than `quota exceeded`. The CLI reads the words
+ * (chat/usage-limit-error.ts). A Claude plan can also be used up for one kind of model alone.
+ */
+function usedUpPlanNote(response: Response): string {
+  const { status, headers } = response;
+  if (status !== 429) return "";
+  if (!isUsedUpClaudePlan(headers)) return headers.get("x-ratelimit-exceeded")?.trim().toLowerCase() === "quota_exceeded" ? " Plan usage limit reached." : "";
+  const isForOneKind = /^seven_day_(?:opus|sonnet)$/.test(headers.get("anthropic-ratelimit-unified-representative-claim")?.trim() ?? "");
+  return isForOneKind ? " Plan usage limit reached for this model." : " Plan usage limit reached.";
 }

@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { modelErrorHttpStatus } from "@omega/core";
 import type { ProviderCredential } from "../connect/provider-credential.js";
 import { ownServerHost } from "../connect/own-server-host.js";
 import type { EndedMark } from "../connect/store.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { signInAllowedCandidates } from "../sign-in-policy.js";
-import { waitInWords } from "./asked-wait.js";
+import { atMoment, namedWaitMs, untilMoment, usedUpMs } from "./asked-wait.js";
 import {
   accountFailureKind,
+  type ProviderUsageStatus,
   providerReasonExcerpt,
   providerUsageStatusFromError,
   withoutQuotedText,
@@ -30,6 +32,7 @@ const ACCESS_ENDS = [
   "expired",
   "refused",
   "plan used up",
+  "limit used up",
   "not in the plan",
   "no credit",
   "no access",
@@ -46,6 +49,8 @@ export interface EndedAccess {
   readonly short: string;
   /** What the saved entry remembers; undefined for an end that passes by itself at a time nobody named. */
   readonly mark?: EndedMark;
+  /** When a used-up plan or limit works again, if the provider named it. */
+  readonly until?: number;
 }
 
 type Sent = Pick<
@@ -56,18 +61,20 @@ type Sent = Pick<
 const isGone = (why: AccessEnd | undefined): boolean =>
   why === "revoked" || why === "expired" || why === "refused";
 
-/** What the provider's reply says ended, if anything did. */
-export function accessEnd(reply: string): AccessEnd | undefined {
+/** What the provider's reply says ended, if anything did. `usage`: what its error says of the limit, on the clock of this computer. */
+export function accessEnd(reply: string, usage?: ProviderUsageStatus): AccessEnd | undefined {
   const said = withoutQuotedText(reply);
   if (/\bfailed: (?:(?:408|5\d\d)\b|\d{3}\s*<)/u.test(said)) return undefined; // a server in trouble, or a page in its place
   if (/\busage_not_included\b/u.test(said)) return "not in the plan";
-  switch (accountFailureKind(said)) {
+  switch (accountFailureKind(said, usage)) {
     case "revoked":
     case "auth":
       if (/revoked|invalidated/iu.test(said)) return "revoked";
       return /\bexpired\b/iu.test(said) ? "expired" : "refused";
     case "usage":
       return "plan used up";
+    case "limit":
+      return "limit used up";
     case "quota":
       return "no credit";
     case "copilot":
@@ -96,19 +103,26 @@ export function endedAccess(
     return undefined;
   const reply = error instanceof Error ? error.message : String(error);
   if (refusedModelAdvice(reply, asked) !== undefined) return undefined;
-  const why = accessEnd(reply);
+  const wait = namedWaitMs(error, now);
+  const said = accessEnd(reply, providerUsageStatusFromError(error, now));
+  // A limit that lasts longer than a retry waits is used up, also when a header alone says how long.
+  const lasts = usedUpMs(error, now) > 0 && (said === "no credit" || (said === undefined && modelErrorHttpStatus(error) === 429));
+  const why = lasts ? "limit used up" : said;
   if (why === undefined) return undefined;
   if (isGone(why) && sent.renewalCutOff?.() === true) return undefined; // nobody said no to the renewal
   const until =
-    why === "plan used up" ? providerUsageStatusFromError(error, now)?.resetAtMs : undefined;
+    wait > 0 && (why === "plan used up" || why === "limit used up") ? now + wait : undefined;
+  // The other models of the account still answer, so the saved entry remembers nothing.
+  const isOneModel = why === "limit used up" || reply.includes("Plan usage limit reached for this model.");
   const mark: EndedMark = { why, ...(until !== undefined ? { until } : {}) };
   const reason = why === "no access" ? providerReasonExcerpt(reply) : undefined;
   return {
     vendor: sent.vendor,
     why,
-    sentence: endedSentence(sent, mark, env, now, reason),
+    sentence: endedSentence(sent, mark, env, now, reason, why === "plan used up" && isOneModel),
     short: endedInShort(sent, why),
-    ...(why === "no credit" || (why === "plan used up" && until === undefined) ? {} : { mark }),
+    ...(why === "no credit" || isOneModel || (why === "plan used up" && until === undefined) ? {} : { mark }),
+    ...(until === undefined ? {} : { until }),
   };
 }
 
@@ -226,6 +240,7 @@ function endedSentence(
   env: NodeJS.ProcessEnv,
   now: number,
   reason?: string,
+  isForModel = false,
 ): string {
   const maker = makerName(sent.vendor);
   const account = accountName(sent.vendor);
@@ -238,7 +253,9 @@ function endedSentence(
     case "expired":
       return `${start} has expired.`;
     case "plan used up":
-      return `Your ${account} plan is used up${until === undefined ? "" : ` for the next ${waitInWords(until - now)}`}.`;
+      return `Your ${account} plan is used up${isForModel ? " for this model" : ""}${until === undefined ? "" : ` ${untilMoment(until, now)}`}.`;
+    case "limit used up":
+      return `Your ${maker} limit is used up${until === undefined ? "" : ` ${untilMoment(until, now)}`}.`;
     case "not in the plan":
       return `Your ${account} plan does not cover these requests.`;
     case "no credit":
@@ -257,6 +274,8 @@ function endedInShort({ vendor, authMode }: Sent, why: AccessEnd): string {
   switch (why) {
     case "plan used up":
       return `${account} plan used up`;
+    case "limit used up":
+      return `${maker} limit used up`;
     case "not in the plan":
       return `not in the ${account} plan`;
     case "no credit":
@@ -357,7 +376,7 @@ export const backWords = (messages: number): string =>
  * comes from a place that only they can change. Undefined while there is a choice.
  */
 export function onlyWayOn(
-  { vendor, why }: EndedAccess,
+  { vendor, why, until }: EndedAccess,
   sent: Sent,
   choices: readonly AccessChoice[],
   env: NodeJS.ProcessEnv,
@@ -371,6 +390,8 @@ export function onlyWayOn(
   const first =
     why === "no credit"
       ? `Add credit there, or ${key}`
+      : until !== undefined
+      ? `Send your message again ${atMoment(until)}, or ${key}`
       : `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
   return `${first} and start Omega again.`;
 }

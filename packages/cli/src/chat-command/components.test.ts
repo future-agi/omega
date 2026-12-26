@@ -95,7 +95,7 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(unknownChatTuiFlags(["--model", "--bogus"])).toEqual(["--bogus"]);
   });
 
-  it.each([["--print", "omega chat \"<message>\""], ["--prompt", "omega chat \"<message>\""], ["--resume", "--continue"], ["--base-url", "--backend gateway"]])("names omega chat's own way for %s", (flag, way) => {
+  it.each([["--message", "omega chat \"<message>\""], ["--output-format", "--json"], ["--resume", "--continue"], ["--base-url", "--backend gateway"]])("names omega chat's own way for %s", (flag, way) => {
     expect(formatUnknownChatTuiFlagError([flag]).split("\n")[1]).toContain(way);
   });
 

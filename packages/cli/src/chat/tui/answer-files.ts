@@ -154,6 +154,22 @@ export interface FileOfChat {
   readonly path: string;
   /** It opens with the program of the computer. Everything else is only shown in its folder. */
   readonly showsItself: boolean;
+  /** What Omega did with it: "new", "changed, +12 −3", "only read". */
+  readonly word?: string;
+  /** The lines that Omega changed in it, as far as they are kept. Missing for a file that Omega did not change. */
+  readonly lines?: () => FileLines | undefined;
+}
+
+/** The changed lines of one file. */
+export interface FileLines {
+  /** As `git diff` writes them. */
+  readonly diff: string;
+  /** The numbers in it are those of the file as it is now. */
+  readonly hasNumbers: boolean;
+  /** Why they are not, or why there are no lines, in a sentence. */
+  readonly why?: string;
+  readonly added: number;
+  readonly removed: number;
 }
 
 export interface FilesOfChat {

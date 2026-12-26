@@ -299,8 +299,9 @@ export function SessionPicker({ theme, sessions, elsewhere = [], folder, running
     return true;
   };
   /** A key of the question before a chat of another folder. True when it was answered with yes. */
-  const answerKey = (ch: string, key: SessionPickerKey, pasted: boolean, chat: OtherFolderChat): "closed" | "drop" | undefined => {
-    if (pasted || /^\d$/u.test(ch) || parseMouseEvent(ch) !== undefined) return "drop";
+  const answerKey = (ch: string, key: SessionPickerKey, pasted: boolean, chat: OtherFolderChat): "closed" | "drop" | "for-message" | undefined => {
+    if (pasted) return "for-message";
+    if (/^\d$/u.test(ch) || parseMouseEvent(ch) !== undefined) return "drop";
     const action = modelPickerAction(ch, key, live.current.answer, 2);
     if (action.kind === "move") {
       questionClock.tookKey();

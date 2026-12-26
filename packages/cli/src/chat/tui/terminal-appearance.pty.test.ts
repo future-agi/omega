@@ -94,7 +94,7 @@ function drive(input: {
       ...input.env,
     },
     cols: 80,
-    rows: 24,
+    rows: 20, // too low for the star, which has colours of its own (start-star.test.ts): these tests are about words
     osc11: input.osc11 ?? null,
     osc11Delay: input.delay ?? 0,
     da1: input.da1 ?? true,
@@ -238,7 +238,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
 
   it.each([["at once", 0], ["a second late", 1]])("an ordinary start asks once and waits for nothing; a light window that answers %s", async (_when, delay) => {
     const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor" }, osc11: WHITE, delay,
-      steps: [["wait", "What should we do?", 150], ["send", "hello"], ["sleep", 5]] });
+      steps: [["wait", "What should we do?", 150], ["send", "hello"], ["wait", "Do you trust the folder", 150], ["sleep", 1]] });
     expect(run.failedWait).toBeNull();
     expect([run.osc11Queries, run.da1Queries]).toEqual([1, 1]);
     const set = coloursSet(run.raw).map((colour) => colour.code);

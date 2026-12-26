@@ -9,6 +9,7 @@ import {
 } from "./directory-trust.js";
 import {
   LINE_MODE_TRUST_LATER_NOTE,
+  LINE_MODE_TRUST_NO_CHANGE,
   LINE_MODE_TRUST_QUESTION,
   runLineModeTrustCard
 } from "./directory-trust-line-card.js";
@@ -26,6 +27,7 @@ async function askCard(
   readonly decision: DirectoryTrustDecision | undefined;
   readonly output: string;
   readonly questions: readonly string[];
+  readonly sent: readonly string[];
   readonly workspace: string;
   readonly env: NodeJS.ProcessEnv;
 }> {
@@ -39,6 +41,7 @@ async function askCard(
   const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home };
   const chunks: string[] = [];
   const questions: string[] = [];
+  const sent: string[] = [];
   let index = 0;
   const decision = await runLineModeTrustCard({
     workspaceRoot: workspace,
@@ -47,6 +50,7 @@ async function askCard(
     write: (text) => {
       chunks.push(text);
     },
+    send: (message) => void sent.push(message),
     readAnswer: async (question) => {
       questions.push(question);
       const next = index < answers.length ? answers[index] : undefined;
@@ -54,7 +58,7 @@ async function askCard(
       return next;
     }
   });
-  return { decision, output: chunks.join(""), questions, workspace, env };
+  return { decision, output: chunks.join(""), questions, sent, workspace, env };
 }
 
 describe("directory-trust-line-card", () => {
@@ -99,6 +103,31 @@ describe("directory-trust-line-card", () => {
     const trusted = await askCard(["trust\n"], { atStart: true });
     expect(trusted.output).not.toContain("Directory trusted");
     expect(savedDirectoryTrustDecision({ workspaceRoot: trusted.workspace, env: trusted.env })).toBe("trusted");
+  });
+
+  it("gives a sentence on as a message, and nothing else", async () => {
+    for (const atStart of [true, false]) {
+      for (const [answer, sent] of [
+        ["1. fix the login page\n", ["1. fix the login page"]],
+        ["Trust me, fix it\n", ["Trust me, fix it"]],
+        ["修\n", ["修"]],
+        ["/help\n", ["/help"]],
+        ["continue\n", ["continue"]],
+        ["\n", []],
+        ["3\n", []],
+        ["later\n", []],
+        ["yes\n", []],
+        ["d\n", []],
+        ["trust\n", []],
+      ] as const) {
+        const run = await askCard([answer], { atStart });
+        expect([answer, run.sent]).toEqual([answer, sent]);
+        if (sent.length > 0) {
+          expect(savedDirectoryTrustDecision({ workspaceRoot: run.workspace, env: run.env })).toBeUndefined();
+          expect(run.output).toContain(atStart ? "You have not said whether you trust" : LINE_MODE_TRUST_NO_CHANGE);
+        }
+      }
+    }
   });
 
   it('"trust\\n" trusts and records the decision', async () => {

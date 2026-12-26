@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as foreignReaders from "../../connect/foreign-readers.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { AUTH_MENU_REUSABLE_LOGINS } from "./auth-menu-offers.js";
+import { CUSTOM_MODEL_ENTRY, modelRowsForVendor } from "./model-catalog.js";
 
 // Synthetic isolated homes only. The real Codex reader and Connect store are used, never Keychain.
 const roots: string[] = [];
@@ -14,7 +15,7 @@ afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
 });
-function machine(saved: "codex" | "claude-code" | "gemini" | "copilot") {
+function machine(saved: "codex" | "claude-code" | "gemini" | "copilot", fetch?: typeof globalThis.fetch) {
   const root = mkdtempSync(path.join(os.tmpdir(), "tui2-login-")); roots.push(root);
   const home = path.join(root, "home"); const omegaHome = path.join(root, "omega"); const workspaceRoot = path.join(root, "ws");
   for (const dir of [home, omegaHome, workspaceRoot]) mkdirSync(dir, { recursive: true });
@@ -35,7 +36,7 @@ function machine(saved: "codex" | "claude-code" | "gemini" | "copilot") {
   }
   vi.stubEnv("HOME", home); vi.stubEnv("CODEX_HOME", path.join(home, ".codex")); vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(home, ".claude"));
   const controller = createLiveTuiController({ args: ["--model", "echo"], workspaceRoot,
-    io: { env: { HOME: home, OMEGA_HOME: omegaHome, OMEGA_BRAIN_DIR: path.join(root, "brain") } } });
+    io: { env: { HOME: home, OMEGA_HOME: omegaHome, OMEGA_BRAIN_DIR: path.join(root, "brain") }, ...(fetch !== undefined ? { fetch } : {}) } });
   controllers.push(controller); return { controller, omegaHome };
 }
 function storedVendors(home: string): string[] {
@@ -93,5 +94,30 @@ describe("GitHub Copilot editor login reuse", () => {
     expect(await controller.loginReuse!(["github-copilot"])).toMatchObject({ ok: true, vendor: "github-copilot" });
     expect(read).toHaveBeenCalledOnce();
     expect(storedVendors(omegaHome)).toContain("github-copilot");
+  });
+  it("brings the models that GitHub lists for that account and a chat can use", async () => {
+    const list = [{ id: "claude-sonnet-5.6" }, { id: "gpt-6.3-astra", supported_endpoints: ["/responses"] }];
+    const { controller } = machine("copilot", async (input) =>
+      Response.json(String(input).endsWith("/models") ? { data: list } : { token: "copilot-token", expires_at: 4_000_000_000 }));
+    expect(await controller.loginReuse!(["github-copilot"])).toEqual({ ok: true, vendor: "github-copilot", models: ["claude-sonnet-5.6"] });
+  });
+  it("a chat that was signed in before asks for them when /model opens, and shows them there", async () => {
+    let list = ["claude-sonnet-5.6"];
+    const asked: string[] = [];
+    const { controller } = machine("copilot", async (input) => {
+      asked.push(new URL(String(input)).host);
+      return Response.json(String(input).endsWith("/models") ? { data: list.map((id) => ({ id })) } : { token: "copilot-token", expires_at: 4_000_000_000 });
+    });
+    const rows = () => modelRowsForVendor("github-copilot", "claude-sonnet-5.6", undefined, undefined, "oauth").map(({ id }) => id);
+    controller.refreshModelOptions!();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(asked.filter((host) => host.includes("github"))).toEqual([]); // nobody has signed in
+    await controller.loginReuse!(["github-copilot"]);
+    expect(asked).toContain("api.githubcopilot.com");
+    list = ["gemini-4-hydrogen", "claude-sonnet-5.6", "claude-haiku-4.5"];
+    controller.refreshModelOptions!();
+    await vi.waitFor(() => expect(rows()).toEqual([...list, CUSTOM_MODEL_ENTRY]), { timeout: 5_000 });
+    // Not for a company that is not connected.
+    expect(modelRowsForVendor("github-copilot", "claude-sonnet-5.6", undefined, undefined, "oauth", undefined, false).map(({ id }) => id)).not.toContain("gemini-4-hydrogen");
   });
 });

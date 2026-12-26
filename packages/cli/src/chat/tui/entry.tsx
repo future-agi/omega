@@ -677,6 +677,8 @@ export async function prepareChatTuiLaunch(
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
       model = startModel(named, savedVendors.get(named), managedEnv);
     }
+    // Its model is only being looked for: the name of the address stands there meanwhile.
+    if (backend !== undefined && model === "echo" && unlistedProvider(backend, managedEnv) !== undefined) model = backend;
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
       storedChoice = await personChatChoice(cfgArgs, managedEnv) ?? await addedEndpointChoice(cfgArgs, managedEnv);
     }
@@ -1110,3 +1112,4 @@ import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProv
 import { chatHasOwnScreen, forgetChatScreen, viewHasOwnScreen } from "./use-own-screen.js";
 import { firstScreen } from "../first-screen.js";
 import { nameOnScreen } from "../terminal-text-sanitizer.js";
+import { unlistedProvider } from "../../connect/model-registry-providers.js";

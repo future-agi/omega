@@ -7,7 +7,7 @@
       "packages/core/src/models.ts:1747-2058": [{ "text": "export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions {", "sha": "62a87426a861" }],
       "packages/core/src/models.ts:3044-3051": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
       "packages/core/src/models.ts:7187-7205": [{ "text": "}", "sha": "8e64ec36665c" }],
-      "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
+      "packages/core/src/one-key-gateway.ts:1018-1034": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/structured-output-native.ts:188-202": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "12fb85f5557b" }],

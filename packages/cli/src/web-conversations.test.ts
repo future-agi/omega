@@ -312,7 +312,11 @@ describe("the conversations of the omega web page", () => {
     await say(handle, "what did you add?");
     await page.until(() => page.turns[1]?.state === "done");
     const later = JSON.stringify(requests.at(-1)!.messages);
-    expect(later).toContain("[a check found something in this answer: there is no test for it.");
+    // The page keeps what was found; the model reads that the later answer passed its check instead.
+    expect(later).toContain(
+      "[Omega went on working after this answer; the later answer was checked and is right]",
+    );
+    expect(later).not.toContain("[a check found something");
   });
 
   it("Stop ends the model call; the page and the model keep that it was stopped", async () => {

@@ -146,7 +146,7 @@ export function UndoQuestion({ theme, plan, onAnswer, onStrayInput, draft }: Und
   // There is no fill behind the question, so what has to be read takes the colour that reads in every window.
   const plainText = readInEveryWindow(theme.text);
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <Box flexDirection="column" marginY={1}>
       <Text bold color={plainText}>
         {plan.question}
       </Text>

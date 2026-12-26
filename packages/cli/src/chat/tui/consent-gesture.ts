@@ -669,7 +669,8 @@ function pressedKeyOf(part: Part): string | undefined {
 
 function* textPart(raw: string, kind: "text" | "paste"): Generator<Part> {
   const text = printableRun(raw);
-  if (text !== undefined) yield { kind, text };
+  // A paste that is only a line end says nothing, so it is no message either.
+  if (text !== undefined && (kind === "text" || !/^\n+$/u.test(text))) yield { kind, text };
 }
 
 /** What a person sees as single signs. */

@@ -64,7 +64,7 @@ export function slashCommandRequiresArgument(entry: SlashCommandArgumentPolicyEn
   if (primary === undefined) {
     return false;
   }
-  const tokens = tokenizeUsageForm(primary);
+  const tokens = tokenizeUsageForm(primary.replace(/\s\([^)]*\)/gu, "")); // `(in a terminal only)` is a remark and no word to type
   if (tokens[0] !== entry.name) {
     return false;
   }

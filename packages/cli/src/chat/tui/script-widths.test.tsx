@@ -259,13 +259,13 @@ describe.each(Object.keys(TERMINALS))("on a terminal %s", (table) => {
     for (const line of LINES) {
       const { rows, terminal } = await screenOf([card(line)], 110, 40, table);
       const place = (text: string): number => rows.findIndex((row) => row.trimEnd() === text);
-      const top = place(" Omega wants to run write notes.txt");
-      const [yes, no] = [place("   Yes"), place(" ❯ No")];
-      const bottom = place(" Or write what it should do instead.");
+      const top = place("Omega wants to run write notes.txt");
+      const [yes, no] = [place("  Yes"), place("❯ No")];
+      const bottom = place("Or write what it should do instead.");
       expect(top, rows.join("\n")).toBeGreaterThanOrEqual(0);
       expect([yes, no, bottom], rows.join("\n")).toEqual([no - 1, no, no + 2]);
       expect(no, rows.join("\n")).toBeGreaterThan(top);
-      expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[1]]);
+      expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[0]]);
       expect(rows.join("").replace(/\s/gu, ""), rows.join("\n")).toContain(
         line.replaceAll(" ", ""),
       );
@@ -287,12 +287,12 @@ describe.each(Object.keys(TERMINALS).filter((table) => table !== UNKNOWN))(
         const buffer = terminal.buffer.active;
         const folded = rows.filter((_, y) => buffer.getLine(y)?.isWrapped === true);
         expect(folded, rows.join("\n")).toEqual([]); // the terminal folded no row
-        expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[1]]);
+        expect(columnsOf(terminal, "❯"), rows.join("\n")).toEqual([[0]]);
         expect(rows.join("").replace(/\s/gu, ""), rows.join("\n")).toContain(
           line.replaceAll(" ", ""),
         );
         const at = (text: string): number => rows.findIndex((row) => row.startsWith(text));
-        heights.add(at(" ❯ No") - at(" Omega wants"));
+        heights.add(at("❯ No") - at("Omega wants"));
       }
       expect(heights.size).toBe(2); // some of them did wrap
     });

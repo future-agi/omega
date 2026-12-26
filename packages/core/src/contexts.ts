@@ -235,7 +235,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     const digestsAttached = sessionDigestAttachedLines.has(request); // a playbook its outcomes retired is not offered again
     const hits = rawHits.filter((hit) => !(digestsAttached && sessionDigestOf(hit.record) !== undefined) && !isRetiredPlaybook(hit.record));
     onlyZeroHitSearches &&= (query.limit ?? 0) > 0 && hits.length === 0;
-    return hits;
+    return notInConversation(request.input, hits); // whichever search it is, also the ones that fill free places
   };
   const recallStartedAt = Date.now();
   // A store that is down must not take the run with it: recall degrades to nothing, and the detail says why.
@@ -256,7 +256,6 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...((() => { const d = canonicalContextDay(ownDataValue(request.options, "currentDate")); return d !== undefined ? { now: d } : resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}; })()),
       limit: searchLimit()
     }; results = await search(primaryQuery);
-    if (assemblyRecallText(request.options) === undefined && query !== projectSemanticGoal(request.input.input)) results = notInConversation(request.input, results);
     const ownText = assemblyRecallText(request.options) === undefined ? ownRecallText(request.input) : undefined;
     if (ownText !== undefined) {
       // An extra search: if it fails, what the wider one found stands.

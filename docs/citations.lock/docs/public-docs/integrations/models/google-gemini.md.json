@@ -20,7 +20,7 @@
       "packages/core/src/models.ts:9201-9203": [{ "text": "}", "sha": "84139ea794d1" }],
       "packages/core/src/models.ts:927-932": [{ "text": "/**", "sha": "1c3ee307b273" }],
       "packages/core/src/models.ts:933-940": [{ "text": "/**", "sha": "4e5aae6aee3d" }],
-      "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
+      "packages/core/src/one-key-gateway.ts:1018-1034": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/vertex-auth.ts:281-285": [{ "text": "// Gemini 3.x 400s a replayed tool turn when any function call lacks a thought_signature — including the", "sha": "db93e85d8d2b" }],

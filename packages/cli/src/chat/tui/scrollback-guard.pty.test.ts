@@ -133,8 +133,8 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 /** The last non-blank row on screen: the status bar, when nothing has cut the bottom of the frame. */
 const lastRow = (screen: string): string => screen.split("\n").filter((line) => line.trim().length > 0).at(-1) ?? "";
 
-const NO_ROW = /^ +(?:❯ )?No$/mu;
-const ANSWER_ROW = /^ +(?:❯ )?(?:Yes|No|Show the )/u;
+const NO_ROW = /^(?:❯ | {2})No$/mu;
+const ANSWER_ROW = /^(?:❯ | {2})(?:Yes|No|Show the )/u;
 /** The rows of a question, from its headline to the last of its answers. */
 const cardRows = (screen: string): readonly string[] => {
   const rows = screen.split("\n");
@@ -228,10 +228,10 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await vi.waitFor(() => expect(viewport(harness.terminal), "the slash menu is open").toContain("Enter chooses · Esc back"), { timeout: 5_000 });
       await pause(150);
       const menu = viewport(harness.terminal);
-      // The whole list is on screen: an empty row, the first of its ten lines, the hint, the message box.
+      // The whole list is on screen: an empty row, the first of its lines, how many more there are, the hint, the message box.
       expect(menu, "the menu's top was cut").toMatch(/\n\s*\n {2}❯ model {2,}Choose the AI model/u);
-      expect([...menu.matchAll(/^ {2}[❯ ] [\w-]+ {2,}\S/gmu)], menu).toHaveLength(10);
-      expect(menu, "the menu's end was cut").toMatch(/\n {2}Enter chooses · Esc back\n─+\n❯ \//u);
+      expect([...menu.matchAll(/^ {2}[❯ ] [\w-]+ {2,}\S/gmu)], menu).toHaveLength(rows < 20 ? 9 : 10);
+      expect(menu, "the menu's end was cut").toMatch(/\n {4}\d+ more · type to find one\n {2}Enter chooses · Esc back\n─+\n❯ \//u);
       expect(lastRow(menu), "the status bar was cut").toContain(STATUS.model);
       await expectIntact(harness, "slash menu", { list: "open" });
       await press(harness, "h", "e");
@@ -307,11 +307,11 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
         // The whole card is on screen: its headline, what it changes, and its answers.
         expect(screen, `${card.id}: the headline was cut`).toContain(headline);
         // Sixty lines have no room at any of these sizes, so a line that shows them stands in the place of the yes.
-        expect(screen, `${card.id}: the answers were cut`).toMatch(card === WRITE_CARD ? /^ +(?:❯ )?Show the rest first, \d+ more lines$/mu : /^ +(?:❯ )?Yes$/mu);
+        expect(screen, `${card.id}: the answers were cut`).toMatch(card === WRITE_CARD ? /^(?:❯ | {2})Show the rest first, \d+ more lines$/mu : /^(?:❯ | {2})Yes$/mu);
         expect(screen, `${card.id}: the answers were cut`).toMatch(NO_ROW);
         expect(lastRow(screen), `${card.id}: the status bar was cut`).toContain(STATUS.model);
         if (card === EDIT_CARD) expect(screen).toContain("+status: ready for review");
-        if (card === WRITE_CARD) expect(drawn.some((row) => /^ +(?:❯ )?Yes/u.test(row)), `${card.id}: a yes before it was read`).toBe(false);
+        if (card === WRITE_CARD) expect(drawn.some((row) => /^(?:❯ | {2})Yes/u.test(row)), `${card.id}: a yes before it was read`).toBe(false);
         await expectIntact(harness, `${card.id} card`);
         await press(harness, ESC);
         await pause(250);

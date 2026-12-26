@@ -40,11 +40,11 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function server(calls: JsonObject[] = []): McpClient {
+function server(calls: JsonObject[] = [], name = "note"): McpClient {
   return {
     listTools: async () => [
       {
-        name: "note",
+        name,
         description: "Leave a note.",
         inputSchema: { type: "object", properties: { text: { type: "string" } } },
       },
@@ -196,6 +196,7 @@ describe("the gate", () => {
     await ask(tool);
     await ask(tool);
     expect(cards).toHaveLength(2);
+    approvals.clear();
     whileOpen = () => approvals.clear();
     await ask(tool, { text: "b" });
     await ask(tool, { text: "b" });
@@ -295,7 +296,7 @@ it("the card says what a session answer covers", () => {
 });
 
 describe("the full-screen chat", () => {
-  async function chat(answer: "session" | "always") {
+  async function chat(answer: "session" | "always", name = "note") {
     const env = { OMEGA_HOME: process.env.OMEGA_HOME! };
     recordDirectoryTrustDecision({
       workspaceRoot: folder,
@@ -312,7 +313,7 @@ describe("the full-screen chat", () => {
       supports: ["text"] as const,
       generate: async (request) => {
         offered = (request.tools ?? []).map(({ name }) => name);
-        const wants = offered.includes("work_note");
+        const wants = offered.includes(`work_${name}`);
         if (!wants) return { content: "done" };
         if (asked) {
           answered = true;
@@ -320,7 +321,7 @@ describe("the full-screen chat", () => {
           return { content: "done" };
         }
         asked = true;
-        const call = { id: `t${calls.length}`, name: "work_note", arguments: { text: "a" } };
+        const call = { id: `t${calls.length}`, name: `work_${name}`, arguments: { text: "a" } };
         return { content: "", toolCalls: [call] };
       },
     };
@@ -331,7 +332,7 @@ describe("the full-screen chat", () => {
         sessionStore: new InMemoryDurableRunStore(),
         workspace: folder,
         env,
-        mcpClientFactory: () => server(calls),
+        mcpClientFactory: () => server(calls, name),
       },
       args: ["--model", provider.id, "--max-retries", "0", "--no-society-auto", "--session", "s"],
       workspaceRoot: folder,
@@ -394,7 +395,8 @@ describe("the full-screen chat", () => {
   }, 120_000);
 
   it("asks again at once when an always rule is revoked", async () => {
-    const { ctrl, turn } = await chat("always");
+    // Its name does not say what it does, so a yes covers the very same call and can be saved.
+    const { ctrl, turn } = await chat("always", "jot");
     try {
       expect(await turn()).toBe(1);
       expect(await turn()).toBe(1);

@@ -140,3 +140,15 @@ function parts(text: string, at: number): boolean {
 function inRun(code: number): boolean {
   return code > 0x20 && code < 0x7f && code !== 0x22 && code !== 0x3c && code !== 0x3e;
 }
+
+/**
+ * The time now on the clock of the server that sent an answer with these headers, in Unix milliseconds; `now`, the time of
+ * this computer, when they do not tell it. A moment that the server names, such as the end of a limit, is one on its clock:
+ * read on a clock that is seven seconds behind, a limit of a minute lasts longer than a minute.
+ */
+export function answerClock(headers: Headers, now: number = Date.now()): number {
+  const date = headers.get("date");
+  const at = date === null ? Number.NaN : Date.parse(date);
+  // The header names a whole second, which can be nearly over.
+  return Number.isFinite(at) ? at + 999 : now;
+}

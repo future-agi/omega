@@ -11,7 +11,7 @@ import {
   type ChatCompletionSource
 } from "./input-completion.js";
 import { askAgainAfterStop } from "../after-stop.js";
-import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js"; import { readSharedStore } from "../output-mask-stream.js";
+import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js"; import { readSharedStore } from "../output-mask-stream.js"; import { nameOnScreen } from "./terminal-text-sanitizer.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function lineSource(
@@ -610,7 +610,8 @@ function resolveCompletionSource(completion?: readonly string[] | ChatCompletion
 export function createReadlineCompleter(completion: ChatCompletionSource): AsyncCompleter {
   return (input, callback) => {
     Promise.resolve(completion(input))
-      .then((result) => callback(null, result))
+      // Node writes these names on the terminal and into the line as they are.
+      .then(([names, word]) => callback(null, [names.filter((name) => nameOnScreen(name) === name), word]))
       .catch(() => callback(null, [[], input]));
   };
 }

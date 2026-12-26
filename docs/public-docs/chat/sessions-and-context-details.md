@@ -77,7 +77,7 @@ At a terminal `/context` names the project's memory blocks only when it has some
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-91`. The memory store path is `packages/cli/src/chat-command.ts:1154-1182`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:108-114`, `:942-946` and `:1940-1943`; the `scope` object is at `:1087-1094`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-91`. The memory store path is `packages/cli/src/chat-command.ts:1160-1188`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:108-114`, `:942-946` and `:1940-1943`; the `scope` object is at `:1087-1094`.
 
 </details>
 
@@ -183,7 +183,7 @@ The estimate leaves out recalled memory, skills and other text the runtime adds 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:72-90`, `packages/cli/src/chat-command.ts:3609-3610`, `packages/cli/src/chat/tui/context-ledger.ts:201-203`, `packages/core/src/context-budget.ts:39-52`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:72-90`, `packages/cli/src/chat-command.ts:3621-3622`, `packages/cli/src/chat/tui/context-ledger.ts:232-234`, `packages/core/src/context-budget.ts:39-52`.
 
 </details>
 

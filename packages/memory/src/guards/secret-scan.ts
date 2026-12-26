@@ -166,19 +166,88 @@ function mapSpanToOrigin(start: number, end: number, origin: KeptPieces | undefi
 const isLineBreak = (code: number): boolean => code === 13 || code === 10;
 const isBlank = (code: number): boolean => code === 32 || code === 9;
 
+const isWordEnd = (code: number): boolean =>
+  (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x5f;
+
+/** Rows are joined up to here, because the pattern engine cannot read a word of many megabytes; a token that is open there goes on, up to twice as far. */
+const LONG_ENOUGH = 1_000_000;
+/** No token is as long. */
+const LONGEST_TOKEN = 65_536;
+
+const isTokenPart = (code: number): boolean => isWordEnd(code) || code === 0x2d || code === 0x2e;
+
+/** Whether the text from `at` on begins with `letters`, when it is read without its line breaks. */
+function goesOnWith(letters: string, text: string, at: number): boolean {
+  let i = at;
+  for (const letter of letters) {
+    while (i < text.length && (isLineBreak(text.charCodeAt(i)) || isBlank(text.charCodeAt(i)))) i += 1;
+    if (text[i] !== letter) return false;
+    i += 1;
+  }
+  return true;
+}
+
+/**
+ * How many characters lie between the last beginning of a JWT in the word that ends at `end` and that place, when the word
+ * is read without its line breaks. Undefined when it holds none, so that no token can go on in the row that begins at `next`.
+ */
+function openTokenLength(text: string, from: number, end: number, next: number): number | undefined {
+  let length = 0;
+  let after = "";
+  for (let i = end - 1; i >= from && length < LONGEST_TOKEN; ) {
+    if (isTokenPart(text.charCodeAt(i))) {
+      after = text[i]! + after.slice(0, 2);
+      length += 1;
+      i -= 1;
+      if (after === "eyJ") return length;
+      // The beginning itself can be broken. Many a word ends with "e", so only the next row tells.
+      if (length < 3 && "eyJ".startsWith(after) && goesOnWith("eyJ".slice(length), text, next)) return length;
+      continue;
+    }
+    let isBroken = false;
+    const gap = i;
+    while (i >= from && (isLineBreak(text.charCodeAt(i)) || isBlank(text.charCodeAt(i)))) {
+      isBroken ||= isLineBreak(text.charCodeAt(i));
+      i -= 1;
+    }
+    if (i === gap || !isBroken) return undefined;
+  }
+  return undefined;
+}
+
 /**
  * `text` without its line breaks and the spaces and tabs around them, so secrets split across lines (such as multi-line
- * JWTs) are still detected in linear time.
+ * JWTs) are still detected in linear time. `keepsTokenStarts`: a line that begins like a JWT keeps the break in front of it, below one that ends with a letter.
  */
-function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: string; readonly origin: KeptPieces } {
+function collapseLineBreaksForSecretScan(text: string, keepsTokenStarts: boolean): { readonly collapsed: string; readonly origin: KeptPieces } {
   const kept = new KeptPieces(text);
+  let joined = 0;
+  /** Where the rows that are joined now begin, and how long they are when it is looked again whether to end them. */
+  let from = 0;
+  let look = LONG_ENOUGH;
   for (let i = 0; i < text.length; ) {
     const start = i;
     while (i < text.length && !isLineBreak(text.charCodeAt(i))) i += 1;
     let end = i;
     if (i < text.length) while (end > start && isBlank(text.charCodeAt(end - 1))) end -= 1;
     kept.keep(start, end);
+    joined += end - start;
+    const at = i;
     while (i < text.length && (isLineBreak(text.charCodeAt(i)) || isBlank(text.charCodeAt(i)))) i += 1;
+    if (at >= text.length) continue;
+    let isEnded = keepsTokenStarts && end > start && isWordEnd(text.charCodeAt(end - 1)) && text.startsWith("eyJ", i);
+    if (!isEnded && joined > look) {
+      const open = joined > 2 * LONG_ENOUGH ? undefined : openTokenLength(text, from, end, i);
+      isEnded = open === undefined;
+      // Until the token would be too long, or in the next row where its beginning is broken.
+      look = joined + (open === undefined || open < 3 ? 0 : LONGEST_TOKEN - open);
+    }
+    if (isEnded) {
+      kept.keep(at, at + 1);
+      joined = 0;
+      from = i;
+      look = LONG_ENOUGH;
+    }
   }
   return { collapsed: kept.joined(), origin: kept };
 }
@@ -212,7 +281,18 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp, mar
 const JWT_COMPACT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
 /** How a JWT begins, with whatever {@link collapseLineBreaksForSecretScan} may take out of it. */
 const JWT_START_ACROSS_LINES = /e[ \t\r\n]*y[ \t\r\n]*J/;
+/** A line that begins like a JWT below one that ends with a letter: joined, they are one word, and the JWT does not begin it. */
+const JWT_BELOW_A_WORD = /[A-Za-z0-9_][ \t]*[\r\n][ \t\r\n]*eyJ/;
 const JWT_SPACED_DOT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}\b/g;
+
+/** Whether the first part of a JWT names the way it was signed, as every one does. */
+function isTokenHeader(part: string): boolean {
+  try {
+    return atob(part.replaceAll("-", "+").replaceAll("_", "/")).includes('"alg"');
+  } catch {
+    return false;
+  }
+}
 
 /**
  * JWT detector: catches standard JWTs, JWTs padded with zero-width/invisible characters, JWTs with
@@ -242,12 +322,16 @@ const jwtDetector: GuardDetector = {
       record(mapSpanToOrigin(match.index, match.index + value.length, origin), value);
     }
     if ((clean.includes("\n") || clean.includes("\r")) && regExpTest(JWT_START_ACROSS_LINES, clean)) {
-      const { collapsed, origin: collapsedOrigin } = collapseLineBreaksForSecretScan(clean);
-      for (const match of regExpMatchAll(collapsed, JWT_COMPACT_PATTERN)) {
-        const value = match[0];
-        if (match.index === undefined || value.length === 0) continue;
-        const cleanSpan = mapSpanToOrigin(match.index, match.index + value.length, collapsedOrigin);
-        record(mapSpanToOrigin(cleanSpan.start, cleanSpan.end, origin), value);
+      for (const keepsTokenStarts of regExpTest(JWT_BELOW_A_WORD, clean) ? [false, true] : [false]) {
+        const { collapsed, origin: collapsedOrigin } = collapseLineBreaksForSecretScan(clean, keepsTokenStarts);
+        for (const match of regExpMatchAll(collapsed, JWT_COMPACT_PATTERN)) {
+          const value = match[0];
+          if (match.index === undefined || value.length === 0) continue;
+          // Below a line that ends with a letter, rows of other things begin with "eyJ" too, such as the cursors of a list.
+          if (keepsTokenStarts && !isTokenHeader(value.slice(0, value.indexOf(".")))) continue;
+          const cleanSpan = mapSpanToOrigin(match.index, match.index + value.length, collapsedOrigin);
+          record(mapSpanToOrigin(cleanSpan.start, cleanSpan.end, origin), value);
+        }
       }
     }
     return findings;
@@ -607,6 +691,54 @@ const knownKeyDetector: GuardDetector = {
   }
 };
 
+/** No key or token is as long as this. */
+const ENDLESS_WORD = 100_000;
+const isInWord = (code: number): boolean =>
+  (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) ||
+  code === 0x2b || code === 0x2d || code === 0x2e || code === 0x2f || code === 0x3d || code === 0x5f || code === 0x7e;
+
+/** The runs of the characters of keys and tokens that are longer than any key, and `text` with blanks in their places. */
+function withoutEndlessWords(text: string): { readonly words: readonly GuardSpan[]; readonly rest: string } {
+  const words: GuardSpan[] = [];
+  const rest: string[] = [];
+  let kept = 0;
+  for (let i = 0; i < text.length; ) {
+    const start = i;
+    while (i < text.length && isInWord(text.charCodeAt(i))) i += 1;
+    if (i - start > ENDLESS_WORD) {
+      words.push({ start, end: i });
+      rest.push(text.slice(kept, start), " ".repeat(i - start));
+      kept = i;
+    }
+    i += 1;
+  }
+  return { words, rest: rest.join("") + text.slice(kept) };
+}
+
+/**
+ * `detector` for texts with a word of many megabytes, such as the source map in a built file: the pattern engine gives up on
+ * one that follows the beginning of a key (a RangeError). Such a word is masked whole then, and the rest is read without it.
+ */
+const readsEndlessWords = (detector: GuardDetector): GuardDetector => ({
+  ...detector,
+  scan(text) {
+    try {
+      return detector.scan(text);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      const { words, rest } = withoutEndlessWords(text);
+      if (words.length === 0) throw error;
+      const masked = words.map((span): GuardFinding => ({
+        detector: detector.id,
+        class: detector.class,
+        span,
+        redactedPreview: redactedPreviewOf(text.slice(span.start, span.end))
+      }));
+      return [...masked, ...detector.scan(rest)];
+    }
+  }
+});
+
 /**
  * The built-in secret/PII detector set. Ordered secrets-first so overlapping spans (e.g. a
  * basic-auth URL whose credentials also look like an email) are attributed to the secret class.
@@ -639,14 +771,14 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`), including line-wrapped or zero-width-padded forms.
   jwtDetector,
   // Credentials embedded in URLs: scheme://user:password@host...
-  regexDetector("secret.basic-auth-url", "secret", /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
+  regexDetector("secret.basic-auth-url", "secret", /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]*:[^\s/@]+@[^\s"']+/gi),
   loneTokenDetector,
   regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g, "@"), // a run without an address is read once
   // Compact E.164 phone numbers (+ country code, 8-15 digits total).
   regexDetector("pii.phone-e164", "pii", /\+[1-9]\d{7,14}\b/g),
   creditCardDetector,
   phoneNumberDetector
-];
+].map(readsEndlessWords);
 
 /** Run every built-in secret/PII detector over one string. Pure; no network, no model. */
 export function scanSecretsAndPii(text: string): readonly GuardFinding[] {

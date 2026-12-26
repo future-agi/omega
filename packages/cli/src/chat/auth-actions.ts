@@ -236,7 +236,7 @@ const API_KEY_PREFIXES: readonly (readonly [prefix: RegExp, vendor: ConnectVendo
   [/^sk-ant-/u, "anthropic"],
   [/^sk-or-/u, "openrouter"],
   [/^sk-(?:proj|svcacct|admin)-/u, "openai"],
-  [/^AIza/u, "google"],
+  [/^(?:AIza|AQ\.)/u, "google"], // `AQ.`: every key that Google AI Studio has made since 28 May 2026
   [/^gsk_/u, "groq"],
   [/^xai-/u, "xai"],
   [/^nvapi-/u, "nvidia"],
@@ -307,4 +307,10 @@ export async function modelsOfKey(vendor: string, key: string, env: NodeJS.Proce
   const { modelsForKey } = await import("../connect/model-list-refresh.js");
   const listed = await modelsForKey({ vendor: v, baseUrl: VENDOR_PROFILES[v].baseUrl ?? "", key }, env, fetchImpl).catch(() => undefined);
   return listed !== undefined && listed.length > 0 ? listed : undefined;
+}
+
+/** The same for an account that somebody just signed in to: only GitHub Copilot tells such a sign-in its models. */
+export async function modelsOfSignIn(credential: ConnectCredential | undefined, env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): Promise<readonly string[] | undefined> {
+  if (credential?.vendor !== "github-copilot" || (fetchImpl === fetch && env.VITEST !== undefined)) return undefined;
+  return await (await import("../connect/copilot-models.js")).copilotModels(credential, env, fetchImpl);
 }

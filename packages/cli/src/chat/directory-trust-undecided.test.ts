@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { FOLDER_NOT_SAID } from "./trust-answer-kept.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOmega,
@@ -386,6 +387,24 @@ describe("line mode: the trust card at a terminal", () => {
     });
     return { prompt: provider.agentInstructions.join("\n"), stdout: out.text(), asked: card.asked() };
   }
+
+  it.each(["1. fix the login page", "修复这个错误", "yes but only the tests"])(
+    "a message in place of an answer goes out as the first one, and the folder stays undecided: %s",
+    async (message) => {
+      hermeticOmegaHome();
+      const workspace = tempWorkspace("omega-card-line-message-");
+      writeRepoInstructions(workspace);
+      const run = await interactiveLaunch(workspace, [message]);
+      expect(run.asked).toBe(1);
+      expect(run.stdout.replace(/\s+/gu, " ")).toContain(FOLDER_NOT_SAID);
+      expect(run.stdout).toContain(`\nyou\n  ${message}\n`);
+      expect(run.stdout.split("noted")).toHaveLength(3); // to this message and to "hello"
+      expect(run.prompt).not.toContain(FILE_MARKER);
+      expect(savedDirectoryTrustDecision({ workspaceRoot: workspace })).toBeUndefined();
+      expect(directoryTrustAllowsRelaxations({ workspaceRoot: workspace })).toBe(false);
+    },
+    30_000,
+  );
 
   // (fi-security P3): line-mode trust requires the full word "trust" instead of "t".
   it("asks before the first turn, and 'trust' trusts the directory: its files load and the decision is saved", async () => {

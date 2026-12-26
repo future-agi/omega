@@ -96,14 +96,10 @@ describe("session-mutating commands while busy", () => {
     expect(resolveSessionMutationDisposition({ busy: false })).toBe("run");
   });
 
-  it("the refusal names the command, what is running, that nothing changed, and the way through", () => {
-    const text = formatSessionMutationRefusedReceipt("/new", "thinking");
-    expect(text).toContain("/new not run");
-    expect(text).toContain("thinking is still running");
-    expect(text).toContain("Nothing was changed");
-    expect(text).toContain("Esc (or /stop)");
-    expect(formatSessionMutationRefusedReceipt("/clear")).toContain("work is still running");
-    expect(formatSessionMutationRefusedReceipt("/clear", "ready")).toContain("work is still running");
+  it("the refusal says why not now and the way through, without a word of ours for what runs", () => {
+    for (const label of [undefined, "ready", "thinking", "auditing completion evidence"]) {
+      expect(formatSessionMutationRefusedReceipt("/new", label)).toBe("Omega is still working. Press Esc to stop it, then type /new again.");
+    }
   });
 });
 
@@ -140,13 +136,7 @@ describe("backend slashes under the session-mutation rule", () => {
 });
 
 describe("the startup refusal", () => {
-  it("says to wait for the ready prompt, not to press Esc (Esc does not end startup)", () => {
-    const text = formatSessionMutationRefusedReceipt("/new", "starting");
-    expect(text).toContain("/new not run");
-    expect(text).toContain("still starting");
-    expect(text).toContain("Wait for the ready prompt");
-    expect(text).toContain("Nothing was changed");
-    expect(text).not.toContain("Esc");
-    expect(text).not.toContain("starting is still running");
+  it("says to wait, not to press Esc (Esc does not end the start)", () => {
+    expect(formatSessionMutationRefusedReceipt("/new", "starting")).toBe("Omega is still starting. Type /new again in a moment.");
   });
 });

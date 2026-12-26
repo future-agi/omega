@@ -598,7 +598,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:836-843`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:973-1050`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-134`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1069-1072`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8287-8385`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4606-4608`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1232-1259`, `packages/core/src/runtime-context-manager.ts:1398-1452`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
+The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:836-843`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:973-1050`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-134`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1069-1072`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8321-8419`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4637-4639`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1232-1259`, `packages/core/src/runtime-context-manager.ts:1398-1452`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
 
 </details>
 
@@ -744,7 +744,7 @@ The judge is also asked when `lowConfidence` is set and the recall-only estimate
 
 <details><summary>Source</summary>
 
-The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8194-8200`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8466-8473`).
+The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8228-8234`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8500-8507`).
 
 </details>
 
@@ -1099,7 +1099,7 @@ Other one-turn messages come only from features you turn on, such as the context
 
 <details><summary>Source</summary>
 
-The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9967-9983`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4548-4552` and `packages/core/src/runtime.ts:4752-4758`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2267`). The final-response instruction is `packages/core/src/runtime.ts:878-879`, appended in `packages/core/src/runtime.ts:4730-4741`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7834-7836`.
+The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:10001-10017`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4579-4583` and `packages/core/src/runtime.ts:4783-4789`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2267`). The final-response instruction is `packages/core/src/runtime.ts:878-879`, appended in `packages/core/src/runtime.ts:4761-4772`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7868-7870`.
 
 </details>
 
@@ -1223,7 +1223,7 @@ The packing functions at a glance:
 
 <details><summary>Source</summary>
 
-The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-364`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
+The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-363`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
 
 </details>
 
@@ -1512,7 +1512,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9867-9900`, `packages/core/src/contexts.ts:4230-4263`). The policy chosen (`packages/core/src/contexts.ts:4062-4093`) and the context it pins (`packages/core/src/contexts.ts:4111-4211`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4388-4436`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4503-4561`, `packages/core/src/contexts.ts:4602-4626`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:92-95`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1958-1981`, `packages/core/src/contexts.ts:4717-4740`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9901-9934`, `packages/core/src/contexts.ts:4229-4262`). The policy chosen (`packages/core/src/contexts.ts:4061-4092`) and the context it pins (`packages/core/src/contexts.ts:4110-4210`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4387-4435`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4502-4560`, `packages/core/src/contexts.ts:4601-4625`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:92-95`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1957-1980`, `packages/core/src/contexts.ts:4716-4739`).
 
 </details>
 

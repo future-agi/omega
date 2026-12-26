@@ -1910,6 +1910,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   const mind = mindDir !== undefined && mindDir.length > 0 ? openMind(mindDir, mindIndex >= 0) : undefined;
   let handle: WebChatServerHandle;
+  sayUnknownShellConfinement("web", args);
   const second = createSecondSignal();
   try {
     handle = await createWebChatServer({
@@ -1979,7 +1980,7 @@ import type { SandboxShellConfinementMode } from "@omega/core";
 import os from "node:os";
 import path from "node:path";
 import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, CHAT_READ_ONLY_NAMES, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
-import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
+import { resolveSurfaceShellConfinement, sayUnknownShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {
   /**

@@ -330,7 +330,7 @@ describe("a script and /verbose", () => {
     };
     expect(answer(false)).toContain(`  mode: ${describePermissionMode("default")}\n`);
     expect(answer(true)).toContain(
-      `  ❯ ${modeForPerson("default")}\n    ${modeForPerson("auto-edit")}\n`,
+      `  ● ${modeForPerson("default")}\n    ${modeForPerson("auto-edit")}\n`,
     );
     state.verboseMode = true;
     expect(answer(true)).toContain(`  mode: ${describePermissionMode("default")}\n`);

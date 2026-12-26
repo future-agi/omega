@@ -290,6 +290,14 @@ describe("annotateDiffLines (ST9b gutter line numbers)", () => {
     expect(a[4]).toMatchObject({ kind: "add", newNo: 12 });
     expect(a[5]).toMatchObject({ kind: "context", oldNo: 12, newNo: 13 });
   });
+  it("gives no numbers where no hunk header says them: a false one is worse than none", () => {
+    const numbers = (lines: string[]) => annotateDiffLines(lines).map(({ oldNo, newNo }) => [oldNo, newNo]);
+    const none = [undefined, undefined];
+    expect(numbers([" <h1>Shop</h1>", "+<p>new</p>", "-old"])).toEqual([none, none, none]);
+    expect(numbers(["@@ total @@", "+a"])).toEqual([none, none]);
+    // The numbers of one file do not go on in the next one.
+    expect(numbers(["@@ -3 +3 @@", "-a", "+b", "--- a/x", "+++ b/x", "+c"])).toEqual([none, [3, undefined], [undefined, 3], none, none, none]);
+  });
   it("headers carry no line numbers", () => {
     const a = annotateDiffLines(["--- a/x", "+++ b/x"]);
     expect(a[0]!.oldNo).toBeUndefined();

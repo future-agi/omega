@@ -75,8 +75,19 @@ export interface SlashMenuEnterInput {
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
+  "/restart", "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
 ]);
+
+/**
+ * Commands that open a card of their own when nothing stands behind them, although values can be typed there too: Enter opens the card at
+ * once. A command with values and no card (`/effort`) is filled in, and its values are listed above the message box.
+ */
+const SLASH_OPENS_A_CARD: ReadonlySet<string> = new Set(["/mode", "/permissions", "/trust", "/theme", "/skin", "/indicator", "/keymap"]);
+
+/** Whether Enter opens the card of this command. A person's own command under such a name is theirs. */
+export function slashOpensACard({ name, builtinName, source }: Pick<SlashMenuCandidate, "name" | "builtinName" | "source">): boolean {
+  return (source === undefined || source === "builtin") && SLASH_OPENS_A_CARD.has((builtinName ?? name).toLowerCase());
+}
 
 /**
  * What Enter (or Tab, or a 1-9 quick-pick) does on the open command menu. Tab completes, Enter runs:
@@ -89,7 +100,8 @@ export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
  *    name instead when the command needs an argument first, and, from a partial query only, when the
  *    command is one of the {@link SLASH_ENTER_GUARDED} or asks the AI or starts a workflow — a few
  *    letters must not quit the chat or spend a model turn;
- *  - on a bare `/`, nothing is typed yet: Enter fills the highlighted row unless the arrows chose it;
+ *  - on a bare `/` the marked row is taken by the same rule: `/` and Enter on "model" opens the list of models. A person's own
+ *    command, a skill and a project command are filled in there, because they may ask the AI;
  *  - Enter on a row that only matched through its description runs what was typed (OMEGA-QA-041:
  *    `/connectors` is a whole word the user meant, not a request for `/connect`). An unregistered token
  *    then gets the honest "unknown command" answer with a suggestion.
@@ -117,7 +129,7 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
     return { kind: "run", text: typed };
   }
   const kind = input.picked.matchKind ?? (isPrefixOfCommand(typed, input.picked) ? "prefix" : "semantic");
-  if (!input.navigated && kind === "browse") {
+  if (!input.navigated && kind === "browse" && input.picked.source !== undefined && input.picked.source !== "builtin") {
     return complete;
   }
   const reached = input.navigated || (kind !== "semantic" && kind !== "exact");

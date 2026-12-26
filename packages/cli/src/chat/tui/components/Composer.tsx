@@ -23,12 +23,13 @@ import {
   resolveSlashMenuEnter,
   resolveSlashNoMatchEnter,
   markedSlashArg,
-  slashMenuEnterTakes
+  slashMenuEnterTakes,
+  slashOpensACard
 } from "../slash-menu-enter.js";
 import { CHOICE_HINT, SEND_HINT } from "./choice-hint.js";
 import {
   SlashMenu,
-  MENU_ROWS,
+  menuRows,
   SlashCommandHint,
   SlashNoMatchesHint,
   activeSlashCommandHint,
@@ -60,7 +61,7 @@ import {
   splitMentionPath,
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
-} from "../../input-completion.js"; import { QUESTION_NEW_MS } from "../consent-gesture.js"; import { draftOnScreen, nameOnScreen } from "../../terminal-text-sanitizer.js"; import { matchPaths, type FoundPaths, type ProjectFiles } from "../../project-files.js";
+} from "../../input-completion.js"; import { QUESTION_NEW_MS } from "../consent-gesture.js"; import { draftOnScreen, nameOnScreen } from "../../terminal-text-sanitizer.js"; import { keysHidden, LOOKS_LIKE_A_KEY, withHiddenKeys } from "../../hidden-keys.js"; import { matchPaths, type FoundPaths, type ProjectFiles } from "../../project-files.js";
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePasteAtCursor,
@@ -839,7 +840,7 @@ const NEWLINE_KEY: InputKey = { ...PLAIN_KEY, return: true, shift: true };
  * opens the full picker, which is what Enter should do.
  */
 function slashCommandWantsArgument(entry: SlashMenuEntry): boolean {
-  return slashCommandRequiresArgument(entry) || slashArgChoices(entry.name).length > 0;
+  return !slashOpensACard(entry) && (slashCommandRequiresArgument(entry) || slashArgChoices(entry.name).length > 0);
 }
 
 /** A printable run is any non-empty input that isn't an escape/control sequence. */
@@ -1201,6 +1202,10 @@ export const Composer = memo(function Composer({
   const cursorRowRef = useRef<DOMElement | null>(null);
   const [cursorOn, setCursorOn] = useState(true);
   const cursorKeptIn = (text: string): number | undefined => (useExternalDraft ? draftStore.cursorIn?.(text) : undefined);
+  /** The draft as App and this box write it, at once; undefined for a box whose text comes with the props. */
+  const draftNow = (): string | undefined => (useExternalDraft ? draftStore.getPaintedText() : undefined);
+  /** What the draft was when this box wrote or took it last. */
+  const knownDraft = useRef(draftNow());
   const [cursor, setCursorState] = useState(() => cursorKeptIn(value) ?? value.length);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
   // characters, a vim operator — so each keypress must read what the previous one wrote, not what
@@ -1344,6 +1349,7 @@ export const Composer = memo(function Composer({
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [...emittedRef.current, next].slice(-EMITTED_MEMORY);
     onChange(next);
+    knownDraft.current = draftNow();
     shownPastes.current = livePastes();
   };
   // The parent wrote the draft: adopt it. W5-01 — an externally written draft also ends any
@@ -1362,7 +1368,14 @@ export const Composer = memo(function Composer({
     shownPastes.current = livePastes();
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
+    knownDraft.current = draftNow();
     setCursor(at);
+  };
+  // App can write the draft between two keys of one read: Ctrl-C right behind a paste clears a text that React has not
+  // drawn yet, and an empty box that stays empty tells nothing. So each key first asks whether the draft is another one.
+  const adoptWhatWasWritten = (): void => {
+    const now = draftNow();
+    if (now !== undefined && now !== knownDraft.current) adoptExternalDraft(now, cursorKeptIn(now));
   };
   // App puts a message that it does not send back while it is submitted. That is the text the box had, so React has no
   // change to tell of, and the next key would find an empty draft.
@@ -2324,6 +2337,7 @@ export const Composer = memo(function Composer({
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;
     }
+    adoptWhatWasWritten();
     // Never on an Esc: App may already have armed the clear for THIS keypress, and a menu that is about
     // to use the key has not said so yet. A repeated Esc re-arms the clear in App anyway.
     if (!key.escape && settleDueEscape?.() === true) {
@@ -2391,6 +2405,7 @@ export const Composer = memo(function Composer({
     if (sendWaitingEnter === undefined) { return; }
     sendWaitingEnter.current = (input, key) => {
       if (key.eventType === "release" || decoder.current.isPasting()) { return; }
+      adoptWhatWasWritten();
       const enter = earlyEnter.current !== undefined && keyBehindEnter(input, key, false) === "send" ? takeEarlyEnter() : undefined;
       if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true); }
     };
@@ -2433,7 +2448,10 @@ export const Composer = memo(function Composer({
   const textWidth = page !== undefined ? Math.max(8, page - 3) : 0;
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth && page === effectiveColumns ? { width: "100%" as const } : page !== undefined ? { width: page } : {};
-  const visualLines = useMemo(() => composerVisualLines(draftOnScreen(value), curCursor, textWidth), [value, curCursor, textWidth]);
+  const hidden = useMemo(() => keysHidden(value, curCursor), [value, curCursor]);
+  const visualLines = useMemo(() => composerVisualLines(draftOnScreen(hidden?.text ?? value), hidden?.cursor ?? curCursor, textWidth), [value, hidden, curCursor, textWidth]);
+  // Behind the key where there is room for it, else in the row below the box.
+  const keyNoteFits = hidden?.isLast === true && textWidth > displayWidth(`${visualLines.at(-1)?.text ?? ""}   ${LOOKS_LIKE_A_KEY}`);
   // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
   const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
   const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
@@ -2460,7 +2478,9 @@ export const Composer = memo(function Composer({
     || ((messageDraft === undefined || value !== messageDraft) && (slashHintEntry !== undefined || slashNoMatchToken !== undefined));
   const menuHint = !listShown ? undefined : isMarked ? CHOICE_HINT : SEND_HINT;
   const listLines = slashOpen ? menuMatches.length : slashArgOpen ? slashArgMatches.length : mentionOpen ? mentionMatches.length : 1 + slashNoMatchSuggestions.length;
-  heldListRows.current = listShown && chatIsShort ? Math.max(heldListRows.current, 1 + Math.min(MENU_ROWS, listLines, slashMenuRowBudget(stdout?.rows) - 1)) : 0;
+  const saysMore = slashOpen ? value === "/" : slashArgOpen && slashArg?.partial === "";
+  const listRoom = slashMenuRowBudget(stdout?.rows) - 1, listRows = menuRows(listLines, listRoom, saysMore);
+  heldListRows.current = listShown && chatIsShort ? Math.max(heldListRows.current, 1 + Math.min(listRows.rows, listLines) + (listRows.hasMore ? 1 : 0)) : 0;
 
   return (
     <Box flexDirection="column" marginTop={1}>
@@ -2471,6 +2491,7 @@ export const Composer = memo(function Composer({
           theme={theme}
           entries={menuMatches}
           selected={menuMark}
+          saysMore={saysMore}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : slashArgOpen ? (
@@ -2484,6 +2505,7 @@ export const Composer = memo(function Composer({
           }))}
           selected={argMark}
           surface="value"
+          saysMore={saysMore}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : mentionOpen ? (
@@ -2548,6 +2570,7 @@ export const Composer = memo(function Composer({
               <Text>
                 {runs.map(renderLineRun)}
                 {trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
+                {keyNoteFits && index === visualLines.length - 1 ? <Text color={theme.muted}>{`${trailingCursor ? "" : " "}· ${LOOKS_LIKE_A_KEY}`}</Text> : null}
               </Text>
             </Box>
           );
@@ -2563,9 +2586,11 @@ export const Composer = memo(function Composer({
             against a 70-column budget — so a caller that asked for a narrow frame did not get one. */}
         <Text color={theme.muted} wrap="truncate-end">
           {historySearch !== undefined
-            ? historySearchHint(history, historySearch)
+            ? withHiddenKeys(historySearchHint(history, historySearch))
             : footerNotice !== undefined
               ? footerNotice
+            : hidden !== undefined && !keyNoteFits
+              ? LOOKS_LIKE_A_KEY
             : menuHint !== undefined
               ? undefined
             : foundNothing !== undefined

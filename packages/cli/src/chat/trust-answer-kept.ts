@@ -9,6 +9,9 @@ import { resolveDirectoryKey, resolveDirectoryTrust } from "./directory-trust.js
 /** Said once when the folder question at the start was answered, and the answer is kept. */
 export const TRUSTED_FROM_NOW_ON = "Trusted from now on. /trust takes it back.";
 export const NOT_TRUSTED_FROM_NOW_ON = "Not trusted from now on. /trust changes it.";
+/** Said when somebody wrote a message at that question. The chat goes on as after "Not now", and nothing is kept. */
+export const FOLDER_NOT_SAID =
+  "You have not said whether you trust this folder, so Omega asks before each step. /trust changes that.";
 
 /** Said on the card where one key does not trust for good. */
 export const HOME_NOT_KEPT =

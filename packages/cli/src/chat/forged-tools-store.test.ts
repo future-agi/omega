@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox } from "@omega/core";
-import { ForgedToolStore, resolveForgedToolStorePath } from "./forged-tools-store.js";
+import { FORGED_TOOL_FILE_UNREADABLE_REASON, ForgedToolStore, resolveForgedToolStorePath } from "./forged-tools-store.js";
 import type { ForgedToolTestGate } from "./forged-tool-tests.js";
 import { forgedToolTestDigest } from "./forged-tools.js";
 
@@ -66,6 +66,32 @@ describe("ForgedToolStore", () => {
     expect(new ForgedToolStore(file).load()).toEqual([]);
     writeFileSync(file, JSON.stringify({ not: "array" }), "utf8");
     expect(new ForgedToolStore(file).load()).toEqual([]);
+  });
+
+  it("has no tools where .omega is a file, says why, and does not replace anything", async () => {
+    writeFileSync(path.dirname(file), "mine");
+    const store = new ForgedToolStore(file);
+    expect(store.load()).toEqual([]);
+    expect(store.lastUnread).toContain(`Tools saved for this project are left out, because Omega cannot read ${file} (ENOTDIR: not a directory).`);
+    let asked = 0;
+    const asks: ForgedToolTestGate = { approve: async () => { asked += 1; return { approved: true }; } };
+    const refused = [{ name: "a", reason: FORGED_TOOL_FILE_UNREADABLE_REASON }];
+    expect(await store.add([tool("a")], sandbox, asks)).toEqual({ saved: [], refused });
+    expect(asked).toBe(0);
+    expect(store.takeRefused()).toEqual(refused);
+    expect(readFileSync(path.dirname(file), "utf8")).toBe("mine");
+    // Said for the last reading only.
+    rmSync(path.dirname(file));
+    expect(store.load()).toEqual([]);
+    expect(store.lastUnread).toBeUndefined();
+  });
+
+  it("saves nothing when the file can no longer be read once the tests have passed", async () => {
+    const spoils: ForgedToolTestGate = { approve: async () => { mkdirSync(file, { recursive: true }); return { approved: true }; } };
+    expect(await new ForgedToolStore(file).add([tool("a")], sandbox, spoils)).toEqual({
+      saved: [],
+      refused: [{ name: "a", reason: FORGED_TOOL_FILE_UNREADABLE_REASON }],
+    });
   });
 
   it("persists pretty-printed JSON (human-inspectable)", async () => {

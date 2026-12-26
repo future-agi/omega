@@ -242,6 +242,13 @@ _KEY_STARTS = (
     ("sntryu_", r"\bsntryu_[0-9a-f]{64}(?![A-Za-z0-9])"),
     ("glsa_", r"\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}(?![A-Za-z0-9])"),
     ("glc_eyJ", r"\bglc_eyJ[A-Za-z0-9+/]{40,}={0,2}"),
+    ("fw_", r"\bfw_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{20,}(?![A-Za-z0-9_])"),
+    ("tgp_v1_", r"\btgp_v1_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("ABSK", r"\bABSK[A-Za-z0-9+/]{40,}={0,2}"),
+    ("tvly-", r"\btvly-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9-]{20,}"),
+    ("pcsk_", r"\bpcsk_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_]{20,}"),
+    ("e2b_", r"\be2b_[0-9a-f]{20,}(?![A-Za-z0-9])"),
+    ("dtn_", r"\bdtn_[0-9a-f]{20,}(?![A-Za-z0-9])"),
 )
 _KEY_FORMS = tuple((start, re.compile(pattern, re.ASCII)) for start, pattern in _KEY_STARTS)
 # A sign that is written with letters and stands right before a key: a written line break, `%3D`, the end of a colour code.

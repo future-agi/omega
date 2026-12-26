@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7178-7205`), media (`packages/core/src/runtime.ts:7207-7247`), `beforeTool` middleware (`packages/core/src/runtime.ts:7253-7262`), validation (`packages/core/src/runtime.ts:7267-7310`), the repeat policy (`packages/core/src/runtime.ts:7311-7359`), approval (`packages/core/src/runtime.ts:7698-7744`), the pre-action authorizer (`packages/core/src/runtime.ts:7815-7872`), the syscall table (`packages/core/src/runtime.ts:7899-7947`) and `execute` (`packages/core/src/runtime.ts:7596-7611`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8506-8566`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7212-7239`), media (`packages/core/src/runtime.ts:7241-7281`), `beforeTool` middleware (`packages/core/src/runtime.ts:7287-7296`), validation (`packages/core/src/runtime.ts:7301-7344`), the repeat policy (`packages/core/src/runtime.ts:7345-7393`), approval (`packages/core/src/runtime.ts:7732-7778`), the pre-action authorizer (`packages/core/src/runtime.ts:7849-7906`), the syscall table (`packages/core/src/runtime.ts:7933-7981`) and `execute` (`packages/core/src/runtime.ts:7630-7645`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8540-8600`).
 
 </details>
 
@@ -337,7 +337,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8622-8631`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8656-8665`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
 
 </details>
 

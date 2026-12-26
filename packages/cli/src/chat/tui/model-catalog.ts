@@ -9,6 +9,7 @@
  * found the local server running, they list the models it has installed instead. Selecting a row
  * routes through the REAL `/model <id>` switch.
  */
+import { modelsOfOverlayProvider } from "../../connect/model-registry-providers.js";
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
 import { codexOfferedModels, codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
@@ -64,7 +65,7 @@ export function catalogModelsForVendor(
   }
   if (!isConnectVendor(vendor)) {
     // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
-    return overlayModelsForVendor(vendor, registry).map((model) => model.id);
+    return modelsOfOverlayProvider(vendor, registry);
   }
   // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
   // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
@@ -138,6 +139,13 @@ export function ratesForVendor(vendor: string): ModelRateTable {
   return { ...rows, ...cliModelRatesForVendor(vendor), ...overlay };
 }
 
+/** The models that a company listed for the account of this chat, by company. They are the rows of `/model`; a typed name goes its old way. */
+const ofTheAccount = new Map<string, readonly string[]>();
+
+export function rememberModelsOfAccount(vendor: string, models: readonly string[]): void {
+  ofTheAccount.set(vendor, models);
+}
+
 /** Whether a picked row is the custom-id sentinel (vs a real model id). */
 export function isCustomModelEntry(row: string): boolean {
   return row === CUSTOM_MODEL_ENTRY;
@@ -191,7 +199,9 @@ export function modelRowsForVendor(
     const check = checkLoadedModelPolicy(managed, id, vendor);
     return check.allowed ? undefined : check.reason;
   };
-  return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+  const listed = providerConfigured ? ofTheAccount.get(vendor) : undefined;
+  const ids = listed !== undefined ? [...listed, CUSTOM_MODEL_ENTRY] : modelsForVendor(vendor, defaultModel, authMode);
+  return ids.map((id) => {
     const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
       return { id, custom: true };

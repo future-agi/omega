@@ -5,7 +5,7 @@ import { MarkdownParts } from "./MarkdownParts.js";
 import { isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { ActivityLane } from "./ActivityLane.js";
 import { Shimmer } from "./Shimmer.js";
-import { looksLikeTableRow } from "../markdown-format.js";
+import { looksLikeTableRow, parseFenceOpen } from "../markdown-format.js";
 import { isIncompleteJsonDocument, splitStreamForRender } from "../stream-format.js";
 import { classifyJsonDocumentPrefix } from "../json-document-prefix.js";
 import { advanceReveal } from "../stream-reveal.js";
@@ -13,7 +13,7 @@ import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { screenToolDetail, screenToolName, screenToolOutcome } from "../plain-screen.js";
 import { salientToolDetail } from "../tool-format.js";
 import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../live-viewport.js";
-import { pageColumns } from "../page.js";
+import { pageColumns, unmarkedTools, withoutMark } from "../page.js";
 
 /**
  * A blinking block cursor for in-flight streams. Isolated so its hook lives
@@ -73,7 +73,18 @@ const TOOL_ROW_CHROME_CELLS = 10;
 const CURSOR_CELL = "▍";
 
 function earlierNote(count: number, noun: string): string {
-  return `↑ ${count} earlier ${noun}${count === 1 ? "" : "s"}`;
+  return `${count} earlier ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The rows of a block that is not closed yet. Of code that is its lines: the row with the marks and the language is not in the finished
+ * answer either. An empty row stands there when there is text before it, as in the finished answer.
+ */
+export function openBlockRows(before: string, open: string): readonly string[] {
+  if (open.length === 0) return [];
+  const rows = open.split("\n");
+  if (parseFenceOpen(rows[0]!) === null) return rows;
+  return before.trim() === "" ? rows.slice(1) : ["", ...rows.slice(1)];
 }
 
 /** Open-table pending is pipe-paragraph flicker if painted; hold a cursor until the block closes. */
@@ -107,7 +118,12 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
  * header and a blinking cursor while streaming), the tool activity lane, then the
  * live streaming markdown body. Drawn as the settled answer is, so it lands in place when the turn settles.
  */
-export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
+export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText: givenText, thinking: givenThinking, tools: givenTools, settledRun: givenRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
+  // Drawn without the mark of the person's words, as the settled answer is (page.ts).
+  const streamingText = useMemo(() => withoutMark(givenText), [givenText]);
+  const thinking = useMemo(() => (givenThinking === undefined ? undefined : { ...givenThinking, text: withoutMark(givenThinking.text) }), [givenThinking]);
+  const tools = useMemo(() => unmarkedTools(givenTools), [givenTools]);
+  const settledRun = useMemo(() => (givenRun === undefined ? undefined : unmarkedTools(givenRun)), [givenRun]);
   const { stdout } = useStdout();
   const cadenceOn = revealCadenceMs !== undefined && revealCadenceMs > 0;
   // ST1a — paced reveal: `committedLength` trails `streamingText`, advanced one whole line per tick so the
@@ -227,7 +243,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   // One fit per distinct body/geometry: status ticks and tool updates re-render this block without it.
   const bodyRowBudget = plan !== undefined && !showWritingLine ? plan.bodyRows : undefined;
   const body = useMemo(() => {
-    const pendingLines = shownPending.length > 0 ? shownPending.split("\n") : [];
+    const pendingLines = openBlockRows(stableBody, shownPending);
     return bodyRowBudget !== undefined
       ? fitLiveBody({ stable: stableBody, pending: pendingLines, width: bodyWidth, columns: bodyWidth, maxRows: bodyRowBudget })
       : { stable: stableBody, pending: pendingLines, tailRows: [] as readonly string[], hiddenLines: 0, rows: 0 };
@@ -250,7 +266,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
       ) : null}
 
       {body.pending.length > 0 ? (
-        <Box flexDirection="column">
+        <Box flexDirection="column" width={bodyWidth}>
           {body.pending.map((line, i) => (
             <Text key={i} color={theme.dim} wrap="truncate-end">
               {line.length > 0 ? line : " "}
@@ -305,7 +321,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
         ) : null}
 
         {bodyHidden > 0 ? (
-          <Text color={theme.dim} wrap="truncate-end">{`${earlierNote(bodyHidden, "line")} — ${fullscreen ? "full answer stays in the transcript when done (PgUp)" : "full answer lands in scrollback when done"}`}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{`${earlierNote(bodyHidden, "line")} · the whole answer stands here at the end`}</Text>
         ) : null}
 
         {bodyClip !== undefined ? (

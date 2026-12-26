@@ -72,11 +72,11 @@ The first row begins with what Omega may do:
 
 Then comes what runs beside the answer: one command, background task or helper by its name and with its time, several as a number, each counted once. A sign-in that waits, schedules, and what ended a moment ago stand there too.
 
-The row ends with how much context is left. `~` marks an estimate. When nothing says how large the model's window is, the row says how much is used, such as `12k context used`; `omega models edit <id> --context 200k` sets it. `/compact` makes room.
+The row ends with how much context is left. `~` marks an estimate. When nothing says how large the model's window is, the row says how much is used, such as `12k context used`; `omega models edit <id> --context 200k` sets it. `/compact` makes room. While your message is empty, `Down: more` stands behind it, until you have opened the list of the Down key three times.
 
 The second row has the folder and the branch, the model with its effort when it is not the ordinary one, and what the chat has cost with its helpers; where the price is not known, the tokens. It begins with a warning when a question waits for you that you do not see, when a connected tool does not answer, or when less than $1 of credit is left.
 
-Down below the last line of your message opens the list behind these rows; the message stays as it is. Up and Down move, Enter opens the marked line, Esc goes back. The list names everything that runs, each with a line that stops it, the steps of the chat, what Omega may do, and the context: what fills it, and `Shorten the chat`.
+Down below the last line of your message opens the list behind these rows; the message stays as it is. Up and Down move, Enter opens the marked line, Esc goes back. The list names everything that runs, each with a line that stops it, the steps of the chat, its files, the model, what Omega may do, and the context: what fills it, and `Shorten the chat`. Enter on the model opens the list of `/model`, and Esc comes back. A message that only asks for it, such as `I want to use another model`, opens the same list; Esc brings your words back, and Enter then sends them.
 
 In a narrow window a name becomes a number, and branch, effort, money and folder go; the level, the number, the context and the model stay. A window below 22 rows has one row. `/statusline off` hides them, but never `rarely asks`.
 

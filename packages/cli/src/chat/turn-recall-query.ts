@@ -5,6 +5,7 @@
  * together.
  */
 import type { MemorySearchResult, Message } from "@omega/core";
+import { playbooksIn } from "./said-in.js";
 import { isRuntimeGeneratedUserMessage, syntheticTurnTag } from "./transcript-turns.js";
 
 const FEW_WORDS = 3;
@@ -70,13 +71,19 @@ export function ownHitsFirst<
 /** How many facts stand before a message. */
 export const FACTS_BEFORE_A_MESSAGE = 5;
 
-/** The search for the facts of a message. `isFact` tells them from the rest of what the store finds. */
+/**
+ * The search for the facts of a message, without the playbooks that were made only of messages which stand in the chat. `isFact`
+ * tells the facts from the rest of what the store finds.
+ */
 export async function searchFactsOfTurn(
-  search: (text: string) => Promise<MemorySearchResult[]>,
+  find: (text: string) => Promise<MemorySearchResult[]>,
   asked: string,
   history: readonly Message[],
   isFact: (hit: MemorySearchResult) => boolean,
 ): Promise<MemorySearchResult[]> {
+  const isSaid = playbooksIn(history);
+  const search = async (text: string): Promise<MemorySearchResult[]> =>
+    (await find(text)).filter((hit) => !isSaid(hit));
   const own = ownRecallText(asked, history);
   const wide = search(turnRecallQuery(asked, history));
   if (own === undefined) return wide;

@@ -25,7 +25,7 @@ import {
 import { createRewindSlashCommand } from "./rewind-surface.js";
 
 const platform = process.platform;
-const disk = vi.hoisted(() => ({ hasNoBirthDates: false, dates: new Map<string, bigint>() }));
+const disk = vi.hoisted(() => ({ hasNoBirthDates: false, dates: new Map<string, bigint>(), late: "" }));
 
 vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
@@ -33,7 +33,11 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...real, lstat: async (...args: Parameters<typeof real.lstat>) => asDated(await real.lstat(...args), args[0]) };
+  return { ...real, lstat: async (...args: Parameters<typeof real.lstat>) => {
+      const stat = await real.lstat(...args);
+      if (disk.late !== "" && String(args[0]).endsWith(disk.late)) await new Promise((done) => setTimeout(done, 60));
+      return asDated(stat, args[0]);
+    } };
 });
 /** The date on which a file was made, as this disk tells it. */
 function asDated<T extends { readonly size: number | bigint } | undefined>(stat: T, file: unknown): T {
@@ -51,6 +55,7 @@ const tempDirs: string[] = [];
 afterEach(() => {
   disk.hasNoBirthDates = false;
   disk.dates.clear();
+  disk.late = "";
   Object.defineProperty(process, "platform", { value: platform });
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -116,6 +121,28 @@ describe("rewind in a folder that a checkpoint does not hold as a whole", () => 
     expect((await w.store.redoLastRestore?.())?.applied).toBe(true);
     expect(w.files()).toEqual(changed);
   });
+
+  // The last three are looked at together, and one of them does not fit any more.
+  it.each(["data17.bin", "data18.bin", "data19.bin"])(
+    "leaves out the same file, and names the one that stays as it is, when the disk answers last for %s",
+    async (late) => {
+      const w = setUp((at) => {
+        for (let i = 10; i < 20; i += 1) large(at(`data${i}.bin`), 7 * MIB);
+      });
+      const before = w.files();
+      disk.late = late;
+      await w.turn();
+      await w.command(() => {
+        for (const file of ["data17.bin", "data18.bin", "data19.bin"]) large(w.at(file), 5 * MIB);
+      });
+      const named = (await w.store.previewRewind(1, { includeUnscoped: true })).diff?.keptNotHeld;
+      await w.rewind();
+      const after = w.files();
+      const stays = Object.keys(after).filter((file) => after[file] !== before[file]);
+      expect(named, "what it names is what does not come back").toEqual(stays);
+      expect(stays).toEqual(["data19.bin"]);
+    },
+  );
 
   it("says how many files it leaves alone, and why, also before it restores", async () => {
     const w = setUp((at) => large(at("large.bin"), 9 * MIB));

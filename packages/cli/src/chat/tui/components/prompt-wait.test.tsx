@@ -28,8 +28,9 @@ const DOWN = `${ESC}[B`;
 const WAIT_MS = 600;
 /** The cards take keys from here on, and answer a moment later. */
 const NEW_MS = 300;
-/** An Enter on a yes that the card has marked itself counts so long after the last key of the message: before, it can still be for that. */
+/** So long after the last key of the message an Enter can still be for that, but not once the card has stood there for the second time. */
 const AFTER_MESSAGE_MS = 3_000;
+const SEEN_MS = 1_200;
 /** And on a yes that covers more, which its key has only marked, once the mark has stood there so long. */
 const MARKED_MS = 1_000;
 /** What a card for a change says when that key has counted. */
@@ -298,18 +299,28 @@ describe.each(KINDS)("$name", (kind) => {
 });
 
 describe.each([
-  ["Enter", trust("trusted"), [ENTER]],
-  ["an arrow and Enter", trust("reduced"), [UP, ENTER]],
-  ["1", trust("reduced"), ["1"]],
-  ["yes in words", trust("reduced"), ["yes", A_MOMENT, ENTER]],
-] as const)("the trust card and a stop from another window: %s", (name, card, grant) => {
+  ["Enter", trust("trusted"), [ENTER], []],
+  ["an arrow and Enter", trust("reduced"), [UP, ENTER], []],
+  // These two only move the mark, and an Enter of its own takes it.
+  ["1", trust("reduced"), ["1"], [ENTER]],
+  ["yes in words", trust("reduced"), ["yes", A_MOMENT, ENTER], [ENTER]],
+] as const)("the trust card and a stop from another window: %s", (name, card, grant, takes) => {
   const open = () => mount({ name, card, grant });
-  const again = async ({ granted, press }: Awaited<ReturnType<typeof open>>): Promise<void> => {
-    expect(granted).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(2_000);
-    await press(...grant);
-    await rest();
+  const taken = async ({ granted, press }: Awaited<ReturnType<typeof open>>): Promise<void> => {
+    if (takes.length > 0) {
+      expect(granted).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(MARKED_MS + 100);
+      await press(...takes);
+      await rest();
+    }
     expect(granted).toHaveBeenCalledTimes(1);
+  };
+  const again = async (view: Awaited<ReturnType<typeof open>>): Promise<void> => {
+    expect(view.granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2_000);
+    await view.press(...grant);
+    await rest();
+    await taken(view);
   };
 
   it("does not take what was typed while the chat was stopped, says so, and takes it afterwards", async () => {
@@ -338,14 +349,14 @@ describe.each([
   });
 
   it("takes it after a standstill that was no stop: a laptop that slept, a busy machine", async () => {
-    const { granted, press } = await open();
+    const view = await open();
     vi.advanceTimersByTime(5_000);
     const later = performance.now() + 3_600_000;
     const clock = vi.spyOn(performance, "now").mockImplementation(() => later);
-    await press(...grant);
+    await view.press(...grant);
     clock.mockRestore();
     await rest();
-    expect(granted).toHaveBeenCalledTimes(1);
+    await taken(view);
   });
 });
 
@@ -363,7 +374,10 @@ it.each(["before", "behind"])("a sentence typed while the chat was stopped is ke
   expect(granted).not.toHaveBeenCalled();
   expect(box.text).toBe("hello there");
   vi.advanceTimersByTime(2_000);
-  await press("1");
+  await press(UP); // a number would be a part of these words
+  await rest();
+  vi.advanceTimersByTime(MARKED_MS + 100);
+  await press(ENTER);
   await rest();
   expect(granted).toHaveBeenCalledTimes(1);
 });
@@ -609,27 +623,86 @@ function Chat({ children }: { readonly children?: ReactElement }): ReactElement 
   return children ?? null;
 }
 
-// The last test here: the time of a key for the message stays known for the tests behind it.
-it("an Enter within three seconds of the message is no yes to the one that the card has marked itself, and says so", async () => {
+/** A message, the card `card` ms after its Enter, and more keys at their times after that Enter (ms). How many yeses there are after each. */
+async function yesesAfterMessage(card: number, ...keys: readonly (readonly [at: number, key: string])[]) {
   noAnswerBefore();
   const granted = vi.fn();
   const view = render(<Chat />);
   await settle();
   for (const key of ["h", "i", ENTER]) {
+    vi.advanceTimersByTime(100);
     view.stdin.write(key);
     await settle();
-    vi.advanceTimersByTime(100);
   }
+  const sent = Date.now();
+  const until = (at: number): void => void vi.advanceTimersByTime(sent + at - Date.now());
+  until(card);
   view.rerender(<Chat>{edit(granted)}</Chat>);
   await settle();
-  expect(view.lastFrame()).toContain("❯ Yes");
-  vi.advanceTimersByTime(AFTER_MESSAGE_MS - 101); // the Enter of the message came 100 ms before the card
-  view.stdin.write(ENTER);
-  await rest();
-  expect(granted).not.toHaveBeenCalled();
-  expect(view.lastFrame()).toContain("That Enter came right after your message.");
-  vi.advanceTimersByTime(500);
-  view.stdin.write(ENTER);
-  await rest();
-  expect(granted).toHaveBeenCalledTimes(1);
+  const first = view.lastFrame();
+  expect(first).toContain("❯ Yes");
+  const yeses: number[] = [];
+  for (const [at, key] of keys) {
+    until(at);
+    view.stdin.write(key);
+    await rest();
+    yeses.push(granted.mock.calls.length);
+    // One that does not count says nothing either.
+    if (key === ENTER && yeses.at(-1) === 0) expect(view.lastFrame()).toBe(first);
+  }
+  return yeses;
+}
+
+// The last tests here: the time of a key for the message stays known for the tests behind them.
+describe("an Enter behind the one that sent the message, on the yes that the card has marked itself", () => {
+  // Somebody who sees nothing happen presses it once more. Who looks at the screen stops within 0.7 s of seeing the card.
+  it.each([100, 1_500].flatMap((card) => [NEW_MS, 700, SEEN_MS - 1].map((after) => [after, card])))(
+    "is no yes %i ms after a card that came %i ms after it, says nothing, and the next one is",
+    async (after, card) => {
+      expect(
+        await yesesAfterMessage(card, [card + after, ENTER], [card + SEEN_MS + 600, ENTER]),
+      ).toEqual([0, 1]);
+    },
+  );
+
+  it.each([100, 1_500])(
+    "is a yes once the card was there to be read, however short the message is ago: %i ms",
+    async (card) => {
+      expect(await yesesAfterMessage(card, [card + SEEN_MS, ENTER])).toEqual([1]);
+    },
+  );
+
+  it("is a yes on a new card too when the message is long ago", async () => {
+    const card = AFTER_MESSAGE_MS - 500;
+    expect(await yesesAfterMessage(card, [AFTER_MESSAGE_MS - 1, ENTER])).toEqual([0]);
+    expect(await yesesAfterMessage(card, [AFTER_MESSAGE_MS, ENTER])).toEqual([1]);
+  });
+
+  it("is a yes at once behind an arrow, and a digit needs no wait", async () => {
+    const keys = [[500, DOWN], [600, UP], [700, ENTER]] as const;
+    expect((await yesesAfterMessage(100, ...keys)).at(-1)).toBe(1);
+    expect(await yesesAfterMessage(100, [500, "1"])).toEqual([1]);
+  });
+
+  it("waits anew when the window has another size", async () => {
+    noAnswerBefore();
+    const granted = vi.fn();
+    const view = render(<Chat />);
+    await settle();
+    view.stdin.write(ENTER);
+    await settle();
+    view.rerender(<Chat>{edit(granted)}</Chat>);
+    await settle();
+    vi.advanceTimersByTime(SEEN_MS - 100);
+    view.stdout.emit("resize");
+    await settle();
+    vi.advanceTimersByTime(200);
+    view.stdin.write(ENTER);
+    await rest();
+    expect(granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SEEN_MS);
+    view.stdin.write(ENTER);
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(1);
+  });
 });

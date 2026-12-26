@@ -259,7 +259,8 @@ export function StepsView({
   usePickerInput((ch, key, pasted) => {
     setSaid(undefined);
     if (pasted) {
-      const text = liveDraft() === undefined ? undefined : filterChunkText(ch);
+      if (liveDraft() === undefined) return "for-message";
+      const text = filterChunkText(ch);
       if (text !== undefined) setDraft((now) => (now ?? "") + text);
       return;
     }

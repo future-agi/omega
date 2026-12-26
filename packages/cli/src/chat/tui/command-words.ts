@@ -27,8 +27,14 @@ export interface CommandWords {
   readonly showsTests: boolean;
   /** When it ended well, each of its commands did: they are joined by nothing but `&&`. */
   readonly endsAsAll: boolean;
+  /** Its exit code is that of its tests: only `&&` stands behind them, or a pipe under `set -o pipefail`. */
+  readonly endShowsTests: boolean;
+  /** When it ended badly it was the tests: nothing in front of them could keep them from running, and nothing behind them ran. */
+  readonly failsAsTests: boolean;
   /** Its last command runs tests: nothing behind them changes a file. */
   readonly testsLast: boolean;
+  /** Behind its tests stands something that can change files. */
+  readonly changesAfterTests: boolean;
   /** It goes to another folder first. */
   readonly elsewhere: boolean;
   /** `looks`: it only shows or records something. `runs`: it leaves the files of the work as they are. */
@@ -91,7 +97,10 @@ export function commandWords(command: string): CommandWords {
     testsToo: false,
     showsTests: false,
     endsAsAll: false,
+    endShowsTests: false,
+    failsAsTests: false,
     testsLast: false,
+    changesAfterTests: true,
     elsewhere: false,
     effect: "canChange",
     ...more,
@@ -99,37 +108,25 @@ export function commandWords(command: string): CommandWords {
   if (line === "") return as("a command");
   const parts = partsOf(command.trim());
   const script = scriptIn(command, parts);
-  if (script !== undefined) return typeof script === "string" ? as(script) : script;
+  if (script !== undefined) {
+    // What stands around the code counts as well: `node <<'JS' … JS` and `npm test` in the next line.
+    const isDocument = HERE_DOCUMENT.test(command);
+    if (!isDocument && typeof script !== "string") return script;
+    const plain = isDocument ? withoutDocuments(command) : command.trim();
+    const around = plain === undefined ? undefined : partsOf(plain);
+    const facts = around === undefined ? {} : factsOf(oneLine(plain!), around);
+    return typeof script === "string" ? as(script, facts) : { ...script, ...facts };
+  }
   if (parts === undefined)
     return cells(line) <= SHORT_CELLS ? as(line, { typed: true, line }) : as("a long command");
 
-  const work = parts.filter(
-    ({ words, piped }) =>
-      words.length > 0 &&
-      !BEFORE_THE_WORK.test(words[0]!) &&
-      !(piped && FILTERS.test(baseName(words[0]!))),
-  );
+  const work = workOf(parts);
   const tests = work.length > 0 && work.every(({ words }) => runsTests(words));
-  const allTests = work.some(({ words }) => runsTests(words) && runsAllTests(words));
   const last = parts.at(-1);
   const endsAsTests =
     tests && last === work.at(-1) && parts.every(({ joined }) => joined === "" || joined === "&&");
   const short = cells(line) <= SHORT_CELLS && !command.trim().includes("\n");
-  const about = {
-    line: short ? line : undefined,
-    allTests,
-    testsToo: work.some(({ words }) => runsTests(words)),
-    showsTests:
-      work.filter(({ words }) => runsTests(words)).length === 1 &&
-      parts.every(
-        ({ words, piped }) => !piped || /^(?:tail|cat|tee)$/u.test(baseName(words[0]!)),
-      ) &&
-      !(SEVERAL_RUNS.test(line) && parts.some(({ piped }) => piped)),
-    endsAsAll: parts.every(({ joined }) => joined === "" || joined === "&&"),
-    testsLast: work.length > 0 && runsTests(work.at(-1)!.words),
-    elsewhere: parts.some(({ words }) => /^(?:cd|pushd)$/u.test(words[0]!)),
-    effect: effectOf(line, parts),
-  };
+  const about = { line: short ? line : undefined, ...factsOf(line, parts) };
   if (parts.some(({ words }) => CONTROL_WORD.test(words[0] ?? "")))
     return as("a shell script", { testsToo: about.testsToo });
   const looks = new Set(work.map(({ words }) => shows(words)));
@@ -155,6 +152,191 @@ export function commandWords(command: string): CommandWords {
     `${names.slice(0, NAMED).join(", ")} and ${more} more command${more === 1 ? "" : "s"}`,
     about,
   );
+}
+
+/** The commands that are meant, without `cd`, `set` and what only chooses lines of an output. */
+function workOf(parts: readonly Part[]): readonly Part[] {
+  return parts.filter(
+    ({ words, piped }) =>
+      words.length > 0 &&
+      !BEFORE_THE_WORK.test(words[0]!) &&
+      !(piped && FILTERS.test(baseName(words[0]!))),
+  );
+}
+
+type Facts = Pick<
+  CommandWords,
+  | "allTests"
+  | "testsToo"
+  | "showsTests"
+  | "endsAsAll"
+  | "endShowsTests"
+  | "failsAsTests"
+  | "testsLast"
+  | "changesAfterTests"
+  | "elsewhere"
+  | "effect"
+>;
+
+/** What the commands of a line say about tests and files, whatever the line is called. */
+function factsOf(line: string, parts: readonly Part[]): Facts {
+  const work = workOf(parts);
+  const isTest = ({ words }: Part): boolean => runsTests(words);
+  // What the pipe of the tests writes, `npm test | tee out.txt`, is their log and no change of the work.
+  let after = parts.map(isTest).lastIndexOf(true) + 1;
+  while (after > 0 && parts[after]?.piped === true) after += 1;
+  // `code=$?` and `exit $code` only keep how they ended and hand it on.
+  const behind = parts
+    .slice(after)
+    .filter(({ words }) => !/^(?:exit(?: |$)|[A-Za-z_]\w*=\S*$)/u.test(words.join(" ")));
+  return {
+    allTests: work.some((part) => isTest(part) && runsAllTests(part.words)),
+    testsToo: work.some(isTest),
+    showsTests:
+      work.filter(isTest).length === 1 &&
+      parts.every(
+        ({ words, piped }) => !piped || /^(?:tail|cat|tee)$/u.test(baseName(words[0]!)),
+      ) &&
+      !(SEVERAL_RUNS.test(line) && parts.some(({ piped }) => piped)),
+    endsAsAll: parts.every(({ joined }) => joined === "" || joined === "&&"),
+    endShowsTests: endShowsTests(parts),
+    failsAsTests: failsAsTests(parts),
+    testsLast: work.length > 0 && isTest(work.at(-1)!),
+    changesAfterTests: behind.length > 0 && effectOf(behind) === "canChange",
+    elsewhere: parts.some(({ words }) => /^(?:cd|pushd)$/u.test(words[0]!)),
+    effect: effectOf(parts),
+  };
+}
+
+/** `set -euo pipefail` and `set +e`: what holds behind these commands, the last one counts. */
+function shellOptions(parts: readonly Part[]): { readonly e: boolean; readonly pipefail: boolean } {
+  let [e, pipefail] = [false, false];
+  for (const { words } of parts) {
+    if (words[0] !== "set") continue;
+    for (const [at, word] of words.entries()) {
+      const flags = /^([-+])([a-z]+)$/u.exec(word);
+      if (flags === null) continue;
+      const isOn = flags[1] === "-";
+      if (flags[2]!.includes("e")) e = isOn;
+      if (flags[2]!.endsWith("o") && words[at + 1] === "pipefail") pipefail = isOn;
+    }
+  }
+  return { e, pipefail };
+}
+
+/** `npm test; code=$?; tail -20 out.txt; exit $code`: the code of the tests, kept and handed on. */
+function handsOnTheirCode(parts: readonly Part[], from: number): boolean {
+  const kept = /^([A-Za-z_]\w*)=\$\?$/u.exec(parts[from + 1]?.words.join(" ") ?? "")?.[1];
+  return (
+    kept !== undefined && /^exit \$\{?(\w+)\}?$/u.exec(parts.at(-1)!.words.join(" "))?.[1] === kept
+  );
+}
+
+function failsAsTests(parts: readonly Part[]): boolean {
+  const tests = parts.filter(({ words }) => runsTests(words));
+  const from = parts.indexOf(tests[0]!);
+  if (tests.length !== 1 || !endShowsTests(parts)) return false;
+  const alwaysRun =
+    ["", ";", "\n"].includes(parts[from]!.joined) && !shellOptions(parts.slice(0, from)).e;
+  return (
+    alwaysRun &&
+    (handsOnTheirCode(parts, from) || parts.slice(from + 1).every(({ piped }) => piped))
+  );
+}
+
+function endShowsTests(parts: readonly Part[]): boolean {
+  const from = parts.findIndex(({ words }) => runsTests(words));
+  if (from < 0) return false;
+  if (handsOnTheirCode(parts, from)) return true;
+  const { e: stopsAtFailure, pipefail: pipesFail } = shellOptions(parts.slice(0, from));
+  // Behind `||` the tests may not have run at all, and behind `&` nobody waited for them.
+  if (parts.some(({ joined }) => joined === "||" || joined === "&")) return false;
+  return parts
+    .slice(from + 1)
+    .every(
+      ({ joined }) =>
+        joined === "&&" ||
+        (joined === "|" && pipesFail) ||
+        ((joined === ";" || joined === "\n") && stopsAtFailure),
+    );
+}
+
+/** The word that stands for a document. */
+const DOCUMENT = "\u0001document";
+
+/** The command without its here-documents: their lines are no commands. Undefined when it is not clear where one ends. */
+function withoutDocuments(command: string): string | undefined {
+  if (!command.includes("\n")) return undefined;
+  const open: string[] = [];
+  const kept: string[] = [];
+  for (const line of command.trim().split("\n")) {
+    if (open.length > 0) {
+      if (line.trim() === open[0]) open.shift();
+      continue;
+    }
+    kept.push(
+      line.replace(/(?<!<)<<-?\s*(["']?)([A-Za-z_]\w*)\1/gu, (_all, _quote, end: string) => {
+        open.push(end);
+        return DOCUMENT;
+      }),
+    );
+  }
+  return open.length === 0 ? kept.join("\n") : undefined;
+}
+
+/** What stands around commands: it is no command of its own. */
+const AROUND = /^(?:for|while|until|if|elif|case|function|select|done|fi|esac|\}|\))$/u;
+const IN_FRONT = /^(?:do|then|else|\{|\(|!)$/u;
+/** Beside something else these are not what a command is about. */
+const BY_THE_WAY =
+  /^(?:echo|printf|sleep|wait|trap|umask|shopt|rm|touch|kill|pkill|true|false|:|cat|test|\[)$/u;
+/** Where the output goes, outside of quotes: `> "$log"`, `2>&1`. */
+const QUOTED_OR_REDIRECTED =
+  /("(?:\\.|[^"\\])*"|'[^']*')|(?:(?<=\s)\d|&)?>{1,2}\s*(?:&\d+|"[^"]*"|'[^']*'|[^\s;&|]+)/gu;
+const SETS_A_VALUE = /^[A-Za-z_]\w*\+?=/u;
+
+/**
+ * What a command that runs is called: its first part that does something. `npm start` for `set -euo pipefail`, `log=/tmp/a`,
+ * `cd shop` and `PORT=3 npm start > "$log"`. A command of one part stays as it was typed, without what is set in front of it.
+ */
+export function runningName(command: string): string {
+  const whole = command.trim();
+  if (HERE_DOCUMENT.test(whole)) return commandWords(whole).name;
+  const parts = partsOf(
+    whole
+      .replace(/^\s*#[^\n]*$/gmu, "")
+      .replace(QUOTED_OR_REDIRECTED, (_, quoted?: string) => quoted ?? ""),
+  );
+  if (parts === undefined) return withoutVariables(oneLine(whole));
+  const works = parts.flatMap(({ words, piped }): readonly (readonly string[])[] => {
+    let own = words.map((word, index) => (index === 0 ? word.replace(/^[({]+(?=.)/u, "") : word));
+    while (own.length > 0 && IN_FRONT.test(own[0]!)) own = own.slice(1);
+    if (/^[({]/u.test(whole))
+      own = own.map((word) => word.replace(/[)}]+$/u, "")).filter((word) => word !== "");
+    const [first = ""] = own;
+    const isWork =
+      !piped &&
+      first !== "" &&
+      !AROUND.test(first) &&
+      !BEFORE_THE_WORK.test(first) &&
+      !SETS_A_VALUE.test(first);
+    return isWork ? [own] : [];
+  });
+  const work = works.find(([first]) => !BY_THE_WAY.test(baseName(first!))) ?? works[0];
+  if (work === undefined) return withoutVariables(oneLine(whole));
+  // `bash -lc "set -e; npm start"` only wraps it.
+  const code = codeIn(baseName(work[0]!), work);
+  if (/^(?:ba|z|da)?sh$/u.test(baseName(work[0]!)) && code !== undefined && code !== "")
+    return runningName(code);
+  // `nohup npm start > log 2>&1 &`: how it is started is not what it is.
+  const isPlainly = parts.length === 1 && !/\n|(?:^|\s)&?\d*>|&\s*$|^nohup\s/u.test(whole);
+  return isPlainly ? withoutVariables(oneLine(whole)) : work.join(" ");
+}
+
+/** A command without what is set in front of it: `API_KEY=[redacted] PORT=3001 npm start` is `npm start`. */
+function withoutVariables(command: string): string {
+  const rest = command.replace(/^(?:(?:env\s+)?[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/u, "");
+  return rest.trim() === "" ? command : rest;
 }
 
 /** Code for a program, in the line itself or in a document behind it. */
@@ -200,7 +382,8 @@ function hereDocument(command: string, here: RegExpExecArray): CommandWords | st
       vague: true,
       effect: "canChange",
     };
-  const file = /(?:^|[\s\d&])>{1,2}\s*(["']?)([\w./~@+-]{1,80})\1/u.exec(front + firstLine)?.[2];
+  const ownLine = `${front.split("\n").at(-1)!}${firstLine}`;
+  const file = /(?:^|[\s\d&])>{1,2}\s*(["']?)(?!\/dev\/)([\w./~@+-]{1,80})\1/u.exec(ownLine)?.[2];
   const target = file ?? (program === "tee" ? before.slice(1).find(isPlain) : undefined);
   if (target !== undefined) return `a command that writes ${target}`;
   return (before.length > 0 ? headOfCommand(before) : undefined) ?? "a script";
@@ -230,6 +413,8 @@ interface Part {
   /** What stands in front of it: `&&`, `|`, `;`; empty for the first one. */
   readonly joined: string;
   readonly piped: boolean;
+  /** Its output goes into a file. */
+  readonly writes: boolean;
 }
 
 /** The commands of a line, with their words. Undefined when it is not clear where one ends: an open quote, a bracket. */
@@ -239,6 +424,7 @@ function partsOf(command: string): readonly Part[] | undefined {
   let word = "";
   let started = false;
   let joined = "";
+  let writes = false;
   let depth = 0;
   let quote = "";
   const endWord = (): void => {
@@ -249,8 +435,9 @@ function partsOf(command: string): readonly Part[] | undefined {
   const endPart = (next: string): void => {
     endWord();
     const own = withoutSettings(words);
-    if (own.length > 0) parts.push({ words: own, joined, piped: joined === "|" });
+    if (own.length > 0) parts.push({ words: own, joined, piped: joined === "|", writes });
     words = [];
+    writes = false;
     joined = next;
   };
   for (let at = 0; at < command.length; at += 1) {
@@ -284,6 +471,8 @@ function partsOf(command: string): readonly Part[] | undefined {
       endPart(twice ? sign + sign : sign);
       if (twice) at += 1;
     } else {
+      if (sign === ">" && !/^>{1,2}\s*(?:&|\/dev\/null\b)/u.test(command.slice(at, at + 40)))
+        writes = true;
       word += sign;
       started = true;
     }
@@ -377,8 +566,8 @@ const WRITES =
   /^(?:--fix\b.*|--write|-i.*|--in-place.*|-delete|-exec(?:dir)?|-o|-O|--output.*|--remote-name)$/u;
 
 /** What the command does to the files of the work, as far as one can tell; `canChange` when one can not. */
-function effectOf(line: string, parts: readonly Part[]): CommandWords["effect"] {
-  if (/(?<![\d&=-])\d?>{1,2}(?!\s*(?:&|\/dev\/null\b))/u.test(line)) return "canChange";
+function effectOf(parts: readonly Part[]): CommandWords["effect"] {
+  if (parts.some(({ writes }) => writes)) return "canChange";
   const effects = parts.map(({ words }): CommandWords["effect"] => {
     if (runsTests(words)) return "runs";
     const program = baseName(words[0]!);

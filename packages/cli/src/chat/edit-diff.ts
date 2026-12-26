@@ -3,6 +3,9 @@ import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
 import { withoutSecretsOnCard } from "./shown-secrets.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { lineColours } from "./line-colours.js";
+import { approvalAlwaysLine, approvalSessionLine } from "./approval-runs-lines.js";
+import { printableName } from "../consent-text.js";
+import type { CardYes } from "./types.js";
 
 export interface ChatLineDiff {
   readonly removed: readonly string[];
@@ -50,8 +53,11 @@ export function renderEditDiffCard(
   /** Print every changed row, not only the first ones. */
   whole = editDiffFullyShown(diff),
   /** What the person has to know about the place of the file. */
-  notes: readonly string[] = []
+  notes: readonly string[] = [],
+  /** The answer for the rest of the chat, or why there is none. */
+  yes?: CardYes
 ): string {
+  const again = yes?.again !== undefined && yes.brief !== undefined;
   return renderDiffCard({
     pathArg,
     diff,
@@ -61,8 +67,9 @@ export function renderEditDiffCard(
     ...(origin === undefined ? {} : { origin }),
     notes,
     whole,
+    aboveQuestion: yes?.always !== undefined ? [approvalAlwaysLine(yes)] : again && whole ? [`session: ${approvalSessionLine(yes)}`] : [],
     footer: whole
-      ? "apply this edit? [y]es \u00b7 [N]o"
+      ? `apply this edit? [y]es \u00b7 [N]o${again ? ` \u00b7 [s] yes, and ${printableName(yes.brief)} in this chat` : ""}`
       : `apply this edit? It has ${diff.removed.length + diff.added.length} changed lines: [v] shows all of them and asks again \u00b7 [N]o`
   });
 }
@@ -92,6 +99,7 @@ function renderDiffCard(input: {
   readonly origin?: string;
   readonly notes?: readonly string[];
   readonly whole?: boolean;
+  readonly aboveQuestion?: readonly string[];
 }): string {
   const max = input.whole === true ? Number.POSITIVE_INFINITY : EDIT_DIFF_PREVIEW_LINES;
   const head = input.color ? lineColours().diff.header : "";
@@ -133,6 +141,7 @@ function renderDiffCard(input: {
   }
   // A long line takes several rows of the screen. After more than 15 of them the notes above are out of sight.
   if (lines.reduce((rows, line) => rows + Math.ceil(line.length / 80), 0) > 15) lines.push(...notes);
+  for (const line of (input.aboveQuestion ?? []).flatMap((text) => display(text).split("\n"))) lines.push(`${head}  │ ${line}${reset}`);
   lines.push(`${head}  \u2514 ${sanitizeExternalTerminalText(input.footer)}${reset}`);
   return `\n${lines.join("\n")}\n`;
 }

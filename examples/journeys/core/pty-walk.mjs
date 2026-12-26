@@ -33,7 +33,7 @@ const steps = [
   ["send", "what is in notes.txt?"], ["sleep", 0.5], ["send", "\r"],
   ["wait", "notes.txt says: hello", 60], ["quiet", 1.5, 10],
   ["send", "/status"], ["sleep", 0.5], ["send", "\r"],
-  ["wait", choice === "accept" ? "folder: trusted (saved" : "folder: not trusted (saved", 20], ["quiet", 1, 5],
+  ["wait", "to come back to the last chat here", 20], ["quiet", 1, 5],
   ["send", "/exit\r"], ["wait", "Saved.", 20], ["quiet", 1, 5]
 ];
 const spec = { argv: ["omega", "chat", "--backend", "gateway"], cwd: project, env, cols: 100, rows: 34, steps };

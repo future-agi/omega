@@ -93,7 +93,7 @@ The sandbox decides what the child can see. Unless you set `inheritEnv: true`, w
 
 <details><summary>Source</summary>
 
-The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:724-726`, `packages/core/src/sandbox.ts:1127-1130`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:7100-7136`); `describeConfinement` (`packages/core/src/sandbox.ts:691-694`, `packages/core/src/sandbox.ts:828-843`).
+The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1030-1040`) and the status mapping (`packages/core/src/subagents.ts:1111-1115`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:724-726`, `packages/core/src/sandbox.ts:1137-1140`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:7141-7177`); `describeConfinement` (`packages/core/src/sandbox.ts:691-694`, `packages/core/src/sandbox.ts:836-851`).
 
 </details>
 
@@ -135,7 +135,7 @@ The supervisor's `start()` saves a `running` session to the store and returns at
 
 <details><summary>Source</summary>
 
-`start`, `wait` and `cancel` (`packages/core/src/subagents.ts:782-931`); the sweep and whose sessions it may touch (`packages/core/src/subagents.ts:933-989`); the comparison (`packages/core/src/subagents.ts:1791-1819`), a status change (`packages/core/src/subagents.ts:1918-1927`, `packages/core/src/subagents.ts:2135-2141`) and the timing tolerance (`packages/core/src/subagents.ts:2004-2026`, `packages/core/src/subagents.ts:1906-1909`).
+`start`, `wait` and `cancel` (`packages/core/src/subagents.ts:782-937`); the sweep and whose sessions it may touch (`packages/core/src/subagents.ts:939-995`); the comparison (`packages/core/src/subagents.ts:1807-1835`), a status change (`packages/core/src/subagents.ts:1934-1943`, `packages/core/src/subagents.ts:2151-2157`) and the timing tolerance (`packages/core/src/subagents.ts:2020-2042`, `packages/core/src/subagents.ts:1922-1925`).
 
 </details>
 
@@ -253,7 +253,7 @@ How a session's status is derived (`packages/core/src/delegated-work.ts:5443-545
 
 <details><summary>Source</summary>
 
-The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:281-292`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1314-1317`) and a call without a profile (`packages/core/src/subagents.ts:2518-2555`).
+The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:281-292`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1330-1333`) and a call without a profile (`packages/core/src/subagents.ts:2534-2571`).
 
 </details>
 

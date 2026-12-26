@@ -108,6 +108,15 @@ export const KEY_STARTS: readonly KeyStart[] = Object.freeze([
   { start: "sntryu_", pattern: `\\bsntryu_[0-9a-f]{64}${END}` },
   { start: "glsa_", pattern: `\\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}${END}` },
   { start: "glc_eyJ", pattern: "\\bglc_eyJ[A-Za-z0-9+/]{40,}={0,2}" },
+  // The rest of the services that the table of named shapes knows (secret-redaction.ts of core): Fireworks, Together, Bedrock, Tavily,
+  // Pinecone, E2B, Daytona. Here too, because the screen of a command's output reads only these rows.
+  { start: "fw_", pattern: "\\bfw_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{20,}(?![A-Za-z0-9_])" },
+  { start: "tgp_v1_", pattern: `\\btgp_v1_${MADE}[A-Za-z0-9_-]{20,}` },
+  { start: "ABSK", pattern: "\\bABSK[A-Za-z0-9+/]{40,}={0,2}" },
+  { start: "tvly-", pattern: `\\btvly-${MADE}[A-Za-z0-9-]{20,}` },
+  { start: "pcsk_", pattern: `\\bpcsk_${MADE}[A-Za-z0-9_]{20,}` },
+  { start: "e2b_", pattern: `\\be2b_[0-9a-f]{20,}${END}` },
+  { start: "dtn_", pattern: `\\bdtn_[0-9a-f]{20,}${END}` },
 ]);
 
 const STARTS = KEY_STARTS.map(({ start }) => start.replace(/[./]/gu, "\\$&")).join("|");

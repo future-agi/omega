@@ -51,7 +51,8 @@ const folded = (frame: string): string => rowsOf(frame).join(" ").replace(/\s+/g
 
 /** The rows of the text itself: what stands between the first empty row and the next one. */
 function textRowsOf(frame: string): string[] {
-  const rows = rowsOf(frame);
+  const all = rowsOf(frame);
+  const rows = all.slice(all.findIndex((row) => row !== "")); // without the empty row above the question
   const from = rows.indexOf("") + 1;
   return rows.slice(from, rows.indexOf("", from));
 }

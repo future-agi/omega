@@ -17,6 +17,8 @@ import {
 } from "./command-families.js";
 import {
   exists,
+  HOLDS_SECRETS,
+  holdsSecrets,
   isFolder,
   LEADS_OUTSIDE,
   lookOf,
@@ -24,6 +26,7 @@ import {
   namesOfPattern,
   objectionToPath,
   placeIn,
+  placeOnDisk,
   realPlace,
   type LineChange,
   type OpenFolder,
@@ -39,8 +42,10 @@ import {
 import { farAct } from "./far-acts.js";
 import { readGit } from "./git-reads.js";
 import { whatWordsSend } from "./script-text.js";
-import { unrolledLine } from "./unrolled-line.js";
+import { unrolled, type Unrolled } from "./unrolled-line.js";
 import { INSTRUCTION_FILE_NAMES } from "../instruction-files.js";
+import { pathFolders } from "../own-programs.js";
+import { objectionOnWindows } from "./windows-names.js";
 
 /** One command of a line, or one file it writes. */
 export type LineStep =
@@ -218,9 +223,25 @@ const NOT_READ = "(";
 const OTHER_VARIABLE =
   /^(?!\w*(?:PATH|ENV|IFS|OPT|SHELL|PRELOAD|HOME|TMP|BACKUP|POSIX|VERSION)|(?:LD|DYLD|GIT|BASH|PERL|PYTHON|RUBY|NODE)_?)[A-Za-z_]\w*=[\w.:@%+-]*$/u;
 
+/** A loop that only looks is read as its commands, one for each value, up to so many. */
+const MOST_LOOKS = 20;
+
+/** The kinds of the plain commands of a line with brackets, `if` or `for`. */
+function kindsOfForm(
+  folder: OpenFolder,
+  line: string,
+  { form }: Unrolled,
+  cwd: string,
+  isItsOutput: (file: string) => boolean = () => false,
+): LineKinds | undefined {
+  // `false && (mkdir a)` and `if false; then mkdir a; fi` are both `false; mkdir a` there.
+  const mayBeSkipped = regExpTest(/\bif\b|&&|\|\|/u, line);
+  return kindsOfLine(folder, form, cwd, isItsOutput, [], mayBeSkipped);
+}
+
 /**
- * The kinds of a line with brackets, `if` or `for`, from its plain form. Only for one that makes new files and looks at most
- * beside that: how a script runs and what is changed in a line depends on where it stands.
+ * The kinds of a line with brackets, `if` or `for`, from its plain form. Only for one in which each command looks or makes new files:
+ * how a script runs and what is changed in a line depends on where it stands.
  */
 function kindsOfUnrolled(
   folder: OpenFolder,
@@ -228,19 +249,17 @@ function kindsOfUnrolled(
   cwd: string,
   isItsOutput: (file: string) => boolean,
 ): LineKinds | undefined {
-  const plain = unrolledLine(line);
-  // `false && (mkdir a)` and `if false; then mkdir a; fi` are both `false; mkdir a` there.
-  const mayBeSkipped = regExpTest(/\bif\b|&&|\|\|/u, line);
-  const kinds =
-    plain === undefined
-      ? undefined
-      : kindsOfLine(folder, plain, cwd, isItsOutput, [], mayBeSkipped);
-  return kinds === undefined ||
-    kinds.changes.length > 0 ||
-    !kinds.steps.some(({ kind }) => kind === "makes") ||
-    kinds.steps.some(({ kind }) => kind === "runs")
-    ? undefined
-    : { ...kinds, ratedLine: line };
+  const found = unrolled(line);
+  if (found === undefined) return undefined;
+  const kinds = kindsOfForm(folder, line, found, cwd, isItsOutput);
+  if (kinds === undefined || kinds.changes.length > 0) return undefined;
+  const onlyLooks = kinds.steps.every(({ kind }) => kind === "looks");
+  const isRead = onlyLooks
+    ? found.values <= MOST_LOOKS
+    : !found.isPiped &&
+      kinds.steps.some(({ kind }) => kind === "makes") &&
+      !kinds.steps.some(({ kind }) => kind === "runs");
+  return isRead ? { ...kinds, ratedLine: line } : undefined;
 }
 
 /** The folder after `cd X`, or undefined when Omega cannot follow it: behind a pipe, before `||`, or a folder that asks. */
@@ -342,11 +361,14 @@ export function objectionToEdit(folder: OpenFolder, target: string): string | un
     )
       return `${part} is a settings file`;
   }
-  const programs = folder.searchPath
-    .split(path.delimiter)
-    .filter((entry) => path.isAbsolute(entry));
+  const onWindows = objectionOnWindows(folder.root, place, folder.home);
+  if (onWindows !== undefined) return onWindows;
+  const programs =
+    process.platform === "win32"
+      ? pathFolders(folder.searchPath)
+      : folder.searchPath.split(path.delimiter).filter((entry) => path.isAbsolute(entry));
   const onPath = programs.some((entry) => {
-    const real = realPlace(entry);
+    const real = placeOnDisk(entry);
     return (
       real !== undefined &&
       real !== folder.root &&
@@ -374,7 +396,7 @@ export function objectionToMove(
   dir = folder.root,
   earlier: MadeBefore = new Map(),
 ): string | undefined {
-  const source = realPlace(path.resolve(dir, from));
+  const source = placeOnDisk(path.resolve(dir, from));
   const sourcePlace = source === undefined ? undefined : placeIn(folder.root, source);
   if (source === undefined || sourcePlace === undefined)
     return `this is outside ${nameOfFolder(folder, folder.root)}`;
@@ -382,16 +404,17 @@ export function objectionToMove(
     return "this comes from the web";
   if (regExpTest(NOT_THE_PROJECTS, sourcePlace) || isFolder(source))
     return `${from} is not a file of this project`;
-  if (objectionToPath(folder, dir, { text: from, pattern: false }) === NAMES_SECRETS)
+  // A name may say it, or the file it leads to.
+  if (regExpTest(HOLDS_SECRETS, from.split(path.sep).join("/")) || holdsSecrets(sourcePlace))
     return "this names a file that holds secrets";
-  const named = realPlace(path.resolve(dir, to));
+  const named = placeOnDisk(path.resolve(dir, to));
   if (named !== undefined && !isFolder(named) && asFolder(earlier, named) === "perhaps")
     return `this may replace ${path.basename(named)}`;
   const target = moveTarget(dir, from, to, earlier);
   if (path.extname(from) !== path.extname(target)) return "the file would get another ending";
   if (regExpTest(LOADED_ALONE, path.basename(target)))
     return `${path.basename(target)} is loaded by programs by itself`;
-  const real = realPlace(target);
+  const real = placeOnDisk(target);
   if (exists(target) || (real !== undefined && earlier.has(sameFile(real))))
     return `this replaces ${path.basename(target)}`;
   return (
@@ -408,7 +431,7 @@ export function moveTarget(
   earlier: MadeBefore = new Map(),
 ): string {
   const target = path.resolve(dir, to);
-  const real = realPlace(target);
+  const real = placeOnDisk(target);
   const goesInto = isFolder(target) || asFolder(earlier, real) === "folder";
   return goesInto ? path.join(target, path.basename(from)) : target;
 }
@@ -732,8 +755,14 @@ export function whyAlwaysAsked(
       factor === "line_not_fully_checked")
   )
     return whyNotRead(line);
-  const commands =
-    readPlainCommandLine(line) ?? readPlainCommandLine(unrolledLine(line) ?? NOT_READ);
+  const form = unrolled(line);
+  const commands = readPlainCommandLine(line) ?? readPlainCommandLine(form?.form ?? NOT_READ);
+  // `if curl …; then echo up; fi` asks because of its curl, and not because of its `if`.
+  if (kinds === undefined && form !== undefined && commands !== undefined) {
+    const inner = kindsOfForm(folder, line, form, ".");
+    const why = inner === undefined ? undefined : whyAlwaysAsked(folder, form.form, factor, inner);
+    if (why !== undefined) return why;
+  }
   if (kinds === undefined || commands === undefined) {
     const why = whyNotRead(line);
     // `for f in *; do cp $f out; done`: that it writes is what a person wants to know first.
