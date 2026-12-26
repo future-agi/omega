@@ -414,14 +414,14 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     unchanged: model !== undefined && model.runId === unchangedRun, usesEdit });
   // While an editor shows a fork's or a rerun's plan, the map draws that plan (§6.5 preview mode, fork/plan-preview.ts).
   const preview = usePlanPreview();
-  const itemKey = JSON.stringify([entryId, model?.runId, selectedStep]);
-  const [childItems, setChildItems] = useState<{ key: string; items: Record<string, number> }>({ key: "", items: {} });
+  // Which run of a repeated step is shown is part of the address (route.items), like the step and the node: a reload, a
+  // bookmark and a link that is sent show the same one.
   const liveChildren = useLiveSubgraphs(run.model, focusId !== undefined);
-  const childRead = useMemo(() => readSubgraph(model, doc, focusId, childItems.key === itemKey ? childItems.items : {}, selectedStep, liveChildren),
-    [model, doc, focusId, childItems, itemKey, selectedStep, liveChildren]);
+  const childRead = useMemo(() => readSubgraph(model, doc, focusId, route.items, selectedStep, liveChildren),
+    [model, doc, focusId, route.items, selectedStep, liveChildren]);
   const childStatus = childRead.status;
   const selectChildItem = (item: number) => {
-    if (focusId !== undefined) setChildItems((before) => ({ key: itemKey, items: { ...(before.key === itemKey ? before.items : {}), [focusId]: item } }));
+    if (focusId !== undefined) navigate({ ...route, items: { ...route.items, [focusId]: item } });
   };
   const overlay = useMemo<CanvasOverlay>(() => route.focusId !== undefined
     ? { statuses: childStatus.statuses, taken: new Set<string>(), selectedNodeId: route.nodeId }
@@ -981,7 +981,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             )}
             {focused !== undefined && (
               <>
-                <GraphBreadcrumbs crumbs={focused.crumbs} route={route} />
+                <GraphBreadcrumbs crumbs={focused.crumbs} route={route} places={childRead.places} />
                 {/* A run whose code changed since it ran is drawn on the current graph: the map says so (graph/MapGraphNote.tsx). */}
                 {route.focusId === undefined && preview === undefined && <MapGraphNote runId={readRunId} status={model?.status} />}
                 {doc !== undefined && Object.hasOwn(doc, "childBreakpointsUnavailable") && (
