@@ -9,6 +9,7 @@
 
 import { isStudioCancelledStep, isStudioInterruptedStep, type StudioCheckpoint, type StudioRunView } from "@omega/studio-protocol/client";
 import type { RunStreamEvent } from "../stream/frames.js";
+import { graphStepValues } from "./graph-steps.js";
 import type { NodeStatus, RunPhase } from "./status.js";
 
 /** One execution of a node as the run's stream told it: the node, the superstep it ran in, and where it is now. */
@@ -62,6 +63,8 @@ export function runFromView(view: StudioRunView): RunModel {
 export function statusesFromView(view: StudioRunView): Record<string, NodeStatus> {
   const nodes: Record<string, NodeStatus> = {};
   for (const step of view.steps) {
+    // Runs of a node of LangGraph's can go on at once: one that ended does not hide that another one failed.
+    if (nodes[step.nodeId] === "failed" && graphStepValues(step) !== undefined) continue;
     if (step.status === "succeeded") nodes[step.nodeId] = "done";
     else if (step.status === "failed") nodes[step.nodeId] = isStudioCancelledStep(step) ? "cancelled" : isStudioInterruptedStep(step) ? "interrupted" : "failed";
     else if (step.status === "waiting") nodes[step.nodeId] = "waiting";
