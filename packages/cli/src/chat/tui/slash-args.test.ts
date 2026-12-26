@@ -191,7 +191,8 @@ describe("slash-args (S3 — pure)", () => {
         "/access",
         "/accessibility",
         "/clear",
-        "/trust"
+        "/trust",
+        "/swarm"
       ]);
     });
   });
