@@ -235,11 +235,11 @@
     ],
     "OMEGA_MANAGED_ACCOUNT_BEARER": [
       "packages/cli/src/connect/project-provider-boundary.ts:132",
-      "packages/studio/src/worker/spawn.ts:34"
+      "packages/studio/src/worker/spawn.ts:35"
     ],
     "OMEGA_MANAGED_BEARER": [
       "packages/cli/src/connect/project-provider-boundary.ts:133",
-      "packages/studio/src/worker/spawn.ts:34"
+      "packages/studio/src/worker/spawn.ts:35"
     ],
     "OMEGA_MCP_CALL_DENIED": [
       "packages/core/src/runtime.ts:11849"
@@ -8256,7 +8256,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/dev/dev-key.ts:132",
+        "packages/cli/src/dev/dev-key.ts:148",
         "packages/studio-ui/src/connection/key-facts-copy.ts:10"
       ],
       "literals": [

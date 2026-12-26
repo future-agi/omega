@@ -98,7 +98,7 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 <details><summary>Source</summary>
 
 - `packages/studio/src/auth/request-gate.ts:76-80`: An allowed origin passes the same check as Studio's own page.
-- `packages/studio/src/source-edit/routes.ts:32-39`: The code of a node answers only Studio's own page.
+- `packages/studio/src/http/own-page.ts:11-28`: The code of a node answers only Studio's own page.
 
 </details>
 
