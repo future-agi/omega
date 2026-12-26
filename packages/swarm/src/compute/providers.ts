@@ -87,10 +87,7 @@ function buildScrubbedChildEnv(
   return out;
 }
 
-function signalProcessGroup(
-  child: ReturnType<typeof spawn>,
-  sig: NodeJS.Signals,
-): void {
+function signalProcessGroup(child: ReturnType<typeof spawn>, sig: NodeJS.Signals): void {
   const pid = child.pid;
   if (pid !== undefined && process.platform !== "win32") {
     try {

@@ -80,7 +80,10 @@ function isWithinAllowedRoot(candidatePath: string, roots: readonly string[]): b
   const resolvedCandidate = resolve(candidatePath);
   for (const root of roots) {
     const resolvedRoot = resolve(root);
-    if (resolvedCandidate === resolvedRoot || resolvedCandidate.startsWith(`${resolvedRoot}${sep}`)) {
+    if (
+      resolvedCandidate === resolvedRoot ||
+      resolvedCandidate.startsWith(`${resolvedRoot}${sep}`)
+    ) {
       return true;
     }
   }
@@ -997,8 +1000,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const hasCandidateCommand =
       Array.isArray(rawCandidates) &&
       rawCandidates.some((entry) => isRecord(entry) && Object.hasOwn(entry, "command"));
-    const wantsRealExec =
-      repoPath !== undefined || rawVerify !== undefined || hasCandidateCommand;
+    const wantsRealExec = repoPath !== undefined || rawVerify !== undefined || hasCandidateCommand;
 
     if (wantsRealExec) {
       if (!this.allowExec) {
@@ -1122,11 +1124,13 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
     const names =
       Array.isArray(rawCandidates) && rawCandidates.length > 0
-        ? rawCandidates.slice(0, MAX_RACE_CANDIDATES).map((entry, idx) =>
-            isRecord(entry)
-              ? (readStr(ownCopy(entry), "model") ?? `candidate-${idx + 1}`)
-              : `candidate-${idx + 1}`,
-          )
+        ? rawCandidates
+            .slice(0, MAX_RACE_CANDIDATES)
+            .map((entry, idx) =>
+              isRecord(entry)
+                ? (readStr(ownCopy(entry), "model") ?? `candidate-${idx + 1}`)
+                : `candidate-${idx + 1}`,
+            )
         : ["frontier-minimal", "balanced-tests"];
 
     const runners = names.map((model, idx) => ({
@@ -1233,7 +1237,11 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     }
 
     const result = tm.forkAt(targetSeq, mutation);
-    this.persistMutation("swarm.forked", { branchId: result.branchId, forkSeq: targetSeq }, swarmId);
+    this.persistMutation(
+      "swarm.forked",
+      { branchId: result.branchId, forkSeq: targetSeq },
+      swarmId,
+    );
     return {
       branchId: result.branchId,
       parentBranchId: result.parentBranchId,

@@ -12,22 +12,12 @@ import { codeUnitCompare, ownField, sha256Hex } from "./own-fields.js";
  */
 
 export type SemanticSymbolKind =
-  | "function"
-  | "interface"
-  | "type"
-  | "class"
-  | "route"
-  | "schema"
-  | "export";
+  "function" | "interface" | "type" | "class" | "route" | "schema" | "export";
 
 export type SemanticLeaseMode = "read" | "write" | "rename" | "delete";
 
 export type DependencyEdgeKind =
-  | "calls"
-  | "imports-type"
-  | "implements"
-  | "http-route"
-  | "db-schema";
+  "calls" | "imports-type" | "implements" | "http-route" | "db-schema";
 
 export interface SymbolRef {
   readonly filePath: string;

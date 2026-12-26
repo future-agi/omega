@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  codeUnitCompare,
-  ownField,
-  parseNonNegativeBigInt,
-  sha256Hex,
-} from "./own-fields.js";
+import { codeUnitCompare, ownField, parseNonNegativeBigInt, sha256Hex } from "./own-fields.js";
 
 /**
  * Breakthrough #4: Deterministic Time-Travel Replay & Counterfactual Forking (SwarmTimeMachine).
@@ -195,10 +190,7 @@ function computeCausalDirtyCone(
   return dirtyCone;
 }
 
-function clearReceiptsInCone(
-  nodes: Map<string, TimelineNodeState>,
-  targetNodeId: string,
-): void {
+function clearReceiptsInCone(nodes: Map<string, TimelineNodeState>, targetNodeId: string): void {
   const dirtyCone = computeCausalDirtyCone(nodes, targetNodeId);
   for (const dirtyId of dirtyCone) {
     const state = nodes.get(dirtyId);

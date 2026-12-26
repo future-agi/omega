@@ -1434,11 +1434,7 @@ export class LiveSwarmServeDaemon {
     if (method === "GET" && (pathname === "/" || pathname === "/cockpit")) {
       sendHtml(
         res,
-        renderConsoleCockpitHtml(
-          this.clusterId,
-          this.repoDir,
-          this.bearerCredential !== undefined,
-        ),
+        renderConsoleCockpitHtml(this.clusterId, this.repoDir, this.bearerCredential !== undefined),
       );
       return;
     }

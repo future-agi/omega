@@ -568,9 +568,9 @@ describe("VirtualConnectorBridge, AGENTS.md PR Review, Autofix FSM, and CLI", ()
     const emptyMerkle = asRecord(
       JSON.parse(
         String(
-          asRecord(
-            ((await callRaw("swarm_merkle_proof", { swarmId }))["content"] as unknown[])[0],
-          )["text"],
+          asRecord(((await callRaw("swarm_merkle_proof", { swarmId }))["content"] as unknown[])[0])[
+            "text"
+          ],
         ),
       ),
     );

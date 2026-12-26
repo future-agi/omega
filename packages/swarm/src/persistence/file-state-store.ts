@@ -374,10 +374,7 @@ function writeFsyncedFile(filePath: string, content: string, mode = 0o600): void
   }
 }
 
-function restoreBoardMessageVerbatim(
-  engine: FractalSwarmEngine,
-  msg: PersistedBoardMessage,
-): void {
+function restoreBoardMessageVerbatim(engine: FractalSwarmEngine, msg: PersistedBoardMessage): void {
   const board = engine.board as unknown as {
     readonly boards?: Map<string, BoardMessage[]>;
   };
@@ -509,9 +506,8 @@ function parseSnapshotFile(path: string): PersistedSwarmStateDocument | undefine
     throw new Error(`Unsupported swarm state schemaVersion ${String(version)} (expected ${exp})`);
   }
   const rawGen = ownField(parsed, "generation");
-  const generation = typeof rawGen === "number" && Number.isInteger(rawGen) && rawGen >= 0
-    ? rawGen
-    : 0;
+  const generation =
+    typeof rawGen === "number" && Number.isInteger(rawGen) && rawGen >= 0 ? rawGen : 0;
   return {
     ...(parsed as PersistedSwarmStateDocument),
     generation,

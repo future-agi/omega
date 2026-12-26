@@ -15,13 +15,7 @@ import { codeUnitCompare, ownField, sha256Hex } from "./own-fields.js";
 export type ModelTier = "nano" | "fast" | "balanced" | "frontier";
 
 export type ComputePoolKind =
-  | "local-arm64"
-  | "cloud-arm64"
-  | "cloud-amd64"
-  | "gvisor"
-  | "e2b"
-  | "daytona"
-  | "modal";
+  "local-arm64" | "cloud-arm64" | "cloud-amd64" | "gvisor" | "e2b" | "daytona" | "modal";
 
 export interface RoleAllele {
   readonly role: string;
@@ -231,11 +225,7 @@ export function evaluateFitness(records: readonly MissionRoleTelemetry[]): Genom
 
   const costUsd = Number(avgCostMicroUsd) / 1_000_000;
   const rawScore =
-    passRate * 100 -
-    costUsd * 25 -
-    avgTurnsToGreen * 1.5 -
-    avgConflicts * 12 -
-    avgReviewEdits * 4;
+    passRate * 100 - costUsd * 25 - avgTurnsToGreen * 1.5 - avgConflicts * 12 - avgReviewEdits * 4;
   const compositeScore = Number.isFinite(rawScore) ? Number(rawScore.toFixed(4)) : Number.NaN;
 
   return {

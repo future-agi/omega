@@ -803,9 +803,7 @@ export class LiveSwarmFederationNode {
           } catch {
             // Keep default detail on non-JSON error body.
           }
-          throw new Error(
-            `peer ${peer.peerId} rejected delegation (${res.statusCode}): ${detail}`,
-          );
+          throw new Error(`peer ${peer.peerId} rejected delegation (${res.statusCode}): ${detail}`);
         }
         if (res.statusCode >= 400 && res.statusCode < 500) {
           // 4xx client/request errors must NOT quarantine the remote peer.
