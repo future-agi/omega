@@ -91,6 +91,8 @@ export interface MemoryTransparencySlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Optional live Living Memory telemetry (recall, episodes, dreams, TrajectDB count). */
   readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined; /** For a script, see {@link answerWithoutMemory}. */ readonly sayMemoryUnusable?: (error: unknown, line: string) => boolean;
+  /** The person's rules, and the model that tells a rule from a fact. */
+  readonly keptRules?: ChatRules; readonly sortSaid?: SortSaid;
 }
 
 export interface ChatMemoryTransparencyStatusInput {
@@ -430,6 +432,8 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
     );
     return;
   }
+  const rules = (await ctx.keptRules?.here().catch(() => [])) ?? [];
+  if (rules.length > 0) writeOut(ctx.io, `\n  Rules, they go along with every message:\n${listOfRules(rules).replace(/^/gmu, "  ")}\n`);
   writeOut(ctx.io, renderMemoryTable(records, ctx.projectId, status, {
     ...transparencyStyleOptions(ctx),
     ...(livingMemory !== undefined ? { livingMemory } : {}),
@@ -442,6 +446,8 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
     await handleMemoryInspect(input, ctx);
     return;
   }
+  const asRule = ctx.json || ctx.keptRules === undefined || ctx.sortSaid === undefined ? undefined : await keepIfRule(ctx.keptRules, ctx.sortSaid, fact);
+  if (asRule !== undefined) { writeOut(ctx.io, `\n  ${asRule.line}\n`); return; }
   const result = await rememberVerifiedUserFact(ctx.memory, fact, transparencyScope(ctx), "slash-remember"); if (result.failure === "rejected" && ctx.sayMemoryUnusable !== undefined) throw result.error;
   writeOut(ctx.io, formatRememberReceipt({
     input,
@@ -484,6 +490,9 @@ async function handleForget(
   }
   const scope = transparencyScope(ctx);
   const lower = query.trim().toLowerCase();
+  const amongRules = ctx.json || ctx.keptRules === undefined || ["undo", "confirm", "cancel"].includes(lower) ? undefined : await forgetAmongRules(ctx.keptRules, query).catch(() => undefined);
+  if (amongRules !== undefined) writeOut(ctx.io, `\n${amongRules.line.replace(/^/gmu, "  ")}\n`);
+  if (amongRules?.isDone === true) return;
   if (lower === "undo") {
     if (forgetState.lastSnapshots.length === 0) {
       writeOut(ctx.io, ctx.json
@@ -2144,3 +2153,6 @@ function answerWithoutMemory(error: unknown, line: string, input: TransparencyCo
   writeOut(input.io, answer);
 }
 import { chatsWithWords, chatsWithWordsLines } from "./chats-with-words.js";
+import { forgetAmongRules, keepIfRule, listOfRules } from "./remember-said.js";
+import type { ChatRules } from "./rules.js";
+import type { SortSaid } from "./sort-said.js";

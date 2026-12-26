@@ -119,6 +119,8 @@ export async function rememberVerifiedUserFact(
   readonly id?: string;
   readonly checkedAgainst?: string;
   readonly masked?: NonNullable<ReturnType<typeof maskedMemoryWrite>>;
+  /** What the person reads when it was kept as a rule, or not kept (remember-said.ts). */
+  readonly line?: string;
   /**
    * WHICH failure this was. Before this field existed, a store that REFUSED the write and a store
    * that ACCEPTED it and then could not produce it again both returned a bare `{ ok: false }`, so
@@ -310,11 +312,16 @@ interface ForgetRecords extends ForgetTargetPlan {
 async function findForgetRecords(
   store: MemoryStore,
   query: string,
-  ctx: MemoryProjectScope
+  ctx: MemoryProjectScope,
+  /** Only the fact with exactly these words, and no other one that has them too. */
+  isWhole = false
 ): Promise<ForgetRecords> {
   const needle = query.trim();
   if (needle.length === 0) return { direct: [], derived: [], said: [], messages: [], erasedBefore: [], all: [] };
-  const direct = await findForgetTargets(store, needle, ctx);
+  // The list of `/memory` names it, so it is looked up in what that list is made of: a search gives only the best few.
+  const direct = isWhole
+    ? (await listProjectMemoryRecords(store, ctx)).filter((record) => isUserFactRecord(record) && record.content.trim() === needle)
+    : await findForgetTargets(store, needle, ctx);
   const directIds = new Set(direct.map((record) => record.id));
   const { said: alike, messages, erasedBefore } = copiesToForget(await unfilteredChatMemory(store).list(), direct, needle, await idsIn(store), ctx), copyIds = new Set([...alike, ...messages].map(({ id }) => id));
   // A task, a playbook or a lesson is no message: the person reads each of them.
@@ -377,7 +384,9 @@ export async function factsLeft(
   store: MemoryStore,
   facts: readonly MemoryRecord[],
   ctx: Pick<MemoryProjectScope, "projectId" | "userId">,
-  notYet: readonly MemoryRecord[] = []
+  notYet: readonly MemoryRecord[] = [],
+  /** Only these facts were to go: another fact stays with its words, and the person sees it in the list. */
+  isWhole = false
 ): Promise<{ readonly ids: ReadonlySet<string>; readonly lines: readonly string[] }> {
   const waiting = notYet.length === 0 ? [] : [`${messagesOf(notYet.length)} that memory kept still ${notYet.length === 1 ? "has" : "have"} it: there are too many for one time. Run the same /forget again, and it goes on.`];
   if (facts.length === 0) return { ids: new Set(), lines: waiting };
@@ -388,7 +397,7 @@ export async function factsLeft(
   const user = ownField(ctx, "userId"), ids = new Set<string>(), lines = [...waiting], told = new Set(notYet.map(({ id }) => id));
   let mine = 0;
   for (const record of stored) {
-    const held = ofProject(record, ctx) ? facts.filter((fact) => fact.id !== record.id && hasFact(record.content, fact.content)) : [];
+    const held = ofProject(record, ctx) && !(isWhole && isUserFactRecord(record)) ? facts.filter((fact) => fact.id !== record.id && hasFact(record.content, fact.content)) : [];
     const isMine = readable.has(record.id);
     if (held.length === 0 || (!isMine && user !== undefined)) continue;
     if (isMine && !told.has(record.id)) mine += 1;
@@ -461,11 +470,11 @@ export async function forgetUserFactsReport(
   store: MemoryStore,
   query: string,
   ctx: MemoryProjectScope,
-  options: { /** Gets a line when it takes a while. */ readonly tell?: (line: string) => void; readonly timeMs?: number; /** What Omega keeps for its teams. */ readonly brain?: SocietyBrain | undefined } = {}
+  options: { /** `query` is one whole fact: no other fact goes. */ readonly isWhole?: boolean; /** Gets a line when it takes a while. */ readonly tell?: (line: string) => void; readonly timeMs?: number; /** What Omega keeps for its teams. */ readonly brain?: SocietyBrain | undefined } = {}
 ): Promise<ForgetReport> {
   const needle = query.trim();
   if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
-  const { direct, derived, said, messages, erasedBefore } = await findForgetRecords(store, needle, ctx), targets = [...direct, ...derived, ...said];
+  const { direct, derived, said, messages, erasedBefore } = await findForgetRecords(store, needle, ctx, options.isWhole), targets = [...direct, ...derived, ...said];
   const isTurn = turnsOfFacts([...direct.map(({ content }) => content), ...erasedBefore], needle, await heldBeside(store, direct));
   if (targets.length + messages.length + turnsStillGiven(store, isTurn) === 0) return { erased: [], failed: [], snapshots: [] };
   const whole = unfilteredChatMemory(store), stored = await whole.list(), readable = await idsIn(store), reason = `user /forget: ${needle}`, until = Date.now() + (options.timeMs ?? FORGET_TIME_MS);
@@ -476,7 +485,7 @@ export async function forgetUserFactsReport(
   const mayTell = (record: MemoryRecord): boolean => mayTellOf(record, readable, ctx), taken = cleaned.filter(mayTell), notTaken = rest.failed.filter(({ record }) => mayTell(record));
   const isSaid = new Set(said.map(({ id }) => id)), shown = (record: MemoryRecord): string => targets.includes(record) || readable.has(record.id) ? record.content : FORGET_PLAYBOOK_WORDS;
   const records = done.gone.map(({ record }) => record), backups = backupCopiesLeft([...records, ...taken]);
-  const left = await factsLeft(store, direct.filter((fact) => records.includes(fact)), ctx, [...done.notYet, ...rest.notYet.filter(mayTell)]);
+  const left = await factsLeft(store, direct.filter((fact) => records.includes(fact)), ctx, [...done.notYet, ...rest.notYet.filter(mayTell)], options.isWhole);
   const forTeams = await forgetForTeams(options.brain, [...direct.filter((fact) => records.includes(fact)).map(({ content }) => content), ...erasedBefore]), leftLines = [...left.lines, ...(forTeams === undefined ? [] : [forTeams])];
   const turns = keepTurnsOut(store, isTurn), stillGiven = turnsStillGiven(store, isTurn);
   const isGone = (one: ErasedRecords["gone"][number]): boolean => one.verified && !backups.kept.has(one.record.id) && !left.ids.has(one.record.id) && !(forTeams !== undefined && direct.includes(one.record)) && !(stillGiven > 0 && direct.includes(one.record));

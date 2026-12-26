@@ -2,7 +2,7 @@
 // the harness's compactable transcript. Reserve the session synchronously before asynchronous dispatch.
 import { canonicalJson, type AgentWorkflow, type AgentWorkflowRunInput } from "@omega/core";
 import { StudioProtocolError, studioChatTurnOf } from "@omega/studio-protocol";
-import { runRow, type StudioRunRow } from "../runs/run-row.js";
+import { runRow, sessionRuns, type StudioRunRow } from "../runs/run-row.js";
 import type { StudioExecutionContext } from "../run-execution.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "../runs/run-store.js";
 import { StudioChatTree } from "./transcript.js";
@@ -24,9 +24,10 @@ export async function omegaAgentSessionRuns(
   index: StudioRunIndexStore, events: StudioRunEventStore, workflowId: string, sessionId: string
 ): Promise<StudioRunRow[]> {
   const rows: StudioRunRow[] = [];
-  for (const row of await index.list()) {
-    if (row.workflowId === workflowId && Object.hasOwn(row.input, "sessionId") && row.input.sessionId === sessionId &&
-      await omegaAgentRunWasAdmitted(events, row.id)) rows.push(row);
+  for (const { id, workflowId: runs, input } of await sessionRuns(index, { session: sessionId, runs: [] })) {
+    if (runs !== workflowId || !Object.hasOwn(input, "sessionId") || Object.getOwnPropertyDescriptor(input, "sessionId")?.value !== sessionId || !await omegaAgentRunWasAdmitted(events, id)) continue;
+    const row = await runRow(index, id);
+    if (row !== undefined) rows.push(row);
   }
   return rows;
 }

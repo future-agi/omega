@@ -7,15 +7,7 @@
  * When a newer version was installed under the open chat, by `omega update` in another window or by the package manager,
  * it says that instead: `/restart` (restart-surface.ts) runs the file this chat was started with, and that is the new one.
  */
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmdirSync,
-} from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { cliVersion } from "../cli-version.js";
 import { isAutoUpdateDisabled, looksAreOff, readAutoUpdateConfig } from "../update/auto-update.js";
@@ -28,6 +20,7 @@ import {
 import { ownerRunWords } from "../update/other-owner.js";
 import { commandLine, visibleText } from "../update/registry-rollback.js";
 import { isNewerVersion, releaseConfigPath } from "../update/release-source.js";
+import { canWrite } from "../update/staged-install.js";
 import {
   DEFAULT_INTERVAL_MS,
   OPEN_CHAT_LOOK_MS,
@@ -172,17 +165,6 @@ function installedPlaces(entry = process.argv[1]): readonly string[] {
   }
 }
 
-function canWrite(dir: string, platform: NodeJS.Platform): boolean {
-  try {
-    // On Windows access() knows the read-only attribute and not who may write there. Making a folder tells it.
-    if (platform === "win32") rmdirSync(mkdtempSync(path.join(dir, ".omega-update-")));
-    else accessSync(dir, constants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** How a person moves this chat to `latest`; undefined for an install that has no command for it. */
 export function availableLine(
   method: InstallMethod,
@@ -236,8 +218,5 @@ function npmLine(
   if (!writable(folder))
     return () =>
       `${found} You cannot write to ${visibleText(folder)}, so ask its owner to run: ${stepLine(step, platform)}`;
-  // Windows does not let npm replace the files of a window that is open.
-  return platform === "win32"
-    ? line("close all Omega windows", stepLine(step, platform))
-    : line("close your Omega windows", "omega update"); // it changes the files of every window of this install
+  return line("close your Omega windows", "omega update"); // it changes the files of every window of this install
 }

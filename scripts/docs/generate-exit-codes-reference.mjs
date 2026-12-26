@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:222`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:753-763`, `packages/cli/src/auth-command.ts:1530-1531`, `packages/cli/src/auth-command.ts:1917-1921`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:755-765`, `packages/cli/src/auth-command.ts:1533-1534`, `packages/cli/src/auth-command.ts:1920-1924`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -407,9 +407,9 @@ export const SECTIONS = [
     title: "Chat and gateway launch",
     cases: [
       {
-        args: ["chat", "--print", "hello"],
+        args: ["chat", "--printed", "hello"],
         expect: 1,
-        says: "omega chat did not start: unknown flag --print",
+        says: "omega chat did not start: unknown flag --printed",
         note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:217-225`)."
       },
       {
@@ -465,7 +465,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:232`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:235`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
@@ -495,7 +495,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
         expect: 3,
         says: "1 receipt(s) read verified=false: another record outside this request holds the same text",
-        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:259`)."
+        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:262`)."
       },
       {
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
@@ -885,7 +885,7 @@ function renderPage(sections) {
   out.push("## The convention", "");
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
-    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
+    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:222`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
     "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run, a queued run it has no provider for, or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",

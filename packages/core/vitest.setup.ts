@@ -5,7 +5,6 @@ import {
   installSignInGuard,
   takeSignInViolations
 } from "../../scripts/lib/no-sign-in-guard.mjs";
-import { releaseSandboxTempDirectories } from "./src/sandbox-temp-directory.js";
 
 // Tests are keyless. A developer's own Future AGI keys must not turn on tracing to the real platform
 // for every runtime a test builds; tests that exercise Future AGI tracing set test keys themselves.
@@ -41,7 +40,9 @@ afterAll(failOnSignIn);
 // A LocalSandbox's private temp directory goes when its process exits, but the test runner ends its
 // workers without an `exit` event. So after each test file, delete every directory the file's sandboxes
 // still hold, or every run would leave hundreds of `omega-tmp-*` directories in the OS temp directory.
-// The registry is per process, so this also reaches sandboxes built from a package's built `dist`.
-afterAll(() => {
+// The registry is per process, so this also reaches sandboxes built from a package's built `dist`. Loaded only here: a test
+// file that puts something in place of `node:child_process` must be the first to load what starts programs.
+afterAll(async () => {
+  const { releaseSandboxTempDirectories } = await import("./src/sandbox-temp-directory.js");
   releaseSandboxTempDirectories();
 });

@@ -23,6 +23,7 @@ import {
   objectionToMove,
   objectionToPlace,
   whyAlwaysAsked,
+  whyAsked,
   type AllowedFamily,
 } from "./yes-kinds.js";
 
@@ -174,6 +175,40 @@ describe("lines that only look", () => {
     "grep -q x README.md && cd src && cat a.js",
     "printf '7\\n'",
     "npm ls",
+    // What git shows, with the options that models like to write out.
+    "git show --stat --oneline --decorate HEAD",
+    "git show --format=fuller --no-ext-diff --unified=3 HEAD -- README.md",
+    "git show --format=fuller --stat --patch HEAD",
+    "git diff --no-ext-diff --unified=0 HEAD -- README.md",
+    "git log -p -3 --no-ext-diff --decorate=short",
+    "git diff-tree --no-commit-id --name-status -r HEAD",
+    "git show-ref --verify --quiet refs/heads/main",
+    "git clean -nd",
+    "git clean -n -d -x",
+    "git status --short && printf '\\nWould go:\\n' && git clean --dry-run -d",
+    // Tests, pauses and ends of a line.
+    "test -f README.md && cat README.md",
+    "[ -f README.md ] && cat README.md",
+    "test ! -e notes.txt && [ src/a.js -nt src/b.js ]",
+    // They say whether a text is right, and start nothing of it.
+    "node --check src/a.js",
+    "node --check src/a.js && grep -n a.b src/a.js | head -20",
+    "node --check src/a.js && wc -l src/a.js && echo ok",
+    'for f in src/a.js src/b.js; do node --check "$f"; done',
+    "bash -n src/a.js",
+    "sh -n src/a.js; echo done",
+    "sleep 5",
+    "sleep 10 && tail -5 README.md",
+    "sleep 1.5; sleep 28.5s",
+    "set -e\nls\ngit status --short",
+    "set -euo pipefail; cat README.md | head -5",
+    "cat README.md || exit 1",
+    "command -v node || command -v bun",
+    "echo --- src; echo '---'",
+    "id -un",
+    "find . -type f | sort | sed 's#^./##' | head -20",
+    "sed -E 's/(a+)b/\\1/g' README.md",
+    "for i in 1 2 3; do sleep 2; echo step $i; done; echo finished",
   ])("%s", (line) => expect(new Set(kindOf(line).split(" + "))).toEqual(new Set(["looks"])));
 
   it.each([
@@ -187,11 +222,76 @@ describe("lines that only look", () => {
     ["a program that is not on the list", "awk '{print $1}' src/a.js"],
     ["a file it writes", "sort src/a.js > src/a.js"],
     ["a folder that is not there", "cd nowhere && ls"],
-    ["a loop", "for f in src/a.js; do cat src/a.js; done"],
+    ["a loop over what it reads", "while read f; do cat src/a.js; done"],
+    ["a loop with a command that does more", "for f in src/a.js; do cat $f; rm $f; done"],
+    ["a loop over a file that holds secrets", "for f in README.md .env.local; do cat $f; done"],
+    ["a loop over a pattern", "for f in src/*.js; do cat $f; done"],
+    ["a loop over what a program prints", "for f in $(ls src); do cat src/$f; done"],
+    ["a loop with a value from outside", 'for f in a.js; do cat "$HOME/$f"; done'],
+    ["a loop over a name that a shell uses", "for PATH in src; do ls; done"],
+    ["the same in small letters, as zsh has it", "for path in src; do ls; done"],
+    ["a loop over very many values", "for i in {1..21}; do echo $i; done"],
+    ["a loop that writes a file", "for f in a b; do cat src/$f.js; done > out.txt"],
+    ["a loop whose words go into a shell", "for f in a b; do echo rm $f; done | sh"],
+    ["a loop whose words become names", "for f in a b; do echo $f; done | xargs rm"],
+    ["a choice with a command that does more", "if [ -f README.md ]; then rm README.md; fi"],
+    ["a test that is a command", "if npm test; then cat README.md; fi"],
     ["another git command", "git fetch"],
     ["a filter that reads the environment", "jq '.[env.HOME]' package.json"],
     ["a version the project can choose", "go version"],
-  ])("does not count %s", (_what, line) => expect(kindOf(line)).not.toBe("looks"));
+    ["git clean without its dry run", "git clean -fd"],
+    ["a dry run that names a file only", "git clean -fd -- -n"],
+    ["a question for each file", "git clean -n -i"],
+    ["another program for differences", "git diff --ext-diff"],
+    ["a filter of the project for differences", "git show --textconv HEAD"],
+    ["two files outside of git", "git diff --no-index /dev/null README.md"],
+    ["the lines of a file with secrets", "git show --stat --patch HEAD -- .env.local"],
+    ["git with its input", "git diff-tree --stdin"],
+    ["a test of a place outside", "[ -f /etc/passwd ] && ls"],
+    ["a test of a link that leads outside", "test -f src/link.txt"],
+    ["a test with a pattern", "[ -f *.md ] && ls"],
+    ["a test that reads its words again", "test -v README.md"],
+    ["a comparison of numbers", "[ 1 -eq 2 ] || ls"],
+    ["a test without its end", "[ -f README.md && ls"],
+    ["a check of a file outside", "node --check ../a.js"],
+    ["a check of a file that holds secrets", "node --check .env.local"],
+    ["a check with a second option", "node --check --require ./src/a.js src/b.js"],
+    ["a check of what it is told", "node --check"],
+    ["a check of an option", "node --check -e"],
+    ["a check with a setting", "NODE_OPTIONS=--require=./a.js node --check src/a.js"],
+    ["an order in place of a check", "bash -n -c ls"],
+    ["the same without the check", "bash src/a.js"],
+    ["a check that runs a part of the text", "ruby -c src/a.js"],
+    ["a check with programs of the folder", "python3 -m py_compile src/a.js"],
+    ["a pause that is too long", "sleep 31"],
+    ["pauses that are too long together", "sleep 20; sleep 11"],
+    ["the same in a loop", "for i in 1 2 3 4; do sleep 8; done"],
+    ["a pause without an end", "sleep infinity"],
+    ["another setting of the shell", "set -a; ls"],
+    ["words for the shell itself", "set -- a b"],
+    ["a program behind command", "command touch a"],
+    ["a sed that writes a file", "sed 's/a/b/w out' README.md"],
+    ["a sed that starts a program", "sed 's/a/b/e' README.md"],
+    ["a sed that changes the file", "sed -i 's/a/b/' README.md"],
+    ["two orders for sed", "sed 's/a/b/;w out' README.md"],
+    ["an order for sed that can be a file name", "sed s,a*,b,g README.md"],
+    ["a sed that waits for input", "sed 's/a/b/'"],
+  ])("does not count %s", (_what, line) =>
+    expect(new Set(kindOf(line).split(" + "))).not.toEqual(new Set(["looks"])),
+  );
+
+  it.each([
+    "for f in src/a.js; do cat src/a.js; done",
+    'for f in package.json pyproject.toml Makefile; do if [ -f "$f" ]; then echo "### $f"; sed -n \'1,220p\' "$f"; fi; done',
+    "find . -maxdepth 2 -type f | sort && printf '\\n--- files ---\\n' && for f in README.md Makefile; do cat $f; done",
+    "if [ -f README.md ]; then head -5 README.md; else echo none; fi",
+    "if grep -q x README.md; then echo yes; fi; ls",
+    "for f in a b; do head -20 src/$f.js; done | wc -l",
+    "(cd src && ls)",
+    'for d in src tests; do echo "== $d"; ls $d | head -20; done',
+  ])("reads a loop, a choice and brackets as their commands: %s", (line) => {
+    expect(new Set(kindOf(line).split(" + "))).toEqual(new Set(["looks"]));
+  });
 
   it("asks when the project's git settings can start a program", () => {
     git("config", "diff.external", "./show");
@@ -408,6 +508,38 @@ describe("edits, new files and renames", () => {
   });
 });
 
+describe("the reason on the card", () => {
+  const always = (line: string, factor: string): string | undefined =>
+    whyAlwaysAsked(shop, line, factor, kindsOfLine(shop, line));
+
+  it("does not name the program alone where the line does more", () => {
+    for (const line of [
+      "python3 - <<'X'\nprint(1)\nX\nmv src /tmp/away",
+      "python3 - <<'X' > src/a.js\nprint(1)\nX",
+      "python3 import.py <<'X'\n1,2\nX",
+      "python3 - <<X\n$(cat a.txt)\nX",
+      "python3 - <<'X' && node migrate.js\nprint(1)\nX",
+    ])
+      expect(always(line, "opaque_or_egress_shape"), line).not.toContain(
+        "stands in the line itself",
+      );
+    const line = "node -e 'console.log(1)' && mv src/a.js src/z.js";
+    expect(whyAsked(line, "opaque_or_egress_shape", kindsOfLine(shop, line))).not.toContain(
+      "small program",
+    );
+  });
+
+  it("says that a program stands in the line itself", () => {
+    expect(always("node - <<'X'\nconsole.log(1)\nX", "opaque_or_egress_shape")).toBe(
+      "the program that node runs stands in the line itself, and Omega does not check what it does",
+    );
+    const line = "node -e 'console.log(1)'";
+    expect(whyAsked(line, "opaque_or_egress_shape", kindsOfLine(shop, line))).toBe(
+      "this runs a small program that stands in the line itself, and Omega does not check what it does",
+    );
+  });
+});
+
 describe("why a line is asked about each time", () => {
   const why = (line: string, factor?: string): string | undefined =>
     whyAlwaysAsked(shop, line, factor, kindsOfLine(shop, line));
@@ -425,7 +557,13 @@ describe("why a line is asked about each time", () => {
       "this address is on this computer (localhost)",
     ],
     ["curl http://192.168.1.4/", "network_fetch", "this address is inside your own network"],
-    ["for f in a; do cat a; done", undefined, "Omega cannot read everything this line will run"],
+    ["while :; do cat a; done", undefined, "Omega cannot read everything this line will run"],
+    [
+      "if curl -fsS http://localhost:3000/; then echo up; else echo down; fi",
+      "network_fetch",
+      "this address is on this computer (localhost)",
+    ],
+    ["for f in a b; do npm publish; done", undefined, "this publishes something (publish)"],
     [
       "npm install lodash",
       undefined,

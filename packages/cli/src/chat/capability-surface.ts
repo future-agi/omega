@@ -8,7 +8,7 @@ import { addMcpServer, setMcpServerEnabled } from "../mcp-command.js";
 import { inspectWorkspaceLifecycleHooks, latestLifecycleHookAudit } from "./lifecycle-hooks.js";
 import { parseMcpAddArgs } from "./mcp-add.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
-import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
+import { isToolOfMcpServer, mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { offeredChatCommands } from "./command-retirement.js";
 import { mcpAuthStateAfterConnect, mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
@@ -1587,7 +1587,7 @@ function mcpLiveTransport(server: { readonly url?: string; readonly transport?: 
 
 function mcpLiveBridgedTools(server: { readonly name: string }, toolNames: readonly string[]): string[] {
   // REVIEW-23 — live names carry core's NORMALIZED prefix (server "café" bridges `caf__*`).
-  return toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
+  return toolNames.filter((tool) => isToolOfMcpServer(tool, server.name, () => tool.startsWith(mcpServerToolPrefix(server.name))));
 }
 
 /**

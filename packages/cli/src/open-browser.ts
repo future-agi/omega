@@ -80,10 +80,15 @@ export async function openBrowserWithResult(
   return await startForPerson(spec.command, spec.args);
 }
 
-/** Starts a program of the system that shows the person something, without a shell, and says whether it started. */
+/**
+ * Starts a program of the system that shows the person something, without a shell, and says whether it started. With
+ * `failsWithinMs` a program that ends with an error in that time has opened nothing: `xdg-open` and `open` say so that there is
+ * no program for a file.
+ */
 export async function startForPerson(
   command: string,
-  args: readonly string[]
+  args: readonly string[],
+  failsWithinMs = 0
 ): Promise<{ readonly opened: boolean; readonly errorCode?: string }> {
   return await new Promise((resolve) => {
     let settled = false;
@@ -107,7 +112,13 @@ export async function startForPerson(
       });
       child.once("spawn", () => {
         child.unref();
-        finish({ opened: true });
+        if (failsWithinMs === 0) return finish({ opened: true });
+        const waited = setTimeout(() => finish({ opened: true }), failsWithinMs);
+        waited.unref();
+        child.once("exit", (code) => {
+          clearTimeout(waited);
+          finish(code === 0 ? { opened: true } : { opened: false, errorCode: `exit ${code}` });
+        });
       });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;

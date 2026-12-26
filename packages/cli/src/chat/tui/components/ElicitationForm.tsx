@@ -262,7 +262,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
 
   usePickerInput((ch, key, pasted) => {
     if (answeredRef.current) return "closed";
-    if (pasted) return !armedRef.current || takesText() ? press(ch, key) : undefined;
+    if (pasted) return !armedRef.current || takesText() ? press(ch, key) : "for-message";
     const typed = !key.ctrl && !key.meta && !key.tab && Array.from(ch).length > 1;
     // Text in front of the first Tab was meant for the draft, and so was that Tab: only a leading one arms.
     if (!typed || (!armedRef.current && !ch.startsWith("\t"))) return press(ch, key);

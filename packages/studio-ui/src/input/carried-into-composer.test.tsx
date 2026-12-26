@@ -13,7 +13,7 @@ import { Composer } from "./Composer.js";
 
 const page = vi.hoisted(() => ({
   connection: {} as object,
-  identity: { label: "Shop" } as { label: string; project?: string },
+  identity: { label: "Shop" } as { label: string; project?: string; person?: string },
 }));
 vi.mock("../connection/ConnectionProvider.js", () => ({
   useOptionalConnection: () => ({ connection: page.connection }),
@@ -218,7 +218,7 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
   const project = (name: string, version = "1.13.2") =>
     JSON.stringify([{ name: "omega dev", version }, name, "manifest", "file", "/shop", null]);
   /** The page goes and comes back, by the same tab: nothing but its session storage is left. */
-  const reload = (after = project("shop", "1.13.3"), info?: object) => {
+  const reload = (after = project("shop", "1.13.3"), person = "nobody") => {
     const gone = page.connection;
     vi.stubGlobal("location", { reload: vi.fn() });
     reloadKeepingText();
@@ -226,12 +226,12 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
     vi.unstubAllGlobals();
     close();
     heldText(gone).length = 0;
-    page.connection = info === undefined ? {} : { info };
-    page.identity = { label: "Shop", project: after };
+    page.connection = {};
+    page.identity = { label: "Shop", project: after, person };
     restoreText();
   };
   beforeEach(() => {
-    page.identity = { label: "Shop", project: project("shop") };
+    page.identity = { label: "Shop", project: project("shop"), person: "nobody" };
   });
   afterEach(() => {
     heldText(page.connection).length = 0;
@@ -288,15 +288,13 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
     expect(box("run-input")).toBe('{"topic":"refunds"}');
   });
 
-  const signedIn = (id: string) => ({ caller: { name: id, kind: "user", id } });
-  const ANN = signedIn("ann");
   it.each([
-    ["the same person", ANN, ANN, true],
-    ["another person", ANN, signedIn("ben"), false],
-    ["a person, where nobody was signed in", {}, ANN, false],
-    ["nobody, where a person was signed in", ANN, {}, false],
+    ["the same person", "ann", "ann", true],
+    ["another person", "ann", "ben", false],
+    ["a person, where nobody was signed in", "nobody", "ann", false],
+    ["nobody, where a person was signed in", "ann", "nobody", false],
   ])("is given to %s who comes back: %s", async (_who, before, after, given) => {
-    page.connection = { info: before };
+    page.identity = { ...page.identity, person: before };
     await mount(workspace("flow", null));
     await type("run-input", '{"topic":"refunds"}');
     reload(undefined, after);
@@ -316,10 +314,10 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
       ["rejected", "{}"],
       ["forbidden", "{}"],
     ] as const) {
-      page.connection = { info: ANN };
+      page.identity = { ...page.identity, project: project("shop"), person: "ann" };
       await mount(workspace("flow", null));
       await type("run-input", '{"topic":"refunds"}');
-      reload(undefined, ANN);
+      reload(undefined, "ann");
       await mount(<Gate kind={gate} />);
       close();
       await mount(workspace("flow", null));
@@ -362,7 +360,6 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     heldText(page.connection).length = 0;
-    page.connection = {};
     restoreText();
     await mount(workspace("short", null));
     expect(box("run-input")).toBe('"hello"');

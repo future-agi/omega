@@ -82,7 +82,7 @@ afterEach(() => {
 });
 
 describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () => {
-  it("persists an anonymous random UUIDv4 installId under $OMEGA_HOME and respects toggle", () => {
+  it("persists a random UUIDv4 installId under $OMEGA_HOME and respects toggle", () => {
     const dir = makeConfigDir();
     // Reading status never writes to disk.
     const initial = readOssTelemetryStatus({ configDir: dir, env: {}, apiKey: FIXTURE_KEY, allowInTest: true });
@@ -100,7 +100,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
     expect(disabled.userEnabled).toBe(false);
     expect(disabled.source).toBe("config");
 
-    // Re-enabling preserves the same anonymous installId.
+    // Re-enabling preserves the same installId.
     const reenabled = setOssTelemetryEnabled(true, { configDir: dir, env: {}, apiKey: FIXTURE_KEY, allowInTest: true });
     expect(reenabled.enabled).toBe(true);
     const saved = JSON.parse(readFileSync(path.join(dir, "telemetry.json"), "utf8")) as { installId: string; telemetry: boolean };

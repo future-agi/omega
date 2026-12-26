@@ -6,7 +6,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
+import { EMPTY_PROMPT, hasEmptyChatPromptArgument, noMessage, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 
 export function shouldRouteToChatTui(
@@ -262,13 +262,21 @@ export function chatLaunchError(
       : { message: unread, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(launchArgs)) {
-    const msg = "omega chat did not start: prompt must not be empty.";
+    const msg = EMPTY_PROMPT;
     if (json) {
       return { message: `${JSON.stringify({ ok: false, error: msg })}\n`, exitCode: 2, stdout: true };
     }
-    return { message: `${msg}\n`, exitCode: 2 };
+    return { message: `${noMessage()}\n`, exitCode: 2 };
   }
   return undefined;
+}
+
+/** A refusal that goes to stdout with every option or the whole help, in one sentence for stderr: a calling program may show only that. */
+export function launchRefusalSentence(launchArgs: readonly string[], env?: NodeJS.ProcessEnv): string {
+  const message = chatLaunchError(launchArgs, env)?.message ?? "";
+  const missing = message.startsWith(chatHelpText()) ? missingChatLaunchValues(splitAtPromptText(launchArgs).flags) : [];
+  if (missing.length > 0) return `omega chat did not start: ${missing.join(", ")} needs a value.`;
+  return message.split("\nSupported flags:", 1)[0]!.trim().replaceAll("\n", " ");
 }
 
 function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv): string | undefined {

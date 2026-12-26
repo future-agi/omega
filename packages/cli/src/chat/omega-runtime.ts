@@ -66,7 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
-import { startLookClock, type LookClock } from "./look-clock.js"; import { detectGoalOutcome } from "./goal-loop.js"; import { contentToText } from "./utils.js"; import { maskKnownSecretValues } from "../environment-variable-name.js"; import { CHAT_LOOKS_POLICY_ID, FINDING_AGENT, FINDING_INSTRUCTIONS, findingPrompt, hasMadeSomething, type LookFor, lookNoteOf, sendsBack, staysWithThePerson, type LookNote } from "./look-verdict.js"; import { endInPlainWords } from "./team-notice.js"; import { lastPartOf, onlySaysWhatChanged, SEND_BACK, sendBackWords, withWhatChanged, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
+import { startLookClock, type LookClock } from "./look-clock.js"; import { detectGoalOutcome } from "./goal-loop.js"; import { contentToText } from "./utils.js"; import { maskKnownSecretValues } from "../environment-variable-name.js"; import { CHAT_LOOKS_POLICY_ID, FINDING_AGENT, FINDING_INSTRUCTIONS, findingPrompt, hasMadeSomething, type LookFor, lookNoteOf, sendsBack, staysWithThePerson, type LookNote, waitsForAYes } from "./look-verdict.js"; import { endInPlainWords } from "./team-notice.js"; import { lastPartOf, onlySaysWhatChanged, SEND_BACK, sendBackWords, withWhatChanged, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions, chatSkepticPrompt,
@@ -97,7 +97,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly alwaysVisibleToolNames?: readonly string[];
   /** True for non-interactive one-shot headless chat invocations (enables minimal-entropy lean ACI). */
   readonly oneShot?: boolean; /** A person types this chat, so no word of a message loads agent tools. */ readonly personAtTerminal?: boolean;
-  readonly memory: MemoryStore;
+  readonly memory: MemoryStore; /** The same store for the runs, which search it by themselves: without what the chat gives them already (few-facts.ts). */ readonly memoryOfRuns?: MemoryStore;
   /**
    * Host-selected conversational fact profile. No flag/env fallback and no implicit paid provider:
    * the host supplies its already-budgeted provider, output cap and deadline. Absent means old chat.
@@ -150,7 +150,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly onAnswerCheck?: (run: ChatTurnCompletionEvidenceRun | undefined) => (() => void) | undefined; /** Whether a round of `/goal run` is on: its answers get a second look. */ readonly isGoalRound?: () => boolean;
   readonly isTty: boolean;
   readonly json: boolean;
-  readonly io: ChatCommandIo;
+  readonly io: ChatCommandIo; /** The chat answers other people: the owner's rules stay out of the second look at an answer, and the model asks in words. */ readonly answersOthers?: boolean;
 }
 
 /** A factory whose return type proves it can stage a disposable verifier workspace. */
@@ -457,7 +457,7 @@ export function buildLocalSurfaceOrgans(options: {
   readonly skepticEffort?: ChatNativeReasoningEffort;
   readonly compactSkepticVerdict?: boolean;
   /** See {@link createChatModelSkepticVerifier}. */
-  readonly onRefused?: (refused: RefusedAnswer) => boolean; /** See {@link createChatModelSkepticVerifier}. */ readonly getPagesSeen?: () => string | undefined;
+  readonly onRefused?: (refused: RefusedAnswer) => boolean; /** See {@link createChatModelSkepticVerifier}. */ readonly getPagesSeen?: () => string | undefined; readonly getRules?: () => Promise<string>;
   /** See {@link createChatModelSkepticVerifier}. */
   readonly onCheck?: () => (() => void) | undefined; /** See {@link createChatModelSkepticVerifier}. */ readonly endsInTime?: boolean; readonly namesKind?: boolean; readonly lookFor?: (task: string) => LookFor | undefined;
 }): OrganWiring {
@@ -475,7 +475,7 @@ export function buildLocalSurfaceOrgans(options: {
       model: options.model,
       maxRetries: options.verifyRetries ?? resolveChatVerifyRetries(options.env ?? process.env),
       ...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}),
-      ...(options.onRefused !== undefined ? { onRefused: options.onRefused } : {}), ...(options.getPagesSeen !== undefined ? { getPagesSeen: options.getPagesSeen } : {}),
+      ...(options.onRefused !== undefined ? { onRefused: options.onRefused } : {}), ...(options.getPagesSeen !== undefined ? { getPagesSeen: options.getPagesSeen } : {}), ...(options.getRules !== undefined ? { getRules: options.getRules } : {}),
       ...(options.onCheck !== undefined ? { onCheck: options.onCheck } : {}),
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
       ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {}), ...(options.endsInTime === true ? { endsInTime: true } : {}), ...(options.namesKind === true ? { namesKind: true } : {}), ...(options.lookFor !== undefined ? { lookFor: options.lookFor } : {})
@@ -604,7 +604,7 @@ export function createChatModelSkepticVerifier(options: {
    */
   readonly reasoningEffort?: ChatNativeReasoningEffort;
   /** Ask for the verdict and flaw lines only (skeptic-posture.ts). Absent ⇒ the role line alone, as before. */
-  readonly compactVerdict?: boolean; /** What Omega itself saw of the pages it opened (made-pages.ts); it stands behind the evidence. */ readonly getPagesSeen?: () => string | undefined;
+  readonly compactVerdict?: boolean; /** What Omega itself saw of the pages it opened (made-pages.ts); it stands behind the evidence. */ readonly getPagesSeen?: () => string | undefined; /** The person's rules: an answer that keeps to one is not sent back for it. */ readonly getRules?: () => Promise<string>;
   /**
    * Given by a surface that shows a refused answer to a person (refused-answer.ts): `true` says that it will. The agent is
    * then told that the person has its answer on the screen.
@@ -717,7 +717,9 @@ export function createChatModelSkepticVerifier(options: {
     const isForAGoal = options.lookFor?.(given.task) !== undefined && detectGoalOutcome(given.claimedSolution) === "met";
     return isForAGoal && gaveNoJudgement(looked.verdict) && options.getRunSignal()?.aborted !== true ? await oneCheck(given) : looked;
   };
-  const oneCheck = async (given: AdversarialVerifyInput): Promise<Looked> => {
+  const oneCheck = async (asked: AdversarialVerifyInput): Promise<Looked> => {
+    const rules = (await options.getRules?.().catch(() => "")) ?? "";
+    const given = rules === "" ? asked : { ...asked, task: `${asked.task}\n\n${rules}` };
     const run = options.getRunSignal(), before = run === undefined ? undefined : onScreen.get(run);
     // A last answer that only says what changed is read with the one above it, as the person reads it.
     const input = options.namesKind === true && before !== undefined && onlySaysWhatChanged(given.claimedSolution, before)
@@ -807,7 +809,7 @@ export function createChatModelSkepticVerifier(options: {
         // evidence did state a contract — a failing test it claims to have fixed — so it is judged, and so is
         // one that changed code ("that is wrong, it should return 5"). Any other one is abstained from as before.
         // The review is read only for an effectful run, so a read-only question never computes a diff.
-        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections); const lookFor = options.lookFor?.(input.task), isAsked = lookFor === "asked" || (lookFor === "goal" && detectGoalOutcome(input.claimedSolution) === "met"); if (claimsEffects && options.lookFor !== undefined && lookFor === undefined) return NOBODY_ASKED;
+        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections); const lookFor = options.lookFor?.(input.task), isAsked = lookFor === "asked" || (lookFor === "goal" && detectGoalOutcome(input.claimedSolution) === "met"); if (options.lookFor !== undefined && (claimsEffects ? lookFor === undefined : lookFor === "asked" && waitsForAYes(input.claimedSolution))) return NOBODY_ASKED;
         let review: ChatTurnReview | undefined;
         let reviewRead = false;
         const readReview = async (): Promise<ChatTurnReview | undefined> => {
@@ -1134,14 +1136,14 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     env: options.io.env ?? process.env
   });
   const flagshipOrgans = surfaceOrganPostureIsFlagship(chatOrganPosture);
-  const flagshipWiring = flagshipOrgans
+  const buildOrgans = (): OrganWiring => flagshipOrgans
     ? buildChatFlagshipOrgans({
         provider: organProvider,
         env: options.io.env ?? process.env,
         ...(options.isTty ? {} : { skipUnreadMetacognition: true, toolSkillCautionsOnly: true }),
         ...(options.io.fetch !== undefined ? { fetchImpl: options.io.fetch } : {})
       })
-    : {};
+    : {}; const flagshipWiring = buildOrgans();
   // The completion GATE is resolved separately from cognition — see
   // `resolveChatAdversarialVerifierArmed`. Every other slot is now identical on every assembly.
   const verifierArmed = resolveChatAdversarialVerifierArmed({
@@ -1185,7 +1187,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             getRunSignal: () => activeRunSignal.getStore(),
             model: options.model,
             env: options.io.env ?? process.env,
-            verifyRetries: chatVerifyRetries, getPagesSeen: () => madePages?.seen(),
+            verifyRetries: chatVerifyRetries, getPagesSeen: () => madePages?.seen(), getRules: async () => forgeWorkspace === undefined || options.answersOthers === true ? "" : rulesSection(await rulesHere({ env: options.io.env ?? process.env, workspaceRoot: forgeWorkspace, whose: resolveChatUserId(options.args) })),
             ...interactiveSkepticPosture, endsInTime: interactiveSkepticPosture.compactSkepticVerdict === true, namesKind: interactiveSkepticPosture.compactSkepticVerdict === true,
             ...(turnReview !== undefined
               ? { getTurnReview: () => turnReview(activeRunIdentity.getStore()) }
@@ -1372,7 +1374,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const toolSurface = resolveChatToolSurface({
     env: options.io.env ?? process.env,
     tools: options.tools,
-    ...(options.oneShot === true ? { oneShot: true } : {}), ...(options.personAtTerminal === true ? { personAtTerminal: true } : {}),
+    ...(options.oneShot === true ? { oneShot: true } : {}), ...(options.personAtTerminal === true ? { personAtTerminal: true } : {}), ...(options.answersOthers === true ? { asksInWords: true } : {}),
     ...(options.alwaysVisibleToolNames !== undefined
       ? { alwaysVisibleToolNames: options.alwaysVisibleToolNames }
       : {}),
@@ -1394,7 +1396,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
       })
     : undefined;
   const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
-    ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
+    ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory, tools: options.tools })
     : undefined;
   const madePages = forgeWorkspace !== undefined && benchmarkAssembly === undefined ? createMadePages({ workspaceRoot: forgeWorkspace, isTrusted: options.trustAllowsAutoApprovals ?? (() => true), onLook: options.onPageLook, onUnseen: options.onPageUnseen, wish: () => contentToText(activeRunIdentity.getStore()?.input.input ?? "") }) : undefined; const cardFacts = ownField(options, "cardFacts"), outsideFiles = ownField(options, "outsideFiles");
   const runtimeMiddleware: RuntimeMiddleware[] = [
@@ -1430,7 +1432,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         ]
       : []),
     // Behind everything that adds to a request, so that it sees all of it.
-    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => isOwnTool(name) || (ASKS_A_MEMBER.has(name) && !options.tools.some((tool) => tool.name === name)), (id) => CHAT_INTERNAL_HELPER_AGENT_IDS.has(id), isFetchedPage, (id) => id !== CHAT_AGENT_ID)]),
+    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => isOwnTool(name) || (ASKS_A_MEMBER.has(name) && !options.tools.some((tool) => tool.name === name)), (id) => CHAT_INTERNAL_HELPER_AGENT_IDS.has(id), isFetchedPage, (id) => id !== CHAT_AGENT_ID, forgeWorkspace)]),
     ...(rewindCheckpoints !== undefined && benchmarkAssembly === undefined
       ? [
           createRewindCheckpointMiddleware({
@@ -1469,7 +1471,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         }
       : {}),
     ...(runtimeMiddleware.length > 0 ? { middleware: runtimeMiddleware } : {}),
-    memory: options.memory, ...runContextRepairPolicyOptions(resolveRunContextRepairPolicies(options.args), options.args), // promoted context repair policies; --context-store
+    memory: options.memoryOfRuns ?? options.memory, ...runContextRepairPolicyOptions(resolveRunContextRepairPolicies(options.args), options.args), // promoted context repair policies; --context-store
     ...(conversationFacts === undefined ? {} : {
       conversationFactWriter: conversationFactWriterFromProvider(conversationFacts.provider, { maxOutputTokens: conversationFacts.maxOutputTokens }),
       conversationFactTimeoutMs: conversationFacts.timeoutMs,
@@ -1481,7 +1483,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ...(gateApproveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(gateApproveTool) ?? gateApproveTool }, toolForgeEngine, reducedRunStop) }),
     ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(
       forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired,
-      rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead),
+      rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead, untrustedTurnRead.hasOutsideText),
       trifectaEgress?.approvalRequired ?? (() => undefined), // for a tool with no policy of its own (web_fetch); the approve handler covers the rest
     ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
@@ -1500,7 +1502,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
-  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); endWithAnAnswer(app.runtime); if (benchmarkAssembly === undefined) keepWhatIsTold(app.runtime, options.io.env); if (options.json !== true && benchmarkAssembly === undefined) endInPlainWords(app.runtime);
+  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); remembersCalls(app.runtime, buildOrgans); endWithAnAnswer(app.runtime); if (benchmarkAssembly === undefined) keepWhatIsTold(app.runtime, options.io.env); if (options.json !== true && benchmarkAssembly === undefined) endInPlainWords(app.runtime);
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
@@ -1645,7 +1647,8 @@ export interface ChatOmegaRuntime {
 /** The chat's approval options, read once into a null-prototype snapshot so absent keys stay absent in wrappers. */
 function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntimeOptions, "approveTool" | "approvalRequired"> {
   const approveTool = ownField(options, "approveTool");
-  const approvalRequired = ownField(options, "approvalRequired");
+  const given = ownField(options, "approvalRequired"), cardFacts = ownField(options, "cardFacts");
+  const approvalRequired = cardFacts === undefined ? given : firstApprovalRequirement(given, webIsOverRequirement(cardFacts));
   return ownCopy({
     ...(approveTool !== undefined ? { approveTool } : {}),
     ...(approvalRequired !== undefined ? { approvalRequired } : {})
@@ -1653,5 +1656,6 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
 }
 
 // Imported last so the lines above keep their numbers.
-import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js";
+import { webIsOverRequirement } from "./web-yes.js"; import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js"; import { remembersCalls } from "./forget-calls.js";
 import type { ToolCall } from "@omega/core"; import { loadChatConfig } from "./config.js"; import { readsFetchedPage } from "./fetched-page-read.js";
+import { rulesHere, rulesSection } from "./rules.js"; import { resolveChatUserId } from "./agent-runtime.js";

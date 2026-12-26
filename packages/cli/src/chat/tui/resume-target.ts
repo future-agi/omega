@@ -13,6 +13,7 @@
  * Pure: list + text in, id or a one-line reason out.
  */
 
+import { chatNamed } from "../resume-line.js";
 import { orderResumableSessions, type ResumableSessionRow } from "../session-switch.js";
 
 /** A listed session: the fields the picker's order reads (`ChatSessionSummary` satisfies it). */
@@ -23,8 +24,8 @@ export type ResumeTargetResolution =
   | { readonly ok: false; readonly message: string };
 
 export function resolveResumeTarget(sessions: readonly ResumeTargetSession[], target: string): ResumeTargetResolution {
-  const wanted = target.trim();
-  if (/^\d+$/.test(wanted)) {
+  const { name: wanted, isQuoted } = chatNamed(target);
+  if (!isQuoted && /^\d+$/.test(wanted)) {
     const numbered = orderResumableSessions(sessions);
     const index = Number.parseInt(wanted, 10);
     const picked = index >= 1 && index <= numbered.length ? numbered[index - 1] : undefined;

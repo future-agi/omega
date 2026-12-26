@@ -71,11 +71,13 @@ describe.skipIf(!ready)("langgraph_sdk (Python) against the LangGraph-wire mount
       HOME: root, TMPDIR: root, LANG: "C.UTF-8",
       LANGSMITH_TRACING: "false", LANGSMITH_TRACING_V2: "false", LANGCHAIN_TRACING: "false", LANGCHAIN_TRACING_V2: "false"
     };
-    const pinned = /^langgraph-sdk==(\S+)/m.exec(readFileSync(path.join(HERE, "requirements.lock"), "utf8"))?.[1];
-    const installed = execFileSync(interpreter, ["-I", "-B", "-c",
-      "import sys, importlib.metadata as m, langgraph, langchain_core, aiosqlite; assert sys.version_info[:3] == (3, 12, 3), sys.version; print(m.version('langgraph-sdk'))"],
-      { cwd: root, env, timeout: 15_000, encoding: "utf8" }).trim();
-    expect(installed, "the installed langgraph-sdk must be the version requirements.lock pins").toBe(pinned);
+    const [langgraph, installed] = execFileSync(interpreter, ["-I", "-B", "-c",
+      "import sys, importlib.metadata as m, langgraph, langchain_core, aiosqlite; assert sys.version_info[:3] == (3, 12, 3), sys.version; print(m.version('langgraph'), m.version('langgraph-sdk'))"],
+      { cwd: root, env, timeout: 15_000, encoding: "utf8" }).trim().split(" ");
+    // LangGraph 1.3 cannot be installed with the client that belongs to 1.2.
+    const lock = langgraph!.startsWith("1.2.") ? "requirements.lock" : "requirements-langgraph-1.3.lock";
+    const pinned = /^langgraph-sdk==(\S+)/m.exec(readFileSync(path.join(HERE, lock), "utf8"))?.[1];
+    expect(installed, `the installed langgraph-sdk must be the version ${lock} pins`).toBe(pinned);
     await symlink(path.dirname(path.dirname(interpreter)), path.join(root, ".venv"), "dir");
     await writeFile(path.join(root, "graph.py"), readFileSync(path.join(HERE, "graph.py")));
     await writeFile(path.join(root, "langgraph.json"), JSON.stringify({

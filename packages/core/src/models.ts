@@ -1325,7 +1325,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw);
     const choice = Array.isArray(raw.choices) ? (raw.choices[0] as JsonObject | undefined) : undefined;
     const logprobs = chatCompletionsLogprobs(choice?.logprobs);
-    const message = choice?.message as JsonObject | undefined;
+    const message = messageOfTurn(raw.choices, ownField(this.options, "extraBody"));
     const refusal = typeof message?.refusal === "string" ? message.refusal : undefined;
     const text = (typeof message?.content === "string" ? message.content : "") + (refusal ?? "");
     const content = this.withImageOutput(text, message?.images);
@@ -10754,3 +10754,32 @@ function imageCountedAs(
   return deployed ? [undefined] : [...new Set(named)];
 }
 import { inOrderOfServer, isReport } from "./chat-message-order.js";
+
+/**
+ * The message of an answer that was not streamed. Some servers split one turn over several choices: GitHub Copilot puts the words of a
+ * Claude model into the first and every tool call into one of its own, and LiteLLM all calls into the second. Then it has the calls of
+ * all, each once. The first choice alone counts when none has a call, when the caller asked for several answers to choose from (`n`),
+ * and when a later one has words and calls behind words: that is an answer of its own, whose tools must not run.
+ */
+function messageOfTurn(choices: unknown, extraBody: JsonObject | undefined): JsonObject | undefined {
+  const own = (value: JsonObject | undefined, name: string): unknown => (value === undefined ? undefined : ownField(value, name));
+  const messages = (Array.isArray(choices) ? choices : []).map((choice: unknown) => {
+    const message = isObject(choice) ? ownField(choice, "message") : undefined;
+    return isObject(message) ? message : undefined;
+  });
+  if (messages.length < 2 || Number(own(extraBody, "n")) > 1) return messages[0];
+  let words: string | undefined;
+  const calls: JsonObject[] = [];
+  for (const message of messages) {
+    const content = own(message, "content");
+    const said = typeof content === "string" && content !== "" ? content : undefined;
+    const some = own(message, "tool_calls");
+    const known = new Set(calls.map((call) => own(call, "id")).filter((id) => typeof id === "string" && id !== ""));
+    const made = (Array.isArray(some) ? some : []).filter(isObject);
+    if (words !== undefined && said !== undefined && made.length > 0) return messages[0];
+    words ??= said;
+    calls.push(...made.filter((call) => !known.has(own(call, "id"))));
+  }
+  if (calls.length === 0) return messages[0];
+  return { ...messages[0], ...(words !== undefined ? { content: words } : {}), tool_calls: calls };
+}

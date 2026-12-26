@@ -50,6 +50,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | start cache | ▲ a chat start does not use `~/.omega/compile-cache`, because it is a link, belongs to someone else or other users can open or change it; the chat works and opens slower. The row appears only then. With a home folder that is reached through a link it reads ✓ | delete the folder the row names; the next chat makes it again |
+| build caches | what build tools downloaded in chats, and where; Omega does not delete it | close your chats and delete the folder when you need the room: [Build caches](../../chat/sandbox-and-safety.md#build-caches) |
 | LangGraph packages | ▲ the Python of the project in this folder (its `.venv`, else `python3`) has a LangGraph release Omega was not tested with; a LangGraph client then may not get the question when a graph pauses, nor a thread's state and history; `omega dev` and `omega serve` try it when they start and say what does not work. The row appears only then | the `pip install` command the row names |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
 | chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
@@ -210,7 +211,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:678-773`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:620-629`.
+`packages/cli/src/providers/providers-command.ts:678-773`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:623-632`.
 
 </details>
 
@@ -462,7 +463,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1822-1879`; request origin checks: `packages/cli/src/web-command.ts:358-397`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:752-765`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:48-62`, `packages/cli/src/run-spec-file.ts:141-162`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:754-767`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:48-62`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

@@ -1,11 +1,22 @@
 /** One yes for edits, new files and renames in a folder, whichever tool makes them. Nothing is written here. */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalSandbox, type JsonObject, type ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { undoKeeps, undoKeepsChange } from "./edit-history-recorder.js";
+import { answerToEdit, type FileChange } from "./edit-yes.js";
 import { createChatOperatorState } from "./operator-state.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
@@ -58,7 +69,7 @@ function gate(root: string, answer: "session" | "once" = "session") {
     new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" })),
     false,
     () => [],
-    undefined,
+    (file, isChange) => undoKeeps(root, file, isChange),
     true,
     () => state.mode,
     () => [],
@@ -104,6 +115,9 @@ it.each([
   ["package.json", false, true],
   ["tools/package.json", false, true],
   ["vite.config.ts", false, true],
+  ["Dockerfile", false, false],
+  ["tools/deploy.sh", false, false],
+  ["tsconfig.json", false, false],
   [".vscode/tasks.json", true, false],
   [".github/workflows/x.yml", true, false],
 ])("says on the card of %s what its text has to be read for", async (file, always, loaded) => {
@@ -111,6 +125,192 @@ it.each([
   expect(await asks("file_write", { path: file, content: "y" })).toBe(true);
   const { yes } = cards.at(-1)!;
   expect([yes?.always !== undefined, yes?.loadedAlone === true]).toEqual([always, loaded]);
+});
+
+/** A long change is allowed although only its beginning stands on the card, when /undo gives the file back and nobody else can have led to it. */
+describe("a change whose beginning is enough for a yes (takesBack)", () => {
+  const shop = (): string => path.join(base, "work", "shop");
+  const put = (file: string, mode = 0o644): void => {
+    mkdirSync(path.dirname(path.join(shop(), file)), { recursive: true });
+    writeFileSync(path.join(shop(), file), "x");
+    chmodSync(path.join(shop(), file), mode);
+  };
+  /** What the card of a change says, without a gate around it. */
+  const says = (change: FileChange, trustedFolder = true): { takesBack: boolean; loadedAlone: boolean } => {
+    const card = answerToEdit(
+      {
+        root: shop(),
+        answers,
+        standing: { trustedFolder, fenced: true },
+        undoKeeps: (file) => undoKeepsChange(shop(), file),
+      },
+      change,
+    )?.card;
+    // Wherever that is so the card begins with the yes for all edits of the chat.
+    if (card?.takesBack === true) expect([change, card.chatFirst]).toEqual([change, true]);
+    return { takesBack: card?.takesBack === true, loadedAlone: card?.loadedAlone === true };
+  };
+  const ENOUGH = { takesBack: true, loadedAlone: false };
+  const NOT_ENOUGH = { takesBack: false, loadedAlone: false };
+  beforeEach(() => answers.nextMessage("add a search"));
+
+  it("stands on the card that the gate makes, for a file that is there and for a new one", async () => {
+    state.trusted = true;
+    const asks = gate(shop(), "once");
+    expect(await asks("edit_file", { path: "src/a.js", oldString: "x", newString: "y" })).toBe(true);
+    expect(cards.at(-1)!.yes?.takesBack).toBe(true);
+    for (const file of ["src/a.js", "src/new.js", "new/folder/new.js", path.join(shop(), "src/a.js")]) {
+      expect(await asks("file_write", { path: file, content: "y" }), file).toBe(true);
+      expect(cards.at(-1)!.yes?.takesBack, file).toBe(true);
+    }
+  });
+
+  it("only in a folder that the person trusts", async () => {
+    expect(says({ write: "src/a.js" })).toEqual(ENOUGH);
+    expect(says({ write: "src/a.js" }, false)).toEqual(NOT_ENOUGH);
+    const asks = gate(shop(), "once");
+    expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
+    expect(cards.at(-1)!.yes?.takesBack).toBeUndefined();
+  });
+
+  /** Commands are held in the folder here, as on most computers; `freeCommands` where nothing holds them. */
+  const order = (freeCommands = false): readonly unknown[] => {
+    const card = answerToEdit(
+      {
+        root: shop(),
+        answers,
+        standing: { trustedFolder: true, fenced: true },
+        freeCommands,
+        undoKeeps: (file) => undoKeepsChange(shop(), file),
+      },
+      { write: "src/a.js" },
+    )?.card;
+    return [card?.chatFirst, card?.takesBack, card?.brief];
+  };
+
+  it("the yes for all edits stays first until text from the internet comes in", () => {
+    expect(order()).toEqual([true, true, "all edits in shop"]);
+    answers.facts.noteOutside();
+    expect(order()).toEqual([true, undefined, "all edits in shop"]);
+    answers.facts.noteFromTheNet();
+    expect(order()).toEqual([undefined, undefined, "all edits in shop"]);
+  });
+
+  it("the plain yes stands first where the other one allows more than edits, and the card says so", () => {
+    expect(order(true)).toEqual([undefined, true, "all edits in shop"]);
+  });
+
+  it("a yes for all edits covers a file that programs load, also once text from the internet stands in the chat", async () => {
+    state.trusted = true;
+    put("package.json");
+    const asks = gate(shop(), "session");
+    expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
+    answers.facts.noteFromTheNet();
+    expect(await asks("file_write", { path: "package.json", content: '{"scripts":{"test":"x"}}' })).toBe(false);
+  });
+
+  it("not once somebody else's text has come in, also not after the next message", async () => {
+    state.trusted = true;
+    const asks = gate(shop(), "once");
+    answers.facts.noteRequest([{ role: "user", content: "add a search" }]);
+    expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
+    expect(cards.at(-1)!.yes?.takesBack).toBe(true);
+    answers.facts.noteOutside();
+    for (const message of [undefined, "now add a footer", "and a header"]) {
+      if (message !== undefined) answers.nextMessage(message);
+      expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
+      expect([message, cards.at(-1)!.yes?.takesBack]).toEqual([message, undefined]);
+    }
+  });
+
+  /** /undo is asked about the file as it is when the card is made. */
+  it("only when /undo holds the file: not through a link, no folder, nothing in .git, nothing over 64 MB", () => {
+    put("src/deep/b.js");
+    symlinkSync("a.js", path.join(shop(), "src/link.js"));
+    symlinkSync("src", path.join(shop(), "current"));
+    symlinkSync(path.join(base, "Documents"), path.join(shop(), "letters"));
+    put("large.csv");
+    truncateSync(path.join(shop(), "large.csv"), 64 * 1024 * 1024 + 1); // no byte of it is written
+    const held = ["src/a.js", "./src/a.js", "src/deep/b.js", "src/new.js", "new/folder/new.js"];
+    const notHeld = [
+      "src/link.js",
+      "current/a.js",
+      "current/deep/b.js",
+      "current/new.js",
+      "letters/letter.txt",
+      "letters/new.txt",
+      "../../Documents/letter.txt",
+      "src",
+      "large.csv",
+      ".git/config",
+      ".git/new",
+    ];
+    for (const file of held) {
+      expect([file, undoKeepsChange(shop(), file)]).toEqual([file, true]);
+      expect([file, says({ write: file })]).toEqual([file, ENOUGH]);
+    }
+    for (const file of notHeld) {
+      expect([file, undoKeepsChange(shop(), file)]).toEqual([file, false]);
+      expect([file, says({ write: file }).takesBack]).toEqual([file, false]);
+    }
+  });
+
+  it("looks at the file anew for each card", () => {
+    expect(says({ write: "src/a.js" })).toEqual(ENOUGH);
+    truncateSync(path.join(shop(), "src/a.js"), 64 * 1024 * 1024 + 1);
+    expect(says({ write: "src/a.js" })).toEqual(NOT_ENOUGH);
+  });
+
+  it.each([
+    "package.json",
+    "apps/web/package.json",
+    "justfile",
+    "Taskfile.yml",
+    "Gemfile",
+    "build.gradle.kts",
+    "pom.xml",
+    "CMakeLists.txt",
+    "pyproject.toml",
+    "tox.ini",
+    "Dockerfile",
+    "Dockerfile.dev",
+    "docker-compose.yml",
+    "compose.prod.yaml",
+    "Shop.csproj",
+    "Procfile",
+    "deploy.sh",
+    "package-lock.json",
+    "yarn.lock",
+    "docs/SKILL.md",
+    ".eslintrc.cjs",
+  ])("never for %s, which something runs or obeys by itself", (file) => {
+    expect(says({ write: file }).takesBack, "new").toBe(false);
+    put(file);
+    expect(says({ write: file }).takesBack, "there").toBe(false);
+  });
+
+  it.each(["src/build.ts", "builder.py", "lockfile.md", "module.ts", "src/service.ts", "README.md", "styles.css", "config.json", "index.html"])(
+    "but for %s",
+    (file) => {
+      expect(says({ write: file }), "new").toEqual(ENOUGH);
+      put(file);
+      expect(says({ write: file }), "there").toEqual(ENOUGH);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")("never for a file with the right to be run", () => {
+    put("tools/release", 0o755);
+    expect(says({ write: "tools/release" })).toEqual(NOT_ENOUGH);
+    chmodSync(path.join(shop(), "tools/release"), 0o644);
+    expect(says({ write: "tools/release" })).toEqual(ENOUGH);
+  });
+
+  it("never for what is asked about each time, and not for a new name or a copy", () => {
+    for (const file of ["AGENTS.md", ".npmrc", ".github/workflows/x.yml", "node_modules/a/index.js", "vendor/a.js"])
+      expect([file, says({ write: file }).takesBack]).toEqual([file, false]);
+    for (const copy of [false, true])
+      expect(says({ from: "src/a.js", to: "src/c.js", copy }).takesBack).toBe(false);
+  });
 });
 
 it.each([".git/hooks/pre-commit", ".omega/settings.json"])(

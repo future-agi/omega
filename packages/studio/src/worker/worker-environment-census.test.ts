@@ -10,7 +10,7 @@ const packages = fileURLToPath(new URL("../../../", import.meta.url));
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
 const ENV_WORD = /[A-Za-z_][A-Za-z0-9_]*/gu;
 const CENSUS_MAX_FILES = 64;
-const CENSUS_MAX_BYTES = 1024 * 1024;
+const CENSUS_MAX_BYTES = 1536 * 1024; // core's census of catches and sends is larger than 1 MiB
 type CensusShard = { index: number; files: string[]; bytes: number };
 
 // Reflection lets the regression compile on the base without the new module-only

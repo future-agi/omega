@@ -223,6 +223,14 @@ const DEFAULT_WORKER_INSTRUCTIONS =
   "a file, shell, browser, search, or any other external action happened.";
 
 /**
+ * What the report begins with, for the model that reads it: its workers have no tools, so whatever source one of them names
+ * is a memory. Without this sentence the answer to the person has listed such sources as if somebody had read them.
+ */
+const NOTHING_LOOKED_UP =
+  "Nothing was looked up: no page was opened. Do not name sources as if they had been read. " +
+  "Where an item says what it is not sure of, say it too.";
+
+/**
  * A `wide_research` TOOL a managed agent can call: given `items` + an `instruction`, fan out one model call per
  * item (bounded) and return the aggregated report. This is how an agent delegates "do X for each of these 50
  * things" in a single, governed step instead of a serial loop.
@@ -264,10 +272,11 @@ export function createWideResearchTool(input: {
   return {
     name: "wide_research" as ToolDefinition["name"],
     description:
-      "Fan out over a list of similar items, running one focused sub-query per item in parallel, and return an " +
-      "aggregated report. Every item is one real model call against the task's shared model budget; a failed " +
-      "item is reported per item and never aborts the sweep. Use for 'do X for each of these N things' " +
-      "(research N companies, summarize N docs).",
+      "Ask the same question about each item of a list, one separate model call per item in parallel, and return one " +
+      "report. Each item is answered only from what the model already knows: nothing is looked up, no search, no web " +
+      "page, no file. For research on the web use web_search and web_fetch, or helpers that have them. Every item is " +
+      "one real model call against the task's shared model budget; a failed item is reported per item and never aborts " +
+      "the sweep.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -320,6 +329,7 @@ export function createWideResearchTool(input: {
         ...(signal !== undefined ? { signal } : {})
       });
       return {
+        note: NOTHING_LOOKED_UP,
         total: report.total,
         succeeded: report.succeeded,
         failed: report.failed,

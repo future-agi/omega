@@ -390,10 +390,10 @@ describe("the page's shell confinement, against the code (D4, audit L05-F18)", (
 
   it("defaults to auto, takes the flag over OMEGA_SHELL_CONFINEMENT, and reads the variable as the page says", () => {
     expect(page).toContain("| `--confine-shell <mode>` | `auto` |");
-    // The default, and an unset, empty or other value of the variable.
+    // The default, an unset or empty variable, and a word that names no mode: the shell stays closed.
     expect(confineShell([], undefined)).toBe("auto");
     expect(confineShell([], "")).toBe("auto");
-    expect(confineShell([], "sandboxed")).toBe("auto");
+    expect(confineShell([], "sandboxed")).toBe("required");
     // The variable, ignoring case and surrounding whitespace.
     expect(confineShell([], " OFF\n")).toBe("off");
     expect(confineShell([], "Required")).toBe("required");
@@ -402,7 +402,7 @@ describe("the page's shell confinement, against the code (D4, audit L05-F18)", (
     expect(confineShell(["--confine-shell", "off"], "required")).toBe("off");
     expect(confineShell(["--confine-shell", "required"], "off")).toBe("required");
     expect(confineShell(["--confine-shell", "auto"], "off")).toBe("auto");
-    expect(page).toContain("Without the flag, this process's `OMEGA_SHELL_CONFINEMENT` sets the mode when it is `auto`, `required` or `off`, ignoring case and surrounding whitespace; unset, empty or any other value means `auto`.");
+    expect(page).toContain("Without the flag, this process's `OMEGA_SHELL_CONFINEMENT` sets the mode when it is `auto`, `required` or `off`, ignoring case and surrounding whitespace; unset or empty means `auto`, and any other word counts as `required`.");
     expect(page).toContain("`--confine-shell off` runs them unconfined on every host");
   });
 

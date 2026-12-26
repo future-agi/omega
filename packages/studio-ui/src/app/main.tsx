@@ -10,9 +10,9 @@ import "../theme/studio.css";
 import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import { StudioConnection } from "../connection/connection.js";
 import { embeddedIn, embedGateState, startEmbedChild } from "../connection/embed.js";
-import { followKeyLinks, linkKeyArrived } from "../connection/key-links.js";
+import { followKeyLinks, linkKeyArrived, startsAnewFromCache, tabKeyMarks } from "../connection/key-links.js";
 import { LinkKeyOffers, separateProbe } from "../connection/link-offer.js";
-import { forgetToken, forgetTokenIf, intakeToken, keyStorage, storeToken, tabStorage } from "../connection/token.js";
+import { forgetToken, forgetTokenIf, intakeToken, keyStorage, slotKey, storeToken, tabStorage } from "../connection/token.js";
 import { DevEventsProvider } from "../drift/DevEvents.js";
 import { parseRoute, routeHash } from "../router/routes.js";
 import { requestThemeChoice } from "../theme/theme.js";
@@ -22,21 +22,32 @@ import { installBrowserCrashHandlers, studioTelemetry } from "../telemetry/clien
 import { App } from "./App.js"; import { restoreText } from "./reload-keeping-text.js";
 
 const KEY_WAIT_MS = 3_000;
+/** This browser's localStorage, or undefined where the browser refuses it. */
+function sharedStorage(): Storage | undefined { try { return window.localStorage; } catch { return undefined; } }
 
 // Framed by a host, the key lives in this page's memory only (keyStorage): decided before the key is read.
 const embedders = embeddedIn(window);
 const storage = keyStorage(embedders !== undefined, tabStorage());
 // A link's key is taken out of the address bar here, before any request. A tab holding another key keeps it (`offered`).
 const { token, offered, linkRefused } = intakeToken(window.location, window.history, storage);
+// Each change of the slot is marked for the pages of this tab that the browser keeps (tabKeyMarks).
+const marks = tabKeyMarks(storage, sharedStorage());
+const changing = (change: () => void) => { const was = slotKey(storage); change(); if (was !== slotKey(storage)) marks.moved(); };
 // A key the server answers 401 for leaves this tab's slot (while the slot still holds it), so a reload does not send it again.
-const connection = new StudioConnection(window.location.origin, token, (next) => storeToken(storage, next), () => forgetToken(storage),
-  (refused) => forgetTokenIf(storage, refused));
+const connection = new StudioConnection(window.location.origin, token, (next) => changing(() => storeToken(storage, next)), () => changing(() => forgetToken(storage)),
+  (refused) => changing(() => forgetTokenIf(storage, refused)));
 connection.linkRefused = linkRefused === true;
 studioTelemetry.setTransport({ requestJson: (path, init) => connection.requestJson(path, init) });
 installBrowserCrashHandlers(studioTelemetry); restoreText();
 // A reload or a close cuts the page's requests short: that says nothing about the server, so the gate is not asked.
 window.addEventListener("pagehide", () => connection.setLeaving(true));
-window.addEventListener("pageshow", () => connection.setLeaving(false));
+window.addEventListener("pageshow", (event) => {
+  const anew = startsAnewFromCache(event.persisted, marks, {
+    root: document.documentElement, reload: () => window.location.reload(),
+    dropOwnKey: () => { const held = slotKey(storage); if (held !== undefined && connection.holdsKey(held)) changing(() => forgetToken(storage)); }
+  });
+  if (!anew) connection.setLeaving(false);
+});
 // A link's key in a tab holding another key never switches it on its own: it is asked about with a client of its own, and the
 // tab switches only on an explicit yes (link-offer.ts). Its question loads as a chunk of its own, only when a link offers a key.
 const offers = new LinkKeyOffers(separateProbe(window.location.origin));

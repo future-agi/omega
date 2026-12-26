@@ -1,7 +1,7 @@
 import {
   lineModeTrustAnswerReader,
   lineModeTrustCardAsks,
-} from "../chat/directory-trust-line-card.js";
+} from "../chat/line-answer.js";
 import { printableName } from "../chat/directory-trust-preview.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { unnamedRoutePermitted } from "../chat/unnamed-model.js";

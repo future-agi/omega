@@ -2,6 +2,7 @@ import type { ModelLimits } from "@omega/core";
 import { VENDOR_PROFILES } from "./backend.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "./ollama-host.js";
 import type { ConnectVendor } from "./store.js";
+import { failureCode } from "../hub/fetch-failure.js";
 
 /**
  * Is a local model server answering, and which models does it have? (TUI-B06, audit FR-02 and FR-04.)
@@ -39,6 +40,8 @@ export interface LocalServerProbeResult {
   readonly models: readonly string[];
   /** The HTTP status, when the server answered. */
   readonly status?: number;
+  /** Nothing listens at the address, or nobody has its name. Without it a server that is not `running` may only be slow. */
+  readonly nobodyThere?: true;
   /** Context/output limits returned by Ollama `/api/show`, when details were requested. */
   readonly limits?: Readonly<Record<string, ModelLimits>>;
   /** Listed models the server says cannot call tools. */
@@ -178,8 +181,9 @@ export async function probeLocalServer(vendor: LocalServerVendor, options: Probe
       ...(limits !== undefined && Object.keys(limits).length > 0 ? { limits } : {}),
       ...(withoutTools.length > 0 ? { withoutTools } : {})
     };
-  } catch {
-    result = { vendor, origin, url, running: false, listed: false, models: [] };
+  } catch (error) {
+    const nobodyThere = ["ECONNREFUSED", "ENOTFOUND"].includes(failureCode(error) ?? "");
+    result = { vendor, origin, url, running: false, listed: false, models: [], ...(nobodyThere ? { nobodyThere } : {}) };
   } finally {
     clearTimeout(timer);
   }

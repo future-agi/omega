@@ -6,7 +6,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { cellWidth, headOf } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { summarizeDiff } from "./markdown-format.js";
+import { type DiffFileSummary, summarizeDiff } from "./markdown-format.js"; import { plainLine, reasonIn } from "./failure-reason.js";
 import {
   isOwnTool,
   screenCause,
@@ -19,12 +19,22 @@ import { isFileWriterTool } from "./tool-diff-evidence.js";
 import { readToolOutputFile } from "./tool-output-artifacts.js";
 import { outsideFolderSentence } from "../own-folder-refusal.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
-import { isToolCutOffCard, whyToolDidNotRun } from "./turn-error-copy.js";
+import { isToolCutOffCard, wayOutOnCard, whyToolDidNotRun } from "./turn-error-copy.js";
 import { filesTouchedInDiffs } from "./turn-summary.js";
 import type { TuiTool } from "./types.js";
 
 export type StepKind =
-  "read" | "search" | "list" | "open" | "run" | "change" | "delete" | "move" | "copy" | "use";
+  | "read"
+  | "search"
+  | "list"
+  | "open"
+  | "run"
+  | "change"
+  | "delete"
+  | "move"
+  | "copy"
+  | "answer"
+  | "use";
 /** `notRun`: a rule or the person said no. `cut`: it was running when the work was stopped. */
 export type StepState = "running" | "ok" | "failed" | "notRun" | "cut";
 
@@ -40,6 +50,7 @@ export const STEP_WORDS: Readonly<
   delete: { now: "deleting", past: "deleted" },
   move: { now: "moving", past: "moved" },
   copy: { now: "copying", past: "copied" },
+  answer: { now: "answering", past: "answered" },
   use: { now: "using", past: "used" },
 };
 
@@ -56,6 +67,8 @@ const KINDS: readonly (readonly [StepKind, RegExp])[] = [
   ["delete", /^(?:file_delete|delete_file|remove_file|rm)$/u],
   ["move", /^(?:file_move|move_file|file_rename|rename_file|mv)$/u],
   ["copy", /^(?:file_copy|copy_file|cp)$/u],
+  // Its name says research, but it opens nothing: many answers of the model at once.
+  ["answer", /^wide_research$/u],
 ];
 
 /** Steps of Omega's own file tools: it knows which files they touched. */
@@ -129,6 +142,9 @@ export function oneLine(text: string): string {
   return sanitizeExternalTerminalText(text).replace(/\s+/gu, " ").trim();
 }
 
+/** What `wide_research` did: the person must not take its answers for something that was read. */
+export const FROM_THE_MODEL = "from what the model knows, nothing was looked up";
+
 /** What a step is about: the command, the file, the words that are searched. */
 export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw">): string {
   const kind = stepKind(tool);
@@ -165,6 +181,8 @@ export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw
     }
     case "open":
       return detail || "a page";
+    case "answer":
+      return FROM_THE_MODEL;
     default:
       return [runsAgents(name) ? "Run helpers" : screenToolName(name), detail]
         .filter((part) => part !== "")
@@ -264,6 +282,10 @@ export interface StepEnd {
   readonly files: readonly string[];
   /** Those of them that were not there before. */
   readonly created?: readonly string[];
+  /** It wrote what was there already. */
+  readonly unchanged?: true;
+  /** The changed lines of each one, where the card has them. */
+  readonly changes?: readonly DiffFileSummary[];
   /** The old and the new place of a file that was moved or copied. */
   readonly moved?: readonly [from: string, to: string];
 }
@@ -317,17 +339,24 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
       const isCut = output.endsWith("\n…(truncated)") && tool.outputPath !== undefined;
       const whole = (isCut ? readOutput(tool.outputPath) : undefined) ?? output;
       const outside = outsideChange(tool.summary);
-      const { totalAdded: added, totalRemoved: removed } = outside ?? summarizeDiff(whole);
+      const lines = summarizeDiff(whole);
+      const { totalAdded: added, totalRemoved: removed } = outside ?? lines;
       return {
         state: "ok",
         result: added + removed > 0 ? `+${added} −${removed}` : "",
         added,
         removed,
         ...none,
+        ...(outside === undefined ? { changes: lines.files } : {}),
+        // An empty file has no lines that would say so.
         created:
-          tool.summary?.startsWith("new file outside ") === true
+          tool.summary?.startsWith("new file outside ") === true ||
+          (files.length === 0 && /"previousSha256":\s*null/u.test(tool.raw ?? ""))
             ? [stepAbout(tool)]
             : newFilesIn(output),
+        ...(files.length === 0 && /"unchanged":\s*true/u.test(tool.raw ?? "")
+          ? { unchanged: true as const }
+          : {}),
         ...(outside === undefined ? {} : { outside: true as const }),
       };
     }
@@ -352,7 +381,7 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
   const notRun = whyToolDidNotRun(output);
   if (notRun !== undefined) {
     const why = outsideFolderSentence(output);
-    return { state: "notRun", result: notRun, ...none, tail: why === undefined ? [] : [why] };
+    return { state: "notRun", result: notRun, ...none, tail: why === undefined ? wayOutOnCard(output) : [why] };
   }
   if (isToolCutOffCard(output)) return { state: "cut", result: "", ...none };
   if (kind !== "run") {
@@ -405,7 +434,11 @@ function causeInReceipt(receipt: string | undefined): string {
 /** A command that did not end by itself (tool-result-summary.ts, `shellTerminationLabel`). */
 function endedEarly(summary: string): string | undefined {
   if (/ · timed out$/u.test(summary)) return "it took too long and was ended";
-  return / · killed by \w+$/u.test(summary) ? "it was ended from outside" : undefined;
+  const signal = / · killed by (\w+)$/u.exec(summary)?.[1];
+  if (signal === undefined) return undefined;
+  return /^(?:SIG)?(?:SEGV|ABRT|BUS|FPE|ILL|TRAP|SYS)$/u.test(signal)
+    ? "it crashed"
+    : "it was ended from outside";
 }
 
 /** A command without output: its card then holds only the summary, "exit 3". */
@@ -461,58 +494,22 @@ export function lastLines(text: string, count: number): readonly string[] {
   return found;
 }
 
-function plainLine(line: string): string {
-  return sanitizeExternalTerminalText(line).replaceAll("\t", "  ").trimEnd();
-}
-
 /** Lines of a failed command that are shown without opening the step. */
 const FAILURE_LINES = 3;
-/** `TypeError: …`, `Error 2`, `error: …`, `error TS2322: …`; not the name of a file such as `src/Error.tsx`. */
-const ERROR_RE =
-  /(?<![\w/.-])\w*Error\b(?!\.\w|[\w/-])|(?<![\w/.-])error(?: ?\[[^\]]*\]| [A-Z]+\d+)?:/u;
-const FAILED_RE = /(?<![\w/.-])failed\b(?![\w./-]| ?[:=] ?0\b)/iu;
-const NONE_FAILED_RE = /\b(?:0|no|none|nothing|never) (?:\w+ )?(?:failed|errors?)\b/iu;
-/** A line that says of itself that something went well: names of tests often have "error" and "failed" in them. */
-const WENT_WELL_RE =
-  /^[^\p{L}\p{N}]*(?:[✓✔√☑]|(?:ok|PASS(?:ED)?)(?![\p{L}\p{N}]))|(?:\.{3} ok| PASSED(?: +\[ *\d+%\])?)$/u;
-/** The mark that test programs, npm and pytest put in front of what went wrong. */
-const WENT_WRONG_RE =
-  /^\s*(?:[✖✗✘×]\s|(?:--- )?FAIL(?:ED)?(?![\p{L}\p{N}])|not ok\b|E {2,}\S|\d+ failing\b|(?:#\d+ [\d.]+ )?npm (?:error|ERR!) )/u;
-/** A line of the program itself, quoted above its message: `throw new Error("…")`. */
-const QUOTED_CODE_RE = /^\W*(?:\d+\W+)?(?:throw|raise)\b/u;
-/** What Omega puts into an output that is too long for the model. */
-const OWN_NOTE_RE = /^\[(?:Output too long to show whole:|… )/u;
-
-/** Whether a line that a command printed says why it failed. */
-export function saysWhy(line: string): boolean {
-  if (!/error|fail|[✖✗✘×]|not ok|^\s*E {2}|npm ERR/iu.test(line)) return false;
-  const text = plainLine(line);
-  if (WENT_WELL_RE.test(text)) return false;
-  if (WENT_WRONG_RE.test(text)) return true;
-  if (QUOTED_CODE_RE.test(text) || OWN_NOTE_RE.test(text)) return false;
-  return ERROR_RE.test(text) || (FAILED_RE.test(text) && !NONE_FAILED_RE.test(text));
-}
-
 /**
- * What is shown of a command that failed: the first line that says why with the ones behind it, because the end is often
- * only what followed from it. Its last lines when none says it, or when that line is one of them.
+ * What is shown of a command that failed: the line that says why with the ones behind it. Its last lines when none says it, or when
+ * that line is one of them. `at`: where that line begins, when that is known already.
  */
-export function failureLines(text: string): {
-  readonly lines: readonly string[];
-  readonly why?: string;
-} {
-  let from = 0;
-  while (from < text.length) {
-    const newline = text.indexOf("\n", from);
-    const end = newline === -1 ? text.length : newline;
-    if (saysWhy(text.slice(from, end))) {
-      const lines = firstLines(text, from, FAILURE_LINES);
-      const why = lines[0]!;
-      return { lines: lines.length < FAILURE_LINES ? lastLines(text, FAILURE_LINES) : lines, why };
-    }
-    from = end + 1;
-  }
-  return { lines: lastLines(text, FAILURE_LINES) };
+export function failureLines(
+  text: string,
+  at = reasonIn(text),
+): { readonly lines: readonly string[]; readonly why?: string } {
+  if (at === undefined) return { lines: lastLines(text, FAILURE_LINES) };
+  const lines = firstLines(text, at, FAILURE_LINES);
+  return {
+    lines: lines.length < FAILURE_LINES ? lastLines(text, FAILURE_LINES) : lines,
+    why: lines[0]!,
+  };
 }
 
 function firstLines(text: string, start: number, count: number): readonly string[] {
@@ -578,7 +575,9 @@ export function clockTime(at: number, seconds = false): string {
 /** Cut a text at its end so that it takes at most `width` cells. */
 export function fit(text: string, width: number): string {
   if (width <= 0) return "";
-  return cellWidth(text) <= width ? text : `${headOf(text, width - 1).trimEnd()}…`;
+  if (cellWidth(text) <= width) return text;
+  const room = width - cellWidth("…");
+  return room < 0 ? ".".repeat(width) : `${headOf(text, room).trimEnd()}…`;
 }
 
 export function cells(text: string): number {

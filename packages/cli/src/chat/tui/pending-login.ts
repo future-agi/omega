@@ -17,8 +17,8 @@
  * component is `components/PendingLoginLine.tsx`; the state lives in `use-pending-login.ts`.
  */
 
-/** How the waiting login finishes: a browser callback to this machine, or a code entered on another device. */
-export type PendingLoginFlow = "browser" | "device";
+/** How the waiting login finishes: a browser callback to this machine, a code entered on another device, or a new key that works at last. */
+export type PendingLoginFlow = "browser" | "device" | "key";
 
 /** What the controller reports when the waiting step starts (after the terms card, never before). */
 export interface PendingLoginInfo {
@@ -57,7 +57,7 @@ export function formatLoginClock(ms: number): string {
 }
 
 function flowNoun(flow: PendingLoginFlow): string {
-  return flow === "device" ? "device sign-in" : "browser login";
+  return flow === "key" ? "key" : flow === "device" ? "device sign-in" : "browser login";
 }
 
 /**
@@ -71,7 +71,8 @@ export function formatPendingLoginStatus(
   escCancels: boolean,
 ): string {
   const elapsed = formatLoginClock(nowMs - view.startedAtMs);
-  return `waiting for ${view.label} ${flowNoun(view.flow)} · ${elapsed} · ${escCancels ? "esc cancel" : "/login cancel"}`;
+  const what = view.flow === "key" ? `trying the ${view.label} key` : `waiting for ${view.label} ${flowNoun(view.flow)}`;
+  return `${what} · ${elapsed} · ${escCancels ? "esc cancel" : "/login cancel"}`;
 }
 
 /** The line once a cancelled login has stopped. Says what stopped and that nothing was stored. */

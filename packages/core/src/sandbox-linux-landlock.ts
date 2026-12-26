@@ -136,7 +136,7 @@ const START_LINES = [
  * before executing the target command via os.execvp. Any other error of its own ends it in one line, without the command.
  */
 export const LINUX_LANDLOCK_EXEC_SCRIPT = [
-  "import ctypes, errno, json, os, struct, sys",
+  "import ctypes, errno, json, os, stat, struct, sys",
   "sys.excepthook = lambda kind, error, _: sys.stderr.write(f'omega-landlock: nothing ran: {kind.__name__}: {error}\\n')",
   "roots = json.loads(sys.argv[1])",
   "net_mode = sys.argv[2]",
@@ -182,14 +182,20 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "if roots is not None:",
   "    allow_paths = list(roots) + ['/dev/null', '/dev/zero', '/dev/full', '/dev/tty', '/dev/pts']",
   "    for p in allow_paths:",
-  "        if not os.path.exists(p):",
+  // One file that a person has opened, with its device and number: the rule belongs to that file, whatever has its name by now.
+  "        one = p if isinstance(p, list) else None",
+  "        if one is None and not os.path.exists(p):",
   "            continue",
   "        try:",
-  "            fd = os.open(p, os.O_PATH | os.O_CLOEXEC)",
+  "            fd = os.open(p if one is None else one[0], os.O_PATH | os.O_CLOEXEC | (0 if one is None else os.O_NOFOLLOW))",
   "        except OSError:",
   "            continue",
   "        try:",
-  "            rights = fs_dir_write if os.path.isdir(p) else fs_file_write",
+  "            if one is not None:",
+  "                found = os.fstat(fd)",
+  "                if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1 or [str(found.st_dev), str(found.st_ino)] != one[1:]:",
+  "                    continue",
+  "            rights = fs_dir_write if one is None and os.path.isdir(p) else fs_file_write",
   "            rule = struct.pack('<Qi', rights, fd)",
   "            rc = libc.syscall(SYS_ADD, rfd, RULE_PATH_BENEATH, ctypes.c_char_p(rule), 0)",
   "            if rc != 0:",
@@ -291,7 +297,8 @@ export function linuxLandlockRecoveryHint(): string {
 }
 
 export interface BuildLinuxLandlockCommandInput {
-  readonly writableRoots?: readonly string[];
+  /** A folder or a file by its name, or one file with its device and number (`[path, "2049", "131"]`), which must still be that one. */
+  readonly writableRoots?: readonly (string | readonly [path: string, device: string, number: string])[];
   readonly networkMode?: "full" | "none" | "egress";
   readonly egressProxyPort?: number;
   /** No `socket(AF_UNIX)` for the command (see the module notes): for a command no mount namespace hides the host's Unix sockets from. */

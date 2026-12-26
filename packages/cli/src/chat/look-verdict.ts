@@ -75,6 +75,16 @@ const ASKS_ABOUT_ONE = new RegExp(
 export const asksForALook = (words: string): boolean =>
   ASKS_FOR_A_LOOK.test(words) && !ASKS_ABOUT_ONE.test(words);
 
+/** How an answer waits for the person's yes. An offer at its end ("Should I also …", "Would you like me to …") is none. */
+const WAITS_FOR_A_YES =
+  /\b(?:shall|should|may)\s+I\b(?!\s+also\b)[^.!?\n]{0,200}\?|\bplease\s+confirm\b|\b(?:soll|darf)\s+ich\b(?!\s+(?:auch|noch)\b)[^.!?\n]{0,200}\?|\bbitte\s+bestätige/iu;
+/**
+ * "Send all 26 and double-check it" was answered with "Please confirm that I should send …". Nothing had been done, and a
+ * look, a command that counted and a second look took 51 seconds before the person could say yes.
+ */
+export const waitsForAYes = (answer: string): boolean =>
+  WAITS_FOR_A_YES.test(answer.trim().slice(-600));
+
 /** What the look says about its flaw. */
 export interface LookNote {
   readonly kind?: LookKind;

@@ -219,15 +219,14 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     unmount();
   });
 
-  // A yes that is kept would cover only the very same text, so it is not offered for what is written into a page.
+  // The address of the page does not stand in the call: a yes that is kept would count on every page there is, so the gate offers none.
   it.each([
-    ["browser_type", { selector: "#q", text: "omega" }, ["Yes", "❯ No", "Show the whole text"], []],
-    ["browser_fill_form", { fields: [{ label: "Country", type: "text", value: "de" }] }, ["Yes", "❯ No", "Show the whole text"], []],
-    ["browser_click", { selector: "#buy" }, ["Yes", "❯ No", "Yes, also after I close Omega"], ["always"]]
-  ] as const)("a yes that is kept stands on no card that writes into a web page, and its key gives none: %s", async (toolName, args, choices, given) => {
+    ["browser_type", { selector: "#q", text: "omega" }, ["Yes", "❯ No", "Show the whole text"]],
+    ["browser_fill_form", { fields: [{ label: "Country", type: "text", value: "de" }] }, ["Yes", "❯ No", "Show the whole text"]],
+    ["browser_click", { selector: "#buy" }, ["Yes", "❯ No"]]
+  ] as const)("a yes that is kept stands on no card for a step on a web page, and its key gives none: %s", async (toolName, args, choices) => {
     const request = await cardOfCall(toolName, args);
-    // The gate would keep one for each of the three.
-    expect(request.allowedDecisions).toContain("always");
+    expect([...(request.allowedDecisions ?? [])].sort()).toEqual(["deny", "once"]);
     const decisions: string[] = [];
     const { stdin, lastFrame, unmount } = render(
       React.createElement(ApprovalOverlay, {
@@ -243,14 +242,7 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       await new Promise((r) => setTimeout(r, 700));
     }
     expect(decisions).toEqual([]);
-    expect(lastFrame() ?? "").toMatch(given.length === 0 ? /^ *❯ No *$/mu : /^ *❯ Yes, also after I close Omega *$/mu);
-    // Enter chooses what is marked, and what is kept takes a second one.
-    for (let press = 0; press < 2 && given.length > 0; press += 1) {
-      expect(decisions).toEqual([]);
-      stdin.write("\r");
-      await new Promise((r) => setTimeout(r, 1_300));
-    }
-    expect(decisions).toEqual(given);
+    expect(lastFrame() ?? "").toMatch(/^ *❯ No *$/mu);
     unmount();
   }, 20_000);
 

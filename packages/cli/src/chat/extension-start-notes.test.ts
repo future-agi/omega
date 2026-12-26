@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshChatRoot, type ChatForgeSandboxRoot } from "./chat-forge-scripted.test-helper.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
-import { loadLearnedSkillSet, withheldSkillsNotice } from "./learned-skills-loader.js";
+import { learnedSkillRows, loadLearnedSkillSet, skillsNotUsed, withheldSkillsNotice } from "./learned-skills-loader.js";
 import { formatMcpInventory } from "./status-formatters.js";
 
 let root: ChatForgeSandboxRoot | undefined;
@@ -51,6 +51,51 @@ describe("/mcp with no server", () => {
 
   it("prints what it always did when there is nothing to say", () => {
     expect(inventory([]).startsWith("\n  No MCP servers configured. Add one:\n")).toBe(true);
+  });
+});
+
+describe("the same for a person in the full-screen chat", () => {
+  const says = (...names: string[]) =>
+    skillsNotUsed({
+      withheldFiles: names.map((name) => ({ name, kind: "skill file", reason: "r", source: "s" })),
+    });
+  it("says in plain words what is left alone, why, and what changes it", () => {
+    expect(says()).toBeUndefined();
+    expect(says("deploy-check")).toBe(
+      "Omega does not use the skill of this folder (deploy-check), because you have not said that you trust it. /trust asks again.",
+    );
+    expect(says("a1", "a2", "a3", "a4", "a5", "a6")).toContain("the 6 skills of this folder (a1, a2, a3, a4, a5 and 1 more), because");
+  });
+});
+
+describe("`/skills` in the full-screen chat", () => {
+  const rowsWith = async (options: { off?: boolean; skill?: boolean }): Promise<readonly string[]> => {
+    if (options.skill === true) await noticeFor(["deploy-check"]);
+    else root = freshChatRoot("skills-list-");
+    const { project: workspaceRoot, env } = root!;
+    const set = await loadLearnedSkillSet({
+      workspaceRoot,
+      env: { ...process.env, ...env },
+      ...(options.off === true ? { off: true } : {}),
+    });
+    return learnedSkillRows(set, true);
+  };
+
+  it("names a skill of a folder that is not trusted, and why, once", async () => {
+    expect(await rowsWith({ skill: true })).toEqual([
+      "Not used, because you have not said that you trust this folder. /trust asks again:",
+      expect.stringMatching(/^ {2}• deploy-check {2}\(.*SKILL\.md\)$/u),
+    ]);
+  });
+
+  it("always says why nothing is loaded, also where there is no such skill", async () => {
+    expect(await rowsWith({})).toEqual([
+      expect.stringMatching(/^◇ Stored skills: none loaded; this directory runs reduced/u),
+    ]);
+    root?.dispose();
+    expect(await rowsWith({ off: true, skill: true })).toEqual([
+      "◇ Stored skills: none loaded; --no-learned-skills is set, so no stored skill or runbook is loaded.",
+    ]);
   });
 });
 

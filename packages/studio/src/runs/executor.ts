@@ -67,6 +67,10 @@ export interface StudioAttemptOptions {
   /** The run input, identity and metadata, plus this attempt's abort signal. */
   readonly input: AgentWorkflowRunInput;
   readonly onEvent: AgentWorkflowStreamEventHandler;
+  /** The Studio run this attempt is of, when it has an id before the attempt's first event: a run that waited, or goes on. */
+  readonly runId?: string;
+  /** The server that runs this attempt in its own process. */
+  readonly server?: string;
   readonly askedRuns?: StudioAskedRunRecorder;
   /** The hook that is kept for events after the attempt; a worker's app gets it (worker/attempts.ts). */
   readonly lateEvents?: StudioLateEvents;
@@ -125,7 +129,17 @@ const traceNotes = new AsyncLocalStorage<StudioReviewerNotes>();
 export function workerTraceReviewerNotes(): readonly string[] | undefined { return traceNotes.getStore()?.forms(); }
 
 /** Runs the fixture's workflow from the start, or from `from`, with Studio's taps, step hooks and approval scope. */
-export function runStudioAttempt(fixture: StudioWorkflowFixture, options: StudioAttemptOptions, from?: StudioResumePoint): Promise<AgentWorkflowRunOutput> {
+export function runStudioAttempt(fixture: StudioWorkflowFixture, given: StudioAttemptOptions, from?: StudioResumePoint): Promise<AgentWorkflowRunOutput> {
+  // The helpers it starts can go on after it: they are the run's, whose id a new run has from its first event on.
+  const owner: StudioHelperOwner = { runId: given.runId, server: given.server };
+  const options = given.runId !== undefined ? given : { ...given, onEvent: (event: Parameters<AgentWorkflowStreamEventHandler>[0]) => {
+    if (event.path === undefined || event.path.length === 0) owner.runId ??= event.workflowRunId;
+    return given.onEvent(event);
+  } };
+  return withHelperOwner(owner, () => runAttempt(fixture, options, from));
+}
+
+function runAttempt(fixture: StudioWorkflowFixture, options: StudioAttemptOptions, from?: StudioResumePoint): Promise<AgentWorkflowRunOutput> {
   const app = fixture.app as (StudioWorkflowApp & { readonly runtime?: OmegaRuntime }) | undefined;
   const runtime = app === undefined ? fixture.runnerOptions?.runtime : app.runtime;
   // Studio's own store keeps the run's events; the app's in-memory sink gives them back when the attempt ends.
@@ -258,3 +272,6 @@ function runWithApp(
   const answer = answers === undefined ? undefined : langGraphResumeValue(fixture.workflow, from.previousSteps, from.checkpoint, context.metadata, answers);
   return app.resumeWorkflow(definition, answer ?? input, { ...runOptions, ...point });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { withHelperOwner, type StudioHelperOwner } from "../subagents/running-helpers.js";

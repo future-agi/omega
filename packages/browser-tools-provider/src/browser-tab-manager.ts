@@ -24,6 +24,7 @@
  */
 
 import type { BrowserContext, Page } from "playwright";
+import { untilBrowserEnds } from "./browser-start-limit.js";
 
 /** One tab in the take-over browser as the strip renders it: stable id + cached title + live url + frontmost. */
 export interface BrowserTabDescriptor {
@@ -156,7 +157,7 @@ export class BrowserTabManager {
   /** Open a new tab (default about:blank) and activate it; optionally navigate it. Returns the fresh strip. */
   async openTab(url?: string): Promise<BrowserTabDescriptor[]> {
     this.pendingNavError = undefined;
-    const page = await this.context.newPage();
+    const page = await untilBrowserEnds(this.context.browser?.(), this.context.newPage());
     await this.ready();
     // `context.on('page')` already registered + (per policy) may have activated it; force-activate an
     // explicit new tab so the operator lands on what they just opened, regardless of the popup policy.

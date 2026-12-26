@@ -105,16 +105,16 @@ describe("applyKeymapCommand (K1)", () => {
       const r = applyKeymapCommand(saved, "set", action, key);
       return r.ok ? "accepted" : r.reason;
     };
-    expect(refusal("palette", "Ctrl+T")).toBe("ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+f");
+    expect(refusal("palette", "Ctrl+T")).toBe("ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+q");
     expect(refusal("palette", "ctrl+o")).toBe("accepted"); // an action on this key keeps it: all steps have none then
-    expect(refusal("palette", "ctrl+x")).toBe("ctrl+x is taken by sessions: switch session (resume picker). Free: ctrl+n, ctrl+f");
-    expect(refusal("palette", "ctrl+d", { editor: "ctrl+n" })).toBe("ctrl+d is reserved (leaves the chat). Free: ctrl+f, ctrl+q");
+    expect(refusal("palette", "ctrl+x")).toBe("ctrl+x is taken by sessions: switch session (resume picker). Free: ctrl+n, ctrl+q");
+    expect(refusal("palette", "ctrl+d", { editor: "ctrl+n" })).toBe("ctrl+d is reserved (leaves the chat). Free: ctrl+q, meta+g");
     expect(refusal("palette", "ctrl+j")).toContain("inserts a newline");
     expect(refusal("palette", "meta+,")).toContain("lowers the reasoning effort");
     expect(refusal("newline", "ctrl+j")).toBe("accepted");
     expect(refusal("effort-down", "meta+,")).toBe("accepted");
     expect(refusal("palette", "ctrl+p")).toBe("accepted"); // the one it has
-    expect(refusal("palette", "alt+b")).toBe("meta+b is reserved (composer word motion). Free: ctrl+n, ctrl+f");
+    expect(refusal("palette", "alt+b")).toBe("meta+b is reserved (composer word motion). Free: ctrl+n, ctrl+q");
     for (const typed of ["constructor", "__proto__", "ctrl+constructor", "toString"])
       expect(refusal("palette", typed)).toMatch(/^binding must be /u);
   });
@@ -125,7 +125,7 @@ describe("applyKeymapCommand (K1)", () => {
       return r.ok ? "accepted" : r.reason;
     };
     for (const more of ["ctrl+shift+", "ctrl+alt+"]) {
-      expect(refusal(`${more}t`)).toMatch(/ is reserved \(transcript pager\)\. Free: ctrl\+n, ctrl\+f$/u);
+      expect(refusal(`${more}t`)).toMatch(/ is reserved \(transcript pager\)\. Free: ctrl\+n, ctrl\+q$/u);
       expect(refusal(`${more}c`)).toContain("is reserved (interrupt/exit)");
       expect(refusal(`${more}d`)).toContain("is reserved (leaves the chat)");
       expect(refusal(`${more}n`)).toContain("is not what most terminals send");

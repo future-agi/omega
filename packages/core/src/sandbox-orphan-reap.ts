@@ -100,6 +100,8 @@ interface TrackedGroup {
 const leftProcesses = new WeakMap<object, LeftProcess[]>();
 /** All non-service process groups spawned by a local sandbox that still had members at settle time. */
 const trackedGroups = new WeakMap<object, TrackedGroup[]>();
+/** The process groups of the commands a local sandbox runs now. */
+const runningGroups = new WeakMap<object, Set<number>>();
 /** What each sandbox's `dispose()` reaped, kept for the runtime to take for the run's trace. */
 const sandboxReapedOrphans = new WeakMap<object, SandboxReapedOrphan[]>();
 
@@ -263,10 +265,13 @@ async function groupMembersAsync(pgid: number, program: string): Promise<LeftPro
  */
 export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, program: string, _commandLine?: string): () => void {
   sandboxNeedsTokenScan.add(sandbox);
+  const running = runningGroups.get(sandbox) ?? new Set<number>();
+  runningGroups.set(sandbox, running.add(pgid));
   let done = false;
   return () => {
     if (done) return;
     done = true;
+    running.delete(pgid);
     const stop = stoppedCommands.get(pgid);
     if (stop !== undefined) stop.settled = true;
     if (!groupExists(pgid)) return;
@@ -528,6 +533,48 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
 
   const reaped = [...reapedByPid.values()];
   if (reaped.length > 0) sandboxReapedOrphans.set(sandbox, [...(sandboxReapedOrphans.get(sandbox) ?? []), ...reaped]);
+}
+
+/**
+ * Kills (SIGKILL) at once, synchronously, everything this sandbox's commands run or left running, for a process that ends now
+ * and has no time for `dispose()` (`holdUntilProcessEnds`). A daemon in a session of its own is found by the sandbox's token.
+ */
+export function endLocalSandboxCommandsNow(sandbox: object): void {
+  const token = sandboxReapTokens.get(sandbox);
+  const groups = [...(runningGroups.get(sandbox) ?? []), ...(trackedGroups.get(sandbox) ?? []).map((group) => group.pgid)].filter((pgid) => pgid > 1);
+  for (let round = 0; round < 3; round += 1) {
+    const pids = [...groups.filter(groupExists).map((pgid) => -pgid), ...(token === undefined ? [] : tokenPids(token))];
+    if (pids.length === 0) return;
+    for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+}
+
+/** The live processes that carry the sandbox's token, read without waiting. */
+function tokenPids(token: string): number[] {
+  const needle = `${SANDBOX_REAP_TOKEN_ENV}=${token}`;
+  try {
+    if (process.platform === "linux") {
+      return readdirSync("/proc").filter((entry) => {
+        if (!/^\d+$/.test(entry) || Number(entry) === process.pid) return false;
+        try {
+          return readFileSync(`/proc/${entry}/environ`, "utf8").split("\0").includes(needle) && procStat(entry)?.state !== "Z";
+        } catch {
+          return false; // ended, or another user's
+        }
+      }).map(Number);
+    }
+    if (process.platform === "win32") return [];
+    return execFileSync("ps", ["eww", "-ax", "-o", "pid=,command="], { encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"] })
+      .split("\n").filter((line) => line.split(/\s+/).includes(needle)).map((line) => Number.parseInt(line.trim(), 10)).filter((pid) => pid > 1 && pid !== process.pid);
+  } catch {
+    return [];
+  }
 }
 
 /** The processes `sandbox.dispose()` reaped since the last call (the runtime records each as `shell.orphan_reaped`). */
@@ -803,14 +850,14 @@ export function noteProcessIsEnding(): void {
  * signal. It keeps its time all the same: it may be in the middle of a change. `args`: what `program` was started with.
  */
 export function noteLocalSandboxCommandStop(sandbox: object, pgid: number, program: string, graceMs: number, args: readonly string[] = []): SandboxCommandStop {
-  const endsAt = performance.now() + graceMs, held = holdCommandLine(pgid, args);
+  const endsAt = performance.now() + graceMs, { shells, held } = holdCommandLine(pgid, args);
   const isOver = async (): Promise<boolean> => {
     // Until the command settles the sandbox itself sends SIGKILL at that time; a moment more for that to be seen.
     if (!stop.settled) return performance.now() > endsAt + 500;
     return performance.now() >= endsAt || !groupExists(pgid) || (await groupMembersAsync(pgid, program)).length === 0;
   };
   const watch = async (): Promise<void> => {
-    do { await new Promise((resolve) => setTimeout(resolve, 25)); if (held.has(pgid) && (await groupMembersAsync(pgid, program)).every(({ pid }) => held.has(pid))) stop.end(); } while (!(await isOver()));
+    do { await new Promise((resolve) => setTimeout(resolve, 25)); holdAgain(shells, pgid); if (held.has(pgid) && (await groupMembersAsync(pgid, program)).every(({ pid }) => held.has(pid))) stop.end(); } while (!(await isOver()));
     // The sandbox's own SIGKILL was for the command, and is gone with it.
     if (!stop.settled || performance.now() < endsAt || !groupExists(pgid)) return;
     const left = groupMembers(pgid, program).map(({ pid, command }) => ({ pid: Math.abs(pid), command }));
@@ -876,8 +923,23 @@ interface GroupShell {
   readonly line: string | undefined;
 }
 
-function shellsOf(pgid: number): GroupShell[] {
-  return groupMembers(pgid, "").flatMap(({ pid }) => {
+/** The processes of every group, by its leader, as they were at the start of this moment: many commands stopped at once are looked for once. */
+let groupsNow: ReadonlyMap<number, readonly number[]> | undefined;
+function groupsOfThisMoment(): ReadonlyMap<number, readonly number[]> {
+  if (groupsNow !== undefined) return groupsNow;
+  const groups = new Map<number, number[]>();
+  for (const entry of readdirSync("/proc")) {
+    const stat = regExpTest(/^\d+$/u, entry) ? procStat(entry) : undefined;
+    if (stat === undefined || stat.state === "Z" || stat.session !== stat.pgrp) continue;
+    groups.set(stat.pgrp, [...(groups.get(stat.pgrp) ?? []), Number(entry)]);
+  }
+  groupsNow = groups;
+  queueMicrotask(() => { groupsNow = undefined; }); // the commands of one abort are all stopped before it runs
+  return groups;
+}
+
+function shellsOf(pids: readonly number[]): GroupShell[] {
+  return pids.flatMap((pid) => {
     try {
       const status = readFileSync(`/proc/${pid}/status`, "utf8");
       const field = (name: string): string => new RegExp(`^${name}:\\s*(.*)$`, "mu").exec(status)?.[1] ?? "";
@@ -898,16 +960,16 @@ function shellsOf(pgid: number): GroupShell[] {
  * Holds (SIGSTOP) the shells of a command that would go on with the next command of their line after SIGTERM, before it is sent:
  * - One that is process 1 of its PID namespace and has no handler for SIGTERM. Anywhere else the signal ends it.
  * - The one that was given the line, and its copies, where it ignores SIGTERM.
- * SIGSTOP from outside cannot be refused. A shell with a handler of its own runs that. Returns what is held, and the group's leader
- * when that is the `unshare` in front of such a process 1, which only waits for it.
+ * SIGSTOP from outside cannot be refused. A shell with a handler of its own runs that. Returns the shells, and beside them in `held`
+ * the group's leader when that is the `unshare` in front of such a process 1, which only waits for it.
  */
-function holdCommandLine(pgid: number, args: readonly string[]): ReadonlySet<number> {
-  const held = new Set<number>();
-  if (process.platform === "win32" || !(pgid > 1)) return held;
+function holdCommandLine(pgid: number, args: readonly string[]): { readonly shells: ReadonlySet<number>; readonly held: ReadonlySet<number> } {
+  const shells = new Set<number>(), held = new Set<number>(), found = { shells, held };
+  if (process.platform === "win32" || !(pgid > 1)) return found;
   const hold = (pids: readonly number[]): boolean => {
     const more = pids.filter((pid) => !held.has(pid));
     for (const pid of more) {
-      held.add(pid);
+      shells.add(pid); held.add(pid);
       try {
         process.kill(pid, "SIGSTOP");
       } catch {
@@ -916,20 +978,36 @@ function holdCommandLine(pgid: number, args: readonly string[]): ReadonlySet<num
     }
     return more.length > 0;
   };
-  const look = (): number[] => {
+  let isIgnored = process.platform !== "linux";
+  const look = (isFirstLook: boolean): number[] => {
     if (process.platform !== "linux") return linesIgnoringTerm(pgid);
-    const shells = shellsOf(pgid);
-    const top = shells.find((shell) => shell.line !== undefined && !shells.some(({ pid }) => pid === shell.parent));
-    return shells.flatMap((shell) => {
+    const inGroup = shellsOf(isFirstLook ? groupsOfThisMoment().get(pgid) ?? [] : groupMembers(pgid, "").map(({ pid }) => pid));
+    const top = inGroup.find((shell) => shell.line !== undefined && !inGroup.some(({ pid }) => pid === shell.parent));
+    isIgnored = inGroup.some((shell) => shell.ignoresTerm);
+    return inGroup.flatMap((shell) => {
       const isHeld = shell.isFirst && !shell.catchesTerm && !shell.ignoresTerm || shell.ignoresTerm && shell.line !== undefined && shell.line === top?.line;
       if (isHeld && shell.isFirst && shell.parent === pgid) held.add(pgid); // it only waits, and is not stopped itself
       return isHeld ? [shell.pid] : [];
     });
   };
-  if (process.platform !== "linux" && !args.some((arg) => regExpTest(IGNORES_TERM, arg))) return held;
-  // A shell can have made one more copy of itself before it stood still.
-  for (let looks = 0; looks < 3 && hold(look()); looks += 1);
-  return held;
+  if (process.platform !== "linux" && !args.some((arg) => regExpTest(IGNORES_TERM, arg))) return found;
+  // A shell that ignores SIGTERM can have made one more copy of itself before it stood still. Any other copy ends by the signal.
+  for (let looks = 0; looks < 3 && hold(look(looks === 0)) && isIgnored; looks += 1);
+  return found;
+}
+
+/** Holds a shell again that something has woken up: a program of the line with SIGCONT, or a computer that shuts down. */
+function holdAgain(shells: ReadonlySet<number>, pgid: number): void {
+  if (process.platform !== "linux") return;
+  for (const pid of shells) {
+    const stat = procStat(String(pid));
+    if (stat === undefined || stat.pgrp !== pgid || "TtZX".includes(stat.state)) continue;
+    try {
+      process.kill(pid, "SIGSTOP");
+    } catch {
+      // It has ended.
+    }
+  }
 }
 
 /** Where no `/proc` tells which signals a program ignores, the line does: the leader of the group, and its copies, which show the same line. */
@@ -944,5 +1022,197 @@ function linesIgnoringTerm(pgid: number): number[] {
     return [];
   }
 }
+
+// Deleting a folder (remove-tree.ts says how).
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { spawnSync } from "./own-programs.js";
+
+const WINDOWS_OPTIONS = { recursive: true, force: true, maxRetries: 3, retryDelay: 100 } as const;
+/** `O_PATH`, which Node does not name: a folder can be opened so without the right to read it. */
+const PATH_ONLY = 0o10000000;
+/** A program that somebody put into PATH must not be asked, and no variable of a command may change what it does. */
+const PLAIN = {
+  cwd: "/",
+  env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+  stdio: "ignore" as const,
+  timeout: 60_000,
+};
+/** So long the work goes on before the screen and the keys have their turn. */
+const TURN_MS = 15;
+
+const code = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
+
+const isHere = (at: string): boolean => lstatSync(at, { throwIfNoEntry: false }) !== undefined;
+
+/** Whether an open folder can be named here. */
+const canName = (): boolean => process.platform === "linux" && existsSync("/proc/self/fd");
+
+const REFUSED = ["EACCES", "EPERM"];
+
+/** One deletion: when it pauses next, the disk it is on, and the first thing that stays. */
+interface Work {
+  pauses: number;
+  device?: number;
+  kept?: unknown;
+}
+
+/** Makes an open folder one that its owner may read and write; `false` when it belongs to somebody else. */
+function opensUp(folder: string): boolean {
+  try {
+    chmodSync(folder, 0o700);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes `at`, whose folder is an open one, and pauses at each `yield`. `true`: it is gone. `false`: something in it stays, and all
+ * the rest is gone. Throws when `at` itself refuses, which its folder may be able to change.
+ */
+function* removeOpened(at: string | Buffer, work: Work): Generator<undefined, boolean, undefined> {
+  if (!lstatSync(at).isDirectory()) {
+    unlinkSync(at);
+    return true;
+  }
+  try {
+    rmdirSync(at);
+    return true;
+  } catch (error) {
+    // Another disk that is mounted here is busy, and nothing on it is touched.
+    if (!["ENOTEMPTY", "EEXIST"].includes(code(error))) throw error;
+  }
+  const folder = openSync(at, PATH_ONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    const { dev } = fstatSync(folder);
+    work.device ??= dev;
+    if (dev !== work.device)
+      throw Object.assign(new Error("another disk is mounted there"), { code: "EXDEV" });
+    const own = `/proc/self/fd/${folder}`;
+    // As bytes: a name need not be text.
+    const list = (): Buffer[] => readdirSync(own, { encoding: "buffer" });
+    let names: Buffer[],
+      tried = false,
+      whole = true;
+    try {
+      names = list();
+    } catch (error) {
+      tried = true;
+      if (!REFUSED.includes(code(error)) || !opensUp(own))
+        throw Object.assign(new Error(`${String(code(error))}: a folder cannot be read`), {
+          code: "UNREAD",
+        });
+      names = list();
+    }
+    for (const name of names) {
+      if (performance.now() > work.pauses) {
+        yield;
+        work.pauses = performance.now() + TURN_MS;
+      }
+      const place = Buffer.concat([Buffer.from(`${own}/`), name]);
+      try {
+        whole = (yield* removeOpened(place, work)) && whole;
+      } catch (first) {
+        let error = first;
+        // A folder that nobody may write: go keeps its modules so.
+        if (!tried && REFUSED.includes(code(first))) {
+          tried = true;
+          if (opensUp(own))
+            try {
+              whole = (yield* removeOpened(place, work)) && whole;
+              continue;
+            } catch (second) {
+              error = second;
+            }
+        }
+        if (code(error) === "ENOENT") continue;
+        work.kept ??= error;
+        whole = false;
+      }
+    }
+    if (!whole) return false;
+  } finally {
+    closeSync(folder);
+  }
+  rmdirSync(at);
+  return true;
+}
+
+/** `directory`, named by its opened parent. */
+function* removeLinux(directory: string): Generator<undefined, void, undefined> {
+  const parent = openSync(path.dirname(directory), PATH_ONLY | constants.O_DIRECTORY);
+  const work: Work = { pauses: performance.now() + TURN_MS };
+  try {
+    if (!(yield* removeOpened(`/proc/self/fd/${parent}/${path.basename(directory)}`, work)))
+      throw work.kept;
+  } catch (error) {
+    if (code(error) !== "ENOENT" || isHere(directory)) throw error;
+  } finally {
+    closeSync(parent);
+  }
+}
+
+const still = (directory: string): Error =>
+  new Error(
+    `${directory} could not be deleted whole: something in it cannot be deleted, or still changes`,
+  );
+
+/** What is done one after the other until the folder is gone. None of it goes to another disk that is mounted in the folder. */
+const STEPS = (at: string): readonly (readonly [string, readonly string[]])[] => {
+  if (process.platform !== "darwin") return [["/bin/rm", ["-rf", "--one-file-system", "--", at]]];
+  const remove = ["/bin/rm", ["-rfx", "--", at]] as const;
+  const open = [
+    "-x",
+    at,
+    "-type",
+    "d",
+    "!",
+    "-perm",
+    "-0700",
+    "-exec",
+    "/bin/chmod",
+    "u+rwx",
+    "{}",
+    "+",
+  ];
+  return [remove, ["/usr/bin/find", open], remove];
+};
+
+/** Deletes `directory`; nothing happens when it is not there. Throws when something of it stays. */
+export function removeTreeSync(directory: string): void {
+  const at = path.resolve(directory);
+  if (!isHere(at)) return;
+  if (process.platform === "win32") {
+    rmSync(at, WINDOWS_OPTIONS);
+    return;
+  }
+  if (canName()) {
+    for (const _ of removeLinux(at));
+    return;
+  }
+  for (const [program, args] of STEPS(at)) {
+    spawnSync(program, args, PLAIN);
+    if (!isHere(at)) return;
+  }
+  throw still(at);
+}
+
+/** {@link removeTreeSync} with breaks, so that the screen and the keys have their turn. */
+export async function removeTree(directory: string): Promise<void> {
+  const at = path.resolve(directory);
+  if (!isHere(at)) return;
+  if (process.platform === "win32") return rm(at, WINDOWS_OPTIONS);
+  if (canName()) {
+    for (const _ of removeLinux(at)) await new Promise((resolve) => setImmediate(resolve));
+    return;
+  }
+  for (const [program, args] of STEPS(at)) {
+    await new Promise<void>((resolve) => execFile(program, args, PLAIN, () => resolve()));
+    if (!isHere(at)) return;
+  }
+  throw still(at);
+}
+
 import { readlinkSync } from "node:fs";
 import { regExpTest } from "./own-fields.js";

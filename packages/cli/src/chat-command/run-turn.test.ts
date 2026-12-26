@@ -88,8 +88,10 @@ describe("chat command turn runtime", () => {
       "  notes.txt had changed since this chat last read it, for example in another chat. This write replaced that version. These lines are gone:\n" +
       `${Array.from({ length: 10 }, (_, index) => `    -other ${index}\n`).join("")}    …\n`
     );
-    expect(await written({ isTty: false })).toBe(plain);
-    expect(await written({ isTty: true, oneShot: true })).toBe(plain);
+    expect(plain).toBe("\n  │ ↳ wrote notes.txt\n  └─\n"); // a person reads the file, a script the bytes
+    const script = "\n  │ ↳ applied · 4 bytes\n  └─\n";
+    expect(await written({ isTty: false })).toBe(script);
+    expect(await written({ isTty: true, oneShot: true })).toBe(script);
   });
 
   /** The line about a request that is sent again, inside one run or as a new one, and the status that goes with it. */

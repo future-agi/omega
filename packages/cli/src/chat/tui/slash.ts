@@ -22,6 +22,7 @@ import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
 import { slashMenuSentence } from "./slash-menu-words.js";
+import { behindCommand } from "../resume-line.js";
 import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, type OwnSlashCommand, SLASH_NAMES_FOR_A_SECRET } from "./slash-newer-commands.js";
 import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
@@ -721,12 +722,9 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
         }
         return token === "/continue" ? { kind: "continueTurn" } : { kind: "sessions" };
       }
-      if (words.length > 1) {
-        return usageAction(token, trimmed);
-      }
-      return hasReceiptFlag(trimmed)
-        ? { kind: "resumeSession", target: words[0]!, json: true }
-        : { kind: "resumeSession", target: words[0]! };
+      // The name of a chat can have blanks. Whether there is one of this name only the list knows.
+      const target = behindCommand(trimmed);
+      return hasReceiptFlag(trimmed) ? { kind: "resumeSession", target, json: true } : { kind: "resumeSession", target };
     }
     case "/rewind":
     case "/checkpoint": {

@@ -1,7 +1,7 @@
 # Wide research
 <!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,chat -->
 
-Wide research runs one focused worker per item over a list of similar items, a few at a time, and returns one report in the order you gave the items, with a failed item kept in its place. Use it for "do X for each of these N things": research fifty companies, check a hundred products, summarize twenty documents.
+Wide research runs one focused worker per item over a list of similar items, a few at a time, and returns one report in the order you gave the items, with a failed item kept in its place. Use it for "do X for each of these N things": research fifty companies, check a hundred products, summarize twenty documents. The worker you write can fetch pages. The ready-made worker and the `wide_research` tool ask a model without any tools, so they answer from what the model knows and look nothing up.
 
 <!-- glance -->
 - **Import:** `import { runWideResearch, createModelWideResearchWorker, createWideResearchTool } from "@omega/core"`
@@ -134,7 +134,7 @@ A wide sweep takes up to 100 items per call and runs up to 32 at once. Society f
 
 <details><summary>Source</summary>
 
-`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-266`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:922-925`, `packages/core/src/workflow.ts:1527-1529`).
+`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-274`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:922-925`, `packages/core/src/workflow.ts:1527-1529`).
 
 </details>
 
@@ -183,23 +183,23 @@ wide_research: 3/3 items, width 32
 Acme: yes (3-5 days). Bolt: no. Cobalt: yes (7 days).
 ```
 
-The model asked for a width of 50; the tool ran at most 32 and reported 32. The test checks the five requests: the lead's two turns and one tool-free call per vendor. The tool's report goes back to the lead as a tool result: `total`, `succeeded`, `failed`, `concurrency`, and each item with its `output` or `error`.
+The model asked for a width of 50; the tool ran at most 32 and reported 32. The test checks the five requests: the lead's two turns and one tool-free call per vendor. The tool's report goes back to the lead as a tool result: a `note` that nothing was looked up, `total`, `succeeded`, `failed`, `concurrency`, and each item with its `output` or `error`.
 
 The tool is annotated read-only, open-world and risk `medium`. The default approval threshold is `high`, so it runs without asking. Pass `approvalRiskThreshold: "medium"` to the run and every sweep needs an `approveTool` decision first; with no handler it is refused and no item runs ([Approvals and human in the loop](../components/approvals-and-hitl.md)).
 
 <details><summary>Source</summary>
 
-The tool's annotations and its report (`packages/core/src/harness-os/wide-research/wide-research.ts:281-330`); the over-cap refusal (`:233-238`).
+The tool's annotations and its report (`packages/core/src/harness-os/wide-research/wide-research.ts:290-340`); the over-cap refusal (`:241-246`).
 
 </details>
 
 ## In the terminal agent
 
-`omega chat` builds its model's tool list with the same `wide_research` tool, on the model provider of the backend you chose, so a sweep in the terminal is spent from the chat's own model budget. Ask for it in plain words ("check each of these twelve repos for a LICENSE file") or let the model choose it. The tool follows the calling run's own cancellation signal, so cancelling the turn stops the items that have not started. [The terminal agent](../chat/index.md) covers the chat.
+`omega chat` builds its model's tool list with the same `wide_research` tool, on the model provider of the backend you chose, so a sweep in the terminal is spent from the chat's own model budget. Ask for it in plain words ("what does each of these twelve licenses allow?") or let the model choose it. It opens no page and no file: the chat says "answered from what the model knows, nothing was looked up". For research on the web ask for searches, or for helpers that search. The tool follows the calling run's own cancellation signal, so cancelling the turn stops the items that have not started. [The terminal agent](../chat/index.md) covers the chat.
 
 <details><summary>Source</summary>
 
-The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:117-155`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1418-1423`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:306-308`).
+The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:117-155`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1418-1423`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:315-317`).
 
 </details>
 

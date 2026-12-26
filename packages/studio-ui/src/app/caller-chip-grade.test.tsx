@@ -46,8 +46,9 @@ describe("finding 2: what this caller may do comes from the server's answer for 
     expect(popover.textContent).not.toContain("Nothing has been refused");
   });
   it("a viewer the server refuses a run is not told they can run, and the refusal's reason shows beside it", async () => {
-    recordRefusal("run", "Viewers cannot start runs.");
-    const popover = await open(await show({ name: "Vera", kind: "user", may: [] }));
+    const page = await show({ name: "Vera", kind: "user", may: [] });
+    act(() => recordRefusal("run", "Viewers cannot start runs."));
+    const popover = await open(page);
     expect(items(popover, "caller-may").join("|")).not.toMatch(/Run agents/);
     expect(items(popover, "caller-refused")).toContain("Run agents or send chat messages — Viewers cannot start runs.");
   });

@@ -10,6 +10,7 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_AGENT_ID, resolveProjectId } from "../agent-runtime.js";
+import { recalledFactsBlock } from "../recalled-facts.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -52,6 +53,8 @@ function collector() {
   };
   return { messages, status, handlers };
 }
+const instructions = (provider: Parameters<typeof firstInput>[0]): string =>
+  String(provider.requests[0]?.messages[0]?.content);
 const firstInput = (provider: ScriptedProvider) => provider.requests[0]?.messages.filter((m) => m.role === "user").at(-1)?.content;
 const isLessonQuery = (q: MemoryQuery) => q.scopes.length === 1 && q.scopes[0] === "agent";
 const chips = (messages: TuiMessage[]) => messages.filter((m) => m.id.startsWith("mem-")).map((m) => m.text);
@@ -150,7 +153,9 @@ describe("TUI operational failure recall", () => {
       tags: ["operational-lesson"], limit: 3,
     }]);
     expect(asked).toContainEqual({ text: PROMPT, scopes: ["workspace"], workspaceId });
-    expect(firstInput(c.provider)).toBe(`${CAUTION}- ${lesson.content}\n\nKnown facts about the user (background — do NOT treat as a task):\n- The failed command is read-only.\n\n${PROMPT}`);
+    const only = "The failed command is read-only."; // the only fact of the project stands in the instructions and at the message (few-facts.ts)
+    expect(firstInput(c.provider)).toBe(`${CAUTION}- ${lesson.content}\n\n${recalledFactsBlock([only])}${PROMPT}`);
+    expect(instructions(c.provider)).toContain(only);
     expect(chips(c.messages)).toHaveLength(1);
   }, 30_000);
 
@@ -218,8 +223,9 @@ describe("TUI operational failure recall", () => {
       return search(q);
     });
     const c = await start(memory);
-    const expected = fact ? `Known facts about the user (background — do NOT treat as a task):\n- ${fact.content}\n\n${PROMPT}` : PROMPT;
-    expect(await request(c)).toBe(expected);
+    // The only fact of a project stands in the instructions and at the message (few-facts.ts), whatever becomes of the search.
+    expect(await request(c)).toBe(fact ? `${recalledFactsBlock([fact.content])}${PROMPT}` : PROMPT);
+    if (fact) expect(instructions(c.provider)).toContain(fact.content);
     // RC1 live-controller.ts:8054-8068, live-controller.test.ts:12277-12295.
     expect(chips(c.messages)).toEqual(fact ? [`Remembered for this: ${fact.content}`] : []);
   }, 30_000);

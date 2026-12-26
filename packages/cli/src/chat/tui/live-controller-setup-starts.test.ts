@@ -44,6 +44,7 @@ async function launch(args: readonly string[], keys: Record<string, string> = KE
     ...keys,
   } as NodeJS.ProcessEnv;
   const status: Partial<TuiStatus>[] = [];
+  const said: string[] = [];
   let options: readonly TuiModelOption[] = [];
   const controller = createLiveTuiController({
     args: [...args, "--no-society-auto", "--lean"],
@@ -52,7 +53,7 @@ async function launch(args: readonly string[], keys: Record<string, string> = KE
   });
   controllers.push(controller);
   await controller.start({
-    onMessage: () => {},
+    onMessage: ({ text }) => void said.push(text),
     onStreamDelta: () => {},
     onStreamEnd: () => {},
     onTool: () => {},
@@ -70,6 +71,7 @@ async function launch(args: readonly string[], keys: Record<string, string> = KE
     controller,
     env,
     sent,
+    said: () => said.join("\n"),
     options: () => options,
     offered: () => options.find((option) => option.configured && option.asked !== undefined)?.vendor,
     labels: () => status.map((each) => each.statusLabel),
@@ -148,6 +150,42 @@ describe("setup in a chat that did not start", () => {
     chat.env.OPENAI_API_KEY = "test-openai";
     expect(await chat.controller.retryStart?.("openai")).toEqual({ ok: true });
     expect(await chat.say()).toBe("api.openai.com gpt-4o");
+  }, 60_000);
+});
+
+describe("a cost limit and a model without a price", () => {
+  const LIMIT = ["--max-budget-usd", "5"];
+
+  it("says so in one sentence with what to do, and another model starts the chat, with the limit", async () => {
+    const chat = await launch(["--model", "openai/house-1", ...LIMIT]);
+    expect(chat.controller.hasStartupFailure?.()).toBe(true);
+    expect(chat.said()).toContain("✗ There is no price for house-1, so a cost limit cannot hold.");
+    expect(chat.said()).toContain("Another model: /model");
+    expect(chat.said()).toContain(
+      "omega models edit house-1 --provider openai --input-price <usd> --output-price <usd>",
+    );
+    expect(chat.said()).not.toMatch(/recognis|Error:|hard USD cap/u);
+
+    const again = await chat.controller.switchModel?.("openai", "house-2");
+    const reason = "There is no price for house-2, so a cost limit cannot hold.";
+    expect(again).toEqual({ ok: false, reason, isWhole: true });
+    expect(await chat.controller.switchModel?.("openai", "gpt-6-luna")).toMatchObject({
+      ok: true,
+      model: "gpt-6-luna",
+    });
+    expect(chat.controller.hasStartupFailure?.()).toBe(false);
+    expect(await chat.say()).toBe("api.openai.com gpt-6-luna");
+    const back = await chat.controller.switchModel?.("openai", "house-1");
+    expect(back?.ok).toBe(true);
+    chat.controller.submit("and now?");
+    await vi.waitFor(() => expect(chat.said()).toContain("No call was sent."), { timeout: 20_000 });
+    expect(chat.sent.some((one) => one.endsWith("house-1"))).toBe(false); // the limit holds
+  }, 90_000);
+
+  it("the provider alone starts it on its own model", async () => {
+    const chat = await launch(["--model", "openai/house-1", ...LIMIT]);
+    expect(await chat.controller.switchModel?.("openai")).toMatchObject({ ok: true });
+    expect(await chat.say()).toMatch(/^api\.openai\.com gpt-/u);
   }, 60_000);
 });
 

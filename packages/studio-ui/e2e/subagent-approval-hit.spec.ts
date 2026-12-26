@@ -13,6 +13,7 @@ import { StudioClient } from "@omega/studio-protocol/client";
 import { artifactsDir, e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, REPO, type DevServer } from "./harness.js";
 
 const SIZES = [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
+/** The message box. In a low window it takes no room while a question waits, so a page that has loaded has it, seen or not. */
 const input = '[data-testid="chat-input"]';
 
 /** Scripted replies: the first completion calls subagent_session_start, every later one is plain text. */
@@ -106,7 +107,7 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       await page.goto(dev.link);
       await page.evaluate((id) => { location.hash = `#/t/${id}`; }, threadId);
       await page.reload();
-      await page.waitForSelector(input);
+      await page.waitForSelector(input, { state: "attached" });
       await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(500); // layout settles; no scrolling by the test
@@ -126,7 +127,7 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       await page.evaluate((id) => { location.hash = `#/t/${id}`; }, threadId);
       for (const pass of ["load", "reload"]) {
         await page.reload();
-        await page.waitForSelector(input);
+        await page.waitForSelector(input, { state: "attached" });
         await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(500); // layout settles; no scrolling by the test
@@ -151,7 +152,7 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       await page.goto(dev.link);
       await page.evaluate((id) => { location.hash = `#/t/${id}`; }, threadId);
       await page.reload();
-      await page.waitForSelector(input);
+      await page.waitForSelector(input, { state: "attached" });
       await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(500);
@@ -178,7 +179,7 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       await page.goto(dev.link);
       await page.evaluate((id) => { location.hash = `#/t/${id}`; }, threadId);
       await page.reload();
-      await page.waitForSelector(input);
+      await page.waitForSelector(input, { state: "attached" });
       await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(500);
@@ -195,6 +196,51 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       });
       expect(result.ok, `at ${viewport.width}: element at the Reason box centre is ${result.covered}`).toBe(true);
       expect(result.focused, `at ${viewport.width}: the Reason box is document.activeElement`).toBe(true);
+    } finally { await watched.context.close(); }
+  }, 90_000);
+  // Nobody approves what cannot be read: scrolled from its top to its end, the card shows each argument, Edit arguments, Approve and
+  // Reject, each free of its head and its foot, in a low window and with a long reason in the foot too.
+  for (const viewport of [{ width: 390, height: 600 }, { width: 390, height: 664 }, { width: 720, height: 450 }, { width: 390, height: 780 }, { width: 720, height: 650 }, ...SIZES]) it(`${viewport.width}x${viewport.height}: the arguments can be read wherever Approve can be pressed`, async () => {
+    const watched = await watchedContext(browser, { viewport });
+    const page = await watched.context.newPage();
+    const free = () => page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>(".chat-decision")!;
+      const parts = { arguments: ".tool-argument dd", edit: "[data-testid='tool-edit']", approve: "[data-testid='decision-approve']", reject: "[data-testid='decision-reject']" };
+      const found: Record<string, number[]> = {};
+      const before = scroller.scrollTop;
+      for (let top = 0; ; top += 8) {
+        scroller.scrollTop = top;
+        for (const [name, selector] of Object.entries(parts)) [...scroller.querySelectorAll(selector)].forEach((part, index) => {
+          const rect = part.getBoundingClientRect();
+          const at = (y: number) => { const hit = document.elementFromPoint(rect.left + Math.min(rect.width / 2, 40), y); return hit !== null && part.contains(hit); };
+          if (at(rect.top + 3) && at(rect.bottom - 3)) (found[`${name} ${index}`] ??= []).push(scroller.scrollTop);
+        });
+        if (top > scroller.scrollHeight - scroller.clientHeight) break;
+      }
+      scroller.scrollTop = before;
+      return { all: Object.entries(parts).flatMap(([name, selector]) => [...scroller.querySelectorAll(selector)].map((_, index) => `${name} ${index}`)), found: Object.keys(found) };
+    });
+    try {
+      await page.goto(dev.link);
+      await page.evaluate((id) => { location.hash = `#/t/${id}`; }, threadId);
+      await page.reload();
+      await page.waitForSelector(input, { state: "attached" });
+      await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(artifactsDir(), `${engine}-low-window-${viewport.width}x${viewport.height}.png`) });
+      const first = await free();
+      expect(first.all).toEqual(["arguments 0", "arguments 1", "edit 0", "approve 0", "reject 0"]);
+      expect(first.found.sort()).toEqual([...first.all].sort());
+      const reason = page.locator("[data-testid='decision-reason']").last();
+      await reason.click();
+      for (let line = 1; line <= 6; line += 1) { await page.keyboard.type(`Line ${line} of a long reason`); await page.keyboard.press("Shift+Enter"); } // Enter alone rejects.
+      await page.waitForTimeout(300);
+      const inView = await reason.evaluate((box) => { const rect = box.getBoundingClientRect(); const hit = document.elementFromPoint(rect.left + 20, rect.bottom - 8); return hit === box; });
+      expect(inView, "the end of the reason, where the person types").toBe(true);
+      await page.screenshot({ path: path.join(artifactsDir(), `${engine}-low-window-reason-${viewport.width}x${viewport.height}.png`) });
+      const typed = await free();
+      expect(typed.found.sort()).toEqual([...typed.all].sort());
     } finally { await watched.context.close(); }
   }, 90_000);
 });

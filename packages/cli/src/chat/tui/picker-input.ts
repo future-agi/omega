@@ -1,7 +1,8 @@
 import { regExpExec } from "../../own-fields.js";
-import { useReducer, useRef } from "react";
+import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { useInput, type Key } from "ink";
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
+import { pastedText } from "./terminal-input.js";
 import { PASTE_STALE_MS } from "./terminal-input-guard.js";
 
 /**
@@ -21,8 +22,13 @@ export type PickerKeyOutcome =
   | "closed"
   /** Not a key of this picker, or one that opened something new: drop the rest of the same text. */
   | "drop"
+  /** Pasted text that this page has no field for: it is kept for the message. */
+  | "for-message"
   | undefined
   | void;
+
+/** Takes what was pasted into a page that has no field for it: it stands in the message box when the page is closed. */
+export const KeepsPaste = createContext<((text: string) => void) | undefined>(undefined);
 
 /** The markers around a bracketed paste, as Ink hands them over (ESC stripped). */
 const PASTE_START_INPUT = "[200~";
@@ -78,6 +84,8 @@ export interface PickerInputOptions {
    * Enter in the same text as other characters is left out: only one that comes alone is pressed.
    */
   readonly enterComesAlone?: boolean;
+  /** The end of a paste has come. A terminal can hand one over in several pieces. */
+  readonly onPasteEnd?: () => void;
 }
 
 /**
@@ -90,7 +98,8 @@ export interface PickerInputOptions {
  *   Enter or text behind it does nothing. Alt and Enter, which is how Esc and Enter look in one read, is
  *   Esc.
  * - A bracketed paste is text, never keys: `pasted` is true, and an Enter, an arrow or a Ctrl chord
- *   inside it is dropped. A paste whose end never comes is over after {@link PASTE_STALE_MS}.
+ *   inside it is dropped. A paste whose end never comes is over after {@link PASTE_STALE_MS}. A page without a
+ *   field answers `"for-message"`, and the text is kept ({@link KeepsPaste}).
  * - Once `handle` says "closed", Enter and text are ignored until React has drawn the answer: a second
  *   Enter in the same read must not run the picked command twice. Keys that only move or leave still
  *   work, and a picker whose owner keeps it open is drawn again right away, and listens again.
@@ -106,8 +115,13 @@ export function usePickerInput(
   answered.current = false;
   const [, drawAgain] = useReducer((drawn: number) => drawn + 1, 0);
   const pasteEventAt = useRef<number | undefined>(undefined);
+  const keepsPaste = useContext(KeepsPaste);
   const breaksAreText = useRef(options.breaksAreText);
   breaksAreText.current = options.breaksAreText;
+  const onPasteEnd = useRef(options.onPasteEnd);
+  onPasteEnd.current = options.onPasteEnd;
+  const blockEnd = useRef<NodeJS.Timeout | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blockEnd.current), []);
   const enterComesAlone = options.enterComesAlone === true;
   const blockAt = useRef<number | undefined>(undefined);
   const readEnded = useRef(false);
@@ -121,6 +135,7 @@ export function usePickerInput(
     }
     if (ch === PASTE_END_INPUT) {
       pasteEventAt.current = undefined;
+      onPasteEnd.current?.();
       return;
     }
     const pasting =
@@ -165,7 +180,7 @@ export function usePickerInput(
     if (pasting) {
       const isText =
         !key.return && !key.ctrl && !key.meta && !key.escape && !key.tab && ch.length > 0;
-      if (isText) press(ch, TEXT_KEY, true);
+      if (isText && press(ch, TEXT_KEY, true) === "for-message") keepsPaste?.(pastedText(ch));
       return;
     }
     // Esc and the key after it look like that key with Alt when they come in one read. No list has an
@@ -198,6 +213,8 @@ export function usePickerInput(
     ) {
       blockAt.current = at;
       if (!key.return) press(ch, TEXT_KEY, true);
+      clearTimeout(blockEnd.current);
+      blockEnd.current = setTimeout(() => onPasteEnd.current?.(), PASTED_BLOCK_MS);
       return;
     }
     if (!inBlock) blockAt.current = undefined;
@@ -205,6 +222,23 @@ export function usePickerInput(
     if (key.ctrl || key.meta || Array.from(ch).length < 2) press(ch, key);
     else replay(ch);
   }, options);
+}
+
+/**
+ * For a page with a key handler of its own that has no field: true for every part of a paste, which is kept for the
+ * message. No letter in it is a key of the page.
+ */
+export function usePasteForMessage(): (input: string) => boolean {
+  const keepsPaste = useContext(KeepsPaste);
+  const isOpen = useRef(false);
+  return (input) => {
+    if (input === PASTE_START_INPUT || input === PASTE_END_INPUT) {
+      isOpen.current = input === PASTE_START_INPUT;
+      return true;
+    }
+    if (isOpen.current && input.length > 0) keepsPaste?.(pastedText(input));
+    return isOpen.current;
+  };
 }
 
 /** Does the text go on after a line break? Typed text ends with its Enter; a pasted block goes on. */

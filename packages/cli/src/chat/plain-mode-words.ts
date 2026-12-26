@@ -30,11 +30,11 @@ export function modeForPerson(mode: ChatPermissionMode): string {
 
 /** Said when the level was changed. The highest one names what goes without a question: a file can be gone by it. */
 export const levelChanged = (mode: ChatPermissionMode): string =>
-  `Omega now ${LEVEL_NAMES[mode]}${mode === "full-access" ? ": it changes, runs and deletes without a question" : ""}.`;
+  `Omega now ${LEVEL_NAMES[mode]}${mode === "full-access" ? ": it changes files and runs nearly every command without a question. Files can be lost that way" : ""}.`;
 
-/** All four, one a row, with the mark at the one that holds. */
+/** All four, one a row, with a point at the one that holds: nothing is chosen here. */
 export function levelsForPerson(now: ChatPermissionMode): readonly string[] {
   return (Object.keys(LEVEL_NAMES) as ChatPermissionMode[]).map(
-    (mode) => `${mode === now ? "❯" : " "} ${modeForPerson(mode)}`,
+    (mode) => `${mode === now ? "●" : " "} ${modeForPerson(mode)}`,
   );
 }

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { createBaselineBashTools, createCorePersonalTools, type ToolDefinition } from "@omega/core";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import {
@@ -26,6 +26,7 @@ import {
 } from "../own-programs.js";
 import { stepEditHistory } from "./edit-history-step.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
+import { holdPlaces, ruleOver } from "./rule-places.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 const SHARE = "\\\\srv.invalid\\share";
@@ -224,6 +225,10 @@ onWindows("a computer that nobody has said yes to", { timeout: 60_000 }, () => {
     "cp @ b.txt",
     "rm -rf @",
     "echo x > @",
+    "cat @ > ../b.txt",
+    "cp @ ../b.txt",
+    "cp b.txt @ && echo x > ../b.txt",
+    "echo x > ../b.txt || echo y > @",
     "cat < @",
     "cd @ && ls",
     "node @",
@@ -345,6 +350,61 @@ onWindows("a computer that nobody has said yes to", { timeout: 60_000 }, () => {
       askTrustOfFolder(() => false);
     }
     expect(looks).toEqual([]);
+  });
+
+  describe("with a rule of the person that names a folder", () => {
+    const over = (toolName: string, args: object, places: readonly string[]): boolean => {
+      holdPlaces([{ words: "never change it", places }], root);
+      const request = { callId: "1", reason: "", toolName, arguments: args };
+      return ruleOver(request as never, root) !== undefined;
+    };
+    afterEach(() => holdPlaces([], root));
+    const WAYS = [...NAMES.map((name) => path.dirname(name)), "far", "chain"];
+
+    it.each([
+      "echo x > @/prod/a.txt",
+      "rm -rf @/prod",
+      "sed -i s/a/b/ @/prod/a.txt",
+      "cp a.js @/prod/b.js",
+      "mv a.js @/prod/",
+      "node fix.js @/prod/a.txt",
+      "mkdir -p @/prod/new",
+      "cd @/prod && npm install",
+      "cd @ && rm -rf prod",
+      "git -C @/prod reset --hard",
+      "find @/prod -name a.txt -delete",
+      "for f in @/prod/*; do rm $f; done",
+    ])("judges %s by its words, and nobody asks for the place", (line) => {
+      for (const way of WAYS)
+        for (const command of [line, line.replace("prod", "dev")]) {
+          const isOver = over("shell", { command: command.replaceAll("@", way) }, ["prod"]);
+          expect([way, command, isOver]).toEqual([way, command, command === line]);
+        }
+      expect(looks).toEqual([]);
+    });
+
+    it("does the same for a file tool, a folder to work in and a pattern", () => {
+      for (const way of WAYS) {
+        const file = `${way}/prod/a.txt`;
+        expect(over("file_write", { path: file, content: "x" }, ["prod"]), way).toBe(true);
+        expect(over("file_move", { from: "a.js", to: file }, ["prod"]), way).toBe(true);
+        expect(over("shell", { command: "make", cwd: `${way}/prod` }, ["prod"]), way).toBe(true);
+        expect(over("file_write", { path: `${way}/a.txt`, content: "x" }, ["prod"])).toBe(false);
+      }
+      for (const command of ["rm */x.txt", "rm -rf */*", "sed -i s/a/b/ **/*.txt", "git stash"])
+        over("shell", { command }, ["prod"]);
+      expect(looks).toEqual([]);
+    });
+
+    it("knows a place there by the words of a link and by its own name", () => {
+      const inside = "far/shop/a.txt";
+      for (const place of [`${SHARE}\\shop`, "//srv.invalid/share/shop", "far/shop"])
+        expect(over("file_write", { path: inside, content: "x" }, [place]), place).toBe(true);
+      const whole = { command: "rm -rf //srv.invalid/share/shop" };
+      expect(over("shell", whole, [`${SHARE}\\shop\\prod`])).toBe(true);
+      expect(over("shell", { command: "rm -rf ." }, ["far/shop"])).toBe(true);
+      expect(looks).toEqual([]);
+    });
   });
 
   it("gets no look from /undo and /redo of a chat that names it", () => {

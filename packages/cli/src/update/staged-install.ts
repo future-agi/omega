@@ -11,11 +11,13 @@
  * Used by `omega update`, its background run (package-manager-update.ts) and `omega update rollback`
  * (registry-rollback.ts) for npm installs; the space check and the start check also cover Homebrew.
  */
-import { spawnSync } from "../own-programs.js";
+import { currentProcessCommand } from "@omega/studio";
+import { ON_WINDOWS, spawnSync } from "../own-programs.js";
 import { createHash } from "node:crypto";
 import {
   accessSync,
   constants,
+  copyFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -92,7 +94,56 @@ const MB = 1024 * 1024;
 
 /** The package directory of a global npm install. */
 export function npmPackageDir(prefix: string, packageName: string): string {
-  return path.join(prefix, "lib", "node_modules", packageName);
+  return path.join(prefix, ...(ON_WINDOWS ? [] : ["lib"]), "node_modules", packageName);
+}
+
+/**
+ * What starts omega in a global npm install: the link npm made. On Windows npm makes scripts that only a shell runs, so there
+ * it is the file those scripts name, and this Node runs it ({@link startOf}).
+ */
+function omegaOf(prefix: string, packageName: string): string {
+  return ON_WINDOWS
+    ? path.join(npmPackageDir(prefix, packageName), "omega-launch.cjs")
+    : path.join(prefix, "bin", "omega");
+}
+
+const startOf = (bin: string, args: readonly string[]): readonly [string, string[]] =>
+  ON_WINDOWS ? [currentProcessCommand([]).command, [bin, ...args]] : [bin, [...args]];
+
+/** Is there an npm that omega can start (module-scope.ts, npmCommand)? */
+export function canStartNpm(platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== "win32") return true;
+  const { command } = currentProcessCommand([]);
+  return existsSync(path.join(path.dirname(command), "node_modules", "npm", "bin", "npm-cli.js"));
+}
+
+/** May this account write in `dir`? */
+export function canWrite(dir: string, platform: NodeJS.Platform = process.platform): boolean {
+  try {
+    // On Windows access() knows the read-only attribute and not who may write there. Making a folder tells it.
+    if (platform === "win32") rmdirSync(mkdtempSync(path.join(dir, ".omega-update-")));
+    else accessSync(dir, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The command that deletes `dir`, to print. `rmdir` alone means another thing in PowerShell. */
+export const deleteWords = (dir: string): readonly string[] =>
+  ON_WINDOWS ? ["cmd", "/c", "rmdir", "/s", "/q", dir] : ["sudo", "rm", "-rf", dir];
+
+/** On Windows a virus scanner or an indexer can hold a new file for a moment, and a folder with it. */
+function move(from: string, to: string): void {
+  for (const end = Date.now() + 3_000; ; ) {
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      if (!ON_WINDOWS || !/^(?:EACCES|EBUSY|EPERM)$/u.test(codeOf(error)) || Date.now() > end)
+        throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
 }
 
 /** The marker line proves a staging directory is omega's, and names the machine its process id belongs to. */
@@ -227,7 +278,9 @@ export function npmCacheDir(env: NodeJS.ProcessEnv, prefix: string): string {
     env["NPM_CONFIG_CACHE"] ??
     npmrcCache(userconfig, env) ??
     npmrcCache(path.join(prefix, "etc", "npmrc"), env) ??
-    path.join(homedir(), ".npm")
+    (ON_WINDOWS && env["LOCALAPPDATA"] !== undefined
+      ? path.join(env["LOCALAPPDATA"], "npm-cache")
+      : path.join(homedir(), ".npm"))
   );
 }
 
@@ -262,7 +315,8 @@ export function lockRefusal(
 /** The version `<bin> --version` reports, or undefined when it does not start. The exit status is the verdict. */
 export function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
   if (!existsSync(omegaBin)) return undefined;
-  const probe = spawnSync(omegaBin, ["--version"], {
+  const [command, args] = startOf(omegaBin, ["--version"]);
+  const probe = spawnSync(command, args, {
     env: { ...env },
     encoding: "utf8",
     shell: false,
@@ -289,7 +343,8 @@ export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): stri
     mkdirSync(home);
     mkdirSync(cwd);
     const own = Object.entries(env).filter(([key]) => !key.startsWith("OMEGA_"));
-    const chat = spawnSync(omegaBin, ["chat", "--backend", "echo"], {
+    const [command, args] = startOf(omegaBin, ["chat", "--backend", "echo"]);
+    const chat = spawnSync(command, args, {
       cwd,
       env: {
         ...Object.fromEntries(own),
@@ -353,7 +408,7 @@ export function npmRetiredPath(from: string): string {
 /** Delete `dir` as far as this account may, and say whether all of it is gone. One refused entry does not keep the rest. */
 function removeTree(dir: string): boolean {
   try {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: ON_WINDOWS ? 5 : 0, retryDelay: 100 });
     return true;
   } catch {
     // something in it may not be read or deleted: go on entry by entry
@@ -395,7 +450,8 @@ function removeStaging(dir: string): void {
 function clearLeftovers(prefix: string, packageName: string): void {
   const live = npmPackageDir(prefix, packageName);
   if (manifestOf(live).name !== packageName) return;
-  const ours = (file: string): boolean => lstatSync(file).uid === process.getuid?.();
+  // Windows has no owner number here; there what this account may not delete stays.
+  const ours = (file: string): boolean => ON_WINDOWS || lstatSync(file).uid === process.getuid?.();
   const old = (file: string): boolean => Date.now() - lstatSync(file).ctimeMs > NPM_LEFTOVER_AGE_MS;
   const removeRetired = (dir: string): void => {
     if (!lstatSync(dir).isDirectory() || !ours(dir) || !old(dir)) return;
@@ -443,6 +499,66 @@ function replaceLink(file: string, target: string): void {
   renameSync(next, file);
 }
 
+/** The command of an install while its copy is replaced: what the new copy needs, and what was there. */
+interface CommandChange {
+  readonly apply: () => void;
+  readonly undo: () => void;
+}
+
+function linkChange(bin: string, target: string): CommandChange {
+  const old = linkText(bin);
+  return {
+    apply: () => {
+      if (old !== target) replaceLink(bin, target);
+    },
+    undo: () => {
+      if (old !== undefined && linkText(bin) !== old) replaceLink(bin, old);
+    },
+  };
+}
+
+/**
+ * The scripts npm makes on Windows. They name the start file by its place, so they are the same for every version so far. One
+ * that the person deleted or wrote anew stays as it is: many delete omega.ps1, which PowerShell may refuse to run.
+ */
+const COMMAND_SCRIPTS = ["omega", "omega.cmd", "omega.ps1"];
+
+function scriptsChange(prefix: string, staging: string, packageName: string): CommandChange {
+  const old = path.join(staging, "scripts");
+  const differ = COMMAND_SCRIPTS.filter((name) => {
+    const [now, next] = [prefix, staging].map((dir) => textOf(path.join(dir, name)));
+    return next !== undefined && now !== undefined && now !== next && names(now, packageName);
+  });
+  return {
+    apply: () => {
+      if (differ.length > 0) mkdirSync(old, { recursive: true });
+      for (const name of differ) {
+        copyFileSync(path.join(prefix, name), path.join(old, name));
+        copyFileSync(path.join(staging, name), path.join(prefix, name));
+      }
+    },
+    undo: () => {
+      for (const name of differ)
+        if (existsSync(path.join(old, name)))
+          copyFileSync(path.join(old, name), path.join(prefix, name));
+    },
+  };
+}
+
+/** Does this script start the package that lies in npm's folder beside it? npm writes the way with either slash. */
+function names(script: string, packageName: string): boolean {
+  const place = ["", "node_modules", packageName, ""].join("/").toLowerCase();
+  return script.replaceAll("\\", "/").toLowerCase().includes(place);
+}
+
+function textOf(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /** An optional package the installed copy has and the new one asks for, that npm left out: it does so without an error. */
 function droppedPackage(live: string, staged: string): string | undefined {
   const { optionalDependencies } = manifestOf(staged);
@@ -461,6 +577,26 @@ export function missingPackageNote(missing: string, npmLine: string): string {
 /** What to print when the replaced copy could not be deleted; `rmLine` is the command that deletes it. */
 export function leftoverNote(rmLine: string): string {
   return `the replaced copy could not be deleted (you may not change its files). omega does not need it any more; this deletes it:\n    ${rmLine}\n`;
+}
+
+/** The omega command of this prefix, when it starts something else than `live`; undefined when it is this install's, or missing. */
+function foreignCommand(
+  prefix: string,
+  packageName: string,
+  bin: string,
+  live: string,
+): string | undefined {
+  if (ON_WINDOWS) {
+    const script = path.join(prefix, "omega.cmd");
+    const text = textOf(script);
+    return text === undefined || names(text, packageName) ? undefined : script;
+  }
+  const target = linkText(bin);
+  const isForeign =
+    target === undefined
+      ? existsSync(bin)
+      : !path.resolve(path.dirname(bin), target).startsWith(live + path.sep);
+  return isForeign ? bin : undefined;
 }
 
 /** Why the staged copy may not replace the installed one, or undefined when it may. */
@@ -501,7 +637,8 @@ async function syncFiles(dir: string): Promise<void> {
   let next = 0;
   const worker = async (): Promise<void> => {
     for (let entry = files[next++]; entry !== undefined; entry = files[next++]) {
-      const file = await open(path.join(entry.parentPath, entry.name), "r");
+      // Windows writes through only what is open for writing.
+      const file = await open(path.join(entry.parentPath, entry.name), ON_WINDOWS ? "r+" : "r");
       try {
         await file.sync();
       } catch (error) {
@@ -528,7 +665,7 @@ function swapIn(input: {
   readonly live: string;
   readonly bin: string;
   readonly staged: string;
-  readonly binTarget: string;
+  readonly command: CommandChange;
   readonly previous: string;
   /** Used instead of `previous` when this account may not move the old copy into another directory. */
   readonly beside: string;
@@ -536,22 +673,21 @@ function swapIn(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly freeBytes: (dir: string) => number | undefined;
 }): { readonly reason: string; readonly keepStaging: boolean } | undefined {
-  const { live, bin, staged, binTarget, version, env, freeBytes } = input;
+  const { live, bin, staged, command, version, env, freeBytes } = input;
   let { previous } = input;
-  const oldTarget = linkText(bin);
   /** True once `previous` holds the whole old copy; until then `live` still does. */
   let aside = false;
   let problem: string;
   try {
     try {
       try {
-        renameSync(live, previous);
+        move(live, previous);
       } catch (error) {
         // Moving a directory to another parent needs write access to the directory itself, which one that root made
         // with `sudo npm i -g` does not give. A new name in the same parent, as npm does it, does not need that.
         if (!["EACCES", "EPERM"].includes(codeOf(error))) throw error;
         previous = input.beside;
-        renameSync(live, previous);
+        move(live, previous);
       }
       aside = true;
     } catch (error) {
@@ -564,8 +700,8 @@ function swapIn(input: {
       aside = true;
       rmSync(live, { recursive: true });
     }
-    renameSync(staged, live);
-    if (oldTarget !== binTarget) replaceLink(bin, binTarget);
+    move(staged, live);
+    command.apply();
     const reported = defaultProbeVersion(bin, env);
     if (reported === version) return undefined;
     problem = `the new copy did not start from its place (it reported ${reported ?? "no version"})`;
@@ -575,9 +711,9 @@ function swapIn(input: {
   try {
     if (aside) {
       rmSync(live, { recursive: true, force: true });
-      renameSync(previous, live);
+      move(previous, live);
     }
-    if (oldTarget !== undefined && linkText(bin) !== oldTarget) replaceLink(bin, oldTarget);
+    command.undo();
     return { reason: problem, keepStaging: false };
   } catch (error) {
     return {
@@ -607,7 +743,7 @@ export async function installStagedNpm(input: {
   const { prefix, packageName, env, runNpm } = input;
   const seams = input.seams ?? {};
   const live = npmPackageDir(prefix, packageName);
-  const bin = path.join(prefix, "bin", "omega");
+  const bin = omegaOf(prefix, packageName);
   const refuse = (
     reason: string,
     npmFailed = false,
@@ -634,9 +770,9 @@ export async function installStagedNpm(input: {
     });
     if (failed !== undefined) return refuse(failed, true);
     const staged = npmPackageDir(staging, packageName);
-    const stagedBin = path.join(staging, "bin", "omega");
+    const stagedBin = omegaOf(staging, packageName);
     const { name, version } = manifestOf(staged);
-    const binTarget = linkText(stagedBin);
+    const binTarget = ON_WINDOWS ? textOf(path.join(staging, "omega.cmd")) : linkText(stagedBin);
     if (name !== packageName || typeof version !== "string" || binTarget === undefined)
       return refuse(`npm finished, but did not install ${packageName} with an omega command`);
     const installed = manifestOf(live).version;
@@ -650,13 +786,11 @@ export async function installStagedNpm(input: {
         ...refuse(`npm gave omega ${version}, which is older than the installed ${installed}`),
         older: version,
       };
-    const oldTarget = linkText(bin);
-    if (
-      oldTarget === undefined
-        ? existsSync(bin)
-        : !path.resolve(path.dirname(bin), oldTarget).startsWith(live + path.sep)
-    )
-      return refuse(`${bin} is not the link npm made for this install`);
+    const foreign = foreignCommand(prefix, packageName, bin, live);
+    if (foreign !== undefined)
+      return refuse(
+        `${foreign} is not the ${ON_WINDOWS ? "script" : "link"} npm made for this install`,
+      );
     const missing = droppedPackage(live, staged);
     if (missing !== undefined && input.acceptMissing !== true)
       return { ...refuse(`npm left out ${missing}, which the installed copy has`), missing };
@@ -686,7 +820,9 @@ export async function installStagedNpm(input: {
       live,
       bin,
       staged,
-      binTarget,
+      command: ON_WINDOWS
+        ? scriptsChange(prefix, staging, packageName)
+        : linkChange(bin, binTarget),
       previous,
       beside,
       version,

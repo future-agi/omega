@@ -51,9 +51,9 @@ function nodes(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (!isValidElement<Record<string, unknown>>(node)) return [];
   return [node, ...Children.toArray(node.props.children as ReactNode).flatMap(nodes)];
 }
-const render = () => { h.cursor = 0; return nodes(HomeScreen({ navigate: h.navigate })); };
-const ask = (input: string) => {
-  const card = render().find((node) => node.type === AgentCard)!;
+const render = (beforeSend?: () => Promise<boolean>) => { h.cursor = 0; return nodes(HomeScreen({ navigate: h.navigate, beforeSend })); };
+const ask = (input: string, beforeSend?: () => Promise<boolean>) => {
+  const card = render(beforeSend).find((node) => node.type === AgentCard)!;
   (card.props.onAsk as AgentCardProps["onAsk"])(input, input);
 };
 const settle = async () => { for (let i = 0; i < 15; i += 1) await Promise.resolve(); };
@@ -119,6 +119,53 @@ describe("Home unsent draft ownership", () => {
     const saved = render().filter((node) => node.type === "textarea");
     expect(saved.map((node) => node.props.value)).toEqual(["Other card's unsent text"]);
     expect(h.runOnThread).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["another person", { kind: "user", id: "ben", name: "Ada" }, false],
+    ["the same person", { kind: "user", id: "ada", name: "Ada L." }, true],
+    ["a person after nobody was named", undefined, false],
+  ])("shows neither the draft nor the unconfirmed send of the one before to %s", async (_, next, seen) => {
+    const signIn = (caller: unknown) => {
+      h.connection = Object.assign(h.connection, { epoch: h.connection.epoch + 1, info: { ...h.connection.info, caller } });
+      h.values = [];
+    };
+    const kept = () => {
+      const tree = render();
+      return ["home-draft-review", "home-send-review"].map((id) => words(nodes(tree.find((node) => node.props["data-testid"] === id))) !== ""
+        && nodes(tree.find((node) => node.props["data-testid"] === id)).length > 0);
+    };
+    signIn(next === undefined ? undefined : { kind: "user", id: "ada", name: "Ada" });
+    h.runOnThread.mockRejectedValue(new Error("response lost"));
+    editDraft("Sent and not confirmed");
+    ask("Sent and not confirmed");
+    await settle();
+    h.entry = { ...h.entry, id: "checkout", label: "Checkout" };
+    editDraft("Never submitted");
+    signIn(next ?? { kind: "user", id: "ada", name: "Ada" });
+    expect(kept()).toEqual([seen, seen]);
+    expect(draftText()).toBe("");
+    // The first one signs in again and has both back.
+    signIn(next === undefined ? undefined : { kind: "user", id: "ada", name: "Ada" });
+    expect(kept()).toEqual([true, true]);
+  });
+
+  it("says nothing of a send whose key is asked for, neither to the one who typed it nor to the next person", async () => {
+    const signIn = (id: string) => {
+      h.connection = Object.assign(h.connection, { epoch: h.connection.epoch + 1, info: { ...h.connection.info, caller: { kind: "user", id, name: "Kim" } } });
+      h.values = [];
+    };
+    const said = () => ["home-recovery", "home-send-review"].map((id) => render().some((node) => node.props["data-testid"] === id));
+    signIn("ada");
+    ask("The key is asked for", () => new Promise<boolean>(() => undefined));
+    await settle();
+    expect(said()).toEqual([false, false]);
+    signIn("ben");
+    expect(said()).toEqual([false, false]);
+    // Back again: the sheet is gone, and the words are there.
+    signIn("ada");
+    expect(said()).toEqual([true, true]);
+    expect(h.createThread).not.toHaveBeenCalled();
   });
 
   it("keeps an uncertain submitted draft under the existing send review rather than presenting it twice", async () => {

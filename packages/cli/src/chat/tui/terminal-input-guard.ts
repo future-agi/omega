@@ -15,10 +15,11 @@
  *     and bracketed paste on. Pasting `git diff --color=always` output was enough, and so is Ctrl-F1
  *     on xterm (`ESC[1;5P`). This guard drops those events, and contains any listener that throws.
  *
- *  2. A PASTE CARRIES TERMINAL OUTPUT. Inside a bracketed paste every escape sequence is clipboard
- *     content, never a key. Ink still splits them out as key events and strips their ESC, so the
- *     composer received `[31m` as literal draft text. The guard drops escape sequences between the
- *     paste markers (the markers themselves pass, because the composer's paste decoder needs them).
+ *  2. A PASTE COMES IN PIECES, AND CARRIES TERMINAL OUTPUT. All that comes between the marks of a
+ *     bracketed paste is text: no line end in it is Enter, no escape sequence in it is a key (Ink strips
+ *     their ESC, so the composer received `[31m` as draft text). The guard holds a paste until its end
+ *     mark, drops the escape sequences, and hands over the start mark, the whole text and the end mark
+ *     in one go, to whatever is on the screen then (`createPasteHold` in terminal-input.ts).
  *
  *  3. CTRL-C TWICE MUST ALWAYS EXIT. The App's own double-press lives in its global key handler, which
  *     stands down whenever an overlay is open and only interrupts while a turn is busy — so an open
@@ -50,22 +51,31 @@
  */
 
 import { FIRST_REPEAT_MS, isEnterRun, pressedKey } from "./held-key.js";
-import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter, type TerminalReplyFilter } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createPasteHold, createTerminalReplyFilter, type GivenPaste, type PasteHold, type TerminalReplyFilter } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
 /** Bracketed-paste markers as Ink emits them: each is its own event, ESC still attached. */
 const PASTE_START_EVENT = `${ESC}[200~`;
+/** How such a mark begins. Alone in a read it is Alt+[, or the terminal has cut the mark there. */
+const MARK_BEGUN = `${ESC}[`;
 const PASTE_END_EVENT = `${ESC}[201~`;
 
 /**
- * A paste whose end marker never arrives must not swallow escape sequences (arrows, Esc) forever. A
- * terminal delivers a paste as one burst, so a gap this long means the paste is over.
+ * A handler of its own that has seen a start marker and no end takes the paste for over after this. The
+ * guard hands over both in one go, so this is for a screen without it.
  */
 export const PASTE_STALE_MS = 1_000;
 
+/** Alt+[ in an old terminal, or the beginning of a mark that was cut between two reads: what comes next tells. */
+const CUT_MARK = `${ESC}[`;
+
+/** A paste that is on its way for longer than this (ms) is one the person waits for. */
+const SLOW_PASTE_MS = 700;
+
 /** Ctrl-C as a legacy control byte, and as a kitty-keyboard CSI-u report (`c` = 99, ctrl = 5). */
 const CTRL_C_LEGACY = "\u0003";
+const CTRL_F_LEGACY = "\u0006";
 const CTRL_C_KITTY = /^\u001b\[99(?::\d*)*;(\d+)(?::(\d+))?(?:;[\d:]*)?u$/;
 
 /** An SGR colour/attribute sequence. The SGR MOUSE report (`ESC[<…m`) is a real input and is kept. */
@@ -292,18 +302,26 @@ export interface TerminalInputGuardOptions {
   readonly onCopy?: () => boolean;
   /** Any key that is neither the mouse nor part of a paste. */
   readonly onKey?: () => void;
+  /** Ctrl+F and what is typed behind it (find-door.ts): a key or a pasted text that is taken there reaches no handler. */
+  readonly find?: Pick<FindDoor, "isHere" | "takes">;
   /** Injectable clock; defaults to `Date.now`, read at each event (so a mocked clock is honoured). */
   readonly now?: () => number;
   /** Takes the terminal's replies out of the events; one for every screen of a start that asked (background-question.ts). */
   readonly replies?: TerminalReplyFilter;
+  /** The paste that is on its way; one for every screen of a start, because the screen can change in the middle of it. */
+  readonly paste?: PasteHold;
 }
 
 export interface TerminalInputGuard {
   /** `event` as the key events it holds: keys that arrive in one read are one event, so each Ctrl-C is cut out of it, and
    *  the text read with it goes to the draft, without an Enter, or nowhere. A paste stays whole. */
   separate(event: string): readonly string[];
-  /** The event to broadcast (possibly unchanged), or `undefined` to drop it. */
-  filter(event: string): string | SplitEscape | undefined;
+  /** The event to broadcast (possibly unchanged), or `undefined` to drop it: also a piece of a paste, which is given whole. */
+  filter(event: string): string | SplitEscape | GivenPaste | undefined;
+  /** Whether a pasted text is for the search in the chat, so that no handler gets it. */
+  isForFind(pasted: string): boolean;
+  /** The paste that is on its way. */
+  readonly paste: PasteHold;
   /**
    * Forget the armed Ctrl-C. A handler calls this when the press it just saw did something ELSE —
    * idle Ctrl-C with a draft clears the draft — so the next press is a first press again and cannot
@@ -315,80 +333,77 @@ export interface TerminalInputGuard {
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
   const replies = options.replies ?? createTerminalReplyFilter({ now });
-  let pasting = false;
-  let lastEventAt = 0;
+  const paste = options.paste ?? createPasteHold(now);
   let lastCtrlCAt = options.firstCtrlCAt;
   let win32Buffer = "";
   let win32Seen = false;
+  /** The last event was {@link MARK_BEGUN}, and it was given on as the key. */
+  let isMarkBegun = false;
 
   return {
+    paste,
+    isForFind: (pasted) => options.find?.takes(pasted, true) === true,
     separate(event) {
-      const pasted = pasting && now() - lastEventAt <= PASTE_STALE_MS;
-      if (pasted || event.startsWith(ESC) || !event.includes(CTRL_C_LEGACY)) return [event];
+      // Esc and Ctrl+F in one read are two keys: what is typed behind them is for the search.
+      if (event === ESC + CTRL_F_LEGACY && !paste.isOpen() && options.find?.isHere() === true) return [ESC, CTRL_F_LEGACY];
+      if (paste.isOpen() || event.startsWith(ESC)) return [event];
+      // What is typed right behind Ctrl+F is for the search, so the key has to be one of its own.
+      if (event.length > 1 && event.includes(CTRL_F_LEGACY) && options.find?.isHere() === true)
+        return event.split(/(\u0006)/u).filter((part) => part !== "").flatMap((part) => this.separate(part));
+      if (!event.includes(CTRL_C_LEGACY)) return [event];
       const takesText = options.takesText?.() === true;
       return (event.match(/\u0003|[^\u0003]+/g) ?? [])
         .map((part) => part === CTRL_C_LEGACY ? part : takesText ? part.replace(CONTROL_KEYS_AROUND_TEXT, "") : "")
         .filter((part) => part.length > 0);
     },
     filter(raw) {
+      // What is pasted is the person's text, whatever it looks like: no record, no reply and no key is read from it.
+      if (paste.isOpen()) {
+        const taken = options.takesText?.() === true ? paste.take(raw) : paste.takeAtQuestion(raw);
+        return taken === "held" ? undefined : taken;
+      }
       let rawEvent = raw;
-      // Rule 5: what is pasted is the user's text, so Win32 records are never decoded inside a paste.
-      if (!pasting) {
-        // A new escape sequence (a paste marker, an arrow) can never continue a split record.
-        const buffered = raw.startsWith(ESC) ? "" : win32Buffer;
-        win32Buffer = "";
-        const candidate = buffered + raw;
-        const escaped = candidate.startsWith(ESC);
-        // A bare `[…` chunk is a record only once this terminal has sent a real ESC-prefixed one;
-        // before that it is the person's typing (`[2024_Q3] report`, `[1]`).
-        if (escaped || win32Seen) {
-          if (WIN32_INPUT_RECORD.test(candidate)) {
-            if (escaped) win32Seen = true;
-            const decoded = decodeWin32InputRecord(candidate);
-            if (decoded === undefined) {
-              return undefined; // key-up and modifier-only records are not key input
-            }
-            rawEvent = decoded;
-          } else if (WIN32_INPUT_PARTIAL.test(candidate)) {
-            win32Buffer = candidate;
-            return undefined;
-          } else if (looksLikeWin32InputRecord(candidate) || (escaped && buffered.length > 0 && WIN32_INPUT_PREFIX.test(candidate))) {
-            // A malformed record must not leak its protocol bytes into the composer. Other CSI
-            // sequences, including an arrow split after `ESC[`, continue through the normal guard.
-            return undefined;
-          } else {
-            rawEvent = candidate; // not a record after all: typed bytes pass through
+      // A new escape sequence (a paste marker, an arrow) can never continue a split record.
+      const buffered = raw.startsWith(ESC) ? "" : isMarkBegun && /^20[01]~/u.test(raw) ? MARK_BEGUN : win32Buffer;
+      isMarkBegun = raw === MARK_BEGUN;
+      win32Buffer = "";
+      const candidate = buffered + raw;
+      if (heardPlace(candidate)) return undefined; // also one that was cut between two reads
+      const escaped = candidate.startsWith(ESC);
+      // A bare `[…` chunk is a record only once this terminal has sent a real ESC-prefixed one;
+      // before that it is the person's typing (`[2024_Q3] report`, `[1]`).
+      if (candidate.startsWith(PASTE_START_EVENT) || candidate.startsWith(PASTE_END_EVENT)) {
+        rawEvent = candidate; // the mark of a paste, cut between two reads
+      } else if (escaped || win32Seen) {
+        if (WIN32_INPUT_RECORD.test(candidate)) {
+          if (escaped) win32Seen = true;
+          const decoded = decodeWin32InputRecord(candidate);
+          if (decoded === undefined) {
+            return undefined; // key-up and modifier-only records are not key input
           }
+          rawEvent = decoded;
+        } else if (WIN32_INPUT_PARTIAL.test(candidate)) {
+          win32Buffer = candidate;
+          return undefined;
+        } else if (looksLikeWin32InputRecord(candidate) || (escaped && buffered.length > 0 && WIN32_INPUT_PREFIX.test(candidate))) {
+          // A malformed record must not leak its protocol bytes into the composer. Other CSI
+          // sequences, including an arrow split after `ESC[`, continue through the normal guard.
+          return undefined;
+        } else {
+          rawEvent = candidate; // not a record after all: typed bytes pass through
         }
       }
       if (WIN32_INPUT_MODE.test(rawEvent)) {
         return undefined;
       }
 
-      // Rule 5, outside a paste only: what is pasted is the user's text, whatever it looks like.
-      const event = pasting ? rawEvent : replies.filter(rawEvent);
+      const event = replies.filter(rawEvent);
       if (event === undefined) {
         return undefined; // a terminal's late answer to the background query
       }
+      const taken = options.takesText?.() === true ? paste.take(event) : paste.takeAtQuestion(event);
+      if (taken !== undefined) return taken === "held" ? undefined : taken;
       const at = now();
-      if (pasting && at - lastEventAt > PASTE_STALE_MS) {
-        pasting = false; // the end marker was lost; stop treating keys as clipboard content
-      }
-      lastEventAt = at;
-
-      if (event === PASTE_START_EVENT) {
-        pasting = true;
-        return event;
-      }
-      if (event === PASTE_END_EVENT) {
-        pasting = false;
-        return event;
-      }
-      if (pasting) {
-        // Clipboard content: text passes, every escape sequence is dropped (it is colour or cursor
-        // control from a copied terminal, never a key the user pressed).
-        return event.startsWith(ESC) ? undefined : event;
-      }
 
       if (isKittyKeyReleaseEvent(event)) {
         return undefined;
@@ -418,6 +433,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
       options.onKey?.();
+      if (options.find?.takes(normalized, false) === true) return undefined;
       // Rule 6 (see splitCoalescedEscape below): ESC + a key that is no live Alt chord is Esc, then the key.
       const coalesced = splitCoalescedEscape(normalized);
       if (coalesced !== undefined && options.metaChordIsLive?.(coalesced) === false) {
@@ -451,6 +467,7 @@ export function installTerminalInputGuard(
   guard: TerminalInputGuard,
   onListenerError: (error: unknown) => void,
   onEnterDropped?: () => void,
+  onSlowPaste?: (isSlow: boolean) => void,
 ): () => void {
   const originalEmit = emitter.emit;
   let held: { readonly timer: ReturnType<typeof setTimeout>; readonly queue: string[] } | undefined;
@@ -509,19 +526,77 @@ export function installTerminalInputGuard(
     for (const key of guard.separate(read)) sent = deliverKey(key) || sent;
     return sent;
   };
+  /** Another key came: the one that waits does not wait any longer. */
+  const takeWaiting = (): typeof waiting => {
+    const first = waiting;
+    if (first === undefined) return undefined;
+    waiting = undefined;
+    clearTimeout(first.timer);
+    if (unused?.key === first.key) unused.mayBeHeld = true; // it did not stay alone, so it does not count
+    return first;
+  };
+  let pasteTimer: ReturnType<typeof setTimeout> | undefined;
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
+  let isSaidSlow = false;
+  const saySlow = (isSlow: boolean): void => {
+    if (isSaidSlow === isSlow) return;
+    isSaidSlow = isSlow;
+    onSlowPaste?.(isSlow);
+  };
+  /** The end mark of a paste can be lost: then what is there is given after a while. */
+  const watchPaste = (): void => {
+    clearTimeout(pasteTimer);
+    pasteTimer = undefined;
+    const ms = guard.paste.waitMs();
+    if (ms === undefined) {
+      clearTimeout(slowTimer);
+      slowTimer = undefined;
+      saySlow(false);
+      return;
+    }
+    slowTimer ??= setTimeout(() => saySlow(guard.paste.isOpen()), SLOW_PASTE_MS);
+    const timer = setTimeout(() => {
+      // What the terminal has sent in the meantime is read first.
+      setImmediate(() => {
+        if (pasteTimer !== timer) return;
+        if ((guard.paste.waitMs() ?? 0) > 0) return watchPaste();
+        const given = guard.paste.giveUp();
+        watchPaste();
+        if (given !== undefined) givePaste(given);
+      });
+    }, ms);
+    pasteTimer = timer;
+  };
+  /** The marks and the whole text, one right behind the other. No rule about a key that is held or pressed again is for them. */
+  const givePaste = ({ text, then }: GivenPaste): boolean => {
+    takeWaiting()?.send(false);
+    if (guard.isForFind(text)) return then === undefined || deliver(then);
+    const before = answerRepeats(PASTE_START_EVENT, 0);
+    if (typeof before === "string" && before !== "wait") pass(before);
+    let sent = pass(PASTE_START_EVENT);
+    // A control character alone would be a key for Ink, and it is no text.
+    if (text.length > 0 && !CONTROL_ALONE.test(text)) {
+      isPasted = true;
+      try {
+        // Ink takes CR alone for the key Enter, and LF for text.
+        sent = pass(/^[\r\n]+$/u.test(text) ? text.replace(/\r\n?/gu, "\n") : text) || sent;
+      } finally {
+        isPasted = false;
+      }
+    }
+    sent = pass(PASTE_END_EVENT) || sent;
+    return then === undefined ? sent : deliver(then) || sent;
+  };
   const deliverKey = (raw: string): boolean => {
     const filtered = guard.filter(raw);
+    if (guard.paste.isOpen() || pasteTimer !== undefined || slowTimer !== undefined) watchPaste();
     if (filtered === undefined) {
       return false;
     }
+    if (typeof filtered !== "string" && filtered.kind === "paste") return givePaste(filtered);
     const key = typeof filtered === "string" ? (pressedKey(filtered) ?? "") : ESC;
     // A report of the terminal, such as a click, says nothing about the key that waits.
-    const first = key === "" && filtered !== PASTE_START_EVENT ? undefined : waiting;
-    if (first !== undefined) {
-      waiting = undefined;
-      clearTimeout(first.timer);
-      if (unused?.key === first.key) unused.mayBeHeld = true; // it did not stay alone, so it does not count
-    }
+    const first = key === "" ? undefined : takeWaiting();
     if (typeof filtered === "string") {
       const cameAgain = first?.key === key;
       const before = answerRepeats(filtered, cameAgain ? 0 : sincePressed(emitter, key));
@@ -549,13 +624,18 @@ export function installTerminalInputGuard(
     first?.send(false);
     notePerson(ESC);
     const sent = broadcast(ESC);
-    const queue: string[] = [];
-    held = { queue, timer: setTimeout(() => release(filtered.char, queue), ESC_SPLIT_CHAR_DELAY_MS) };
+    hold(filtered.char, []);
     return sent;
   };
-  const release = (char: string, queue: string[]): void => {
+  /** `char`: what is left of a split Esc. Everything that comes now waits in `queue`, in its order. */
+  const hold = (char: string | undefined, queue: string[]): void => {
+    held = { queue, timer: setTimeout(() => release(char, queue), ESC_SPLIT_CHAR_DELAY_MS) };
+  };
+  const release = (char: string | undefined, queue: string[]): void => {
     held = undefined;
-    asHeldSplitKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
+    if (char !== undefined) asHeldSplitKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
+    // A mark of a paste that was cut behind `ESC [`.
+    if (char === undefined && queue[0] === CUT_MARK && /^20[01]~/u.test(queue[1] ?? "")) queue.splice(0, 2, `${CUT_MARK}${queue[1]!}`);
     while (queue.length > 0) {
       deliver(queue.shift()!);
       const next = currentHold();
@@ -575,10 +655,19 @@ export function installTerminalInputGuard(
       held.queue.push(raw);
       return true;
     }
+    if (raw === CUT_MARK && !guard.paste.isOpen()) {
+      hold(undefined, [raw]);
+      return true;
+    }
     return deliver(raw);
   };
   emitter.emit = guardedEmit;
+  watchPaste(); // one that began on the screen before
   return () => {
+    clearTimeout(pasteTimer);
+    clearTimeout(slowTimer);
+    pasteTimer = slowTimer = undefined;
+    saySlow(false);
     clearTimeout(waiting?.timer);
     waiting = undefined;
     if (dropWaiting === dropWaitingKey) dropWaiting = undefined;
@@ -741,6 +830,17 @@ function asHeldSplitKey(send: () => void): void {
   }
 }
 
+/** What the handlers get now is the text of a paste. Ink says of a line end or a tab alone that it is that key. */
+let isPasted = false;
+const CONTROL_ALONE = /^[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]$/u;
+const NO_KEY = {
+  ctrl: false, shift: false, meta: false, return: false, escape: false, tab: false, backspace: false, delete: false,
+  upArrow: false, downArrow: false, leftArrow: false, rightArrow: false, pageUp: false, pageDown: false, home: false, end: false,
+} as const;
+
+/** Whether the handlers get the text of a paste now: it answers no question. */
+export const isPasteText = (): boolean => isPasted;
+
 /** The key as a consent surface must judge it: the held key of a split Esc keeps its Alt (meta) flag. */
 export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
   return deliveringHeldSplitKey ? { ...key, meta: true } : key;
@@ -749,9 +849,10 @@ export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
 /**
  * {@link asConsentKey} for a prompt that Enter answers, where Alt+Enter is an Esc: Esc and Enter read together are the
  * same bytes. Several Enters in one read, or one that
- * arrives as a line feed ({@link isEnterRun}), are a held Enter and not text.
+ * arrives as a line feed ({@link isEnterRun}), are a held Enter and not text. What is pasted is text, also a line end alone.
  */
 export function asAnswerKey<K extends { readonly meta?: boolean; readonly return?: boolean; readonly escape?: boolean }>(key: K, input: string): K {
+  if (isPasted) return { ...key, ...NO_KEY };
   if (!deliveringHeldSplitKey && key.return === true && key.meta === true) {
     return { ...key, return: false, meta: false, escape: true };
   }
@@ -784,8 +885,10 @@ export function splitCoalescedEscape(event: string): string | undefined {
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
 import { questionKey } from "../answer-words.js";
+import type { FindDoor } from "./find-door.js";
 import { HELD_ENTER_MS, isEnterPress, isOneKey, isOnePress, keyRuns, REPEAT_MS, SECOND_TAP_MS, sincePressed } from "./held-key.js";
 import { createReadingClock } from "./reading-clock.js";
+import { heardPlace } from "./sign-widths.js";
 import { msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
 
 let lastInputAt = 0;

@@ -33,7 +33,7 @@ export interface ChatToolSurface {
    */
   readonly mcpToolNames?: ReadonlySet<string>;
   /** Why this mode was chosen, for receipts and tests. */
-  readonly reason: string; /** No word of a message loads agent tools: the model finds them with `tool_search`. */ readonly modelDecides?: boolean; /** A person types this chat: its prompt holds the facts about agents. A script's stays without them. */ readonly personAtTerminal?: boolean;
+  readonly reason: string; /** No word of a message loads agent tools: the model finds them with `tool_search`. */ readonly modelDecides?: boolean; /** A person types this chat: its prompt holds the facts about agents. A script's stays without them. */ readonly personAtTerminal?: boolean; /** Nobody can answer a card in this chat. */ readonly asksInWords?: boolean;
 }
 
 /**
@@ -193,7 +193,7 @@ export interface ResolveChatToolSurfaceInput {
    * True for non-interactive one-shot headless invocations (`omega chat "<prompt>"`), which default
    * to the minimal-entropy `"lean"` engineering surface unless `OMEGA_CHAT_TOOL_SURFACE=core|full`.
    */
-  readonly oneShot?: boolean; /** A person types this chat; `OMEGA_CHAT_ORGANISM_AUTO=1` opts back into words. */ readonly personAtTerminal?: boolean;
+  readonly oneShot?: boolean; /** A person types this chat; `OMEGA_CHAT_ORGANISM_AUTO=1` opts back into words. */ readonly personAtTerminal?: boolean; readonly asksInWords?: boolean;
   /**
    * Set when the assembly must keep its exact inventory: Terminal-Bench release and benchmark hard
    * isolation publish that inventory in receipts and parity attestations.
@@ -207,7 +207,7 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   }
   const explicit = input.env[CHAT_TOOL_SURFACE_ENV]?.trim().toLowerCase();
   if (explicit === "full") {
-    return { mode: "full", deferred: new Set(), reason: `${CHAT_TOOL_SURFACE_ENV}=full`, ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}) };
+    return { mode: "full", deferred: new Set(), reason: `${CHAT_TOOL_SURFACE_ENV}=full`, ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}), ...(input.asksInWords === true ? { asksInWords: true } : {}) };
   }
   const names = new Set(input.tools.map((tool) => tool.name));
   const useLean = explicit === "lean" || (input.oneShot === true && explicit !== "core");
@@ -218,7 +218,7 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   const deferred = new Set([...names].filter((name) => !visible.has(name)));
   return {
     mode: useLean ? "lean" : "core",
-    deferred, ...(input.personAtTerminal === true && !organismSignalAutoRouteEnabled(input.env) ? { modelDecides: true } : {}), ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}),
+    deferred, ...(input.personAtTerminal === true && !organismSignalAutoRouteEnabled(input.env) ? { modelDecides: true } : {}), ...(input.personAtTerminal === true ? { personAtTerminal: true } : {}), ...(input.asksInWords === true ? { asksInWords: true } : {}),
     mcpToolNames: new Set<string>(),
     reason: useLean ? "minimal-entropy headless engineering surface" : "default core coding surface"
   };

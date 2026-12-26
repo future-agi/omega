@@ -12,6 +12,7 @@ import {
   TUI_THEME_NAMES,
   type TuiTheme,
 } from "./theme.js";
+import { LIST_KNOWN_AFTER } from "./bottom-rows.js";
 import { applySkin, DEFAULT_SKIN_NAME, resolveSkin, SKIN_NAMES } from "./skin.js";
 import { DEFAULT_MOTION_LEVEL, MOTION_LEVELS, resolveMotionLevel, type MotionLevel } from "./motion.js";
 import { loadPersistedThemeFromConfig } from "./themes.js"; import { savePersistedThemeToConfig } from "./theme-config-write.js";
@@ -50,6 +51,8 @@ export interface TuiPreferences {
   readonly stepsClosedSaid?: boolean;
   /** The one line about files that open with a click was said (run-words.ts, `clickNotice`). */
   readonly clickSaid?: boolean;
+  /** How often the list under the message was opened, up to the number after which nothing explains it any more. */
+  readonly listOpened?: number;
   /** `/message-box`: `bottom` keeps it there while the chat scrolls above it (absent: the terminal scrolls). */
   readonly messageBox?: "bottom" | "end";
   /** The version of the last start, for what is new since then (whats-new.ts). */
@@ -108,7 +111,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; clickSaid?: boolean; startedVersion?: string; focus?: boolean; messageBox?: "bottom" | "end"; motion?: string; progressGrouping?: boolean; tips?: boolean;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; clickSaid?: boolean; listOpened?: number; startedVersion?: string; focus?: boolean; messageBox?: "bottom" | "end"; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -134,6 +137,9 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.clickSaid === "boolean") {
     out.clickSaid = input.clickSaid;
+  }
+  if (typeof input.listOpened === "number" && Number.isInteger(input.listOpened) && input.listOpened > 0) {
+    out.listOpened = Math.min(input.listOpened, LIST_KNOWN_AFTER);
   }
   if (input.messageBox === "bottom" || input.messageBox === "end") {
     out.messageBox = input.messageBox;

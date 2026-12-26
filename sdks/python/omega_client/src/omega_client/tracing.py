@@ -44,6 +44,8 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from ._key_starts import KEY_STARTS
+
 from .types import JsonObject, TracedKind, TraceEvent, TraceSink
 
 __all__ = ["traced", "wrap_openai", "set_trace_sink", "trace_sink", "FileTraceSink", "InMemoryTraceSink"]
@@ -153,6 +155,7 @@ _SECRET_VALUE_PATTERNS = [re.compile(pattern, re.ASCII) for pattern in (
     r"(?<![A-Za-z0-9])(?:e2b|dtn)_[a-f0-9]{20,}",
     r"(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
 )]
+_KEY_FORMS = tuple((start, re.compile(pattern, re.ASCII)) for start, pattern in KEY_STARTS)
 # The same shapes glued to a letter or digit before them (`id:xsk-...`), masked when the match looks generated (a
 # digit, a lower-case and an upper-case letter; an AWS key id with a digit; an e2b_ or dtn_ hex key), so a word such as
 # `task-...` stays readable.
@@ -430,6 +433,10 @@ def _redact_header_line(match: "re.Match[str]") -> str:
 
 def _redact_text(text: str) -> str:
     out = _redact_url_userinfo(_HEADER_LINE.sub(_redact_header_line, text))
+    # First, because the general form of `sk-` would leave the end of a key with a `-` in it.
+    for start, form in _KEY_FORMS:
+        if start in out:
+            out = form.sub(_REDACTED, out)
     for pattern, replacement in _TEXT_RULES:
         out = pattern.sub(replacement, out)
     out = _redact_auth_pairs(out)

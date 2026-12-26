@@ -29,7 +29,7 @@ import {
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
-import { ciEnvironment } from "./chat/directory-trust-line-card.js";
+import { ciEnvironment } from "./cli-headless-exit.js";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { managedPluginConfinement, pluginUnconfinedAnswer, withPluginAddedByScript, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";

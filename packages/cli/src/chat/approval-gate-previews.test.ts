@@ -616,7 +616,7 @@ describe("a call of a browser tool, or of a tool that is not Omega's, is asked a
   it("names the page that Omega saw last, and says in the whole text that it is only that", async () => {
     const card = await cardFor("browser_type", { ref: "s1_e214", text: "hi" }, ACTS, "https://docs.example.com/people?key=1");
     expect(card.yes?.title).toBe("type “hi” into docs.example.com");
-    expect(card.yes?.fields).toBe("It empties the field first.\nOmega last saw the browser at docs.example.com.");
+    expect(card.yes?.fields).toBe("It empties the field first.\nOmega last saw the browser at https://docs.example.com/people?….");
   });
 
   it("says in which list it chooses", async () => {

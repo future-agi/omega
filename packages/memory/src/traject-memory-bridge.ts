@@ -33,6 +33,7 @@ import {
   type CausalMemoryEstimate,
   type CausalObservationOutcome
 } from "./causal-credit.js";
+import { ANY_KEY } from "./guards/secret-key-starts.js";
 import { redactFindings, scanSecretsAndPii } from "./guards/secret-scan.js";
 import {
   registerRemoteMemoryMirror,
@@ -139,6 +140,7 @@ const PEM_PRIVATE_KEY_RE =
 const BASIC_AUTH_URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi;
 const URL_QUERY_SECRET_RE =
   /([?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd|private[_-]?key|session[_-]?token|sig|signature)=)([^&#\s"']+)/gi;
+const KNOWN_KEY_RE = new RegExp(ANY_KEY, "g");
 const PROVIDER_SECRET_RE =
   /(?<![A-Za-z0-9])(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{22,255}|(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,}|xox[baprs]-[A-Za-z0-9-]{10,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{30,})/g;
 const AWS_SECRET_ASSIGN_RE =
@@ -190,6 +192,7 @@ function scrubPiiString(text: string, customSensitive: readonly string[] = []): 
     redactions += 1;
     return `${prefix}[REDACTED_SECRET]`;
   });
+  sub(KNOWN_KEY_RE, "[REDACTED_SECRET]");
   sub(PROVIDER_SECRET_RE, "[REDACTED_SECRET]");
   out = out.replace(AWS_SECRET_ASSIGN_RE, (_full, prefix: string) => {
     redactions += 1;

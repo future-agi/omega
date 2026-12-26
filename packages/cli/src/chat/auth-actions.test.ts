@@ -152,6 +152,8 @@ describe("a key pasted in the chat", () => {
   it("names the provider only for a prefix no other provider uses", () => {
     expect(["sk-ant-x", "sk-or-x", "sk-proj-x", "gsk_x", "xai-x", "hf_x"].map(vendorOfApiKey))
       .toEqual(["anthropic", "openrouter", "openai", "groq", "xai", "huggingface"]);
+    expect(["AIzaSy-x", "AQ.Ab8-x"].map(vendorOfApiKey)).toEqual(["google", "google"]);
+    expect(vendorOfApiKey("AQx")).toBeUndefined();
     expect(vendorOfApiKey("sk-x")).toBeUndefined();
     expect(vendorOfApiKey("x")).toBeUndefined();
   });

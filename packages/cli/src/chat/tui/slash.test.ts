@@ -854,10 +854,10 @@ describe("native command arguments — each command does what its usage line say
     expect(h.calls.backendSlash).toEqual(["/resume 2"]);
   });
 
-  it("/resume with more than one target is a usage hint", () => {
-    const action = resolveTuiSlash("/resume 2 3");
-    expect(action.kind).toBe("usage");
-    expect(action.kind === "usage" ? action.text : "").toContain("/resume [<n>|<session-id>]");
+  it("/resume takes all that stands behind it as the name of the chat, which can have blanks", () => {
+    expect(resolveTuiSlash("/resume one two")).toEqual({ kind: "resumeSession", target: "one two" });
+    expect(resolveTuiSlash('/continue "one  two" --json')).toEqual({ kind: "resumeSession", target: '"one  two"', json: true });
+    expect(resolveTuiSlash("/resume --json 2")).toEqual({ kind: "resumeSession", target: "2", json: true });
   });
 
   it("the argument hints never leak into the palette usage (picking a no-arg verb RUNS it)", async () => {

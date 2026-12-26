@@ -146,9 +146,9 @@ interface SocietyRunToolRuntimeInput {
   readonly sessionId?: string;
 }
 
-/** A sandbox rooted at `root` with the chat's policy and the lane environment that folder has in the run `sessionId`. */
-function laneSandbox(sessionId: string, root: string): LocalSandbox {
-  return new LocalSandbox(chatSandboxPolicy(root, { laneEnvironment: createLaneEnvironment({ laneId: `${sessionId}/${root}` }).variables }));
+/** A sandbox rooted at `root` with the chat's policy and the lane environment that folder has in the run `sessionId`; build tools share the caches of `project`. */
+export function laneSandbox(sessionId: string, root: string, project: string): LocalSandbox {
+  return new LocalSandbox(chatSandboxPolicy(root, { cachesOf: project, laneEnvironment: createLaneEnvironment({ laneId: `${sessionId}/${root}` }).variables }));
 }
 
 /** The chat's approval gate as line-mode chat has it: it inspects a command in a session sandbox rooted at `root`. */
@@ -156,7 +156,7 @@ function chatGate(input: SocietyRunToolRuntimeInput, sessionId: string, root: st
   return makeChatApproveTool(
     io,
     input.isTty,
-    laneSandbox(sessionId, root),
+    laneSandbox(sessionId, root, input.workspaceRoot),
     false,
     () => [],
     undefined,
@@ -176,7 +176,7 @@ function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: rea
     providers: new ProviderRegistry().register(model),
     tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
     // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
-    sandboxFactory: () => laneSandbox(sessionId, workspaceRoot),
+    sandboxFactory: () => laneSandbox(sessionId, workspaceRoot, input.workspaceRoot),
     approveTool,
   });
   const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
@@ -245,7 +245,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     memberCopies: {
       workspaceRoot, ...(input.copiesDirectory !== undefined ? { copiesDirectory: input.copiesDirectory } : {}),
       tools: copyTools,
-      sandboxFor: (root) => laneSandbox(sessionId, root),
+      sandboxFor: (root) => laneSandbox(sessionId, root, input.workspaceRoot),
     },
   });
   const workerExecutor: FixedSocietyMemberRunner = (member) => memberGate.run(

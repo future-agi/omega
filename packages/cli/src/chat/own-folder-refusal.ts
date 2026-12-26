@@ -120,6 +120,11 @@ export function outsideFolderSentence(text: string): string | undefined {
 }
 
 const SHORT: readonly (readonly [RegExp, string])[] = [
+  [/^you said no to (?:the web|an address like this) for this message\.$/u, "you said no"],
+  [/^you allowed only the one page for this message\.$/u, "only the one page"],
+  [/^you allowed searches and the pages they find for this message/u, "only what a search finds"],
+  [/^you were asked about the web once already/u, "you were asked once"],
+  [/^a helper made up this address/u, "a made-up address"],
   [/^there is no branch /u, "no such branch"],
   [/^there is no such stash\./u, "no such stash"],
   [/^there is nothing to end here\./u, "nothing to end"],

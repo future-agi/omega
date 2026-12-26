@@ -201,6 +201,11 @@ const CHAT_REMEMBER_TOOL = "remember";
  * (github-token)`, the counts summed over the turn's remember calls. `undefined` when none does.
  */
 export function formatRememberSecretsNotice(toolResults: readonly ToolResult[]): string | undefined {
+  const masked = secretsLeftOutOfFacts(toolResults), lines = [...savedRuleLines(toolResults), ...(masked === undefined ? [] : [masked])];
+  return lines.length === 0 ? undefined : lines.join("\n");
+}
+/** The part of it that is about secrets. */
+export function secretsLeftOutOfFacts(toolResults: readonly ToolResult[]): string | undefined {
   let count = 0;
   const detectors: string[] = [];
   for (const result of toolResults) {
@@ -215,7 +220,7 @@ export function formatRememberSecretsNotice(toolResults: readonly ToolResult[]):
     count += added;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === "string" && !detectors.includes(id)) detectors.push(id);
   }
-  if (count === 0) return undefined;
   const labels = detectors.map(detectorLabel).filter((label) => label.length > 0);
-  return `memory: stored with ${plural(count, "secret", "secrets")} masked${labels.length > 0 ? ` (${labels.join(", ")})` : ""}`;
+  return count === 0 ? undefined : `memory: stored with ${plural(count, "secret", "secrets")} masked${labels.length > 0 ? ` (${labels.join(", ")})` : ""}`;
 }
+import { savedRuleLines } from "./rules-said.js";

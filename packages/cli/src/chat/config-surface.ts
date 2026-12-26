@@ -1,3 +1,4 @@
+import { buildCachesOfChat } from "./build-caches.js";
 import path from "node:path";
 import {
   describeAnchoredPaths,
@@ -1009,6 +1010,9 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
+  const caches = buildCachesOfChat(input.workspaceRoot), written = confinement.shell.writableRoots;
+  // The project's folder for build caches is in that list once a command ran.
+  const writable = caches === undefined || written.some((root) => root.endsWith(path.basename(caches))) ? written : [...written, `${caches} (what build tools download)`];
   const receipt = {
     protocol: SANDBOX_STATUS_PROTOCOL,
     command: "/sandbox --json",
@@ -1098,7 +1102,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     `    file tools       : confined to ${input.workspaceRoot} (read + write)`,
     ...(confinement.shell.writeConfinement === "enforced"
       ? [
-          `    shell writes     : confined by ${confinement.shell.mechanism} to ${confinement.shell.writableRoots.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,
+          `    shell writes     : confined by ${confinement.shell.mechanism} to ${writable.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,
           ...kernelRuleLines(confinement, input.workspaceRoot),
           "    shell reads      : NOT CONFINED beyond those — a command can read any other file this user can read"
         ]

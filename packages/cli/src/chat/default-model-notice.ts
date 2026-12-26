@@ -82,7 +82,7 @@ export function rememberInsteadOfDefault(
 ): void {
   const known = rememberedDefaults(env);
   const place = insteadPlace(vendor, env);
-  const instead = { ...objectIn(known.instead), [place]: { default: standard, model } };
+  const instead = { ...objectIn(known.instead), [place]: { default: standard, model, kept: true } };
   try {
     writeChatConfigFileAtomically(noticeFile(env), { ...known, instead }, false);
   } catch {
@@ -99,10 +99,14 @@ export function insteadOfDefault(
   const instead = objectIn(rememberedDefaults(env).instead);
   const place = insteadPlace(vendor, env);
   const taken = objectIn(Object.hasOwn(instead, place) ? instead[place] : undefined);
+  if (place === "google" && taken.kept !== true && NEWEST_OF_1142.has(taken.model)) return undefined;
   return taken.default === standard && typeof taken.model === "string" && taken.model !== ""
     ? taken.model
     : undefined;
 }
+
+/** What Omega 1.14.2 wrote down here for every new key of Google, without `kept`. Nobody chose it, and the free plan has none of them. */
+const NEWEST_OF_1142: ReadonlySet<unknown> = new Set(["gemini-4-argon", "gemini-4-carbon", "gemini-4-neon"]);
 
 /** A server at an address of the person's own has other models than the provider. */
 const insteadPlace = (vendor: string, env: NodeJS.ProcessEnv): string =>

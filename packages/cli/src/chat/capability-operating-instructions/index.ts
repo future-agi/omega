@@ -35,6 +35,8 @@ export interface ChatCapabilityInstructionOptions {
   readonly deferredToolNames?: Iterable<string>;
   /** False leaves out the facts about agents ({@link agentWorkInstructions}): a script's requests stay as they were. */
   readonly agentFacts?: boolean;
+  /** Nobody can answer a card in this chat, so the model asks in words ({@link identityCapabilityInstructions}). */
+  readonly asksInWords?: boolean;
 }
 
 /** Every operating-instruction line for exactly `names`, in prompt order. */
@@ -46,7 +48,7 @@ export function chatCapabilityOperatingInstructionLines(
   const organismRoute = options.organismRoute !== false;
   const deferredToolNames = [...(options.deferredToolNames ?? [])];
   return [
-    ...identityCapabilityInstructions(input, { onDemand: deferredToolNames.length > 0 }),
+    ...identityCapabilityInstructions(input, { onDemand: deferredToolNames.length > 0, asksInWords: options.asksInWords === true }),
     ...generalCapabilityInstructions(input),
     ...webResearchCapabilityInstructions(input),
     ...localDocumentCapabilityInstructions(input),
@@ -105,7 +107,8 @@ const DEFERRED_FAMILY_LABELS: readonly (readonly [label: string, test: (name: st
   ["PDF and spreadsheet extraction", (name) => name === "extract_pdf" || name === "extract_spreadsheet"],
   ["video/audio transcripts (`video_transcript`)", (name) => name === "video_transcript"],
   ["scheduling (`schedule_task`)", (name) => name === "schedule_task"],
-  ["fan-out research and batch fetch (`wide_research`, `web_fetch_many`)", (name) => name === "wide_research" || name === "web_fetch_many"],
+  ["batch fetch (`web_fetch_many`)", (name) => name === "web_fetch_many"],
+  ["many answers from memory, nothing looked up (`wide_research`)", (name) => name === "wide_research"],
 ];
 
 function deferredToolInstructions(names: readonly string[]): string[] {

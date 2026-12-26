@@ -15,8 +15,12 @@ interface Host {
   readonly fetch?: typeof fetch;
 }
 
-/** The connected services that the person added with an address. */
-export function ownServicesOf(options: readonly TuiModelOption[], host: Host): readonly string[] {
+/** The connected services that the person added with an address. `isOwnFile`: only those of the person's own file, not of the project's. */
+export function ownServicesOf(
+  options: readonly TuiModelOption[],
+  host: Host,
+  { isOwnFile = false }: { readonly isOwnFile?: boolean } = {},
+): readonly string[] {
   const { providers } = loadModelRegistry({
     ...(host.env !== undefined ? { env: host.env } : {}),
     ...(host.cwd !== undefined ? { projectRoot: host.cwd } : {}),
@@ -26,7 +30,7 @@ export function ownServicesOf(options: readonly TuiModelOption[], host: Host): r
       (option) =>
         option.configured &&
         option.waiting !== true &&
-        providers.some(({ id }) => id === option.vendor),
+        providers.some(({ id, layer }) => id === option.vendor && (!isOwnFile || layer === "global")),
     )
     .map(({ vendor }) => vendor);
 }

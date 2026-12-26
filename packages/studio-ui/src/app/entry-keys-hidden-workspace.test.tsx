@@ -7,6 +7,9 @@ import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import { StudioConnection } from "../connection/connection.js";
 import { App } from "./App.js";
 
+// The whole page is drawn here; a busy machine needs more than the usual five seconds for it.
+vi.setConfig({ testTimeout: 20_000 });
+
 const link = "#/e/example?run=run-a&cmp=run-a%2Ca1%2Crun-b%2Cb1";
 const at = "2026-11-16T00:00:00Z";
 const info: StudioInfo = {

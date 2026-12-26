@@ -1,5 +1,5 @@
 /** Shows a text and asks a yes-or-no question about it on the terminal, and keeps both right when the window changes size. */
-import { lineModeTrustAnswerReader, typedNothingToStop } from "./chat/directory-trust-line-card.js";
+import { lineModeTrustAnswerReader, typedNothingToStop } from "./chat/line-answer.js";
 import { CONSENT_ANSWERS, CONSENT_SCROLL_UP, known } from "./consent-text.js";
 import { askAfterReading } from "./plugin-server-preview.js";
 

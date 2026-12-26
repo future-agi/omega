@@ -1,5 +1,7 @@
 import { Box, Text, useStdout } from "ink";
 import { memo, useEffect, useState } from "react";
+import { useSignWidths } from "../ink-widths.js";
+import { cutToCells } from "../../cell-width.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
@@ -9,6 +11,8 @@ import { contextShare } from "../../context-left.js";
 import { modelName } from "../../model-name.js";
 import { ownField } from "../../../own-fields.js"; import { nameOnScreen } from "../../terminal-text-sanitizer.js";
 import {
+  LIST_BELOW,
+  opensBelow,
   NOTHING_RUNS,
   STAYS,
   TWO_ROWS_FROM,
@@ -93,6 +97,11 @@ export function cacheExpiryWarning(
 function modelLabel(model: string): string {
   const bare = model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
   return bare.replace(/^claude[-_]/, "");
+}
+
+/** The name of the model as the second row says it: `Opus 5.6`. */
+export function modelOnScreen(status: Pick<TuiStatus, "model" | "keylessFallback">): string {
+  return status.keylessFallback === true ? "none yet" : modelName(modelLabel(status.model));
 }
 
 /** Keep workspace identity readable without letting an absolute home path consume the HUD. */
@@ -189,7 +198,7 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
     const typed = requestedModelName(status.model, status.requestedModel);
     const model = formatChatModelLabel(compact, typed !== undefined && compact.toLowerCase().includes(typed.toLowerCase()) ? undefined : typed);
     const room = Math.max(12, columns - 20);
-    const short = compact.length <= room ? compact : `${compact.slice(0, room - 1)}…`;
+    const short = cutToCells(compact, room);
     add("model", "strong", [[model, 58], [short, STAYS]]);
     const effort = statusEffortTag(status);
     if (effort !== undefined) add("effort", "quiet", [[`${effort} effort`, 30]]);
@@ -199,7 +208,7 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
   if (cacheWarning !== undefined) add("resend", "warn", [[cacheWarning, 45]], true);
   // The money of the chat, its helpers included; where the price of the model is not known, what it used.
   if (status.usedUsd !== undefined) add("money", "quiet", [[fmtCost(status.usedUsd), 40]]);
-  else if ((status.usedTokens ?? 0) > 0 && status.keylessFallback !== true) add("money", "quiet", [[`${fmtTokens(status.usedTokens!)} tokens`, 40]]);
+  else if ((status.usedTokens ?? 0) > 0 && status.keylessFallback !== true) add("money", "quiet", [[`${fmtTokens(status.usedTokens!)} tokens in all`, 5], [`${fmtTokens(status.usedTokens!)} tokens`, 40]]);
   if (gateway !== undefined) {
     if (gateway.authenticated && gateway.balanceUsd !== undefined && !low) add("credit", "quiet", [[`${fmtCost(gateway.balanceUsd)} credit left`, 36]]);
     const who = gateway.userName || gateway.userEmail;
@@ -228,6 +237,10 @@ export interface StatusBarProps extends WithTheme {
   /** The keys of a card that owns the keyboard: they stand in place of the second row. */
   readonly keys?: string; /** What the next key does, for a moment: it stands in place of the second row, so that nothing moves. */ readonly said?: string | undefined;
   readonly details?: boolean;
+  /** Down opens the list behind the rows now, and the person may not know it yet. */
+  readonly more?: boolean;
+  /** The file that the first line of that list opens. */
+  readonly opens?: string | undefined;
   readonly settle?: StatusBarSettle;
   readonly motion?: MotionLevel;
   /** What runs beside the answer. */
@@ -256,10 +269,13 @@ export const StatusBar = memo(function StatusBar({
   keys, said,
   settle,
   details = false,
+  more = false,
+  opens,
   running = NOTHING_RUNS,
   signIn,
   onTick,
 }: StatusBarProps) {
+  useSignWidths();
   const { stdout } = useStdout();
   const effectiveColumns = stdout?.isTTY && (stdout.columns ?? 0) > 0 ? Math.min(columns, stdout.columns) : columns;
   const width = Math.max(1, Math.floor(effectiveColumns || 1));
@@ -322,12 +338,13 @@ export const StatusBar = memo(function StatusBar({
       </Box>
     );
   const second = said !== undefined ? saidRow(said) : secondBottomRow({ status, details, columns: width - INDENT.length, settle, cacheWarning, running: low ? { ...running, needsYou: 0 } : running });
+  const listBelow = opens !== undefined ? [opensBelow(opens)] : more ? [LIST_BELOW] : [];
   // In one row the model and the chat give way before anything of the first row but its long words.
   if (low)
-    return row([...first, ...second.map((part) => ({ ...part, forms: part.forms.map(([text, givesWay]) => [text, givesWay === STAYS ? 47 : givesWay / 10] as const) }))]);
+    return row([...first, ...second.map((part) => ({ ...part, forms: part.forms.map(([text, givesWay]) => [text, givesWay === STAYS ? 47 : givesWay / 10] as const) })), ...listBelow]);
   return (
     <Box flexDirection="column" width={statusWidth}>
-      {row(first)}
+      {row([...first, ...listBelow])}
       {row(second)}
     </Box>
   );

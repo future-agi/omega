@@ -291,7 +291,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 | `telnyx/api` | Telnyx Inference | chat-completions | `https://api.telnyx.com/v2/ai/openai` | api-key | `TELNYX_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-6-luna` | yes |
 | `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `deepseek-ai/DeepSeek-V4-Flash-0731` | yes |
-| `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
+| `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `claude-sonnet-5.6` | no |
 | `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | yes |
 | `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
 | `digitalocean/api` | DigitalOcean GenAI | chat-completions | `https://inference.do-ai.run/v1` | api-key, oauth | `DIGITALOCEAN_ACCESS_TOKEN` | `openai-gpt-oss-120b` | yes |
@@ -581,7 +581,7 @@ The list leaves out some models whose price changes with the prompt's length (Ge
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-291`, `packages/core/src/model-list-prices.ts:295-314`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:326-329`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:108-128`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-210`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:123-139`, `packages/cli/src/os-serve-provider.ts:196-209`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-291`, `packages/core/src/model-list-prices.ts:295-314`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:326-329`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:108-128`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-210`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-318`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:124-140`, `packages/cli/src/os-serve-provider.ts:196-209`.
 
 </details>
 
@@ -596,7 +596,7 @@ OpenAI charges by the call's service tier and prompt length, so the chat prices 
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI call, by its tier and prompt length: `packages/core/src/model-list-prices.ts:344-419`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-317`.
+The rate of one OpenAI call, by its tier and prompt length: `packages/core/src/model-list-prices.ts:344-419`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-318`.
 
 </details>
 

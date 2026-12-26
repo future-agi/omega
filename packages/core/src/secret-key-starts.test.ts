@@ -1,13 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { describe, expect, it } from "vitest";
 import { KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
 import {
   redactSecretsInText,
   redactSecretValuesInText,
   SECRET_VALUE_PATTERNS,
+  type SecretShapeClass,
+  secretValueShape,
 } from "./secret-redaction.js";
 
 const small = "abcdefghijklmnopqrstuvwxyz";
@@ -73,7 +77,9 @@ const MADE_UP: Readonly<Record<string, () => string>> = {
   "Google, a sign-in": () => `ya29.${some(web, 160)}`,
   "Google, a service account's sign-in": () => `ya29.c.b0${some(web, 200)}`,
   "Google, what renews it": () => `1//0${some(web, 99)}`,
-  "Google, Gemini's newer one": () => `AQ.Ab${some(web, 48)}`,
+  "Google, Gemini's newer one": () => `AQ.Ab8RN6${some(web, 44)}`,
+  "Google, Gemini's newer one, with other letters": () =>
+    `AQ.${some(web, 20)}${some(digit, 1)}${some(web, 29)}`,
   Linear: () => `lin_api_${some(letters, 40)}`,
   Notion: () => `ntn_${some(digit, 11)}${some(letters, 35)}`,
   "Notion, an older one": () => `secret_${some(letters, 43)}`,
@@ -99,6 +105,28 @@ const MADE_UP: Readonly<Record<string, () => string>> = {
   "Sentry, a person's": () => `sntryu_${some(hex, 64)}`,
   "Grafana, a service's": () => `glsa_${some(letters, 32)}_${some(hex, 8)}`,
   "Grafana Cloud": () => `glc_eyJ${some(letters, 90)}==`,
+  Fireworks: () => `fw_${some(letters, 24)}`,
+  Together: () => `tgp_v1_${some(web, 43)}`,
+  Bedrock: () => `ABSK${some(`${letters}+/`, 128)}=`,
+  "Bedrock, made by the console": () => `ABSKQmVkcm9ja0FQSUtleS${some(`${letters}+/`, 108)}=`,
+  "Bedrock, for some hours": () => `bedrock-api-key-${some(`${letters}+/`, 900)}=`,
+  "GitHub, an app's since 2026": () =>
+    `ghs_${some("123456789", 1)}${some(digit, 4)}_${[{ alg: "ES256", typ: "JWT" }, { iss: some(letters, 60) }]
+      .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+      .concat(some(web, 86))
+      .join(".")}`,
+  "Cloudflare, of a whole account": () => `cfk_${some(letters, 48)}`,
+  "Cloudflare, a person's": () => `cfut_${some(letters, 48)}`,
+  "Cloudflare, an account's": () => `cfat_${some(letters, 48)}`,
+  "Vercel, a person's": () => `vcp_${some(letters, 56)}`,
+  "Vercel, an integration's": () => `vci_${some(letters, 56)}`,
+  "Vercel, an app's": () => `vca_${some(letters, 56)}`,
+  "Vercel, what renews it": () => `vcr_${some(letters, 56)}`,
+  "Vercel, for models": () => `vck_${some(letters, 56)}`,
+  Tavily: () => `tvly-dev-${some(letters, 32)}`,
+  Pinecone: () => `pcsk_${some(letters, 6)}_${some(letters, 63)}`,
+  E2B: () => `e2b_${some(hex, 40)}`,
+  Daytona: () => `dtn_${some(hex, 64)}`,
   // Known before, but one of 64 ends in "-" and was shown.
   "Google, a key": () => `AIza${some(web, 35)}`,
 };
@@ -145,6 +173,48 @@ describe("a key without a name before it", () => {
   });
 });
 
+/** A key of each named shape. A shape that is new in the table has no row here, and the types say so. */
+const NAMED: Readonly<Record<SecretShapeClass, () => string>> = {
+  "private-key": () =>
+    [`-----BEGIN ${"PRIVATE"} KEY-----`, some(letters, 64), `-----END ${"PRIVATE"} KEY-----`].join(
+      "\n",
+    ),
+  "openai-key": () => `sk-${"proj"}-${some(letters, 60)}`,
+  "anthropic-key": () => `sk-${"ant"}-api03-${some(letters, 93)}`,
+  "github-token": () => `ghp_${some(letters, 36)}`,
+  "stripe-key": () => `sk_${"live"}_${some(letters, 24)}`,
+  "aws-access-key-id": () => `AKIA${some(capital + digit, 16)}`,
+  "huggingface-token": () => `hf_${some(letters, 34)}`,
+  "slack-token": () => `xoxb-${some(digit, 12)}-${some(letters, 24)}`,
+  "google-api-key": MADE_UP["Google, a key"]!,
+  "groq-key": () => `gsk_${some(letters, 52)}`,
+  "xai-key": () => `xai-${some(letters, 80)}`,
+  "fireworks-key": MADE_UP["Fireworks"]!,
+  "together-key": MADE_UP["Together"]!,
+  "bedrock-key": MADE_UP["Bedrock"]!,
+  "tavily-key": MADE_UP["Tavily"]!,
+  "pinecone-key": MADE_UP["Pinecone"]!,
+  "e2b-key": MADE_UP["E2B"]!,
+  "daytona-key": MADE_UP["Daytona"]!,
+  "json-web-token": () =>
+    [{ alg: "HS256" }, { sub: some(letters, 12) }]
+      .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+      .concat(some(web, 43))
+      .join("."),
+};
+
+it.each(Object.entries(NAMED))(
+  "%s is hidden in a command's output as in every other text",
+  (shape, make) => {
+    for (let round = 0; round < 80; round += 1) {
+      const key = make();
+      expect(secretValueShape(key)).toBe(shape);
+      const text = PLACES[round % PLACES.length]!(key);
+      expect(shown(key, redactFindings(text, scanSecretsAndPii(text))), text).toBe(false);
+    }
+  },
+);
+
 describe("ordinary text stays as it is", () => {
   const same = (text: string): void => {
     expect(redactSecretValuesInText(text)).toBe(text);
@@ -188,16 +258,93 @@ describe("ordinary text stays as it is", () => {
       "sk-or-something, sk-lf-... of Langfuse, sk-proj-... of OpenAI",
       "secret_access_key_of_the_account, secret_value_from_the_store",
       "m0-model, llx-client, jina_embeddings_v3_base_en, ls__init, fm2_radio",
+      "AQ. is short for air quality, the AQ.index table has it",
+      "AQ.getAuthenticationTokenOfTheUserThatIsSignedInToTheConsole(1)",
+      "ghs_12345_ and a JSON Web Token make the token of an app",
+      "bedrock-api-key-rotation-for-every-team, vck_tools, cfk_ and vcp_",
       "C:\\new\\glpat-notes, 100%25glpat-tokens, \\nsk-learn and \\tnpm_config_user_agent",
     ])
       same(text);
   });
 });
 
-it("memory and the Python bridge have the same rows", () => {
-  const here = readFileSync(new URL("./secret-key-starts.ts", import.meta.url), "utf8");
-  const inMemory = new URL("../../memory/src/guards/secret-key-starts.ts", import.meta.url);
-  expect(readFileSync(inMemory, "utf8")).toBe(here);
+it("everybody who reads the table has it as it is here", () => {
+  const sync = fileURLToPath(new URL("../../../scripts/sync-key-starts.mjs", import.meta.url));
+  const checked = spawnSync(process.execPath, [sync, "--check"], { encoding: "utf8" });
+  expect(checked.stderr).not.toContain("sync-key-starts.mjs\n");
+  expect(checked.status).toBe(0);
+});
+
+it("a class that core names is also what the table calls it", () => {
+  for (const make of Object.values(MADE_UP)) {
+    const key = make();
+    const row = KEY_STARTS.find(({ pattern }) => new RegExp(`^(?:${pattern})$`).test(key));
+    if (row?.shape !== undefined) expect(secretValueShape(`it is ${key}`)).toBe(row.shape);
+  }
+});
+
+/** Lists of how keys begin that are not the table: what they ask is another question. A new list is a form that somebody forgets. */
+const OTHER_LISTS = [
+  // They ask how a name, a word or the first piece of something begins, and read a whole key by the table or by its mixture.
+  "packages/browser-tools-provider/src/page-logs.ts",
+  "packages/cli/src/chat/credential-value.ts",
+  "packages/cli/src/chat/hidden-keys.ts",
+  "packages/cli/src/chat/key-in-address.ts",
+  "packages/cli/src/chat/sensitive-text-redaction.ts",
+  "packages/cli/src/chat/tui/open-field.ts",
+  "packages/cli/src/connect/vendor-argument.ts",
+  "packages/cli/src/import/settings-secrets.ts",
+  "packages/core/src/shown-name.ts",
+  "packages/memory/src/ingest/write-screen.ts",
+  "packages/studio-protocol/src/conformance/openapi-prompts.ts",
+  "packages/studio-protocol/src/shown-name.ts",
+  "packages/studio-ui/src/fork/fork-name.ts",
+  "packages/studio/src/project/parse-error.ts",
+  // They have the table beside an older list of their own, which finds shorter keys too.
+  "packages/cli/src/deploy-preflight.ts",
+  "packages/cli/src/export-command.ts",
+  "packages/cli/src/project-archive.ts",
+  "packages/core/src/trajectdb.ts",
+  "packages/memory/src/traject-memory-bridge.ts",
+  "sdks/python/omega_bridge/_secret_text.py",
+  // They run before anything else is loaded, and have the forms of the model providers once more.
+  "packages/cli/src/cli-fast-dispatch.ts",
+  "packages/cli/src/startup-fast-path.ts",
+  "packages/cli/src/typed-command.ts",
+  // Nobody calls it with a text.
+  "packages/cli/src/telemetry/crash-scrub.ts",
+];
+
+it("no other file has a list of how keys begin", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const PIECES = [/\bsk-/u, /gh[a-z[]/u, /\bhf_/u, /AKIA/u, /AIza/u, /gsk_/u, /xai-/u, /glpat-/u, /xox/u, /nvapi-/u];
+  // Beside the source folders other tests make and remove folders while this one reads.
+  const sources = ["packages", "integrations"]
+    .flatMap((folder) =>
+      readdirSync(path.join(root, folder)).map((name) => path.join(folder, name, "src")),
+    )
+    .concat("sdks/python/omega_bridge", "sdks/python/omega_client/src")
+    .filter((folder) => existsSync(path.join(root, folder)));
+  const lists = sources
+    .flatMap((folder) =>
+      readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" }).map((file) =>
+        path.join(folder, file).replaceAll("\\", "/"),
+      ),
+    )
+    .filter(
+      (file) =>
+        /\/src\/.*\.(?:tsx?|py)$|omega_bridge\/[^/]*\.py$/u.test(file) &&
+        !/\.test\.|node_modules|\/dist\/|secret-key-starts\.ts$|_key_starts\.py$/u.test(file),
+    )
+    .filter((file) =>
+      readFileSync(path.join(root, file), "utf8")
+        .split("\n")
+        .some((line) => PIECES.filter((piece) => piece.test(line)).length >= 4),
+    );
+  expect(lists.sort()).toEqual([...OTHER_LISTS].sort());
+});
+
+it("the Python bridge has the same rows", () => {
   const sdk = fileURLToPath(new URL("../../../sdks/python", import.meta.url));
   const code = `import json, sys
 sys.path.insert(0, sys.argv[1])

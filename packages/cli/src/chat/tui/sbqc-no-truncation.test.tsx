@@ -121,7 +121,7 @@ describe("sandbox QC 1: the folder question says its keys whole, once, at every 
       for (const line of frame.split("\n")) expect([...line].length).toBeLessThanOrEqual(columns);
       expect(frame.split("Enter chooses · Esc back")).toHaveLength(2);
       expect(frame).toMatch(/❯ Yes/u);
-      expect(frame).toContain("Not now, ask me before every step");
+      expect(frame).toContain("Not now, allow nothing more");
       expect(frame).not.toMatch(/\becho\b/u);
     },
   );

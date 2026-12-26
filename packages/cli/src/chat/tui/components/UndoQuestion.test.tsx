@@ -25,7 +25,7 @@ const CHANGED: UndoPlan = {
   takes: false,
   anyway: "yes (a copy is kept)",
 };
-const HINT = " Enter chooses · Esc no";
+const HINT = "Enter chooses · Esc no";
 const UP = "\u001b[A";
 const DOWN = "\u001b[B";
 /** The question has stood long enough for a yes. */
@@ -59,7 +59,7 @@ async function ask(plan: UndoPlan, wait = READABLE_MS) {
     write: (keys: string) => screen.stdin.write(keys),
     rows,
     /** Every row with a mark, without it. */
-    marked: () => rows().flatMap((row) => (row.startsWith(" ❯ ") ? [row.slice(3)] : [])),
+    marked: () => rows().flatMap((row) => (row.startsWith("❯ ") ? [row.slice(2)] : [])),
     frame: () => (screen.lastFrame() ?? "").replace(/\s+/gu, " ").trim(),
   };
 }
@@ -67,24 +67,26 @@ async function ask(plan: UndoPlan, wait = READABLE_MS) {
 describe("the question before /undo", () => {
   it("has its choices below each other, and Yes is marked", async () => {
     const { rows } = await ask(PLAN);
-    expect(rows()).toEqual([` ${PLAN.question}`, " ❯ Yes", "   No", HINT]);
+    expect(rows()).toEqual(["", PLAN.question, "❯ Yes", "  No", HINT, ""]);
   });
 
   it("says what stays, and offers a file that changed since as a choice of its own", async () => {
     const { rows } = await ask(SINCE);
     expect(rows()).toEqual([
-      ` ${PLAN.question}`,
-      " a.txt changed since and stays as it is",
-      " ❯ Yes",
-      "   No",
-      "   Yes, also a.txt (a copy is kept)",
+      "",
+      PLAN.question,
+      "a.txt changed since and stays as it is",
+      "❯ Yes",
+      "  No",
+      "  Yes, also a.txt (a copy is kept)",
       HINT,
+      "",
     ]);
   });
 
   it("marks No where all files changed since, and has no plain yes", async () => {
     const { rows } = await ask(CHANGED);
-    expect(rows()).toEqual([` ${CHANGED.question}`, "   Yes (a copy is kept)", " ❯ No", HINT]);
+    expect(rows()).toEqual(["", CHANGED.question, "  Yes (a copy is kept)", "❯ No", HINT, ""]);
   });
 
   it.each([

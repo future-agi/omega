@@ -293,6 +293,7 @@ import { readJsonFileSync } from "../../json-file.js";
 /** Chords that do something else as well, or that most terminals send as another key: `/keymap set` refuses them, except for `action`. A file that has one keeps it. */
 const USED_CHORDS: ReadonlyMap<string, { readonly does: string; readonly action?: TuiKeymapAction }> = new Map(Object.entries({
   "ctrl+d": { does: "leaves the chat" },
+  "ctrl+f": { does: "finds words in the chat, with the message box at the bottom" },
   "ctrl+l": { does: "opens a collapsed paste" },
   "ctrl+j": { does: "inserts a newline", action: "newline" },
   "ctrl+h": { does: "most terminals send it as Backspace" },
@@ -304,7 +305,7 @@ const USED_CHORDS: ReadonlyMap<string, { readonly does: string; readonly action?
 } as const));
 /** Chords nothing else uses, the ones every terminal sends first and tmux's own Ctrl+B last: more than there are actions, so two are always free. */
 export const OFFERED_CHORDS: readonly string[] = [
-  ...["n", "f", "q"].map((char) => `ctrl+${char}`),
+  ...["n", "q"].map((char) => `ctrl+${char}`),
   ...["g", "h", "j", "k", "n", "o", "p"].map((char) => `meta+${char}`),
   "ctrl+b"
 ];

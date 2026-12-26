@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AnthropicMessagesProvider,
   InMemoryDurableRunStore,
@@ -38,6 +38,12 @@ import {
 import { CHAT_TOOL_SURFACE_AGENT_ID } from "./deferred-tools-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import { createChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
+
+// How full a window is depends on the chat's tools, and a machine with a browser has more of them. Here all have the same.
+vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@omega/browser-tools-provider")>()),
+  chromiumExecutableAvailable: () => false,
+}));
 
 const SUMMARY =
   "The user is building Lantern, which ships Friday. The demo needs a dark theme; the build is pending review.";
@@ -802,8 +808,12 @@ class FoldProvider implements ModelProvider {
   }
 }
 
-/** Turns of about 2.2k tokens each; enough of them fill the window past the automatic fold's 90%. */
-const FILL_WORDS = 920;
+/**
+ * A window in which the runtime drops the oldest turns before the chat folds by itself: the runtime counts the tools of a
+ * request, the chat counts all it has, so in a small window the chat folds first. Turns of about 10k tokens fill it.
+ */
+const FILL_WINDOW = 320_000;
+const FILL_WORDS = 7_000;
 
 async function* scripted(lines: readonly string[]): AsyncIterable<string> {
   for (const line of lines) yield line;
@@ -890,13 +900,13 @@ describe("compaction cache fork in omega chat", () => {
   }, 60_000);
 
   it("forks at a real 90% fill, carrying the turns the working view left out, on each fold", async () => {
-    // Long turns fill the 64k window for real (usage follows request size) and cross 90% at least twice. How often
+    // Long turns fill the window for real (usage follows request size) and cross 90% at least twice. How often
     // depends on the size of the chat's own prompt on this machine, so the test counts folds, not turns.
     // Before each automatic fold the runtime's working view has dropped the oldest turns, so the
     // last request lacks them; the fork carries them after its cached prefix.
     const filler = (turn: number) => `turn ${turn}: ${"amber ".repeat(FILL_WORDS).trimEnd()}`;
-    const turns = Array.from({ length: 60 }, (_, turn) => filler(turn + 1));
-    const { provider, out } = await run(true, [...turns, "/exit"], true);
+    const turns = Array.from({ length: 56 }, (_, turn) => filler(turn + 1));
+    const { provider, out } = await run(true, [...turns, "/exit"], true, FILL_WINDOW);
     const folds = out.match(/\{"autoCompaction":\{"kind":"auto-run"/g) ?? [];
     expect(folds.length, out).toBeGreaterThanOrEqual(2);
     expect(provider.helperRequests, out).toHaveLength(0);
@@ -919,7 +929,7 @@ describe("compaction cache fork in omega chat", () => {
     const earlier = askedAgain.slice(0, askedAgain.indexOf(COMPACT_FORK_EARLIER_END));
     expect(earlier).toContain("Earlier conversation summary");
     expect(earlier).toContain(JSON.stringify(SUMMARY).slice(1, 40));
-  }, 120_000);
+  }, 240_000);
 
   it("keeps the helper request on a route that reports no cache use", async () => {
     const { provider, out } = await run(false);

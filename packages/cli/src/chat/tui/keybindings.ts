@@ -40,6 +40,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },
       { keys: "⌃⇧Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
       { keys: "⌃R", action: "reverse history search", rebind: "history-search" },
+      { keys: "⌃L", action: "draw the screen again · open the paste under the cursor" },
       { keys: "⌃V", action: "paste clipboard (text · image attaches as @file)", rebind: "clipboard-paste" },
       { keys: "⌃G", action: "edit draft in $EDITOR", rebind: "editor" }
     ]
@@ -77,7 +78,8 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "message box at the bottom (/message-box)",
     bindings: [
-      { keys: "wheel · PgUp · PgDn", action: "scroll the chat (⏎ in an empty box, or End, goes down)" },
+      { keys: "wheel · PgUp · PgDn", action: "scroll the chat (⏎ in an empty box, Esc when nothing runs, or End, goes down)" },
+      { keys: "⌃F", action: "find words in the chat (↑ ↓ the next one)" },
       { keys: "drag", action: "mark and copy (two clicks take a word, three a line)" },
       // The terminal then keeps the mouse to itself: Option in iTerm2, Shift in most others.
       { keys: "⌥ drag · ⇧ drag", action: "mark the terminal's own way" }

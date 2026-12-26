@@ -472,3 +472,38 @@ describe("wide_research tool — input handling", () => {
     expect((r.results as Array<Record<string, unknown>>)[0]).not.toHaveProperty("output");
   });
 });
+
+describe("wide_research says that it looks nothing up", () => {
+  const CAUTION = "I answer from memory and have not checked this against a source.";
+  const provider: ModelProvider = {
+    id: "p",
+    supports: ["text"],
+    generate: async () => ({ content: `${"A laptop. ".repeat(800)}${CAUTION}` })
+  };
+
+  it("in its description, before a model chooses it", () => {
+    const { description } = createWideResearchTool({ provider });
+    expect(description).toContain("nothing is looked up, no search, no web page, no file");
+    expect(description).toContain("use web_search and web_fetch, or helpers that have them");
+    expect(description).not.toMatch(/research N companies|summarize N docs/u);
+  });
+
+  it("at the beginning of its report, with each worker's own caution whole", async () => {
+    const report = (await createWideResearchTool({ provider }).execute(
+      { items: ["one", "two"], instruction: "Name a good laptop." },
+      {} as never
+    )) as { results: { output: string }[] };
+    expect(JSON.stringify(report)).toMatch(
+      /^\{"note":"Nothing was looked up: no page was opened\. Do not name sources as if they had been read\./u
+    );
+    for (const { output } of report.results) expect(output.endsWith(CAUTION)).toBe(true);
+  });
+
+  it("in the same bytes each time, so that the tools in a prompt stay as they are", () => {
+    const told = (): string => {
+      const { name, description, inputSchema } = createWideResearchTool({ provider });
+      return JSON.stringify({ name, description, inputSchema });
+    };
+    expect(told()).toBe(told());
+  });
+});

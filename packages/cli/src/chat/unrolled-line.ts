@@ -11,11 +11,22 @@ type Token = { readonly word: string } | { readonly sign: string };
 const LONGEST_LINE = 4_000;
 const LONGEST_FORM = 16_000;
 const MOST_VALUES = 64;
+/** Names that mean something to a shell, or to the programs it starts: a loop over one of them changes more than the loop. */
+const HAS_A_MEANING =
+  /path|ifs|env|argv|prompt|opts|options|shell|home|pwd|pager|editor|browser|preload|^(?:ld|dyld|git|bash|perl|python|ruby|node|npm|lc|less|grep|ls|zsh|posix)_|^ps\d|^(?:aliases|builtins|commands|functions|history|modules|parameters|reswords|signals|status|widgets|pipestatus|lang|term|random|seconds|reply|_)$/iu;
 /** A value of a loop that means the same with and without quotes. */
 const PLAIN_VALUE = /^[\w./@%+:,][\w./@%+:,-]*$/u;
 const RANGE = /^\{(0|[1-9]\d{0,3})\.\.(0|[1-9]\d{0,3})\}$/u;
+/** `$name` and `${name}`, always to the end of the name: a word that can be read in two ways takes very long when it is long. */
+const VALUE = String.raw`\$(?:\w+(?!\w)|\{\w+\})`;
+const PLAIN_SIGN = String.raw`[\w./=!:@%+,*?-]`;
 /** A word of a test. It names or compares something and starts nothing. */
-const TEST_WORD = /^(?:[\w./=!:@%+,*?-]|"[^"`$\\]*"|'[^']*'|"?\$(?:\w+|\{\w+\})"?)+$/u;
+const TEST_WORD = new RegExp(
+  String.raw`^(?:${PLAIN_SIGN}|"[^"\x60$\\]*"|'[^']*'|${VALUE}|"${VALUE}(?:${PLAIN_SIGN}*${VALUE})*")+$`,
+  "u",
+);
+/** The shell puts the names of files there, except between `[[` and `]]`: then nobody knows what the test says. */
+const NAMES_FILES = /[*?]/u;
 /** Their operands are read once more, as arithmetic or as the name of a variable. */
 const READS_AGAIN = /^-(?:v|R|eq|ne|lt|le|gt|ge)$/u;
 const MOVES = /^(?:cd|pushd|popd)$/u;
@@ -64,6 +75,10 @@ class Reader {
   /** Brackets, conditions and loops that were read. */
   parts = 0;
   moves = false;
+  /** The most values that one loop has. */
+  values = 0;
+  /** What such a part prints goes through a pipe into the next command. */
+  isPiped = false;
   private at = 0;
   /** The variables of the loops around the place that is read. */
   private readonly names: string[] = [];
@@ -126,17 +141,15 @@ class Reader {
       if (one === undefined) return undefined;
       const isPart = this.parts > had;
       const by = this.sign() ?? "";
-      // Text that goes through a pipe into or out of such a part is not followed.
-      if (
-        (this.word() !== undefined && !ends.includes(this.word()!)) ||
-        (isPart && (before === "|" || by === "|"))
-      )
+      // Text that goes through a pipe into such a part is not followed.
+      if ((this.word() !== undefined && !ends.includes(this.word()!)) || (isPart && before === "|"))
         return undefined;
+      if (isPart && by === "|") this.isPiped = true;
       const joins = isPart || before === ";" || before === "\n" ? "; " : ` ${before} `;
       form += form === "" ? one : `${joins}${one}`;
       if (form.length > LONGEST_FORM) return undefined;
       // Behind a part `&&` and `||` count as `;`: what follows runs, or it does not.
-      before = isPart && by !== ")" && by !== "" ? ";" : by;
+      before = isPart && by !== ")" && by !== "" && by !== "|" ? ";" : by;
       if (by === "" || by === ")") {
         before = ";";
         continue;
@@ -187,6 +200,7 @@ class Reader {
     this.at += 1;
     if (name === undefined || !regExpTest(/^[A-Za-z_]\w*$/u, name) || !this.takes("in"))
       return undefined;
+    if (regExpTest(HAS_A_MEANING, name) || process.env[name] !== undefined) return undefined;
     // Behind an inner loop of the same name the variable keeps the last value of that one.
     if (this.names.includes(name)) return undefined;
     const values: string[] = [];
@@ -197,6 +211,7 @@ class Reader {
     }
     const end = this.sign();
     if (values.length === 0 || (end !== ";" && end !== "\n")) return undefined;
+    this.values = Math.max(this.values, values.length);
     this.at += 1;
     this.skipLines();
     if (!this.takes("do")) return undefined;
@@ -225,7 +240,10 @@ class Reader {
     if (closes === undefined && program !== "test") return words.join(" ");
     const operands = closes === undefined ? rest : rest.slice(0, -1);
     const isKnown = operands.every(
-      (word) => regExpTest(TEST_WORD, word) && !regExpTest(READS_AGAIN, word),
+      (word) =>
+        regExpTest(TEST_WORD, word) &&
+        !regExpTest(READS_AGAIN, word) &&
+        (closes === "]]" || !regExpTest(NAMES_FILES, regExpReplace(word, /'[^']*'|"[^"]*"/gu, ""))),
     );
     return isKnown && (closes === undefined || rest.at(-1) === closes) ? "true" : undefined;
   }
@@ -272,9 +290,27 @@ function withValue(text: string, name: string, value: string): string {
   );
 }
 
+export interface Unrolled {
+  /** The plain commands, one after the other. */
+  readonly form: string;
+  /** The most values that one loop of the line has. */
+  readonly values: number;
+  /** What brackets, an `if` or a loop print goes through a pipe into the next command; in the form only the last command does. */
+  readonly isPiped: boolean;
+}
+
 /** The plain form of `line`; undefined when it has none, or when the line is plain already. */
-export function unrolledLine(line: string): string | undefined {
+export function unrolled(line: string): Unrolled | undefined {
   if (line.length > LONGEST_LINE) return undefined;
   const tokens = tokensOf(line);
-  return tokens === undefined ? undefined : new Reader(tokens).whole();
+  if (tokens === undefined) return undefined;
+  const reader = new Reader(tokens);
+  const form = reader.whole();
+  return form === undefined ? undefined : { form, values: reader.values, isPiped: reader.isPiped };
+}
+
+/** The same for a line in which nothing goes from one part to the next. */
+export function unrolledLine(line: string): string | undefined {
+  const found = unrolled(line);
+  return found?.isPiped === false ? found.form : undefined;
 }

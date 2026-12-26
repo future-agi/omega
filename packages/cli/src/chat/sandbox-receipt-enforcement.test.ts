@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, MACOS_SEATBELT_EXECUTABLE, type SandboxConfinementReport, type SandboxTempDirectoryReport } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
 import { createDefaultChatOperatorState, operatorSnapshot } from "./operator-state.js";
@@ -111,6 +111,16 @@ describe("chat's sandbox receipt is the plan its sandbox enforces", () => {
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("Operation not permitted");
     expect(existsSync(probe)).toBe(false);
+  });
+
+  it("/sandbox names the project's folder for build caches before a command has made it", async () => {
+    const root = "/somewhere/project";
+    vi.stubEnv("XDG_CACHE_HOME", "/somewhere/cache");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const { enforcement } = await sandboxJson(root);
+    if (enforcement.shell.writeConfinement !== "enforced") return;
+    const text = await sandboxCommand(root, "/sandbox");
+    expect(text).toMatch(/shell writes {5}: confined by \S+ to \S+, \/somewhere\/cache\/omega\/builds\/project-[0-9a-f]{16} \(what build tools download\), plus a temp directory/u);
   });
 
   it("/permissions --json carries the same receipt as /sandbox --json", async () => {

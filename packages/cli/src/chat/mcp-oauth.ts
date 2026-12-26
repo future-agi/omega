@@ -667,9 +667,9 @@ export function buildMcpNeedsReauthResult(server: string, detail?: string): {
   };
 }
 
-/** The one-line HUD note surfaced when a bridged tool hits a 401 mid-session. */
+/** What the full-screen chat says when a connected tool wants a new sign-in in the middle of a chat. Down opens its list. */
 export function formatMcpReauthNote(server: string): string {
-  return `⚠ MCP ${server} needs re-auth — run: omega mcp login ${wordToCopy(server, "NAME")} (then /mcp reconnect ${wordToCopy(server, "NAME")})`;
+  return `${server.charAt(0).toUpperCase()}${server.slice(1)} wants you to sign in again. Press Down, then Enter: your browser opens.`;
 }
 
 // Token endpoint error bodies are screened before the cut. Imported last (hoisted) so the lines above keep their numbers.

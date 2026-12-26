@@ -14,10 +14,11 @@
 // back as soon as the file loads, in the cause card's words. A tool call's card is unchanged then: its decision goes to
 // the attempt that waits for it, which omega dev still delivers.
 
-import { sendKeyLabels } from "../app/platform-keys.js";
+import { sendKeyLabels } from "../app/platform-keys.js"; import { ANY_KEY } from "../secret-key-starts.js";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
 import { isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioInterruptResolution, type StudioRunView } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
+import { stopHeldKey } from "../input/held-key.js";
 import { typingIn } from "../input/send-focus.js";
 import type { RunPhase } from "../run/status.js";
 import { seconds } from "../story/run-line.js";
@@ -32,6 +33,7 @@ import { COMMAND_SENT_WORDS } from "./command-input.js";
 import { openStudioDrawer } from "./drawer-events.js";
 import { ledHere, ledStepNumber } from "./led-here.js";
 import { decidedHere } from "./decided-here.js";
+import { bringIntoView, inView, keyPresses } from "./key-in-view.js";
 import { useDecide } from "./useDecide.js";
 import { clearDrafts, useDraftWords } from "./kept-drafts.js";
 import { useWaiting } from "../changes/ProjectProvider.js";
@@ -104,7 +106,7 @@ const ANSWER_CHARS = 80;
 
 /** Credential shapes an echoed answer masks (API keys, cloud access keys, bearer and GitHub/Slack tokens, JWTs). */
 const CREDENTIAL_SHAPES: readonly RegExp[] = [
-  /\bsk-[A-Za-z0-9_-]{8,}/g, /\bAKIA[0-9A-Z]{16}\b/g, /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
+  new RegExp(ANY_KEY, "g"), /\bsk-[A-Za-z0-9_-]{8,}/g, /\bAKIA[0-9A-Z]{16}\b/g, /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
   /\bxox[abprs]-[A-Za-z0-9-]{8,}/g, /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9._-]*/g
 ];
 
@@ -356,6 +358,8 @@ export function DecisionCard({
   // Unenforced guardrail results are shown apart from what is being approved.
   const approving = splitUnenforcedGuardrails(led?.output);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // A key held down decided the question before this one, or this one already: it decides nothing more (held-key.ts).
+    if (stopHeldKey(event)) return;
     // Nothing to decide from the keys either; the page's own ⌘↵ is never taken.
     if (back !== undefined || refusal !== null) return;
     const target = event.target as HTMLElement;
@@ -377,8 +381,24 @@ export function DecisionCard({
     }
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
     const action = decisionShortcut(event.key, { kind: interrupt.kind, destructive, canApprove, canReject });
-    if (action === "approve") { event.preventDefault(); card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-approve"]')?.click(); }
-    if (action === "reason") { event.preventDefault(); card.current?.querySelector<HTMLTextAreaElement>('[data-testid="decision-reason"]')?.focus(); }
+    if (action === "approve") {
+      event.preventDefault();
+      const approve = card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-approve"]');
+      if (approve == null || event.repeat) return;
+      // Out of view, as in a low window: this press brings the card to it, with what it approves or the line that says it in
+      // brief, and the next one approves; never while that line is out of view (key-in-view.ts).
+      const brief = card.current?.querySelector(".tool-brief");
+      const asked = card.current?.querySelector(".tool-call-line + *, .decision-approving, .decision-body");
+      if (keyPresses(approve, asked, brief)) approve.click();
+    }
+    // One press even then: what the person types next is the reason, and an `a` of it must not approve.
+    if (action === "reason") {
+      event.preventDefault();
+      const reason = card.current?.querySelector<HTMLTextAreaElement>('[data-testid="decision-reason"]');
+      reason?.focus();
+      const reject = card.current?.querySelector('[data-testid="decision-reject"]');
+      if (reject != null && !inView(reject)) bringIntoView(reject, reason);
+    }
   };
   // Reject with no reason (the form says "Add a reason to reject.") puts the cursor where the reason goes, after the
   // form's own handler ran; a tool card's form and an approval's alike.

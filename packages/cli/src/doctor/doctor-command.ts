@@ -506,7 +506,7 @@ function collectMachineDoctorChecks(
   const collected = collectDoctorChecks(env, workspaceRoot, browser);
   let row: DoctorCheckResult | undefined;
   try {
-    row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
+    row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }), env);
   } catch (error) {
     row = {
       id: DOCTOR_HOST_SANDBOX_ID,
@@ -518,7 +518,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env), checkBuildCaches(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -583,6 +583,7 @@ import { writtenMcpServers } from "../mcp-written-servers.js";
 // The compile cache of the chat start comes last for the same reason: the lines the docs cite stay where they are.
 import { cliVersion } from "../cli-version.js";
 import { compileCacheFolder, HOME_BEHIND_LINK } from "../compile-cache-folder.js";
+import { checkBuildCaches } from "./build-caches.js";
 import { checkLangGraphPackages } from "./langgraph-packages.js";
 import { omegaHomeDirectory } from "../telemetry/config.js";
 

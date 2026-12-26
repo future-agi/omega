@@ -287,7 +287,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7225-7242`. The Chat Completions options: `packages/core/src/models.ts:696-959`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10287-10333`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7225-7242`. The Chat Completions options: `packages/core/src/models.ts:696-959`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10287-10333`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1018-1034`.
 
 </details>
 

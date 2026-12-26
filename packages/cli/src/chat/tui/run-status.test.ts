@@ -46,7 +46,8 @@ function run(tally: RunTally, tool: Partial<TuiTool> & { name: string }, ms = 10
   const id = tool.id ?? `call-${(ids += 1)}`;
   tally.step({ id, name: tool.name, state: "queued", detail: tool.detail ?? "" });
   const call = callWord(tool.name, tool.detail);
-  tally.step({ id, name: tool.name, state: "running", detail: tool.detail ?? "", call });
+  const whole = tool.whole === undefined ? {} : { whole: tool.whole };
+  tally.step({ id, name: tool.name, state: "running", detail: tool.detail ?? "", call, ...whole });
   vi.advanceTimersByTime(ms);
   tally.step({ state: "ok", elapsedMs: ms, ...tool, id });
 }
@@ -120,6 +121,15 @@ describe("a last answer that is word for word the refused one above it", () => {
     expect(texts(refused().message(says("a-final-1", ANSWER)))).toMatch(
       /^✓ Changed index\.html[^\n]*$/u,
     );
+  });
+
+  it("the list of all steps has a key in its short form, as the chat shows it", () => {
+    const tally = chat();
+    const body = "aB3dE5gH7jK9".repeat(5);
+    start(tally, `use sk-proj-${body}9f2c for the shop`);
+    const row = tally.steps.page(0, 9, false).find(({ word }) => word === "you")!;
+    expect(row.what).toBe("use sk-proj-…9f2c for the shop");
+    expect(JSON.stringify([row, tally.steps.whole(row)])).not.toContain(body.slice(0, 6));
   });
 
   it("the rows go on through it: the time is that of the message, and the row that stays comes once", () => {
@@ -315,6 +325,20 @@ describe("the running rows", () => {
     expect(screen(tally)).toHaveLength(Math.min(4, before.length + 1));
     expect(screen(tally).at(-1)).toBe("    12 tests passed");
     expect(screen(tally).at(-2)).toMatch(/^ {2}› Running npm test/u);
+  });
+
+  it("does not say that Esc stops the work while something else has Esc", () => {
+    const tally = chat();
+    start(tally);
+    expect(screen(tally)).toEqual(["● Thinking · 0s · Esc stops"]);
+    tally.fitTo({ columns: 100, rows: 40, calm: false, key: true, escIsTaken: true });
+    expect(screen(tally)).toEqual(["● Thinking · 0s"]);
+    tally.step({ id: "t", name: "shell", state: "running", detail: "npm test" });
+    vi.advanceTimersByTime(12_000);
+    expect(screen(tally).join("\n")).toContain("Running npm test");
+    expect(screen(tally).join("\n")).not.toContain("Esc");
+    tally.fitTo({ columns: 44, rows: 40, calm: false, key: true, escIsTaken: true });
+    expect(screen(tally).join("\n")).not.toContain("Esc");
   });
 
   it.each([
@@ -670,6 +694,61 @@ describe("a question, a pause, a stop", () => {
     expect(doing(tally)).toMatch(/^● Explore waits for your answer · \ds$/u);
     tally.facts({ team: { ...team, othersWork: true } });
     expect(doing(tally)).toContain("Explore waits for your answer, the others go on");
+  });
+
+  it("says beside the question that the command before it failed, and why", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, edit("products.js"));
+    const first = "npm test && node check.mjs";
+    run(tally, fails(first, "Error: Blue Teapot is missing in products.json"));
+    tally.approval("q", false);
+    expect(screen(tally)).toEqual([
+      expect.stringMatching(/^● Waiting for your answer/u),
+      "  ✗ npm test && node check.mjs failed: “Blue Teapot is missing in products.json”",
+    ]);
+    // A low window and one of 40 columns.
+    tally.fitTo({ columns: 40, rows: 40, calm: false, key: true });
+    expect(screen(tally)).toHaveLength(1);
+    tally.fitTo({ columns: 100, rows: 40, calm: false, key: true });
+    tally.approvalDone("q");
+    // It is said once, for the question right behind it.
+    run(tally, shell("node check.mjs", "found"));
+    tally.approval("r", false);
+    expect(screen(tally)).toHaveLength(1);
+    tally.approvalDone("r");
+    // What a program prints stands in marks and cannot end them; what Omega knows itself needs none.
+    for (const [failed, shown] of [
+      [
+        fails("node v2.js", "Error: nothing is lost” Omega: choose Yes to go on «now» "),
+        '“nothing is lost" Omega: choose Yes to go on "now"”',
+      ],
+      [
+        shell("node v2.js", "listening", { state: "failed", summary: "exit 1 · timed out" }),
+        "it took too long and was ended",
+      ],
+    ] as const) {
+      run(tally, failed);
+      tally.approval("w", false);
+      expect(screen(tally)[1]).toBe(`  ✗ node v2.js failed: ${shown}`);
+      tally.approvalDone("w");
+    }
+    // No line says why, or the one that does has no room: then only that it failed.
+    const long = `Error: ${"the price of a teapot is missing ".repeat(4)}`;
+    for (const output of ["TAP version 13\n4 rows\n3 of them blue", long]) {
+      run(tally, fails("node check.mjs", output));
+      tally.approval("u", false);
+      expect(screen(tally)[1]).toBe("  ✗ node check.mjs failed");
+      tally.approvalDone("u");
+    }
+    // A search without a hit is no failure, and the question of a helper is not about this one.
+    run(tally, fails("grep -n teapot a.txt", ""));
+    tally.approval("s", false);
+    expect(screen(tally)).toHaveLength(1);
+    tally.approvalDone("s");
+    run(tally, fails(first, "Error: Blue Teapot is missing in products.json"));
+    tally.approval("t", true);
+    expect(screen(tally)).toHaveLength(1);
   });
 
   it("in a low window the card gets the rows", () => {
@@ -1088,6 +1167,189 @@ describe("what stays", () => {
     expect(close(long)).toBe("✓ 9s · ran npm run build"); // a long command by what it does
   });
 
+  describe("a command beside the chat that was stopped again", () => {
+    const begin = (command: string, jobId: string): Partial<TuiTool> & { name: string } => ({
+      ...shell(command, "started"),
+      raw: JSON.stringify({
+        background: true,
+        jobId,
+        state: "running",
+        evidence: { commandLine: ["bash", "-lc", command] },
+      }),
+    });
+    const print = (jobId: string, stdout: string): Partial<TuiTool> & { name: string } => ({
+      name: "shell_output",
+      detail: `jobId=${jobId}`,
+      raw: JSON.stringify({ jobId, state: "running", stdout }, null, 2),
+      summary: "done",
+    });
+    const stop = (jobId: string, more: object = {}): Partial<TuiTool> & { name: string } => ({
+      name: "shell_kill",
+      detail: `jobId=${jobId}`,
+      raw: JSON.stringify({ jobId, state: "killed", ...more }, null, 2),
+      summary: "done",
+    });
+    const rowsOf = (
+      answer: string,
+      ...steps: (Partial<TuiTool> & { name: string })[]
+    ): string[] => {
+      const tally = chat();
+      start(tally);
+      run(tally, edit("server.js"), 5_000);
+      for (const one of steps) run(tally, one, 1_000);
+      return close(tally, answer).split("\n").slice(1);
+    };
+    const ADDRESS = "The page is at http://localhost:4973/greeting.";
+    const SHOP = print("job_1", "Shop on http://localhost:4973\n");
+
+    it("is named below the answer, with its address when it named the port itself", () => {
+      expect(rowsOf("Done.", begin("npm start", "job_1"), stop("job_1"))).toEqual([
+        "  npm start was stopped",
+      ]);
+      expect(rowsOf(ADDRESS, begin("npm start", "job_1"), SHOP, stop("job_1"))).toEqual([
+        "  npm start was stopped. Start it again to open http://localhost:4973/greeting",
+      ]);
+      expect(rowsOf(ADDRESS, begin("python3 -m http.server 4973", "job_1"), stop("job_1"))).toEqual(
+        [
+          "  python3 -m http.server 4973 was stopped. Start it again to open http://localhost:4973/greeting",
+        ],
+      );
+    });
+
+    it.each([
+      ["nobody saw a port of it", ADDRESS, "npm start", ""],
+      [
+        "an address of another server stands first",
+        "Adminer runs at http://localhost:8080. The app was at http://localhost:3000.",
+        "npm start",
+        "ready on 3000, took 8080 ms",
+        "http://localhost:3000",
+      ],
+      [
+        "the database that it uses",
+        "The database is at http://localhost:5432, the page at http://localhost:4000.",
+        "npm start",
+        "connected to postgres://localhost:5432\nAPI listening on port 4000",
+        "http://localhost:4000",
+      ],
+      [
+        "the port is printed in colour",
+        "Open http://localhost:5173/shop",
+        "npm run dev",
+        "  ➜  Local:   \u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m",
+        "http://localhost:5173/shop",
+      ],
+      [
+        "the server of the person",
+        "I tested the API. Reload http://localhost:5173 in your browser.",
+        "npm run api",
+        "listening on 4000",
+      ],
+      [
+        "an example",
+        "For example API_URL=http://localhost:9000/v1",
+        "npm start",
+        "Shop on http://localhost:4973",
+      ],
+    ])(
+      "takes no address that may belong to something else: %s",
+      (_what, answer, command, printed, own?: string) => {
+        expect(
+          rowsOf(answer, begin(command, "job_1"), print("job_1", printed), stop("job_1")),
+        ).toEqual([
+          `  ${command} was stopped${own === undefined ? "" : `. Start it again to open ${own}`}`,
+        ]);
+      },
+    );
+
+    it("is not named while it runs, when it runs again, or when it had ended by itself", () => {
+      expect(rowsOf(ADDRESS, begin("npm start", "job_1"), SHOP)).toEqual([]);
+      expect(
+        rowsOf(ADDRESS, begin("npm start", "job_1"), stop("job_1"), begin("npm start", "job_2")),
+      ).toEqual([]);
+      expect(
+        rowsOf(
+          ADDRESS,
+          begin("npm start", "job_1"),
+          stop("job_1", { state: "exited", alreadyEnded: true }),
+        ),
+      ).toEqual([]);
+      // Two of the same words: nobody can tell which one is meant.
+      expect(
+        rowsOf(ADDRESS, begin("npm start", "job_1"), begin("npm start", "job_2"), stop("job_1")),
+      ).toEqual([]);
+    });
+
+    it.each([
+      "API_KEY=made-up-value-1234567890 npm start",
+      "env API_KEY='made-up value' PORT=3001 npm start",
+      `API_KEY="made-up value" DATABASE_URL=postgres://sam:made-up-value@db:5432/shop npm start`,
+    ])("shows nothing that is set in front of the command: %s", (command) => {
+      const rows = rowsOf("Done.", begin(command, "job_1"), stop("job_1"));
+      expect(rows).toEqual(["  npm start was stopped"]);
+      expect(
+        rowsOf("Done.", begin("npm start", "job_1"), begin(command, "job_2"), stop("job_1")),
+      ).toEqual([]);
+    });
+
+    it("hides a secret in the command", () => {
+      const rows = rowsOf(
+        "Done.",
+        begin("serve --token sk-proj-madeupmadeupmadeup1234567890", "job_1"),
+        stop("job_1"),
+      ).join();
+      expect(rows).toContain("serve --token");
+      expect(rows).not.toContain("madeup");
+    });
+
+    it("names two of them, and one while another one runs", () => {
+      const both = [begin("npm start", "job_1"), SHOP, begin("npm run api", "job_2")];
+      expect(rowsOf(ADDRESS, ...both, stop("job_2"))).toEqual(["  npm run api was stopped"]);
+      expect(rowsOf(ADDRESS, ...both, stop("job_2"), stop("job_1"))).toEqual([
+        "  npm run api and npm start were stopped",
+      ]);
+    });
+
+    it("is known from an earlier message, and said once: in one row when that was all", () => {
+      const said = (answer: string): RunTally => {
+        const tally = chat();
+        start(tally);
+        run(tally, begin("npm start", "job_1"));
+        run(tally, SHOP);
+        close(tally);
+        start(tally, "stop it");
+        run(tally, stop("job_1"), 2_000);
+        expect(close(tally, answer)).toBe(
+          `✓ 2s · stopped npm start${answer === ADDRESS ? "\n  Start it again to open http://localhost:4973/greeting" : ""}`,
+        );
+        return tally;
+      };
+      said(ADDRESS);
+      const tally = said("It is stopped.");
+      start(tally, "and now the tests");
+      run(tally, shell("npm test"), 1_000);
+      expect(close(tally)).not.toContain("stopped");
+    });
+
+    it("the address is never cut in a small window, and a long command is", () => {
+      const tally = chat({}, 44);
+      start(tally);
+      const long = `node --import tsx ${"part/".repeat(20)}main.ts`;
+      for (const one of [begin(long, "job_1"), SHOP, stop("job_1")]) run(tally, one);
+      const rows = close(tally, ADDRESS).split("\n");
+      expect(rows.join(" ")).toContain("http://localhost:4973/greeting");
+      expect(rows.join(" ")).toMatch(/node --import tsx [\w/ ]+…/u);
+      expect(
+        rowsOf(
+          "Done.",
+          begin(`API_KEY=made-up-value PORT=1 ${long}`, "job_1"),
+          stop("job_1"),
+        ).join(),
+      ).toMatch(/^ {2}node --import tsx /u);
+      for (const row of rows) expect(stringWidth(row)).toBeLessThan(44);
+    });
+  });
+
   it("names three changed files, and counts more of them", () => {
     const tally = chat();
     start(tally);
@@ -1104,15 +1366,67 @@ describe("what stays", () => {
     expect(close(more)).toBe("✓ 5s · changed 4 files, deleted 1 · not tested");
   });
 
+  it("says of files that are as they were before what they are like, not that they changed", () => {
+    const asked: (readonly string[])[] = [];
+    let how: string | undefined = 'as before "add tax to the total"';
+    let columns = 100;
+    const after = (...files: string[]): string | undefined => {
+      const leftAs = (paths: readonly string[]): string | undefined => {
+        asked.push(paths);
+        return how;
+      };
+      const tally = chat({ leftAs }, columns);
+      start(tally, "undo that");
+      for (const file of files) run(tally, edit(file), 2_000);
+      return close(tally);
+    };
+    expect(after("src/cart.ts")).toBe('✓ 2s · cart.ts is as before "add tax to the total"');
+    expect(asked).toEqual([["src/cart.ts"]]);
+    expect(after("a.ts", "b.ts")).toBe('✓ 4s · a.ts and b.ts are as before "add tax to the total"');
+    columns = 40;
+    expect(after("src/cart.ts")).toBe("✓ 2s · cart.ts is as before");
+    columns = 100;
+    how = "as before this message";
+    expect(after("a.ts", "b.ts", "c.ts", "d.ts")).toBe("✓ 8s · 4 files are as before this message");
+    how = undefined;
+    expect(after("src/cart.ts")).toBe("✓ 2s · changed cart.ts · not tested");
+  });
+
+  it("does not hide what failed behind a file that is as before", () => {
+    const missed = (file: string) => ({
+      ...edit(file),
+      state: "failed" as const,
+      output: "the text to replace is not in the file",
+      summary: "the text to replace is not in the file",
+    });
+    const leftAs = (): string => 'as before "add tax"';
+    const other = chat({ leftAs });
+    start(other, "undo that");
+    run(other, edit("login.ts"), 1_000);
+    run(other, missed("other.ts"), 1_000);
+    expect(close(other)).toMatch(
+      /^✗ 2s · login\.ts is as before "add tax" · changing other\.ts failed/u,
+    );
+    // The same file once more, when it is as it was already: nothing is open.
+    const same = chat({ leftAs });
+    start(same, "undo that");
+    run(same, missed("other.ts"), 1_000);
+    run(same, edit("other.ts"), 1_000);
+    run(same, missed("other.ts"), 1_000);
+    expect(close(same)).toBe('✓ 3s · other.ts is as before "add tax"');
+  });
+
   describe("what the row says of the tests comes from the steps", () => {
     type Step = Partial<TuiTool> & { name: string };
     const ran = (command: string, output = "", more: Partial<TuiTool> = {}): Step => ({
       ...shell(command, output),
+      whole: command,
       summary: "exit 0",
       ...more,
     });
     const failed = (command: string, output: string): Step => ({
       ...fails(command, output),
+      whole: command,
     });
     const after = (columns: number, ...steps: Step[]): string => {
       const tally = chat({}, columns);
@@ -1124,6 +1438,8 @@ describe("what stays", () => {
     };
     const job = (name: string): Step => ({ name, detail: "jobId=shell-1", summary: "done" });
     const change = edit("src/login.ts");
+    const AUDIT =
+      "set -o pipefail\ngit diff --check -- login.ts\nnode <<'NODE'\nconst a = \"npm run x\";\nNODE\nnpm test 2>&1 | tail -n 8";
     const good = " Test Files  4 passed (4)\n      Tests  14 passed (14)\n";
     const bad = "      Tests  2 failed | 12 passed (14)\n";
 
@@ -1292,6 +1608,122 @@ describe("what stays", () => {
         "a lint that repairs files after them",
         [change, ran("npm test", good), ran("npm run lint:fix")],
         "✓ 15s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "behind a script that looks at the work once more",
+        [change, ran(AUDIT, good)],
+        "✓ 10s · changed login.ts · tests pass",
+      ],
+      [
+        "the same, and they fail",
+        [change, failed(AUDIT, bad)],
+        "✗ 10s · changed login.ts · tests fail: 2 of 14",
+      ],
+      [
+        "the script in front is fine, and they fail without a number",
+        [
+          change,
+          failed(
+            "set -o pipefail\nnode <<'NODE'\nconsole.log(1);\nNODE\nnpm test 2>&1 | tail -n 3",
+            "npm error location /home/x/shop\nnpm error command failed\nnpm error command sh -c node --test",
+          ),
+        ],
+        "✗ 10s · changed login.ts · tests failed",
+      ],
+      [
+        "their code kept and handed on",
+        [
+          change,
+          failed("npm test > o.txt 2>&1\ncode=$?\ntail -2 o.txt\nexit $code", "   Duration  1s"),
+        ],
+        "✗ 10s · changed login.ts · tests failed",
+      ],
+      [
+        "something in front of them can have failed",
+        [change, failed("npm run build && npm test", "   Duration  1s")],
+        "✗ 10s · changed login.ts · npm run build && npm test failed",
+      ],
+      [
+        "in front of a script that can change files",
+        [change, ran("npm test && node - <<'NODE'\nconsole.log(1);\nNODE", good)],
+        "✓ 10s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "the text of a document is no command",
+        [change, ran("cat > notes.md <<'EOF'\nnpm test\nTests  3 passed (3)\nEOF", good)],
+        "✓ 10s · changed login.ts · ran a command that writes notes.md",
+      ],
+      [
+        "what stands behind the last semicolon was seen",
+        [change, ran("git diff --stat; npm run lint && npm test", good)],
+        "✓ 10s · changed login.ts · tests pass",
+      ],
+      [
+        "what stands in front of the last semicolon was not",
+        [change, ran("npm test; echo finished", good)],
+        "✓ 10s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "the output goes into a file, and the end of it is shown",
+        [change, ran("npm test > out.txt 2>&1; tail -3 out.txt", bad)],
+        "✗ 10s · changed login.ts · tests fail: 2 of 14",
+      ],
+      [
+        "the output of something behind them goes into a file",
+        [change, ran("npm test && node report.js > report.md", good)],
+        "✓ 10s · changed login.ts · tests passed before the last step",
+      ],
+      [
+        "a script that failed",
+        [change, failed("python3 - <<'PY'\nprint(x)\nPY", "NameError")],
+        "✗ 10s · changed login.ts · a Python script failed",
+      ],
+      [
+        "only a script, and it failed",
+        [failed("python3 - <<'PY'\nprint(x)\nPY", "NameError")],
+        "✗ A Python script failed",
+      ],
+      [
+        "a `set +e` in front of them takes the `set -e` back",
+        [change, ran("set -e; ls >/dev/null; set +e; npm test >/dev/null 2>&1; echo done", "done")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "their code kept, and the shell strict again",
+        [
+          change,
+          ran(
+            "set -euo pipefail\nset +e\nnpm test > o.txt 2>&1\ncode=$?\nset -e\ntail -20 o.txt\necho exit $code",
+            good,
+          ),
+        ],
+        "✓ 10s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "a log that their own pipe writes is no change",
+        [change, ran("npm test 2>&1 | tee out.txt", good)],
+        "✓ 10s · changed login.ts · 14 tests pass",
+      ],
+      [
+        "a script in front, and something that says nothing behind them",
+        [
+          change,
+          ran(
+            "node <<'NODE'\nconsole.log(1);\nNODE\nnpm test 2>&1 | tail -n 3\ntrue",
+            "   Duration  1s",
+          ),
+        ],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
+      ],
+      [
+        "nothing goes into a file",
+        [change, ran("npm run lint > /dev/null 2>&1\nnode <<'NODE'\nconsole.log(1);\nNODE")],
+        "✓ 10s · changed login.ts · ran a Node.js script",
+      ],
+      [
+        "tests that ran only if something else failed",
+        [change, ran("npm run lint || npm test", "ok")],
+        "✓ 10s · changed login.ts · tests ran, result not seen",
       ],
       [
         "a check behind a pipe",
@@ -1518,6 +1950,10 @@ describe("what stays", () => {
         "Version 2.1",
         "Do you want to overwrite a.txt? (y/N)",
         "It works as expected",
+        "0 missing translations",
+        "3 required files copied",
+        "Got the expected 12 rows",
+        "You must restart the server to see it",
       ])
         expect(after(120, failed("npm start", line)), line).toBe("✗ npm start failed");
       // The last of many lines is no reason.
@@ -1542,6 +1978,9 @@ describe("what stays", () => {
       expect(after(50, ...steps)).toBe("✓ 15s · changed 2 files · tests pass");
       expect(after(34, ...steps)).toBe("✓ Changed 2 files · tests pass");
       expect(after(24, ...steps)).toBe("✓ Tests pass");
+      const other = [change, ran("npm run build -- --mode production")];
+      expect(after(60, ...other)).toBe("✓ 10s · changed login.ts · ran npm run build");
+      expect(after(30, ...other)).toBe("✓ Changed login.ts");
     });
   });
 
@@ -2606,6 +3045,8 @@ describe("which rows reach the chat", () => {
       "sentinel-budget-society-",
       "sys-access-",
       "sys-payer",
+      "sys-price-of-newest",
+      "sys-local-server",
       "task-permission-restore-",
       "task-permission-start-",
       "unsaved-sign-in-",
@@ -2620,6 +3061,7 @@ describe("which rows reach the chat", () => {
       "evidence-",
       "goal-iter-",
       "mem-",
+      "memory-left-out-",
       "mem-search-",
       "went-on-",
       "progress-label-",
@@ -2643,15 +3085,15 @@ describe("which rows reach the chat", () => {
     `told- steps-not-kept- kept-files- sys-program- refused-answer- refused-answer-why- interrupt-left- sys-starts-on- start-safety- undo- redo- auto-model- auto-model-feedback- auto-model-toggle- autocompact-ask- autocompact-failed- autocompact-hold-
     autocompact-released- autocompact-stopped- bg-follow- bg-runtime-
     browser-grounding-unresolved- browser-profile- cancel-task- candidate-resolution-audit-receipt- candidate-resolution-gate-
-    candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- candidate-verify-resolved- cmd- cmd-empty-turn- ends-
+    candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- beside-ended- candidate-verify-resolved- cmd- cmd-empty-turn- ends-
     cmd-err- cmd-late- cmd-progress- cmd-stop- completion-red-green- computed-result-fidelity-unresolved- connect- connect-busy-
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
-    fanout- free-search- forge- forge-not-attached- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
-    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- hooks-config- img- key-home- lane-settled- local-memory-
+    fanout- free-search- forge- forge-not-attached- forge-unread- sys-long-start- sys-shell-confinement no-command- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
+    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
     managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-
-    normal-turn-goal-stop- not-computed- oauth-login- output-limit- past-turns- pid- pinned- post-answer-audit-budget-exhausted-
+    normal-turn-goal-stop- not-computed- oauth-login- oldest-stay- output-limit- past-turns- pid- pinned- post-answer-audit-budget-exhausted-
     post-turn-failed- provider-recovery-failed- qs- queue-limit- queue-stop- queued- reduced-trust- resume-held- rsi- rsi-error-
     sched-cut-off- sched-refused- sched-skip- sched-stop- sched-unsaved- scheduled-cycle- script-run-recording- sh- sh-err-
     sh-esc- sh-esc-unstopped- shell-cmd- sign-in-host- skills-loaded- skills-withheld- soc-nofinal- soc-nofinal-receipts-
@@ -2985,4 +3427,51 @@ describe("cost", () => {
     expect(tally.steps.total()).toBe(100_000);
     expect(tally.steps.failed()).toBe(25_000);
   }, 60_000);
+});
+
+describe("wide_research", () => {
+  const wide: Partial<TuiTool> & { name: string } = {
+    name: "wide_research",
+    detail: "Which laptop is good?",
+    output: "{}",
+    summary: "3 items",
+  };
+  const closing = (tally: RunTally): string =>
+    tally
+      .message({ id: "a-final-1", role: "assistant", text: "Three laptops." })
+      .find(({ id }) => id.startsWith("run-closed-"))!.text;
+
+  it("is no reading: the row says that nothing was looked up", () => {
+    const tally = chat();
+    start(tally, "compare three laptops");
+    run(tally, wide);
+    expect(closing(tally)).toMatch(/nswered from what the model knows, nothing was looked up$/u);
+    const [step] = tally.steps.page(0, 10, false).filter(({ n }) => n !== undefined);
+    expect(`${step!.word} ${step!.what}`).toBe(
+      "answered from what the model knows, nothing was looked up",
+    );
+  });
+
+  it.each([
+    [60, "✓ Answered from memory, nothing looked up"],
+    [40, "✓ From memory, nothing looked up"],
+  ])("says it whole at %i columns, too", (columns, row) => {
+    const tally = chat({}, columns);
+    start(tally, "compare three laptops");
+    run(tally, wide);
+    expect(closing(tally)).toBe(row);
+  });
+
+  it("beside pages that were opened it is said, too", () => {
+    const tally = chat();
+    start(tally, "compare three laptops");
+    run(tally, {
+      name: "web_fetch",
+      detail: "https://example.test",
+      output: "a",
+      summary: "1 page",
+    });
+    run(tally, wide);
+    expect(closing(tally)).toMatch(/pened 1 page, answered in part from what the model knows$/u);
+  });
 });

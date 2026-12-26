@@ -28,6 +28,7 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
 import { useDevState } from "../drift/DevEvents.js";
 import { Icon } from "../icons/icons.js";
+import { stopHeldKey } from "../input/held-key.js";
 import { typingIn } from "../input/send-focus.js";
 import { ledHere } from "../interrupts/led-here.js";
 import { seconds, type RunLineInput } from "../story/run-line.js";
@@ -200,7 +201,7 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
   const attempt = failed.declared > 1 && failed.declared >= failed.attempts ? `attempt ${failed.attempts} of ${failed.declared}` : failed.attempts > 1 ? `attempt ${failed.attempts}` : undefined;
   const head = [`step ${failed.step}`, attempt, failed.durationMs === undefined ? undefined : seconds(failed.durationMs)].filter(Boolean).join(" · ");
   return (
-    <section className="failure-card" data-testid="failure-card" data-step-node={failed.nodeId} data-cause={cause.kind}>
+    <section className="failure-card" data-testid="failure-card" data-step-node={failed.nodeId} data-cause={cause.kind} onKeyDown={stopHeldKey}>
       <header className="failure-head">
         <Icon name="cross" size={16} />
         <strong>{title(failed.nodeId)} {rejected === undefined ? "failed" : "was rejected"}</strong>

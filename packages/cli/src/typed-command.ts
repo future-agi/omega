@@ -283,7 +283,7 @@ function isQuestion(text: string, env: NodeJS.ProcessEnv): boolean {
 }
 
 /** A key pasted where a command belongs (the printed line masks it). */
-const KEY_STARTS: readonly string[] = ["sk-", "sk_", "gsk_", "xai-", "hf_", "AIza"];
+const KEY_STARTS: readonly string[] = ["sk-", "sk_", "gsk_", "xai-", "hf_", "AIza", "AQ.", "nvapi-", "pplx-", "csk-", "tgp_v1_"];
 /**
  * A key anywhere in a longer text: the way keys begin, a variable with its value, or a long run that mixes small letters, capital letters
  * and digits as no name does. `hf_hub_download`, `sk-learn` and the id of a commit are no keys. The rule for a question that shows its

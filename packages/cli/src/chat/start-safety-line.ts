@@ -13,13 +13,16 @@ import {
 } from "./sandbox-start-line.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
 import { UNCONFINED_SHELL_GATE } from "./status-formatters.js";
+import { nextStartHere } from "./trust-answer-kept.js";
 
 export interface StartSafetyInput {
   readonly mode: ChatPermissionMode;
-  /** The folder is trusted. In any other folder every command and web page asks. */
+  /** The folder is trusted. In any other folder every web page asks, and every command that does more than read. */
   readonly trusted: boolean;
   /** The host's own line about its sandbox, when there is one (`chatSessionSandboxStartLine`). */
   readonly sandboxLine?: string | undefined;
+  /** The folder is no project, so nobody was asked about it (`placeWithoutProject`). */
+  readonly place?: "home" | "other" | undefined;
   /** Instruction files that wait for the person's trust, in discovery order, and what lets them in. */
   readonly withheldFiles?: readonly string[];
   readonly trustFix: string;
@@ -28,11 +31,14 @@ export interface StartSafetyInput {
 /** `who`: under a header that names Omega the line begins with "It". */
 export function startSafetyLine(input: StartSafetyInput, who: "Omega" | "It" = "Omega"): string {
   const line = input.sandboxLine ?? "";
-  const everyCommandAsks = !input.trusted || line.includes(CHAT_SHELL_UNCONFINED_CLAUSE);
+  const asks = line.includes(CHAT_SHELL_UNCONFINED_CLAUSE) ? "every command" : input.trusted ? "most commands that change or send something" : "every command that does more than read";
   const leavesFolder = [CHAT_SHELL_WRITES_UNCONFINED_CLAUSE, CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE];
-  const sentence = MODE_SENTENCE[input.mode](everyCommandAsks);
+  const sentence = MODE_SENTENCE[input.mode](asks);
+  // Said in place of the question that did not come. Every other level says what it does. A header names the folder itself.
+  const isUnasked = !input.trusted && input.mode === "default" && input.place !== undefined;
   const sentences = [
-    `${who} ${sentence}`,
+    !isUnasked ? `${who} ${sentence}`
+      : who === "It" ? "It asks before it does more than read here." : `${PLACE_IN_WORDS[input.place!]}: Omega asks before it does more than read.`,
     ...(input.mode !== "plan" && leavesFolder.some((clause) => line.includes(clause))
       ? ["Commands can also change files outside this folder."]
       : []),
@@ -41,16 +47,18 @@ export function startSafetyLine(input: StartSafetyInput, who: "Omega" | "It" = "
   return sentences.join(" ");
 }
 
-const MODE_SENTENCE: Readonly<Record<ChatPermissionMode, (everyCommandAsks: boolean) => string>> = {
+const PLACE_IN_WORDS = { home: "You are in your home folder", other: "This is no project folder" } as const;
+
+const MODE_SENTENCE: Readonly<Record<ChatPermissionMode, (asks: string) => string>> = {
   // The same words in every folder: in a trusted one its tests, builds and scripts can run, and write there, without a question.
   default: () => "asks before it edits files and before most commands that change or send something.",
-  "auto-edit": (all) =>
-    `edits files without asking, and asks before ${all ? "every command" : "most commands that change or send something"}.`,
+  "auto-edit": (asks) =>
+    `edits files without asking, and asks before ${asks}.`,
   plan: () => "only reads and plans.",
-  "full-access": () => "rarely asks: it changes, runs and deletes without a question.",
+  "full-access": () => "rarely asks: it changes files and runs nearly every command without a question. Files can be lost that way.",
 };
 
-function withheldSentence(files: readonly string[], fix: string): readonly string[] {
+export function withheldSentence(files: readonly string[], fix: string): readonly string[] {
   if (files.length === 0) return [];
   const [first, second] = files;
   const named =
@@ -73,7 +81,7 @@ export function folderTrustStatusLine(input: {
     return `folder: not trusted (${why}). ${untrusted(input)}`;
   }
   const saved = savedDirectoryTrustDecision(input);
-  const next = saved === undefined ? "asks again" : `uses your saved answer, ${ANSWER[saved]}`;
+  const next = saved === undefined ? nextStartHere(input.workspaceRoot, input.env) : `uses your saved answer, ${ANSWER[saved]}`;
   const since =
     inHand === true ? `for this chat; the next one ${next}` : `saved ${decidedAt ?? "earlier"}`;
   return `folder: ${ANSWER[decision]} (${since})${decision === "trusted" ? "" : `. ${untrusted(input)}`}`;
@@ -83,7 +91,7 @@ const ANSWER = { trusted: "trusted", reduced: "not trusted" } as const;
 
 function untrusted(input: { readonly mode: ChatPermissionMode; readonly fix: string }): string {
   const waits = "instruction files, skills and saved approvals are not used";
-  return `${asksForCommands(input.mode) ? "Every command and web page asks first; its" : "Its"} ${waits}. To trust it: ${input.fix}`;
+  return `${asksForCommands(input.mode) ? "Every web page asks first, and every command that does more than read; its" : "Its"} ${waits}. To trust it: ${input.fix}`;
 }
 
 /** In plan mode no command runs, and with full access none asks. */

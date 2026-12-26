@@ -1327,21 +1327,28 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     // The files that the agent wrote in this session are read however long it takes.
     const inTime = <T>(relPath: string, look: Promise<T>): Promise<T | undefined> => sessionManagedPaths.has(relPath) ? look : limit.within(look);
     for (let at = 0; at < scopePaths.length; at += FILES_TOGETHER) {
-      await Promise.all(scopePaths.slice(at, at + FILES_TOGETHER).map(async (relPath) => {
+      const together = await Promise.all(scopePaths.slice(at, at + FILES_TOGETHER).map(async (relPath) => {
         if (limit.passed() && !sessionManagedPaths.has(relPath)) return notRead(relPath);
         const found = find(relPath);
         if (found === undefined) return;
         const stat = await inTime(relPath, lstat(found.absPath, { bigint: true }).catch(() => null));
         if (stat === undefined) return notRead(found.relPath);
-        if (stat?.isFile() !== true) return;
+        return stat?.isFile() === true ? { relPath, found, stat } : undefined;
+      }));
+      // Which files still fit is decided in the order of the list and not in the order in which the disk answers. So a folder that did
+      // not change has the same files left out of each checkpoint.
+      const fitting = together.filter((file) => file !== undefined).filter(({ relPath, found, stat }) => {
         const size = Number(stat.size);
         // What a restore is about to change is held at any size, as /redo has it only from here.
-        if (!held.has(relPath) && (size > MAX_MANIFEST_FILE_BYTES || totalBytes + size > MAX_MANIFEST_TOTAL_BYTES)) {
+        const fits = held.has(relPath) || (size <= MAX_MANIFEST_FILE_BYTES && totalBytes + size <= MAX_MANIFEST_TOTAL_BYTES);
+        if (fits) totalBytes += size;
+        else {
           tooLarge.add(found.relPath);
           largeFiles.add(stat.ino);
-          return;
         }
-        totalBytes += size;
+        return fits;
+      });
+      await Promise.all(fitting.map(async ({ relPath, found, stat }) => {
         const content = await inTime(relPath, readFile(found.absPath));
         if (content === undefined) return notRead(found.relPath);
         for (const key of sameFileKeys(found.relPath, stat)) heldFiles.add(key);

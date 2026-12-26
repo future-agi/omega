@@ -217,7 +217,13 @@ const STEP_VERBS: ReadonlyMap<string, readonly [doing: string, did: string]> = n
       ],
       [["recall"], ["looking up", "looked up"]],
       [["delegate_to_society"], ["starting a team for", "started a team for"]],
-      [["wide_research"], ["reading many things at once", "read many things at once"]],
+      [
+        ["wide_research"],
+        [
+          "answering many things from what the model knows",
+          "answered many things from what the model knows, nothing was looked up",
+        ],
+      ],
     ] as const
   ).flatMap(([names, verbs]) => names.map((name) => [name, verbs] as const)),
 );

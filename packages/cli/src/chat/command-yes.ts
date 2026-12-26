@@ -2,20 +2,26 @@
  * One command line at the approval gate: does an earlier answer of the person cover it, and if not, what can the card
  * offer? The gate's own stops come first; {@link CommandQuestion} says what is left of them.
  */
+import type { Extraction } from "./written-over.js";
 import path from "node:path";
-import { regExpTest } from "../own-fields.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";
 import { REACHES_OUTSIDE } from "./approval-runs-lines.js";
+import { NOT_THE_PROJECTS, onlyTests, type CommandFamily } from "./command-families.js";
 import { GIT_COMMANDS, yesToGit } from "./git-work-card.js";
 import { HELD } from "./held-kinds.js";
 import { familyRule, keptFor, UNTIL_CLOSED } from "./kept-families.js";
 import {
+  exists,
+  lookOf,
+  folderForEdits,
   openFolder,
   objectionToPath,
+  placeIn,
   realPlace,
   type LineChange,
   type OpenFolder,
 } from "./looking-commands.js";
-import { readPlainCommandLine } from "./plain-command-line.js";
+import { readPlainCommandLine, type PlainCommand } from "./plain-command-line.js";
 import type { SessionToolApprovals, Standing } from "./session-tool-approvals.js";
 import type { CardYes } from "./types.js";
 import {
@@ -24,6 +30,7 @@ import {
   kindsOfLine,
   matchFamily,
   nameOfFolder,
+  objectionToPlace,
   whyAlwaysAsked,
   whyAsked,
   worthKeepingAtOnce,
@@ -39,6 +46,8 @@ export interface CommandQuestion {
   readonly cwd: string | undefined;
   /** The git commands of the line that write the repository; they stand in it by their name alone. */
   readonly writes?: readonly string[] | undefined;
+  /** The commands of the line that take files out of an archive or a patch, already looked at. */
+  readonly extractions?: readonly Extraction[] | undefined;
   /** What does not run here with these git commands, such as the project's own checks. A yes covers it once it stood on the card. */
   readonly leaves?: readonly string[] | undefined;
   readonly callId: string;
@@ -52,6 +61,8 @@ export interface CommandQuestion {
   readonly factor: string | undefined;
   /** The line ends programs without knowing whose they are: what the card says first. No answer of before or for later covers it. */
   readonly ends?: string | undefined;
+  /** Changes to files of the project run without a question now: the level is auto-edit. */
+  readonly editsRun?: boolean;
   /** The scripts and tools whose yes was kept after an earlier chat. */
   readonly kept: () => readonly AllowedFamily[];
   /** What the gate has against a line by its text alone: undefined when it is harmless, else its factor or level. */
@@ -93,19 +104,42 @@ const RUNS_TESTS = /\b(?:tests?|vitest|jest|mocha|pytest|rspec|phpunit)\b/iu;
 /** The rating of a line that makes a new file and is harmless otherwise. */
 const WRITES = "writes_workspace_file";
 
-export function answerToCommand(question: CommandQuestion): CommandAnswer {
-  const folder = openFolder(question.root);
+/** `git add . && git status`, and no drive without a folder: `cd C:` goes to the top of the disk in one shell, and nowhere in another. */
+function isNothingButGit(line: string, kinds: LineKinds | undefined): boolean {
+  const commands = readPlainCommandLine(line);
+  return (
+    commands?.every(({ words }) => words[0].text === "git" || words[0].text === "cd") === true &&
+    !regExpTest(/(?:^|[\s"'=])[a-z]:(?![\/])/iu, line) &&
+    kinds?.steps.every(
+      (step) =>
+        step.kind === "looks" || (step.kind === "runs" && step.family.name === GIT_COMMANDS),
+    ) === true
+  );
+}
+
+/** Where lines are read, their kinds; on Windows only those of nothing but git, which the sandbox has read to the end. */
+function readLine(question: CommandQuestion): {
+  readonly folder?: OpenFolder;
+  readonly kinds?: LineKinds | undefined;
+} {
   const { facts } = question.answers;
-  const kinds =
-    folder === undefined
-      ? undefined
-      : kindsOfLine(
-          folder,
-          question.line,
-          question.cwd ?? ".",
-          (file) => facts.isOutputOf(question.key, file),
-          question.writes,
-        );
+  const isOnlyGit = process.platform === "win32" && question.writes !== undefined;
+  const folder = isOnlyGit ? folderForEdits(question.root) : openFolder(question.root);
+  if (folder === undefined) return {};
+  const kinds = kindsOfLine(
+    folder,
+    question.line,
+    question.cwd ?? ".",
+    (file) => facts.isOutputOf(question.key, file),
+    question.writes,
+    question.extractions,
+  );
+  return isOnlyGit && !isNothingButGit(question.line, kinds) ? {} : { folder, kinds };
+}
+
+export function answerToCommand(question: CommandQuestion): CommandAnswer {
+  const { facts } = question.answers;
+  const { folder, kinds } = readLine(question);
   const outputs = (kinds?.steps ?? []).flatMap((step) =>
     step.kind === "makes" && step.output === true ? step.files : [],
   );
@@ -283,6 +317,22 @@ function judge(
       const names = [...new Set(open.map(({ name }) => `"${name}"`))];
       const yesFor = nameOfFolder(folder, open[0]!.place);
       const isGits = open.every(({ name }) => name === GIT_COMMANDS);
+      // What Omega may change without a question, and what would run it then.
+      const own = names.filter((name) => name !== `"${GIT_COMMANDS}"`);
+      const editsToo =
+        own.length > 0 &&
+        (question.editsRun === true || answers.allowsEditsOf([open[0]!.place], forEdits));
+      const canChange = own.every((name) => regExpTest(RUNS_TESTS, name))
+        ? "the tests and run them"
+        : own.length === 1
+          ? `what ${own[0]} uses and run it`
+          : `what ${listed(own)} use and run them`;
+      const testsOnly =
+        !makes &&
+        kinds.steps.every(
+          (step) =>
+            step.kind !== "runs" || onlyTestsTheProject(folder, step.family, question.rate, line),
+        );
       return {
         changes: [],
         card: {
@@ -290,19 +340,18 @@ function judge(
           place: yesFor,
           again: `don't ask again for ${listed(names)} ${open.every((one) => keptFor(one, standing) !== undefined) ? "in this chat" : UNTIL_CLOSED}`,
           brief: listed(names),
+          ...(testsOnly || (isGits && standing.trustedFolder && isNothingButGit(line, kinds))
+            ? { chatFirst: true }
+            : {}),
           note: `Also covered: ${listed(open.map(({ name }) => name))} with plain options and with other files of ${yesFor}${open.some(({ name }) => regExpTest(NAMES_A_FILE, name)) ? ", also after the file has changed" : ""}. Other commands and other folders still ask.`,
           ...(isGits ? yesToGit(yesFor) : {}),
           ...leftOut,
           beware: [
             ...(leftOut.beware ?? []),
-            ...(standing.fenced || isGits
-              ? []
-              : [
-                  REACHES_OUTSIDE,
-                ]),
-            ...(answers.allowsEditsOf([open[0]!.place], forEdits)
+            ...(standing.fenced || isGits ? [] : [REACHES_OUTSIDE]),
+            ...(editsToo
               ? [
-                  `Omega may already change files here. With 2 it can also change ${open.every(({ name }) => regExpTest(RUNS_TESTS, name)) ? "the tests and run them" : `${listed(names)} and run it`} without asking.`,
+                  `Omega may already change files here. With the yes for this chat it can also change ${canChange} without asking.`,
                 ]
               : []),
           ],
@@ -338,6 +387,226 @@ function judge(
     return { changes: [], card: shown };
   }
   return { changes: [], card };
+}
+
+/** Tools that test, check or build a project and write nothing but what they build. Closed: every other program does more. */
+const KNOWN_TOOLS: Readonly<Record<string, RegExp>> = {
+  ...{
+    vitest: /^(?:run|watch|--.*|-.*)?$/u,
+    jest: /^/u,
+    mocha: /^/u,
+    ava: /^/u,
+    jasmine: /^/u,
+    uvu: /^/u,
+  },
+  ...{
+    tap: /^(?:run)?$/u,
+    playwright: /^test$/u,
+    cypress: /^run$/u,
+    pytest: /^/u,
+    rspec: /^/u,
+    phpunit: /^/u,
+  },
+  ...{
+    tsc: /^/u,
+    "vue-tsc": /^/u,
+    tsd: /^/u,
+    eslint: /^/u,
+    oxlint: /^/u,
+    stylelint: /^/u,
+    "svelte-check": /^/u,
+  },
+  ...{
+    prettier: /^/u,
+    biome: /^(?:check|lint|ci)$/u,
+    ruff: /^check$/u,
+    mypy: /^/u,
+    pyright: /^/u,
+    flake8: /^/u,
+  },
+  ...{
+    vite: /^build$/u,
+    next: /^(?:build|lint)$/u,
+    nuxt: /^build$/u,
+    astro: /^(?:build|check)$/u,
+    tsup: /^/u,
+    rollup: /^/u,
+  },
+  ...{ webpack: /^/u, node: /^--test$/u, bun: /^test$/u, deno: /^(?:test|check|lint)$/u },
+  ...{
+    cargo: /^(?:test|check|build|clippy)$/u,
+    go: /^(?:test|vet|build)$/u,
+    mvn: /^(?:test|compile|verify)$/u,
+  },
+};
+/** With these such a tool changes files that the person wrote, or writes where the script says. */
+const CHANGES_FILES =
+  /^(?:--(?:fix\S*|write|apply\S*|unsafe|update\S*|out\S*|output\S*|reportOnFailure\S*|coverageDirectory\S*|declarationDir\S*|dir\S*|init)|-[wuo])$/iu;
+/** Folders that hold what was built. */
+const IS_BUILT = /^(?:\.\/)?(?:dist|build|out|coverage)(?:\/[\w.-]+)*\/?$/u;
+/** They start other scripts of package.json by their names, and those are among the texts that are looked at. */
+const STARTS_SCRIPTS = /^(?:run-s|run-p|npm-run-all2?)$/u;
+const NAMES_SCRIPT = /^(?:npm:)?[\w:.*-]+$/u;
+const OPTION_OF_STARTER =
+  /^(?:-[pslcknr]+|--(?:parallel|sequential|print-label|continue-on-error|race|silent|raw|kill-others(?:-on-fail)?))$/u;
+/** Options of concurrently that name and colour its rows. */
+const LABELS = /^(?:-[ncp]|--(?:names|prefix|prefix-colors))$/u;
+/** Options without a value: the word behind one is a file that the tool looks at. */
+const FLAGS =
+  /^(?:--(?:quiet|coverage|cache|check|list-different|recursive|strict|verbose|silent|watch|run|bail|ci|runInBand|passWithNoTests|noEmit|test|colou?r|all|pretty|skipLibCheck|fail-fast|exit|parallel|if-present|no-[\w-]+)|-[qvxslbA]+|-(?:race|short))$/u;
+/** Options that name what a tool reads: its settings, the files it leaves out, and what it measures. */
+const ONLY_READS =
+  /^(?:-[pcb]|--(?:project|config|build|ext|ignore|ignore-path|ignore-pattern|cov))$/u;
+const PLAIN_SETTING = /^(?:NODE_ENV|CI|TZ|NO_COLOR|FORCE_COLOR|BABEL_ENV)=[\w./-]*$/u;
+
+/**
+ * Whether the words behind a tool leave the files of the project alone. An option that names one of them can empty it, write over it
+ * or start it: `--basetemp=data`, `--file data/keep.txt`, `-r ./clean.js`. What is built, and what is not there yet, is no loss.
+ */
+function leavesFilesAlone(args: readonly string[], dir: string): boolean {
+  return args.every((word, at) => {
+    if (!word.startsWith("-") || word === "--") return true;
+    const cut = word.indexOf("=");
+    const name = cut < 0 ? word : word.slice(0, cut);
+    const next = args[at + 1] ?? "";
+    const value = cut >= 0 ? word.slice(cut + 1) : next.startsWith("-") ? "" : next;
+    const isBuilt = regExpTest(IS_BUILT, value);
+    if (regExpTest(CHANGES_FILES, name))
+      return regExpTest(/^(?:--out|--output|--coverageDirectory|-o$)/iu, name) && isBuilt;
+    const isOwn = (one: string): boolean =>
+      one !== "" && !regExpTest(IS_BUILT, one) && exists(path.resolve(dir, one));
+    // `-ddata` is `-d data`.
+    if (cut < 0 && regExpTest(/^-[A-Za-z][\w./]/u, name) && isOwn(name.slice(2))) return false;
+    if (regExpTest(ONLY_READS, name) || (cut < 0 && regExpTest(FLAGS, name))) return true;
+    return !isOwn(value);
+  });
+}
+
+/** `npm run lint -- --fix`: whether the words behind the name of a script change nothing about what it does. */
+function onlyStartsScript(manager: string, args: readonly string[], dir: string): boolean {
+  if (manager !== "npm") return leavesFilesAlone(args, dir);
+  // npm keeps what stands in front of the `--` for itself.
+  const end = args.indexOf("--");
+  const own = end < 0 ? args : args.slice(0, end);
+  const isKnown = own.every(
+    (word, at) =>
+      regExpTest(/^(?:-ws|-s|--(?:workspaces|silent|if-present|include-workspace-root))$/u, word) ||
+      regExpTest(/^(?:-w|--workspace)(?:=[\w@./-]+)?$/u, word) ||
+      (regExpTest(/^(?:-w|--workspace)$/u, own[at - 1] ?? "") && !word.startsWith("-")),
+  );
+  return isKnown && leavesFilesAlone(end < 0 ? [] : args.slice(end + 1), dir);
+}
+
+/** `concurrently 'npm:lint' 'vitest run'`: each of its words is a line of its own. */
+function onlyStartsKnown(folder: OpenFolder, args: readonly string[], dir: string): boolean {
+  return args.every((word, at) => {
+    if (regExpTest(LABELS, args[at - 1] ?? "")) return true;
+    if (regExpTest(LABELS, word) || regExpTest(/^--(?:names|prefix|prefix-colors)=/u, word))
+      return true;
+    if (word.startsWith("-")) return regExpTest(OPTION_OF_STARTER, word);
+    return (
+      (word.startsWith("npm:") && regExpTest(NAMES_SCRIPT, word)) ||
+      isKnownScript(folder, word, dir)
+    );
+  });
+}
+
+/** Whether one command of a script is such a tool, only looks, or starts another script whose text is looked at too. */
+function isKnownStep(folder: OpenFolder, command: PlainCommand, dir: string): boolean {
+  if (command.output !== undefined) return false;
+  if (!command.variables.every((one) => regExpTest(PLAIN_SETTING, one))) return false;
+  let words = command.words.map(({ text }) => text);
+  if (command.words[0].text === "cd" || lookOf(folder, command, dir).looks) return true;
+  if (words[0] === "cross-env") {
+    words = words.slice(1);
+    while (regExpTest(PLAIN_SETTING, words[0] ?? "")) words = words.slice(1);
+  }
+  // Coverage around the tests, and a tool that lies in the project.
+  if (["c8", "nyc"].includes(words[0] ?? "")) {
+    const tool = words.findIndex((word, at) => at > 0 && !word.startsWith("-"));
+    if (tool < 0 || !leavesFilesAlone(words.slice(1, tool + 1), dir)) return false;
+    // `nyc --temp-dir data mocha`: the word behind an option can be its value, and then the tool is another one.
+    if (words.slice(1, tool).some((word) => !word.includes("=") && !regExpTest(FLAGS, word)))
+      return false;
+    words = words.slice(tool);
+  }
+  if (words[0] === "npx" && words[1] === "--no-install") words = words.slice(2);
+  else if (words[0] === "npx" || (words[0] === "pnpm" && words[1] === "exec"))
+    words = words.slice(words[0] === "npx" ? 1 : 2);
+  else if (["npm", "pnpm", "yarn", "bun"].includes(words[0] ?? "") && words[1] !== undefined) {
+    const isRun = ["run", "run-script"].includes(words[1]);
+    const isScript =
+      isRun || ["test", "t"].includes(words[1]) || onlyTests(words.slice(0, 2).join(" "));
+    if (isScript && !(words[0] === "bun" && words[1] === "test")) {
+      if (isRun && !regExpTest(NAMES_SCRIPT, words[2] ?? "")) return false;
+      return onlyStartsScript(words[0]!, words.slice(isRun ? 3 : 2), dir);
+    }
+  }
+  const [program = "", ...rest] = words;
+  if (program === "concurrently") return onlyStartsKnown(folder, rest, dir);
+  if (regExpTest(STARTS_SCRIPTS, program))
+    return rest.every((word) =>
+      regExpTest(word.startsWith("-") ? OPTION_OF_STARTER : NAMES_SCRIPT, word),
+    );
+  if (!leavesFilesAlone(rest, dir)) return false;
+  if (regExpTest(/^python3?$/u, program))
+    return rest[0] === "-m" && ["pytest", "unittest", "mypy"].includes(rest[1] ?? "");
+  // Each word of mvn is a goal, and `exec:java` starts a program.
+  if (program === "mvn")
+    return (
+      rest.length > 0 &&
+      rest.every((word) => regExpTest(/^(?:test|compile|verify|-q|-B|-ntp)$/u, word))
+    );
+  return Object.hasOwn(KNOWN_TOOLS, program) && regExpTest(KNOWN_TOOLS[program]!, rest[0] ?? "");
+}
+function isKnownScript(folder: OpenFolder, text: string, dir: string): boolean {
+  // `@vitest run` in a Makefile is not shown when it runs, and `-` lets make go on.
+  const rows = regExpReplace(text, /(^|\n)[ \t]*[@+-]+/gu, "$1");
+  return readPlainCommandLine(rows)?.every((one) => isKnownStep(folder, one, dir)) === true;
+}
+
+/**
+ * Whether a script or tool only tests, checks or builds the project: by its name, by the files it is told to take, and by what the
+ * project itself says it runs. That has to be made of known tools: `node clean.js`, `bash x.sh` and `make x` start a program of the
+ * project, and nobody has read what that does. What the tests themselves do is not read either.
+ */
+function onlyTestsTheProject(
+  folder: OpenFolder,
+  { name, place, yesFor, names, starts = [], isPartlyRead }: CommandFamily,
+  rate: CommandQuestion["rate"],
+  line: string,
+): boolean {
+  return (
+    onlyTests(name) &&
+    // Their rows, and the file in the project that starts them, can hold anything.
+    !regExpTest(/^(?:make |\.\/)/u, name) &&
+    isPartlyRead !== true &&
+    !regExpTest(/\s(?:--fix\S*|--write|--update\S*|-[wu])(?=\s|$)/u, line) &&
+    !regExpTest(NOT_THE_PROJECTS, placeIn(folder.root, place) ?? "") &&
+    [place, ...names].every((one) => objectionToPlace(yesFor, one) === undefined) &&
+    starts.every(
+      ({ text, dir, isFile }) =>
+        isFile !== true &&
+        isKnownScript(folder, text, dir) &&
+        rate(text) === undefined &&
+        staysInside(folder, text, dir),
+    )
+  );
+}
+
+/** Whether every place that a text of the project names lies in the open folder. What only the shell can say counts as outside. */
+function staysInside(folder: OpenFolder, text: string, dir: string): boolean {
+  if (regExpTest(/[$`%]|:\/\//u, text)) return false;
+  return text.split(/[\s'"`;|&()<>{},=:]+/u).every((word) => {
+    if (word === "/dev/null" || !regExpTest(/[\\/~]|^\.\.$/u, word)) return true;
+    // `-C../x` and `a/../x` count by what stands behind the first `..`.
+    const up = word.search(/(?<!\.)\.\.(?:[\\/]|$)/u);
+    const named = up < 0 ? word.split(/[*?[]/u)[0]! : word.slice(up);
+    return (
+      !regExpTest(/^[~\\]/u, named) &&
+      objectionToPath(folder, dir, { text: named, pattern: false }) === undefined
+    );
+  });
 }
 
 const asSentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

@@ -40,27 +40,49 @@ export function createUnfinishedTurn(
   let steps = createRunningSteps(folder);
   let isSaid = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let later: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> = Promise.resolve();
   let again = false;
   let busy = false;
-  let lastMs = 0;
+  /** What the last look at the steps took, and the last write of the whole chat; when that one had ended. */
+  let stepsMs = 0;
+  let saveMs = 0;
+  let savedAt = 0;
   let read: Parameters<UnfinishedTurn["note"]>[0] | undefined;
   const plan = (): void => {
-    timer = setTimeout(write, Math.max(FIRST_WAIT_MS, lastMs * REST_PER_WRITE));
+    timer = setTimeout(write, Math.max(FIRST_WAIT_MS, stepsMs * REST_PER_WRITE));
     timer.unref?.();
   };
-  const write = (): void => {
+  const stopWaiting = (): void => {
+    for (const waiting of [timer, later]) if (waiting !== undefined) clearTimeout(waiting);
     timer = undefined;
+    later = undefined;
+  };
+  const write = (): void => {
+    stopWaiting();
     const now = read?.();
     if (now === undefined) return;
     const started = Date.now();
     const row = endedTurnRow(TURN_LOST, now, { note: LAST_STEPS_CAN_BE_MISSING });
     if (row === undefined) return;
-    busy = true;
     const own = steps;
-    writing = save(own.keep(row))
+    const kept = own.keep(row);
+    stepsMs = Date.now() - started;
+    if (!own.isDue()) return;
+    // Only the whole chat rests: the steps stand in their files already.
+    const begun = Date.now();
+    const rest = savedAt + saveMs * REST_PER_WRITE - begun;
+    if (busy) again = true;
+    else if (rest > 0) {
+      later = setTimeout(write, rest);
+      later.unref?.();
+    }
+    if (busy || rest > 0) return;
+    busy = true;
+    writing = save(kept)
       .then(
         (saved) => {
+          if (isWritten(saved)) own.isSaved();
           if (isOfDeletedChat(saved)) own.wipe();
           if (own !== steps || !own.hasFailed() || isSaid) return;
           isSaid = true;
@@ -70,21 +92,20 @@ export function createUnfinishedTurn(
       )
       .then(() => {
         busy = false;
-        lastMs = Date.now() - started;
-        if (again && read !== undefined) plan();
+        savedAt = Date.now();
+        saveMs = savedAt - begun;
+        if (again && read !== undefined && timer === undefined) plan();
         again = false;
       });
   };
   return {
     note(next) {
       read = next;
-      if (busy) again = true;
-      else if (timer === undefined) plan();
+      if (timer === undefined) plan();
     },
     end() {
       read = undefined;
-      if (timer !== undefined) clearTimeout(timer);
-      timer = undefined;
+      stopWaiting();
       steps = createRunningSteps(folder);
       isSaid = false;
       return writing;
@@ -92,6 +113,10 @@ export function createUnfinishedTurn(
     wipe: () => steps.wipe(),
   };
 }
+
+/** The store can be busy, or the disk full: a save does not throw then, it says so, and the next step tries again. */
+const isWritten = (saved: unknown): boolean =>
+  typeof saved !== "object" || saved === null || ownField(saved, "saved") !== false;
 
 /** What a save says when another window has deleted the chat (session-controls.ts). */
 const isOfDeletedChat = (saved: unknown): boolean =>

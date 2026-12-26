@@ -3216,10 +3216,14 @@ async def _edit_subgraph_state(graph, saver, config, fields, namespace, refused,
     subgraph = next((child for name, child in graph.get_subgraphs(namespace=declared, recurse=True) if name == declared), None)
     builder = getattr(subgraph, "builder", None)
     update = fields["update"]
-    if builder is None or not isinstance(update, dict) or any(
-            not isinstance(key, str) or key not in builder.schemas[builder.state_schema] or key not in builder.channels
-            for key in update):
+    if builder is None or not isinstance(update, dict):
         raise ValueError("Invalid LangGraph subgraph state update keys")
+    fields_of = [key for key in builder.schemas[builder.state_schema] if key in builder.channels]
+    if any(key not in fields_of for key in update):
+        # The graph's own names only, never the one that was sent.
+        shown = [key for key in fields_of if not key.startswith("__")]
+        raise _PublicValueError("This nested graph has no such field. " + (
+            f"It has: {', '.join(shown[:30])}{' and more' if len(shown) > 30 else ''}." if shown else "It has none that can be changed."))
     if "as_node" in fields and (not isinstance(fields["as_node"], str) or fields["as_node"] not in builder.nodes):
         raise ValueError("Expected a declared writable LangGraph state edit node")
     if historical:

@@ -838,9 +838,11 @@ describe("Composer history recall (rendered - proves the App-to-Composer history
 
   it("FIX.2 — ↑ past a `/command` entry keeps walking history (the slash menu must NOT trap ↑/↓)", async () => {
     const { stdin, lastFrame } = render(<HistoryHarness history={["older prompt", "/society-mode"]} />);
-    stdin.write(UP); // recalls "/society-mode" (newest) — must NOT open+trap the slash menu
+    stdin.write(UP); // the person's own words come before a command
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("older prompt"));
+    stdin.write(UP); // recalls "/society-mode" — must NOT open+trap the slash menu
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/society-mode"));
-    stdin.write(UP); // ↑ again must continue history to the older entry, not navigate a slash menu
+    stdin.write(`${String.fromCharCode(27)}[B`); // ↓ must go on through the history, not navigate a slash menu
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("older prompt"));
   });
 });
@@ -1837,6 +1839,16 @@ describe("Composer — W4-06 paste-collapse token stays atomic under undo/redo/y
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines"));
     stdin.write(CTRL_Y); // yank it back — still one atomic token
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
+  });
+
+  it("Ctrl-L draws the screen again where no paste stands under the cursor, and keeps the text", async () => {
+    const drawn = vi.fn();
+    const { stdin, lastFrame } = render(
+      <Composer theme={defaultTuiTheme} value="half a message" onChange={() => {}} onSubmit={() => {}} onDrawAgain={drawn} />,
+    );
+    stdin.write("\x0c");
+    await vi.waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+    expect(lastFrame() ?? "").toContain("half a message");
   });
 
   it("Ctrl-L expands a paste token in place for inspection", async () => {

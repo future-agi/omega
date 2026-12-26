@@ -24,7 +24,7 @@
 import { cellsAtMost } from "ink";
 import wrapAnsi from "wrap-ansi";
 import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
-import { widthMayVary } from "../cell-width.js";
+import { followWideSigns, laidOut, widthMayVary } from "../cell-width.js";
 import { fileOfAddress } from "./answer-files.js";
 import { receiptCellWidth } from "./receipt-layout.js";
 import { BOX_DRAWING_RE, codeBlockGaps, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
@@ -126,7 +126,8 @@ function wrapLine(line: string, columns: number): string[] {
 
 /** Any line, laid out as Ink does it: word wrap, then again where a row can take more cells than there are. */
 function wrapLikeInk(line: string, columns: number, width = columns): string[] {
-  const rows = wrapAnsi(line, width, { trim: false, hard: true }).split("\n");
+  const wrapped = laidOut(line, (text) => wrapAnsi(text, width, { trim: false, hard: true }));
+  const rows = wrapped.split("\n");
   if (!widthMayVary(line)) return rows;
   const most = Math.max(...rows.map((row) => cellsAtMost(row)));
   if (most <= columns || width <= 1) return rows;
@@ -136,6 +137,10 @@ function wrapLikeInk(line: string, columns: number, width = columns): string[] {
 
 /** wrap-ansi takes up to a millisecond a line, and each new line of a reply counts all the lines before it again. */
 const joinedLines = new Map<string, readonly string[]>();
+followWideSigns(() => {
+  characterCells.clear();
+  joinedLines.clear();
+});
 const MAX_JOINED_LINES = 1000;
 
 function wrapJoinedLine(line: string, columns: number): readonly string[] {

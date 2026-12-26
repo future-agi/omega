@@ -44,6 +44,8 @@ async function serve(options: {
   reached?: ReturnType<typeof barrier>; hold?: ReturnType<typeof barrier>;
   /** Native history rows (newest first) by subgraph namespace; a namespace not listed answers the bridge's fixed 500. */
   subgraphs?: Record<string, NativeRow[]>;
+  /** The project's secret values, and what the root graph holds beside its count. */
+  secrets?: string[]; holds?: Record<string, unknown>;
   /** What the thread shows as open (native_pending_interrupts of adapters/langgraph.py); the run then asks under the id int-a. */
   open?: (head: string) => { checkpoint_id: string | null; interrupts: Array<{ id: string }>; edited_head?: string } | undefined
 } = {}) {
@@ -101,7 +103,8 @@ async function serve(options: {
       }
       const update = fields.update as Record<string, unknown>;
       if (fields.as_node === "missing" || Object.hasOwn(update, "unknown")) {
-        return sse(frame("error", { message: "Invalid LangGraph state update, node or checkpoint", code: "invalid_state_update" }));
+        // A nested graph names its own fields (langgraph.py _edit_subgraph_state).
+        return sse(frame("error", { message: typeof fields.checkpoint_ns === "string" ? "This nested graph has no such field. It has: count." : "Invalid LangGraph state update, node or checkpoint", code: "invalid_state_update" }));
       }
       remember(["native_two"], { count: update.count, edited: true }, typeof fields.checkpoint_ns === "string" ? fields.checkpoint_ns : "");
       return sse((options.malformedIdentity ? "" : frame("checkpoint", { checkpointId: `sdk-${nativeHead}`, next: ["native_two"] }))
@@ -113,7 +116,7 @@ async function serve(options: {
       return sse(frame("error", { message: "The LangGraph pause could not be checked in time; nothing was changed, so the same request can be sent again", code: "pause_proof_timeout" }));
     }
     nodesRun += 1;
-    remember(options.interrupted ? ["native_one"] : [], { count: nodesRun });
+    remember(options.interrupted ? ["native_one"] : [], { ...options.holds, count: nodesRun });
     return sse(frame("update", { node: "native_one", data: { event: "graph_update" } })
       + (request.checkpointIdentity ? frame("checkpoint", { checkpointId: `sdk-${nativeHead}`, next: options.interrupted ? ["native_one"] : [] }) : "")
       + (options.interrupted ? frame("interrupt", options.open === undefined ? { value: { question: "Approve?" } }
@@ -147,7 +150,7 @@ async function serve(options: {
   const project = options.remote ? remoteProject({ root, name: "Native state edits", source: "manifest", secretValues: [], tracing: "off", entries: [
     { ...described, body: { workflow: body.workflow, agents: [], tools: [], runnable: true } }
   ] }, 1, execute, undefined, undefined, undefined, undefined, (_generation, request) => bridge.history(entry.id, request.threadId, request.limit, undefined, request.checkpointNs))
-    : { root, name: "Native state edits", source: "manifest" as const, secretValues: [], entries: [{ ...described, body }] };
+    : { root, name: "Native state edits", source: "manifest" as const, secretValues: options.secrets ?? [], entries: [{ ...described, body }] };
   const server = await startStudioServer({ devStore, project });
   cleanups.push(async () => { await server.close(); devStore.close(); });
   const client = new StudioClient({ baseUrl: server.url, token: server.token });
@@ -549,6 +552,18 @@ describe("native bridge thread state update (scripted transport)", () => {
     expect(written.run.lineage).toMatchObject({ relation: "fork", parentRunId: first.id });
   });
 
+  it("a run that waits takes another change of its nested graph after a first one, and after one that was refused", async () => {
+    const { client, thread, first, requests } = await serve({ interrupted: true });
+    const change = (values: Record<string, unknown>) => write(client, thread.id, { values, checkpointId: first.lastCheckpointId!, checkpointNs: "sub:task-1" });
+    await expect(change({ unknown: 1 })).rejects.toMatchObject({ status: 422, code: "invalid_request", message: "This nested graph has no such field. It has: count." });
+    for (const count of [7, 8]) expect((await change({ count })).run.status).toBe("succeeded");
+    expect(requests.slice(1).map((request) => request.resume)).toEqual([{ unknown: 1 }, { count: 7 }, { count: 8 }].map((update) => (
+      { __omega_command__: { update, checkpoint_id: "sdk-1", checkpoint_ns: "sub:task-1" } })));
+    // The question can still be answered.
+    await client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } });
+    expect(requests).toHaveLength(5);
+  });
+
   it("an update that names a waiting checkpoint that is no longer the head still answers checkpoint_not_found", async () => {
     const { client, thread, first } = await serve({ interrupted: true });
     const staleHead = first.lastCheckpointId!;
@@ -822,6 +837,38 @@ describe("bridge thread subgraph reads by checkpointNs (scripted transport)", ()
     for (const item of page.items) expect(item).not.toHaveProperty("native");
     // Only the namespace read reaches the graph: no snapshot read at a native id taken from the subgraph's values.
     expect(historyRequests.slice(before)).toEqual([{ entryId: "graph", limit: 100, checkpoint_ns: NS }]);
+  });
+
+  describe("a hidden value that is sent back", () => {
+    const secrets = ["mail-51c0-for-tests", "pay-9e2b-for-tests"], HIDDEN = "[redacted]";
+    const MAIL = { name: "mail", key: secrets[0]! }, PAY = { name: "pay", key: secrets[1]! }, holds = { creds: [MAIL, PAY] };
+    const shown = { mail: { ...MAIL, key: HIDDEN }, pay: { ...PAY, key: HIDDEN } };
+    const sentOn = (requests: BridgeRunRequest[]) => (requests.at(-1)!.resume as { __omega_command__: { update: unknown } }).__omega_command__.update;
+    const nested = { checkpoint_id: "sdk-n", parent_checkpoint_id: null, checkpoint_ns: NS, next: ["inner"], values: holds };
+
+    it.each([["the thread's own state", {}], ["a nested graph's", { checkpointNs: NS }]])("goes to the graph as what its own entry holds there: %s", async (_name, where) => {
+      const { client, thread, requests } = await serve({ secrets, holds, subgraphs: { [NS]: [nested] } });
+      const edit = (values: unknown) => write(client, thread.id, { values, asNode: "inner", ...where } as StudioThreadStateUpdate);
+      const before = requests.length;
+      for (const [values, words] of [
+        [{ creds: [{ ...shown.pay, name: "sms" }] }, "creds.0.key holds [redacted], and it is not clear which value it stands for. Type the value to use."],
+        // The graph can add what is sent to the list that it has: this is a new entry then, and never gets another one's key.
+        [{ creds: [shown.mail, { ...shown.pay, name: "sms" }] }, "creds.0.key holds [redacted], and it is not clear which value it stands for. Type the value to use."],
+        [{ note: HIDDEN }, "note holds [redacted], which stands for a hidden value. Type the value to use, or take it out."],
+        [{ creds: [{ [HIDDEN]: 1 }] }, "creds.0 has a name that holds [redacted], which stands for a hidden value. Type the name to use, or take it out."]
+      ] as const) await expect(edit(values)).rejects.toMatchObject({ status: 422, code: "invalid_request", message: words });
+      expect(requests).toHaveLength(before);
+      await edit({ creds: [shown.pay, shown.mail] });
+      expect(sentOn(requests)).toEqual({ creds: [PAY, MAIL] });
+    });
+
+    it("is refused where the graph cannot be read, and is a text like any other where nothing is hidden", async () => {
+      const unread = await serve({ secrets, holds, subgraphs: {} });
+      await expect(write(unread.client, unread.thread.id, { values: { creds: [shown.pay] }, checkpointNs: NS })).rejects.toMatchObject({ status: 422, message: expect.stringContaining("creds.0.key holds [redacted]") });
+      const plain = await serve({ secrets, holds: { creds: [] } });
+      await write(plain.client, plain.thread.id, { values: { note: HIDDEN }, asNode: "inner" });
+      expect(sentOn(plain.requests)).toEqual({ note: HIDDEN });
+    });
   });
 
   it("a state write into a namespace without a checkpointId reaches the graph (the shared parser leaves that rule to native workflows)", async () => {

@@ -887,7 +887,7 @@ describe("consent cards on a slow screen", () => {
   ])("the trust card %s", async (_, offset) => {
     const screen = slowScreen();
     const decided = vi.fn();
-    screen.watch("Not now, ask me before every step");
+    screen.watch("Not now, allow nothing more");
     screen.instance.rerender(
       <Frame>
         <TrustPrompt
@@ -902,6 +902,8 @@ describe("consent cards on a slow screen", () => {
     await new Promise((resolve) => setTimeout(resolve, 50)); // the input that waited is read
     screen.rest(QUESTION_NEW_MS + offset);
     await screen.press(" ");
+    await keyAlone();
+    await screen.press(`${ESC}[B`); // Space takes the mark away
     await keyAlone();
     await screen.press(ENTER);
     await keyAlone();

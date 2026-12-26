@@ -54,6 +54,56 @@ export function overlayProviderRefusal(
   return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;
 }
 
+/**
+ * The models that this run knows for own addresses whose entries name none, the one to begin with first: from the command line, the settings,
+ * `/model`, or the address itself. The file stays as it is.
+ */
+const namedHere = new Map<string, readonly string[]>();
+
+const placeOf = ({ id, baseUrl }: MergedOverlayProvider): string => `${id}\n${baseUrl}`;
+
+const hasNoModel = (provider: MergedOverlayProvider, registry: MergedModelRegistry): boolean =>
+  provider.defaultModel === undefined &&
+  overlayModelsForVendor(provider.id, registry).length === 0 &&
+  !namedHere.has(placeOf(provider));
+
+/** The entry of an address that lacks nothing but a model; undefined for one that has a model, or that may not be used. */
+export function unlistedProvider(
+  id: string,
+  env: NodeJS.ProcessEnv = process.env,
+): MergedOverlayProvider | undefined {
+  const registry = loadModelRegistry({ env });
+  const wanted = id.trim().toLowerCase();
+  const provider = registry.providers.find((entry) => entry.id === wanted);
+  return provider !== undefined &&
+    hasNoModel(provider, registry) &&
+    overlayProviderRefusal(provider, registry, env) === undefined
+    ? provider
+    : undefined;
+}
+
+/**
+ * From here on this run uses the address `id` with these models, the first one to begin with. Nothing changes for one that has a model, but
+ * with `replaces` they take the place of what this run knew before: a name can have a slip in it.
+ */
+export function nameUnlistedModels(
+  id: string,
+  models: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  { replaces = false }: { readonly replaces?: boolean } = {},
+): void {
+  const names = models.map((model) => model.trim()).filter((name) => name !== "");
+  const provider = names.length === 0 ? undefined : replaces ? loadModelRegistry({ env }).providers.find((entry) => entry.id === id) : unlistedProvider(id, env);
+  if (provider !== undefined) namedHere.set(placeOf(provider), names);
+}
+
+/** The models of a provider of the files: the ones filed there, else the ones this run knows. */
+export function modelsOfOverlayProvider(id: string, registry: MergedModelRegistry): readonly string[] {
+  const filed = overlayModelsForVendor(id, registry).map((model) => model.id);
+  const provider = filed.length > 0 ? undefined : registry.providers.find((entry) => entry.id === id);
+  return provider === undefined ? filed : (namedHere.get(placeOf(provider)) ?? []);
+}
+
 /** Why an overlay provider is not offered, or undefined when it is. */
 export function overlayProviderInactiveReason(
   provider: MergedOverlayProvider,
@@ -62,10 +112,7 @@ export function overlayProviderInactiveReason(
 ): string | undefined {
   const refusal = overlayProviderRefusal(provider, registry, env);
   if (refusal !== undefined) return refusal;
-  if (
-    provider.defaultModel === undefined &&
-    overlayModelsForVendor(provider.id, registry).length === 0
-  ) {
+  if (hasNoModel(provider, registry)) {
     return `no models yet (omega models add <id> --provider ${provider.id}, or omega providers discover ${provider.id})`;
   }
   return undefined;
@@ -127,7 +174,7 @@ export function overlayCustomProviders(
   const out: CustomProviderDef[] = [];
   for (const provider of registry.providers) {
     if (overlayProviderInactiveReason(provider, registry, env) !== undefined) continue;
-    const models = overlayModelsForVendor(provider.id, registry).map((model) => model.id);
+    const models = modelsOfOverlayProvider(provider.id, registry);
     const defaultModel = provider.defaultModel ?? models[0];
     if (defaultModel === undefined) continue;
     const auth = provider.auth;

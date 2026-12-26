@@ -83,8 +83,17 @@ export interface DeclinedWriteLedger {
  */
 export function createDeclinedWriteLedger(backing: string[] = [], root = process.cwd()): DeclinedWriteLedger {
   const key = (target: string): string => physicalWritePath(absoluteSpelling(root, target));
+  /** Without `/./` and `//`. A `..` stays: behind a link it leads elsewhere than the words say. */
+  const spelling = (target: string): string => absoluteSpelling(root, target).split(path.sep)
+    .filter((part, at) => at === 0 || (part !== "" && part !== ".")).join(path.sep);
+  /** As it is spelled where the disk does not say it: in a folder that nobody may enter, a loop of links, a name that is too long. */
+  const keyOrSpelling = (target: string): string => {
+    try { return key(target); } catch { return spelling(target); }
+  };
   const matches = (declined: string, target: string): boolean => {
-    const left = key(declined);
+    const left = keyOrSpelling(declined);
+    if (left === spelling(target)) return true;
+    // Throws where nobody can say which file this is. The callers refuse then.
     const right = key(target);
     // A command replacing a directory can also replace any declined descendant.
     if (left === right || left.startsWith(`${right}${path.sep}`)) return true;
@@ -97,7 +106,7 @@ export function createDeclinedWriteLedger(backing: string[] = [], root = process
   return {
     decline: (paths) => {
       for (const target of paths) {
-        const resolved = key(target);
+        const resolved = keyOrSpelling(target);
         if (!backing.includes(resolved)) {
           backing.push(resolved);
         }
@@ -105,9 +114,9 @@ export function createDeclinedWriteLedger(backing: string[] = [], root = process
     },
     allow: (paths) => {
       for (const target of paths) {
-        const resolved = key(target);
+        const resolved = keyOrSpelling(target);
         for (let at = backing.length - 1; at >= 0; at -= 1) {
-          if (key(backing[at]!) === resolved) backing.splice(at, 1);
+          if (keyOrSpelling(backing[at]!) === resolved) backing.splice(at, 1);
         }
       }
     },

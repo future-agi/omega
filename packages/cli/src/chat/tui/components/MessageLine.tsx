@@ -1,3 +1,4 @@
+import { frameSigns } from "../../cell-width.js";
 import { memo, useMemo } from "react"; import { readInEveryWindow } from "../theme.js";
 import { Box, Text, Transform } from "ink";
 import { summarizeToolProgressGroup } from "../tool-progress.js";
@@ -10,7 +11,7 @@ import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
 import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
-import { ReceiptBlock } from "./ReceiptBlock.js"; import { MARKED } from "./choice-hint.js"; import { pageColumns, withoutLooseSpace } from "../page.js";
+import { ReceiptBlock } from "./ReceiptBlock.js"; import { MARKED } from "./choice-hint.js"; import { heardAsAnswer, pageColumns, unmarked, withoutLooseSpace, withoutMark } from "../page.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
@@ -115,7 +116,8 @@ function ToolDiffRow({ theme, row, gutterWidth }: WithTheme & { readonly row: Di
   }
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   const isContent = row.kind === "add" || row.kind === "del" || row.kind === "context";
-  const gutter = isContent ? `${num(row.oldNo)} ${num(row.newNo)} │ ` : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} │ `;
+  const side = frameSigns("│");
+  const gutter = isContent ? `${num(row.oldNo)} ${num(row.newNo)} ${side} ` : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} ${side} `;
   const hasSign = (row.kind === "add" || row.kind === "del") && row.text.length > 0;
   return (
     <Box paddingLeft={OUTPUT_INDENT}>
@@ -349,7 +351,8 @@ export function messageHasReference(text: string): boolean {
   return false;
 }
 
-export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true, saysWho = false, underHeader = false }: MessageLineProps) {
+export const MessageLine = memo(function MessageLine({ theme, message: given, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true, saysWho = false, underHeader = false }: MessageLineProps) {
+  const message = useMemo(() => unmarked(given), [given]);
   if (message.role === "user") {
     return (
       <Box marginTop={1} {...(columns !== undefined ? { width: pageColumns(columns) } : {})}>
@@ -374,9 +377,9 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
         {outputMax > TOOL_OUTPUT_MAX && messageHasReference(message.text)
           ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
         {plain ? (
-          <Box {...(columns !== undefined ? { width: pageColumns(columns) } : {})}><Text wrap="wrap">{bidiVisualText(message.text)}</Text></Box>
+          <Box {...(columns !== undefined ? { width: pageColumns(columns) } : {})}><Text wrap="wrap">{bidiVisualText(withoutMark(saysWho ? heardAsAnswer(message.text) : message.text))}</Text></Box>
         ) : (
-          <Answer theme={theme} text={message.text} columns={columns} wholeCode={!fullscreen} />
+          <Answer theme={theme} text={saysWho ? heardAsAnswer(message.text) : message.text} columns={columns} wholeCode={!fullscreen} />
         )}
       </Box>
     );

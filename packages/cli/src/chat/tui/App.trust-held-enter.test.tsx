@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { ChatApp } from "./App.js";
-import { TRUST_TEXT_KEPT } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
   createGitTestWorkspace,
@@ -80,18 +79,14 @@ async function openCard(waiting: readonly string[]) {
   return {
     screen,
     press: (key: string): void => stdin.write(key),
-    /** Type at the card, choose the answer, and keep Enter down. */
-    async answerHoldingEnter(typed: string, answer: "trust" | "no"): Promise<void> {
-      if (typed !== "") {
-        stdin.write(typed);
-        await vi.waitFor(() => expect(screen()).toContain(TRUST_TEXT_KEPT));
-      }
+    /** Choose the answer at the card, and keep Enter down. */
+    async answerHoldingEnter(answer: "trust" | "no"): Promise<void> {
       await promptTakesEnter();
       if (answer === "no") {
         stdin.write(DOWN);
         await sleep(50);
-      } else if (typed !== "") {
-        // A key for the question, so that the Enter behind it is one too and does not send the words.
+      } else {
+        // A key for the question, so that the Enter behind it is one too and does not send what waits.
         for (const key of [DOWN, UP]) {
           stdin.write(key);
           await sleep(50);
@@ -109,18 +104,15 @@ const settled = (): Promise<void> => sleep(TRUST_ENTER_HOLD_MS + TRUST_ENTER_REP
 
 describe("Enter held on the trust card while waiting messages come back to the composer", () => {
   it.each([
-    { refused: "/mode full-access", typed: "my draft", answer: "trust" },
-    { refused: "/mode full-access", typed: "", answer: "trust" },
-    { refused: "/mode full-access", typed: "my draft", answer: "no" },
-    { refused: "/mode full-access", typed: "", answer: "no" },
-    { refused: "/add-dir --write /", typed: "my draft", answer: "trust" },
-    { refused: "/add-dir --write /", typed: "", answer: "no" },
+    { refused: "/mode full-access", answer: "trust" },
+    { refused: "/mode full-access", answer: "no" },
+    { refused: "/add-dir --write /", answer: "no" },
   ] as const)(
-    "sends nothing until it is pressed again: $refused refused, “$typed” typed, answer $answer",
-    async ({ refused, typed, answer }) => {
+    "sends nothing until it is pressed again: $refused refused, answer $answer",
+    async ({ refused, answer }) => {
       const app = await openCard([refused, "first question", "second question"]);
-      await app.answerHoldingEnter(typed, answer);
-      const box = `❯ first question second question${typed === "" ? "" : ` ${typed}`}`;
+      await app.answerHoldingEnter(answer);
+      const box = "❯ first question second question";
       await vi.waitFor(() => expect(app.screen()).toContain(box), { timeout: 30_000 });
       await settled();
       expect(app.sent()).toEqual([]);
@@ -131,33 +123,23 @@ describe("Enter held on the trust card while waiting messages come back to the c
       expect(app.sent()).toEqual([]);
       app.press(ENTER);
       await vi.waitFor(() => expect(app.sent()).toHaveLength(1), { timeout: 20_000 });
-      const whole = ["first question", "second question", ...(typed === "" ? [] : [typed])].join(
-        "\n",
-      );
-      expect(app.sent()[0]).toContain(whole);
+      expect(app.sent()[0]).toContain("first question\nsecond question");
     },
     90_000,
   );
 
   it.each([
-    { waiting: ["first question", "/stop"], typed: "", box: ["first question"] },
-    {
-      waiting: ["first question", "/stop"],
-      typed: "my draft",
-      box: ["first question", "my draft"],
-    },
-    { waiting: ["/fixx the login bug"], typed: "", box: ["/fixx the login bug"] },
-    { waiting: ["/fixx the login bug"], typed: "my draft", box: ["my draft"] },
+    { waiting: ["first question", "/stop"], box: ["first question"] },
+    { waiting: ["/fixx the login bug"], box: ["/fixx the login bug"] },
     {
       waiting: ["/fixx the login bug", "/mode full-access", "first question"],
-      typed: "",
       box: ["first question", "/fixx the login bug"],
     },
   ])(
-    "sends nothing of $box when $waiting wait and “$typed” is typed",
-    async ({ waiting, typed, box }) => {
+    "sends nothing of $box when $waiting wait",
+    async ({ waiting, box }) => {
       const app = await openCard(waiting);
-      await app.answerHoldingEnter(typed, "trust");
+      await app.answerHoldingEnter("trust");
       const shown = `❯ ${box.join(" ")}`;
       await vi.waitFor(() => expect(app.screen()).toContain(shown), { timeout: 30_000 });
       await settled();
@@ -169,13 +151,13 @@ describe("Enter held on the trust card while waiting messages come back to the c
 
   it("ends when the person edits the text that came back", async () => {
     const app = await openCard(["/mode full-access", "first question"]);
-    await app.answerHoldingEnter("my draft", "trust");
-    await vi.waitFor(() => expect(app.screen()).toContain("❯ first question my draft"), {
+    await app.answerHoldingEnter("trust");
+    await vi.waitFor(() => expect(app.screen()).toContain("❯ first question"), {
       timeout: 30_000,
     });
     app.release();
     app.press("!");
-    await vi.waitFor(() => expect(app.screen()).toMatch(/first question ?!|my draft ?!/u));
+    await vi.waitFor(() => expect(app.screen()).toMatch(/first question ?!/u));
     app.press(ENTER);
     await vi.waitFor(() => expect(app.sent()).toHaveLength(1), { timeout: 20_000 });
     expect(app.sent()[0]).toContain("!");

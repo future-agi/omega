@@ -28,7 +28,6 @@ if (!ready) console.info("NOT_RUN: the LangGraph SDK v3 thread-stream suite requ
 interface Row { outcome: "pass" | "error"; status: number | null; detail: string }
 const ROWS = ["complete", "resume-since", "interrupt-resume", "cancelled", "auth-401", "unknown-thread-404",
   "ws-complete", "ws-resume-since", "ws-interrupt-resume", "ws-cancelled", "ws-auth-401", "ws-unknown-thread-404", "ws-disconnect", "ws-backpressure"] as const;
-const PY_PIN = /^langgraph-sdk==(\S+)/m.exec(readFileSync(path.join(CONFORMANCE, "requirements.lock"), "utf8"))?.[1];
 const JS_PIN = (JSON.parse(readFileSync(path.join(HERE, "js", "package.json"), "utf8")) as { dependencies: Record<string, string> }).dependencies["@langchain/langgraph-sdk"];
 
 describe.skipIf(!ready)("the official LangGraph SDK v3 clients over SSE and WebSocket against the LangGraph-wire mount", () => {
@@ -57,10 +56,13 @@ describe.skipIf(!ready)("the official LangGraph SDK v3 clients over SSE and WebS
       HOME: root, TMPDIR: root, LANG: "C.UTF-8",
       LANGSMITH_TRACING: "false", LANGSMITH_TRACING_V2: "false", LANGCHAIN_TRACING: "false", LANGCHAIN_TRACING_V2: "false"
     };
-    const installed = execFileSync(interpreter, ["-I", "-B", "-c",
-      "import sys, importlib.metadata as m, langgraph, langchain_core, aiosqlite, langchain_protocol; assert sys.version_info[:3] == (3, 12, 3), sys.version; print(m.version('langgraph-sdk'))"],
-      { cwd: root, env, timeout: 15_000, encoding: "utf8" }).trim();
-    expect(installed, "the installed langgraph-sdk must be the version the conformance requirements.lock pins").toBe(PY_PIN);
+    const [langgraph, installed] = execFileSync(interpreter, ["-I", "-B", "-c",
+      "import sys, importlib.metadata as m, langgraph, langchain_core, aiosqlite, langchain_protocol; assert sys.version_info[:3] == (3, 12, 3), sys.version; print(m.version('langgraph'), m.version('langgraph-sdk'))"],
+      { cwd: root, env, timeout: 15_000, encoding: "utf8" }).trim().split(" ");
+    // LangGraph 1.3 cannot be installed with the client that belongs to 1.2.
+    const lock = langgraph!.startsWith("1.2.") ? "requirements.lock" : "requirements-langgraph-1.3.lock";
+    const pinned = /^langgraph-sdk==(\S+)/m.exec(readFileSync(path.join(CONFORMANCE, lock), "utf8"))?.[1];
+    expect(installed, `the installed langgraph-sdk must be the version the conformance ${lock} pins`).toBe(pinned);
     await symlink(path.dirname(path.dirname(interpreter)), path.join(root, ".venv"), "dir");
     await symlink(path.join(sdk, "node_modules"), path.join(root, "node_modules"), "dir");
     await writeFile(path.join(root, "graph.py"), readFileSync(path.join(CONFORMANCE, "graph.py")));
@@ -93,7 +95,7 @@ describe.skipIf(!ready)("the official LangGraph SDK v3 clients over SSE and WebS
     return pending;
   };
 
-  for (const [sdk, label] of [["python", `langgraph_sdk ${PY_PIN} (Python, async)`], ["js", `@langchain/langgraph-sdk ${JS_PIN} (JS)`]] as const) {
+  for (const [sdk, label] of [["python", "langgraph_sdk (Python, async)"], ["js", `@langchain/langgraph-sdk ${JS_PIN} (JS)`]] as const) {
     for (const name of ROWS) {
       it(`${label}: ${name}`, async () => {
         const got = (await rowsOf(sdk))[name];

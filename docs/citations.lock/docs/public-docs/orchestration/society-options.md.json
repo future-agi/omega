@@ -142,7 +142,7 @@
       "packages/core/src/society-tree.ts:1947-1957": [{ "text": "// Every model call is counted on the tree ledger (society-tree-budget.ts). The tree's own capability scorer is", "sha": "aa13aec53205" }],
       "packages/core/src/society-tree.ts:2119-2160": [{ "text": "if (growth.kind !== \"none\") {", "sha": "f03b29497f61" }],
       "packages/core/src/society-tree.ts:2270-2288": [{ "text": "const ownSucceeded = treeDeadlineReason(options) === undefined && !escalated", "sha": "5cd53e653b35" }],
-      "packages/core/src/society-tree.ts:2442-2509": [{ "text": "export async function runSocietyTree(", "sha": "0d1ef115a706" }],
+      "packages/core/src/society-tree.ts:2442-2509": [{ "text": "export async function runSocietyTree(", "sha": "28d8eb0a3012" }],
       "packages/core/src/society-tree.ts:2494-2536": [{ "text": "const wallClockIsDefault = options.maxWallClockMs === undefined", "sha": "2520795a4e93" }],
       "packages/core/src/society-tree.ts:2548-2587": [{ "text": "// OPEN MESH: one shared bus for the WHOLE tree (any→any across nodes). Roster = the full candidate", "sha": "e3800890a2c1" }],
       "packages/core/src/society-tree.ts:2637-2654": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "7666e1af7bcb" }],

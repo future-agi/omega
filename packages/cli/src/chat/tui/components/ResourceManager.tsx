@@ -184,7 +184,7 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
       if (text !== undefined) sync({ query: live.current.query + text, selection: 0 });
       return undefined;
     }
-    if (pasted) return undefined;
+    if (pasted) return "for-message";
     const asked = live.current.confirmId;
     if (asked !== undefined) {
       const answer = asAnswerKey(key, input);

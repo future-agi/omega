@@ -17,7 +17,7 @@
  */
 import { regExpTest } from "../../own-fields.js"; import { opensNoTurn } from "../begins-with-file.js";
 import wrapAnsi from "wrap-ansi";
-import { cellRows, cellWidth, lettersOf, widthMayVary } from "../cell-width.js";
+import { cellRows, cellWidth, laidOut, lettersOf, widthMayVary } from "../cell-width.js";
 import {
   codeBlockChooseHeader,
   codeBlockFirstLine,
@@ -498,7 +498,9 @@ function pagerRowsOf(text: string, width: number): string[] {
     // wrap-ansi goes by string-width, which is less than terminals need for some scripts.
     return widthMayVary(text)
       ? cellRows(text, width)
-      : wrapAnsi(text, width, { hard: true, trim: false, wordWrap: false }).split("\n");
+      : laidOut(text, (line) =>
+          wrapAnsi(line, width, { hard: true, trim: false, wordWrap: false }),
+        ).split("\n");
   }
   if (text.length <= width) return [text];
   // The cuts of wrap-ansi for these options, without its measuring of every word: a long word starts a row of its own when that takes fewer rows.

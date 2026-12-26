@@ -674,7 +674,7 @@ describe("after every way in", () => {
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   afterEach(() => vi.unstubAllEnvs());
   /** A chat that lists what was connected, and answers with it once a model is bound, as the live one does. */
-  const connecting = (setup: boolean, company: { readonly standard?: string; readonly models?: readonly string[] } = {}) => {
+  const connecting = (setup: boolean, company: { readonly standard?: string; readonly models?: readonly string[]; readonly signsIn?: string } = {}) => {
     const { controller, calls } = scriptedController();
     let handlers: TuiEventHandlers | undefined;
     const connected: TuiModelOption[] = [];
@@ -697,6 +697,11 @@ describe("after every way in", () => {
         listed();
         return { ok: true, vendor, ...(company.models !== undefined ? { models: company.models } : {}) };
       },
+      ...(company.signsIn === undefined ? {} : { loginOAuth: async (vendor: string) => {
+        connected.push({ vendor, label: company.signsIn!, defaultModel: company.standard!, configured: true, via: "connect" });
+        listed();
+        return { ok: true, vendor, models: company.models };
+      } }),
       refreshModelOptions: () => {
         if (ownVendor.name !== "" && connected.length === 0 && existsSync(path.join(home, "models.json"))) connected.push({ vendor: ownVendor.name, label: ownVendor.name, defaultModel: "gpt-6.3-astra", configured: true, via: "connect" });
         listed();
@@ -869,6 +874,27 @@ describe("after every way in", () => {
     for (const file of [path.join(home(), ".omega", "chat.config.json"), path.join(home(), "config.json")]) {
       expect(JSON.parse(readFileSync(file, "utf8")), file).toMatchObject({ backend: "anthropic", model: second });
     }
+  });
+
+  it("a GitHub Copilot sign-in: the models that GitHub lists for that very account", async () => {
+    const { lastFrame, stdin, sees, calls } = connecting(true, {
+      signsIn: "GitHub Copilot",
+      standard: "claude-sonnet-5.6",
+      models: ["gemini-4-hydrogen", "claude-sonnet-5.5", "claude-sonnet-5.6"],
+    });
+    await sees(WAYS);
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    stdin.write("1");
+    await sees(PLANS);
+    await pause(CONSENT_SHORTCUT_ARM_MS + 100);
+    await chooseByName(stdin, lastFrame, "GitHub Copilot");
+    await sees("GitHub Copilot is connected. Choose a model:");
+    expect(marked(lastFrame())).toMatch(/^claude-sonnet-5\.6/u);
+    expect(lastFrame()).toContain("gemini-4-hydrogen");
+    expect(lastFrame()).not.toContain("gpt-4o");
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(calls).toContain("bind:github-copilot/claude-sonnet-5.6"));
   });
 
   it("a service with its own address: the same, with what the service itself says it has", async () => {

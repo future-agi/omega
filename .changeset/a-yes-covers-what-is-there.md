@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Changed: a yes to a folder covers the hooks that are there at that moment. Omega asks about a hook that is new or has changed, at the next start or at once in an open chat, and `/trust` answers it. Until then the hook stays out. When a hook that ran before each step is changed or gone, Omega asks before it does more than read until you answer, at every permission level. A run that can ask nobody (a prompt given as an argument, `--json`, a pipe or CI) goes on as before: the hooks of a trusted folder run as they are now and no step asks because of them. One line on stderr names what is new, changed or gone; exit code and result stay the same. Windows PowerShell 5.1 ends a script at any such line when `$ErrorActionPreference` is `Stop` and stderr is redirected. `omega permissions trust-directory trusted`, run once in the folder, says yes to it and ends the line, also in a script. In a folder that you trusted before this version, the hooks that are there now count as known.

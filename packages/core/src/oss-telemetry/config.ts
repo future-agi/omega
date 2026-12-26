@@ -303,7 +303,7 @@ export function setOssTelemetryEnabled(enabled: boolean, options: OssTelemetryCo
 }
 
 /**
- * Return the anonymous persisted install UUID (`~/.omega/telemetry.json`).
+ * Return the persisted random install UUID (`~/.omega/telemetry.json`).
  * Creates and persists a fresh random UUIDv4 only when `persist` is true.
  * Never derives an identifier from email, username, hostname, or repository name.
  */

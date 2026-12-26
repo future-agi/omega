@@ -1,3 +1,10 @@
+type CrashReporter = typeof import("../../telemetry/index.js");
+let hasReporter: (loaded: CrashReporter) => void = () => {};
+/** What reports a crash of the chat, once it is there. */
+export const crashReporter = new Promise<CrashReporter>((resolve) => {
+  hasReporter = resolve;
+});
+
 /**
  * Loads the full chat app behind the first screen, a part at a time.
  *
@@ -13,6 +20,7 @@ export const CHAT_APP_PARTS: readonly (readonly [file: string, load: () => Promi
   ["chat/tui/app-parts/core-managed-agents.ts", () => import("./app-parts/core-managed-agents.js")],
   ["chat/tui/app-parts/core-sdk.ts", () => import("./app-parts/core-sdk.js")],
   ["chat/tui/app-parts/core.ts", () => import("./app-parts/core.js")],
+  ["telemetry/index.ts", async () => hasReporter(await import("../../telemetry/index.js"))],
   ["chat/turn-output.ts", () => import("../turn-output.js")],
   ["chat/tui/tui-surface-binding.ts", () => import("./tui-surface-binding.js")],
   ["chat/slash-command-runtime.ts", () => import("../slash-command-runtime.js")],

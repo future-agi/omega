@@ -1,6 +1,7 @@
 /** No question about a call that is refused whatever anybody answers, and a question about everything else, as before. */
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -57,12 +58,13 @@ afterEach(async () => {
 });
 
 /** The gate's decision, or "asked" when a person would see a card. */
-async function gate(toolName: string, args: Readonly<Record<string, unknown>>) {
+async function gate(toolName: string, args: Readonly<Record<string, unknown>>, nobodyAnswers = false) {
   let asked = false;
   const approve = makeChatApproveTool(
     {
       stdout: { write: () => true },
       sessionToolApprovals: new SessionToolApprovals(),
+      ...(nobodyAnswers ? { nobodyAnswers } : {}),
       confirm: () => {
         asked = true;
         return Promise.resolve(false);
@@ -82,8 +84,8 @@ async function gate(toolName: string, args: Readonly<Record<string, unknown>>) {
   const decision = await approve(asBuiltInCall(request as unknown as ToolApprovalRequest));
   return asked ? ("asked" as const) : decision;
 }
-async function refused(toolName: string, args: Readonly<Record<string, unknown>>) {
-  const decision = await gate(toolName, args);
+async function refused(toolName: string, args: Readonly<Record<string, unknown>>, nobodyAnswers = false) {
+  const decision = await gate(toolName, args, nobodyAnswers);
   if (decision === "asked" || decision.approved)
     throw new Error(`not refused before a question: ${JSON.stringify(args)}`);
   return decision;
@@ -300,6 +302,10 @@ describe("a command that writes outside, where the system holds writes inside th
     "mkdir ../new ../other",
     "mv ../outside.txt ../moved.txt",
     "ln -s a.txt ../link",
+    "sed -i s/one/two/ ../outside.txt",
+    "sed -n -i.bak -e s/one/two/ ../outside.txt",
+    "sed -E --in-place=.old 's/(one)/two/' ../outside.txt",
+    "perl -pi -e 's/one/two/' ../outside.txt",
     "rmdir ../old",
     "git config --global user.name x",
   ];
@@ -308,7 +314,7 @@ describe("a command that writes outside, where the system holds writes inside th
     "%s: no card, why, and what works",
     async (line, way) => {
       held();
-      const { reason, metadata } = await refused("shell", { command: line });
+      const { reason, metadata } = await refused("shell", { command: line }, true);
       expect(reason).toMatch(
         /^".+" lies outside the folder that is open here \(.+\), and a command cannot write there, so Omega did not ask\. You can type the command in a terminal of your own\.$/u,
       );
@@ -330,6 +336,24 @@ describe("a command that writes outside, where the system holds writes inside th
     },
   );
 
+  it.skipIf(process.getuid?.() === 0)(
+    "into a folder that nobody may enter: no card either, for a yes could not help",
+    async () => {
+      held();
+      const closed = path.join(home, "closed");
+      mkdirSync(closed, { mode: 0o000 });
+      try {
+        for (const line of ["echo x > ../closed/a.txt", "npm test\necho x > ../closed/a.txt"]) {
+          const { reason } = await refused("shell", { command: line });
+          expect(reason).toContain(`"${path.join(closed, "a.txt")}" lies outside the folder`);
+          expect(reason).toContain("a command cannot write there, so Omega did not ask.");
+        }
+      } finally {
+        chmodSync(closed, 0o700);
+      }
+    },
+  );
+
   it.each([
     ["printf 'x\\n' > note.txt", 'write "~/note.txt" with file_write'],
     ["echo second >> note.txt", 'add to "~/note.txt" with file_write and mode "append"'],
@@ -342,7 +366,7 @@ describe("a command that writes outside, where the system holds writes inside th
   ])("started in a folder outside, %s: no card, and what works", async (line, way) => {
     for (const fence of [false, true]) {
       if (fence) held();
-      const { reason, metadata } = await refused("shell", { command: line, cwd: home });
+      const { reason, metadata } = await refused("shell", { command: line, cwd: home }, true);
       expect(reason).toMatch(/^Sandbox path escapes root: /u);
       const said = String(metadata?.["reasonForModel"]);
       expect(metadata?.["offersAnotherWay"]).toBe(way === undefined ? undefined : true);
@@ -392,12 +416,10 @@ describe("a command that writes outside, where the system holds writes inside th
     "mv ../outside.txt .",
     // The time of a file that is there can be set where only writing is held.
     "touch ../outside.txt",
-    "touch ../new.txt || ls",
     "ls ../there || mkdir ../there",
     "true || touch ../new.txt",
     "false && touch ../new.txt; ls",
     "echo x > ../out.txt | cat && ls",
-    "echo x > ../out.txt && cat a.txt || ls",
     "npm test | tee ../out.txt && ls",
     "$(touch in.txt) && echo x > ../out.txt",
     "test -d ../there || mkdir ../there",
@@ -458,6 +480,10 @@ describe("a command that writes outside, where the system holds writes inside th
     "ls; touch ../new.txt",
     "cat a.txt && echo x > ../out.txt",
     "echo x > ../out.txt && cat a.txt; ls",
+    "touch ../new.txt || ls",
+    "ls; touch ../new.txt || true",
+    "echo x > ../out.txt && cat a.txt || ls",
+    "ls || true; echo x > ../out.txt || ls",
     "echo x > ../out.txt && cat a.txt\nls",
     "echo x > ../out.txt && cat a.txt & ls",
     "cat > ../out.txt <<'EOF'\nx\nEOF\nls",
@@ -466,7 +492,7 @@ describe("a command that writes outside, where the system holds writes inside th
     "ls # not (a comment\necho x > ../out.txt",
   ])("a line of several commands, when one of them cannot write: %s", async (line) => {
     held();
-    const { reason, metadata } = await refused("shell", { command: line });
+    const { reason, metadata } = await refused("shell", { command: line }, true);
     expect(reason).toContain("a command cannot write there, so Omega did not ask.");
     expect(String(metadata?.["reasonForModel"])).toMatch(
       /^Not run: (?:write|add to) ".+" with file_write/u,
@@ -482,6 +508,11 @@ describe("a command that writes outside, where the system holds writes inside th
     ["npm start &> ../shop.log &", "background"],
     ["npm start >& ../shop.log &", "background"],
     ["npm run build 2> '../errors of today.txt'", "waits"],
+    ["npm test > ../out.txt || echo failed", "waits"],
+    [
+      "printf '%s\\n' '--- check ---'; curl -fsS --max-time 3 http://localhost:5173/ >~/check.html && printf 'reachable\\n' || printf 'not reachable\\n'; ps -eo pid,cmd | grep -E '[n]pm|[v]ite' || true",
+      "waits",
+    ],
     ["npm run build && npm test >| ../out.txt; cat ../out.txt", "waits"],
     ["set -o pipefail\nnpm test 2>&1 >../out.txt\ntail ../out.txt", "waits"],
     ["cd keys && npm test > ~/out.txt", "waits"],
@@ -489,7 +520,7 @@ describe("a command that writes outside, where the system holds writes inside th
     "what a program prints cannot go there, and the model reads what can: %s",
     async (line, how) => {
       held();
-      const { reason, metadata } = await refused("shell", { command: line });
+      const { reason, metadata } = await refused("shell", { command: line }, true);
       expect(reason).toMatch(
         /^".+" lies outside the folder that is open here .+ so Omega did not ask\. You can type the command in a terminal of your own\.$/u,
       );
@@ -507,7 +538,11 @@ describe("a command that writes outside, where the system holds writes inside th
     "npm test > /dev/null 2>&1; ls",
     "npm test 2>&1 | tail -5; ls",
     "npm test > ../out.txt | cat",
-    "npm test > ../out.txt || echo failed",
+    "npm test | tee ../out.txt || echo failed",
+    "npm test || echo failed > ../out.txt",
+    "npm test ||\n  echo failed > ../out.txt",
+    "npm test ||\n\necho failed > ../out.txt; ls",
+    "npm test || npm run build && echo done > ../out.txt; ls",
     "if npm test; then echo ok > ../out.txt; fi",
     "for f in a b; do npm test > ../$f; done",
     "f() { npm test > ../out.txt; }; ls",
@@ -583,7 +618,9 @@ describe("a command that writes outside, where the system holds writes inside th
           (result) => result.exitCode,
           () => "refused",
         );
-        if (line !== "cat a.txt | tee ../t.txt") expect(run, line).not.toBe(0);
+        // These two say that they could not write, and end well all the same.
+        if (line !== "cat a.txt | tee ../t.txt" && !line.startsWith("perl"))
+          expect(run, line).not.toBe(0);
       }
       for (const file of [
         "out.txt",

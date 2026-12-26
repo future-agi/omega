@@ -37,9 +37,17 @@ export function openFolder(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): OpenFolder | undefined {
-  const real = process.platform === "win32" ? undefined : realPlace(path.resolve(root));
+  return process.platform === "win32" ? undefined : folderForEdits(root, env);
+}
+
+/** The same for what needs no command line to be read, so on Windows too: the answer to edits. */
+export function folderForEdits(
+  root: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): OpenFolder | undefined {
+  const real = placeOnDisk(path.resolve(root));
   if (real === undefined || !isFolder(real)) return undefined;
-  const home = realPlace(homedir());
+  const home = placeOnDisk(homedir());
   return {
     root: real,
     home: home !== undefined && placeIn(real, home) !== undefined,
@@ -76,6 +84,11 @@ const PROGRAM_TEXT =
 /** Whether a person should know that git takes this file. */
 export const isSecretForGit = (place: string): boolean =>
   holdsSecrets(place) || (regExpTest(IN_SECRETS, `/${place}`) && !regExpTest(PROGRAM_TEXT, place));
+/** What no build makes again. The card of `git clean` has the same line (sandbox-git-work.ts). */
+const DATABASE = /\.(?:sqlite3?|db3?)$/iu;
+/** Whether a file is lost for good when something writes over it, also when git ignores it. */
+export const cannotBeMadeAgain = (place: string): boolean =>
+  isSecretForGit(place) || regExpTest(DATABASE, place);
 /** The same names for the searches Omega runs itself, as `grep` and `rg` take them. */
 const SECRET_FILES = [
   ".env*",
@@ -142,14 +155,17 @@ const asPattern = (name: string): string =>
   name.includes("*") ? name : `${name.slice(0, -1)}[${name.at(-1)}]`;
 
 /** `target` with links followed, also when its last parts do not exist yet; undefined for a link that leads nowhere. */
-export function realPlace(target: string): string | undefined {
+export function realPlace(
+  target: string,
+  look: (place: string) => string = realpathSync,
+): string | undefined {
   let at = target;
   const rest: string[] = [];
   for (;;) {
     try {
       if (lookupSpelling(at) !== at) return undefined; // on another computer
       // A link that leads there says where in its text, and nobody follows it.
-      return path.join(placeElsewhere(at) ?? realpathSync(at), ...rest);
+      return path.join(placeElsewhere(at) ?? look(at), ...rest);
     } catch {
       if (path.dirname(at) === at || exists(at)) return undefined;
       rest.unshift(path.basename(at));
@@ -157,6 +173,10 @@ export function realPlace(target: string): string | undefined {
     }
   }
 }
+
+/** The same place in the one spelling the disk has for it: on Windows without short names, and with its own capitals. */
+export const placeOnDisk = (target: string): string | undefined =>
+  realPlace(target, process.platform === "win32" ? realpathSync.native : undefined);
 
 /** Something of this name is there, also a link that leads nowhere. */
 export function exists(target: string): boolean {
@@ -258,11 +278,13 @@ const COUNT_OF = {
   words: "files",
 } as const;
 const LOOKERS: ReadonlyMap<string, Looker> = new Map<string, Looker>([
-  ["echo", { options: /^-[neE]+$/u, words: "text" }],
-  ["printf", { options: NOTHING, words: "text" }],
+  ["echo", { options: /^-/u, words: "text" }],
+  // Not `-v NAME`, which sets a variable.
+  ["printf", { options: /^-(?!v)/u, words: "text" }],
   ["pwd", { options: /^-P$/u, words: "none" }],
   ["true", { options: NOTHING, words: "none" }],
   ["whoami", { options: NOTHING, words: "none" }],
+  ["id", { options: /^-[ugGn]+$/u, words: "none" }],
   ["uname", { options: /^-[asmr]+$/u, words: "none" }],
   ["date", { options: NOTHING, first: /^\+/u, words: "none" }],
   ["basename", { options: NOTHING, words: "text" }],
@@ -286,7 +308,14 @@ const LOOKERS: ReadonlyMap<string, Looker> = new Map<string, Looker>([
   ["tr", { options: /^-[ds]+$/u, words: "text", needs: "pipe" }],
   [
     "sed",
-    { options: /^-n$/u, first: /^\d+(?:,(?:\d+|\$))?p$/u, words: "files", needs: "pipe or file" },
+    {
+      options: /^-[nEr]+$/u,
+      // Some lines, or one replacement. Not the flags `w` and `e`, which write a file and start a program.
+      first:
+        /^(?:\d+(?:,(?:\d+|\$))?p|s([/#|,@])(?:(?!\1)[^\\\n]|\\[^\n])*\1(?:(?!\1)[^\\\n]|\\[^\n])*\1[gpI\d]*)$/u,
+      words: "files",
+      needs: "pipe or file",
+    },
   ],
   [
     "jq",
@@ -303,8 +332,26 @@ const LOOKERS: ReadonlyMap<string, Looker> = new Map<string, Looker>([
  * can name the program that answers.
  */
 const SAY_THEIR_VERSION = /^(?:node|npm|bun|python3?|pip3?|git|java|ruby|php|deno|make|omega)$/u;
+/** Whether a format of `printf` asks for text and numbers, and for nothing else. */
+const onlyPrints = (format: string): boolean =>
+  !regExpTest(/%[-+ #0'*.,\d]*[hjlLqtz]*n/u, format.replaceAll("%%", ""));
 /** Words the shell answers itself, wherever a program of that name lies. */
-const OF_THE_SHELL = new Set(["echo", "printf", "pwd", "true", "cd"]);
+const OF_THE_SHELL = new Set("echo printf pwd true cd test [ set exit command".split(" "));
+/** `set -e` and its like, which only say when a line stops. */
+const STOPS_THE_LINE = /^(?:-[eu]+|-[eu]*o pipefail)$/u;
+/** What a test of the shell asks about a file or a text. Not what reads its words once more, such as `-v` and `-eq`. */
+const ASKS = /^(?:!|-[abcdefghknoprstuwxzGLNOS]|-(?:nt|ot|ef)|==?|!=)$/u;
+/** The longest that all pauses of a line may last together, in seconds. */
+export const LONGEST_PAUSE_S = 30;
+/** The seconds of a `sleep` with one plain number; undefined for every other command. */
+export function pauseOf({ words }: Pick<PlainCommand, "words">): number | undefined {
+  const [program, time, ...more] = words;
+  return program.text === "sleep" &&
+    more.length === 0 &&
+    regExpTest(/^\d{1,3}(?:\.\d{1,3})?s?$/u, time?.text ?? "")
+    ? Number.parseFloat(time!.text)
+    : undefined;
+}
 
 /** What git shows, and how it may be asked. */
 interface GitLook {
@@ -317,6 +364,8 @@ interface GitLook {
   readonly listsWith?: RegExp;
   /** The option that says what it looks for. Without it the first plain word does. */
   readonly seeks?: string;
+  /** Without one of these options it does more than look: `git clean` deletes, `git clean -n` only says what it would. */
+  readonly onlyWith?: RegExp;
 }
 const gitLook = (
   options: string,
@@ -329,7 +378,10 @@ const gitLook = (
 });
 const COLOUR = "--no-color|--color=never";
 const STATS = "--(?:stat|name-only|name-status|numstat|shortstat|summary)";
-const SHAPE = "--oneline|--(?:format|pretty|date)=.*";
+const SHAPE = "--oneline|--(?:format|pretty|date)=.*|--(?:no-)?decorate|--decorate=\\w+";
+/** How `diff`, `show` and `log` show changes. */
+const CHANGES =
+  "-p|-U\\d*|-W|-M\\d*%?|--(?:patch|function-context|minimal|patience|histogram|no-renames|no-ext-diff|no-textconv|no-prefix|full-index)|--(?:unified|find-renames|abbrev)(?:=\\d+%?)?";
 const CHOSEN = "since|until|after|before|author|committer|grep|max-count|skip";
 const COMMITS = `-\\d+|-n\\d*|--(?:all|merges|no-merges|first-parent|reverse)|--(?:${CHOSEN})(?:=.*)?`;
 const COUNTED = new RegExp(`^(?:-[nSG]|--(?:${CHOSEN}))$`, "u");
@@ -351,19 +403,34 @@ const GIT_LOOKS: ReadonlyMap<string, GitLook> = new Map([
   [
     "diff",
     gitLook(
-      `${STATS}|${COLOUR}|--(?:cached|staged|check|word-diff|quiet|exit-code|merge-base|no-renames|no-ext-diff|ignore-all-space|ignore-space-change|ignore-blank-lines)|--diff-filter=\\w+|-[wbM]|-U\\d*`,
+      `${STATS}|${COLOUR}|${CHANGES}|--(?:cached|staged|check|word-diff|quiet|exit-code|merge-base|ignore-all-space|ignore-space-change|ignore-blank-lines)|--diff-filter=\\w+|-[wb]`,
       "places",
     ),
   ],
   [
     "log",
     gitLook(
-      `${COMMITS}|${STATS}|${COLOUR}|${SHAPE}|-[psiSG]|--(?:graph|follow|abbrev-commit|no-patch|date-order|topo-order|no-decorate|decorate(?:=\\w+)?)|--(?:branches|tags|remotes)(?:=.*)?`,
+      `${COMMITS}|${STATS}|${COLOUR}|${SHAPE}|${CHANGES}|-[siSG]|--(?:graph|follow|abbrev-commit|no-patch|date-order|topo-order)|--(?:branches|tags|remotes)(?:=.*)?`,
       "places",
       { takesValue: COUNTED },
     ),
   ],
-  ["show", gitLook(`${STATS}|${COLOUR}|${SHAPE}|-s|--no-patch|--abbrev-commit`, "places")],
+  [
+    "show",
+    gitLook(
+      `${STATS}|${COLOUR}|${SHAPE}|${CHANGES}|-s|--(?:no-patch|abbrev-commit|no-notes)`,
+      "places",
+    ),
+  ],
+  // Without `-p` it names the files of a commit and prints none of their lines.
+  ["diff-tree", gitLook(`${STATS}|-r|--(?:no-commit-id|root|no-renames)`, "places")],
+  ["show-ref", gitLook("-[qhs]|--(?:verify|quiet|head|heads|tags|hash)", "text")],
+  [
+    "clean",
+    gitLook("-[ndfxXq]+|--(?:dry-run|force|quiet)", "places", {
+      onlyWith: /^(?:-[dfxXq]*n[ndfxXq]*|--dry-run)$/u,
+    }),
+  ],
   // Not `-l`: an older git makes a branch then.
   [
     "branch",
@@ -477,10 +544,25 @@ export type LookResult =
 const LOOKS: LookResult = { looks: true, changes: [] };
 const not = (why: string): LookResult => ({ looks: false, why });
 
+/**
+ * `node --check a.js` and `bash -n a.sh` read a text and say whether it is right; nothing in it is started. Not ruby and perl, which
+ * run a part of it for that, and not Python's: it would load a file of the folder that has the name of one of its own.
+ */
+const ONLY_CHECKS: ReadonlyMap<string, string> = new Map([
+  ["node", "--check"],
+  ["bash", "-n"],
+  ["sh", "-n"],
+]);
+
 export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): LookResult {
   const [program, ...rest] = command.words;
   if (command.variables.length > 0) return not("it sets a variable");
   if (command.output !== undefined) return not("it writes a file");
+  // `[ -f a.txt ]` is `test -f a.txt`; its bracket is read as the begin of a pattern.
+  if (program.text === "[" && !program.quoted)
+    return rest.at(-1)?.text === "]"
+      ? lookOfTest(folder, rest.slice(0, -1), dir)
+      : not("a bracket is missing");
   if (program.quoted || program.pattern) return not("it names no plain program");
   for (const word of rest) {
     const found = word.pattern ? objectionToPath(folder, dir, word) : undefined;
@@ -488,6 +570,15 @@ export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): 
   }
   const name = program.text;
   if (programOfTheFolder(folder, name, dir)) return not(`${name} is a program of this folder`);
+  if (name === "test") return lookOfTest(folder, rest, dir);
+  if (name === "sleep") {
+    const pause = pauseOf(command);
+    return pause !== undefined && pause <= LONGEST_PAUSE_S ? LOOKS : not("it waits for long");
+  }
+  const said = rest.map(({ text }) => text).join(" ");
+  if (name === "set" && regExpTest(STOPS_THE_LINE, said)) return LOOKS;
+  if (name === "exit" && regExpTest(/^\d{0,3}$/u, said)) return LOOKS;
+  if (name === "command" && rest.length > 1 && rest[0]!.text === "-v") return LOOKS;
   if (
     rest.length === 1 &&
     regExpTest(SAY_THEIR_VERSION, name) &&
@@ -496,6 +587,12 @@ export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): 
       (rest[0]!.text === "version" && ["git", "npm"].includes(name)))
   )
     return LOOKS;
+  if (rest.length === 2 && ONLY_CHECKS.get(name) === rest[0]!.text) {
+    const file = rest[1]!;
+    if (file.text.startsWith("-") || file.pattern) return not("it names no plain file");
+    const found = objectionToPath(folder, dir, file);
+    return found === undefined ? LOOKS : not(found);
+  }
   if (name === "npm" && ["ls", "list"].includes(rest[0]?.text ?? "")) {
     const plain = rest
       .slice(1)
@@ -506,10 +603,29 @@ export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): 
   if (name === "grep" || name === "rg")
     return lookOfSearch(folder, name, program, rest, command.afterPipe, dir);
   if (name === "git") return lookOfGit(folder, program, rest, dir);
+  if (name === "printf") {
+    // The words up to the format have to stand there as they are.
+    const format = rest.findIndex(({ text }) => !text.startsWith("-"));
+    const first = format < 0 ? rest : rest.slice(0, format + 1);
+    if (first.some(({ pattern }) => pattern) || rest.some(({ text }) => !onlyPrints(text)))
+      return not("printf does more than look here");
+  }
   const looker = LOOKERS.get(name);
   return looker === undefined
     ? not(`${name} does more than look`)
     : lookOfPlain(folder, name, looker, rest, command.afterPipe, dir);
+}
+
+/** A test of the shell. Its words are files or texts, and a text counts as a place too. */
+function lookOfTest(folder: OpenFolder, words: readonly PlainWord[], dir: string): LookResult {
+  for (const word of words) {
+    if (word.pattern) return not("it has a pattern in a test");
+    if (!word.quoted && regExpTest(ASKS, word.text)) continue;
+    if (word.text.startsWith("-")) return not(`a test has the option ${word.text}`);
+    const found = objectionToPath(folder, dir, word);
+    if (found !== undefined) return not(found);
+  }
+  return LOOKS;
 }
 
 /**
@@ -574,7 +690,9 @@ function lookOfPlain(
       continue;
     }
     if (wantsFirst) {
-      if (!regExpTest(looker.first!, word.text)) return not(`${name} does more than look here`);
+      const isFiles = name === "sed" && word.pattern;
+      if (isFiles || !regExpTest(looker.first!, word.text))
+        return not(`${name} does more than look here`);
       wantsFirst = false;
       continue;
     }
@@ -744,6 +862,7 @@ function lookOfGit(
     return not(NAMES_SECRETS);
   const names: PlainWord[] = [];
   let lists = look?.listsWith === undefined;
+  let onlySays = look?.onlyWith === undefined;
   let seeks = look?.seeks;
   let isOption = true;
   for (let i = 0; look !== undefined && i < more.length; i += 1) {
@@ -756,6 +875,7 @@ function lookOfGit(
       if (!regExpTest(look.options, word.text))
         return not(`git ${what} has the option ${word.text}`);
       lists ||= regExpTest(look.listsWith!, word.text);
+      onlySays ||= regExpTest(look.onlyWith!, word.text);
       const takesNext = look.takesValue !== undefined && regExpTest(look.takesValue, word.text);
       if (takesNext && more[i + 1]?.text.startsWith("-") === false) i += 1;
       if (seeks !== undefined && word.text.endsWith(seeks)) seeks = undefined;
@@ -773,7 +893,7 @@ function lookOfGit(
     const found = file.text === "" ? undefined : objectionToPath(folder, dir, file);
     if (found !== undefined) return not(found);
   }
-  if (names.length > 0 && !lists) return not(`git ${what} does more than look`);
+  if (!onlySays || (names.length > 0 && !lists)) return not(`git ${what} does more than look`);
   if (what === "config") {
     const keys = more.filter(({ text }) => !["--get", "--global", "--local"].includes(text));
     if (keys.length !== 1 || !regExpTest(SHOWN_SETTINGS, keys[0]!.text))
@@ -795,7 +915,7 @@ function lookOfGit(
 /** Options with which git prints no line of a file. */
 const NO_LINES = /^(?:--(?:stat|name-only|name-status|numstat|shortstat|summary|no-patch)|-s)$/u;
 /** Options that bring them back, also beside one of those. */
-const LINES = /^(?:-p|-U\d*|--(?:word-diff|check))$/u;
+const LINES = /^(?:-p|-U\d*|-W|--(?:patch|unified(?:=\d+)?|function-context|word-diff|check))$/u;
 
 /**
  * What Omega puts into a git command that prints lines of files, so that it leaves out the files that hold secrets; or why

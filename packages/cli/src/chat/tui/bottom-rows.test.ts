@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { cellWidth } from "../cell-width.js";
 import {
+  LIST_BELOW,
   NOTHING_RUNS,
   contextNow,
+  type BottomPart,
+  contextOnScreen,
   contextPart,
   firstBottomRow,
   fitBottomRow,
+  STAYS,
   levelPart,
   needsSentence,
   runningNow,
@@ -62,12 +66,26 @@ describe("the permission level at the bottom", () => {
   });
 
   it("says how many answers stand beside it, where the level would say too much, and drops that first", () => {
-    expect(row(80, { mode: "default", allowedInChat: 1 })).toBe("asks first, 1 allowed · 62% context left");
+    expect(row(80, { mode: "default", allowedInChat: 1 })).toBe(
+      "asks first, 1 allowed · 62% context left",
+    );
     expect(row(32, { mode: "default", allowedInChat: 1 })).toBe("asks first · 62% context left");
+    expect(row(80, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, 1 allowed, folder not trusted · 62% context left",
+    );
+    expect(row(50, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, folder not trusted · 62% context left",
+    );
     // The yes to all edits is in the words of the level.
-    expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe("asks before commands · 62% context left");
-    expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe("asks before commands, 2 allowed · 62% context left");
-    expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe("rarely asks · 62% context left");
+    expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe(
+      "asks before commands · 62% context left",
+    );
+    expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe(
+      "asks before commands, 2 allowed · 62% context left",
+    );
+    expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe(
+      "rarely asks · 62% context left",
+    );
   });
 
   it("stands out only when everything is allowed", () => {
@@ -81,6 +99,19 @@ describe("the permission level at the bottom", () => {
 
   it("is not guessed before the settings are read", () => {
     expect(row(80, { mode: undefined })).toBe("reading your settings · 62% context left");
+    expect(row(80, { mode: undefined, start: { loadsFor: 2, checksNewFiles: false } })).toBe("reading your settings · 62% context left");
+    expect(row(80, { mode: undefined, start: { loadsFor: 4, checksNewFiles: false } })).toBe("still loading, 4 s · 62% context left");
+    expect(row(80, { mode: undefined, start: { loadsFor: 0, checksNewFiles: true } })).toContain("First start: Windows checks the new files, up to 30 s");
+    expect(row(80, { mode: undefined, start: { loadsFor: 17, checksNewFiles: true } })).toContain("First start: Windows checks the new files, 17 s of up to 30");
+    expect(row(80, { mode: undefined, start: { loadsFor: 41, checksNewFiles: true } })).toContain("First start: Windows checks the new files, 41 s");
+    const narrow = (columns: number, loadsFor: number): string => row(columns, { mode: undefined, start: { loadsFor, checksNewFiles: true } });
+    expect(narrow(66, 17)).toContain("First start: Windows checks new files, 17 s");
+    expect(narrow(52, 17)).toContain("Windows checks new files, 17 s");
+    expect(narrow(28, 17)).toContain("still loading, 17 s");
+    expect(row(28, { mode: undefined, start: { loadsFor: 4, checksNewFiles: false } })).toContain("still loading, 4 s");
+    expect(row(80, { mode: undefined, start: { waitsFor: "the saved chat" } })).toBe("still starting, waits for the saved chat · 62% context left");
+    expect(row(80, { mode: undefined, start: "ended" })).toBe("not started, / and Enter choose a model · 62% context left");
+    expect(row(80, { mode: "default", start: "ended" })).toContain("asks first");
   });
 
   it("says that nobody said yes to the folder, and not when everything is allowed", () => {
@@ -202,6 +233,54 @@ describe("what runs, at the bottom", () => {
 });
 
 describe("how much context is left", () => {
+  it("gives up its longer words before anything about the level or about what runs", () => {
+    const now = contextOnScreen({
+      contextUsed: 28_000,
+      contextMax: 128_000,
+      contextSegments: {
+        system: 9_000,
+        pins: 0,
+        history: 4,
+        toolSchemas: 9_000,
+        estimated: true,
+        windowKnown: false,
+        request: { tokens: 9_000, isCounted: true },
+      },
+    })!;
+    const beside = (forms: BottomPart["forms"], columns: number): readonly string[] =>
+      fitBottomRow(
+        [
+          {
+            id: "level",
+            tone: "quiet",
+            forms: [
+              ["asks before commands, 1 allowed", 20],
+              ["asks before commands", 60],
+              ["asks first", STAYS],
+            ],
+          },
+          {
+            id: "running",
+            tone: "strong",
+            forms: [
+              ["node server.mjs, 29s", 55],
+              ["1 running", STAYS],
+            ],
+          },
+          { id: "context", tone: "context", forms },
+          LIST_BELOW,
+        ],
+        columns,
+      ).map(({ text }) => text);
+    const { forms } = contextPart(now, false);
+    expect(forms.map(([text]) => text)).toEqual(["9k tokens of context used", "9k context used", "9k used"]);
+    for (let columns = 20; columns < 140; columns += 1)
+      expect(beside(forms, columns).filter((text) => !text.includes("used"))).toEqual(
+        beside(forms.slice(1), columns).filter((text) => !text.includes("used")),
+      );
+    expect(beside(forms, 80)).toEqual(["asks before commands, 1 allowed", "node server.mjs, 29s", "9k context used"]);
+  });
+
   const words = (more: Partial<ContextStatus> = {}, parts: Partial<Parts> = {}) =>
     contextNow(window(more, parts))?.words;
 

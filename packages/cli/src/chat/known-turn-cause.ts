@@ -3,6 +3,7 @@ import {
   TOOL_CALLS_ON_FIX,
   decorateTurnError,
   isAuthError,
+  isCountryRefusal,
   isEffortRefusedError,
   isNetworkError,
   toolsRefusal,
@@ -35,6 +36,13 @@ export function knownTurnCause(input: {
   const cut = repliesCutCause(message);
   if (cut !== undefined)
     return { what: `${capital(cut)}.`, inChat: REPLIES_CUT_IN_CHAT, again: REPLIES_CUT_AGAIN };
+  if (isCountryRefusal(message)) {
+    return {
+      what: "Google does not offer this where you are.",
+      inChat: "Type /login to use another service.",
+      again: "Run this command again with --backend and another service. `omega login` connects one.",
+    };
+  }
   if (isContextWindowFullError(message) || isAuthError(message)) return undefined;
   if (isEffortRefusedError(message)) {
     return {

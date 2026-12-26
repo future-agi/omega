@@ -111,6 +111,14 @@ describe("a longer output", () => {
     expect(text).toContain(`Full output saved to ${savedTo}.`);
   });
 
+  it("shows the head and the tail of a long file with old line ends, which is no progress", async () => {
+    const { text } = await spill(rows(3_000, (at) => `row ${at}`).replaceAll("\n", "\r"));
+    expect(text).toContain("row 0\rrow 1\r");
+    expect(text).toContain("\rrow 2999\r");
+    expect(text).toContain("chars omitted (line 1 of 1)");
+    expect(text).not.toContain("written over");
+  });
+
   it("does not fill the context: many lines that are the same and many that differ", async () => {
     const mixed = rows(20_000, (at) => (at % 9 < 6 ? "ok" : `test ${at} passed`));
     const { text } = await spill(mixed);

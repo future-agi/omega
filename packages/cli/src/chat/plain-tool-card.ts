@@ -3,8 +3,10 @@
  * the tool and its server, and from the fields of the call. What a server says about its own tool is never repeated, since
  * nobody has checked it.
  */
+import { isRule, ruleCard } from "./rule-tool.js";
 import { builtInToolCallName, type JsonObject, type ToolApprovalRequest } from "@omega/core";
 import { ownField, regExpTest } from "../own-fields.js";
+import type { PageInWords } from "./page-on-card.js";
 import type { CardYes } from "./types.js";
 
 export interface PlainCall {
@@ -31,7 +33,7 @@ function countEmails(text: string): number {
 }
 
 /** Marks around words that are not Omega's own. Such marks and line ends inside them become plain signs, so the words end where they end. */
-const quoted = (words: string): string =>
+export const quoted = (words: string): string =>
   `“${words
     .trim()
     .replace(/[“”„‟«»]/gu, '"')
@@ -157,21 +159,32 @@ const shortFirst = (fields: readonly string[]): string => {
   return [...fields.filter(isShort), ...fields.filter((field) => !isShort(field))].join("\n");
 };
 
-/** Undefined for a tool that has its own words elsewhere. `page`: the host that the browser was last seen at. */
+/** Whether this is a call of the chat's own save tool that keeps a rule for every message. */
+export function keepsRule(request: ToolApprovalRequest): boolean {
+  const provenance = ownField(ownField(request, "annotations") ?? {}, "provenance");
+  const source = provenance === undefined ? undefined : ownField(provenance as object, "source");
+  return (
+    request.toolName === "remember" &&
+    source === "@omega/cli/chat/memory-tools" &&
+    isRule(request.arguments)
+  );
+}
+
+/** Undefined for a tool that has its own words elsewhere. `page`: where the browser was last seen. */
 export function plainCall(
   request: ToolApprovalRequest,
-  page: string | undefined,
+  page: PageInWords | undefined,
 ): PlainCall | undefined {
   const args = (request.arguments ?? {}) as JsonObject;
   const tool = builtInToolCallName(request);
   if (tool?.startsWith("browser_") === true) return browserCall(tool, args, page);
   if (tool !== undefined && tool !== "") return undefined;
   const provenance = ownField(ownField(request, "annotations") ?? {}, "provenance") as
-    | { readonly kind?: unknown; readonly source?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly source?: unknown } | undefined;
   const source = provenance === undefined ? undefined : ownField(provenance, "source");
   const kind = provenance === undefined ? undefined : ownField(provenance, "kind");
   const server = kind === "mcp" && typeof source === "string" && source !== "" ? source : undefined;
+  if (keepsRule(request)) return ruleCard(args, ownField(request, "reason"));
   const { shows, count } = fieldsInWords(args);
   return {
     shows,
@@ -246,9 +259,9 @@ export const typesIntoPage = (yes: CardYes | undefined): boolean =>
 function browserCall(
   tool: string,
   args: JsonObject,
-  page: string | undefined,
+  page: PageInWords | undefined,
 ): PlainCall | undefined {
-  const at = page === undefined ? "a web page" : page;
+  const at = page === undefined ? "a web page" : page.place;
   /** Every field of the call but those that the card has said already. */
   const technical = (
     said: readonly (string | undefined)[],
@@ -261,12 +274,12 @@ function browserCall(
         .flatMap(([name, value]) => inWords(name, value)),
     ];
     // The page can have gone elsewhere since Omega last looked at it.
-    return lines.length === 0
+    return lines.length === 0 && page === undefined
       ? {}
       : {
           fields: [
             ...lines,
-            ...(page === undefined ? [] : [`Omega last saw the browser at ${page}.`]),
+            ...(page === undefined ? [] : [`Omega last saw the browser at ${page.line}.`]),
           ].join("\n"),
         };
   };
@@ -351,12 +364,17 @@ function browserCall(
     }
     case "browser_click": {
       const target = targetOf(args, ["text", "name"], "something");
+      const isSaid = target.isNamed && target.short !== undefined;
       return {
-        shows: target.whole,
+        // The first line says where in short. Which page that is stands below it, by its title and its address.
+        shows: [
+          ...(isSaid && page !== undefined ? [] : [target.whole]),
+          ...(page === undefined ? [] : [page.line]),
+        ].join("\n"),
         card: {
-          title: `click ${target.isNamed && target.short !== undefined ? target.short : "something"} on ${at}`,
-          about: "what it clicks",
-          ...(target.isNamed && target.short !== undefined ? { isSaid: true as const } : {}),
+          title: `click ${isSaid ? target.short : "something"} on ${at}`,
+          about: isSaid && page !== undefined ? "page" : "what it clicks",
+          ...(isSaid && page === undefined ? { isSaid: true as const } : {}),
           ...technical(target.by),
         },
       };
@@ -366,8 +384,12 @@ function browserCall(
       // The name of a key has no blank in it; anything else is a text and stands in marks.
       const says = key === "" ? "a key" : regExpTest(/^\S{1,20}$/u, key) ? key : describeText(key);
       return {
-        shows: key,
-        card: { title: `press ${says} on ${at}`, about: "key", ...technical(["key"]) },
+        shows: page === undefined ? key : `${key}\n${page.line}`,
+        card: {
+          title: `press ${says} on ${at}`,
+          about: page === undefined ? "key" : "key and page",
+          ...technical(["key"]),
+        },
       };
     }
     case "browser_select":

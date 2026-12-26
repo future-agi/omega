@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
+import { maskedJsonLine } from "../../connect/known-secret-values.js";
 import { regExpExec, regExpTest } from "../../own-fields.js";
 import type { TeamWatchEvent, WatchedHelper } from "../../society/member-watch.js";
 import {
@@ -48,13 +49,21 @@ export type TeamLogEntry =
   /** The chat was left while somebody still worked. */
   | { readonly k: "closed"; readonly at: number };
 
-/** Where a chat keeps its teams, and how a line is masked before it is written; undefined when nothing may be written. */
+/**
+ * Where a chat keeps its teams, and how a line of JSON is masked before it is written ({@link maskedTexts}); undefined when
+ * nothing may be written.
+ */
 export interface TeamLogPlace {
   readonly directory: () => string;
   readonly mask: (line: string) => string | undefined;
   /** `wipe` is called when the person deletes the chat, before its files go. */
   readonly onDeleted?: (wipe: () => void) => void;
+  /** The newest message of the person in the open chat, with its number (transcript-turns.ts). */
+  readonly newestMessage?: () => { readonly number: number; readonly text: string } | undefined;
 }
+
+/** A line of JSON, each text in it masked by itself. */
+export const maskedTexts = (line: string): string | undefined => maskedJsonLine(JSON.parse(line));
 
 const FILE_NAME = /^team-\d+-[0-9a-f]{8}\.jsonl$/u;
 /** Bytes of one team, and of all teams of a chat; then the oldest team goes. */
@@ -356,15 +365,15 @@ const PLAIN_TEXT = /^[\x20-\x7e\n…–—’‘“”•·→✓]*$/u;
  * Every text was cleaned, and saved keys were masked, before it was written, so a line is taken as it is. Only a file that
  * somebody changed by hand can hold what moves a cursor or hides: such a line is cleaned like any foreign text.
  */
-function parsed(line: string): KeptLine {
+export function cleanedLine(line: string): unknown {
   const asWritten =
     !regExpTest(ESCAPES, line) &&
     (!regExpTest(SELDOM_SEEN, line) ||
       (sanitizeExternalTerminalText(line) === line && withoutUnseenCharacters(line) === line));
-  if (asWritten) return JSON.parse(line) as KeptLine;
+  if (asWritten) return JSON.parse(line) as unknown;
   return JSON.parse(line, (_, value: unknown) =>
     typeof value === "string" && !PLAIN_TEXT.test(value) ? teamText(value) : value,
-  ) as KeptLine;
+  ) as unknown;
 }
 
 /** Plays the lines of one team again. A line that makes no sense is passed over. */
@@ -376,7 +385,7 @@ export class TeamLogPlayer {
   play(line: string): void {
     if (line === "") return;
     try {
-      this.take(parsed(line));
+      this.take(cleanedLine(line) as KeptLine);
     } catch {
       /* it changes nothing */
     }

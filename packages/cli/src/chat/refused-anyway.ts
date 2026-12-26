@@ -1,5 +1,5 @@
-import { lstatSync, statSync } from "node:fs";
-import { homedir, release } from "node:os";
+import { lstatSync, statSync, type BigIntStats, type Stats } from "node:fs";
+import { homedir, release, tmpdir } from "node:os";
 import path from "node:path";
 import { isPathInsideRoot, LocalSandbox, type ToolApprovalRequest } from "@omega/core";
 import { ownField, regExpExec, regExpTest } from "../own-fields.js";
@@ -149,6 +149,314 @@ export function outsideWriteRefusal(
   return undefined;
 }
 
+/**
+ * The files outside that the line writes for sure, when a yes can open them all: each is one plain file, or a new one in a folder
+ * that is there, and the command writes into the file itself. `mkdir`, `mv` or `rm` change the folder around it, and no yes opens a
+ * whole folder outside. Undefined when one of them stays closed, and when there is none.
+ */
+export function outsideFilesToOpen(
+  line: string,
+  cwd: string | undefined,
+  sandbox: LocalSandbox,
+): readonly OpenedFile[] | undefined {
+  if (!(sandbox instanceof ReadRootSandbox)) return undefined;
+  const dir = path.resolve(sandbox.primaryRoot, cwd ?? ".");
+  const decisive = decisiveCommand(line);
+  const parts = sureParts(line).slice(0, MOST_PARTS + 1);
+  if (parts.length > MOST_PARTS) return undefined;
+  const all = [
+    ...(decisive === undefined ? [] : writtenBy(decisive)),
+    ...parts.flatMap(({ text, outputs }) => {
+      const first = decisiveCommand(text);
+      return [...outputs, ...(first === undefined ? [] : writtenBy(first))];
+    }),
+  ];
+  if (!all.some(({ file }) => leavesFolder(path.resolve(dir, file), sandbox))) return undefined;
+  const held = heldFolders(sandbox);
+  if (held === undefined) return undefined;
+  const files = new Map<string, OpenedFile>();
+  for (const written of all) {
+    const place = path.resolve(dir, written.file);
+    if (isOnAnotherComputer(place, held)) return undefined;
+    try {
+      if (
+        regExpTest(DEVICE, place) ||
+        held.some((root) => isPathInsideRoot(root, realFolder(place)))
+      )
+        continue;
+      const file = fileToOpen(written, place, dir, sandbox.primaryRoot);
+      if (file === undefined) return undefined;
+      files.set(file.file, file);
+    } catch {
+      return undefined;
+    }
+  }
+  return files.size === 0 ? undefined : [...files.values()];
+}
+
+/** A file that a yes opens, by its real path. */
+export interface OpenedFile {
+  readonly file: string;
+  /** The rights that a new one gets: those of the file that `cp` copies, so that a program stays one. */
+  readonly mode?: number;
+}
+
+/** The one file that a command in `dir` writes into, when a person may be asked about it. */
+function fileToOpen(
+  { asText, ofProgram, copyOf }: Written,
+  place: string,
+  dir: string | undefined,
+  openFolder: string,
+): OpenedFile | undefined {
+  if (asText === undefined && ofProgram === undefined) return undefined;
+  if (isOnAnotherComputer(place, [openFolder])) return undefined;
+  const isFolder = statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
+  if (isFolder && copyOf === undefined) return undefined;
+  const file = openable(isFolder ? path.join(place, path.basename(copyOf!)) : place, openFolder);
+  if (file === undefined || copyOf === undefined) return file === undefined ? undefined : { file };
+  const source = path.resolve(dir ?? "/", copyOf);
+  if (isOnAnotherComputer(source, [openFolder])) return { file };
+  const from = statSync(source, { throwIfNoEntry: false });
+  return { file, ...(from?.isFile() === true ? { mode: from.mode & 0o777 } : {}) };
+}
+
+/** A name in quotes, also with a backslash before them. */
+const NAME = String.raw`(\\?["'\x60])((?:(?!\1)[^\n])+?)\1`;
+/** Programs that run code which stands in the line. */
+const RUNS_CODE =
+  /(?:^|[\s;&|(/])(?:node|deno|bun|tsx|python[\d.]*|pypy3?|ruby)(?=[ \t]+(?:-|eval\b)|[ \t]*<<)/u;
+/** Where such code names the file that it writes. */
+const WRITTEN_IN_CODE: readonly RegExp[] = [
+  new RegExp(
+    String.raw`\b(?:writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|savefig|to_csv|to_json|to_excel|to_parquet|to_pickle)\s*\(\s*${NAME}(?=\s*[,)])`,
+    "gu",
+  ),
+  new RegExp(
+    String.raw`\b(?:copyFile|copyFileSync|copyfile|copy2?)\s*\([^(),]+,\s*${NAME}(?=\s*[,)])`,
+    "gu",
+  ),
+  new RegExp(String.raw`\bopen\s*\(\s*${NAME}\s*,\s*(?:mode\s*=\s*)?\\?["'\x60][wa]`, "gu"),
+  new RegExp(String.raw`\bPath\s*\(\s*${NAME}\s*\)\s*\.\s*write_`, "gu"),
+];
+/** Options that name such a file: long ones of any program, `-o` where it means that. */
+const OUTPUT_OPTION =
+  /(?<=^|\s)--(?:out|output|output-file|outfile|out-file|log-file|report-file)(?:=|\s+)/gu;
+const SHORT_OUTPUT_OPTION =
+  /^\s*(?:(?:curl|sort|gcc|g\+\+|cc|c\+\+|clang|clang\+\+|rustc|go|pandoc)\s(?:.*\s)?-o|wget\s(?:.*\s)?-O)\s*/u;
+/** Words of the shell in front of a command, and its brackets. */
+const NO_COMMAND = /(?<=^|[\s;&|(){}])(?:if|then|elif|else|while|until|do|!)(?=\s)|[(){}`]/gu;
+
+/**
+ * The files outside that the line writes when it comes to it, as far as it names them, and that a yes can open: behind a `||`, in a
+ * pipe or an `if`, in code (`node -e`) and behind an option (`curl -o`). Nobody knows here whether the line comes to it, so such a
+ * line is never refused before a question.
+ */
+export function filesPerhapsWritten(
+  line: string,
+  cwd: string | undefined,
+  sandbox: LocalSandbox,
+): readonly OpenedFile[] {
+  if (!(sandbox instanceof ReadRootSandbox) || line.length > LONGEST_TEXT) return [];
+  const { written, dir } = writtenPerhaps(line, path.resolve(sandbox.primaryRoot, cwd ?? "."));
+  if (!written.some(({ file }) => leavesFolder(path.resolve(dir ?? "/", file), sandbox))) return [];
+  const held = heldFolders(sandbox);
+  if (held === undefined) return [];
+  const files = new Map<string, OpenedFile>();
+  for (const one of written) {
+    if (files.size >= MOST_NAMED) break;
+    if (dir === undefined && !path.isAbsolute(one.file)) continue;
+    const place = path.resolve(dir ?? "/", one.file);
+    const file = fileToOpen(one, place, dir, sandbox.primaryRoot);
+    if (file !== undefined && !held.some((root) => isPathInsideRoot(root, file.file)))
+      files.set(file.file, file);
+  }
+  return [...files.values()];
+}
+
+/**
+ * Whether `place` can lie outside the open folder. Asked first: what the system holds takes longer to say. Not so on another computer: a
+ * yes opens no file there, and before it nobody looks there.
+ */
+function leavesFolder(place: string, sandbox: ReadRootSandbox): boolean {
+  try {
+    if (isOnAnotherComputer(place, [sandbox.primaryRoot])) return false;
+    if (regExpTest(DEVICE, place)) return false;
+    return !isPathInsideRoot(realFolder(sandbox.primaryRoot), realFolder(place));
+  } catch {
+    return true;
+  }
+}
+
+/** The files outside that a yes to the line opens. Undefined when there is none, or when the line writes a place that stays closed. */
+export function filesToOpen(
+  line: string,
+  cwd: string | undefined,
+  sandbox: LocalSandbox,
+): readonly OpenedFile[] | undefined {
+  const sure = outsideFilesToOpen(line, cwd, sandbox);
+  if (sure === undefined && outsideWriteRefusal(line, cwd, sandbox) !== undefined) return undefined;
+  const files = new Map<string, OpenedFile>();
+  for (const one of [...filesPerhapsWritten(line, cwd, sandbox), ...(sure ?? [])])
+    files.set(one.file, one);
+  return files.size === 0 ? undefined : [...files.values()];
+}
+
+/**
+ * The places outside behind a `>` of the line that only the shell can read (`../$NAME.txt`), as they stand there. A yes does not open
+ * them, and the line fails at them: the card says so beside the files that it does open.
+ */
+export function placesNotRead(line: string): readonly string[] {
+  return line.length > LONGEST_TEXT
+    ? []
+    : [...new Set(writtenPerhaps(line, "/").unread)].slice(0, MOST_NAMED);
+}
+
+/** The line without every text that the lines below give to a command (`<<END`): a `>` in it is a sign of that text. */
+function withoutAnyGivenText(line: string): string {
+  const kept: string[] = [];
+  let ends: string[] = [];
+  for (const row of line.split("\n")) {
+    if (ends.length > 0) {
+      if (row.replace(/^\t+/u, "") === ends[0]) ends = ends.slice(1);
+      continue;
+    }
+    kept.push(row);
+    ends = [...row.matchAll(/(?<!<)<<-?\s*(["']?)([\w.-]+)\1/gu)].map(([, , end = ""]) => end);
+  }
+  return kept.join("\n");
+}
+
+/** What `line` writes when it comes to it, and the folder that its names start from: undefined when that changes on the way. */
+function writtenPerhaps(
+  line: string,
+  startsIn: string,
+): {
+  readonly written: readonly Written[];
+  readonly dir: string | undefined;
+  /** Places behind a `>` that only the shell can read, as they stand in the line. */
+  readonly unread: readonly string[];
+} {
+  const written: Written[] = [];
+  const unread: string[] = [];
+  const add = (name: string): void => {
+    if (!regExpTest(/[$*?`{}]/u, name)) written.push({ file: withHome(name), asText: "whole" });
+  };
+  const text = withoutAnyGivenText(line);
+  const seen = withoutTexts(text);
+  if (regExpTest(RUNS_CODE, seen ?? line))
+    for (const pattern of WRITTEN_IN_CODE)
+      for (const [, , name = ""] of line.matchAll(pattern)) add(name);
+  if (seen === undefined) return { written, unread, dir: folderAfterCd(line, line, startsIn) };
+  const isHomeKnown = !regExpTest(/(?<!\w)HOME=/u, seen);
+  const signs = seen.replace(NO_COMMAND, (word) => " ".repeat(word.length));
+  // Both have the same length, sign for sign.
+  const own = text
+    .split("")
+    .map((sign, at) => (signs[at] === seen[at] ? sign : " "))
+    .join("");
+  let from = 0;
+  const command = (to: number): void => {
+    const piece = own.slice(from, to);
+    written.push(...outputsOf(own, signs, { from, to }, "waits", isHomeKnown, unread));
+    for (const one of readPlainCommandLine(isHomeKnown ? withHome(piece.trim()) : piece.trim()) ??
+      [])
+      written.push(...writtenBy(one));
+    const short = regExpExec(SHORT_OUTPUT_OPTION, piece);
+    for (const { 0: option, index } of [
+      ...piece.matchAll(OUTPUT_OPTION),
+      ...(short ?? []).slice(0, 1).map((found) => ({ 0: found, index: 0 })),
+    ]) {
+      const file = plainPlace(wordAt(piece, index + option.length), isHomeKnown);
+      if (file !== undefined) written.push({ file, asText: "whole" });
+    }
+  };
+  for (const { 0: sign, index } of signs.matchAll(SIGNS)) {
+    if (!["&&", "||", "|", "|&", ";", "&", "\n"].includes(sign)) continue;
+    command(index);
+    from = index + sign.length;
+  }
+  command(signs.length);
+  return { written, unread, dir: folderAfterCd(text, seen, startsIn) };
+}
+
+/** Where the commands of a line are: `dir`, or the folder that its first `cd` goes to. Undefined when it changes more than that. */
+function folderAfterCd(text: string, seen: string, dir: string): string | undefined {
+  if (!regExpTest(OTHER_FOLDER, seen)) return dir;
+  const first = regExpExec(/^\s*cd\s+([^\s;&|<>]+)\s*(?:&&|;|\n)/u, text);
+  if (first === null || regExpTest(/[(){}`]/u, seen)) return undefined;
+  if (regExpTest(OTHER_FOLDER, seen.slice(first[0].length))) return undefined;
+  const place = plainPlace(first[1] ?? "", true);
+  return place === undefined ? undefined : path.resolve(dir, place);
+}
+const LONGEST_TEXT = 100_000;
+/** So many files stand on one card. */
+const MOST_NAMED = 10;
+
+/**
+ * `place` as the one file that a yes can open: a plain file of this person with no second name, or none yet in a folder that is
+ * there; no closed place.
+ */
+export function openable(place: string, openFolder: string): string | undefined {
+  try {
+    if (isOnAnotherComputer(place, [openFolder])) return undefined;
+    const real = realFolder(place);
+    // The rules of macOS cannot name a file with a backslash, and nothing holds a command on Windows.
+    if (real.includes("\\") || !mayBeAskedAbout(place, real)) return undefined;
+    const found = lstatSync(real, { throwIfNoEntry: false });
+    return found === undefined || isPlainOwnFile(found) ? real : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether commands have a folder of their own for temporary files, held apart from `/tmp`. On Linux an account without a folder for
+ * sockets gets none (core, sandbox-temp-directory.ts), as in many containers.
+ */
+export function haveOwnTemporaryFolder(sandbox: LocalSandbox): boolean {
+  if (heldFolders(sandbox) === undefined) return false;
+  if (process.platform !== "linux") return true;
+  const uid = process.geteuid?.();
+  if (uid === 0 || (sandbox.environmentOf({})["XDG_RUNTIME_DIR"] ?? "") !== "") return true;
+  try {
+    const own = statSync(`/run/user/${uid}`);
+    return own.isDirectory() && own.uid === uid && (own.mode & 0o700) === 0o700;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The refusal of a line that writes nothing outside but temporary files: commands have a folder of their own for them, so nobody is
+ * asked. Undefined for any other line. A person who wants that very place is asked when the same line comes again.
+ */
+export function temporaryFilesRefusal(
+  files: readonly OpenedFile[],
+  sandbox: LocalSandbox,
+): KeptInside | undefined {
+  const folders = ["/tmp", "/var/tmp", tmpdir()].map(realFolder);
+  const [first] = files;
+  if (first === undefined || !(sandbox instanceof ReadRootSandbox)) return undefined;
+  const isTemporary = files.every(({ file }) =>
+    folders.some((folder) => isPathInsideRoot(folder, file)),
+  );
+  if (!isTemporary || !haveOwnTemporaryFolder(sandbox)) return undefined;
+  const why = `${namedAs(first.file, first.file)}${LIES_OUTSIDE}${sandbox.primaryRoot}), and a command cannot write there, so Omega did not ask.`;
+  return {
+    reason: `${why} You ${TERMINAL} your own.`,
+    reasonForModel: `Not run: write to "$TMPDIR" instead of the folder for temporary files that everybody shares. ${why} If the person asked for exactly this place, send the same line again: then they are asked.`,
+    offersAnotherWay: true,
+  };
+}
+
+/** A file with a second name is another file too, which nobody would see on the card. */
+export function isPlainOwnFile(found: Stats | BigIntStats): boolean {
+  const own = process.getuid?.();
+  return (
+    found.isFile() && Number(found.nlink) === 1 && (own === undefined || Number(found.uid) === own)
+  );
+}
+
 /** So many commands of a line are looked at: each asks the disk where its file lies. Behind them it is asked about as before. */
 const MOST_PARTS = 200;
 
@@ -175,10 +483,13 @@ function refusalOf(
     try {
       real = realFolder(target);
       // `mkdir -p` of a folder that is there, and `rm -f` of a file that is not, change nothing and end well.
-      const isThere = lstatSync(target, { throwIfNoEntry: false }) !== undefined;
-      if (only !== undefined && isThere !== (only === "when there")) {
-        if (isPart) return undefined;
-        continue;
+      // Asked only for these two: in a folder that nobody may enter the question itself fails.
+      if (only !== undefined) {
+        const isThere = lstatSync(target, { throwIfNoEntry: false }) !== undefined;
+        if (isThere !== (only === "when there")) {
+          if (isPart) return undefined;
+          continue;
+        }
       }
     } catch {
       return undefined;
@@ -504,6 +815,14 @@ function ofProgram(program: string, rest: readonly PlainWord[]): readonly Writte
       ? [{ file: path.join(homedir(), ".gitconfig") }]
       : undefined;
   }
+  const changed = changedInPlace(program, rest);
+  if (changed !== undefined) {
+    const files = changed.map(placeOf);
+    if (files.includes(undefined)) return undefined;
+    return files.flatMap((file) =>
+      file === undefined ? [] : [{ file, only: "when there" as const, isPart: files.length > 1 }],
+    );
+  }
   const option = Object.hasOwn(PLAIN_OPTION, program) ? PLAIN_OPTION[program] : undefined;
   if (option === undefined) return undefined;
   const files = rest.filter(({ text, quoted }) => quoted || !text.startsWith("-"));
@@ -536,6 +855,34 @@ function ofProgram(program: string, rest: readonly PlainWord[]): readonly Writte
   });
 }
 
+/** The option with which these change a file: they put a new one in its place, and that takes the folder around it. */
+const IN_PLACE: Readonly<Record<string, RegExp>> = {
+  sed: /^-[nErsz]*i|^--in-place/u,
+  gsed: /^-[nErsz]*i|^--in-place/u,
+  perl: /^-\w*i/u,
+};
+
+function changedInPlace(
+  program: string,
+  rest: readonly PlainWord[],
+): readonly PlainWord[] | undefined {
+  const option = Object.hasOwn(IN_PLACE, program) ? IN_PLACE[program] : undefined;
+  if (option === undefined || !rest.some(({ text }) => regExpTest(option, text))) return undefined;
+  const names: PlainWord[] = [];
+  let hasScript = false;
+  for (let at = 0; at < rest.length; at += 1) {
+    const word = rest[at]!;
+    // `sed -i '' …` on macOS: no copy of the old file.
+    if (word.text === "") continue;
+    if (word.quoted || !word.text.startsWith("-")) names.push(word);
+    else if (regExpTest(/^-\w*[ef]$|^--(?:expression|file)$/u, word.text)) {
+      hasScript = true;
+      at += 1;
+    } else if (regExpTest(/^--(?:expression|file)=/u, word.text)) hasScript = true;
+  }
+  return hasScript ? names : names.slice(1);
+}
+
 /** The path that a word stands for, or undefined when the shell puts file names in its place. */
 const placeOf = ({ text, pattern }: PlainWord): string | undefined =>
   pattern || text === "" ? undefined : text;
@@ -553,7 +900,10 @@ const NOT_SURE =
 const SIGNS = /&&|\|\||\|&|&>>?|[<>]&|>\||[;&|\n]/gu;
 const OTHER_FOLDER = /(?:^|[\s;&|(])(?:cd|pushd|popd)(?=$|[\s;&|)])/u;
 
-/** The parts of a line between `;`, `&` and the ends of its rows. None when it has something that is not sure. */
+/**
+ * The parts of a line between `;`, `&` and the ends of its rows. None when it has something that is not sure. What stands behind a
+ * `||` runs only when something before it failed; what stands before the first one runs like the rest.
+ */
 function sureParts(given: string): readonly SurePart[] {
   const text = withoutGivenText(given);
   const seen = withoutTexts(text);
@@ -567,39 +917,44 @@ function sureParts(given: string): readonly SurePart[] {
   let from = 0;
   let commands: { readonly from: number; readonly to: number }[] = [];
   let commandFrom = 0;
-  let isSure = true;
+  /** Where the first `||` of this part stands. */
+  let otherwise: number | undefined;
   let hasPipe = false;
   const endCommand = (to: number): void => {
     // In a pipe the others work on when one of them cannot start.
-    if (!hasPipe) commands.push({ from: commandFrom, to });
+    if (!hasPipe && otherwise === undefined) commands.push({ from: commandFrom, to });
   };
   const endPart = (to: number, sign: string): void => {
     endCommand(to);
-    if (isSure) {
-      const how = sign === "&" ? "in the background" : "waits";
-      const outputs = commands.flatMap((one) =>
-        outputsOf(text, signs, one, how, isHomeKnown).filter(
-          ({ file }) => !isMoved || path.isAbsolute(file),
-        ),
-      );
-      const words = text.slice(from, to);
-      parts.push({ text: isMoved || !isHomeKnown || signs !== seen ? "" : words, outputs });
-    }
+    const how = sign === "&" ? "in the background" : "waits";
+    const outputs = commands.flatMap((one) =>
+      outputsOf(text, signs, one, how, isHomeKnown).filter(
+        ({ file }) => !isMoved || path.isAbsolute(file),
+      ),
+    );
+    const words = text.slice(from, otherwise ?? to);
+    parts.push({ text: isMoved || !isHomeKnown || signs !== seen ? "" : words, outputs });
     commands = [];
-    isSure = true;
+    otherwise = undefined;
     hasPipe = false;
   };
+  /** A row that ends with `&&`, `||` or `|` goes on in the next one. */
+  let goesOn = false;
   for (const { 0: sign, index } of signs.matchAll(SIGNS)) {
     const end = index + sign.length;
+    if (sign === "\n" && goesOn && signs.slice(commandFrom, index).trim() === "") continue;
     if (sign === ";" || sign === "&" || sign === "\n") {
       endPart(index, sign);
       from = end;
     } else if (sign === "&&") {
       endCommand(index);
       hasPipe = false;
-    } else if (sign === "||") isSure = false;
-    else if (sign === "|" || sign === "|&") hasPipe = true;
+    } else if (sign === "||") {
+      endCommand(index);
+      otherwise ??= index;
+    } else if (sign === "|" || sign === "|&") hasPipe = true;
     else continue;
+    goesOn = sign !== ";" && sign !== "&" && sign !== "\n";
     commandFrom = end;
   }
   endPart(signs.length, "");
@@ -658,7 +1013,13 @@ function withoutBrackets(seen: string): string | undefined {
 /** `>`, `>>`, `2>`, `&>` and `>|`; behind `>&` a number or `-` is no file. */
 const OUTPUT = /(?<![<>])>(>?)[|&]?[ \t]*/gu;
 /** One word of a line, in quotes or not. */
-const ONE_WORD = /(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>()"'\\])+/uy;
+const ONE_WORD =
+  /(?:"(?:[^"\\\n]|\\[^\n])*"|'[^'\n]*'|\\[^\n]|[^\s;&|<>()"'\\])+(?=$|[\s;&|<>()])/uy;
+/** The whole word of a line that begins at `at`; empty when it cannot be told where it ends. */
+function wordAt(text: string, at: number): string {
+  ONE_WORD.lastIndex = at;
+  return ONE_WORD.exec(text)?.[0] ?? "";
+}
 
 function outputsOf(
   text: string,
@@ -666,16 +1027,19 @@ function outputsOf(
   { from, to }: { readonly from: number; readonly to: number },
   how: "waits" | "in the background",
   isHomeKnown: boolean,
+  unread: string[] = [],
 ): readonly Written[] {
   const [, program = ""] =
     regExpExec(/^\s*(?:\w+=\S*\s+)*([\w./-]*)/u, signs.slice(from, to)) ?? [];
   const written: Written[] = [];
   for (const found of signs.slice(from, to).matchAll(OUTPUT)) {
-    ONE_WORD.lastIndex = from + found.index + found[0].length;
-    const word = ONE_WORD.exec(text)?.[0] ?? "";
+    const word = wordAt(text, from + found.index + found[0].length);
     if (found[0].includes("&") && regExpTest(/^(?:\d+|-)$/u, word)) continue;
     const file = plainPlace(word, isHomeKnown);
-    if (file === undefined) continue;
+    if (file === undefined) {
+      if (regExpTest(/^["']?(?:\/|\.\.\/|~)/u, word)) unread.push(word);
+      continue;
+    }
     written.push(writtenOutput(program, file, found[1] === ">", how));
   }
   return written;
@@ -685,7 +1049,11 @@ function outputsOf(
 function plainPlace(word: string, isHomeKnown: boolean): string | undefined {
   const known = isHomeKnown ? withHome(word) : word;
   let place = "";
-  for (const { 0: part } of known.matchAll(/"([^"]*)"|'([^']*)'|[^"']+/gu)) {
+  for (const { 0: part } of known.matchAll(/"[^"]*"|'[^']*'|\\[^]|[^"'\\]+/gu)) {
+    if (part.startsWith("\\")) {
+      place += part.slice(1);
+      continue;
+    }
     const isQuoted = part.startsWith('"') || part.startsWith("'");
     if (regExpTest(isQuoted ? /[$`\\]/u : /[$`\\*?[\]{}~!]/u, part) && !part.startsWith("'"))
       return undefined;

@@ -165,4 +165,34 @@ describe("what stays in the box when the key signs in", () => {
       "my key is sk-ant-…9f2c, now fix the test",
     );
   });
+
+  it("a value whose name says that it is secret is one, whoever made it", () => {
+    const value = `wJalr/${mixed(36)}`;
+    const line = `aws_secret_access_key=${value}`;
+    expect(keysIn(`${line} is new`)).toEqual([value]);
+    expect(withShortKeys(line)).toBe("aws_secret_access_key=wJal…9f2c");
+    expect(holdsKey(withShortKeys(line))).toBe(false);
+    expect(restOfMessage(line)).toBe("");
+    const asked = askAboutKeys(new SentKeys().newIn(line), {
+      canSignIn: true,
+      isStored: () => false,
+    });
+    expect(asked.question).toBe("This looks like a secret key. Send it to the model?");
+    expect(asked.choices.map(({ answer }) => answer)).toEqual(["back", "send"]);
+    for (const one of everydayLines()) expect(holdsKey(one), one).toBe(false);
+  });
+
+  it("the path of a key and its id go to the model and into the saved chat whole", () => {
+    for (const line of [
+      "private_key_path=/etc/ssl/private/server2026key01.pem",
+      "ssl_private_key: /etc/ssl/private/server2026key01.pem",
+      'private_key = "keys/server2026key01.pem"',
+      "api_key_id = 01HZX3K9T2M4N6P8Q0",
+      "secret_name: prod/shop/database2026credentials",
+      "secret: prod/shop/database2026credentials",
+      "auth_token_url=/oauth2/v3/token4realms2026",
+      `password_hash=${"5f4dcc3b".repeat(4)}`,
+    ])
+      expect(withShortKeys(`${line} is the line`), line).toBe(`${line} is the line`);
+  });
 });

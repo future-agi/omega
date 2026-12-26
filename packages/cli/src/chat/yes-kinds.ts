@@ -17,13 +17,18 @@ import {
 } from "./command-families.js";
 import {
   exists,
+  HOLDS_SECRETS,
+  holdsSecrets,
   isFolder,
   LEADS_OUTSIDE,
+  LONGEST_PAUSE_S,
   lookOf,
   NAMES_SECRETS,
   namesOfPattern,
   objectionToPath,
+  pauseOf,
   placeIn,
+  placeOnDisk,
   realPlace,
   type LineChange,
   type OpenFolder,
@@ -39,13 +44,17 @@ import {
 import { farAct } from "./far-acts.js";
 import { readGit } from "./git-reads.js";
 import { whatWordsSend } from "./script-text.js";
-import { unrolledLine } from "./unrolled-line.js";
+import { unrolled, type Unrolled } from "./unrolled-line.js";
+import { CANNOT_SEE, type Extraction } from "./written-over.js";
 import { INSTRUCTION_FILE_NAMES } from "../instruction-files.js";
+import { pathFolders } from "../own-programs.js";
+import { objectionOnWindows } from "./windows-names.js";
 
 /** One command of a line, or one file it writes. */
 export type LineStep =
   | { readonly kind: "looks"; readonly changed: boolean }
-  | { readonly kind: "runs"; readonly family: CommandFamily }
+  /** `loses`: why it is asked about, where the program alone does not say it. */
+  | { readonly kind: "runs"; readonly family: CommandFamily; readonly loses?: string }
   /** It makes these files or folders, replaces nothing, and /undo or a plain delete takes it back. */
   | {
       readonly kind: "makes";
@@ -100,6 +109,7 @@ const sameFile = (file: string): string => file.normalize("NFC").toLowerCase();
  * `isItsOutput`: this very line made the file with its output (`> file`) in this chat, and nobody has changed it since.
  * `writes`: the git commands of the line that write the repository. The sandbox has read them, and here they stand by their name
  * alone: `git branch` is then a new branch, and not the list of them.
+ * `extractions`: the commands of the line that take files out of an archive or a patch, already looked at.
  * `mayBeSkipped`: a part of the line may not run although nothing in this form of it says so.
  */
 export function kindsOfLine(
@@ -108,6 +118,7 @@ export function kindsOfLine(
   cwd = ".",
   isItsOutput: (file: string) => boolean = () => false,
   writes: readonly string[] = [],
+  extractions: readonly Extraction[] = [],
   mayBeSkipped = false,
 ): LineKinds | undefined {
   const commands = readPlainCommandLine(line);
@@ -123,6 +134,7 @@ export function kindsOfLine(
   /** Every command before this one, back to the last `;`, is a `cd` that works, so this one runs. */
   let runsForSure = true;
   let mayHaveStayed = false;
+  let pause = 0;
   const earlier: MadeBefore = new Map();
   /** Folders of a `mkdir` that are certain only as far as `&&` goes on. */
   const untilHere = new Set<string>();
@@ -163,10 +175,18 @@ export function kindsOfLine(
       place ??= dir;
       rest = plain;
     }
+    const found = extractions.find(({ start: at }) => at === program.start);
+    if (found !== undefined && (found.hasForm || found.program !== "rsync")) {
+      steps.push(stepOfExtraction(folder, found));
+      unrated.push({ start: found.start, end: found.end, text: "true" });
+      place ??= dir;
+      continue;
+    }
     const look = lookOf(folder, rest, dir);
     const isWriting =
       rest.words.length === 2 && writes.includes(`${program.text} ${rest.words[1]!.text}`);
-    if (look.looks && !isWriting) {
+    pause += pauseOf(rest) ?? 0;
+    if (look.looks && !isWriting && pause <= LONGEST_PAUSE_S) {
       steps.push({ kind: "looks", changed: look.changes.length > 0 });
       changes.push(...look.changes);
       continue;
@@ -218,9 +238,25 @@ const NOT_READ = "(";
 const OTHER_VARIABLE =
   /^(?!\w*(?:PATH|ENV|IFS|OPT|SHELL|PRELOAD|HOME|TMP|BACKUP|POSIX|VERSION)|(?:LD|DYLD|GIT|BASH|PERL|PYTHON|RUBY|NODE)_?)[A-Za-z_]\w*=[\w.:@%+-]*$/u;
 
+/** A loop that only looks is read as its commands, one for each value, up to so many. */
+const MOST_LOOKS = 20;
+
+/** The kinds of the plain commands of a line with brackets, `if` or `for`. */
+function kindsOfForm(
+  folder: OpenFolder,
+  line: string,
+  { form }: Unrolled,
+  cwd: string,
+  isItsOutput: (file: string) => boolean = () => false,
+): LineKinds | undefined {
+  // `false && (mkdir a)` and `if false; then mkdir a; fi` are both `false; mkdir a` there.
+  const mayBeSkipped = regExpTest(/\bif\b|&&|\|\|/u, line);
+  return kindsOfLine(folder, form, cwd, isItsOutput, [], [], mayBeSkipped);
+}
+
 /**
- * The kinds of a line with brackets, `if` or `for`, from its plain form. Only for one that makes new files and looks at most
- * beside that: how a script runs and what is changed in a line depends on where it stands.
+ * The kinds of a line with brackets, `if` or `for`, from its plain form. Only for one in which each command looks or makes new files:
+ * how a script runs and what is changed in a line depends on where it stands.
  */
 function kindsOfUnrolled(
   folder: OpenFolder,
@@ -228,23 +264,67 @@ function kindsOfUnrolled(
   cwd: string,
   isItsOutput: (file: string) => boolean,
 ): LineKinds | undefined {
-  const plain = unrolledLine(line);
-  // `false && (mkdir a)` and `if false; then mkdir a; fi` are both `false; mkdir a` there.
-  const mayBeSkipped = regExpTest(/\bif\b|&&|\|\|/u, line);
-  const kinds =
-    plain === undefined
-      ? undefined
-      : kindsOfLine(folder, plain, cwd, isItsOutput, [], mayBeSkipped);
-  return kinds === undefined ||
-    kinds.changes.length > 0 ||
-    !kinds.steps.some(({ kind }) => kind === "makes") ||
-    kinds.steps.some(({ kind }) => kind === "runs")
-    ? undefined
-    : { ...kinds, ratedLine: line };
+  const found = unrolled(line);
+  if (found === undefined) return undefined;
+  const kinds = kindsOfForm(folder, line, found, cwd, isItsOutput);
+  if (kinds === undefined || kinds.changes.length > 0) return undefined;
+  const onlyLooks = kinds.steps.every(({ kind }) => kind === "looks");
+  const isRead = onlyLooks
+    ? found.values <= MOST_LOOKS
+    : !found.isPiped &&
+      kinds.steps.some(({ kind }) => kind === "makes") &&
+      !kinds.steps.some(({ kind }) => kind === "runs");
+  return isRead ? { ...kinds, ratedLine: line } : undefined;
+}
+
+/** The yes for the chat to `tar`, `unzip`, `patch` and `rsync` where they would write over a file: the program is the family. */
+export const EXTRACTS = /^(?:(?:bsd|g)?tar|unzip|g?patch|cpio|rsync)$/u;
+function stepOfExtraction(
+  folder: OpenFolder,
+  { program, hasForm, loses, makes, files = [] }: Extraction,
+): LineStep {
+  if (loses === undefined)
+    return makes === undefined
+      ? { kind: "looks", changed: false }
+      : { kind: "makes", files: makes };
+  // An option that Omega does not know can do more than write files: each such line is a question of its own.
+  if (!hasForm) return { kind: "other", why: loses, program };
+  const always = files
+    .map(
+      (file) =>
+        objectionToEdit(folder, path.join(folder.root, file)) ??
+        (isLoadedAlone(file)
+          ? `${path.basename(file)} is loaded by programs by itself`
+          : undefined),
+    )
+    .find((why) => why !== undefined);
+  if (always !== undefined)
+    return {
+      kind: "other",
+      why: loses,
+      program,
+      no: { why: loses, always: `${loses}; ${always}` },
+    };
+  const { root } = folder;
+  const family = {
+    name: program,
+    place: root,
+    yesFor: root,
+    names: [],
+    definitions: [],
+    reads: [],
+    print: "",
+    changes: [],
+  };
+  return { kind: "runs", family, loses };
 }
 
 /** The folder after `cd X`, or undefined when Omega cannot follow it: behind a pipe, before `||`, or a folder that asks. */
-function followCd(folder: OpenFolder, command: PlainCommand, dir: string): string | undefined {
+export function followCd(
+  folder: OpenFolder,
+  command: PlainCommand,
+  dir: string,
+): string | undefined {
   const to = command.words[1];
   const plain =
     command.words.length === 2 &&
@@ -329,6 +409,13 @@ const NOT_FOR_WORK = new Set(["Library", "Applications", "bin"]);
 export function objectionToEdit(folder: OpenFolder, target: string): string | undefined {
   const place = placeIn(folder.root, target);
   if (place === undefined) return `this is outside ${nameOfFolder(folder, folder.root)}`;
+  return (
+    objectionToName(folder, place) ??
+    (isStartedFrom(folder, target) ? "programs are started from this folder" : undefined)
+  );
+}
+/** The same from the name alone, on the way from the open folder. */
+export function objectionToName(folder: OpenFolder, place: string): string | undefined {
   const parts = place.split("/");
   if (folder.home && (parts.length === 1 || NOT_FOR_WORK.has(parts[0]!)))
     return "this lies in your home folder itself";
@@ -342,19 +429,23 @@ export function objectionToEdit(folder: OpenFolder, target: string): string | un
     )
       return `${part} is a settings file`;
   }
-  const programs = folder.searchPath
-    .split(path.delimiter)
-    .filter((entry) => path.isAbsolute(entry));
-  const onPath = programs.some((entry) => {
-    const real = realPlace(entry);
+  return objectionOnWindows(folder.root, place, folder.home);
+}
+/** Whether `place` lies in a folder of the open one from which programs are started by their name. */
+export function isStartedFrom(folder: OpenFolder, place: string): boolean {
+  const programs =
+    process.platform === "win32"
+      ? pathFolders(folder.searchPath)
+      : folder.searchPath.split(path.delimiter).filter((entry) => path.isAbsolute(entry));
+  return programs.some((entry) => {
+    const real = placeOnDisk(entry);
     return (
       real !== undefined &&
       real !== folder.root &&
       placeIn(folder.root, real) !== undefined &&
-      placeIn(real, target) !== undefined
+      placeIn(real, place) !== undefined
     );
   });
-  return onPath ? "programs are started from this folder" : undefined;
 }
 
 /** The folder a yes for edits covers when it is given on the card of `target`: the open one, or in the home folder the project or folder of the file. */
@@ -374,7 +465,7 @@ export function objectionToMove(
   dir = folder.root,
   earlier: MadeBefore = new Map(),
 ): string | undefined {
-  const source = realPlace(path.resolve(dir, from));
+  const source = placeOnDisk(path.resolve(dir, from));
   const sourcePlace = source === undefined ? undefined : placeIn(folder.root, source);
   if (source === undefined || sourcePlace === undefined)
     return `this is outside ${nameOfFolder(folder, folder.root)}`;
@@ -382,16 +473,17 @@ export function objectionToMove(
     return "this comes from the web";
   if (regExpTest(NOT_THE_PROJECTS, sourcePlace) || isFolder(source))
     return `${from} is not a file of this project`;
-  if (objectionToPath(folder, dir, { text: from, pattern: false }) === NAMES_SECRETS)
+  // A name may say it, or the file it leads to.
+  if (regExpTest(HOLDS_SECRETS, from.split(path.sep).join("/")) || holdsSecrets(sourcePlace))
     return "this names a file that holds secrets";
-  const named = realPlace(path.resolve(dir, to));
+  const named = placeOnDisk(path.resolve(dir, to));
   if (named !== undefined && !isFolder(named) && asFolder(earlier, named) === "perhaps")
     return `this may replace ${path.basename(named)}`;
   const target = moveTarget(dir, from, to, earlier);
   if (path.extname(from) !== path.extname(target)) return "the file would get another ending";
   if (regExpTest(LOADED_ALONE, path.basename(target)))
     return `${path.basename(target)} is loaded by programs by itself`;
-  const real = realPlace(target);
+  const real = placeOnDisk(target);
   if (exists(target) || (real !== undefined && earlier.has(sameFile(real))))
     return `this replaces ${path.basename(target)}`;
   return (
@@ -408,7 +500,7 @@ export function moveTarget(
   earlier: MadeBefore = new Map(),
 ): string {
   const target = path.resolve(dir, to);
-  const real = realPlace(target);
+  const real = placeOnDisk(target);
   const goesInto = isFolder(target) || asFolder(earlier, real) === "folder";
   return goesInto ? path.join(target, path.basename(from)) : target;
 }
@@ -689,20 +781,38 @@ const SHOWS: ReadonlyMap<string, string> = new Map([
   ["printenv", "this shows the environment of your programs, which can hold passwords"],
   ["ps", "this shows which programs run on this computer, also those of others"],
 ]);
+/** `node -e "…"` and its like. */
+const RUNS_ITS_WORDS = /^(?:node|bun|deno|python3?|ruby|perl|php)$/u;
+const ITS_WORDS = /^(?:-[a-z]*[ecpr]|--(?:eval|print)|eval)$/u;
 /** Undefined when the folder alone is the reason: every command asks there. */
 export function whyAsked(
   line: string,
   factor: string | undefined,
   kinds: LineKinds | undefined,
 ): string | undefined {
-  for (const step of kinds?.steps ?? [])
+  for (const step of kinds?.steps ?? []) {
     if (step.kind === "other" && regExpTest(ABOUT_A_FILE, step.why)) return step.why;
+    if (step.kind === "runs" && step.loses !== undefined) return step.loses;
+    if (step.kind === "other" && step.why.startsWith(CANNOT_SEE)) return step.why;
+  }
   if (factor === "opaque_or_egress_shape") {
     const programs = (readPlainCommandLine(line) ?? []).map(({ words }) => words);
     const shows = programs.find(
       ([{ text }, ...rest]) => SHOWS.has(text) && (text !== "env" || rest.length === 0),
     );
     if (shows !== undefined) return SHOWS.get(shows[0].text);
+    // Another command of the line that does more would stay unsaid.
+    const isAlone =
+      kinds?.steps.filter(({ kind }) => kind === "other").length === 1 &&
+      kinds.steps.every(({ kind }) => kind !== "makes");
+    if (
+      isAlone &&
+      programs.some(
+        ([{ text }, second]) =>
+          regExpTest(RUNS_ITS_WORDS, text) && regExpTest(ITS_WORDS, second?.text ?? ""),
+      )
+    )
+      return "this runs a small program that stands in the line itself, and Omega does not check what it does";
   }
   if (factor === undefined || factor === "reduced_directory" || factor === "unconfined_shell")
     return undefined;
@@ -732,8 +842,14 @@ export function whyAlwaysAsked(
       factor === "line_not_fully_checked")
   )
     return whyNotRead(line);
-  const commands =
-    readPlainCommandLine(line) ?? readPlainCommandLine(unrolledLine(line) ?? NOT_READ);
+  const form = unrolled(line);
+  const commands = readPlainCommandLine(line) ?? readPlainCommandLine(form?.form ?? NOT_READ);
+  // `if curl …; then echo up; fi` asks because of its curl, and not because of its `if`.
+  if (kinds === undefined && form !== undefined && commands !== undefined) {
+    const inner = kindsOfForm(folder, line, form, ".");
+    const why = inner === undefined ? undefined : whyAlwaysAsked(folder, form.form, factor, inner);
+    if (why !== undefined) return why;
+  }
   if (kinds === undefined || commands === undefined) {
     const why = whyNotRead(line);
     // `for f in *; do cp $f out; done`: that it writes is what a person wants to know first.

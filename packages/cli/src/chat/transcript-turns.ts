@@ -12,10 +12,13 @@ import { providerFailureWords } from "./auth-error-hint.js";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { isChatPlanContextMessage } from "./plan-file.js";
 import { ownField } from "../own-fields.js";
-import { isRuntimeSteeringText, resumedConversationMessages } from "./tui/resumed-transcript.js";
+import { typedWords } from "./steer-delivery.js";
+import { isPaintedMessage, isRuntimeSteeringText, resumedConversationMessages, isEndOfTurnRow } from "./tui/resumed-transcript.js"; import { isWithoutAnswer } from "./turn-work-done.js";
 import { chatFailedTurnOf } from "./session-controls.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+import { FINISHED_STEPS_METADATA_KEY, joinedSteps } from "./finished-steps.js";
+import { doneRow } from "./turn-work.js";
 
 /** Message-metadata key a `/compact` summary row stores the number of turns it folded under. */
 export const COMPACTED_TURNS_METADATA_KEY = "omegaCompactedTurns";
@@ -147,6 +150,20 @@ export function compactedTurnsOf(message: Message): number | undefined {
   return message.metadata === undefined ? undefined : validCompactedTurns(ownField(message.metadata, COMPACTED_TURNS_METADATA_KEY));
 }
 
+/** The newest message of the person: its number among all of the chat, also those that a summary stands for, and its words. */
+export function newestMessageOf(history: readonly Message[]): { readonly number: number; readonly text: string } | undefined {
+  let number = 0;
+  let newest: Message | undefined;
+  for (const message of history) {
+    if (isCompactionSummaryMessage(message)) number += compactedTurnsOf(message) ?? 0;
+    else if (isPaintedMessage(message)) {
+      number += 1;
+      newest = message;
+    }
+  }
+  return newest === undefined ? undefined : { number, text: typedWords(String(newest.content)) };
+}
+
 /** A stored turn count is kept only when it is a non-negative integer. */
 export function validCompactedTurns(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -163,29 +180,39 @@ export interface TranscriptTurnCount {
   readonly uncountedSummaries: number;
   /** The turns in `live` that ended in a failure instead of an answer; present when there is one. */
   readonly failed?: number;
+  /** The turns in `live` that ended without an answer because the person stopped them or left; present when there is one. */
+  readonly unanswered?: number;
   /** Why the last turn failed; present when it did. */
   readonly lastFailure?: string;
   /** The same in the provider's own words; present when `lastFailure` is its raw answer. */
   readonly lastFailureWords?: string;
 }
 
-/** Counts the turns whose last assistant row is a failure card, and keeps why the last turn failed. */
+/** Counts the turns whose last assistant row is a failure card or no answer, and keeps why the last turn failed. */
 function failedTurnCounter() {
   let failed = 0;
+  let unanswered = 0;
   let current: ChatFailedTurnRecord | undefined;
+  let isOpen = false;
   const close = (): void => {
     if (current !== undefined) failed += 1;
+    else if (isOpen) unanswered += 1;
     current = undefined;
+    isOpen = false;
   };
   return {
     openTurn: close,
-    assistantRow: (failure: ChatFailedTurnRecord | undefined): void => { current = failure; },
-    result: (): Pick<TranscriptTurnCount, "failed" | "lastFailure" | "lastFailureWords"> => {
+    assistantRow: (failure: ChatFailedTurnRecord | undefined, isUnanswered = false): void => {
+      current = failure;
+      isOpen = isUnanswered;
+    },
+    result: (): Pick<TranscriptTurnCount, "failed" | "unanswered" | "lastFailure" | "lastFailureWords"> => {
       const last = current;
       const words = last === undefined ? undefined : providerFailureWords(last)?.replace(/[.\s]+$/u, "");
       close();
       return {
         ...(failed > 0 ? { failed } : {}),
+        ...(unanswered > 0 ? { unanswered } : {}),
         ...(last !== undefined ? { lastFailure: sanitizeExternalTerminalText(last.error).trim().split("\n", 1)[0]!.slice(0, 200) } : {}),
         ...(words ? { lastFailureWords: words } : {})
       };
@@ -209,7 +236,7 @@ export function countTranscriptTurns(history: readonly Message[]): TranscriptTur
       live += 1;
       failures.openTurn();
     } else if (message.role === "assistant" && live > 0) {
-      failures.assistantRow(chatFailedTurnOf(message));
+      failures.assistantRow(chatFailedTurnOf(message), typeof message.content === "string" && isWithoutAnswer(message.content));
     }
   }
   return { live, summarized, summaries, uncountedSummaries, ...failures.result() };
@@ -227,7 +254,12 @@ export function turnsFoldedBy(toSummarize: readonly Message[]): number | undefin
 /** The metadata a new summary row carries for the span it folds (no count when the total is not known). */
 export function compactionSummaryMetadata(toSummarize: readonly Message[]): JsonObject {
   const folded = turnsFoldedBy(toSummarize);
-  return folded === undefined ? {} : { [COMPACTED_TURNS_METADATA_KEY]: folded };
+  // What the folded turns did, also a stopped one, goes on with the summary: its text need not name it.
+  const steps = joinedSteps(toSummarize.map((row) => doneRow(row, () => false)));
+  return {
+    ...(folded === undefined ? {} : { [COMPACTED_TURNS_METADATA_KEY]: folded }),
+    ...(steps === undefined ? {} : { [FINISHED_STEPS_METADATA_KEY]: steps as unknown as JsonObject }),
+  };
 }
 
 /**
@@ -238,6 +270,17 @@ export function compactionSummaryMetadata(toSummarize: readonly Message[]): Json
 export function formatTranscriptTurnCount(count: TranscriptTurnCount, verb: string): string {
   const answered = answeredTurns(count);
   return `${answered} ${answered === 1 ? "turn" : "turns"} ${verb}${failedTurnsSuffix(count)}`;
+}
+
+/**
+ * `Your chat is open again: 2 messages answered, 1 failed.`: said once, whichever way it was opened. One that ended without an answer
+ * says so in its place, so it is not counted here; when it is the only one, nothing is.
+ */
+export function openAgainLine(count: TranscriptTurnCount, title?: string, verb: "open" | "loaded" = "open"): string {
+  const answered = answeredTurns(count) - (count.unanswered ?? 0);
+  const others = failedTurnsSuffix(count);
+  const counted = answered === 0 && others === "" && count.unanswered !== undefined ? "" : `: ${answered} ${answered === 1 ? "message" : "messages"} answered${others}`;
+  return `${title === undefined ? "Your chat" : `"${title}"`} is ${verb} again${counted}.`;
 }
 
 /** The turns that did not end in a failure. */
@@ -345,6 +388,8 @@ export function resumedTurnCount(messages: readonly import("./tui/types.js").Tui
       failures.openTurn();
     } else if (message.role === "assistant" && live > 0) {
       failures.assistantRow(message.failedTurn);
+    } else if (isEndOfTurnRow(message) && live > 0) {
+      failures.assistantRow(undefined, true);
     }
   }
   return { live, summarized, summaries, uncountedSummaries, ...failures.result() };

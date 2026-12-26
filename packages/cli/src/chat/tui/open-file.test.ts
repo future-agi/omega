@@ -3,8 +3,15 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startForPerson } from "../../open-browser.js";
 import { type FileOfChat, fileNow, filesOfChat } from "./answer-files.js";
-import { commandFor, type FileChoiceSeams, fileChoices, hasScreen } from "./open-file.js";
+import {
+  commandFor,
+  type FileChoiceSeams,
+  fileChoices,
+  hasScreen,
+  withoutScreen,
+} from "./open-file.js";
 import { FileWork } from "./run-state.js";
 
 const MAC = { TERM_PROGRAM: "iTerm.app" };
@@ -21,7 +28,7 @@ describe("the program that opens a file", () => {
       commandFor("C:\\work\\a b\\r.csv", how, { SystemRoot: "C:\\Windows" }, "win32");
     expect(onWindows("open")).toEqual({
       command: "C:\\Windows\\System32\\rundll32.exe",
-      args: ["url.dll,FileProtocolHandler", "C:\\work\\a b\\r.csv"],
+      args: ["shell32.dll,ShellExec_RunDLL", "C:\\work\\a b\\r.csv"],
     });
     // Never the same for a folder: with `tool.cmd` beside the folder `tool` that program would start.
     expect(onWindows("folder")).toEqual({
@@ -70,16 +77,55 @@ describe("the choices for a file", () => {
 
   it("opens it, or shows it in its folder", async () => {
     const one = play(REPORT);
-    expect(one.texts).toEqual(["Open it", "Show in its folder"]);
-    await one.choose("Open it");
-    await one.choose("Show in its folder");
+    expect(one.texts).toEqual(["Open the file", "Show in folder", "Copy the path"]);
+    await one.choose("Open the file");
+    await one.choose("Show in folder");
     expect(one.started).toEqual([`open ${REPORT.path}`, `open -R ${REPORT.path}`]);
-    expect(one.said).toEqual([]);
+    expect(one.said).toEqual(["Opened report.csv."]);
+  });
+
+  it("what a person wants to see opens with the first line, and a page only when it opens as it lies there", async () => {
+    const page = { name: "index.html", path: "/work/shop/index.html", showsItself: true };
+    const first = play({ ...page, isToLookAt: true });
+    expect(first.texts).toEqual(["Open it", "Show in folder", "Copy the path"]);
+    await first.choose("Open it");
+    expect([first.started, first.said]).toEqual([[`open ${page.path}`], ["Opened index.html."]]);
+    // It leads out of the folder now, to a file that would open by itself.
+    const swapped = play(
+      { ...page, isToLookAt: true },
+      { now: (file) => ({ ...file, isToLookAt: false }) },
+    );
+    await swapped.choose("Open it");
+    expect([swapped.started, swapped.said]).toEqual([
+      [],
+      ["index.html is another file now, so Omega did not open it."],
+    ]);
+    const built = play({ ...page, isToLookAt: true }, { opensAsItIs: () => false });
+    expect(built.texts[0]).toBe("Open the file");
+  });
+
+  it("without a screen it says why, and gives the path as it works for the person", async () => {
+    expect(withoutScreen({ DISPLAY: ":0" }, "linux")).toBeUndefined();
+    expect(withoutScreen({}, "linux")?.why).toContain("This computer has no screen");
+    const far = withoutScreen({ ...MAC, SSH_CONNECTION: "1" }, "darwin")!;
+    expect(far.why).toContain("over SSH");
+    expect(far.pathOf("/work/a.html")).toBe("/work/a.html");
+    const inside = withoutScreen({ WSL_DISTRO_NAME: "Ubuntu", DISPLAY: ":0" }, "linux")!;
+    expect(inside.why).toContain("inside Windows");
+    expect(inside.pathOf("/work/a b/c.html")).toBe("\\\\wsl$\\Ubuntu\\work\\a b\\c.html");
+    expect(inside.pathOf("/mnt/c/shop/c.html")).toBe("C:\\shop\\c.html");
+    const copy = play(
+      { ...REPORT, isToLookAt: true },
+      { env: { WSL_DISTRO_NAME: "Ubuntu" }, platform: "linux" },
+    );
+    await copy.choose("Copy the path");
+    expect([copy.copied, copy.started]).toEqual([["\\\\wsl$\\Ubuntu\\work\\shop\\report.csv"], []]);
   });
 
   it("shows a script only in its folder", () => {
     expect(play({ ...REPORT, name: "run.sh", showsItself: false }).texts).toEqual([
-      "Show in its folder",
+      "Show in folder",
+      "Copy the path",
     ]);
   });
 
@@ -92,17 +138,17 @@ describe("the choices for a file", () => {
 
   it("looks once more: a file that is gone, or a program now, is not opened", async () => {
     const gone = play(REPORT, { now: () => undefined });
-    await gone.choose("Open it");
+    await gone.choose("Open the file");
     expect([gone.started, gone.said]).toEqual([[], ["report.csv is not there any more."]]);
     const other = play(REPORT, { now: (file) => ({ ...file, showsItself: false }) });
-    await other.choose("Open it");
+    await other.choose("Open the file");
     expect(other.started).toEqual([]);
     expect(other.said).toEqual(["report.csv is another file now, so Omega did not open it."]);
   });
 
   it("says so when there is no program for it", async () => {
     const none = play(REPORT, { start: async () => ({ opened: false, errorCode: "ENOENT" }) });
-    await none.choose("Open it");
+    await none.choose("Open the file");
     expect(none.said).toEqual([`Omega found no program that opens ${REPORT.path}`]);
   });
 });
@@ -193,5 +239,19 @@ describe.skipIf(process.platform === "win32")("the files of a chat", () => {
     expect(many.files).toHaveLength(100);
     expect(many.files[0]?.path).toBe(path.join(shop, "part-130.ts"));
     expect(many.isCut).toBe(true);
+  });
+});
+
+describe("a program that is started for the person", () => {
+  const run = (script: string, failsWithinMs?: number) =>
+    startForPerson(process.execPath, ["-e", script], failsWithinMs);
+
+  it("has opened nothing when it ends with an error in that time", async () => {
+    expect(await run("process.exit(3)", 20_000)).toEqual({ opened: false, errorCode: "exit 3" });
+    expect(await run("", 20_000)).toEqual({ opened: true });
+    // Nobody waits for the end of one that goes on, nor where its end says nothing.
+    expect(await run("setTimeout(() => process.exit(3), 1500)", 300)).toEqual({ opened: true });
+    expect(await run("process.exit(3)")).toEqual({ opened: true });
+    expect((await startForPerson("/no/such/program", [], 20_000)).opened).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { crashErrorName } from "./crash-frames.js";
 import { cleanExceptionProperties, scrubTelemetryString, type OssTelemetryScrubOptions } from "./scrub.js";
 
-/** Open-Source Omega surface emitting anonymous product or crash telemetry. */
+/** Open-Source Omega surface emitting product or crash telemetry. */
 export type OssTelemetrySurface =
   | "studio"
   | "studio-ui"
@@ -30,7 +30,7 @@ export type OssTelemetryEventName =
 /** Primitive property value types permitted on allow-listed telemetry events. */
 export type OssTelemetryPrimitive = string | number | boolean;
 
-/** Common anonymous runtime envelope fields permitted on every event. */
+/** Common runtime envelope fields permitted on every event. */
 export const COMMON_ENVELOPE_PROPERTIES: ReadonlySet<string> = new Set([
   "surface",
   "omega_version",

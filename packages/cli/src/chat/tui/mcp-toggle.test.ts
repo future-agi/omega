@@ -331,7 +331,7 @@ describe("full-screen MCP withdrawal", () => {
     await controller?.shutdown?.();
     controller = undefined;
     resetMcpLiveGateForTests();
-    if (dir) await rm(dir, { recursive: true, force: true });
+    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   async function start(options: {

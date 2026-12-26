@@ -961,7 +961,7 @@ export class AgentWorkflowRunner {
    * @throws Error when the workflow has validation errors, and `WorkflowBreakpointError` when a breakpoint could never fire.
    */
   async run(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
-    return this.runGraph(workflow, callerWorkflowInput(input));
+    return asTurn(() => this.runGraph(workflow, callerWorkflowInput(input)), endedOrWaits);
   }
 
   private async runGraph(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
@@ -1009,7 +1009,7 @@ export class AgentWorkflowRunner {
    */
   async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {
     assertGraphChangeSwitches(options, "AgentWorkflowRunner.resume");
-    return this.resumeGraph(workflow, callerWorkflowInput(input), options);
+    return asTurn(() => this.resumeGraph(workflow, callerWorkflowInput(input), options), endedOrWaits);
   }
 
   private async resumeGraph(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {
@@ -1102,7 +1102,7 @@ export class AgentWorkflowRunner {
       const recorded = options.checkpoint.phase === "failed"
         ? state.steps.find((step) => step.nodeId === nodeId && step.superstep === options.checkpoint.superstep)
         : undefined;
-      nodeInputs.set(nodeId, recorded?.input ?? inputFromMatchedIncoming(incomingByTarget.get(nodeId) ?? [], matchedEdges, state, workflow.nodes.find((node) => node.id === nodeId)));
+      nodeInputs.set(nodeId, recorded?.input ?? inputFromMatchedIncoming(incomingByTarget.get(nodeId) ?? [], matchedEdges, state, workflow.nodes.find((node) => node.id === nodeId), askedInput(options.checkpoint, barrier, nodeId)));
     }
     const approvalScope = workflowApprovalScope(input, options.checkpoint, ownField(options, "runId"), this.now(), state.checkpoints, this.parentLink?.previousRunId);
     const reviewedNodeInputs = new Map<string, JsonValue>();
@@ -3082,7 +3082,7 @@ export class AgentWorkflowRunner {
       const limit = this.superstepBudget === "per-invocation" ? superstep + this.maxSupersteps : this.maxSupersteps;
       const incoming = groupIncomingEdges(workflow).get(node.id) ?? [];
       const inflight = inFlightInputsAtCheckpoint(checkpoint, [node.id]).get(node.id);
-      const explicit = inflight === undefined ? inputFromMatchedIncoming(incoming, childState.matchedEdges, childState, node) : inflight;
+      const explicit = inflight === undefined ? inputFromMatchedIncoming(incoming, childState.matchedEdges, childState, node, askedInput(checkpoint, childState.steps, node.id)) : inflight;
       assertReviewedArguments(reviewed, outputCopy(childState)(resolveNodeInput(node, childState, explicit, workflow, limit - superstep - 1)));
     } else {
       throw new WorkflowApprovalBindingError("Approval decision does not identify a current child gate.");
@@ -3621,7 +3621,7 @@ function inputFromMatchedIncoming(
   incoming: readonly AgentWorkflowEdge[],
   matchedEdges: Set<string>,
   state: WorkflowExecutionState,
-  node: AgentWorkflowNode | undefined
+  node: AgentWorkflowNode | undefined, asked?: JsonValue | ContentPart[] // what a step that waits was asked with (askedInput)
 ): JsonValue | ContentPart[] {
   const hasPayload = (edge: AgentWorkflowEdge) => {
     const payload = state.commandPayloads.get(edge.source);
@@ -3640,7 +3640,7 @@ function inputFromMatchedIncoming(
     ? state.commandPayloads.get(edge.source)![edge.target]!
     : state.nodeOutputs.get(edge.source) ?? null);
   if (outputs.length === 0) {
-    return incoming.some((edge) => edge.loop !== undefined && matchedEdges.has(edge.id)) ? state.input : defaultNodeInput(state);
+    return incoming.some((edge) => edge.loop !== undefined && matchedEdges.has(edge.id)) ? state.input : asked !== undefined && state.nodeOutputs.size > 0 ? asked : defaultNodeInput(state);
   }
   if (outputs.length === 1 && (node?.config as { joinInput?: unknown } | undefined)?.joinInput !== "array") {
     return outputs[0]!;
@@ -5631,3 +5631,17 @@ function resolveWorkflowAgentHistory(
 
 // Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
 import { inputOfCall } from "./given-call-id.js";
+import { asTurn } from "./shell-background-jobs.js";
+
+/** Whether a workflow's run ended well or waits: it was not stopped, did not fail and met no limit. */
+const endedOrWaits = ({ status }: AgentWorkflowRunOutput): boolean => status === "succeeded" || status === "waiting";
+
+/**
+ * The input of a step that waits at `checkpoint`, as it was when it asked; undefined for one that does not wait there. A step that no edge
+ * led to, an entry step most of all, goes on with it: a step that finished beside it since is not before it, and its output is not its input.
+ * At the end so that no line above it moves: the docs cite them.
+ */
+function askedInput(checkpoint: AgentWorkflowCheckpoint, steps: readonly AgentWorkflowStepResult[], nodeId: string): AgentWorkflowStepResult["input"] | undefined {
+  if (checkpoint.phase !== "waiting") return undefined;
+  return steps.find((step) => step.nodeId === nodeId && step.superstep === checkpoint.superstep && step.status === "waiting")?.input;
+}

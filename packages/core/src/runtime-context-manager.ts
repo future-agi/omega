@@ -70,7 +70,7 @@ import {
   metacognitionTrouble,
   type MetacognitionTriggerPolicy
 } from "./metacognition-gate.js";
-import { buildMetacognitionPayload } from "./metacognition-payload.js"; import { summarizerTranscriptMask } from "./summarizer-transcript-mask.js";
+import { finishedCallsLength, keepsPlace, listRoom, withFinishedCalls, withoutFinishedCalls } from "./context-dropped-digest.js"; import { buildMetacognitionPayload } from "./metacognition-payload.js"; import { summarizerTranscriptMask } from "./summarizer-transcript-mask.js";
 import type { BriefSynthesizerPort } from "./brief-synthesizer-port.js";
 import {
   assembleOrganizedContext,
@@ -631,8 +631,8 @@ function messageText(m: Message): string {
 /** The exact older-span rendering used by the summarizer, also available to input-bound triggers. Known credentials in tool, system and developer text are masked. Message text cannot open a line with a `[role]` header. */
 export function renderCompactionTranscript(toSummarize: readonly Message[], priorSummary?: Message): string { const mask = summarizerTranscriptMask();
   return [
-    ...(priorSummary !== undefined ? [`[${priorSummary.role}] ${escapeTranscriptHeaders(mask(priorSummary, messageText(priorSummary)))}`] : []),
-    ...toSummarize.map((m) => `[${m.role}] ${escapeTranscriptHeaders(mask(m, messageText(m)))}`)
+    // The list of finished steps goes on beside the summary, word for word: the summarizer has nothing to do with it.
+    ...[...(priorSummary !== undefined ? [priorSummary] : []), ...toSummarize].map(withoutFinishedCalls).map((m) => `[${m.role}] ${escapeTranscriptHeaders(mask(m, messageText(m)))}`)
   ].join("\n");
 }
 
@@ -1015,7 +1015,7 @@ export class RuntimeContextManager {
         windowTokens - totalOverheadTokens - controlTokens,
         Math.floor(windowTokens * 0.25)
       );
-      const maxTokens = Math.floor(admitWindow * this.admitTokenFraction);
+      const maxTokens = besideFinishedCalls(Math.floor(admitWindow * this.admitTokenFraction), leading.body);
       const body = leading.body; const added = addedByRun(transcript, transcript.length - body.length);
 
       // SUMMARY SURVIVAL (pinned PROGRESS SUMMARY): the injected summary is a `user` message
@@ -1025,12 +1025,13 @@ export class RuntimeContextManager {
       // This is the Ebbinghaus/CLS invariant: the distilled trace persists while raw turns decay.
       // DEFAULT-OFF: with no pinned message present, `pinned` is empty and behaviour is unchanged.
       const pinned = body.filter((m) => isPinnedSummaryMessage(m));
+      const stepTokens = Math.floor(admitWindow / 8); // what the finished steps of a digest take of it at most
       const unbounded = pinned.length > 0 ? body.filter((m) => !isPinnedSummaryMessage(m)) : body;
       // With no relevance judge, the working set's fallback cuts an over-budget transcript to `keepRecent`
       // messages and drops the rest unsummarized; the view window drops the oldest in steps instead, so the view
       // keeps half to all of the budget and a stable start (context-view-window.ts).
       const recent =
-        ports?.relevanceJudge === undefined ? viewBesideQuotes(this.viewWindow, unbounded, maxTokens, this.admitTokenFraction, this.keepRecent, pinned, transcript) : unbounded;
+        ports?.relevanceJudge === undefined ? viewBesideQuotes(this.viewWindow, unbounded, maxTokens, this.admitTokenFraction, this.keepRecent, pinned, transcript, stepTokens) : unbounded;
       // What the window left out, as a digest of its actions and the user's messages (context-dropped-digest.ts): without it
       // the model forgets that it already wrote and checked its deliverable, or that a long conversation began earlier.
       const digest = recent.length < unbounded.length ? this.viewWindow.digest : undefined;
@@ -1060,14 +1061,14 @@ export class RuntimeContextManager {
       // block and PROGRESS SUMMARY. None may be relevance-gated. The digest changes often, so it stays behind the view's hints.
       const withPins = insertAfterLeadingAnchor(
         digest === undefined ? assembled.messages : insertAfterLeadingAnchor(assembled.messages, [digest]),
-        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned], added, maxTokens * OWN_RULES_SHARE
+        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned.filter((m) => !keepsPlace(m))], added, maxTokens * OWN_RULES_SHARE
       );
       // INVARIANT: a model request MUST carry at least one user/assistant message — anchor-only
       // (system/developer) context is rejected by providers ("messages: at least one message is
       // required"). If aggressive compaction OR a reseed left no conversational message, restore
       // one: the most recent user/assistant turn from the input, else a goal-restatement user msg.
       // This makes assemble() unconditionally safe to send, independent of upstream state.
-      const anchored = ensureConversational(repairToolPairing(withPins), input); const turnMessages = withQuotedRequests(anchored, input.anchor.goal, transcript, added, maxTokens, (windowTokens - overheadTokens) * ESTIMATE_MARGIN, isGuarded(transcript, windowTokens));
+      const anchored = ensureConversational(repairToolPairing(backInPlace(withPins, body)), input); const turnMessages = withQuotedRequests(anchored, input.anchor.goal, transcript, added, maxTokens, (windowTokens - overheadTokens) * ESTIMATE_MARGIN, isGuarded(transcript, windowTokens));
       return {
         turnMessages,
         estTokens: assembled.estTokens + controlTokens + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0) + estimateContextTokens(turnMessages) - estimateContextTokens(anchored),
@@ -1342,7 +1343,8 @@ export class RuntimeContextManager {
           // "anchor" — a developer-role brief would be stripped, leaving an empty working set.
           freshStartMessages = [
             { role: "system", content: input.anchor.systemPrompt },
-            { role: "user", content: renderBriefBlock(receipt.brief) }
+            // The brief carries the finished steps of the attempt: nothing else says that they are done.
+            withFinishedCalls({ role: "user", content: renderBriefBlock(receipt.brief) }, input.messages, this.stepsRoom(input))
           ];
         }
       } else {
@@ -1458,9 +1460,25 @@ export class RuntimeContextManager {
     // summary while barely shrinking (or growing) the real token load. Compare estimated chars and
     // require a meaningful reduction so compaction can't churn without paying off.
     const before = messagesChars(input.messages);
-    const after = messagesChars(repaired);
-    if (after >= before) return undefined;
-    return repaired.map(fenceProgressSummary);
+    const replaced = priorSummary === undefined ? toSummarize : [priorSummary, ...toSummarize];
+    // Without the lists of finished steps on both sides, and with the fence only when the transcript already held a
+    // fenced summary: whether to adopt the rewrite is the summary's matter alone.
+    const fenced = repaired.map(fenceProgressSummary);
+    const uncounted = priorSummary === undefined ? messagesChars(fenced) - messagesChars(repaired) : 0;
+    const listed = replaced.reduce((sum, message) => sum + finishedCallsLength(message), 0);
+    const freed = before - (messagesChars(fenced) - uncounted);
+    if (freed - listed <= 0) return undefined;
+    // The finished steps are listed beside the summary, which may leave them out. The next compaction comes when the
+    // transcript is about as long as now, so the list takes a third of what this one frees: the rest is for new turns.
+    const room = Math.min(this.stepsRoom(input), Math.floor(freed / 3));
+    const summaryAt = fenced.findIndex((message, index) => index >= anchor.length && isPinnedSummaryMessage(message));
+    return fenced.map((message, index) => index === summaryAt ? withFinishedCalls(message, replaced, room, recent) : message);
+  }
+  /** The most characters a list of finished steps takes: an eighth of the window beside the instructions and the tools. */
+  private stepsRoom(input: ContextReviewInput): number {
+    const { tokens } = this.contextWindow;
+    const fixed = Math.max(0, input.promptOverheadTokens ?? 0) + Math.ceil(input.anchor.systemPrompt.length / 4);
+    return listRoom(Math.max(tokens - fixed, Math.floor(tokens / 4)));
   }
   withGoalStack(goalStack: GoalStack): RuntimeContextManager { return new RuntimeContextManager({ ...this.options, goalStack }); } }
 
@@ -1558,10 +1576,10 @@ const OWN_RULES_SHARE = 0.1;
  * The view of `messages` beside the quotes of what it leaves out. The quotes are taken off the window like the leading
  * controls, so the view's share of it, `maxTokens`, gets smaller by `fraction` of them.
  */
-function viewBesideQuotes(window: ContextViewWindow, messages: readonly Message[], maxTokens: number, fraction: number, keepRecent: number, pinned: readonly Message[], transcript: readonly Message[]): readonly Message[] {
+function viewBesideQuotes(window: ContextViewWindow, messages: readonly Message[], maxTokens: number, fraction: number, keepRecent: number, pinned: readonly Message[], transcript: readonly Message[], stepTokens: number): readonly Message[] {
   const most = quotedCharsWithin(maxTokens);
   for (let quoted = 0; ; ) {
-    const view = window.view(messages, Math.floor(maxTokens - quoted * fraction), keepRecent);
+    const view = window.view(messages, Math.floor(maxTokens - quoted * fraction), keepRecent, stepTokens);
     const needed = conversationUserTurns(transcript) === undefined ? 0 : estimateContextTokens(quotedRequests(transcript, [...pinned, ...view], most));
     // A smaller view can leave out one more of the quoted messages, so ask again until they are all counted.
     if (needed <= quoted) return view;
@@ -1573,4 +1591,30 @@ function viewBesideQuotes(window: ContextViewWindow, messages: readonly Message[
 function steadyRecall(recall: ContextRecall | undefined, transcript: readonly Message[]): ContextRecall | undefined {
   const first = steadyQuestion(transcript);
   return recall === undefined || first === undefined ? recall : (_goal, k) => recall(first, k);
+}
+
+/**
+ * `view` with the pinned messages of `body` that keep their place: each one before the first message of the view that
+ * stood after it, or at the end when there is none. A fresh start's brief so stays behind the user's turns.
+ */
+function backInPlace(view: readonly Message[], body: readonly Message[]): readonly Message[] {
+  const placed = body.filter((message) => isPinnedSummaryMessage(message) && keepsPlace(message));
+  if (placed.length === 0) return view;
+  const order = new Map(body.map((message, at) => [message, at]));
+  const out = [...view];
+  for (const message of placed) {
+    // The view keeps the order of the body, so what stood later begins with the first message that did.
+    const after = out.findIndex((other) => (order.get(other) ?? -1) > order.get(message)!);
+    out.splice(after >= 0 ? after : out.length, 0, message);
+  }
+  return out;
+}
+
+/**
+ * What the working set may hold beside the lists of finished steps on the pinned messages of `body`, which go out on top
+ * of it. They take at most half of `budget`, so the newest messages always have room.
+ */
+function besideFinishedCalls(budget: number, body: readonly Message[]): number {
+  const listed = body.reduce((sum, message) => sum + (isPinnedSummaryMessage(message) ? finishedCallsLength(message) : 0), 0);
+  return Math.max(budget - Math.ceil(listed / 4), Math.floor(budget / 2));
 }

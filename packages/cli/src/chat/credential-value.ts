@@ -106,7 +106,7 @@ export function isCredentialKeyName(key: string): boolean {
 export function looksLikeSecretValue(value: string): boolean {
   const v = bareValue(value);
   if (v.length === 0 || /\s/u.test(v)) return false;
-  if (KNOWN_SECRET_SHAPE_RE.test(v)) return true;
+  if (KNOWN_SECRET_SHAPE_RE.test(v) || regExpTest(WHOLE_KEY, v)) return true;
   if (v.length >= MIN_HEX_LENGTH && /^[A-Fa-f0-9]+$/u.test(v)) return true;
   return (
     v.length >= MIN_OPAQUE_LENGTH
@@ -129,7 +129,7 @@ const isMixedRun = (part: string): boolean => part.length >= 16 && /\d/u.test(pa
  */
 export function looksLikeTypedKey(text: string): boolean {
   const typed = text.trim();
-  if (regExpTest(KEY_START_RE, typed) || regExpTest(KEY_VARIABLE_RE, typed) || regExpTest(UUID_RE, typed)) return true;
+  if (regExpTest(WHOLE_KEY, typed) || regExpTest(KEY_START_RE, typed) || regExpTest(KEY_VARIABLE_RE, typed) || regExpTest(UUID_RE, typed)) return true;
   if (typed.length < 16 || /\s/u.test(typed) || /^[a-z][a-z\d+.-]*:\/\//iu.test(typed)) return false;
   // A path or the name of a model mixes letters, digits and signs too, so what holds a slash or a dot is judged by its longest run.
   return (!/[./]/u.test(typed) && looksLikeSecretValue(typed)) || (/^[\w.-]+$/u.test(typed) && typed.split(/[-_.]/u).some(isMixedRun));
@@ -187,4 +187,4 @@ export function isNotSecretValue(value: string): boolean {
 export function credentialValueMustBeHidden(value: string): boolean {
   return looksLikeSecretValue(value) || !isNotSecretValue(value);
 }
-import { regExpTest } from "../own-fields.js";
+import { regExpTest } from "../own-fields.js"; import { WHOLE_KEY } from "../secret-key-starts.js";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +87,63 @@ describe("scratch write refusal on tool results", () => {
     stdout: "done\n",
     stderr: "bash: /tmp/corebuild.log: Permission denied\n",
   };
+
+  it("names a refused write to any place when the line exited 0 all the same", () => {
+    const home = "/home/user";
+    vi.stubEnv("HOME", home);
+    for (const [command, stderr] of [
+      ["echo n > ../notes.txt; ls", "bash: line 1: ../notes.txt: Permission denied"],
+      ["echo n >> ~/notes.txt; ls", `bash: line 1: ${home}/notes.txt: Permission denied`],
+      ['echo n >"$HOME/notes.txt"; ls', `bash: line 1: ${home}/notes.txt: Read-only file system`],
+      ["echo n > '/srv/a b.txt'; ls", "bash: /srv/a b.txt: Operation not permitted"],
+      ["echo n > $F; ls", "sh: 1: cannot create /srv/a: Permission denied"],
+      ["cp a.txt ../b.txt; ls", "cp: cannot create regular file '../b.txt': Permission denied"],
+      ["date | tee ../b.txt | wc -l", "tee: ../b.txt: Permission denied"],
+      [
+        "cd src; CI=1 mkdir ../../b; ls",
+        "mkdir: cannot create directory '../../b': Permission denied",
+      ],
+      ["ls | xargs touch; ls", "touch: cannot touch '/srv/a': Permission denied"],
+    ] as const) {
+      const notice = detectScratchWriteRefusal(
+        { exitCode: 0, stderr: `first\n${stderr}\nlast` },
+        command,
+      );
+      expect(notice, stderr).toMatchObject({ status: "write-refused", line: stderr });
+      expect(notice?.message).toContain("that part did not happen");
+      // A line that failed says so itself.
+      expect(detectScratchWriteRefusal({ exitCode: 1, stderr }, command), stderr).toBeUndefined();
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("takes no refused read, and no program that could not be started, for a refused write", () => {
+    for (const [command, stderr] of [
+      ["cat < /srv/a; ls", "bash: line 1: /srv/a: Permission denied"],
+      ["/srv/a > out.txt; ls", "bash: line 1: /srv/a: Permission denied"],
+      ["find / -name x > out.txt; ls", "find: '/root': Permission denied"],
+      ["cp /srv/a b; ls", "cp: cannot open '/srv/a' for reading: Permission denied"],
+      ["sed s/a/b/ /srv/a; ls", "sed: can't read /srv/a: Permission denied"],
+      ["./deploy.sh; ls", "deploy: Permission denied (publickey)."],
+      // Another program prints it: a test of the refusal, a log.
+      ["node t.mjs", "mkdir: cannot create directory '/data': Permission denied"],
+      ["cat log.txt >&2", "touch: cannot touch '/data/a': Permission denied"],
+      // The line has an answer for it.
+      [
+        "cp a.txt /srv/b || cp a.txt b2",
+        "cp: cannot create regular file '/srv/b': Permission denied",
+      ],
+      ["if touch /srv/w; then echo yes; fi; ls", "touch: cannot touch '/srv/w': Permission denied"],
+      ["! mkdir /srv/w; ls", "mkdir: cannot create directory '/srv/w': Permission denied"],
+      // It was written, and only something about it was not as wished.
+      [
+        "install -o root a.txt b; ls",
+        "install: cannot change ownership of 'b': Operation not permitted",
+      ],
+      ["cp -p a.txt b; ls", "cp: preserving times for 'b': Operation not permitted"],
+    ] as const)
+      expect(detectScratchWriteRefusal({ exitCode: 0, stderr }, command), stderr).toBeUndefined();
+  });
 
   it("shell and terminal_exec carry the notice and keep the real exit code and output", async () => {
     const shell = createBaselineBashTools().find((tool) => tool.name === "shell")!;
@@ -180,10 +237,13 @@ describe("a new file in the temp directory of the sandbox", () => {
       await writeFile(path.join(folder, "mine.patch"), "x");
       expect(noteTemporaryFiles(sandbox, { command: "ls", startedAtMs })).toBeUndefined();
       const notice = noteTemporaryFiles(sandbox, { command: line, startedAtMs });
-      expect(notice?.message).toMatch(/^New in "\$TMPDIR": mine\.patch\. .*deleted when this session ends/u);
+      expect(notice?.message).toMatch(
+        /^New in "\$TMPDIR": mine\.patch\. .*deleted when this session ends/u,
+      );
       expect(noteTemporaryFiles(sandbox, { command: line, startedAtMs })).toBeUndefined();
       const later = { startedAtMs: startedAtMs + 60_000 };
-      for (let count = 0; count < 7; count += 1) await writeFile(path.join(folder, `n${count}`), "x");
+      for (let count = 0; count < 7; count += 1)
+        await writeFile(path.join(folder, `n${count}`), "x");
       expect(noteTemporaryFiles(sandbox, { command: "ls $TMPDIR", ...later })).toBeUndefined();
       const many = noteTemporaryFiles(sandbox, { command: `ls ${folder}`, startedAtMs })?.message;
       expect(many).toContain("n0, n1, n2, n3, n4 and 2 more.");

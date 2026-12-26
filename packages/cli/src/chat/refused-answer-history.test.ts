@@ -156,8 +156,10 @@ describe("an answer that was refused stays in the conversation", () => {
     expect(said).toEqual([FIRST, LINE, LAST]);
     controller.submit(ASKED);
     await vi.waitFor(() => expect(provider.conversation).not.toEqual([]), { timeout: 30_000 });
-    const from = provider.conversation.indexOf(ROW);
-    expect(provider.conversation.slice(from, from + 2)).toEqual([ROW, `assistant: ${LAST}`]);
+    // The second check passed it, so the model does not hold on to what the first one found.
+    const passed = `assistant: ${FIRST}\n\n[Omega went on working after this answer; the later answer was checked and is right]`;
+    const from = provider.conversation.indexOf(passed);
+    expect(provider.conversation.slice(from, from + 2)).toEqual([passed, `assistant: ${LAST}`]);
     expect(provider.conversation.filter((row) => row.includes(FIRST))).toHaveLength(1);
   }, 60_000);
 

@@ -54,7 +54,7 @@
  *   - A /vN protocol constant so callers can detect schema evolution.
  */
 
-import { createId, nowIso } from "./id.js";
+import { createId, nowIso } from "./id.js"; import { notYetSaid } from "./turn-recall-query.js";
 import {
   OMEGA_MEMORY_BACKEND_PROTOCOL,
   type MemoryBackendHit,
@@ -542,7 +542,7 @@ export class BrainMemoryBackend implements OmegaMemoryBackend {
       return [];
     }
     const nowMs = this.clock();
-    const scored = this.scoreAll(query, nowMs);
+    const scored = notYetSaid(this.scoreAll(query, nowMs)); // before the cut to k: what a request has already takes no place
 
     scored.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;

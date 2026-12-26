@@ -9,6 +9,7 @@ import {
   redactSecretSpans,
   redactSecretSpansKeepingLines,
   redactingKeepingLines,
+  secretAround,
 } from "./runtime-tool-result-screen.js";
 import {
   extractSalientDiagnosticHunks,
@@ -203,6 +204,15 @@ describe("a long command output", () => {
     expect(await show(around(`error: the key ${KEY} is not valid`))).toContain(
       "L301: error: the key [REDACTED:secret.anthropic-key] is not valid\nL302: row 0 of a table",
     );
+  });
+
+  it("cuts no sign-in header between its name and its value", () => {
+    const line = `Authorization: Bearer ${base64(39)}`;
+    const text = `${row(1)}\n${line}\n${row(2)}`;
+    const [start, end] = [text.indexOf(line), text.indexOf(line) + line.length];
+    for (let at = start + 1; at < end; at += 1)
+      expect(secretAround(text, at), String(at)).toEqual({ start, end });
+    expect(secretAround(text, start)).toBeUndefined();
   });
 
   // Before, a list of every word and one of every character took 2 GB for 32 MB; the process below ended for want of memory.

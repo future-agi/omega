@@ -9,6 +9,7 @@
 import type { ConnectAuthMode, ConnectVendor } from "../connect/store.js";
 import { backendCredentialPresent } from "./backend-credential-present.js";
 import { CLAUDE_CODE_BACKEND } from "./claude-code-backend.js";
+import { firstEnvKeyVendor } from "./backend-resolution.js";
 import { detectProviders } from "./onboarding-wizard.js";
 import {
   addedEndpointChoice,
@@ -17,6 +18,7 @@ import {
   storedChatVendors,
   withoutRefusedEnvKeys,
 } from "./unnamed-model.js";
+import { firstUnlistedService } from "./unlisted-service.js";
 import { valueAfter } from "./utils.js";
 
 export interface SetUpQuestion {
@@ -44,6 +46,8 @@ export async function isSetUp({ args, env, saved, stored }: SetUpQuestion): Prom
   if ((stored ?? (await storedChatVendors(allowed))).size > 0) return true;
   if (agreedEnvKey(allowed) !== undefined || chatRouteNamed([], allowed)) return true;
   if ((await addedEndpointChoice([], allowed)) !== undefined) return true;
+  // An address that lacks only its model: the chat asks it, and then the person.
+  if (firstEnvKeyVendor(allowed) === undefined && firstUnlistedService(allowed) !== undefined) return true;
   // A model that is named without its company runs with the key that is there.
   const model = valueAfter(args, "--model") ?? saved?.model;
   return model !== undefined && detectProviders(allowed).some(({ configured }) => configured);

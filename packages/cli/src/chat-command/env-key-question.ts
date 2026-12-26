@@ -218,9 +218,11 @@ export async function launchWithEnvKeyQuestion(
   if (answer === "leave") return { exitCode: 130 };
   if (answer === "yes") {
     // The shortest way in begins with the newest model of the key, like every other one.
-    const { beginWithNewest } = await import("../chat/newest-model-of-key.js");
+    const { beginWithNewest, priceOfNewest, sayOnTheScreen } = await import("../chat/newest-model-of-key.js");
     const value = vendorEnvApiKey(key.vendor, env)?.value;
-    if (value !== undefined) await beginWithNewest({ vendor: key.vendor, key: value, env, fetch: io.fetch });
+    const newest = value === undefined ? undefined : await beginWithNewest({ vendor: key.vendor, key: value, env, fetch: io.fetch });
+    const price = priceOfNewest(key.vendor, newest, env);
+    if (price !== undefined) (fullScreen ? sayOnTheScreen : (line: string) => process.stdout.write(`${line}\n`))(price);
     if (rememberEnvKey(env, key.envVar)) return { args };
     // A home that can not be written costs the question again next time, not this chat.
     agreeInThisRun(profileHome(env), key.envVar);

@@ -145,11 +145,11 @@ it.each([
     await send("round one\r");
     await vi.waitFor(() => expect(cards).toBe(1), { timeout: 30_000 });
     // How long the yes holds is another thing for a script and for one line, and for a script also where commands are not fenced.
-    await shows(/Yes, (?:always )?for .+ (?:in this chat|until I close Omega)/u);
+    await shows(/Yes, (?:(?:always )?for )?.+ (?:in this chat|until I close Omega)/u);
     await pause(700);
     // The digit of a yes that holds longer only marks it: Enter gives it once the mark has stood there for a second.
     await send("2");
-    await shows(/Enter: yes, (?:always )?for .+ (?:in this chat|until I close Omega)/u);
+    await shows(/Enter: yes, (?:(?:always )?for )?.+ (?:in this chat|until I close Omega)/u);
     expect(provider.ran.size).toBe(0);
     await pause(1_100);
     await send("\r");

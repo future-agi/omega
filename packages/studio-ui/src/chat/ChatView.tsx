@@ -242,7 +242,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
       <ThreadsRail entryId={entryId} currentThreadId={threadId} currentRunId={route.runId ?? keptGraphRun ?? leaf}
         refresh={`${chat.view?.leaf ?? ""}:${chat.view?.activeRunId ?? ""}`} stateless={false}
         navigate={pick} onChange={onThreadChange} openWhenWide {...(phone || railOverlays ? { narrow: true } : {})} />
-      <main className="chat-main" ref={main}>
+      <main className="chat-main" ref={main} data-asking={ask !== undefined}>
         <div className="run-bar chat-bar" data-testid="chat-bar">
           <div className="run-bar-main">
             <h1 className="run-title" title={title}>{title}</h1>

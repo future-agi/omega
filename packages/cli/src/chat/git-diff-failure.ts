@@ -13,7 +13,7 @@
  * error message — which also keeps this independent of git's localized output.
  */
 
-import { gitInFolder } from "../own-programs.js";
+import { gitInFolder, onlyInProject } from "../own-programs.js";
 import type { GitRunner, ReviewDiffResult } from "./git-diff.js";
 
 export type ReviewDiffFailureCause =
@@ -62,6 +62,11 @@ export function formatReviewDiffFailure(result: ReviewDiffResult, workspaceRoot:
         "  /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
       ].join("\n");
     case "git-unavailable":
+      if (onlyInProject.get("git")?.because === "not trusted")
+        return [
+          "/diff needs git, and the only one here is in this project. Omega uses that one once you trust this folder.",
+          "  /trust changes that. /undo and /rewind work without git."
+        ].join("\n");
       return [
         "/diff needs git, which is not available on this machine.",
         "  Install git. /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."

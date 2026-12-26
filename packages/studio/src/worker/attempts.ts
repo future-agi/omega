@@ -185,7 +185,7 @@ export class StudioRemoteAttempts {
     // The store the run's descendants write to, as a file the worker can open: only a store that names one (a SQLite store does).
     const childStore = Object.hasOwn(attempt.options, "childCheckpoints") ? attempt.options.childCheckpoints as { readonly location?: unknown } | undefined : undefined;
     const childCheckpointsLocation = childStore !== undefined && Object.hasOwn(childStore, "location") && typeof childStore.location === "string" ? childStore.location : undefined;
-    const bridgeConfigurable = ambientBridgeConfigurable();
+    const bridgeConfigurable = ambientBridgeConfigurable(), helperRun = currentHelperRun();
     // A store with no file (an in-memory Studio store) cannot be opened by the worker: say so, rather than drop the history.
     const childCheckpointsUnreachable = childStore !== undefined && childCheckpointsLocation === undefined;
     const named = Object.hasOwn(attempt.options, "childCheckpointsRunId") ? attempt.options.childCheckpointsRunId : undefined;
@@ -205,6 +205,7 @@ export class StudioRemoteAttempts {
       const reviewerNoteForms = workerTraceReviewerNotes();
       const running = ipc.call("run", {
         attempt: id, entryId: attempt.entryId, input: attempt.input,
+        ...(helperRun === undefined ? {} : { runId: helperRun }),
         context: {
           ...(traceParent === undefined ? {} : { traceParent }),
           ...(sessionId === undefined ? {} : { sessionId }), ...(userId === undefined ? {} : { userId }),
@@ -255,3 +256,6 @@ export class StudioRemoteAttempts {
     }
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { currentHelperRun } from "../subagents/running-helpers.js";

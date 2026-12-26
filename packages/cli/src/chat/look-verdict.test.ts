@@ -7,6 +7,7 @@ import type { ModelProvider, ModelRequest } from "@omega/core";
 import { formatVerificationCaveat } from "./interactive-verification.js";
 import {
   asksForALook,
+  waitsForAYes,
   endsWithAQuestion,
   FINDING_AGENT,
   findingPrompt,
@@ -546,6 +547,23 @@ it("a flaw in what was made is said in its own words", () => {
   expect(personalCaveat("mul.js is missing")).toBe("Still open: mul.js is missing");
   expect(personalCaveat(undefined)).toBeUndefined();
   expect(personalCaveat(" ")).toBeUndefined();
+});
+
+it("knows an answer that waits for a yes, and leaves an offer at the end of one", () => {
+  for (const answer of [
+    "I found 26 customers. Please confirm that I should send this mail to all of them.",
+    "Sending email is an external action. Shall I send all 26?",
+    "Ich habe 26 Kunden gefunden. Soll ich die Mails jetzt schicken?",
+  ])
+    expect(waitsForAYes(answer), answer).toBe(true);
+  for (const answer of [
+    "7 is prime.",
+    "7 is prime. Would you like me to show why?",
+    "All 26 mails are out. Should I also tell the shop?",
+    "You asked whether I may send mail: yes, I can.",
+    `Shall I go on? was your question. ${"It is done. ".repeat(60)}`,
+  ])
+    expect(waitsForAYes(answer), answer).toBe(false);
 });
 
 it("knows the words that ask for a second look, and leaves the ordinary orders with such words", () => {

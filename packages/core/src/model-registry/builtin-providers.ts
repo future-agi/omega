@@ -350,7 +350,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "github-copilot",
     label: "GitHub Copilot",
     baseUrl: "https://api.githubcopilot.com",
-    defaultModel: "gpt-4o",
+    defaultModel: "claude-sonnet-5.6", // packages/cli/src/connect/vendor-metadata.ts says why
     apiKeyEnv: "GITHUB_TOKEN",
     modelEnv: "OMEGA_GITHUB_COPILOT_MODEL",
     aliases: ["copilot", "github"],

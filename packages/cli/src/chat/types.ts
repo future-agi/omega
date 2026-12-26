@@ -45,7 +45,7 @@ export interface ChatCommandIo {
    * (chat-command.ts); every surface that would suggest a slash command or a key to press prints a shell
    * command instead, or nothing.
    */
-  readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
+  readonly oneShot?: boolean; /** The message came through a pipe: it is text, not what a person typed: nothing in it is a command, a rule to learn, an order or the name of a file to read. */ readonly messageOnly?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   /** The chat sends this first: `--tui "<prompt>"`, or a message typed in line mode before a model was connected. */
   readonly firstMessage?: string;
   /** `--resume <title>` was typed: the word names a saved chat, also at a terminal, and is never the prompt. */
@@ -109,22 +109,30 @@ export interface ChatCommandIo {
 export interface CardYes {
   /** The person typed the command themselves (`!git clean -fd`): the card speaks of what they are about to do. */
   readonly typed?: true;
+  /** Who wants it when it is not Omega alone: `Omega and its helpers`. */
+  readonly who?: string;
   /** What Omega wants to do, behind "Omega wants to ", when it is not a command or a change to a file: `rename a file`. */
   readonly title?: string;
   /** The folder it works in, by name: `shop`, `shop/packages/cli`, or `work/shop` with the home folder open. */
   readonly place?: string;
   /** The words of the plain yes when it is about more than one thing or lasts a little: `yes, both`. */
-  readonly once?: string;
+  readonly once?: string; /** The same for the no, where it is about more than this one step: `no, nothing else for this message`. */ readonly no?: string;
   /** What stands above the main lines of the card in place of "command": `files`. */
   readonly about?: string;
   /** What the answer for the chat covers, behind "yes, and ". Absent: the card offers none. */
   readonly again?: string;
   /** The same in a few words, for a terminal with few rows: `all edits in shop`. */
   readonly brief?: string;
+  /**
+   * That answer stands first: the command only tests, checks or builds this project, or is git and loses nothing, or /undo takes
+   * the change to a file back and no text from the internet came into the chat. On a command the mark stays on "No" and the plain yes stands last; on a change this
+   * answer is marked.
+   */
+  readonly chatFirst?: true;
   /** One or two sentences more about that. */
   readonly note?: string;
   /** Why this is asked about each time, behind "Always asks: ". */
-  readonly always?: string;
+  readonly always?: string; /** What the person has to know before any yes, where `always` says something else: `this deletes files`. */ readonly warns?: string;
   /** Why Omega asks at all, where that is not plain from the command, behind "Omega asks because ". */
   readonly because?: string;
   /** Whole sentences the person should have read before an answer for the chat. */
@@ -139,10 +147,16 @@ export interface CardYes {
   readonly shows?: string;
   /** What the tool gets besides, as it gets it. It stands only in the whole text. */
   readonly fields?: string;
+  /** What an answer for all edits changes as well, because it runs without a question: `what npm test runs`. */
+  readonly alsoOf?: string;
+  /** The answer that is saved covers less than the one for the chat: `exactly this`. */
+  readonly lasting?: string;
   /** Omega knows that this only reads: its card opens on "yes". */
   readonly onlyReads?: true;
   /** Programs load this file without being told: the change is read to its end before a yes to it. */
   readonly loadedAlone?: true;
+  /** /undo gives the file back as it is now, and nobody else's text can have led to the change: its beginning is enough for a yes. */
+  readonly takesBack?: true;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -152,7 +166,7 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly hasHiddenControlCharacters?: boolean;
   /** Display-only count of sensitive spans already masked in the preview body, so surfaces disclose the redaction. */
   readonly maskedSpanCount?: number;
-  readonly command: string;
+  readonly command: string; /** The page that a step in Omega's browser happens on, for the question of the chat without the full screen. */ readonly page?: string;
   readonly risk: OmegaCommandRiskLevel;
   readonly factor?: string;
   /**

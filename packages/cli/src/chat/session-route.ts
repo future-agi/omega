@@ -15,7 +15,10 @@ import type {
 import { ownField } from "../own-fields.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { approvalKey } from "./approval-rules.js";
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";
+import { loadCustomProviders } from "./custom-providers.js";
 import { goOnCommand } from "./go-on-command.js";
+import { modelName } from "./model-name.js";
 import { AT_A_PROVIDER, ON_THIS_COMPUTER } from "./places-of-words.js";
 import { chatProviderBackendId } from "./provider-catalog-data.js";
 import { mayGoAlong, placeOfModel } from "./words-of-chats.js";
@@ -404,9 +407,38 @@ export function sessionRouteStays(
   ].join("\n");
 }
 
+/** What a person called a service of their own. Its id, `local-8000`, and the address in the place of a name are none of their words. */
+function givenServiceName(
+  id: string,
+  env: NodeJS.ProcessEnv,
+  projectRoot: string | undefined,
+): string | undefined {
+  try {
+    const service = loadModelRegistry({
+      env,
+      ...(projectRoot === undefined ? {} : { projectRoot }),
+    }).providers.find((provider) => provider.id === id);
+    const label =
+      service?.label ?? loadCustomProviders(env).find((provider) => provider.id === id)?.label;
+    return label === undefined || label === id || service?.baseUrl.includes(label) === true
+      ? undefined
+      : label;
+  } catch {
+    return undefined; // the name is left out, the chat goes on all the same
+  }
+}
+
 /** Said when a chat that is opened again goes on where it was. */
-export const sessionRouteKept = (route: ChatSessionRoute): string =>
-  `This chat goes on with ${sessionRouteName(route)}, as before.`;
+export function sessionRouteKept(
+  route: ChatSessionRoute,
+  env: NodeJS.ProcessEnv,
+  projectRoot?: string,
+): string {
+  const service = givenServiceName(route.provider, env, projectRoot);
+  const model = route.model === route.provider ? undefined : modelName(route.model);
+  const name = [model, service].filter((part) => part !== undefined).join(" at ");
+  return `This chat goes on with ${name === "" ? "its own model" : name}, as before.`;
+}
 
 /** Said when a chat that is opened again cannot go on where it was. `now` answers instead; undefined when nothing does. */
 export const sessionRouteLost = (

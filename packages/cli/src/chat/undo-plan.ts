@@ -2,8 +2,10 @@
  * undo-plan.ts: the question before /undo, for both chats: what it is about to take back of which message, in one line. It
  * changes nothing. One file of the last message needs no question: /undo does it and says so, and /redo is the way back.
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { regExpReplace } from "../own-fields.js";
-import { commandsOfReply, type ChatEditHistory } from "./edit-history-recorder.js";
+import { commandsOfReply, filesLeftAs, type ChatEditHistory } from "./edit-history-recorder.js";
 import { named, previewUndo, type EditStep } from "./edit-history-step.js";
 import {
   isReadOnlyShellPiece,
@@ -144,10 +146,51 @@ function nameOfCommand(text: string): string | undefined {
 
 const ASKED_SHOWN = 40;
 function nameOfReply(reply: ChatEditReply | undefined): string {
+  const name = shortNameOf(reply);
+  return name.startsWith('"') ? `your earlier message ${name}` : name;
+}
+
+function shortNameOf(reply: ChatEditReply | undefined): string {
   const asked = regExpReplace(onOneLine(reply?.asked ?? ""), /\s+/gu, " ").trim();
   if (reply?.command === true) return asked.startsWith("/") ? asked.split(" ")[0]! : "a command";
   if (asked === "") return "an earlier message";
   const letters = [...asked];
   const shown = letters.slice(0, ASKED_SHOWN).join("").trimEnd();
-  return `your earlier message "${shown}${letters.length > ASKED_SHOWN ? "…" : ""}"`;
+  return `"${shown}${letters.length > ASKED_SHOWN ? "…" : ""}"`;
+}
+
+/** `as before "add tax to the total"`, or `as before this message`: how a message left all these files. */
+export function howFilesAreLeft(
+  history: ChatEditHistory,
+  workspaceRoot: string,
+  files: readonly string[],
+): string | undefined {
+  const left = filesLeftAs(history, workspaceRoot, files);
+  if (left === undefined) return undefined;
+  return `as before ${left === "same" ? "this message" : shortNameOf(left.before)}`;
+}
+
+/**
+ * The row under an answer in the line chat, where the full-screen chat has its own: `changed add.js`, or `add.js is as before "add tax"`. It
+ * is read from the files, so it is true also when the answer says "undone" and is wrong. Undefined when no file was changed.
+ */
+export function changedFilesRow(
+  history: ChatEditHistory,
+  workspaceRoot: string,
+  files: readonly string[],
+): string | undefined {
+  if (files.length === 0) return undefined;
+  const list = (names: readonly string[], last: string): string =>
+    names.length > 3
+      ? `${names.length} files`
+      : names.map(onOneLine).join(", ").replace(/, (?=[^,]*$)/u, last);
+  const how = howFilesAreLeft(history, workspaceRoot, files);
+  if (how !== undefined) return `${list(files, " and ")} ${files.length === 1 ? "is" : "are"} ${how}`;
+  const isThere = (name: string): boolean => existsSync(path.resolve(workspaceRoot, name));
+  const there = files.filter(isThere);
+  const gone = files.filter((name) => !isThere(name));
+  return [
+    ...(there.length > 0 ? [`changed ${list(there, ", ")}`] : []),
+    ...(gone.length > 0 ? [`deleted ${list(gone, ", ")}`] : []),
+  ].join(", ");
 }

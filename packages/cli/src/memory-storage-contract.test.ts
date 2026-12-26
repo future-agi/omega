@@ -29,7 +29,7 @@ describe("memory storage documentation matches the retained conversation contrac
     // App.tsx trims submitted lines before rememberInputLine, expands paste tokens, and saves
     // nonempty drafts untrimmed on clear/exit. Early returns exclude some submissions from history.
     // Pin the current prose without losing the old assertions' retention and memory-scope warnings.
-    expect(docs).toContain("Unlike masked memory, its `text` entries retain passwords and personal data: submitted lines trimmed but otherwise as typed, full pastes, and drafts cleared with Ctrl-C or left on exit. A line with a key of a known form is not saved.");
+    expect(docs).toContain("Unlike masked memory, its `text` entries retain personal data and most passwords; one that Omega knows from its environment is masked, unless it is one plain word. They hold submitted lines trimmed but otherwise as typed, full pastes, and drafts cleared with Ctrl-C or left on exit. A line with a key of a known form is not saved.");
     expect(docs).toContain("See [Sessions and context](../chat/sessions-and-context.md#input-history) for lines excluded from saving.");
     expect(docs).toContain("its masked-memory notice covers neither session records nor TUI history.");
   });
@@ -63,7 +63,8 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(docs).toContain("also keeps your typed input in `$OMEGA_HOME/chat-input-history.jsonl` (`~/.omega/` by default)");
     expect(docs).toContain("### Input history");
     expect(docs).toContain("a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit");
-    expect(docs).toContain("a password, or a key without a known form, is kept as typed");
+    // The store masks what Omega knows from its environment (input-history-store.ts, typedJsonLine); everything else stays.
+    expect(docs).toContain("A password that Omega knows from its environment stands as `[redacted]`, unless it is one plain word; any other, or a key without a known form, is kept as typed.");
     expect(docs).toContain("Lines with a key that an earlier version saved are taken out when a full-screen chat starts.");
     // The limits the page states are the store's own.
     expect(INPUT_HISTORY_CAP).toBe(1000);
@@ -71,7 +72,7 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(INPUT_HISTORY_MAX_FILE_BYTES).toBe(4 * 1024 * 1024);
     // Lead ruling 468 (a): the sentences on what is saved and what is not, split after "/attach" as wired
     // (App.tsx:2195, the early returns at :2202-2273 before :2281).
-    expect(docs).toContain("The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed and nothing else changed. It does not save a line with a key in it, an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.");
+    expect(docs).toContain("The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed. It does not save a line with a key in it, an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.");
     // Lead ruling 468 (c): the trim is per chat, by lines and by bytes (input-history-store.ts:83-84, :94-95, :127-129),
     // and keeps the newest entries within both caps (:132, :135-143), in place of "It keeps the newest 1,000 entries and
     // at most 4 MiB: once the file passes 1,064 lines or 4 MiB, it is rewritten to the newest entries within both limits."
@@ -81,7 +82,7 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(docs).toContain("| One entry | Over 64 KiB it is not stored.");
     expect(docs).toContain("Nothing removes an entry by age.");
     expect(docs).toContain("To clear it, delete the file while no full-screen chat is running; `/clear`, `/new` and `/delete confirm` do not touch it.");
-    expect(docs).toContain("There is no setting to turn it off in this release.");
+    expect(docs).toContain("There is no setting to turn it off.");
   });
 
   it("the chat page says what a session record keeps, its limits, how to clear it and that no switch exists", () => {
@@ -104,7 +105,7 @@ describe("memory storage documentation matches the retained conversation contrac
     // The integrated inventory also names drafts, omitted lines, the byte cap, and the closed-chat deletion condition.
     // Keep those stronger qualifications; restoring the old "Every line" text would contradict the storage contract.
     const installation = read("docs/public-docs/get-started/installation.md");
-    expect(installation).toContain("| `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved, such as one with a key in it. Other secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |");
+    expect(installation).toContain("| `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved, such as one with a key in it. A password that Omega knows from its environment is masked, unless it is one plain word; other secrets are included. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |");
     expect(installation).not.toContain("Every line you submit, trimmed, secrets included");
     // Lead ruling 488 (c): project-structure's ~/.omega/ row said "(input as typed, like shell history)"; the line is
     // trimmed (App.tsx:2195) and some lines are never saved (the early returns at App.tsx:2202-2273, before :2281).

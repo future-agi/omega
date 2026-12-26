@@ -209,7 +209,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9710-9742`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5629-5632`, `packages/core/src/runtime.ts:9828-9830`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:493-506`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9747-9779`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5663-5666`, `packages/core/src/runtime.ts:9865-9867`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:493-506`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 

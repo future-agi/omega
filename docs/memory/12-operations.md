@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1332-1352`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1342-1362`.
 
 </details>
 
@@ -749,7 +749,7 @@ key to stdout (one line). On restore, either place the backed-up `<store>.key`
 
 <details><summary>Source</summary>
 
-`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:922-927`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
+`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:926-931`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
 
 </details>
 
@@ -1823,7 +1823,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1332-1352`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1342-1362`.
 
 </details>
 
@@ -1870,6 +1870,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3349-3366`, `packages/memory/src/stores/memory.ts:2941-2957`, `packages/memory/src/stores/memory.ts:3792-3796`, `packages/cli/src/chat/memory-tools.ts:237`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:3349-3366`, `packages/memory/src/stores/memory.ts:2941-2957`, `packages/memory/src/stores/memory.ts:3792-3796`, `packages/cli/src/chat/memory-tools.ts:242`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

@@ -361,7 +361,7 @@ describe("mcp-oauth", () => {
 
   it("copy is true to the mechanism", () => {
     expect(formatMcpReauthNote("notion")).toBe(
-      "⚠ MCP notion needs re-auth — run: omega mcp login notion (then /mcp reconnect notion)"
+      "Notion wants you to sign in again. Press Down, then Enter: your browser opens."
     );
     expect(mcpLoginReceiptLine({ server: "notion", record: {} as never, receipt: { entryId: "mcp-oauth-000000000000-notion" } as never, scopes: ["a", "b"] })).toContain(
       "grant receipt mcp-oauth-000000000000-notion"

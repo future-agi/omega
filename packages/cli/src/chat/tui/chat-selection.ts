@@ -5,6 +5,7 @@
  *
  * A mark holds on to messages, not to rows of the window, so it stays on its words whatever arrives.
  */
+import { TWO_ROWS_FROM } from "./bottom-rows.js";
 import type { MouseButtonEvent } from "./mouse.js";
 import {
   lineAt,
@@ -54,6 +55,8 @@ interface Range {
 
 export class ChatSelection {
   private marked: Range | undefined;
+  /** The words that were found (chat-find.ts): shown as a mark is, but no key takes it away, and Ctrl+C does not copy it. */
+  private found: Range | undefined;
   private press:
     | {
         readonly at: number;
@@ -275,11 +278,20 @@ export class ChatSelection {
     return true;
   }
 
+  showFound(from: TextPoint | undefined, to: TextPoint | undefined): void {
+    if (from === undefined && this.found === undefined) return;
+    this.found = from === undefined || to === undefined ? undefined : { from, to };
+    this.chat.repaint();
+  }
+
   /** The marked cells in a row of the window. */
-  private marksIn(row: number): { readonly from: number; readonly to: number } | undefined {
+  private marksIn(
+    row: number,
+    marked = this.marked,
+  ): { readonly from: number; readonly to: number } | undefined {
     const place = this.chat.pointAt(row);
-    if (this.marked === undefined || place === undefined) return undefined;
-    const { from, to } = this.marked;
+    if (marked === undefined || place === undefined) return undefined;
+    const { from, to } = marked;
     const begin = { ...place, col: 0 };
     const end = { ...place, col: Number.MAX_SAFE_INTEGER };
     if (this.isBefore(to, begin) || this.isBefore(end, from)) return undefined;
@@ -314,12 +326,13 @@ export class ChatSelection {
 
   /** The painted screen with what is marked in it. */
   paint(output: string): string {
-    if (this.marked === undefined && this.words === undefined) return output;
+    const shown = this.marked ?? this.found;
+    if (shown === undefined && this.words === undefined) return output;
     const { top, rows } = this.chat.window();
     const lines = output.split("\n");
-    if (this.marked !== undefined) {
+    if (shown !== undefined) {
       for (let row = 0; row < rows; row += 1) {
-        const marks = this.marksIn(row);
+        const marks = this.marksIn(row, shown);
         const line = lines[top + row];
         if (marks !== undefined && line !== undefined)
           lines[top + row] = markCells(line, marks.from, marks.to);
@@ -327,7 +340,7 @@ export class ChatSelection {
     }
     // Below the message box, in the last row there is: over the chat it would cover what was just marked.
     if (this.words !== undefined)
-      lines[lines.length - 1] = withWord(lines.at(-1)!, this.words, this.chat.columns());
+      lines[lines.length - 1] = withWord(lines.at(-1)!, this.words, this.chat.columns(), lines.length < TWO_ROWS_FROM);
     return lines.join("\n");
   }
 }

@@ -13,6 +13,7 @@ import {
   type TelemetryClientOptions,
 } from "./index.js";
 import { telemetryCommand } from "./telemetry-command.js";
+import { toldHome } from "./told-home.test-helper.js";
 
 /** The disk as the client asks it while a chat is open: how many questions are open, and whether the drive answers. */
 const disk = vi.hoisted(() => ({
@@ -107,6 +108,7 @@ beforeEach(async () => {
     OMEGA_HOME: path.join(dir, ".omega"),
     OMEGA_POSTHOG_KEY: "test-fixture-public-project-key",
   };
+  toldHome(env);
   sent = [];
   answer = { ms: 0, is: "ok" };
   Object.assign(disk, { asked: 0, isSilent: false, held: undefined });

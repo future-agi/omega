@@ -1,7 +1,7 @@
 import { goneProviderAtSignIn } from "../gone-provider-names.js"; import { closestProviderNames, providerNameNotShown, shownProviderName, UNKNOWN_PROVIDER_EXIT_CODE } from "../provider-name-refusal.js";
 import { configuredOAuthProviderIds } from "./providers.js";
 import { CONNECT_VENDORS, NATIVE_CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
-import type { ConnectVendor } from "./store.js";
+import type { ConnectVendor } from "./store.js"; import { vendorOfKey } from "../secret-key-starts.js";
 
 /** The exit code of a refused vendor name: a usage error; it exited 1 before. */
 export const UNKNOWN_VENDOR_EXIT_CODE = UNKNOWN_PROVIDER_EXIT_CODE;
@@ -163,11 +163,6 @@ const MODEL_NAME_VENDORS: readonly (readonly [RegExp, ConnectVendor])[] = [
   [/^(?:mistral-|codestral)/u, "mistral"]
 ];
 
-/** The first letters of a key that only one vendor hands out. */
-const KEY_VENDORS: readonly (readonly [string, ConnectVendor])[] = [
-  ["sk-ant-", "anthropic"], ["sk-proj-", "openai"], ["sk-or-", "openrouter"], ["AIza", "google"], ["gsk_", "groq"], ["xai-", "xai"]
-];
-
 /** One line with the command that was meant, for what people type after `omega login` that is no vendor; else "". */
 function loginNameHint(token: string): string {
   const word = token.trim().toLowerCase();
@@ -176,7 +171,7 @@ function loginNameHint(token: string): string {
   }
   if (["list", "ls", "status", "show"].includes(word)) return "To see what is connected run: omega auth status\n";
   if (looksLikeSecretValue(token)) {
-    const owner = KEY_VENDORS.find(([start]) => token.startsWith(start))?.[1];
+    const owner = vendorOfKey(token);
     return `That looks like an API key. Name its vendor and paste the key when asked${owner === undefined ? ", for example" : ""}: omega login ${owner ?? "openai"}\n`;
   }
   const vendor = MODEL_NAME_VENDORS.find(([start]) => regExpTest(start, word))?.[1];

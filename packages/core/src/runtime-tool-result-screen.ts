@@ -55,8 +55,8 @@ export function* redactingKeepingLines(text: string): Steps<string> {
 
 /** Longer than a private key, the longest secret there is. */
 const SECRET_REACH = 8_192;
-/** The name in front of a value, with the `=` or `:` and a quote. */
-const NAME_BEFORE = /[A-Za-z0-9_.-]{1,128}(?:\\?["'])?\s{0,16}[:=]?\s{0,16}(?:\\?["'])?$/;
+/** The name in front of a value, with the `=` or `:` and a quote; of a sign-in header its name and the scheme. */
+const NAME_BEFORE = /(?:authorization(?:\\?["'])?\s{0,8}[:=]\s{0,8}(?:\\?["'`])?[a-z]{1,16}[ \t]{1,8}|[A-Za-z0-9_.-]{1,128}(?:\\?["'])?\s{0,16}[:=]?\s{0,16}(?:\\?["'])?)$/i;
 
 /**
  * The secret that a cut of `text` at `at` would divide, as the screen finds it, with the name in front of it: half of a key,
@@ -134,7 +134,8 @@ function formatShellResultForModel(output: JsonValue): JsonValue {
   if (typeof networkIsolation === "string" && networkIsolation.length > 0) parts.push(`[network]\n${networkIsolation}`);
   const scratch = ownField(record, "scratchWriteRefused");
   const scratchMessage = typeof scratch === "object" && scratch !== null && !Array.isArray(scratch) ? ownField(scratch, "message") : undefined;
-  if (typeof scratchMessage === "string") parts.push(`[scratch write refused]\n${scratchMessage}`);
+  const isElsewhere = scratchMessage !== undefined && ownField(scratch as object, "status") === "write-refused";
+  if (typeof scratchMessage === "string") parts.push(`[${isElsewhere ? "" : "scratch "}write refused]\n${scratchMessage}`);
   const temporary = ownField(record, "temporaryFiles");
   const temporaryMessage = typeof temporary === "object" && temporary !== null && !Array.isArray(temporary) ? ownField(temporary, "message") : undefined;
   if (typeof temporaryMessage === "string") parts.push(`[temporary files]\n${temporaryMessage}`);

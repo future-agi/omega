@@ -25,6 +25,7 @@
  *   still held, so a sandbox nobody disposed leaves nothing behind either. A process that ends without
  *   `exit` (a signal it does not handle, or a test runner tearing down its workers) can call
  *   {@link releaseSandboxTempDirectories} first; the shared vitest setup does after each test file.
+ * - **Deleting stays in the directory** (`remove-tree.ts`). What cannot be deleted stays, and is listed as a leftover.
  * - **`shared` is the opt-out**: the host's temp variables pass through, as they did before this
  *   module existed, and under shell confinement the shared temp directories stay writable.
  * - **On Linux without a per-user runtime directory, `private` keeps the host's variables.** When a
@@ -49,11 +50,11 @@
  *   directory, and every one that is not shell-confined can write it. It prevents accidents between
  *   cooperating sandboxes; under confinement a sandbox's commands may write only their own directory.
  */
-import type { Dirent } from "node:fs";
-import { chmodSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
-import { chmod, lstat, mkdtemp, readdir, rm } from "node:fs/promises";
+import { statSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { removeTree, removeTreeSync } from "./sandbox-orphan-reap.js";
 
 /**
  * Where a {@link LocalSandbox}'s commands keep temp files.
@@ -168,8 +169,6 @@ interface Generation {
   readonly created: { path?: string };
 }
 
-const REMOVE_OPTIONS = { recursive: true, force: true, maxRetries: 3, retryDelay: 100 } as const;
-
 /**
  * Every private directory that a {@link SandboxTempDirectory} of this process made and has not
  * deleted yet, the ones `release()` failed to delete included. The process deletes them when it exits.
@@ -214,7 +213,7 @@ export function releaseSandboxTempDirectories(): SandboxTempDirectoryLeftover[] 
   const leftovers: SandboxTempDirectoryLeftover[] = [];
   for (const directory of [...registry.held]) {
     try {
-      removeDirectoryTreeSync(directory, process.platform);
+      removeTreeSync(directory);
       registry.held.delete(directory);
     } catch (error) {
       leftovers.push({ path: directory, error: errorMessage(error) });
@@ -316,7 +315,7 @@ export class SandboxTempDirectory {
     if (directory !== undefined) targets.add(directory);
     for (const target of targets) {
       try {
-        await removeDirectoryTree(target, this.platform);
+        await removeTree(target);
         this.leftovers.delete(target);
         heldDirectories().held.delete(target);
       } catch (error) {
@@ -399,79 +398,6 @@ function userRuntimeDirectoryUsable(): boolean {
     return stat.isDirectory() && stat.uid === uid && (stat.mode & 0o700) === 0o700;
   } catch {
     return false;
-  }
-}
-
-/**
- * `rm -rf`, and when a read-only directory inside refuses it, the same again after making the
- * directories writable. Unlinking a file needs write permission on its directory, not on the file, so
- * only directories are changed. Windows is left to `rm`, which already clears read-only files there.
- */
-async function removeDirectoryTree(directory: string, platform: NodeJS.Platform): Promise<void> {
-  try {
-    await rm(directory, REMOVE_OPTIONS);
-  } catch (error) {
-    if (platform === "win32") throw error;
-    // Node can report a read-only descendant as EACCES/EPERM or, on some versions, ENOTEMPTY.
-    // A first failure is enough reason to repair directory permissions and retry; the second
-    // failure remains the useful error for leftovers.
-    await makeDirectoriesWritable(directory);
-    await rm(directory, REMOVE_OPTIONS);
-  }
-}
-
-/** {@link removeDirectoryTree}, synchronously, for process exit. */
-function removeDirectoryTreeSync(directory: string, platform: NodeJS.Platform): void {
-  try {
-    rmSync(directory, REMOVE_OPTIONS);
-  } catch (error) {
-    if (platform === "win32") throw error;
-    // Node 26 reports a read-only descendant as ENOTEMPTY on rmSync, while other versions use
-    // EACCES/EPERM. Retry all first failures after repairing directory permissions.
-    makeDirectoriesWritableSync(directory);
-    rmSync(directory, REMOVE_OPTIONS);
-  }
-}
-
-/**
- * `chmod 0700` on `directory` and every directory under it, never through a symbolic link. A process of
- * the same user could swap an entry for a link between the `lstat` and the `chmod`, but `chmod` can then
- * only change what that user could change anyway, and only to owner-only access.
- */
-async function makeDirectoriesWritable(directory: string): Promise<void> {
-  try {
-    if (!(await lstat(directory)).isDirectory()) return;
-    await chmod(directory, 0o700);
-  } catch {
-    return;
-  }
-  let entries: Dirent[];
-  try {
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory()) await makeDirectoriesWritable(path.join(directory, entry.name));
-  }
-}
-
-/** {@link makeDirectoriesWritable}, synchronously. */
-function makeDirectoriesWritableSync(directory: string): void {
-  try {
-    if (!lstatSync(directory).isDirectory()) return;
-    chmodSync(directory, 0o700);
-  } catch {
-    return;
-  }
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory()) makeDirectoriesWritableSync(path.join(directory, entry.name));
   }
 }
 

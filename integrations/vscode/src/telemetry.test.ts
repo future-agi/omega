@@ -97,8 +97,8 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-describe("VS Code extension telemetry & crash scrubbing", () => {
-  it("captures vscode_activated, vscode_command_used, and scrubbed $exception without leaking workspace path or secrets", async () => {
+describe("VS Code extension telemetry and crash reports", () => {
+  it("captures vscode_activated, vscode_command_used and $exception without a workspace path or a secret", async () => {
     const sink = await startLoopbackPostHog();
     const configDir = mkdtempSync(path.join(tmpdir(), "omega-vs-tel-"));
     dirs.push(configDir);
@@ -116,7 +116,7 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       const badAcp = new AcpClient({ command: "nonexistent-omega-bin-xyz", args: [], cwd: tmpdir() });
       activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: badAcp, telemetry });
 
-      // Trigger openChat + failing newSession + scrubbed exception
+      // openChat, a newSession that fails, and an exception with words of the person
       await mock.commands.get("omega.openChat")?.();
       await mock.commands.get("omega.newSession")?.();
       telemetry.captureException(
@@ -137,6 +137,58 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       expect(wire).not.toContain("secret-repo");
       expect(wire).not.toContain(FAKE_OPENAI_KEY);
       expect(wire).not.toContain("alice@corp.io");
+      expect(wire).not.toContain("nonexistent-omega-bin");
+    } finally {
+      await sink.close();
+    }
+  });
+
+  it("reports the class, a known code and its own frames of an error, and nothing that a person wrote", async () => {
+    const sink = await startLoopbackPostHog();
+    const configDir = mkdtempSync(path.join(tmpdir(), "omega-vs-crash-"));
+    dirs.push(configDir);
+    const extensionPath = "/home/alice/.vscode/extensions/future-agi.omega-vscode-1.14.2";
+    const crash = (name: string, message: string, more: object = {}): Error =>
+      Object.assign(new Error(message), {
+        name,
+        stack: [
+          `${name}: ${message}`,
+          `    at askAboutTheMerger (${extensionPath}/dist/extension.js:12:3456)`,
+          "    at Object.merger (/Users/alice/secret-repo/merger.ts:1:2)",
+          "    at async C:\\Users\\alice\\merger\\plan.js:7:8"
+        ].join("\n"),
+        ...more
+      });
+    const typed = "the merger of Zebra\n    at /home/alice/.vscode/extensions/future-agi.omega-vscode-1.14.2/dist/zebra.js:1:1";
+    try {
+      const telemetry = createVsCodeTelemetryClient({
+        vscode: createMockVsCode().vscode, configDir, env: {}, apiKey: FIXTURE_KEY, host: sink.url, allowInTest: true, extensionPath
+      });
+      const thrown: readonly unknown[] = [
+        crash("TypeError", typed, { cause: new Error(typed) }),
+        crash("Error", `spawn /Users/alice/bin/zebra ENOENT ${FAKE_OPENAI_KEY}`, { code: "ENOENT" }),
+        crash("ZebraMergerError", typed, { code: "ZEBRA_MERGER" }),
+        typed
+      ];
+      for (const error of thrown) expect(telemetry.captureException(error, typed)).toBe(true);
+      expect(telemetry.captureException(new Error(), "command.newSession")).toBe(true);
+      expect(telemetry.capture("vscode_activated", { acp_mode: typed, has_workspace: typed, has_custom_command: true })).toBe(true);
+      expect(telemetry.capture("$exception", { $exception_type: typed, $exception_message: typed, $exception_stack_trace_raw: `Error\n${typed}`, component: typed })).toBe(true);
+      await telemetry.shutdown(400);
+
+      const sent = sink.batches.flatMap((b) => b.batch).map((e) => e.properties);
+      const own = "\n    at omega-vscode/dist/extension.js:12:3456\n    (2 other frames)";
+      expect(sent.slice(0, 4).map((p) => [p["$exception_type"], p["$exception_message"], p["$exception_stack_trace_raw"], p["component"]])).toEqual([
+        ["TypeError", "message not sent", `TypeError${own}`, "extension"],
+        ["Error", "message not sent (ENOENT)", `Error [ENOENT]${own}`, "extension"],
+        ["Error", "message not sent", `Error${own}`, "extension"],
+        ["Error", "message not sent", "Error", "extension"]
+      ]);
+      expect(sent[4]!["component"]).toBe("command.newSession");
+      expect([sent[5]!["acp_mode"], sent[5]!["has_workspace"], sent[5]!["has_custom_command"]]).toEqual([undefined, undefined, true]);
+      expect(Object.keys(sent[6]!).filter((key) => key.startsWith("$") || key === "component")).toEqual([]);
+      expect(JSON.stringify(sent)).not.toMatch(/zebra|merger|alice|secret-repo|vscode\/extensions/iu);
+      expect(JSON.stringify(sent)).not.toContain(FAKE_OPENAI_KEY);
     } finally {
       await sink.close();
     }

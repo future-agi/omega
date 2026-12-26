@@ -16,6 +16,7 @@ import { rmSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import {
+  maySendTelemetry,
   ensureTelemetryInstallId,
   getTelemetryConfigEpoch,
   isCiEnvironment,
@@ -292,6 +293,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     cachedConfig = undefined; // telemetry may have been turned off since the events were kept
     const cfg = currentConfig();
     const isOn = cfg.enabled && cfg.apiKey !== "";
+    if (isOn && !maySendTelemetry(cfg)) return true; // the events wait in memory until the person has been told
     const hasNew = isOn && buffer.length > 0;
     unsent = isOn ? [...unsent, ...buffer].slice(-MAX_TELEMETRY_QUEUE_EVENTS) : [];
     buffer = [];
@@ -351,7 +353,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       buffer = [];
       return false;
     }
-    if (flushing) return false;
+    if (flushing || !maySendTelemetry(cfg)) return false;
     flushing = true;
     const toSend = buffer;
     buffer = [];
@@ -379,7 +381,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     buffer = [];
     cachedConfig = undefined;
     const cfg = currentConfig();
-    const isOn = cfg.enabled && cfg.apiKey !== "";
+    const isOn = maySendTelemetry(cfg);
     // Before any wait: after an uncaught error the process ends right after this call.
     if (isOn) appendToTelemetryQueue(mine, env, now());
     try {

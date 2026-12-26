@@ -1,3 +1,4 @@
+import { atMoment } from "../asked-wait.js";
 import { textTooLongToShow } from "../approval-edit-preview.js";
 import { DecisionProjectionError } from "../decision-surface-projection.js";
 import { describe, expect, it } from "vitest";
@@ -96,13 +97,14 @@ describe("formatTuiTurnError", () => {
   });
 
   it("shows typed provider allowance evidence in the TUI error card", () => {
+    const resetAtMs = Date.now() + 120_000;
     const error = Object.assign(new Error("429 Too Many Requests"), {
       rateLimit: {
         limitRequests: 100,
         remainingRequests: 7,
         limitTokens: 10000,
         remainingTokens: 250,
-        resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+        resetAtMs
       }
     });
     const text = formatTuiTurnError(error);

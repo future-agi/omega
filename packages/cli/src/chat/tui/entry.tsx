@@ -2,7 +2,7 @@ import { createTuiExitText } from "./exit-epilogue.js"; import { terminalGuard }
 import { startNews } from "./start-news.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { render } from "ink";
+import { render } from "ink"; import { inkCountsWideSigns } from "./ink-widths.js"; import { askingWidthsToo, expectWideSigns, startAsksWidths } from "./sign-widths.js";
 import { stopStartupProgress } from "../../startup-progress.js"; import { isReaderGone, leaveExitToShutdown, onReaderGoneShutDown } from "../../broken-pipe.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
@@ -43,9 +43,9 @@ import { vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
-  nodeTerminalBackgroundIo,
+  backgroundFromEnvOverride, nodeTerminalBackgroundIo,
   persistTerminalBackgroundProfile,
-  registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
+  queryTerminalBackground, registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth } from "./theme.js"; import { answerFor, drawnColourDepth } from "./drawn-colour-depth.js";
@@ -677,6 +677,8 @@ export async function prepareChatTuiLaunch(
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
       model = startModel(named, savedVendors.get(named), managedEnv);
     }
+    // Its model is only being looked for: the name of the address stands there meanwhile.
+    if (backend !== undefined && model === "echo" && unlistedProvider(backend, managedEnv) !== undefined) model = backend;
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
       storedChoice = await personChatChoice(cfgArgs, managedEnv) ?? await addedEndpointChoice(cfgArgs, managedEnv);
     }
@@ -816,21 +818,28 @@ export async function prepareChatTuiLaunch(
   // and its measured result is persisted per TERM_PROGRAM profile. Nothing detected registers no
   // background: `auto` opens on the neutral palette, and an explicitly chosen (saved) theme is drawn
   // in full, fill included. Demo stays offline+instant.
+  inkCountsWideSigns();
   if (!demo) {
     const env = io.env ?? process.env;
+    const isTTY = process.stdin.isTTY === true && process.stdout.isTTY === true;
+    if (isTTY && !hooks?.skipOsc11Probe) expectWideSigns(env);
     const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env), env);
     const preferences = preferencesStore.load();
+    const asksWidths = !hooks?.skipOsc11Probe && startAsksWidths({ env, isTTY, isPlain: args.includes("--plain") || preferences.theme === "plain" });
     const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,
       env,
-      isTTY: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      isTTY,
     });
+    const ownIo = nodeTerminalBackgroundIo(process.stdin, process.stdout);
+    // For the widths alone, when nobody asks for the background.
+    if (asksWidths && (!wantsOsc11 || backgroundFromEnvOverride(env) !== undefined)) await queryTerminalBackground(askingWidthsToo(ownIo, true));
     // fast-boot.tsx asked already and waits for nothing: its answer when it is there, and nobody asks twice.
     const answer = hooks?.skipOsc11Probe ? answerFor(preferences.theme) : undefined;
     const resolved = answer !== undefined ? { ...answer, source: "osc11" as const } : await resolveTerminalBackground({
       env,
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
-      ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
+      ...(wantsOsc11 ? { io: asksWidths ? askingWidthsToo(ownIo) : ownIo } : {}),
     });
     setAutoThemeBackground(registeredTerminalBackground(resolved), resolved.colour, resolved.source === "profile");
     if (resolved.source === "osc11" && answer === undefined) { // an ordinary start writes nothing
@@ -1110,3 +1119,4 @@ import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProv
 import { chatHasOwnScreen, forgetChatScreen, viewHasOwnScreen } from "./use-own-screen.js";
 import { firstScreen } from "../first-screen.js";
 import { nameOnScreen } from "../terminal-text-sanitizer.js";
+import { unlistedProvider } from "../../connect/model-registry-providers.js";

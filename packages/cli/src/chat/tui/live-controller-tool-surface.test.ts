@@ -129,7 +129,7 @@ afterEach(async () => {
     if (controller.shutdown !== undefined) await controller.shutdown();
     else controller.stop();
   }));
-  await Promise.all(workspaces.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(workspaces.splice(0).map((root) => rm(root, { recursive: true, force: true, maxRetries: 5 })));
 });
 
 /** The real `safety_status` receipt, not a denial or an unknown-tool error. */

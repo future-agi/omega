@@ -53,6 +53,11 @@ afterEach(async () => {
   }
 });
 
+import { toldHome } from "./told-home.test-helper.js";
+
+/** As {@link cleanEnv}, in the home of a person who has been told. */
+const toldEnv = (...args: Parameters<typeof cleanEnv>): NodeJS.ProcessEnv => toldHome(cleanEnv(...args));
+
 function cleanEnv(
   omegaHome: string,
   extra: Record<string, string | undefined> = {},
@@ -261,7 +266,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     try {
       // 1. Default with a key: on without any command, and one capture gives exactly one request.
       const activeDir = await makeTempDir("omega-telem-on-");
-      const activeEnv = cleanEnv(activeDir, { OMEGA_POSTHOG_HOST: srv.host });
+      const activeEnv = toldEnv(activeDir, { OMEGA_POSTHOG_HOST: srv.host });
       const activeClient = createTelemetryClient({
         env: activeEnv,
         allowInTest: true,
@@ -294,7 +299,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (a) OMEGA_TELEMETRY=0
       const envOffDir = await makeTempDir("omega-telem-env-");
       const c1 = createTelemetryClient({
-        env: cleanEnv(envOffDir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "0" }),
+        env: toldEnv(envOffDir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "0" }),
         allowInTest: true,
       });
       expect(c1.getConfig().reason).toBe("env_omega_telemetry");
@@ -305,7 +310,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (b) DO_NOT_TRACK=1
       const dntDir = await makeTempDir("omega-telem-dnt-");
       const c2 = createTelemetryClient({
-        env: cleanEnv(dntDir, { OMEGA_POSTHOG_HOST: srv.host, DO_NOT_TRACK: "1" }),
+        env: toldEnv(dntDir, { OMEGA_POSTHOG_HOST: srv.host, DO_NOT_TRACK: "1" }),
         allowInTest: true,
       });
       expect(c2.getConfig().reason).toBe("env_do_not_track");
@@ -316,7 +321,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (c) CI=1
       const ciDir = await makeTempDir("omega-telem-ci-");
       const c3 = createTelemetryClient({
-        env: cleanEnv(ciDir, { OMEGA_POSTHOG_HOST: srv.host, CI: "1" }),
+        env: toldEnv(ciDir, { OMEGA_POSTHOG_HOST: srv.host, CI: "1" }),
         allowInTest: true,
       });
       expect(c3.getConfig().reason).toBe("ci");
@@ -327,7 +332,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (d) Default test environment (without allowInTest)
       const testDir = await makeTempDir("omega-telem-test-");
       const c4 = createTelemetryClient({
-        env: cleanEnv(testDir, { OMEGA_POSTHOG_HOST: srv.host, VITEST: "true" }),
+        env: toldEnv(testDir, { OMEGA_POSTHOG_HOST: srv.host, VITEST: "true" }),
       });
       expect(c4.getConfig().reason).toBe("test");
       c4.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
@@ -336,7 +341,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
 
       // (e) `omega telemetry off`
       const cliOffDir = await makeTempDir("omega-telem-clioff-");
-      const cliOffEnv = cleanEnv(cliOffDir, { OMEGA_POSTHOG_HOST: srv.host });
+      const cliOffEnv = toldEnv(cliOffDir, { OMEGA_POSTHOG_HOST: srv.host });
       let offOut = "";
       expect(
         await telemetryCommand(["off", "--json"], {
@@ -366,7 +371,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         "utf8",
       );
       const c6 = createTelemetryClient({
-        env: cleanEnv(cfgOffDir, { OMEGA_POSTHOG_HOST: srv.host }),
+        env: toldEnv(cfgOffDir, { OMEGA_POSTHOG_HOST: srv.host }),
         allowInTest: true,
       });
       expect(c6.getConfig().reason).toBe("config_opt_out");
@@ -380,7 +385,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       await writeFile(managedFile, JSON.stringify({ telemetry: { enabled: false } }), "utf8");
       setManagedSettingsSystemPathForTests(managedFile);
       const c7 = createTelemetryClient({
-        env: cleanEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host }),
+        env: toldEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host }),
         allowInTest: true,
       });
       expect(c7.getConfig().reason).toBe("managed_policy");
@@ -438,7 +443,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(report1.crashFingerprint).toMatch(/^[0-9a-f]{16}$/u);
 
       // Force a real React/Ink render crash through TuiCrashBoundary and capture to PostHog
-      const env = cleanEnv(dir, { OMEGA_POSTHOG_HOST: srv.host });
+      const env = toldEnv(dir, { OMEGA_POSTHOG_HOST: srv.host });
       const client = createTelemetryClient({ env, allowInTest: true, workspaceRoot: fakeWs });
       client.capture("tui_session_started", { backend: "echo" });
       const Boom = (): never => {
@@ -538,7 +543,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     // Test <=500ms exit flush deadline against stalled server (persists to offline queue instead of hanging!)
     const slowServer = await startCaptureServer({ delayMs: 2_500 });
     try {
-      const slowEnv = cleanEnv(dir, { OMEGA_POSTHOG_HOST: slowServer.host });
+      const slowEnv = toldEnv(dir, { OMEGA_POSTHOG_HOST: slowServer.host });
       const client = createTelemetryClient({ env: slowEnv, allowInTest: true });
       client.capture("cli_invoked", { subcommand: "version", exit_code: 0 });
       const t0 = Date.now();
@@ -594,7 +599,8 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(fresh.reason).toBe("enabled");
       expect(fresh.installId).toBeUndefined();
       expect(existsSync(path.join(omegaHome, "telemetry.json"))).toBe(false);
-      // The first enabled capture creates the anonymous install id.
+      // The first enabled capture creates the random install id. It is sent once the person has been told.
+      toldHome(env);
       const client = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
       client.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
       expect(await client.flush({ timeoutMs: 500 })).toBe(true);
@@ -693,13 +699,13 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     const dir = await makeTempDir("omega-tel-net-optout-");
     const server = await startCaptureServer();
     try {
-      const commonEnv: NodeJS.ProcessEnv = {
+      const commonEnv: NodeJS.ProcessEnv = toldHome({
         HOME: dir,
         OMEGA_HOME: path.join(dir, ".omega"),
         OMEGA_POSTHOG_HOST: server.host,
         // A key is set and nothing else, so telemetry would be on: each case proves its off control wins.
         OMEGA_POSTHOG_KEY: "test_posthog_key_loopback_001",
-      };
+      });
       const optOuts: Array<{ label: string; env: NodeJS.ProcessEnv; setup?: () => Promise<void> }> =
         [
           { label: "OMEGA_TELEMETRY=0", env: { ...commonEnv, OMEGA_TELEMETRY: "0" } },
@@ -836,7 +842,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     const dir = await makeTempDir("omega-tel-chat-e2e-");
     const server = await startCaptureServer();
     try {
-      const env: NodeJS.ProcessEnv = {
+      const env: NodeJS.ProcessEnv = toldHome({
         ...process.env,
         HOME: dir,
         OMEGA_HOME: path.join(dir, ".omega"),
@@ -848,7 +854,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         DO_NOT_TRACK: "",
         OMEGA_TELEMETRY: "",
         OMEGA_OFFLINE: "",
-      };
+      });
       // Seed singleton client with allowInTest=true so chatCommand uses it against the real loopback HTTP server
       resetTelemetryClientForTests();
       getTelemetryClient({
@@ -907,13 +913,13 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     const dir = await makeTempDir("omega-tel-crash-proc-");
     const server = await startCaptureServer();
     try {
-      const env: NodeJS.ProcessEnv = {
+      const env: NodeJS.ProcessEnv = toldHome({
         HOME: dir,
         OMEGA_HOME: path.join(dir, ".omega"),
         OMEGA_POSTHOG_HOST: server.host,
         OMEGA_POSTHOG_KEY: "test_posthog_key_crash_001",
         PATH: process.env["PATH"] ?? "",
-      };
+      });
       const fakeSecret = ["sk", "live", "secret1234567890abcdef"].join("-");
       const clientDistUrl = path.resolve(process.cwd(), "dist/telemetry/index.js");
       const childScript = `

@@ -4,6 +4,7 @@ import {
   elapsed,
   isPast,
   pieces,
+  plainPath,
   ranParts,
   rowWidth,
   type DoneStep,
@@ -11,6 +12,7 @@ import {
   type RunState,
 } from "./run-state.js";
 import {
+  FROM_THE_MODEL,
   cells,
   clockTime,
   count,
@@ -20,6 +22,7 @@ import {
   longTime,
   plural,
 } from "./step-words.js";
+import { onlyStopped } from "./run-beside.js";
 import { capital } from "./run-reached.js";
 import {
   commandAtStart,
@@ -44,27 +47,41 @@ const HOUR_MS = 3_600_000;
 /**
  * ✓ means only: it ended by itself, and the last tests, the last command and the last change did not fail. What the row
  * says of the tests comes from the steps, never from the words of the agent (run-tested.ts). What was done step by step
- * stands in the list of the steps.
+ * stands in the list of the steps. `beside`: what was stopped of the commands beside the chat, never cut.
  */
-export function closingRows(state: RunState, run: Run, how: RunEnd, now: number): string {
+export function closingRows(
+  state: RunState,
+  run: Run,
+  how: RunEnd,
+  now: number,
+  beside?: string,
+  /** `as before "add tax to the total"`: said instead of "changed" when it is true of all these files. */
+  leftAs?: (files: readonly string[]) => string | undefined,
+): string {
   const room = rowWidth(state.window) - 2;
   const fitted = (lines: readonly string[]): string =>
     lines.map((line) => fit(line, room)).join("\n");
+  const gone = (beside === undefined ? [] : wrapWords(beside, Math.max(1, room - 2))).map(
+    (line) => `  ${line}`,
+  );
   if (how !== "done")
-    return fitted([
-      ...stoppedRows(run, room, now),
-      ...cutOffRows(run, "Cut off, it may have done a part of its work", room),
-      ...replacedRows(run, room),
-    ]);
+    return [
+      fitted([
+        ...stoppedRows(run, room, now),
+        ...cutOffRows(run, "Cut off, it may have done a part of its work", room),
+        ...replacedRows(run, room),
+      ]),
+      ...gone,
+    ].join("\n");
   // Never cut: it names the folder and the command that helps.
   const why = (
     run.whyNotRun === undefined ? [] : wrapWords(run.whyNotRun, Math.max(1, room - 2))
   ).map((line) => `  ${line}`);
   if (run.ownStop !== undefined)
-    return [fitted(ownStopRows(run, run.ownStop, room, now)), ...why].join("\n");
-  const lines = notRunRow(run, room) ?? [doneRow(run, now, room)];
+    return [fitted(ownStopRows(run, run.ownStop, room, now)), ...gone, ...why].join("\n");
+  const lines = notRunRow(run, room) ?? [doneRow(run, now, room, leftAs)];
   const rows = [...lines, ...replacedRows(run, room)].filter((row) => row !== "");
-  return [...(rows.length === 0 ? [] : [fitted(rows)]), ...why].join("\n");
+  return [...(rows.length === 0 ? [] : [fitted(rows)]), ...gone, ...why].join("\n");
 }
 
 /**
@@ -185,8 +202,10 @@ function cutOffRows(run: Run, words: string, room: number): readonly string[] {
 }
 
 /** The last command or the last change when it failed; of both the later one. */
-function failedLast(run: Run): DoneStep | undefined {
-  const failed = [run.lastCommand, run.lastChange].filter((step) => step?.end.state === "failed");
+function failedLast(run: Run, asBefore: readonly string[] = []): DoneStep | undefined {
+  const failed = [run.lastCommand, run.lastChange].filter(
+    (step) => step?.end.state === "failed" && !isSettled(step, asBefore),
+  );
   return failed.find((step) => step === run.lastWork) ?? failed[0];
 }
 
@@ -213,10 +232,16 @@ function notRunRow(run: Run, room: number): readonly string[] | undefined {
  * `✓ 2m 10s · changed login.ts, session.ts · tests pass`. When nothing was changed: what was looked at or run, or only
  * what failed, `✗ npm test failed · 2 of 14 tests`. Empty when there is nothing to say.
  */
-function doneRow(run: Run, now: number, room: number): string {
+function doneRow(
+  run: Run,
+  now: number,
+  room: number,
+  leftAs?: (files: readonly string[]) => string | undefined,
+): string {
   const inRow = room - 2;
   const tested = testedWords(run);
-  const open = openFailure(run, tested);
+  const before = asBefore(run, leftAs);
+  const open = openFailure(run, tested, before?.paths);
   const cut = leftCutOff(run, inRow);
   const failures = [open?.text, cut].filter((part) => part !== undefined);
   // It stands at the end of the row, so it belongs to what stands last there.
@@ -226,7 +251,7 @@ function doneRow(run: Run, now: number, room: number): string {
     const tests =
       tested?.failed === true ? (failedTestsRow(run) ?? commandAtStart(tested.text)) : undefined;
     const row = [tests, ...failures].filter((part) => part !== undefined).join(" · ");
-    return `✗ ${withWhy(fit(capitalOfChange(row), inRow), why, inRow)}`;
+    return `✗ ${withWhy(fit(commandAtStart(capitalOfChange(row)), inRow), why, inRow)}`;
   }
   const spent = elapsed(run, now);
   const time =
@@ -234,19 +259,58 @@ function doneRow(run: Run, now: number, room: number): string {
       ? undefined
       : `${longTime(spent)}${spent >= HOUR_MS ? `, done at ${clockTime(now)}` : ""}`;
   // That something failed says already that it is not done.
-  const isProof = failures.length === 0 || (run.proof.tests !== undefined && tested !== undefined);
+  // What is as it was before needs no test: only one that ran is told.
+  const isProof =
+    run.proof.tests === undefined
+      ? failures.length === 0 && before === undefined
+      : failures.length === 0 || tested !== undefined;
   const proof = [...(isProof ? [tested?.text] : []), ...failures];
-  const names = fileNames(run, NAMED_FILES, inRow)?.join(", ");
-  const counted = run.files.size > 0 ? run.files.counts().join(", ") : didWords(run, tested);
+  const names = before?.whole ?? fileNames(run, NAMED_FILES, inRow)?.join(", ");
+  const counted =
+    before?.short ??
+    (run.files.size > 0 ? run.files.counts().join(", ") : inRoom(didWords(run, tested), inRow));
   if (proof.every((part) => part === undefined) && counted === undefined) return "";
   // The proof matters most, then what was changed, then the time: that goes first when there is no room.
   const forms = [[time, names ?? counted], [time, counted], [names ?? counted], [counted], []].map(
     (parts) => [...parts, ...proof].filter((part) => part !== undefined).join(" · "),
   );
+  // What else ran is worth less than what was changed.
+  if (tested !== undefined && !tested.failed && run.proof.tests === undefined && run.files.size > 0)
+    forms.splice(
+      -1,
+      1,
+      ...[names ?? counted, counted].map((part) => [part, ...failures].join(" · ")),
+    );
   const form = forms.find((text) => text !== "" && cells(text) <= inRow);
   const row = form ?? forms.filter((text) => text !== "").at(-1)!;
   const words = fit(/^\d/u.test(row) ? row : commandAtStart(capitalOfChange(row)), inRow);
   return `${mark} ${withWhy(words, why, inRow)}`;
+}
+
+/**
+ * `cart.js is as before "add tax to the total"`, `4 files are as before this message`; `cart.js is as before` when there is less room.
+ * A file that is gone keeps "deleted".
+ */
+function asBefore(
+  run: Run,
+  leftAs: ((files: readonly string[]) => string | undefined) | undefined,
+):
+  | { readonly whole: string; readonly short: string; readonly paths: readonly string[] }
+  | undefined {
+  const shown = run.files.shown();
+  if (shown.length === 0 || shown.length !== run.files.size) return undefined;
+  const paths = shown.map((file) => file.path);
+  const how = leftAs?.(paths);
+  if (how === undefined) return undefined;
+  const names = shown.map((file) => file.name);
+  const which =
+    shown.length > NAMED_FILES
+      ? plural(shown.length, "file")
+      : names.length === 1
+        ? names[0]!
+        : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+  const are = shown.length === 1 ? "is" : "are";
+  return { whole: `${which} ${are} ${how}`, short: `${which} ${are} as before`, paths };
 }
 
 /** `npm run build failed: src/a.ts: ; expected`: as much of the reason as there is room for, or none of it. */
@@ -259,28 +323,34 @@ function withWhy(words: string, why: string | undefined, room: number): string {
 
 /** The word in front, not the name of a command: `Changed 2 files`, `npm run build failed`. */
 function capitalOfChange(text: string): string {
-  return /^(?:add|chang|delet|mov|copi?|read|ran|search|look|open|us|tests)(?:ing|ed|e)?\b/u.test(
+  return /^(?:add|chang|delet|mov|copi?|read|ran|search|look|open|answer|from memory|us|stopp|tests)(?:ing|ed|e)?\b/u.test(
     text,
   )
     ? capital(text)
     : text;
 }
 
-/** What still fails at the end, without the tests that the row speaks of anyway. */
+/** A change of a file that failed on the way is no matter when that very file is as it was. */
+const isSettled = (step: DoneStep, asBefore: readonly string[]): boolean =>
+  isFileWork(step.kind) && asBefore.includes(plainPath(step.about));
+
+/** What still fails at the end, without the tests that the row speaks of anyway. `asBefore`: files that are as they were before. */
 function openFailure(
   run: Run,
   tested: Tested | undefined,
+  asBefore: readonly string[] = [],
 ): { readonly text: string; readonly why?: string | undefined } | undefined {
-  const last = failedLast(run);
+  const last = failedLast(run, asBefore);
   // A look that found nothing is no failure of the work.
   const isLook = last?.command?.effect === "looks";
-  const open = [...run.proof.notDone.values()].at(-1);
+  const open = [...run.proof.notDone.values()]
+    .filter(({ step }) => !isSettled(step, asBefore))
+    .at(-1);
   const step = (isLook ? undefined : last) ?? open?.step;
   if (step === undefined) return undefined;
   if (tested?.failed === true && tested.call === (step.call ?? step.about)) return undefined;
   const [word, name] = stepPhrase(step, "failed");
-  const what =
-    step.kind === "run" ? commandAtStart(name) : step.kind === "use" ? name : `${word} ${name}`;
+  const what = step.kind === "run" || step.kind === "use" ? name : `${word} ${name}`;
   const isPassed =
     step === open?.step
       ? open.changedSince
@@ -298,9 +368,16 @@ function leftCutOff(run: Run, room: number): string | undefined {
     more > 0
       ? ` and ${count(more)} more were cut off and did not run again`
       : " was cut off and did not run again";
-  const name = commandAtStart(stepName(last));
+  const name = stepName(last);
   const isNarrow = cells(end) + 10 > room;
   return `${fit(name, isNarrow ? 12 : Math.min(40, room - cells(end)))}${isNarrow ? " was cut off" : end}`;
+}
+
+/** That nothing was looked up is what the person has to know: in a narrow window it is said in fewer words, not cut off. */
+function inRoom(words: string | undefined, room: number): string | undefined {
+  if (words === undefined || cells(words) <= room || !words.endsWith(FROM_THE_MODEL)) return words;
+  const shorter = ["answered from memory, nothing looked up", "from memory, nothing looked up"];
+  return shorter.find((form) => cells(form) <= room) ?? shorter.at(-1);
 }
 
 /** Without a changed file: `read 14 files, ran 6 commands`, or the only step by name. */
@@ -310,6 +387,8 @@ function didWords(run: Run, tested: Tested | undefined): string | undefined {
   // Looks that found nothing: the answer says it, and the list has them.
   if (run.endedWell === 0) return undefined;
   const [only] = run.named;
+  const [stopped] = run.stoppedBeside.keys();
+  if (onlyStopped(run)) return `stopped ${stopped!}`;
   if (run.steps - run.ownSteps === 1 && only?.end.state === "ok")
     return stepPhrase(only, "ok").join(" ");
   const did = doneParts(run);
@@ -323,7 +402,12 @@ function doneParts(run: Run, files: readonly string[] = []): string[] {
     run.times.run > 0 ? `ran ${plural(run.times.run, "command")}` : undefined,
     ...files,
   ].filter((part) => part !== undefined);
-  return did.length === 0 && run.files.size === 0 ? [...onlyLooked(run)] : did;
+  const all = did.length === 0 && run.files.size === 0 ? [...onlyLooked(run)] : did;
+  if (run.times.answer === 0) return all;
+  return [
+    ...all,
+    `answered ${all.length === 0 ? FROM_THE_MODEL : "in part from what the model knows"}`,
+  ];
 }
 
 function onlyLooked(run: Run): readonly string[] {

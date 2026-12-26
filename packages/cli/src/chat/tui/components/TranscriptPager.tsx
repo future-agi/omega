@@ -1,5 +1,6 @@
 import { Box, Text } from "ink";
 import { useEffect, useMemo, useState } from "react";
+import { frameSigns } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import { useLiveState } from "../live-state.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
@@ -153,7 +154,8 @@ export function TranscriptPager({
   usePickerInput((ch, key, pasted) => {
     const searchDraft = liveSearchDraft();
     if (pasted) {
-      const text = searchDraft === undefined ? undefined : filterChunkText(ch);
+      if (searchDraft === undefined) return "for-message";
+      const text = filterChunkText(ch);
       if (text !== undefined) setSearchDraft((draft) => (draft ?? "") + text);
       return;
     }
@@ -354,7 +356,7 @@ export function TranscriptPager({
                       {line.left?.length ? line.left : " "}
                     </Text>
                   </Box>
-                  <Text color={theme.dim}> {"│"} </Text>
+                  <Text color={theme.dim}> {frameSigns("│")} </Text>
                   <Box width={cellWidth} overflow="hidden">
                     <Text
                       color={colorFor(line.rightChange)}

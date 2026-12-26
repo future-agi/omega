@@ -17,7 +17,7 @@
  * Pure and width-parameterised, so it is testable at any terminal width and shared by every receipt
  * surface through one renderer (`components/ReceiptBlock.tsx`) rather than four local patches.
  */
-import { cellWidth, lettersOf } from "../cell-width.js";
+import { cellWidth, lettersOf, lineAcross } from "../cell-width.js";
 
 /** Below this a "wrap" is meaningless — the caller gets the line back untouched. */
 const MIN_USABLE_WIDTH = 8;
@@ -141,7 +141,7 @@ export function wrapReceiptLine(line: string, width: number): string[] {
   if (pureRule !== null) {
     const lead = pureRule[1] ?? "";
     const remaining = width - receiptCellWidth(lead);
-    if (remaining >= 1) return [`${lead}${"─".repeat(remaining)}`];
+    if (remaining >= 1) return [`${lead}${lineAcross(remaining)}`];
   }
   const labeledRule = /^([^\S\r\n]*(─+)[^\S\r\n]+.*\S[^\S\r\n])(─+)$/u.exec(line);
   if (labeledRule !== null) {
@@ -150,7 +150,7 @@ export function wrapReceiptLine(line: string, width: number): string[] {
     const tail = labeledRule[3];
     if (prefix !== undefined && head !== undefined && tail !== undefined && tail.length > head.length) {
       const remaining = width - receiptCellWidth(prefix);
-      if (remaining >= 1) return [`${prefix}${"─".repeat(remaining)}`];
+      if (remaining >= 1) return [`${prefix}${lineAcross(remaining)}`];
     }
   }
 

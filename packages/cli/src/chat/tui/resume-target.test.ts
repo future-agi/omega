@@ -26,6 +26,16 @@ describe("resolveResumeTarget", () => {
     expect(resolveResumeTarget(SESSIONS, "s-oldest")).toEqual({ ok: true, id: "s-oldest", current: false });
   });
 
+  it("takes a name with blanks, and in quotation marks one of digits", () => {
+    const named = [...SESSIONS, { id: "one two", turns: 1, createdAt: "2026-10-24T09:59:00Z" }, { id: "2", turns: 1, createdAt: "2026-10-24T09:58:00Z" }];
+    expect(resolveResumeTarget(named, "one two")).toEqual({ ok: true, id: "one two", current: false });
+    expect(resolveResumeTarget(named, '"one two"')).toEqual({ ok: true, id: "one two", current: false });
+    expect(resolveResumeTarget(named, '"2"')).toEqual({ ok: true, id: "2", current: false });
+    expect(resolveResumeTarget(named, "2")).toEqual({ ok: true, id: "s-oldest", current: false });
+    const unknown = resolveResumeTarget(named, "one three");
+    expect(unknown.ok ? "" : unknown.message).toContain('no saved session "one three"');
+  });
+
   it("an out-of-range number or unknown id is a one-line reason, never a guess", () => {
     const outOfRange = resolveResumeTarget(SESSIONS, "7");
     expect(outOfRange.ok).toBe(false);

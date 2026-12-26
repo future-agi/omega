@@ -3,11 +3,12 @@ import { type ReplayExchange, type ReplayExpectation, replyExchange } from "@ome
 
 const MODEL = "openai:gpt-6-luna";
 
-/** One model turn that calls read_page for `page`. */
-export function readCall(id: string, page: number, expect?: ReplayExpectation): ReplayExchange {
+/** One model turn that calls read_page for `page`. `inputTokens` is what the vendor counts for the request. */
+export function readCall(id: string, page: number, expect?: ReplayExpectation, inputTokens = 50): ReplayExchange {
   return replyExchange(MODEL, {
     id,
-    toolCalls: [{ id: `call_${id}`, name: "read_page", arguments: { page } }]
+    toolCalls: [{ id: `call_${id}`, name: "read_page", arguments: { page } }],
+    usage: { input: inputTokens, output: 10 }
   }, expect);
 }
 
@@ -26,7 +27,8 @@ export const COMPACTION_ANSWER = "The report covers revenue, costs and notes on 
 
 /** compaction.ts: four page reads, the summarizer run that the compaction makes, the answer. */
 export const COMPACTION = [
-  readCall("01", 1),
+  // The question and the tool: the context manager takes from this count how much room the tool needs.
+  readCall("01", 1, undefined, 75),
   readCall("02", 2),
   readCall("03", 3),
   readCall("04", 4),

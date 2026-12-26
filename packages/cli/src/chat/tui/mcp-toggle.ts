@@ -8,7 +8,7 @@
  * KEPT on disable — nothing here ever removes a server entry or guides toward `omega mcp remove`.
  */
 import { createToolSearchTool, type ToolDefinition } from "@omega/core";
-import { markMcpServerDisabledLive, mcpServerToolPrefix } from "../mcp-bridge.js"; import { forgetSessionApprovalsOfServer } from "../session-tool-approvals.js";
+import { isToolOfMcpServer, markMcpServerDisabledLive, mcpServerToolPrefix } from "../mcp-bridge.js"; import { forgetSessionApprovalsOfServer } from "../session-tool-approvals.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool, TOOL_SEARCH_TOOL_NAME } from "../tool-surface.js";
 export { TOOL_SEARCH_TOOL_NAME };
 
@@ -17,7 +17,8 @@ export { TOOL_SEARCH_TOOL_NAME };
  * prefixed with the server's NORMALIZED bridge prefix (REVIEW-23: core rewrites characters outside
  * `[A-Za-z0-9_.-]` to `_`, so server "café" owns `caf__*`, never `café_*`) AND not more precisely
  * owned by another configured server whose normalized name is a longer prefix (server "gh" must
- * not claim tools of server "gh_enterprise").
+ * not claim tools of server "gh_enterprise"). For a tool of this session's bridge the server that gave
+ * it is known, and decides: "my mail" and "my_mail" have the same prefix.
  */
 export function mcpServerToolNames(
   serverName: string,
@@ -31,8 +32,7 @@ export function mcpServerToolNames(
     .filter((rival) => rival !== prefix && rival.length > prefix.length);
   return liveToolNames.filter((name) =>
     mcpToolNames.has(name) &&
-    name.startsWith(prefix) &&
-    !longerPrefixes.some((rival) => name.startsWith(rival))
+    isToolOfMcpServer(name, serverName, () => name.startsWith(prefix) && !longerPrefixes.some((rival) => name.startsWith(rival)))
   );
 }
 

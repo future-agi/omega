@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { editApprovalPreview } from "./approval-edit-preview.js";
-import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "./approval-visible-text.js";
+import {
+  drawnApprovalText,
+  drawnInOneLine,
+  hasUnseenText,
+  sanitizeApprovalText,
+} from "./approval-visible-text.js";
 import { safeTuiHandlers } from "./tui/error-safety.js";
 import type { TuiApprovalRequest, TuiEventHandlers } from "./tui/types.js";
 import { emitWorkspaceTuiEventToHandlers } from "./tui/workspace-controller.js";
@@ -76,6 +81,13 @@ describe("the text of a card", () => {
       expect(drawnApprovalText(sanitizeApprovalText(text))).toBe(text);
     },
   );
+
+  it("a name stands in one line", () => {
+    expect(drawnInOneLine("src/x\n  Yes\n❯ No\n.txt")).toBe(
+      "src/x\\u000a  Yes\\u000a\\u276f No\\u000a.txt",
+    );
+    expect(drawnInOneLine("src/a b.txt")).toBe("src/a b.txt");
+  });
 
   it("writes direction controls and line separators out, and drops terminal sequences", () => {
     expect(sanitizeApprovalText(`a${REVERSE}b${point(0x2028)}c${ESC}[31md${point(7)}`)).toBe(

@@ -37,6 +37,7 @@ import { openStudioDrawer } from "./drawer-events.js";
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { refusedReason as callerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { stopHeldKey } from "../input/held-key.js";
 import { DecisionRefusal, refusedLineId, refusedProps } from "./decision-refused.js";
 import { resolveRequestOf } from "./useDecide.js";
 import "./interrupts.css";
@@ -171,7 +172,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
         {current === undefined && historyState === "ready" && <p className="muted"><Text value={displaySafe("Nothing waits for you on this run.")} /></p>}
       {current !== undefined && (
         <DecisionRefusal.Provider value={refusal}>
-        <div ref={decisionRef} className="decision" data-testid="decision" data-interrupt-id={current.id} data-kind={current.kind} tabIndex={-1}
+        <div ref={decisionRef} className="decision" data-testid="decision" data-interrupt-id={current.id} data-kind={current.kind} tabIndex={-1} onKeyDown={stopHeldKey}
           onClickCapture={(event) => { if (refusal !== null && (event.target as HTMLElement).closest("[data-refused]") !== null) { event.preventDefault(); event.stopPropagation(); } }}
           onSubmitCapture={(event) => { if (refusal !== null) { event.preventDefault(); event.stopPropagation(); } }}>
           <p className="decision-asks"><strong>{decisionName(current)}</strong> {ASKS[current.kind]} · {current.reason}</p>

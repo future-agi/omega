@@ -60,7 +60,7 @@ export function studioSubagentEventOf(event: TraceEvent): StudioSubagentEvent | 
     at: event.timestamp,
     durationMs: started || refused ? null : count(own(data, "durationMs")),
     exitCode: started || refused ? null : integer(own(data, "exitCode")),
-    code: refused ? text(own(data, "code")) : null,
+    code: refused || phase === "cancelled" ? text(own(data, "code")) : null,
     message: refused ? text(own(data, "message")) : null,
     childRunId: metadata === undefined ? null : text(own(metadata, "childRunId")),
     ...(started || refused ? {} : outputOf(data))

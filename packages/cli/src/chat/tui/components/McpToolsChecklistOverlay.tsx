@@ -51,7 +51,7 @@ export function McpToolsChecklistOverlay({
       quietUntil.current = now + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS;
       return;
     }
-    if (pasted) return;
+    if (pasted) return "for-message";
     const at = Math.min(liveSel(), items.length);
     if (key.upArrow || key.downArrow) {
       setSel(Math.min(Math.max(0, at + (key.upArrow ? -1 : 1)), items.length));

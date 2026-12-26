@@ -105,6 +105,46 @@ inner = build([(START, "lookup"), ("lookup", "estimate"), ("estimate", END)], lo
 nested = build([(START, "classify"), ("classify", "costs"), ("costs", "finish"), ("finish", END)], classify=classify, costs=inner, finish=finish).compile()
 
 
+class Offer(TypedDict, total=False):
+    price: int
+    discount: int
+    said: str
+
+
+# An offer that a person says yes to, inside a graph of its own; what it costs is worked out after the answer.
+def set_price(state):
+    return {"price": 1000, "discount": 0}
+
+
+def ask_manager(state):
+    return {"said": str(interrupt({"question": f"Offer {state['price']} minus {state['discount']}?"}))}
+
+
+def work_out(state):
+    return {"price": state["price"] - state["discount"]}
+
+
+class Quote(TypedDict, total=False):
+    claim: str
+    price: int
+    said: str
+
+
+_offer = StateGraph(Offer)
+_offer.add_node("set_price", set_price)
+_offer.add_node("ask_manager", ask_manager)
+_offer.add_node("work_out", work_out)
+_offer.add_edge(START, "set_price")
+_offer.add_edge("set_price", "ask_manager")
+_offer.add_edge("ask_manager", "work_out")
+_offer.add_edge("work_out", END)
+_quote = StateGraph(Quote)
+_quote.add_node("offer", _offer.compile())
+_quote.add_edge(START, "offer")
+_quote.add_edge("offer", END)
+nested_ask = _quote.compile()
+
+
 class Part(TypedDict):
     room: str
 

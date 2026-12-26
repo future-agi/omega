@@ -363,7 +363,7 @@ describe("DockerSandbox readOnlyPaths", () => {
     });
 
     it("finds an ignored name among names below a link, with few questions to Git", async () => {
-      const root = await repository(), bin = path.join(root, ".git", "bin"), asked = path.join(bin, "asked");
+      const root = await repository(), bin = `${root}-bin`, asked = path.join(bin, "asked"); // Omega takes no git out of the project
       await symlink("tests", path.join(root, "linked"));
       const names = Array.from({ length: 200 }, (_, index) => `n${index}.txt`).join(" ");
       const sandbox = protecting(root);
@@ -380,6 +380,7 @@ describe("DockerSandbox readOnlyPaths", () => {
           expect(count).toBeLessThan(25); // not one for each name
         }
       } finally {
+        await rm(bin, { recursive: true, force: true });
         vi.unstubAllEnvs();
       }
     });

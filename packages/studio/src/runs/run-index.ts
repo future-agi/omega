@@ -202,8 +202,10 @@ export class StudioRunIndex {
 
   /** Every indexed run, newest first, each with the checkpoints of its row: a long run's first and newest (`get` reads them all). */
   list(): StudioRunIndexEntry[] {
-    const order = "ORDER BY created_at DESC, id ASC";
-    if (listOf(arguments) === "whole") return this.entries(order);
+    const order = "ORDER BY created_at DESC, id ASC", read = listOf(arguments);
+    if (read === "whole") return this.entries(order);
+    if (typeof read === "object") return entriesWithoutBulk(this.db.prepare(`SELECT ${LISTED_COLUMNS}, input_json FROM studio_runs
+      WHERE instr(input_json, ?) > 0 OR id IN (SELECT value FROM json_each(?)) ${order}`).all(JSON.stringify(read.session), JSON.stringify(read.runs)));
     const newest = this.db.prepare(`SELECT ${NEWEST_CHECKPOINT} FROM studio_runs WHERE id = ?`);
     const listed = entriesWithoutBulk(this.db.prepare(`SELECT ${LISTED_COLUMNS} FROM studio_runs ${order}`).all());
     return listed.map((entry) => {
@@ -943,12 +945,12 @@ export const LISTED_COLUMNS = "id, workflow_id, status, owner_pid, owner_server,
 /** The newest checkpoint of a SQLite row, as JSON. */
 const NEWEST_CHECKPOINT = "json_extract(checkpoints_json, '$[#-1]') AS newest";
 
-/** Rows of `LISTED_COLUMNS` as entries without input, steps and checkpoints. Runs of one graph share it: nothing may write to it. */
+/** Rows of `LISTED_COLUMNS` as entries without steps and checkpoints, and without input when the row has none. Runs of one graph share it: nothing may write to it. */
 export function entriesWithoutBulk(rows: readonly Record<string, unknown>[]): StudioRunIndexEntry[] {
   const graphs = new Map<string, AgentWorkflow>();
   return rows.map((row) => {
     const text = String(row.workflow_json), known = graphs.get(text);
-    const entry = entryFromRow({ ...row, workflow_json: known === undefined ? text : "{}", input_json: "{}", steps_json: "[]", checkpoints_json: "[]" });
+    const entry = entryFromRow({ input_json: "{}", ...row, workflow_json: known === undefined ? text : "{}", steps_json: "[]", checkpoints_json: "[]" });
     if (known !== undefined) return { ...entry, workflow: known };
     graphs.set(text, entry.workflow);
     return entry;

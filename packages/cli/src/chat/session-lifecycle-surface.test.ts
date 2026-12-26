@@ -957,6 +957,32 @@ describe("session lifecycle slash commands", () => {
     expect(human.store.updates).toBe(0);
   });
 
+  it("opens a chat whose name has blanks or only digits", async () => {
+    for (const [id, line] of [
+      ["one two", "/resume one two"],
+      ["one two", '/resume "one two" --json'],
+      ["2026", '/continue "2026"'],
+    ] as const) {
+      const h = await createHarness();
+      await h.store.create({
+        agent: AGENT,
+        input: { input: "", sessionId: id, workspaceId: "project-a" },
+        metadata: {
+          [CHAT_SESSION_METADATA_KEY]: id,
+          [CHAT_TRANSCRIPT_METADATA_KEY]: [
+            { role: "user", content: `question of ${id}` },
+            { role: "assistant", content: "answer" }
+          ],
+          projectId: "project-a"
+        }
+      });
+      await h.run(line);
+      expect(h.output()).not.toContain("Command not run");
+      expect(h.history[0]?.content).toBe(`question of ${id}`);
+      expect(h.callbacks.resumedTurns).toEqual([1]);
+    }
+  });
+
   it("emits clear human errors for malformed lifecycle arguments when JSON is inactive", async () => {
     const h = await createHarness();
 

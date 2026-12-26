@@ -10,6 +10,7 @@
     "slow_loop": "./graphs.py:slow_loop",
     "asks": "./graphs.py:asks",
     "nested": "./graphs.py:nested",
+    "nested_ask": "./graphs.py:nested_ask",
     "named_agent": "./graphs.py:named_agent",
     "fan_out": "./graphs.py:fan_out",
     "fan_ask": "./graphs.py:fan_ask",

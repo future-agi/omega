@@ -177,6 +177,9 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
     return bridgeConfigurable === undefined ? attempt() : withBridgeConfigurable(bridgeConfigurable, attempt);
   });
 
+  // Also while a newer worker loads: nothing starts here then, and what goes on must still end.
+  ipc.handle("helpers", async ({ end }) => ({ runIds: await helpersHere(end) }));
+
   ipc.handle("forgetBridgeThread", (request) => {
     lifecycle.assertServing();
     if (!loaded?.description.entries.some(entry => entry.id === request.entryId && entry.kind === "bridge")) return false;
@@ -342,3 +345,6 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
   lifecycle.publishReady();
   ipc.notify("ready", { pid: process.pid, node: process.version, inspector: inspector.url() ?? null });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { helpersHere } from "../subagents/running-helpers.js";

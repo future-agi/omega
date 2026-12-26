@@ -90,14 +90,17 @@ const SECOND = "  shop, main · Opus 5.6";
 describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
   const standThere = async (lines: () => readonly string[], second = SECOND): Promise<void> => {
     await vi.waitFor(() => {
-      const last = lines().slice(-2);
-      expect(last).toEqual([FIRST[columns], expect.stringContaining(second)]);
+      const [first = "", ...last] = lines().slice(-2);
+      // How the list behind the rows opens goes first when there is no room, and while the message is not empty.
+      expect(first.replace(/ · Down: more$/u, "")).toBe(FIRST[columns]);
+      expect(last).toEqual([expect.stringContaining(second)]);
     });
   };
 
   it("stand under the empty input, and nothing between them and it", async () => {
     const { lines } = await open(columns);
     await standThere(lines);
+    expect(lines().at(-2)?.endsWith(" · Down: more")).toBe(columns === 80);
     expect(lines().at(-3)).toBe("❯ ▍What should we do?");
   });
 
@@ -115,7 +118,10 @@ describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
     processes.push(SERVER);
     handlers().onTool({ id: "t1", name: "shell", state: "ok", detail: "npm run dev" });
     handlers().onTool({ id: "t2", name: "shell", state: "running", detail: "npm test" });
-    await vi.waitFor(() => expect(lines().at(-2)).toBe(FIRST[columns]), { timeout: 6_000 });
+    await vi.waitFor(
+      () => expect(lines().at(-2)?.replace(/ · Down: more$/u, "")).toBe(FIRST[columns]),
+      { timeout: 6_000 },
+    );
   });
 
   it("stay beside a question", async () => {
@@ -136,7 +142,7 @@ describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
   it("stay after the chat was made shorter, with the new number", async () => {
     const { lines, handlers } = await open(columns);
     handlers().onStatus({ contextUsed: 10_000 });
-    await vi.waitFor(() => expect(lines().at(-2)).toMatch(/95% (?:context )?left$/u));
+    await vi.waitFor(() => expect(lines().at(-2)).toMatch(/95% (?:context )?left(?: · Down: more)?$/u));
     expect(lines().at(-1)).toContain(SECOND);
   });
 

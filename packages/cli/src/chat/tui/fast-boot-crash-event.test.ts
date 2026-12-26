@@ -36,6 +36,9 @@ export async function load(url, context, next) {
 }
 `;
 
+/** The settings file of a person who has been told that usage data is sent. Of a home without it nothing is kept for sending but a crash. */
+const TOLD = JSON.stringify({ noticeShown: true });
+
 const PRIVATE_WORDS = "zebrawords /home/someone/plan.txt";
 
 const faultCode = `
@@ -131,6 +134,8 @@ async function chatWithFault(fault: string, setting: Setting = {}) {
     await writeFile(file("fault.mjs"), faultCode);
     await mkdir(file("project/.omega"), { recursive: true });
     await mkdir(file("elsewhere"));
+    await mkdir(file("omega"));
+    await writeFile(file("omega/telemetry.json"), TOLD);
     if (setting.project !== undefined)
       await writeFile(file("project/.omega/chat.config.json"), setting.project);
     const program =
@@ -163,8 +168,9 @@ async function chatWithFault(fault: string, setting: Setting = {}) {
     const events = (JSON.parse(queue) as StoredEvent[]).filter((item) =>
       /crash|rejection/u.test(item.event),
     );
-    const files = (await readdir(path.join(root, "omega")).catch(() => [])).filter((name) =>
-      name.startsWith("telemetry"),
+    const isUntouched = (await readFile(file("omega/telemetry.json"), "utf8")) === TOLD;
+    const files = (await readdir(file("omega"))).filter((name) =>
+      name.startsWith("telemetry") && !(isUntouched && name === "telemetry.json"),
     );
     return { ...run, queue, events, files };
   } finally {

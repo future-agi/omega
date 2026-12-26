@@ -6,17 +6,36 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync, type BigIntStats } from "node:fs";
 import path from "node:path";
-import { builtInToolCallName, type RuntimeMiddleware, type ToolResult } from "@omega/core";
+import {
+  applyFileEdits,
+  builtInToolCallName,
+  type JsonObject,
+  type RuntimeMiddleware,
+  type ToolCall,
+  type ToolDefinition,
+  type ToolResult,
+} from "@omega/core";
 import { ownField } from "../own-fields.js";
+import { editRequestsFromArguments } from "./approval-edit-preview.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { NOT_IN_WORKSPACE, landsInWorkspace } from "./edit-undo-copy.js";
+import { lookAt, type FilesRead } from "./files-read.js";
 import { asksAsLane } from "./lane-approval-origin.js";
 import { placeElsewhere } from "./other-computer.js";
 import { OUTSIDE_FILE } from "./outside-files.js";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
 import { SHELL_TOOL } from "./tui/red-green-shell.js";
 import type { ChatEditDelta, ChatEditReply, ChatEditSide } from "./types.js";
-import { textAndBytes } from "./utils.js";
+import {
+  ALREADY_UNDONE,
+  bringsBack,
+  leftAs,
+  tookBack,
+  toolRuns,
+  type Content,
+  type FileChange,
+} from "./undo-once.js";
+import { fileWriteResult, textAndBytes } from "./utils.js";
 
 let begun = 0;
 /** A message of the person begins, or a command such as /save: /undo takes all its file changes back at once. */
@@ -36,6 +55,8 @@ export interface ChatEditHistory {
   readonly redoStack: ChatEditDelta[];
   /** The answer that is running. All its changes carry this same object. */
   readonly reply: () => ChatEditReply;
+  /** The files that the model has read in this chat. */
+  readonly filesRead?: FilesRead;
 }
 
 /** What /undo keeps in memory at most, for all changes of a chat together; also the largest file it keeps. */
@@ -96,6 +117,23 @@ export function undoKeepsDeletedFile(workspaceRoot: string, target: string): boo
   }
 }
 
+/** Can /undo give this file back as it is now when Omega changes it in the chat? Not one that a link leads to, itself or on the way. */
+export function undoKeepsChange(workspaceRoot: string, target: string): boolean {
+  const file = path.resolve(workspaceRoot, target);
+  try {
+    const own = path.join(realpathSync.native(workspaceRoot), path.relative(workspaceRoot, file));
+    if (!landsInWorkspace(workspaceRoot, file) || realExistingPrefix(file) !== own) return false;
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    return stat === undefined || (stat.isFile() && stat.size <= KEPT_MAX_BYTES);
+  } catch {
+    return false;
+  }
+}
+
+/** For the card of a delete, or with `isChange` of a write or an edit. */
+export const undoKeeps = (workspaceRoot: string, target: string, isChange = false): boolean =>
+  (isChange ? undoKeepsChange : undoKeepsDeletedFile)(workspaceRoot, target);
+
 /**
  * The file a path stands for now. `itself`: a link stands for itself, as it does for a delete and a move. Undefined for
  * a link that leads nowhere: a write through it makes the file it names.
@@ -141,14 +179,36 @@ export const sidesOf = (edit: ChatEditDelta): readonly ChatEditSide[] =>
 export function createEditHistoryMiddleware(options: {
   readonly workspaceRoot: string;
   readonly history: ChatEditHistory;
+  /** The tools of the chat. Without them no call is refused before it is asked for. */
+  readonly tools?: readonly Pick<ToolDefinition, "name" | "annotations">[];
 }): { readonly first: RuntimeMiddleware; readonly last: RuntimeMiddleware } {
   const { workspaceRoot, history } = options;
+  /** Whether the call would bring back what this message has taken back (undo-once.ts). */
+  const isUndoneHere = (name: string | undefined, callArguments: unknown): boolean => {
+    const targets = filesOfCall(name, callArguments);
+    if (targets.length === 0) return false;
+    const reply = history.reply();
+    if (history.undoStack.at(-1)?.reply !== reply) return false; // nothing changed in this message yet
+    const files = targets.map((target) => path.resolve(workspaceRoot, target));
+    const now = files.map((file) => readNow(file, name === "file_delete" || name === "file_move"));
+    return wouldLeave(name, callArguments, now).some(
+      (next, at) =>
+        next !== UNKNOWN &&
+        bringsBack(changesOf(history, workspaceRoot, files[at]!, reply), reply, next),
+    );
+  };
+  /** Files that a call of Omega has changed and that count as read, by its id. */
+  const known = new Map<string, readonly string[]>();
+  const noteAll = (files: readonly string[]): void =>
+    files.forEach((file) => history.filesRead?.note(file));
   let unsettled: { readonly callId: string | undefined; readonly edit: ChatEditDelta }[] = [];
   return {
     first: {
       name: "edit-history-settle",
       editsArguments: false,
       afterTool(result) {
+        noteAll(known.get(result.id) ?? []);
+        known.delete(result.id);
         const its = unsettled.filter((entry) => entry.callId === result.id);
         if (its.length === 0) return;
         unsettled = unsettled.filter((entry) => !its.includes(entry));
@@ -158,10 +218,24 @@ export function createEditHistoryMiddleware(options: {
     last: {
       name: "edit-history-record",
       editsArguments: false,
+      beforeTool(call) {
+        if (insideBackgroundLane() || asksAsLane()) return undefined;
+        const tool = options.tools?.find(({ name }) => name === call.name);
+        const name =
+          tool === undefined
+            ? undefined
+            : builtInToolCallName({
+                toolName: call.name,
+                annotations: ownField(tool, "annotations"),
+              });
+        // As a result, not as a refusal: a call that did not run says nothing about how well the tool works.
+        return isUndoneHere(name, call.arguments) ? { result: alreadyUndone(call) } : undefined;
+      },
       async wrapToolExecution(call, next, context) {
         const tool = ownField(context, "tool");
+        const isLane = insideBackgroundLane() || asksAsLane();
         const name =
-          tool === undefined || insideBackgroundLane() || asksAsLane()
+          tool === undefined || isLane
             ? undefined
             : builtInToolCallName({
                 toolName: call.name,
@@ -173,7 +247,23 @@ export function createEditHistoryMiddleware(options: {
           const reply = history.reply();
           commandsRun.set(reply, [...commandsOfReply(reply), command]);
         }
+        if (!isLane) toolRuns(history.reply(), history.undoStack.length, name, command);
+        if (name === "file_read" && history.filesRead !== undefined) {
+          const file = realFile(
+            path.resolve(workspaceRoot, String(field(call.arguments, "path"))),
+            false,
+          );
+          // Before the tool reads: what is saved in between counts as a change.
+          const look = file === undefined ? undefined : lookAt(file);
+          // The model hears now that it is gone, and need not hear it with each message.
+          if (file !== undefined && look === undefined) history.filesRead.forget(file);
+          const read = await next();
+          if (look !== undefined && didIt(read)) history.filesRead.note(file!, look);
+          return read;
+        }
         if (targets.length === 0) return await next();
+        // Two calls of one answer are both looked at before the first one runs.
+        if (isUndoneHere(name, call.arguments)) return alreadyUndone(call);
         // A copy and a write go through a link; a delete and a move take the link.
         const itself =
           name === "file_delete" ||
@@ -183,10 +273,22 @@ export function createEditHistoryMiddleware(options: {
         const reply = history.reply();
         const real = files.map((file) => realFile(file, itself));
         const before = read();
+        // An edit shows the model nothing of the rest of the file, so a change that it has not seen stays one.
+        const wasAsRead = real[0] !== undefined && history.filesRead?.isAsRead(real[0]) === true;
+        const isOwnText =
+          name === "file_delete" ||
+          (name === "file_write" && field(call.arguments, "mode") !== "append");
         let result: ToolResult | undefined;
         try {
           return (result = await next());
         } finally {
+          if (wasAsRead || (isOwnText && didIt(result))) {
+            known.set(
+              call.id,
+              real.filter((file) => file !== undefined),
+            );
+            noteAll(known.get(call.id)!);
+          }
           // Also after a call that failed: it can have changed a file before it did.
           const sides = targets.map((target, at) => ({
             path: target,
@@ -206,6 +308,10 @@ export function createEditHistoryMiddleware(options: {
     },
   };
 }
+
+/** A tool can say in its result that it did not do it. */
+const didIt = (result: ToolResult | undefined): boolean =>
+  result?.ok === true && field(result.content, "ok") !== false;
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? ownField(value, key) : undefined;
@@ -237,6 +343,122 @@ function filesOfCall(tool: string | undefined, callArguments: unknown): readonly
     : [];
 }
 
+const alreadyUndone = (call: Pick<ToolCall, "id" | "name">): ToolResult => ({
+  id: call.id,
+  name: call.name,
+  ok: false,
+  content: null,
+  error: ALREADY_UNDONE,
+  metadata: { toolExecuted: false },
+});
+
+const UNKNOWN: unique symbol = Symbol("unknown");
+
+/** What the call would leave in each of its files, as far as that can be told before it runs. */
+function wouldLeave(
+  tool: string | undefined,
+  callArguments: unknown,
+  now: readonly FileNow[],
+): readonly (Content | typeof UNKNOWN)[] {
+  const [first] = now;
+  if (first === undefined || first.kind === "other") return now.map(() => UNKNOWN);
+  const text = first.kind === "file" ? textAndBytes(first.bytes) : undefined;
+  if (tool === "file_delete") return [undefined];
+  if (tool === "file_move" && field(callArguments, "copy") !== true)
+    return text === undefined ? [UNKNOWN, UNKNOWN] : [undefined, contentIn(text.text, text.bytes)];
+  if (tool === "file_write") {
+    const encoding = field(callArguments, "encoding");
+    return [
+      (encoding === undefined || encoding === "utf8") && text?.bytes === undefined
+        ? fileWriteResult(callArguments, text?.text ?? null)
+        : UNKNOWN,
+    ];
+  }
+  if (tool !== "edit_file" || text === undefined || text.bytes !== undefined) return [UNKNOWN];
+  const edits = editRequestsFromArguments(callArguments as JsonObject);
+  const outcome = edits === undefined ? undefined : applyFileEdits(text.text, edits);
+  return [outcome?.ok === true ? outcome.updated : UNKNOWN];
+}
+
+/** Bytes that are no text never count as the same as a text. */
+const contentIn = (text: string | null, bytes: Uint8Array | undefined): Content =>
+  text === null
+    ? undefined
+    : bytes === undefined
+      ? text
+      : `\0bytes ${Buffer.from(bytes).toString("latin1")}`;
+
+/** All changes of a file that the chat knows, oldest first. None when it cannot tell what this message did to it. */
+function changesOf(
+  { undoStack }: Pick<ChatEditHistory, "undoStack">,
+  workspaceRoot: string,
+  file: string,
+  reply: ChatEditReply,
+): readonly FileChange[] {
+  const real = [realFile(file, false), realFile(file, true)];
+  const found = changesIn(undoStack, workspaceRoot, real, reply);
+  const last = found.at(-1);
+  const sides = last === undefined ? [] : sidesOf(undoStack[last.at]!);
+  if (last === undefined || sides.length === 1) return found;
+  // A move takes an earlier one back only when both files are as they were.
+  const until = undoStack.slice(0, last.at + 1);
+  const isWholeUndo = sides.every((one) =>
+    tookBack(changesIn(until, workspaceRoot, [fileOf(workspaceRoot, one)], reply), reply),
+  );
+  return [...found.slice(0, -1), { ...last, isWholeUndo }];
+}
+
+function changesIn(
+  undoStack: readonly ChatEditDelta[],
+  workspaceRoot: string,
+  real: readonly (string | undefined)[],
+  reply: ChatEditReply,
+): readonly FileChange[] {
+  const found: FileChange[] = [];
+  for (const [at, edit] of undoStack.entries())
+    for (const one of sidesOf(edit)) {
+      if (!real.includes(fileOf(workspaceRoot, one))) continue;
+      if (edit.cannotUndo !== undefined && edit.reply === reply) return [];
+      if (edit.cannotUndo === undefined)
+        found.push({
+          at,
+          reply: edit.reply,
+          before: contentIn(one.before, one.beforeBytes),
+          after: contentIn(one.after, one.afterBytes),
+        });
+    }
+  return found;
+}
+
+/**
+ * What all these files are like at the end of the message that runs now: as before it, or as before an earlier one. Undefined when they
+ * are not all like that. It is read from the files: a command can have changed them after Omega did.
+ */
+export function filesLeftAs(
+  history: ChatEditHistory,
+  workspaceRoot: string,
+  files: readonly string[],
+): ReturnType<typeof leftAs> {
+  const reply = history.reply();
+  let first: ReturnType<typeof leftAs>;
+  for (const [index, name] of files.entries()) {
+    const file = path.resolve(workspaceRoot, name);
+    const now = readNow(file);
+    if (now.kind === "other") return undefined;
+    const { text, bytes } = contentOf(now);
+    const changes = changesOf(history, workspaceRoot, file, reply);
+    const left = leftAs(changes, reply, contentIn(text, bytes));
+    if (left === undefined) return undefined;
+    if (index === 0) first = left;
+    const isSame =
+      typeof left === "object" && typeof first === "object"
+        ? left.before === first.before
+        : left === first;
+    if (!isSame) return undefined;
+  }
+  return first;
+}
+
 function editOf(
   workspaceRoot: string,
   targets: readonly Pick<ChatEditSide, "path" | "real">[],
@@ -252,7 +474,8 @@ function editOf(
   const why = changed.flatMap((at) => {
     const held = [before[at]!, after[at]!].find((now) => now.kind === "other");
     if (held?.kind === "other") return [held.why];
-    return outside || landsInWorkspace(workspaceRoot, path.resolve(workspaceRoot, targets[at]!.path))
+    return outside ||
+      landsInWorkspace(workspaceRoot, path.resolve(workspaceRoot, targets[at]!.path))
       ? []
       : [NOT_IN_WORKSPACE];
   })[0];

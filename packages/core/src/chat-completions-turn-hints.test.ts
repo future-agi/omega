@@ -17,10 +17,16 @@ import {
 function makeEmbodiment() {
   let tick = 0;
   const clock = () => 1_700_000_000_000 + (tick += 1_000);
-  return createEmbodimentProfile({
+  const profile = createEmbodimentProfile({
     enabled: true,
     memory: { now: clock, lifecycle: { now: clock, backend: { now: clock } } },
-  });
+  })!;
+  // The runtime names its request for the turn it hands over, and what stands there is not recalled. These tests are about hints that come
+  // with every turn, so this profile gets a copy without that name and recalls every episode, as a profile of the host's own may.
+  return {
+    ...profile,
+    beforeTurn: (turn: Parameters<typeof profile.beforeTurn>[0]) => profile.beforeTurn({ ...turn }),
+  };
 }
 
 function makeChatToolFetch(

@@ -91,9 +91,10 @@ export function chatLaunchFlagRedirect(flag: string): string | undefined {
 
 /** Flags people bring from other command-line chats, and how omega chat takes the same thing. */
 const OTHER_CHAT_FLAG_FOR: Readonly<Record<string, string>> = {
-  "--print": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
-  "--prompt": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
   "--message": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
   "--resume": "--continue opens the most recent session again, --session <id> a certain one.",
+  "--permission-mode": "--permission-profile <name> says what may run without a question, --full-access lets everything run.",
+  "--agent": "An agent runs outside the chat: omega agents run \"<task>\" --model <vendor:model> --workspace <dir>.",
+  "--output-format": "--json prints the answer as a JSON record.",
   "--base-url": "Set OMEGA_MODEL_BASE_URL to the address of an OpenAI-compatible server and start with --backend gateway --model <id>.",
 };

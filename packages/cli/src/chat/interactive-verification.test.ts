@@ -159,6 +159,17 @@ describe("who gets a second look", () => {
     expect((await played("double-check your work", {}, {}, readFileTool.name)).provider.skepticCalls).toBeGreaterThan(0);
   });
 
+  it("looks at no answer that only waits for a yes, and at one that did something and then asks", async () => {
+    const looks = async (tool: string) => {
+      const provider = new ScriptedChatProvider(tool, undefined, " Shall I send all 26?");
+      const { runtime, agent } = chatRuntime(provider, {});
+      await runtime.app.runtime.run(agent.spec, { input: "Send all 26 and double-check it" });
+      return provider.skepticCalls;
+    };
+    expect(await looks(readFileTool.name)).toBe(0);
+    expect(await looks(writeFileTool.name)).toBeGreaterThan(0);
+  });
+
   it("does the look at a goal that says it is met once more when it fails, also after steps that only read", async () => {
     const goalRound = async (reply: string | Error, tool: string, end: string) => {
       const provider = new ScriptedChatProvider(tool, reply, end);

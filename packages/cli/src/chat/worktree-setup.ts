@@ -3,7 +3,8 @@ import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { isProviderCredentialEnvName, isSensitiveSecretFieldName } from "@omega/core";
-import { startCache } from "../compile-cache-folder.js"; import { execGit } from "./git-exec.js";
+import { startCache } from "../compile-cache-folder.js";
+import { execGit } from "./git-exec.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { HOOK_ENV_ALLOWLIST, runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 
@@ -139,7 +140,9 @@ export async function setupCreatedWorktree(
       ...(input.env !== undefined ? { env: input.env } : {}),
     });
   if (!trusted) {
-    return { ...EMPTY_RESULT, skipped: true };
+    // Nothing of the project runs. A hook of the company's does, in every folder.
+    const hook = await runCreateHook(input);
+    return { ...EMPTY_RESULT, ...hook, ok: hook.errors.length === 0, skipped: true };
   }
 
   const loaded = await loadWorktreeSetupConfig(input.sourceRoot);
@@ -197,23 +200,9 @@ export async function setupCreatedWorktree(
 
   let hookRan = false;
   if (errors.length === 0) {
-    const hook = await runWorkspaceLifecycleHooks({
-      workspaceRoot: input.sourceRoot,
-      event: "WorktreeCreate",
-      trusted,
-      ...(input.env !== undefined ? { env: input.env } : {}),
-      hookCwd: input.worktreeRoot,
-      worktreePath: input.worktreeRoot,
-      worktreeBranch: input.branch,
-      worktreeCreated: true,
-    });
-    hookRan = hook.outcomes.length > 0;
-    if (hook.blocked) errors.push(hook.blockReason ?? "WorktreeCreate hook blocked setup.");
-    for (const outcome of hook.outcomes) {
-      if (outcome.outcome === "error" || outcome.outcome === "timeout") {
-        errors.push(outcome.error ?? `WorktreeCreate hook ${outcome.outcome}.`);
-      }
-    }
+    const hook = await runCreateHook(input);
+    hookRan = hook.hookRan;
+    errors.push(...hook.errors);
   }
 
   return {
@@ -225,6 +214,30 @@ export async function setupCreatedWorktree(
     hookRan,
     skipped: false,
     errors,
+  };
+}
+
+async function runCreateHook(
+  input: WorktreeSetupInput,
+): Promise<Pick<WorktreeSetupResult, "hookRan" | "errors">> {
+  const { blocked, blockReason, outcomes } = await runWorkspaceLifecycleHooks({
+    workspaceRoot: input.sourceRoot,
+    event: "WorktreeCreate",
+    ...(input.trusted !== undefined ? { trusted: input.trusted } : {}),
+    ...(input.env !== undefined ? { env: input.env } : {}),
+    hookCwd: input.worktreeRoot,
+    worktreePath: input.worktreeRoot,
+    worktreeBranch: input.branch,
+    worktreeCreated: true,
+  });
+  return {
+    hookRan: outcomes.length > 0,
+    errors: [
+      ...(blocked ? [blockReason ?? "WorktreeCreate hook blocked setup."] : []),
+      ...outcomes
+        .filter(({ outcome }) => outcome === "error" || outcome === "timeout")
+        .map(({ error, outcome }) => error ?? `WorktreeCreate hook ${outcome}.`),
+    ],
   };
 }
 
@@ -390,14 +403,18 @@ function runSetupCommand(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const argv = Array.isArray(command) ? [...command] : undefined;
-    const file = argv === undefined ? "/bin/sh" : argv[0]!;
-    const args = argv === undefined ? ["-c", command as string] : argv.slice(1);
+    const objection = argv === undefined ? objectionToLine(command as string, cwd) : undefined;
+    if (objection !== undefined) return reject(new Error(objection));
+    const { file, args, ...asWritten } =
+      argv === undefined
+        ? asLine(command as string, env, cwd)
+        : { file: argv[0]!, args: argv.slice(1) };
     const child = spawn(file, args, {
       cwd,
       env,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
+      detached: process.platform !== "win32", ...asWritten,
     }); const ended = startCache()?.started(); // the project's setup runs without a sandbox
     const output: Buffer[] = [];
     let bytes = 0;
@@ -415,7 +432,7 @@ function runSetupCommand(
       try {
         if (process.platform !== "win32" && child.pid !== undefined)
           process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        else endWithAllItStarted(child.pid);
       } catch {
         /* process already exited */
       }
@@ -423,12 +440,13 @@ function runSetupCommand(
     }, SETUP_TIMEOUT_MS);
     const finish = (error?: Error): void => {
       if (settled) return;
-      settled = true; ended?.(true);
+      settled = true;
+      ended?.(true);
       clearTimeout(timer);
       if (error !== undefined) reject(error);
       else resolve();
     };
-    child.on("error", (error) => finish(error));
+    child.on("error", (error) => finish(argv === undefined ? error : notAProgram(argv, error)));
     child.on("close", (code, signal) => {
       if (code === 0) return finish();
       const detail = Buffer.concat(output)
@@ -459,11 +477,31 @@ function failedResult(error: string): WorktreeSetupResult {
 }
 
 function errorSummary(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error))
-    .replace(/\s+/gu, " ")
-    .slice(0, 300);
+  return error instanceof GitProgramRefusal
+    ? error.tell()
+    : (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").slice(0, 300);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
 import { parseJsonText } from "../json-file.js";
+import { asLine, endWithAllItStarted, isNoPlaceForLine } from "./windows-line.js";
+
+/** Why a set-up that is written as a line cannot run here (windows-line.ts). */
+function objectionToLine(line: string, cwd: string): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  if (isNoPlaceForLine(cwd))
+    return `the set-up was not run: on Windows a line cannot run in a folder on a network path (${cwd}). Write "setup" as a list that starts a program, such as ["node", "setup.js"], or make the worktree on a drive`;
+  return /[\r\n]/u.test(line.trim())
+    ? 'the set-up was not run: Windows takes one line. Write the commands behind each other: "first && second"'
+    : undefined;
+}
+
+/** `["npm", "ci"]` on Windows: npm is a file for cmd there, which only a line finds. */
+function notAProgram(words: readonly string[], error: Error): Error {
+  return process.platform === "win32" && (error as NodeJS.ErrnoException).code === "ENOENT"
+    ? new Error(
+        `Windows has no program ${words[0]}. If it is a command such as npm, write "setup" as one line: "${words.join(" ")}"`,
+      )
+    : error;
+}

@@ -135,6 +135,30 @@ export function chatPromptArgument(args: readonly string[]): ChatPromptArgument 
   return text.length > 0 ? { text, rest } : undefined;
 }
 
+/** What a chat says that has nothing to answer. */
+export const NO_MESSAGE = 'No message. Try: omega chat -p "your question"';
+/** What `-p` without words says where no person reads it: a script can know this sentence. */
+export const EMPTY_PROMPT = "omega chat did not start: prompt must not be empty.";
+export const noMessage = (): string => (process.stderr.isTTY === true ? NO_MESSAGE : EMPTY_PROMPT);
+
+/** `--print` and `--prompt`, as other command-line chats spell it, are `-p`. */
+export function withAskWord(args: readonly string[]): readonly string[] {
+  const { flags, promptText } = splitAtPromptText(args);
+  const asWord = (token: string): readonly string[] => {
+    const found = /^--(?:print|prompt)(?:=(?!-)(.*))?$/su.exec(token);
+    return found === null ? [token] : ["-p", ...(found[1] === undefined ? [] : [found[1]])];
+  };
+  return [...flags.flatMap(asWord), ...promptText];
+}
+
+/**
+ * `-p` without words: the message is what the pipe brings. Empty words (`-p ""`) are a mistake of the caller, and nothing is waited for.
+ * `-p -` has always been a chat of lines, a message each.
+ */
+export function asksForPipe(args: readonly string[]): boolean {
+  return splitAtPromptText(args).flags.includes("-p") && chatPromptArgument(args) === undefined && !args.some((token) => token === "-" || token.trim() === "");
+}
+
 /**
  * True when the caller explicitly passed a prompt argument that is empty/whitespace
  * (e.g. `omega chat ""` or `omega chat -p ""` or `omega chat -p`), so the CLI rejects it
@@ -152,9 +176,7 @@ export function hasEmptyChatPromptArgument(args: readonly string[]): boolean {
     if (token === "-p" || token === "--prompt") {
       sawPromptFlag = true;
       const next = args[index + 1];
-      if (next === undefined || next.startsWith("--")) {
-        return true;
-      }
+      if (next === undefined || next.startsWith("--")) continue; // the words can stand before it
       prompt.push(next);
       index += 1;
       continue;

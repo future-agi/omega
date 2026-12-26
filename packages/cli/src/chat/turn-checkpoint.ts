@@ -14,11 +14,11 @@ import { assertHeldSecretAdmission, heldSecretValuesNow, knownSecretValues, stri
 import { toToolCallRecord, toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 import { namedWaitMs } from "./asked-wait.js"; import { spendStopReason } from "./hard-budget.js";
-import { isQuestionOnlyUserInput } from "./question-only.js";
+import { isQuestionOnlyUserInput } from "./question-only.js"; import { endOfStep } from "./finished-steps.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { teamResults, teamResultsText, type TeamResult } from "./team-results.js";
-import { TURN_STOPPED, workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
-import { dropAnsweredTurnWork, turnWorkOf, turnWorkRows, withTurnWork, type TurnWork } from "./turn-work.js"; import { isContextWindowFullError, tokensAllowed } from "./context-window-full.js";
+import { TURN_STOPPED, workDone, workSteps, type CommandOutput, type EndInWords } from "./turn-work-done.js";
+import { answerRow, dropAnsweredTurnWork, turnWorkOf, turnWorkRows, withTurnWork, type TurnWork } from "./turn-work.js"; import { isContextWindowFullError, tokensAllowed } from "./context-window-full.js";
 import {
   chatFailedTurnOf,
   CHAT_FAILED_TURN_METADATA_KEY,
@@ -115,6 +115,9 @@ export interface CompletedTurnCheckpointInput {
   readonly sessionId: string;
   readonly runId: string;
   readonly transcriptUserContent: string;
+  /** What the turn did, and which tools only read: what may have done something stays known in the chat (finished-steps.ts). */
+  readonly steps?: EndedTurnSteps;
+  readonly onlyReads?: (tool: string) => boolean;
   readonly userInputForMemory: string;
   readonly assistantContent: string;
   /** The user row is already present when replacing an assistant response. */
@@ -195,6 +198,9 @@ function turnWorkOfSteps({ calls, results, committed, notBegun, ranAt }: EndedTu
   };
 }
 
+/** The steps of a turn as the model saw them, for `answerRow`. */
+export const stepRows = (steps: EndedTurnSteps): Pick<TurnWork, "rows" | "ranAt"> => turnWorkOfSteps(steps, "");
+
 /** An answer that stands for work which is not done: the steps go along, so that `/continue` goes on from them. */
 export const withTurnSteps = (row: Message, steps: EndedTurnSteps): Message =>
   withTurnWork(row, turnWorkOfSteps(steps, typeof row.content === "string" ? row.content : ""));
@@ -219,10 +225,21 @@ export function turnWork(end: string, ...[toolCalls, toolResults, notBegun, team
   if (held === undefined) return undefined;
   const done = workDone(workSteps(toolCalls, toolResults, (call, result) => ({
     call: call === undefined || "argumentKeys" in call ? call : toToolCallRecord(call),
-    ...(result === undefined ? {} : { result: toToolResultRecord(result), output: shellOutput(result, held) }),
+    ...(result === undefined ? {} : { result: toToolResultRecord(result), output: shellOutput(result, held), inWords: endInWords(result) }),
     notBegun: call !== undefined && notBegun?.has(call.id) === true,
   })), held);
   return done === undefined ? undefined : `${end}\n${done}${teams === undefined ? "" : `\n\n${teams}`}`;
+}
+
+/** What the words of an answer say when the answer itself counts as good, as that of an MCP server can: undefined when it was done. */
+function endInWords({ ok, content }: ToolResult): EndInWords | undefined {
+  const parts: unknown = Array.isArray(content) || content === null || typeof content !== "object" ? content : ownField(content, "content");
+  if (ok === false || !Array.isArray(parts)) return undefined;
+  const end = endOfStep(JSON.stringify(content));
+  if (end === "done") return undefined;
+  const words = parts.map((part: unknown) => (part !== null && typeof part === "object" ? ownField(part, "text") : undefined)).filter((text) => typeof text === "string").join(" ");
+  const held = heldValues();
+  return { end, words: held === undefined ? "" : hiderOf(held)(words) };
 }
 
 /** What the teams of a turn gave back, masked. */
@@ -267,10 +284,12 @@ export function failedTurnMessage(
   const partial = options.includePartialText === false || failedTurn.partialText.length === 0
     ? ""
     : `\n\nPartial answer:\n${failedTurn.partialText}`;
+  const ends = new Map(options.steps?.results.map((result) => [result.id, endInWords(result)]));
   const done = workDone(workSteps(failedTurn.toolCalls, failedTurn.toolResults, (call, result) => ({
     call,
     result,
     output: failedTurn.outputs.find((output) => output.id === result?.id),
+    inWords: ends.get(result?.id ?? ""),
   })));
   const teams = teamResultsText(ownField(failedTurn, "teamResults") ?? []);
   const row: Message = {
@@ -438,8 +457,10 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
     input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.transcriptUserContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
-  dropAnsweredTurnWork(input.history, input.transcriptUserContent);
-  input.history.push(...(ownField(input, "shownBefore") ?? []), { role: "assistant", content: input.assistantContent });
+  const onlyReads = ownField(input, "onlyReads") ?? (() => false);
+  dropAnsweredTurnWork(input.history, input.transcriptUserContent, onlyReads);
+  const steps = stepRows(ownField(input, "steps") ?? { calls: [], results: [] });
+  input.history.push(...(ownField(input, "shownBefore") ?? []), answerRow(input.assistantContent, steps, onlyReads));
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 

@@ -5,7 +5,7 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
-import { cellWidth, headOf, lettersOf } from "../cell-width.js";
+import { cellWidth, cutToCells, frameSigns, lettersOf, lineAcross } from "../cell-width.js";
 import { partsOfDiff } from "../diff-lines.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
@@ -228,11 +228,19 @@ function diffLineKindAt(lines: readonly string[], i: number): DiffLineKind {
 /**
  * Annotate unified-diff lines with old/new gutter line numbers (ST9b), tracking the counters across
  * `@@` hunk headers: context lines advance both, additions advance new, deletions advance old, and
- * headers/hunks/meta carry no numbers. Pure + testable.
+ * headers/hunks/meta carry no numbers. Only a hunk header says where the lines stand in their file: lines without one
+ * in front of them, as a model writes them, get no numbers. Pure + testable.
  */
 export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[] {
-  let oldNo = 0;
-  let newNo = 0;
+  // Until a hunk says where it stands no number is known: a diff in an answer often has none.
+  let oldNo: number | undefined;
+  let newNo: number | undefined;
+  const next = (number: number | undefined): number | undefined => (number === undefined ? undefined : number + 1);
+  const numbered = (row: DiffAnnotatedLine, numbers: { readonly oldNo?: number | undefined; readonly newNo?: number | undefined }): DiffAnnotatedLine => ({
+    ...row,
+    ...(numbers.oldNo === undefined ? {} : { oldNo: numbers.oldNo }),
+    ...(numbers.newNo === undefined ? {} : { newNo: numbers.newNo })
+  });
   const out: DiffAnnotatedLine[] = [];
   const parts = partsOfDiff(lines);
   for (let i = 0; i < lines.length; i += 1) {
@@ -241,21 +249,23 @@ export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[]
     const kind = part === "outside" ? diffLineKindAt(lines, i) : part === "end" ? "meta" : part;
     if (kind === "hunk") {
       const m = HUNK_RE.exec(text);
-      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); }
+      oldNo = m === null ? undefined : Number.parseInt(m[1]!, 10);
+      newNo = m === null ? undefined : Number.parseInt(m[2]!, 10);
       out.push({ text, kind });
       continue;
     }
     if (kind === "add") {
-      out.push({ text, kind, newNo });
-      newNo += 1;
+      out.push(numbered({ text, kind }, { newNo }));
+      newNo = next(newNo);
     } else if (kind === "del") {
-      out.push({ text, kind, oldNo });
-      oldNo += 1;
+      out.push(numbered({ text, kind }, { oldNo }));
+      oldNo = next(oldNo);
     } else if (kind === "context") {
-      out.push({ text, kind, oldNo, newNo });
-      oldNo += 1;
-      newNo += 1;
+      out.push(numbered({ text, kind }, { oldNo, newNo }));
+      oldNo = next(oldNo);
+      newNo = next(newNo);
     } else {
+      if (kind === "header") oldNo = newNo = undefined; // another file begins
       out.push({ text, kind }); // header / meta — no line numbers
     }
   }
@@ -857,10 +867,7 @@ function clipStyledLabel(source: string, width: number): string {
 
 /** Clip a label to `width` terminal columns with an ellipsis (transpose KEY column only — data cells never truncate). */
 function clipLabel(s: string, width: number): string {
-  if (terminalDisplayWidth(s) <= width) return s;
-  if (width <= 1) return "…";
-  const target = width - 1;
-  return `${headOf(s, target)}…`;
+  return cutToCells(s, Math.max(1, width));
 }
 
 /** Pick the width strategy: natural fits → compact separators fit → wrapped columns fit → transpose. */
@@ -896,7 +903,7 @@ function gridTableLines(table: ParsedTable, widths: readonly number[], sep: stri
     for (let k = 0; k < height; k += 1) {
       const segments: TableSegment[] = [];
       widths.forEach((w, c) => {
-        if (c > 0) segments.push({ text: sep, kind: "border" });
+        if (c > 0) segments.push({ text: frameSigns(sep), kind: "border" });
         segments.push({ text: padCell(cellLines[c]?.[k] ?? "", w, table.align[c] ?? "left"), kind });
       });
       out.push({ segments });
@@ -904,7 +911,7 @@ function gridTableLines(table: ParsedTable, widths: readonly number[], sep: stri
     return out;
   };
   const lines: TableLine[] = emitRow(table.headers, "header");
-  lines.push({ segments: [{ text: widths.map((w) => "─".repeat(w)).join(junction), kind: "border" }] });
+  lines.push({ segments: [{ text: frameSigns(widths.map((w) => "─".repeat(w)).join(junction)), kind: "border" }] });
   for (const row of table.rows) lines.push(...emitRow(row, "cell"));
   return lines;
 }
@@ -919,14 +926,14 @@ function transposeTableLines(table: ParsedTable, maxWidth: number): TableLine[] 
   const records = table.rows.length > 0 ? table.rows : [table.headers.map(() => "")];
   const lines: TableLine[] = [];
   records.forEach((row, ri) => {
-    if (ri > 0) lines.push({ segments: [{ text: "─".repeat(ruleWidth), kind: "border" }] });
+    if (ri > 0) lines.push({ segments: [{ text: lineAcross(ruleWidth), kind: "border" }] });
     table.headers.forEach((header, c) => {
       const valueLines = wrapStyledCell(row[c] ?? "", valueWidth);
       valueLines.forEach((value, k) => {
         lines.push({
           segments: [
             { text: k === 0 ? padCell(clipStyledLabel(header, keyWidth), keyWidth, "left") : " ".repeat(keyWidth), kind: "header" },
-            { text: WIDE_SEP, kind: "border" },
+            { text: frameSigns(WIDE_SEP), kind: "border" },
             { text: value, kind: "cell" }
           ]
         });

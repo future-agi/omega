@@ -6,7 +6,7 @@
       "packages/core/src/framework.ts:2993-2995": [{ "text": "agentLike: OmegaAgent | DefineAgentOptions,", "sha": "36eff3df2c75" }],
       "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "0ae2e6dc847f" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
-      "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;", "sha": "72f7709cd430" }],
+      "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|enforced_spend_limit_reached|reached your (?:specified (?:workspace )?)?API usage limits/i;", "sha": "d2f92b90ca54" }],
       "packages/core/src/model-provider-http-error.ts:90": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));", "sha": "b2223405cae3" }],
       "packages/core/src/model-retry.ts:109-110": [{ "text": "// The words of a message that say to ask again, or not to, are in model-error-words.ts: an error that quotes nothing of", "sha": "ed323e530ccf" }],
       "packages/core/src/model-retry.ts:262-263": [{ "text": "/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */", "sha": "6f39bf02e974" }],
@@ -31,7 +31,7 @@
       "packages/core/src/models.ts:7257": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/models.ts:7263-7279": [{ "text": "", "sha": "359aa9f34825" }],
       "packages/core/src/runtime.ts:2055-2070": [{ "text": "* The verifier tries to refute the answer. When it finds a concrete flaw, the agent gets the flaw", "sha": "e96f8a6f46bc" }],
-      "packages/core/src/runtime.ts:5035-5042": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
+      "packages/core/src/runtime.ts:5066-5073": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
     }
   }
 }

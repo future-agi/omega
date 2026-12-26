@@ -53,7 +53,7 @@ import {
   type TraceEvent,
   teeWithDefaultTraceEgress
 } from "@omega/core";
-import { openMind } from "./project-memory-store.js"; import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { forgeCallsByName, reducedRunStopFor } from "./chat/reduced-run-stop.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
+import { openMind } from "./project-memory-store.js"; import { directoryTrustAutoApprovalGate, letYesCoverWhatCameLater } from "./chat/directory-trust.js"; import { forgeCallsByName, reducedRunStopFor } from "./chat/reduced-run-stop.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import {
   firstApprovalRequirement, RE_DECIDE_WITH_OMEGA_CHAT, reducedForgeApprovalRequirement, reducedNetworkApprovalRequirement, reducedTrustSessionNotice,
   unattendedReducedTrustDecision, type ForgeToolMembership
@@ -235,6 +235,7 @@ export function codeWorkerMetacognitionJudge(agent: AgentSpec): AgentSpec {
 }
 
 export async function runCodeWorkerChatRuntime(input: RunCodeWorkerChatRuntimeInput): Promise<RunCodeWorkerChatRuntimeResult> {
+  letYesCoverWhatCameLater(true); // this worker has nobody to ask, and it runs no hook
   const officialGraderAuthority = terminalBenchOfficialGraderAuthority(input);
   const runtimeLimits = resolveCodeWorkerChatRuntimeLimits(input);
   const hostReleaseLimits = resolveCodeWorkerChatRuntimeLimits({ args: input.args, env: process.env });

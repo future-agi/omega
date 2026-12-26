@@ -113,7 +113,7 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     await submitSlashLine(stdin, lastFrame, "/remember I prefer ISO-8601 dates");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("remembered:"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ Saved for this project: I prefer ISO-8601 dates."));
     expect(lastFrame() ?? "").toContain("I prefer ISO-8601 dates");
     expect(facts).toEqual(["I prefer ISO-8601 dates"]);
 

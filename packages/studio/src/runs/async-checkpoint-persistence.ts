@@ -23,7 +23,7 @@ import { studioEventFromCore, type StudioRunStatus } from "@omega/studio-protoco
 import { runRow } from "./run-row.js";
 import { revisionOwner } from "../store/revision-ownership.js";
 import {
-  persistedInput, StudioRunRecorder, type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt
+  isOpened, persistedInput, StudioRunRecorder, type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt
 } from "./checkpoint-persistence.js";
 import { approvalDispatchId } from "./approval-recovery.js";
 import { withUnsavedCheckpoint } from "./durability.js";
@@ -125,7 +125,7 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
     const steps = this.steps.length, checkpoints = this.checkpoints.length, unsaved = this.unsaved.length;
     try {
       const write = (writes: StudioGatedRunWrites) => this.recordEvent(event, writes);
-      if (!begun && Object.hasOwn(this.attempt, "kind") && this.attempt.kind !== "continue") {
+      if (!begun && Object.hasOwn(this.attempt, "kind") && this.attempt.kind !== "continue" && !isOpened(this.attempt)) {
         if (this.attempt.kind === "new") {
           const queuedId = Object.hasOwn(this.attempt, "runId") ? this.attempt.runId : undefined;
           const eventId = Object.hasOwn(event, "workflowRunId") ? event.workflowRunId : undefined;
@@ -212,6 +212,10 @@ export class AsyncStudioRunRecorder implements StudioAttemptRecorder {
       return attempt.runId;
     }
     const record = attempt.kind === "resume" ? attempt.record : undefined;
+    if (record !== undefined && isOpened(attempt)) {
+      await writes.attach(record.id, this.owner, { executionId: event.workflowRunId });
+      return record.id;
+    }
     const queued = attempt.kind === "new" ? attempt : undefined;
     const id = record?.id ?? queued?.runId ?? event.workflowRunId;
     await writes.start({

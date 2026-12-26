@@ -12,6 +12,8 @@ import {
 } from "@omega/studio-adapter-bridge";
 import { runRow } from "../runs/run-row.js";
 import { takesBridgeStateEdit } from "./bridge-state-edit.js";
+import { holdsHidden } from "./hidden-parts.js";
+import { hidesAny, valuesWithKeptHidden } from "./kept-hidden.js";
 import { studioLineage } from "../lineage/lineage-store.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
 import { startStudioExecution } from "../run-execution.js";
@@ -20,6 +22,7 @@ import { busyRunsOf, threadBusyRefusal } from "../runs/multitask.js";
 import { runState } from "../threads/history-view.js";
 import { threadFromState } from "../threads/run-start.js";
 import { readRunView } from "../threads/run-views.js";
+import { threadHistoryPlace } from "../threads/thread-head.js"; import { BRIDGE_NAMESPACE_READ_LIMIT } from "../threads/bridge-subgraph-read.js";
 import { admitOnThread } from "../threads/thread-admission.js";
 import { studioServerAuthUser, withStudioServerAuthUser } from "../receipts/auth-user.js";
 
@@ -50,6 +53,13 @@ async function refuseUnknownNode(state: StudioServerState, threadId: string, run
   if (runId !== undefined) await forgetUnknownNodeAttempt(state, runId).catch(() => console.warn("studio_unknown_node_attempt_delete_failed", { threadId, runId }));
   throw new StudioProtocolError("invalid_request", "Invalid LangGraph state update, node or checkpoint", 422, { threadId, refusal: "unknown_state_node" });
 }
+
+/** Why the graph's own process took no update: its fields where the update named another one (it names nothing of the request). */
+function refusedUpdateWords(output: unknown): string {
+  const said = isObject(output) ? output.error : undefined;
+  return typeof said === "string" && said.startsWith(UNKNOWN_FIELD) ? said.slice(0, 1_000) : "Invalid LangGraph state update, node or checkpoint";
+}
+const UNKNOWN_FIELD = "This nested graph has no such field.";
 
 /**
  * Deletes a refused attempt's run with its events, link, lineage, notices and core record (on a run store URL: there, then its local rows).
@@ -219,6 +229,7 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
         { threadId, checkpointId: request.checkpointId });
     }
     const { parent, checkpoint, sdk } = selected;
+    const update = await keptNativeValues(state, app, threadId, request, sdk);
     const stored = await state.devStore.runs.get(parent.id);
     const settings = (stored?.input ?? (await runRow(state.devStore.runStore.index, parent.id))?.input)?.metadata;
     // Preserve native config/context, not experiment approval or Omega-specific continuation metadata.
@@ -229,7 +240,7 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
     };
     // checkpoint_ns edits one subgraph namespace; checkpoint_id then only pins the unchanged root head it applies under.
     const envelope = { __omega_command__: {
-      update: request.values, checkpoint_id: sdk, ...(request.asNode === undefined ? {} : { as_node: request.asNode }),
+      update, checkpoint_id: sdk, ...(request.asNode === undefined ? {} : { as_node: request.asNode }),
       ...(request.checkpointNs === undefined ? {} : { checkpoint_ns: request.checkpointNs })
     } };
     // A normal recorded run whose app call is a native resume transport. This works for in-process and remote apps
@@ -257,7 +268,7 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
       const output = record.run.output;
       const code = isObject(output) ? output.code : undefined;
       if (code === "thread_busy") throw new StudioProtocolError("thread_busy", "The bridge thread is busy", 409, { threadId });
-      if (code === "invalid_state_update") throw new StudioProtocolError("invalid_request", "Invalid LangGraph state update, node or checkpoint", 422, { threadId });
+      if (code === "invalid_state_update") throw new StudioProtocolError("invalid_request", refusedUpdateWords(output), 422, { threadId });
       if (code === "unknown_state_node") await refuseUnknownNode(state, threadId, newRunId);
       throw new StudioProtocolError("run_failed", "The native bridge state update did not complete; inspect the run before retrying", 502, { runId: newRunId! });
     }
@@ -283,12 +294,29 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
   } finally { release(); }
 }
 
-/** The newest checkpoint of the thread's newest run that has one, or undefined. */
+/**
+ * The values to write, with each part that came back as Studio showed it, hidden, put back from what the graph holds at the checkpoint
+ * (the namespace's newest for a subgraph); refused where it is not clear which one it is, or where the graph cannot be read.
+ */
+async function keptNativeValues(state: StudioServerState, app: BridgeThreadHistoryApp, threadId: string, { values, checkpointNs }: BridgeStateWrite, sdk: string): Promise<JsonObject> {
+  const { secrets } = state;
+  if (secrets === undefined || secrets.forms().length === 0 || !holdsHidden(values)) return values;
+  const history = await app.readBridgeHistory?.(threadId, BRIDGE_NAMESPACE_READ_LIMIT, checkpointNs);
+  if (history?.status === "busy") throw new StudioProtocolError("thread_busy", "The bridge thread is busy", 409, { threadId });
+  const rows = history?.status === "ok" ? history.checkpoints : [];
+  const held = (checkpointNs === undefined ? rows.find((row) => row.checkpoint_id === sdk) : rows[0])?.values;
+  return isObject(held) && !hidesAny(held, secrets) ? values : valuesWithKeptHidden(values, isObject(held) ? held : undefined, secrets);
+}
+
+/**
+ * The newest checkpoint of the thread's newest run that has one, or undefined. A recorded edit that left the root as it was is passed
+ * over: a refused one wrote nothing, and one inside a nested graph wrote there only, so the run that waits is still where it was.
+ */
 async function currentHeadCheckpoint(state: StudioServerState, threadId: string): Promise<StudioRunView["checkpoints"][number] | undefined> {
   for (const runId of [...state.devStore.threads.runsOf(threadId)].reverse()) {
     const view = await readRunView(state, runId);
     const last = view.checkpoints.at(-1);
-    if (last !== undefined) return last;
+    if (last !== undefined && threadHistoryPlace(view) !== "beside") return last;
   }
   return undefined;
 }

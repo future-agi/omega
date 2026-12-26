@@ -171,6 +171,7 @@ describe("live TUI controller — governed process cleanup observation", () => {
         pgid,
         ppid: member.ppid,
         command: "node short-leader.cjs",
+        leaderIsGone: true,
       },
     ]);
   });

@@ -10,6 +10,9 @@ import { FakeLaneLauncher, hasRealOrchestrationLauncher, RUN_A, TEST_ROSTER, wai
 // The run lock sits next to the journal, so the journal directory must be writable.
 const WORK = mkdtempSync(path.join(tmpdir(), "omega-orchestration-tool-"));
 
+// The first test loads the whole chat, which alone takes more than four seconds.
+vi.setConfig({ testTimeout: 20_000 });
+
 const loadTool = () => import("./orchestration-script-tool.js");
 const loadHost = () => import("./orchestration-script-inline-host.test-helper.js");
 

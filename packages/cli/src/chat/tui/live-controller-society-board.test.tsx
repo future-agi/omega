@@ -378,7 +378,7 @@ describe("the team board holds every helper, on every route", () => {
     expect(board.counts()).toMatchObject({ all: 4, done: 4 });
     expect(lane?.sentence).toBe("All three are good.");
     expect(lane?.tokens).toMatchObject({ input: 700, output: 30 });
-    expect(lane?.steps.map((step) => step.words.doing)).toEqual(["reading many things at once"]);
+    expect(lane?.steps.map((step) => step.words.doing)).toEqual(["answering many things from what the model knows"]);
     expect(read.at(-1)?.tokens?.input).toBe(40);
   }, 90_000);
 
@@ -400,7 +400,7 @@ describe("the team board holds every helper, on every route", () => {
     expect(told[1]).toBe(told[0]!.replace("forming", "forming-over"));
   }, 60_000);
 
-  it("nothing of a team stays when its chat is deleted, also not of a background task that still works", async () => {
+  it("nothing of a team stays when its chat is deleted, also not of a background task that is stopped for it", async () => {
     const { open, wait } = gate();
     class Slow extends RouteProvider {
       override async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -428,8 +428,8 @@ describe("the team board holds every helper, on every route", () => {
     expect(boards.toOpen?.helpers.size).toBe(1);
     // A report that is still to be written when the chat goes.
     boards.said([...boards.toOpen!.helpers.values()][0]!, "look at the price too");
-    controller!.dispatchSlash?.("/delete confirm");
-    await vi.waitFor(async () => expect(await files()).toEqual([]), { timeout: 10_000 });
+    controller!.dispatchSlash?.("/delete confirm --json"); // without it the chat names the task first and asks
+    await vi.waitFor(async () => expect(await files()).toEqual([]), { timeout: 20_000 });
     expect(boards.boards).toEqual([]);
     expect(boards.toOpen).toBeUndefined();
     open();

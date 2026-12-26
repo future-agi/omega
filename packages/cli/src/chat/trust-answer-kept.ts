@@ -4,11 +4,21 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { isOwnMemoryKey } from "../own-memory-keys.js";
 import type { DirectoryTrustInventory } from "./directory-trust-inventory.js";
-import { resolveDirectoryKey, resolveDirectoryTrust } from "./directory-trust.js";
+import {
+  onDiskDirectoryIdentity,
+  resolveDirectoryKey,
+  resolveDirectoryTrust,
+  savedDirectoryTrustDecision,
+} from "./directory-trust.js";
 
 /** Said once when the folder question at the start was answered, and the answer is kept. */
 export const TRUSTED_FROM_NOW_ON = "Trusted from now on. /trust takes it back.";
 export const NOT_TRUSTED_FROM_NOW_ON = "Not trusted from now on. /trust changes it.";
+/** The same after `/trust`, where the person may have trusted the folder until now. */
+export const NOT_TRUSTED_ANY_MORE = "Not trusted from now on. Omega asks before it does more than read, unless you have allowed it. /trust changes it.";
+/** Said when somebody wrote a message at that question. The chat goes on as after "Not now", and nothing is kept. */
+export const FOLDER_NOT_SAID =
+  "You have not said whether you trust this folder, so Omega asks before it does more than read, unless you have allowed it. /trust changes that.";
 
 /** Said on the card where one key does not trust for good. */
 export const HOME_NOT_KEPT =
@@ -16,22 +26,69 @@ export const HOME_NOT_KEPT =
 export const HOME_IN_GIT_NOT_KEPT =
   "Your home folder is one git project, so this counts for this chat only.";
 
+/** Said on the card of `/trust` in any other folder that is no project. */
+export const NO_PROJECT_NOT_KEPT = "This is no project folder, so this counts for this chat only.";
+
+/**
+ * Where a chat starts without a project: in the home folder or a folder above it, which is where a terminal opens, at the top of a disk, in
+ * a folder of the system, on the desktop, in the downloads folder or in a folder for temporary files. What lies in the last three is asked
+ * about like any folder. A yes never lasts in such a place, so the question would come at every start and teach people to answer it unread. So
+ * nobody is asked, and Omega asks before it does more than read, as after "Not now". `/trust` still trusts such a folder for one chat.
+ */
+export function placeWithoutProject(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv | undefined,
+): "home" | "other" | undefined {
+  const here = onDiskDirectoryIdentity(workspaceRoot);
+  const homes = homesOf(env).map(onDiskDirectoryIdentity);
+  if (homes.includes(here)) return "home";
+  if (homes.some((home) => holds(here, home)) || path.parse(here).root === here) return "other";
+  const { SystemRoot, windir, OneDrive } = env ?? process.env;
+  const isWindows = process.platform === "win32";
+  const systems = given(isWindows ? [SystemRoot, windir] : []).map(onDiskDirectoryIdentity);
+  const desktops = [...homes, ...given(isWindows ? [OneDrive] : [])].map((place) => path.join(place, "Desktop"));
+  const isPlace = [...desktops, ...downloadsOf(env), ...temporaryFolders(env ?? process.env)].map(onDiskDirectoryIdentity).includes(here);
+  return isPlace || systems.some((folder) => holds(folder, here)) ? "other" : undefined;
+}
+
+/**
+ * Said at `/trust` where a yes that was saved for good still holds, though a yes given there today would not last ({@link placeWithoutProject}).
+ * `undo` is what takes it back on the card that says this.
+ */
+export function yesForGood(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv | undefined,
+  undo: string,
+): string | undefined {
+  const place = placeWithoutProject(workspaceRoot, env);
+  const saved = savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) });
+  if (place === undefined || saved !== "trusted") return undefined;
+  return `You have trusted ${place === "home" ? "your home folder" : "this folder"} for good. ${undo} takes that back.`;
+}
+
+/** What the next start in this folder does when no answer is saved, for a sentence about it: "The next launch here ...". */
+export const nextStartHere = (workspaceRoot: string, env: NodeJS.ProcessEnv | undefined): string =>
+  placeWithoutProject(workspaceRoot, env) === undefined ? "asks again" : "does not trust it";
+
 /**
  * Whether the folder question at the start keeps the answer without being told to, and the words for the card where it
  * does not. Not where the log of earlier answers fails its check. And not for the home folder or a folder above it: those
  * hold far more than one project. What counts is the folder that gets trusted, which is the whole git project of the
- * folder the chat was started in (`gitRoot`). Space on the card still keeps it.
+ * folder the chat was started in (`gitRoot`). Space on the card still keeps it, except in a place without a project:
+ * `never` says that no key keeps a yes there.
  */
 export function startAnswerIsKept(
   workspaceRoot: string | undefined,
   env: NodeJS.ProcessEnv | undefined,
   gitRoot?: string,
-): { readonly kept: boolean; readonly why?: string } {
+): { readonly kept: boolean; readonly why?: string; readonly never?: true } {
   if (workspaceRoot === undefined) return { kept: true };
   const homes = homesOf(env);
   const holdsHome = (folder: string): boolean =>
     homes.some((home) => holds(resolveDirectoryKey(folder), resolveDirectoryKey(home)));
-  if (holdsHome(workspaceRoot)) return { kept: false, why: HOME_NOT_KEPT };
+  const place = placeWithoutProject(workspaceRoot, env);
+  if (place !== undefined)
+    return { kept: false, why: place === "home" ? HOME_NOT_KEPT : NO_PROJECT_NOT_KEPT, never: true };
   if (gitRoot !== undefined && gitRoot !== "" && holdsHome(gitRoot))
     return { kept: false, why: HOME_IN_GIT_NOT_KEPT };
   return {
@@ -46,8 +103,17 @@ function holds(outer: string, inner: string): boolean {
 }
 
 function homesOf(env: NodeJS.ProcessEnv | undefined): readonly string[] {
-  return [env?.HOME, env?.USERPROFILE, homedir()].filter((home): home is string => home !== undefined && home !== "");
+  return given([env?.HOME, env?.USERPROFILE, homedir()]);
 }
+
+const given = (folders: readonly (string | undefined)[]): readonly string[] =>
+  folders.filter((folder): folder is string => folder !== undefined && folder !== "");
+
+const downloadsOf = (env: NodeJS.ProcessEnv | undefined): readonly string[] =>
+  homesOf(env).map((home) => path.join(home, "Downloads"));
+
+const temporaryFolders = (env: NodeJS.ProcessEnv): readonly string[] =>
+  given([env.TMPDIR, env.TEMP, tmpdir(), "/tmp", "/var/tmp"]);
 
 /**
  * What may stand in the `.omega` of a folder that brings nothing but files to read: what Omega writes there by itself, and skills. Everything
@@ -152,10 +218,6 @@ export function holdsOmegaHome(directory: string, env: NodeJS.ProcessEnv | undef
 function isPassingPlace(directory: string, env: NodeJS.ProcessEnv): boolean {
   const here = resolveDirectoryKey(directory);
   const omega = resolveDirectoryKey(connectHomeDir(env));
-  const temporary = [env.TMPDIR, env.TEMP, tmpdir(), "/tmp", "/var/tmp"]
-    .filter((place): place is string => place !== undefined && place !== "")
-    .map(resolveDirectoryKey)
-    .filter((place) => !holds(place, omega));
-  const downloads = homesOf(env).map((home) => resolveDirectoryKey(path.join(home, "Downloads")));
-  return [...temporary, ...downloads].some((place) => holds(place, here));
+  const temporary = temporaryFolders(env).map(resolveDirectoryKey).filter((place) => !holds(place, omega));
+  return [...temporary, ...downloadsOf(env).map(resolveDirectoryKey)].some((place) => holds(place, here));
 }

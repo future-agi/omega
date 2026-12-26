@@ -17,7 +17,7 @@ The rows above the input say what Omega is doing, for how long, what it has reac
 - The first row is the part of a plan that Omega works on, else what it said last about its work, or the newest line of its thoughts when that is newer. When it says nothing, the row names the action, such as `Looking through src` or `Checking the changes`. Before the first step there is only this row, such as `Thinking · 4s · Esc stops`. Your own message is never repeated there.
 - Up to two rows say what is done, the newest last: the finished parts of a plan, else what Omega found, the files it changed, and how the tests ended. `✓ The tests passed` needs a command that runs nothing but tests, says how many ran, names none that failed and ends without an error; after a later change the row says `The tests passed before the last change`; a command for some of them says `Some of the tests passed`. `✗ The tests failed` stays until the same command passes. `✓` and `✗` stand only for what a step has shown. What Omega found is its own word and has a `·` in front; what it only says it has done does not stand there.
 - The last row names what runs now: `Running npm run build`, `Reading 3 files`, `Changing index.html`. A script or a long command is named by what it is, such as `Running a Python script`. When nothing runs it says what the model does: `Thinking`, `Checking the answer`, `Writing index.html, 12,000 characters`, `Writing a command`, `Trying again in 4s`, or `No word from the model for 18s`. With helpers it says how many work, wait, are done and failed, and what one of them said last; the first Esc then asks whether to stop them, because a helper that was stopped cannot go on. The [team board](background-tasks.md#see-who-does-what-team) shows each of them.
-- When Omega needs you or seems to be stuck, the first row says that and what helps: `Waiting for your answer`, `2 helpers need you`, or `It may be stuck` after the same command failed three times in a row. With a limit for the cost it says so when nine tenths are used.
+- When Omega needs you or seems to be stuck, the first row says that and what helps: `Waiting for your answer`, `2 helpers need you`, or `It may be stuck` after the same command failed three times in a row. When the command before a question failed, the row below says so, for Omega often asks for almost the same command again. A known and short reason stands behind it, in marks when the command wrote it: `npm test failed: “Cannot find package 'left-pad'”`. With a limit for the cost it says so when nine tenths are used.
 - A stop and a pause stand in the same place: `Stopped by you`, `Paused: the last 32 steps brought nothing new`, with how it goes on below. What Omega says at a pause stays in the chat, because it may be a question. A command or change that was cut off by a stop is named there, because it may have done a part of its work. When you stop it while it still checks an answer that you can read already, the row says `the answer is not checked`.
 - After 10, 20, 40, 80 … minutes one row with the time and the numbers stays in the chat.
 
@@ -72,11 +72,11 @@ The first row begins with what Omega may do:
 
 Then comes what runs beside the answer: one command, background task or helper by its name and with its time, several as a number, each counted once. A sign-in that waits, schedules, and what ended a moment ago stand there too.
 
-The row ends with how much context is left. `~` marks an estimate. When nothing says how large the model's window is, the row says how much is used, such as `12k context used`; `omega models edit <id> --context 200k` sets it. `/compact` makes room.
+The row ends with how much context is left. `~` marks an estimate. When nothing says how large the model's window is, the row says how much is used, such as `12k tokens of context used`; `omega models edit <id> --context 200k` sets it. `/compact` makes room. While your message is empty, `Down: more` stands behind it, until you have opened the list of the Down key three times. After an answer that made a page, or a picture, table or document that it names, `Down: open index.html` stands there.
 
 The second row has the folder and the branch, the model with its effort when it is not the ordinary one, and what the chat has cost with its helpers; where the price is not known, the tokens. It begins with a warning when a question waits for you that you do not see, when a connected tool does not answer, or when less than $1 of credit is left.
 
-Down below the last line of your message opens the list behind these rows; the message stays as it is. Up and Down move, Enter opens the marked line, Esc goes back. The list names everything that runs, each with a line that stops it, the steps of the chat, what Omega may do, and the context: what fills it, and `Shorten the chat`.
+Down below the last line of your message opens the list behind these rows; the message stays as it is. Up and Down move, Enter opens the marked line, Esc goes back. The list names everything that runs, each with a line that stops it, the steps of the chat, its files, the model, what Omega may do, and the context: what fills it, and `Shorten the chat`. What the last answer has made stands first, below what runs: Enter opens it with your computer's own program. Under `Files of this chat` such a file has `Open it` as its first line, and its changed lines behind that. Over SSH, in Linux inside Windows and on a computer without a screen nothing can open: the page of the file then says what to do and gives the path to copy. A file that can run something is only shown in its folder. Enter on the model opens the list of `/model`, and Esc comes back. A message that only asks for it, such as `I want to use another model`, opens the same list; Esc brings your words back, and Enter then sends them.
 
 In a narrow window a name becomes a number, and branch, effort, money and folder go; the level, the number, the context and the model stay. A window below 22 rows has one row. `/statusline off` hides them, but never `rarely asks`.
 
@@ -95,7 +95,7 @@ The same holds for a task in the background. A helper of a team only looks and c
 
 ## See every step
 
-`/steps` opens the list of steps at any time, also while Omega works. So does `Ctrl+O`, unless the message has helpers: then it opens the team board, and Tab goes from the steps to it. It opens on the newest step and follows the work until you go up.
+`/steps` opens the list of steps at any time, also while Omega works. So does `Ctrl+O`, unless the message has helpers: then it opens the team board, and Tab goes from the steps to it. It opens on the newest step and follows the work until you go up. Down from the message leads there too, with "All steps of this chat". Up, Down, Enter and Esc are enough; the other keys are shorter ways.
 
 | Key | In the list |
 | --- | --- |
@@ -107,7 +107,7 @@ The same holds for a task in the background. A helper of a team only looks and c
 | Tab | the team board, when the message has helpers |
 | Esc, `q` or `Ctrl+O` | back |
 
-`/steps failed`, `/steps 120` and `/steps npm test` open it on the failed steps, on step 120 and on a search. Of a long output with many lines that look alike Omega keeps the beginning and the end, and a line there says how many were left out. The newest 2,000 steps and the newest 500 that failed are kept, with up to 16 MB of output, until the chat closes; older ones are only counted, and the list says so.
+`/steps failed`, `/steps 120` and `/steps npm test` open it on the failed steps, on step 120 and on a search. Of a long output with many lines that look alike Omega keeps the beginning and the end, and a line there says how many were left out. The newest 2,000 steps and the newest 500 that failed are in the list, with up to 16 MB of output; older ones are only counted, and the list says so. When you open the chat again another day, its steps are there again. See [Sessions and context](sessions-and-context.md#where-a-session-lives) for where they stand.
 
 ## A page it made
 

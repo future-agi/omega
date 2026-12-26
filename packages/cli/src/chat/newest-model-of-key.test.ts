@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { rememberInsteadOfDefault } from "./default-model-notice.js";
 import { beginWithNewest } from "./newest-model-of-key.js";
 import { startModel } from "./start-default-model.js";
 
@@ -34,6 +35,37 @@ describe("the model a new key begins with", () => {
       expect(startModel("openai", "apiKey", env)).toBe("gpt-9-made-up");
     });
   }
+
+  it("is the one of the free plan at Google, also for who began with 1.14.2, which remembered the newest", async () => {
+    const env = computer();
+    const standard = VENDOR_PROFILES.google.defaultModel;
+    expect(standard).toBe("gemini-3.5-flash-lite");
+    const file = path.join(env.OMEGA_HOME!, "default-model-notices.json");
+    const written = { instead: { google: { default: standard, model: "gemini-4-carbon" } } };
+    writeFileSync(file, JSON.stringify(written));
+    expect(startModel("google", "apiKey", env)).toBe(standard);
+    const names = ["gemini-4-carbon", "gemini-4-hydrogen", standard];
+    const fetch: typeof globalThis.fetch = async () =>
+      Response.json({ models: names.map((name) => ({ name: `models/${name}` })) });
+    expect(await beginWithNewest({ vendor: "google", key: "AQ.made-up", env, fetch })).toBe(standard);
+    expect(startModel("google", "apiKey", env)).toBe(standard);
+  });
+
+  it("a model that somebody took when Google refused the standard stays, also one of the newest", () => {
+    for (const taken of ["gemini-4-argon", "gemini-4-hydrogen"]) {
+      const env = computer();
+      rememberInsteadOfDefault("google", VENDOR_PROFILES.google.defaultModel, taken, env);
+      expect(startModel("google", "apiKey", env)).toBe(taken);
+    }
+  });
+
+  it("is the newest at Google where the list has no model of the free plan that Omega knows", async () => {
+    const env = computer();
+    const fetch: typeof globalThis.fetch = async () =>
+      Response.json({ models: [{ name: "models/gemini-4-argon" }, { name: "models/gemini-3.8-flash" }] });
+    expect(await beginWithNewest({ vendor: "google", key: "AQ.made-up", env, fetch })).toBe("gemini-4-argon");
+    expect(startModel("google", "apiKey", env)).toBe("gemini-4-argon");
+  });
 
   it("is Omega's own default when the list does not come", async () => {
     const env = computer();

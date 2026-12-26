@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-user.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:356": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
-      "packages/core/src/contexts.ts:4114": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
-      "packages/core/src/contexts.ts:712-725": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
-      "packages/core/src/contexts.ts:726-733": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
-      "packages/core/src/runtime.ts:9793-9807": [{ "text": "turn,", "sha": "b17c9392d537" }],
-      "packages/core/src/runtime.ts:9829-9844": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
+      "packages/core/src/contexts.ts:355": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
+      "packages/core/src/contexts.ts:4113": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
+      "packages/core/src/contexts.ts:711-724": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
+      "packages/core/src/contexts.ts:725-732": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
+      "packages/core/src/runtime.ts:9830-9844": [{ "text": "turn,", "sha": "b17c9392d537" }],
+      "packages/core/src/runtime.ts:9866-9881": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/core/src/types.ts:1531": [{ "text": "readonly userId?: string;", "sha": "00ba8e43acb9" }],
       "packages/core/src/types.ts:1721-1722": [{ "text": "/** The user the run acts for, from `RunInput.userId`. */", "sha": "465a5360a1b8" }],
       "packages/core/src/types.ts:1776-1781": [{ "text": "/**", "sha": "365d663b593d" }],

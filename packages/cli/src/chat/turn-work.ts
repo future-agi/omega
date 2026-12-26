@@ -16,8 +16,18 @@ import {
 import { heldSecretValuesNow, stringifyRedacted } from "../connect/known-secret-values.js";
 import { cutForDisplay } from "../display-cut.js";
 import { ownField, regExpTest } from "../own-fields.js";
+import { isOpenElsewhere } from "./live-sessions.js";
+import {
+  endOfStep,
+  finishedStepsIn,
+  finishedStepsOf,
+  keepWithinChat,
+  onlyCounted,
+  ROOM_OF_FINISHED_STEPS,
+  withFinishedSteps,
+} from "./finished-steps.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
-import { saysTurnEnded } from "./turn-work-done.js";
+import { onlyNamesAndEnds, saysTurnEnded } from "./turn-work-done.js";
 
 export const TURN_WORK_METADATA_KEY = "omegaTurnWork";
 const TURN_WORK_PROTOCOL = "omega-chat-turn-work/v1";
@@ -36,7 +46,16 @@ export interface TurnWork {
   /** Of a turn that still ran when it was saved: the files with its older steps (running-steps.ts). */
   readonly files?: readonly string[];
   /** Set when they were read: the saved chat that names them, and what stands in it. */
-  readonly fromFiles?: { readonly recordId: string; readonly work: TurnWork };
+  readonly fromFiles?: SavedPlace;
+  /** Set when they left this conversation and not the saved chat: another window has it open, and the turn can still run there. */
+  readonly leftThere?: SavedPlace;
+}
+
+/** A saved chat, and what stands in it of the turn. */
+interface SavedPlace {
+  readonly recordId: string;
+  readonly sessionId?: string | undefined;
+  readonly work: TurnWork;
 }
 
 export const STEPS_FILE_NAME = /^steps-\d{1,16}-[0-9a-f]{8}\.jsonl$/u;
@@ -155,8 +174,11 @@ function textOfResult(result: ToolResult): string {
   }
 }
 
+const hasFiles = (work: TurnWork): boolean =>
+  ownField(work, "files") !== undefined || ownField(work, "leftThere") !== undefined;
+
 export const withTurnWork = (row: Message, work: TurnWork | undefined): Message =>
-  work === undefined || (work.rows.length === 0 && ownField(work, "files") === undefined)
+  work === undefined || (work.rows.length === 0 && !hasFiles(work))
     ? row
     : {
         ...row,
@@ -177,19 +199,77 @@ export function withoutTurnWork(row: Message): Message {
   return Object.keys(rest).length === 0 ? plain : { ...plain, metadata: rest };
 }
 
-/** The steps leave the conversation. */
+/** Tools that look at one file and are given its path, nothing else. A written text, a command and a search can hold a fact. */
+const IS_GIVEN_A_PATH = new Set([
+  ...["file_read", "file_list", "read", "view_image", "extract_pdf", "extract_spreadsheet"],
+]);
+
+/**
+ * The steps leave the conversation. Only their number stays, the names of the tools, how each ended and which files were looked
+ * at: after `/forget` anything else of a step can hold the forgotten fact.
+ */
 export function dropTurnWork(history: Message[]): void {
   history.forEach((row, index) => {
-    if (turnWorkOf(row) !== undefined) history[index] = withoutTurnWork(row);
+    const plain = onlyCounted(withoutTurnWork(row));
+    const text = plain.role === "assistant" ? String(plain.content) : "";
+    history[index] = saysTurnEnded(text)
+      ? { ...plain, content: onlyNamesAndEnds(text, (tool) => IS_GIVEN_A_PATH.has(tool)) }
+      : plain;
   });
 }
 
 /**
  * The turn that `message` began has its answer: the steps of the turns before it leave the conversation. Behind a plain question
- * they stay: who stops the work to ask something goes on with it afterwards.
+ * they stay: who stops the work to ask something goes on with it afterwards. What they did stays known (finished-steps.ts).
  */
-export function dropAnsweredTurnWork(history: Message[], message: string): void {
-  if (!isQuestionOnlyUserInput(message)) dropTurnWork(history);
+export function dropAnsweredTurnWork(
+  history: Message[],
+  message: string,
+  onlyReads: (tool: string) => boolean = () => false,
+): void {
+  if (!isQuestionOnlyUserInput(message))
+    history.forEach((row, index) => (history[index] = withoutAnswered(row, onlyReads)));
+  keepWithinChat(history);
+}
+
+/** A row that said how a turn ended, once its work is over: the steps themselves go, and what they did stays. */
+export function doneRow(row: Message, onlyReads: (tool: string) => boolean): Message {
+  const work = turnWorkOf(row);
+  return work === undefined
+    ? row
+    : withFinishedSteps(
+        withoutTurnWork(row),
+        finishedStepsOf(work.rows, onlyReads, ownField(work, "ranAt")),
+      );
+}
+
+/** Whether the turn can still run in another window: that one says in the saved chat what it did. */
+export const isLeftThere = (row: Message): boolean => {
+  const work = turnWorkOf(row);
+  return work !== undefined && ownField(work, "leftThere") !== undefined;
+};
+
+/** The row of an answer, with what its turn did. */
+export const answerRow = (
+  content: string,
+  steps: Pick<TurnWork, "rows" | "ranAt">,
+  onlyReads: (tool: string) => boolean,
+): Message =>
+  withFinishedSteps(
+    { role: "assistant", content },
+    finishedStepsOf(steps.rows, onlyReads, ownField(steps, "ranAt")),
+  );
+
+function withoutAnswered(row: Message, onlyReads: (tool: string) => boolean): Message {
+  const work = turnWorkOf(row);
+  if (work === undefined || ownField(work, "leftThere") !== undefined) return row;
+  const from = ownField(work, "fromFiles");
+  const sessionId = from === undefined ? undefined : ownField(from, "sessionId");
+  const plain = doneRow(row, onlyReads);
+  // Without them in the saved chat its files would go, and a turn that still runs in the other window writes into them.
+  if (from === undefined || sessionId === undefined || !isOpenElsewhere(sessionId)) return plain;
+  const { steps, text } = work;
+  return withTurnWork(plain, { steps, text, rows: [], leftThere: from });
 }
 
 /** The same for a saved chat in which an older version went on: it had the answer, and left the steps in the file. */
@@ -264,11 +344,40 @@ function cutRow(row: Message, most: number): Message {
   if (row.role !== "tool") return row;
   const text = typeof row.content === "string" ? row.content : JSON.stringify(row.content);
   if (text.length <= most + LAST_LINE_CHARS) return row;
-  const start = cutForDisplay(text.slice(0, 2 * most), most, "…");
-  return {
-    ...row,
-    content: `${start}\n[${(text.length - most).toLocaleString("en-US")} more characters are left out here. Get them again only if you need them, and only with a call that reads.]`,
-  };
+  const plain = cutText(text, most);
+  const end = endOfStep(row.content);
+  const isTold = end === "done" || endOfStep(plain) === end;
+  return { ...row, content: isTold ? plain : endedAnswer(end, text, most) };
+}
+
+const cutText = (text: string, most: number): string =>
+  text.length <= most
+    ? text
+    : `${cutForDisplay(text.slice(0, 2 * most), most, "…")}\n[${(text.length - most).toLocaleString("en-US")} more characters are left out here. Get them again only if you need them, and only with a call that reads.]`;
+
+/** A shortened answer that says for itself how the step ended: cut in the middle, a long failure can read as done. */
+function endedAnswer(end: "none" | "unknown", text: string, most: number): string {
+  const error = end === "unknown" ? { error: "Nobody knows how far it came." } : {};
+  const named = errorIn(text);
+  const said = named.length * 2 > text.length ? named : text;
+  const answer = (room: number): string =>
+    JSON.stringify({ ok: false, ...error, answer: cutText(said, room) });
+  let room = most;
+  // A quote and a line end take two characters in there.
+  while (room > 60 && answer(room).length > most + LAST_LINE_CHARS) room = Math.floor(room * 0.8);
+  return answer(room);
+}
+
+/** What an answer names as its error; empty when it names none. */
+function errorIn(text: string): string {
+  try {
+    const answer: unknown = JSON.parse(text);
+    const error =
+      answer !== null && typeof answer === "object" ? ownField(answer, "error") : undefined;
+    return typeof error === "string" ? error : "";
+  } catch {
+    return "";
+  }
 }
 
 const stepsIn = (rows: readonly Message[]): number =>
@@ -292,7 +401,7 @@ export function historyWithTurnWork(
     .map(({ row }): readonly Message[] => {
       const work = turnWorkOf(row);
       if (work === undefined || isUnread(work) || !mayGo(placeOf(work)) || most <= 0)
-        return [withoutTurnWork(row)];
+        return [goingAlong(withoutTurnWork(row), mayGo)];
       const fitted = fitTurnWork(work.rows, { whole, most });
       const length = fitted.rows.reduce((sum, one) => sum + lengthOf(one), 0);
       whole = Math.max(0, whole - length);
@@ -306,10 +415,27 @@ export function historyWithTurnWork(
           : []),
         ...(isWhole || ownField(work, "teams") === undefined ? [] : [work.teams!]),
       ].join("\n\n");
-      return [...fitted.rows, { ...withoutTurnWork(row), content: text }];
+      // Of the older ones core's list says what they did: without it nobody knows whom the turn had written to.
+      const older = work.rows.slice(0, work.rows.length - fitted.rows.length);
+      return [
+        ...fitted.rows,
+        withFinishedSteps(
+          { ...withoutTurnWork(row), content: text },
+          finishedStepsOf(older, () => false),
+        ),
+      ];
     })
     .reverse()
     .flat();
+}
+
+/** The row with what its turn did. Where that may not go with this request, only how many steps they were goes along. */
+function goingAlong(row: Message, mayGo: (steps: { readonly ranAt?: string }) => boolean): Message {
+  const steps = finishedStepsIn(row);
+  const ranAt = steps === undefined ? undefined : ownField(steps, "ranAt");
+  return steps === undefined || mayGo(ranAt === undefined ? {} : { ranAt })
+    ? row
+    : onlyCounted(row);
 }
 
 const GO_ON =
@@ -325,9 +451,9 @@ const saysGoOn = (message: string): boolean =>
       .replace(/,/gu, ""),
   );
 
-/** Its steps stand in files that were not read: the row has the list of them in its text. */
+/** Its steps stand in files that were not read, or left the conversation: the row has the list of them in its text. */
 const isUnread = (work: TurnWork): boolean =>
-  ownField(work, "files") !== undefined && ownField(work, "fromFiles") === undefined;
+  hasFiles(work) && ownField(work, "fromFiles") === undefined;
 
 const placeOf = (work: TurnWork): { readonly ranAt?: string } => {
   const ranAt = ownField(work, "ranAt");
@@ -350,7 +476,9 @@ export const hasSteps = (
  */
 export function roomFor(message: string, goesOn: boolean, chars = Infinity): WorkRoom {
   const room = roomBeside(message, goesOn);
-  return chars >= room.most ? room : { whole: Math.floor((2 * chars) / 3), most: chars };
+  if (chars >= room.most) return room;
+  const most = Math.max(0, chars - ROOM_OF_FINISHED_STEPS); // the list of what the older ones did goes along
+  return { whole: Math.floor((2 * most) / 3), most };
 }
 
 function roomBeside(message: string, goesOn: boolean): WorkRoom {
@@ -377,6 +505,8 @@ export const LAST_STEPS_CAN_BE_MISSING =
 export function savedTurnWork(row: Message, recordId?: string): JsonObject | undefined {
   const work = turnWorkOf(row);
   if (work === undefined) return undefined;
+  const there = ownField(work, "leftThere");
+  if (there !== undefined) return there.recordId === recordId ? savedWork(there.work) : undefined;
   const from = ownField(work, "fromFiles");
   if (from === undefined) return savedWork(work);
   // The row is saved as it stood, also by a second window on a running chat. Another saved chat gets the steps themselves.

@@ -76,7 +76,7 @@ describe("Edit state says what a save does and shows the saved value, in Chromiu
       const runId = await firstTurn(page);
       const drawer = await openEditState(page, runId);
       expect(await drawer.getByTestId("edit-state-channel-effect-notes").innerText()).toContain("Adds to the list");
-      expect(await drawer.getByTestId("edit-state-channel-effect-title").innerText()).toBe("Replaces the current value.");
+      expect(await drawer.getByTestId("edit-state-channel-effect-title").innerText()).toBe("Replaces the current value. Type the text as it reads, without quotes.");
       expect(await drawer.getByTestId("edit-state-node").locator("option").allInnerTexts()).toEqual(["Draft"]);
       clean(watched);
     } finally {

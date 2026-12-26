@@ -294,7 +294,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
         // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
-        const scratchWriteRefused = detectScratchWriteRefusal(r), temporaryFiles = noteTemporaryFiles(context.sandbox, { command, startedAtMs });
+        const scratchWriteRefused = detectScratchWriteRefusal(r, command), temporaryFiles = noteTemporaryFiles(context.sandbox, { command, startedAtMs });
         // A document that the command wrote and that will not open: the model learns it here, before it says it is done.
         const brokenDocument = r.timedOut || r.cancelled === true ? undefined : await checkWrittenDocuments(context.sandbox, { command, output: r.stdout, cwd: optString(input, "cwd") ?? baseCwd, startedAtMs });
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
@@ -315,7 +315,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           timedOut: r.timedOut,
           ...(r.signal !== undefined ? { signal: r.signal } : {}),
           ...(r.cancelled === true ? { cancelled: true } : {}),
-          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
+          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),

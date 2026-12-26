@@ -1,5 +1,7 @@
 // Lightweight browser-safe scrubber and strict per-event allow-list for Omega Studio UI telemetry.
 
+import { ANY_KEY } from "../secret-key-starts.js";
+
 export type StudioUiEventName =
   | "studio_opened"
   | "studio_view_changed"
@@ -33,6 +35,7 @@ export const STUDIO_UI_EVENT_ALLOWLIST: ReadonlyMap<StudioUiEventName, ReadonlyS
 ]);
 
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [new RegExp(ANY_KEY, "g"), "<redacted-token>"],
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
   [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
   [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],

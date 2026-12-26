@@ -140,6 +140,33 @@ const costsNoMore = (price: Price | undefined, most: Price | undefined): boolean
   most === undefined ||
   (price !== undefined && price.input <= most.input && price.output <= most.output);
 
+/** Whether `model` is known to cost no more than `than` at this company. */
+export const isNoDearer = (vendor: ConnectVendor, model: string, than: string): boolean => {
+  const price = pricesAt(vendor);
+  return price(than) !== undefined && costsNoMore(price(model), price(than));
+};
+
+/**
+ * What a person with a new key is told once, when the newest model of it costs at least twice what Omega's usual one does:
+ * `gpt-6.2-sol costs about a quarter`. Undefined where it does not, or where a price is not known.
+ */
+export function usualCostsLess(vendor: ConnectVendor, newest: string, usual: string, env: NodeJS.ProcessEnv): string | undefined {
+  const [now, less] = [newest, usual].map(pricesAt(vendor));
+  if (now === undefined || less === undefined || newest === usual || !isAllowed(vendor, usual, env)) return undefined;
+  const times = Math.min(now.input / less.input, now.output / less.output);
+  if (!(times >= 2)) return undefined;
+  const share = SHARES.find(([most]) => times < most)?.[1] ?? "less than a tenth";
+  return `Model: ${newest}, the newest. ${usual} costs ${share}; /model changes it.`;
+}
+const SHARES: readonly (readonly [below: number, words: string])[] = [
+  [2.5, "about half"],
+  [3.5, "about a third"],
+  [4.5, "about a quarter"],
+  [5.5, "about a fifth"],
+  [8, "less than a fifth"],
+  [12.5, "about a tenth"],
+];
+
 /** The billions of parameters that a name gives, as in `Qwen3-8B`. */
 const sizeIn = (id: string): number =>
   Number(/(?<![a-z\d.])(\d+(?:\.\d+)?)b\b/iu.exec(id)?.[1] ?? 0);

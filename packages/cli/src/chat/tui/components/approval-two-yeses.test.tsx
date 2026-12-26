@@ -150,7 +150,7 @@ type Card = ReturnType<typeof show>;
 const LEFT = /Show the next (?:\d+ lines|line), \d+ (?:is|are) left/u;
 const FIRST = /Show the rest first, \d+ more lines?/u;
 /** A choice that allows, with the mark or without it. */
-const A_YES = /^ +(?:❯ )?Yes\b/mu;
+const A_YES = /^(?:❯ | {2})Yes\b/mu;
 
 /** The card with its text opened by the key 1. */
 async function opened(request: TuiApprovalRequest): Promise<Card> {

@@ -371,6 +371,25 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(fromIndex.find((row) => row.id === "sess-untitled")?.firstMessage).toBe("why does the deploy fail on Fridays?");
   });
 
+  it("reads the file of a row once more that an older version wrote without the last message", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "evening", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "evening", projectId: "proj-1", transcript: [{ role: "user", content: "a game" }, { role: "assistant", content: "Done." }, { role: "user", content: "a quiz page" }] }
+    });
+    const [row] = await store.listSessionIndexEntries();
+    expect(row).toMatchObject({ firstMessage: "a game", lastMessage: "a quiz page" });
+    const indexPath = path.join(chatSessionStoreV2Root(legacyPath), "index.json");
+    const index = JSON.parse(await readFile(indexPath, "utf8")) as { entries: Record<string, unknown>[] };
+    for (const entry of index.entries) delete entry["lastMessage"];
+    await writeFile(indexPath, JSON.stringify(index), "utf8");
+    const again = await listChatSessionSummaries(new ChatSessionStoreV2(legacyPath, { notify }), "proj-1", "other");
+    expect(again).toMatchObject([{ id: "evening", firstMessage: "a game", lastMessage: "a quiz page" }]);
+    const kept = JSON.parse(await readFile(indexPath, "utf8")) as { entries: Record<string, unknown>[] };
+    expect(kept.entries[0]?.["lastMessage"]).toBe("a quiz page");
+  });
+
   it("keeps the search index near the size of the text it indexes and follows edits", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     // About 100 KB of random 5-letter words: nearly every possible 3-gram appears, the index's worst case.

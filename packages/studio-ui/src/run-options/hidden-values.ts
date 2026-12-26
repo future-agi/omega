@@ -1,4 +1,5 @@
 import { isRecord } from "../util/shared-guards.js";
+import { hiddenProblem, holdsHidden } from "./hidden-parts.js";
 // Values the server hid in a saved point's state, for Edit state: one concern, pure. The server writes "[redacted]" in
 // place of a secret (the whole value, or the part of a text that held it), at any depth, and masks it only in what it
 // sends: the real value cannot be carried back. A fork writes each key of the step's output whole, so:
@@ -146,7 +147,11 @@ export function planHidden(typed: Record<string, unknown>, editable: unknown, hi
     const first = needed[0]!;
     problem ??= `A fork writes ${first.key} whole, so its hidden ${needed.length === 1 ? "value" : "values"} (${needed.map((item) => item.path).join(", ")}) would be lost. Choose Replace hidden value to type ${needed.length === 1 ? "a new one" : "new ones"}, or undo your change to ${first.key}.`;
   }
-  const typedBack = Object.keys(values).find((key) => holdsRedacted(values[key]));
-  if (typedBack !== undefined) problem ??= `${typedBack} holds ${REDACTED}, which stands for a hidden value. Type the value to use, or take it out.`;
+  for (const key of Object.keys(values)) {
+    // A name that the server hid stays as it is while what it holds does; the word is no name to write.
+    if (key.includes(REDACTED) && !changed(key, typed, editable)) delete values[key];
+    else if (key.includes(REDACTED) || holdsHidden(values[key])) problem ??= key.includes(REDACTED)
+      ? hiddenProblem("This", { at: [key], why: "name" }) : hiddenProblem(key, { at: [], why: "typed" });
+  }
   return { values, needed, problem };
 }

@@ -198,7 +198,7 @@ Pass `browser: true` or leave it out for the defaults. Without `allowedOrigins`,
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7839-7849`, `packages/browser-tools-provider/src/index.ts:8167-8192`, `packages/browser-tools-provider/src/index.ts:7851-7864`.
+`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7856-7866`, `packages/browser-tools-provider/src/index.ts:8184-8209`, `packages/browser-tools-provider/src/index.ts:7868-7881`.
 
 </details>
 
@@ -281,7 +281,7 @@ In `result.traceEvents`, a fold after a turn appears as a trace event with `kind
 
 <details><summary>Source</summary>
 
-The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:305-317`, `packages/core/src/runtime-context-manager.ts:1463`, `packages/core/src/runtime-context-manager.ts:1479-1483`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9393-9401`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
+The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:305-317`, `packages/core/src/runtime-context-manager.ts:1463`, `packages/core/src/runtime-context-manager.ts:1497-1501`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9430-9438`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
 
 </details>
 

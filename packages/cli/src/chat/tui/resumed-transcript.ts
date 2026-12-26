@@ -17,7 +17,7 @@
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { providerFailureWords } from "../auth-error-hint.js";
-import { chatFailedTurnOf } from "../session-controls.js"; import { withoutTeamResults } from "../team-results.js"; import { endOfTurn, withoutWorkList } from "../turn-work-done.js"; import { turnToGoOn } from "../../chat-steering.js"; import { typedWords } from "../steer-delivery.js";
+import { chatFailedTurnOf } from "../session-controls.js"; import { withoutTeamResults } from "../team-results.js"; import { endOfTurn, withoutWorkList } from "../turn-work-done.js"; import { turnWorkOf } from "../turn-work.js"; import { turnToGoOn } from "../../chat-steering.js"; import { typedWords } from "../steer-delivery.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -57,11 +57,20 @@ export interface ResumedSummarySpan {
   readonly foldedTurns?: number;
 }
 
+/** The row that {@link resumedConversationMessages} makes of how a turn ended that has no answer. */
+export const isEndOfTurnRow = ({ id, role }: Pick<TuiMessage, "id" | "role">): boolean =>
+  role === "system" && /^resumed-\d+-end$/u.test(id);
+
 /** A summary row's label, in the words `/history` uses: `summary (turns 1–2)`, `summary (turn 1)`, or `summary`. */
 export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): string {
   if (span?.fromTurn === undefined || span.toTurn === undefined) return "summary";
   return span.fromTurn === span.toTurn ? `summary (turn ${span.fromTurn})` : `summary (turns ${span.fromTurn}–${span.toTurn})`;
 }
+
+/** Whether a stored row stands in the chat as a message of the person. */
+export const isPaintedMessage = (message: Message): boolean =>
+  message.role === "user" && typeof message.content === "string" && message.content.trim().length > 0 &&
+  !isChatPlanContextMessage(message) && !isCompactionSummary(message.content) && !isRuntimeSteeringText(message.content);
 
 /**
  * The operator-facing repaint of a persisted conversation: the user/assistant exchange, without the
@@ -87,7 +96,7 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
-    const end = message.role === "assistant" && failedTurn === undefined ? endOfTurn(withoutTeamResults(message.content), index === goesOnAt) : undefined;
+    const end = message.role === "assistant" && failedTurn === undefined ? endOfTurn(withoutTeamResults(message.content), index === goesOnAt, turnWorkOf(message)?.steps) : undefined;
     if (end !== undefined) {
       // How the turn ended is a notice, not something that Omega said.
       if (end.said !== "") out.push({ id, role: "assistant", text: end.said });

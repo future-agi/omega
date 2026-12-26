@@ -25,6 +25,7 @@ import {
 } from "./lifecycle-hooks.js";
 import { createNotifyRouter, memoryNotifySettingsStore } from "./notify-sinks.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
+import { trustFolderAsItIs } from "./trusted-folder.test-helper.js";
 
 const tempDirs: string[] = [];
 
@@ -297,12 +298,7 @@ describe("lifecycle-hooks security gates", () => {
 
     // 4. Control: freshly trusted workspace executes the hook.
     const trusted = makeIsolatedEnv();
-    recordDirectoryTrustDecision({
-      workspaceRoot: workspace,
-      decision: "trusted",
-      sessionId: "test-trusted",
-      env: trusted.env
-    });
+    trustFolderAsItIs({ workspaceRoot: workspace, env: trusted.env });
     const rTrusted = await runWorkspaceLifecycleHooks({
       workspaceRoot: workspace,
       event: "PreToolUse",
@@ -699,12 +695,7 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     });
 
     const { env } = makeIsolatedEnv();
-    recordDirectoryTrustDecision({
-      workspaceRoot: workspace,
-      decision: "trusted",
-      sessionId: "e2e-block",
-      env
-    });
+    trustFolderAsItIs({ workspaceRoot: workspace, env });
 
     let toolExecutions = 0;
     const writeTool: ToolDefinition = {
@@ -854,12 +845,7 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     });
 
     const { env } = makeIsolatedEnv();
-    recordDirectoryTrustDecision({
-      workspaceRoot: workspace,
-      decision: "trusted",
-      sessionId: "e2e-full",
-      env
-    });
+    trustFolderAsItIs({ workspaceRoot: workspace, env });
 
     const executedArgs: Array<{ path: string; content: string }> = [];
     const writeTool: ToolDefinition = {
@@ -977,12 +963,7 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     });
 
     const { env } = makeIsolatedEnv();
-    recordDirectoryTrustDecision({
-      workspaceRoot: workspace,
-      decision: "trusted",
-      sessionId: "notify-test",
-      env
-    });
+    trustFolderAsItIs({ workspaceRoot: workspace, env });
 
     let hookPromise: Promise<unknown> = Promise.resolve();
     const store = memoryNotifySettingsStore();
@@ -1018,7 +999,7 @@ describe("chat reads and lifecycle hooks", () => {
     const workspace = makeTempDir("omega-hooks-reads-");
     if (hooks !== undefined) writeHooksConfig(workspace, { hooks });
     const { env } = makeIsolatedEnv();
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "reads", env });
+    trustFolderAsItIs({ workspaceRoot: workspace, env });
     let running = 0;
     let most = 0;
     const readTool: ToolDefinition = {

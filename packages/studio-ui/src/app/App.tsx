@@ -37,7 +37,7 @@ import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
 import { useBootShellRelease } from "./boot-shell.js";
 import { visibleModal } from "./read-lifetime.js";
-import { isEmbedded } from "../connection/embed.js"; import { useKeyAskedLetsTextGo } from "../input/carried-text.js";
+import { isEmbedded } from "../connection/embed.js"; import { useKeyAskedLetsTextGo } from "../input/carried-text.js"; import { personKey } from "../connection/account.js";
 import { studioTelemetry } from "../telemetry/client.js";
 import { bucketEntryCount } from "../telemetry/scrub.js";
 
@@ -114,6 +114,8 @@ export function App(): ReactElement {
   const offline = look === "offline";
   const modal = seen && look === "card";
   const away = seen && !ready && !offline;
+  // Where people sign in, the card may be for another one: the names of the first one's chats, and what Home lists, are not shown behind it.
+  const covered = modal && personKey() !== "";
   // The project's name stays in the header while omega dev is away (the banner says so); it comes from the last info.
   const [project, setProject] = useState<string | undefined>();
   const named = connection.info?.project.name;
@@ -154,7 +156,7 @@ export function App(): ReactElement {
   const turnInputs = useFirstInputs(turnRun === undefined ? [] : [turnRun]);
   const turnInput = turnRun === undefined ? undefined : turnInputs.get(turnRun) ?? undefined;
   const turn = thread === undefined || shownTurn === undefined ? undefined : turnInput === undefined ? `Turn ${shownTurn.number}` : `Turn ${shownTurn.number} ${turnInput}`;
-  const title = pageTitle({ run, thread, entry: entry?.label, project });
+  const title = pageTitle(covered ? { run: undefined, thread: undefined, entry: undefined, project } : { run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
   // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus.
@@ -175,7 +177,7 @@ export function App(): ReactElement {
     <div className="studio" data-testid="studio" data-gate={gate.kind} data-banner={seen && (offline || look === "banner" || (ready && offerRefused !== undefined))}>
       {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
       {seen && (
-        <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
+        <Header project={project} {...(covered ? { entry: undefined, thread: undefined, turn: undefined, run: undefined } : { entry, thread, turn, run })} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
           theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu />}
             {screen.kind === "graph" && <StopAction />}{listsSchedules && <SchedulesAction />}<MonitorAction /></> : offline ? undefined : <ChangesStatus held />} />
       )}
@@ -188,7 +190,7 @@ export function App(): ReactElement {
       {seen && (
         <HeaderSlotContext.Provider value={slot}>
         <ModelGateContext.Provider value={models.gate}>
-        <div className="view" data-away={away} hidden={away && screen.kind !== "home"} {...(modal ? { inert: "", "aria-hidden": true } : {})}>
+        <div className="view" data-away={away} hidden={away && (screen.kind !== "home" || covered)} {...(modal ? { inert: "", "aria-hidden": true } : {})}>
           {screen.kind === "home" && <HomeScreen navigate={navigate} beforeSend={models.gate.beforeSend} onHelp={openHelp} />}
           {screen.kind === "projects" && <LazyProjectsScreen navigate={navigate} />}
           {screen.kind === "project" && <LazyProjectScreen key={screen.projectId} projectId={screen.projectId} navigate={navigate} />}
@@ -216,7 +218,7 @@ export function App(): ReactElement {
       )}
       {away && screen.kind !== "home" && !modal && (
         <main className="away-view" data-testid="away-view">
-          <h1 className="sr-only">{thread ?? entry?.label ?? "Studio"}</h1>
+          <h1 className="sr-only">{(covered ? undefined : thread ?? entry?.label) ?? "Studio"}</h1>
           <p className="muted">This view shows again once the page is connected to omega dev.</p>
         </main>
       )}

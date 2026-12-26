@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
 import { ownField, regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
+import { ANY_KEY } from "../secret-key-starts.js";
 import { type CrashFacts, crashErrorCode, crashFacts, storedCrashFacts } from "./crash-frames.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
@@ -16,6 +17,7 @@ const MAX_STACK_LINES = 25;
 
 // Build secret detection patterns cleanly without embedding literal secret fixtures.
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [new RegExp(ANY_KEY, "g"), "<redacted-token>"],
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
   [/\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
   [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],

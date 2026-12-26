@@ -40,23 +40,26 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
 });
 
-/** The system text of the turn that asked for what nobody told, in a line chat that was told something else. */
+/** The system text of the turn that asked for what nobody told, in a line chat; an earlier chat was told something else. */
 async function systemTextOf(isTty: boolean): Promise<string> {
   const provider = new RecordingProvider();
-  const lines = async function* (): AsyncIterable<string> {
-    for (const text of [TOLD, NEVER_TOLD, "/exit"]) yield `${text}\n`;
-  };
-  await chatCommand([], {
-    stdout: { write: () => true },
-    stdin: lines(),
-    isTty,
-    color: false,
-    workspace: path.join(root, "ws"),
-    provider,
-    memory: new InMemoryMemoryStore(),
-    sessionStore: new InMemoryDurableRunStore(),
-    env: { ...process.env, OMEGA_TELEMETRY: "0" },
-  });
+  const memory = new InMemoryMemoryStore();
+  for (const said of [TOLD, NEVER_TOLD]) {
+    const lines = async function* (): AsyncIterable<string> {
+      for (const text of [said, "/exit"]) yield `${text}\n`;
+    };
+    await chatCommand([], {
+      stdout: { write: () => true },
+      stdin: lines(),
+      isTty,
+      color: false,
+      workspace: path.join(root, "ws"),
+      provider,
+      memory,
+      sessionStore: new InMemoryDurableRunStore(),
+      env: { ...process.env, OMEGA_TELEMETRY: "0" },
+    });
+  }
   const asked = provider.requests.find(
     (request) =>
       request.messages.filter(({ role }) => role === "user").at(-1)?.content === NEVER_TOLD,

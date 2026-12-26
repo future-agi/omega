@@ -3,7 +3,7 @@
 // browser says the network went (offline: the page says the connection is lost and keeps the view) or came back (the
 // page asks the server again).
 
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import type { StudioConnection } from "./connection.js";
 import type { GateState } from "./gate.js";
 
@@ -20,9 +20,9 @@ interface ConnectionValue {
 const ConnectionContext = createContext<ConnectionValue | undefined>(undefined);
 
 export function ConnectionProvider({ connection, children }: { readonly connection: StudioConnection; readonly children: ReactNode }): ReactElement {
-  const [state, setState] = useState<{ gate: GateState; epoch: number }>({ gate: connection.gate, epoch: connection.epoch });
+  const [state, setState] = useState<{ gate: GateState; epoch: number; people: number }>({ gate: connection.gate, epoch: connection.epoch, people: connection.people });
   useEffect(() => {
-    const stop = connection.subscribe((gate, epoch) => setState({ gate, epoch }));
+    const stop = connection.subscribe((gate, epoch) => setState({ gate, epoch, people: connection.people }));
     if (connection.hasKey === false) {
       if (connection.gate.kind === "checking" && typeof connection.requireKey === "function") {
         void connection.requireKey();
@@ -38,7 +38,12 @@ export function ConnectionProvider({ connection, children }: { readonly connecti
   }, [connection]);
   const offered = useSyncExternalStore(connection.subscribeOffer, () => connection.offer !== undefined, () => connection.offer !== undefined);
   const offerRefused = useSyncExternalStore(connection.subscribeOffer, () => connection.offerRefused, () => connection.offerRefused);
-  return <ConnectionContext.Provider value={{ connection, gate: state.gate, epoch: state.epoch, offered, offerRefused }}>{children}</ConnectionContext.Provider>;
+  // Each person's views get a connection of their own (connection.ts forPerson): it never sends under the next one's key.
+  const own = useMemo(() => typeof connection.forPerson === "function" ? connection.forPerson() : connection, [connection, state.people]);
+  return <ConnectionContext.Provider value={{ connection: own, gate: state.gate, epoch: state.epoch, offered, offerRefused }}>
+    {/* Another person signed in on this page: every view starts anew, so nothing typed or read by the one before is on it. */}
+    <Fragment key={state.people}>{children}</Fragment>
+  </ConnectionContext.Provider>;
 }
 
 /** The connection when a provider is mounted, else undefined: for parts that also render on their own. */

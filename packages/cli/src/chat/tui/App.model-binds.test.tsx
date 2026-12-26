@@ -276,7 +276,7 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(lastFrame() ?? "").not.toContain(TEST_KEY);
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenCalledWith("together", TEST_KEY));
+    await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenCalledWith("together", TEST_KEY, expect.anything()));
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", TOGETHER_MODEL));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`✓ model → ${TOGETHER_MODEL}`));
     expect(lastFrame() ?? "").toContain(`✓ together API key saved. Switching to ${TOGETHER_MODEL}…`);
@@ -710,7 +710,7 @@ describe("/login <provider>: the key a person pastes there", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste your Together AI key"));
     await settle();
     await paste(stdin, lastFrame, TEST_KEY);
-    await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenLastCalledWith("together", TEST_KEY));
+    await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenLastCalledWith("together", TEST_KEY, expect.anything()));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Together AI is connected. Choose a model:"));
   });
 });

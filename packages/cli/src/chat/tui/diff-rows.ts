@@ -69,10 +69,17 @@ function digitsOf(files: readonly ChangedFile[]): number {
   return Math.max(2, String(largest).length);
 }
 
-/** Every changed line of the files, long ones broken at the edge. With more than one file each begins with its name. */
-export function diffRows(files: readonly ChangedFile[], width: number): readonly DiffRow[] {
-  const digits = digitsOf(files);
-  const blank = " ".repeat(2 * digits + 1);
+/**
+ * Every changed line of the files, long ones broken at the edge. With more than one file each begins with its name.
+ * `withoutNumbers`: they are not those of the file as it is now, so none is said.
+ */
+export function diffRows(
+  files: readonly ChangedFile[],
+  width: number,
+  withoutNumbers = false,
+): readonly DiffRow[] {
+  const digits = withoutNumbers ? 0 : digitsOf(files);
+  const blank = withoutNumbers ? "" : " ".repeat(2 * digits + 1);
   const room = Math.max(8, width - blank.length - 3);
   const number = (n: number | undefined): string => String(n ?? "").padStart(digits);
   return files.flatMap((file) => {
@@ -82,7 +89,10 @@ export function diffRows(files: readonly ChangedFile[], width: number): readonly
     const rows = lines.flatMap(({ kind, text, oldNo, newNo }): DiffRow[] =>
       wrapped(text, room).map((part, index) => ({
         kind,
-        numbers: index === 0 && kind !== "hunk" ? `${number(oldNo)} ${number(newNo)}` : blank,
+        numbers:
+          index === 0 && kind !== "hunk" && !withoutNumbers
+            ? `${number(oldNo)} ${number(newNo)}`
+            : blank,
         text: part,
       })),
     );
@@ -91,6 +101,13 @@ export function diffRows(files: readonly ChangedFile[], width: number): readonly
       ? rows
       : [{ kind: "file" as const, numbers: "", text: nameOnScreen(file.path) }, ...rows];
   });
+}
+
+/** The same without the marks of a diff: the numbers say where a stretch stands, and `…` that lines lie between two of them. */
+export function plainRows(rows: readonly DiffRow[]): readonly DiffRow[] {
+  return rows
+    .map((row) => (row.kind === "hunk" ? { ...row, text: "…" } : row))
+    .filter((row, at) => at > 0 || row.kind !== "hunk");
 }
 
 function withoutLines(file: ChangedFile): string {

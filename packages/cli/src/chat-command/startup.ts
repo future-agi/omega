@@ -151,7 +151,7 @@ export async function resolveChatCommandStartup(
         startup.context.json
           ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
           : formatOneShotStartupFailure(startup.context, startup.actionable),
-      );
+      ); if (!startup.context.json && io.stdout === undefined && process.stdout.isTTY !== true && process.stderr.isTTY === true) process.stderr.write(`omega chat: ${startup.actionable.summary.replace(/[^.!?]$/u, "$&.")} The message was not sent.\n`); // stdout goes into a file, and a person reads stderr
       return { kind: "exit", code: chatStartupFailureExitCode(startup.context) }; // 2 for a backend name it does not know
     }
     const shellIo = continuation === undefined ? io : { ...io, stdin: continuation };

@@ -184,7 +184,7 @@ export interface ChatBackgroundTask {
   task: string;
   status: ChatBackgroundTaskStatus;
   startedAt: string;
-  carriedTurns: number;
+  carriedTurns: number; /** The chat that it began in, whose messages it was given. An older version did not say. */ chat?: string; /** It goes on with its own conversation, and holds no messages of a chat. */ continued?: true; /** Its chat was deleted since: the model is given nothing of it (words-of-chats.ts). */ chatDeleted?: true; /** The program that runs it. */ window?: ProcessName; /** That window was left while it ran, so it runs no more. Only saved: the next start calls it stale. */ left?: true;
   promise: Promise<void>;
   /** Another open window runs it; in this process only. */ elsewhere?: true; /** True from the model's last answer until the lane has settled; in this process only. */
   answered?: boolean;
@@ -725,7 +725,7 @@ export function backgroundTaskFromRecord(
       ? (artifact !== undefined ? backgroundArtifactExecutionStatus(artifact) : undefined) ?? "stale"
       : record.status,
     startedAt: record.startedAt,
-    carriedTurns: record.carriedTurns,
+    carriedTurns: record.carriedTurns, ...(ownField(record, "chat") !== undefined ? { chat: record.chat } : {}), ...(ownField(record, "continued") === true ? { continued: true } : {}), ...(ownField(record, "chatDeleted") === true ? { chatDeleted: true } : {}), ...(ownField(record, "window") !== undefined ? { window: record.window } : {}),
     ...(ownField(record, "ranAt") !== undefined ? { ranAt: record.ranAt } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
@@ -775,7 +775,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     task: task.task,
     status: task.status,
     startedAt: task.startedAt,
-    carriedTurns: task.carriedTurns,
+    carriedTurns: task.carriedTurns, ...(ownField(task, "chat") !== undefined ? { chat: task.chat } : {}), ...(ownField(task, "continued") === true ? { continued: true } : {}), ...(ownField(task, "chatDeleted") === true ? { chatDeleted: true } : {}), ...(ownField(task, "window") !== undefined ? { window: task.window } : {}), ...(ownField(task, "left") === true ? { left: true } : {}),
     ...(ownField(task, "ranAt") !== undefined ? { ranAt: task.ranAt } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
@@ -870,7 +870,8 @@ export function buildBackgroundArtifactProvenance(
   };
 }
 
-export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean): string {
+/** `attempts`: those of a best-of task ({@link bestOfAttempts}), for the text only. */
+export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean, attempts: readonly ChatBackgroundTask[] = []): string {
   if (task === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason: "not_found" } })}\n`
@@ -888,6 +889,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   const execution = executionReceipt !== undefined ? { executionReceipt } : {};
   const executionRows = executionReceiptDetail(executionReceipt, task.status === "running");
   const executionTail = executionRows.length > 0 ? `${executionRows.join("\n")}\n` : "";
+  const attemptTail = attemptWorkLines(attempts, "  ").map((line) => `\n${line}`).join("");
   if (task.status === "running") {
     const wait = providerWaitOf(task);
     return json
@@ -913,14 +915,14 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
       : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
-        `\n${sourceLine}${executionTail}`;
+        `${attemptTail}\n${sourceLine}${executionTail}`;
   }
   if (task.status === "failed" || task.artifact === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
       : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
-        `\n${sourceLine}${executionTail}`;
+        `${attemptTail}\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
   const liveWorktree = backgroundObjectField(task, "worktree");
@@ -1149,7 +1151,8 @@ export function formatBackgroundCancelled(
   json: boolean,
   // W1-10 — abort is per-cancel truth: a running lane's model fetch dies with the signal
   // (abortedInFlight: true); a stale lane has no live run, so nothing was aborted.
-  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false }
+  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false },
+  attempts: readonly ChatBackgroundTask[] = [] // of a best-of task, for the text only
 ): string {
   const receipt = {
     protocol: BACKGROUND_LANE_PROTOCOL,
@@ -1209,6 +1212,7 @@ export function formatBackgroundCancelled(
     ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
     ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
       ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),
+    ...attemptWorkLines(attempts, "    "),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");
@@ -1517,3 +1521,26 @@ export function formatBackgroundReleasing(task: ChatBackgroundTask, json: boolea
     ? `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, reason: "worktree_releasing", status: task.status } })}\n`
     : `\n  Not resumed: ${task.id} — its worktree is being released (worktree_releasing, status ${task.status}). Try again in a few seconds.\n`;
 }
+
+/** The attempts of a best-of task, in the order they started; none for any other task. /tasks does not list them. */
+export function bestOfAttempts(task: ChatBackgroundTask | undefined, tasks: readonly ChatBackgroundTask[]): readonly ChatBackgroundTask[] {
+  const group = task?.bestOf;
+  return group?.role !== "group" ? [] : tasks.filter((entry) => entry.bestOf?.role === "attempt" && entry.bestOf.groupId === group.groupId);
+}
+
+/** Where the work of each attempt is when the best-of task itself has nothing to merge. An attempt that changed no file has no line. */
+function attemptWorkLines(attempts: readonly ChatBackgroundTask[], indent: string): string[] {
+  return attempts.flatMap((attempt) => {
+    const name = `${indent}attempt ${attempt.bestOf?.attempt ?? "?"} (${attempt.id}): `;
+    const finished = attempt.status === "done" ? attempt.artifact?.worktree : undefined;
+    if (finished !== undefined && [ownField(finished, "status"), finished.diffStat, finished.diffSummary].some((text) => (text ?? "").trim() !== "")) {
+      return [(attempt.artifact?.mergeReceipts?.length ?? 0) > 0 ? `${name}finished and merged` : `${name}finished; to merge it: /merge-task ${attempt.id}`];
+    }
+    const patch = attempt.recoveryPatch;
+    const checkout = attempt.worktree !== undefined && existsSync(attempt.worktree.path) ? attempt.worktree.path : undefined;
+    if (patch === undefined || patch.files === 0) return checkout === undefined ? [] : [`${name}its files are still in ${checkout}`];
+    const saved = `${name}saved in ${patch.path} (to take it: git apply <patch>)`;
+    return [checkout === undefined ? saved : `${saved}; its files are still in ${checkout}`];
+  });
+}
+import type { ProcessName } from "./process-name.js";

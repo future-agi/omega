@@ -42,13 +42,13 @@ A write that masks personal data says so in its result. The report lists masked 
 | The `memory_remember` tool of `memoryTools()` | `masked` in the tool result the model reads | The same two runtime and store settings |
 | Ingestion | `masked` on the receipt: `chunk <n>` fields and the kinds | `writeGate: { redactPii: false }` on the ingest, and on a store that screens |
 | Omega Agents' `memory_remember` | `masked` in the tool result the model reads | `memory.redactPii: false`, or `--memory-no-redact-pii` on the command line |
-| `omega chat`, in line mode and the TUI | One line after the turn, such as `memory: masked pii.email in 2 writes`, counting the run's writes and the chat's own (its project note, a learned convention, `remember` facts); `memoriesMasked` on each `--json` turn record; `masked` in the `remember` result. A `remember` fact that holds a span the secret screen masked in a tool result (`[REDACTED:secret.<id>]`, copied by the model) adds `secretsMasked` (the count and the detector ids) to the result and a second line, such as `memory: stored with 1 secret masked (github-token)` | No chat setting; the runtime and store settings above, in your own app |
+| `omega chat` | In line mode one line after the turn, such as `memory: masked pii.email in 2 writes`; in the full-screen chat `Omega did not save the e-mail address.` after a fact you asked it to remember, and in the list of all steps (`Ctrl+O`) for every other write; counting the run's writes and the chat's own (its project note, a learned convention, `remember` facts); `memoriesMasked` on each `--json` turn record; `masked` in the `remember` result. A `remember` fact that holds a span the secret screen masked in a tool result (`[REDACTED:secret.<id>]`, copied by the model) adds `secretsMasked` (the count and the detector ids) to the result and in line mode a second line, such as `memory: stored with 1 secret masked (github-token)` | No chat setting; the runtime and store settings above, in your own app |
 
 The agent reads the tool result, so it can tell the user what was masked and which setting keeps it.
 
 <details><summary>Source</summary>
 
-The report is `maskedMemoryWrite` in `packages/memory/src/stores/memory-store-write-gate.ts`. Each surface builds it in `packages/cli/src/memory-command.ts`, `packages/core/src/runtime-memory-write-screen.ts`, `packages/core/src/memory-tools.ts`, `packages/memory/src/ingest/pipeline.ts` and `packages/agent-harness/src/agents/memory.ts`. `omega chat` prints the line from the run's `memoriesMasked` and the records the chat writes itself (`packages/cli/src/chat/memory-masked-notice.ts`), and the `memory: stored with` line from the `remember` results' `secretsMasked` (`packages/cli/src/chat/tool-secret-notice.ts`, tested in `packages/cli/src/chat/tool-secret-notice.test.ts` and `packages/cli/src/chat/tui/live-controller-tool-secret-notice.test.ts`). The tests are `packages/memory/src/memory-write-masked-report.test.ts`, `packages/cli/src/memory-put-write-gate.test.ts`, `packages/core/src/runtime-memory-masked-report.test.ts`, `packages/agent-harness/src/agents/memory-write-gate.test.ts` and `packages/cli/src/chat/memory-masked-notice.test.ts`.
+The report is `maskedMemoryWrite` in `packages/memory/src/stores/memory-store-write-gate.ts`. Each surface builds it in `packages/cli/src/memory-command.ts`, `packages/core/src/runtime-memory-write-screen.ts`, `packages/core/src/memory-tools.ts`, `packages/memory/src/ingest/pipeline.ts` and `packages/agent-harness/src/agents/memory.ts`. `omega chat` prints the line from the run's `memoriesMasked` and the records the chat writes itself (`packages/cli/src/chat/memory-masked-notice.ts`, and for the full-screen chat `packages/cli/src/chat/tui/left-out-of-memory.ts`), and the `memory: stored with` line from the `remember` results' `secretsMasked` (`packages/cli/src/chat/tool-secret-notice.ts`, tested in `packages/cli/src/chat/tool-secret-notice.test.ts` and `packages/cli/src/chat/tui/live-controller-tool-secret-notice.test.ts`). The tests are `packages/memory/src/memory-write-masked-report.test.ts`, `packages/cli/src/memory-put-write-gate.test.ts`, `packages/core/src/runtime-memory-masked-report.test.ts`, `packages/agent-harness/src/agents/memory-write-gate.test.ts` and `packages/cli/src/chat/memory-masked-notice.test.ts`.
 
 </details>
 
@@ -118,7 +118,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2291`, `packages/core/src/runtime.ts:9591-9610`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
+`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2291`, `packages/core/src/runtime.ts:9628-9647`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
 
 </details>
 
@@ -140,6 +140,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.groq-key` | secret | `gsk_` and 20 or more characters |
 | `secret.xai-key` | secret | `xai-` and 20 or more characters |
 | `secret.huggingface-token` | secret | `hf_` and 30 or more characters |
+| `secret.known-key` | secret | The keys of about 70 more services by how they begin, for example `AQ.` (Google), `nvapi-`, `glpat-`, `lin_api_`, `cfut_` and `vcp_`, and any key right behind a written line break |
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
@@ -151,7 +152,7 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:265-650`.
+`packages/memory/src/guards/secret-scan.ts:349-782`.
 
 </details>
 
@@ -208,7 +209,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:651-694`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
+`packages/memory/src/guards/secret-scan.ts:783-826`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
 
 </details>
 
@@ -226,6 +227,6 @@ A poison preview is the matched phrase, cut at 60 characters. The gate first rep
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:283-288`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:143-180`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
+`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:367-372`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:143-180`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
 
 </details>

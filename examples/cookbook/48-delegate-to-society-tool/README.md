@@ -190,7 +190,7 @@ When a lane fails, the result says `ok: false` and carries an `answerConstraint`
 
 <details><summary>Source</summary>
 
-The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts:996-1143`. The `answerConstraint` for a failed lane: `packages/core/src/delegate-society-tool.ts:1018-1084`. Failed lanes are the members whose work threw: `packages/core/src/delegate-society-derive.ts:98-141`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9819-9822`.
+The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts:996-1143`. The `answerConstraint` for a failed lane: `packages/core/src/delegate-society-tool.ts:1018-1084`. Failed lanes are the members whose work threw: `packages/core/src/delegate-society-derive.ts:98-141`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9856-9859`.
 
 </details>
 

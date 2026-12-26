@@ -48,6 +48,8 @@ interface Thread {
   commandKept?: true;
   /** The thread stands in the middle of a step: only a run without an input goes on from there. */
   underWay?: true;
+  /** What the agent's process refuses the next request with, before it runs anything. */
+  refuses?: string;
 }
 
 /**
@@ -55,7 +57,12 @@ interface Thread {
  * `later` that checkpoint is a step behind the question, and the thread asks something there that the run has not recorded. With `ended`
  * the graph came to its end there, and the run was cut off when only that was still to be written.
  */
-async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = false) {
+async function cutOff(
+  sent: object = { resume: "yes" },
+  later?: string,
+  ended = false,
+  gone: "before the claim" | "with the claim" | "before the agent" | undefined = undefined,
+) {
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
   const root = await mkdtemp(path.join(tmpdir(), "studio-cut-off-answer-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -68,6 +75,13 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = 
     if (url.endsWith("/history")) return Response.json({ error: "unsupported" }, { status: 404 });
     if (url.endsWith("/replay")) replayed.push(body.checkpointId);
     else requests.push(body);
+    if (thread.refuses !== undefined) {
+      const code = thread.refuses;
+      delete thread.refuses;
+      return new Response(frame("error", { message: "Not this answer", code }), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    }
     const asks = requests.length === 1;
     if (requests.length === 2 && later !== undefined)
       Object.assign(thread, {
@@ -115,6 +129,9 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = 
           });
     if (!cut.next) return run(attempt.options);
     cut.next = false;
+    // The agent got the answer, or not: the server is gone before it has heard anything of it.
+    if (gone === "before the agent")
+      return Promise.reject(new StudioWorkerExited(12345, null, "SIGKILL", "exit"));
     return new Promise((_, reject) => {
       const onEvent: typeof attempt.options.onEvent = async (event) => {
         await attempt.options.onEvent?.(event);
@@ -187,6 +204,17 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = 
   expect(run.status).toBe("waiting");
   const at = `/studio/v1/runs/${encodeURIComponent(run.id)}`;
   cut.next = true;
+  if (gone === "before the claim" || gone === "with the claim") {
+    // The write of the claim gets no answer any more: whether it is there, nobody knows.
+    const { runs } = devStore;
+    const saveIf = runs.saveIf!.bind(runs);
+    runs.saveIf = async (...save) => {
+      cut.next = false;
+      runs.saveIf = saveIf;
+      if (gone === "with the claim") await saveIf(...save);
+      throw new Error("The connection is gone");
+    };
+  }
   const answered = client.send("POST", `${at}/resume`, {
     checkpointId: run.lastCheckpointId,
     command: sent,
@@ -218,6 +246,18 @@ async function cutOff(sent: object = { resume: "yes" }, later?: string, ended = 
       );
     },
     status: async () => (await client.getRun(run.id)).status,
+    /** The rows of the run as a server left them that died while a decision held them. */
+    heldSince: (at: string) =>
+      devStore.sqlite
+        .prepare(
+          "UPDATE studio_interrupts SET status = 'resolving', claim_id = 'receipt_gone', updated_at = ? WHERE run_id = ?",
+        )
+        .run(at, run.id),
+    waits: async () => {
+      const path = `/studio/v1/interrupts?status=pending&runId=${encodeURIComponent(run.id)}`;
+      const list = await client.send<{ interrupts: Array<{ checkpointId: string }> }>("GET", path);
+      return list.interrupts.length;
+    },
   };
 }
 const resumes = (value: unknown, more: object = {}) => ({
@@ -233,6 +273,59 @@ describe("Continue of a run that was cut off after its answer", () => {
       resumes("yes"),
     ]);
     expect(replayed).toEqual([]);
+  });
+
+  it("takes an answer for a question that a decision held when its server went away, and lists it once", async () => {
+    const { answer, heldSince, requests, waits, status } = await cutOff();
+    heldSince(new Date().toISOString());
+    await expect(answer("no")).rejects.toMatchObject({ code: "idempotency_in_flight" });
+    heldSince("2026-01-01T00:00:00.000Z");
+    expect(await waits()).toBe(1);
+    await answer("no");
+    await vi.waitFor(async () => expect(await status()).toBe("succeeded"));
+    expect(requests.at(-1)!.resume).toEqual(resumes("no"));
+    expect(await waits()).toBe(0);
+  });
+
+  it("closes it when the run has gone on and waits for something else", async () => {
+    const { goOn, heldSince, waits } = await cutOff();
+    heldSince("2026-01-01T00:00:00.000Z");
+    expect((await goOn()).status).toBe("succeeded");
+    expect(await waits()).toBe(0);
+  });
+
+  it("knows the answer of a run that was cut off before the agent had said anything", async () => {
+    for (const gone of ["before the claim", "with the claim", "before the agent"] as const) {
+      const { goOn, requests, replayed } = await cutOff(undefined, undefined, false, gone);
+      expect(requests.length, gone).toBe(1);
+      expect((await goOn()).status, gone).toBe("succeeded");
+      expect(requests.at(-1)!.resume).toEqual(resumes("yes"));
+      expect(replayed).toEqual([]);
+    }
+    const used = await cutOff(undefined, undefined, false, "before the agent");
+    Object.assign(used.thread, {
+      head: "sdk-2",
+      open: [],
+      parents: { "sdk-1": null, "sdk-2": "sdk-1" },
+    });
+    expect((await used.goOn()).status).toBe("succeeded");
+    expect(used.requests.at(-1)).toMatchObject({ resume: null, input: null });
+    expect(used.replayed).toEqual([]);
+  });
+
+  it("stays as it was when the graph refuses to go on before anything ran", async () => {
+    for (const code of ["invalid_resume_command", "unsupported_resume"]) {
+      const { goOn, thread, status, requests } = await cutOff();
+      thread.refuses = code;
+      await expect(goOn()).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("Nothing ran"),
+        details: { refusal: "bridge_resume_refused_before_execution" },
+      });
+      expect(await status()).toBe("interrupted");
+      expect((await goOn()).status).toBe("succeeded");
+      expect(requests.at(-1)!.resume).toEqual(resumes("yes"));
+    }
   });
 
   it("goes on without it once the thread is behind the question, or waits for something else there", async () => {
@@ -318,6 +411,25 @@ describe("Continue of a run that was cut off after its answer", () => {
     expect([requests.length, replayed, await status()]).toEqual([before, [], "interrupted"]);
     await another();
     await expect(goOn()).rejects.toMatchObject({ details: { refusal: "newer_run_on_thread" } });
+  });
+
+  it("does not go back behind a newer run of the thread", async () => {
+    for (const ended of [true, false]) {
+      const { thread, goOn, another, requests, replayed, status } = await cutOff(
+        undefined,
+        "sdk-2",
+        ended,
+      );
+      thread.open = [];
+      await another();
+      Object.assign(thread, { head: "sdk-5", parents: { ...thread.parents, "sdk-5": "sdk-2" } });
+      const before = requests.length;
+      await expect(goOn()).rejects.toMatchObject({
+        status: 409,
+        details: { refusal: "newer_run_on_thread" },
+      });
+      expect([requests.length, replayed, await status()]).toEqual([before, [], "interrupted"]);
+    }
   });
 
   it("goes on after an edit of a subgraph, whose state is its own", async () => {

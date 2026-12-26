@@ -41,12 +41,9 @@ const ORDINARY = [
   "how do i clean my shoes?",
   "why is the sky blue?",
 ];
-const CHAT = [
-  "my landlord is Mr Okafor and he likes gardens",
-  "my sister lives in Lisbon",
-  ...ORDINARY,
-  LANDLORD,
-];
+/** Told in a chat before: what stands in the same chat is read there, and no note says it again. */
+const BEFORE = ["my landlord is Mr Okafor and he likes gardens", "my sister lives in Lisbon"];
+const CHAT = [...ORDINARY, LANDLORD];
 
 let home: string;
 beforeEach(() => {
@@ -119,17 +116,22 @@ describe("what a chat recalls before a turn", () => {
 
   it("costs one request a message in a line chat with a history, and an ordinary question is not tied to the notes", async () => {
     const model = newModel();
-    const code = await chatCommand(["--no-tui", "--model", "m", "--session", "s"], {
-      stdout: { write: () => true },
-      isTty: false,
-      provider: model,
-      workspace: home,
-      stdin: (async function* () {
-        yield* CHAT;
-        yield "/exit";
-      })(),
-    });
-    expect(code).toBe(0);
+    for (const [session, messages, provider] of [
+      ["before", BEFORE, newModel()],
+      ["s", CHAT, model],
+    ] as const) {
+      const code = await chatCommand(["--no-tui", "--model", "m", "--session", session], {
+        stdout: { write: () => true },
+        isTty: false,
+        provider,
+        workspace: home,
+        stdin: (async function* () {
+          yield* messages;
+          yield "/exit";
+        })(),
+      });
+      expect(code).toBe(0);
+    }
     expect(model.requests.filter(isChoice)).toEqual([]);
     expect(model.requests).toHaveLength(CHAT.length);
     const tied = CHAT.filter((_, index) =>
@@ -148,7 +150,7 @@ describe("what a chat recalls before a turn", () => {
       env: {},
     });
     try {
-      for (const message of CHAT) {
+      for (const message of [...BEFORE, ...CHAT]) {
         const response = await fetch(`${server.url}/api/chat`, {
           method: "POST",
           headers: {
@@ -165,11 +167,10 @@ describe("what a chat recalls before a turn", () => {
       await server.close();
     }
     expect(model.requests.filter(isChoice)).toEqual([]);
-    expect(model.requests).toHaveLength(CHAT.length);
-    const tied = CHAT.filter((_, index) =>
-      JSON.stringify(model.requests[index]!.messages).includes(ONLY_FROM_NOTES),
-    );
-    expect(tied).toEqual([LANDLORD]);
-    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Mr Okafor");
+    const sent = model.requests.map(({ messages }) => JSON.stringify(messages));
+    expect(sent).toHaveLength(BEFORE.length + CHAT.length);
+    // Its notes are of this one chat, where the person's words stand: the last question is answered from those.
+    expect(sent.filter((request) => request.includes(ONLY_FROM_NOTES))).toEqual([]);
+    expect(sent.at(-1)?.split("Mr Okafor")).toHaveLength(2);
   });
 });

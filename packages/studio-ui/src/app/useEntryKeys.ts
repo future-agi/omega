@@ -80,7 +80,8 @@ export function useEntryKeys(actions: EntryKeyActions): void {
       const mod = event.metaKey || event.ctrlKey;
       const target = event.target as { closest?: (selector: string) => unknown } | null;
       const typing = target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null;
-      if (mod && event.key === "Enter") { event.preventDefault(); act.primary(); return; }
+      // Held down it does so once: Continue would pass the next stop too, and a sent answer would start a run (input/held-key.ts).
+      if (mod && event.key === "Enter") { event.preventDefault(); if (!event.repeat) act.primary(); return; }
       if (act.subagents !== undefined && isSubagentsShortcut(event)) { event.preventDefault(); act.subagents(); return; }
       if (typing) return;
       if (mod && event.key === ".") { event.preventDefault(); act.cancel(); return; }

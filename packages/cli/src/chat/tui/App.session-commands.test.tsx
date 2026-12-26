@@ -116,9 +116,9 @@ describe("session-mutating commands never run under live work", () => {
       });
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the earlier answer stays on screen"));
       await submitLine(stdin, lastFrame, command);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`${command} not run`));
+      await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(`Press Esc to stop it, then type ${command} again.`));
       const frame = lastFrame() ?? "";
-      expect(frame).toContain("agent working is still running");
+      expect(frame).not.toContain("agent working is still running"); // no word of ours for what runs
       expect(frame).toContain("the earlier answer stays on screen");
       expect(controller.dispatched).toEqual([]);
     });
@@ -136,7 +136,7 @@ describe("session-mutating commands never run under live work", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     controller.fire((h) => h.onStatus({ busy: true, statusLabel: "agent working" }));
     await submitLine(stdin, lastFrame, "/resume 2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/resume not run"));
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Press Esc to stop it, then type /resume again."));
     await pause();
     expect(controller.dispatched).toEqual([]);
     expect(lastFrame() ?? "").not.toContain("old question");
@@ -144,7 +144,7 @@ describe("session-mutating commands never run under live work", () => {
 });
 
 describe("session-mutating commands while the session is only starting", () => {
-  it("/new is refused with 'wait for the ready prompt' (Esc does not end startup); /clear still clears the view", async () => {
+  it("/new has to wait a moment (Esc does not end the start); /clear still clears the view", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
@@ -154,14 +154,13 @@ describe("session-mutating commands while the session is only starting", () => {
     });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("an early startup line"));
     await submitLine(stdin, lastFrame, "/new");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/new not run"));
-    expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Wait for the ready prompt");
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Omega is still starting. Type /new again in a moment."));
     expect(lastFrame() ?? "").not.toContain("starting is still running");
     expect(controller.dispatched).toEqual([]);
     await submitLine(stdin, lastFrame, "/clear");
-    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("transcript view cleared"));
+    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("The screen is empty again."));
     expect(screenAfterLastRemount(lastFrame() ?? "")).not.toContain("an early startup line");
-    expect(lastFrame() ?? "").not.toContain("/clear not run");
+    expect(lastFrame() ?? "").not.toContain("Type /clear again");
   });
 });
 
@@ -174,7 +173,7 @@ describe("a remote session applies the same rule before its server shortcut", ()
       controller.fire((h) => h.onStatus({ busy: true, statusLabel: "agent working" }));
       await submitLine(stdin, lastFrame, command);
       const label = command === "/continue s-old" ? "/resume" : command;
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`${label} not run`));
+      await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(`Press Esc to stop it, then type ${label} again.`));
       await pause();
       expect(controller.dispatched).toEqual([]);
     });
@@ -212,7 +211,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     await vi.waitFor(() => {
       const screen = screenAfterLastRemount(lastFrame() ?? "");
       expect(screen).toContain("old answer about parsers");
-      expect(screen).toContain("resumed session s-old (1 turn restored)");
+      expect(screen).toContain("Your chat is open again: 1 message answered.");
       expect(screen).not.toContain("current session reply");
     });
     expect(controller.dispatched).toEqual(["/resume s-old"]);
@@ -246,11 +245,40 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("it was not opened"));
     await pause();
     expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("current session reply");
-    expect(lastFrame() ?? "").not.toMatch(/old answer about parsers|resumed session/u);
+    expect(lastFrame() ?? "").not.toMatch(/old answer about parsers|open again/u);
     mayOpen = true;
     await submitLine(stdin, lastFrame, "/resume 1");
-    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("resumed session s-old (1 turn restored)"));
-    expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("old answer about parsers");
+    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("old answer about parsers"));
+    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("switched"));
+    await pause();
+    // The command has said it; nothing says it a second time.
+    expect(screenAfterLastRemount(lastFrame() ?? "")).not.toContain("open again");
+  });
+
+  it("/resume says that the chat is open also when the command was quicker than its messages", async () => {
+    const store = {};
+    bindLiveChatSession(store, { sessionId: "s-now", recordId: "r-now" });
+    const controller = scriptedController({
+      sessions: [
+        { id: "s-now", turns: 1, createdAt: "2026-09-23T10:00:00Z", current: true },
+        { id: "s-old", turns: 1, createdAt: "2026-09-22T10:00:00Z", current: false }
+      ]
+    });
+    controller.loadSessionTranscript = async () => {
+      await pause();
+      await pause();
+      return [{ id: "o1", role: "user", text: "old question about parsers" }, { id: "o2", role: "assistant", text: "old answer about parsers" }];
+    };
+    controller.dispatchSlash = async () => {
+      switchLiveChatSession(store, { sessionId: "s-old", recordId: "r-old" });
+      controller.fire((h) => h.onMessage({ id: "cmd", role: "system", text: "Your chat is open again: 1 message answered." }));
+    };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitLine(stdin, lastFrame, "/resume 1");
+    await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("old answer about parsers"));
+    await pause();
+    expect(screenAfterLastRemount(lastFrame() ?? "").match(/open again/gu)).toHaveLength(1);
   });
 
   it("/resume <n> of a /compact-folded session counts turns, and the summary row is no turn", async () => {
@@ -276,7 +304,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     await vi.waitFor(() => {
       const screen = screenAfterLastRemount(lastFrame() ?? "");
       expect(screen).toContain("answer 4");
-      expect(screen).toContain("resumed session s-fold (2 turns restored, 2 summarized)");
+      expect(screen).toContain("Your chat is open again: 2 messages answered, 2 summarized.");
     });
     expect(screenAfterLastRemount(lastFrame() ?? "")).not.toContain("5 messages");
   });
@@ -300,7 +328,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitLine(stdin, lastFrame, "/resume 1");
     await vi.waitFor(() => {
-      expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("resumed session s-legacy (1 turn restored, plus a summary of earlier turns)");
+      expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("Your chat is open again: 1 message answered, plus a summary of earlier turns.");
     });
   });
 

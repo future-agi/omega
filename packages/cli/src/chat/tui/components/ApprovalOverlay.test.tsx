@@ -160,7 +160,7 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     /** The rows without colour and without the mark: what must not move. */
     const still = (): string => (lastFrame() ?? "").split(new RegExp(`${ESC}\\[[0-9;]*m`, "g")).join("").replace("❯", " ");
     const before = still();
-    for (const choice of CHOICES) expect(before.split("\n").map((row) => row.trimEnd())).toContain(`   ${choice}`);
+    for (const choice of CHOICES) expect(before.split("\n").map((row) => row.trimEnd())).toContain(`  ${choice}`);
     await promptTakesEnter();
     for (const [key, marked] of [[UP, "❯ Yes No"], [DOWN, "Yes ❯ No"], [DOWN, `No ❯ ${CHOICES[2]}`], [DOWN, `${CHOICES[2]} ❯ ${CHOICES[3]}`]] as const) {
       stdin.write(key);
@@ -832,7 +832,8 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
     expect(frame).not.toContain(requestedAt);
     expect(frame).not.toMatch(/T\d{2}:\d{2}:\d{2}/);
     // The question is whole: nothing is drawn over it.
-    expect(plain(frame.split("\n")[0]!).trim()).toBe("Omega wants to run rm -rf /tmp/build && pnpm install");
+    const first = frame.split("\n").find((row) => plain(row).trim() !== "") ?? "";
+    expect(plain(first).trim()).toBe("Omega wants to run rm -rf /tmp/build && pnpm install");
   });
 
   it("names the queued remainder without showing a second command", () => {

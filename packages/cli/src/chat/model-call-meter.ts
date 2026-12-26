@@ -94,9 +94,10 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
 
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
-    const pricing = modelCallPricing(leaf, context, request);
-    const { call: asked, ...identity } = pricing;
-    options.beforeCall?.(pricing);
+    const asPlanned = modelCallPricing(leaf, context, request);
+    const { call: asked } = asPlanned;
+    const isOther = leaf.id !== context.providerId;
+    options.beforeCall?.(asPlanned);
     const account = ModelCallAccount.current();
     const billing = openGatewayCallBilling();
     let finished = false;
@@ -105,6 +106,9 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       finish(reported: ModelUsage | undefined, completed: boolean, response?: unknown): void {
         if (finished) return;
         finished = true;
+        // A default can go on with another model during the call (previous-default-model.ts): that one is paid.
+        const pricing = { ...modelCallPricing(leaf, context), ...(asked === undefined ? {} : { call: asked }) };
+        const { call: _asked, ...identity } = pricing;
         // A gateway can bill a call whose tokens it does not report: its cost still counts.
         const usage = reported ?? (billing.billed() ? {} : undefined);
         if (usage === undefined) {
@@ -118,7 +122,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
           usage: own,
           completed,
           ...identity,
-          ...(leaf.id !== context.providerId ? { otherProvider: true as const } : {}),
+          ...(isOther ? { otherProvider: true as const } : {}),
           ...servedModel(response),
           agentId: typeof request.agent?.id === "string" ? request.agent.id : "other",
         };

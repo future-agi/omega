@@ -8,6 +8,7 @@
  * this component never invokes it — the live controller wires the real interrupt to the selected row.
  */
 import { Box, Text, useInput } from "ink";
+import { usePasteForMessage } from "../picker-input.js";
 import type { WithTheme } from "../types.js";
 import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
 import { formatHostResourceUsage, type HostResourceUsage } from "../../process-resource-usage.js";
@@ -135,7 +136,9 @@ export interface ProcessPanelProps extends WithTheme {
  */
 export function ProcessPanel({ theme, processes, resources, selectedId, onCancel, onKey }: ProcessPanelProps) {
   const summary = summarizeProcesses(processes);
+  const isPaste = usePasteForMessage();
   useInput((input, key) => {
+    if (isPaste(input)) return;
     const action = processPanelKeyAction(input, key);
     if (action.kind !== "noop") { onKey?.(action); }
   }, { isActive: onKey !== undefined });

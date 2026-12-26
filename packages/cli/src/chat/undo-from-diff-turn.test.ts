@@ -24,7 +24,7 @@ import {
   type ToolCall,
 } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { trustFolderAsItIs } from "./trusted-folder.test-helper.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiApprovalRequest, TuiEventHandlers } from "./tui/types.js";
 import type { UndoPlan } from "./undo-plan.js";
@@ -106,12 +106,7 @@ async function chat(
     else writeFileSync(path.join(workspace, name), content);
   }
   execFileSync("git", ["init", "--quiet", workspace]);
-  recordDirectoryTrustDecision({
-    workspaceRoot: workspace,
-    decision: "trusted",
-    sessionId: "ceremony",
-    env: process.env,
-  });
+  trustFolderAsItIs({ workspaceRoot: workspace });
   const messages: string[] = [];
   const cards: TuiApprovalRequest[] = [];
   let settled = 0;

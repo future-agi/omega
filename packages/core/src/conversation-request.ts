@@ -368,6 +368,20 @@ function isRunInput(message: Message): boolean {
   );
 }
 
+/**
+ * What a run has to answer when its transcript ends with its input or with a later message of the user's: the words without what the program
+ * added to them, and no picture or file. Undefined behind anything else, such as a tool's result.
+ */
+export function messageToAnswer(
+  messages: readonly Message[],
+): { readonly words: string; readonly isOfUser: boolean } | undefined {
+  const last = messages.at(-1);
+  if (last?.role !== "user") return undefined;
+  const isOfUser = isConversationTurn(last) && !isSteerByAnother(last);
+  if (!isOfUser && last !== runInputByTranscript.get(messages)) return undefined;
+  return { words: conversationTurnText(userWords(last)).trim(), isOfUser };
+}
+
 /** The user's own turns that the run with this transcript began with, oldest first; undefined for a transcript no run recorded. */
 export function conversationUserTurns(
   messages: readonly Message[],

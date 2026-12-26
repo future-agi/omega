@@ -1076,7 +1076,7 @@ export async function resolveConnectBackend(
       : undefined;
     return {
       ok: true,
-      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, meta: credential.meta, ...(credential.authMode === "oauth" ? { elsewhere: otherServerFor(vendor, env, credential.meta), renewalCutOff: () => cutOffRenewals.has(credential) } : { models: async () => await (await import("./model-list-refresh.js")).modelsForKey({ vendor, baseUrl: vendorBaseUrl(vendor, VENDOR_PROFILES[vendor], env, credential), key: credential.secret.reveal() }, env, options.fetch ?? fetch) }), ...(place === "connect" ? endedRecord(store, vendor, credential, held) : {}) }),
+      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held, meta: credential.meta, ...(credential.authMode === "oauth" ? { ...(vendor === "github-copilot" ? { models: async () => await (await import("./copilot-models.js")).copilotModels(credential, env, options.fetch ?? fetch) } : {}), elsewhere: otherServerFor(vendor, env, credential.meta), renewalCutOff: () => cutOffRenewals.has(credential) } : { models: async () => await (await import("./model-list-refresh.js")).modelsForKey({ vendor, baseUrl: vendorBaseUrl(vendor, VENDOR_PROFILES[vendor], env, credential), key: credential.secret.reveal() }, env, options.fetch ?? fetch) }), ...(place === "connect" ? endedRecord(store, vendor, credential, held) : {}) }),
       authMode: credential.authMode,
       source,
       model,
@@ -1305,7 +1305,7 @@ function credentialPrincipal(
  * reach a model server that is not on localhost; every other vendor, and Ollama with the variable unset or
  * blank, keeps the profile's address.
  */
-function vendorBaseUrl(
+export function vendorBaseUrl(
   vendor: ConnectVendor,
   profile: VendorProfile,
   env: NodeJS.ProcessEnv,

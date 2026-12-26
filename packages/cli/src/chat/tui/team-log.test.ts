@@ -18,7 +18,13 @@ import { TeamBoards } from "./team-boards.js";
 import { drawTeam, FIRST_VIEW, type TeamView } from "./team-draw.js";
 import { teamText } from "./error-safety.js";
 import { openedView, pressTeam } from "./team-keys.js";
-import { readTeamLogs, TeamLogPlayer, TeamLogWriter, type TeamLogPlace } from "./team-log.js";
+import {
+  maskedTexts,
+  readTeamLogs,
+  TeamLogPlayer,
+  TeamLogWriter,
+  type TeamLogPlace,
+} from "./team-log.js";
 import type { TeamBoardModel } from "./team-rows.js";
 import {
   cleaned,
@@ -181,6 +187,61 @@ describe("a team on another day", () => {
     vi.restoreAllMocks();
     expect(most).toBe(0);
   });
+
+  it.each([
+    ["a quote", 'pa"ss-word-of-ann'],
+    ["a backslash", "pa\\ss-word-of-ann"],
+    ["a tab", "pa\tss-word-of-ann"],
+  ])(
+    "keeps no key with %s in it, in what the person asked, in a task, a question, the answer, or a field that is not drawn",
+    (_, word) => {
+      known.registerHeldSecretValues([word]);
+      const at = 1_800_000_000_000;
+      const boards = new TeamBoards(() => ({ text: `sign in with ${word} and look`, at }), {
+        ...place,
+        mask: maskedTexts,
+      });
+      boards.messageBegan();
+      const to = cleaned({
+        onSocietyBoardEvent: (event) => boards.event(event),
+        onTeamWatch: (event) => boards.watch(event),
+      });
+      to.onTeamWatch({ kind: "forming", at, talk: true, helperLimitMs: 180_000 });
+      to.onSocietyBoardEvent({
+        protocol: "omega-society-tree-event/v0",
+        runId: "r",
+        sequence: 1,
+        timestamp: new Date(at + 10).toISOString(),
+        kind: "agent.task.delegated",
+        nodeId: "n",
+        metadata: {
+          memberId: "m1",
+          subtaskId: "s",
+          role: "reader",
+          objective: `Use ${word}`,
+          specialistRoleDescription: `Covers the work the team left unmet: ${word}`,
+        },
+      });
+      const of = { memberId: "m1", partId: "s", task: `Use ${word}` };
+      to.onTeamWatch({
+        kind: "ask",
+        at: at + 20,
+        of,
+        id: "a1",
+        to: "m2",
+        question: `Is it ${word}?`,
+        context: word,
+      });
+      boards.messageEnded("ended", `It was ${word}.`);
+      const folder = place.directory();
+      const all = readdirSync(folder)
+        .map((name) => readFileSync(path.join(folder, name), "utf8"))
+        .join("");
+      expect(all).toContain("sign in with");
+      for (const written of [word, JSON.stringify(word).slice(1, -1)])
+        expect(all).not.toContain(written);
+    },
+  );
 
   it("writes nothing through a folder that is a link, nor what cannot be masked, and goes on working", () => {
     const elsewhere = path.join(root, "elsewhere");

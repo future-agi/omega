@@ -562,6 +562,12 @@ export async function executeBridgeRun(
         "command.update names a channel more than once, and a channel without a reducer takes one value per step (LangGraph's InvalidUpdateError). Name it once, or declare a reducer for it.",
         400, { field: "command.update", refusal: "bridge_command_update_repeated_key" });
     }
+    // Whatever else the graph refused before it ran anything: the run stays where it was, and can be answered or continued again.
+    if (!began && !replay && !recoveringEdit && next?.done === false && next.value.kind === "error"
+      && (next.value.code === "invalid_resume_command" || next.value.code === "unsupported_resume")) {
+      throw new StudioProtocolError("invalid_run", `${boundedLine(next.value.message, context.hidden)}. Nothing ran, and the run is as it was.`, 409,
+        { refusal: "bridge_resume_refused_before_execution", code: next.value.code });
+    }
     if (next?.done && next.value !== undefined) {
       if (next.value.status === "busy") throw new StudioProtocolError("thread_busy", "The agent's thread is busy", 409,
         { refusal: "bridge_thread_busy_before_execution" });

@@ -105,7 +105,7 @@
       "packages/core/src/workflow.ts:855-869": [{ "text": "private async childStoreWrite(runId: string, traceId: string, what: string, write: () => Promise<void>): Promise<boolean> {", "sha": "504e5d2c7574" }],
       "packages/core/src/workflow.ts:911-914": [{ "text": "this.durability = options.durability === undefined ? \"sync\" : options.durability;", "sha": "42ced3014583" }],
       "packages/core/src/workflow.ts:917-920": [{ "text": "if (options.childCheckpointsRunId !== undefined && (typeof options.childCheckpointsRunId !== \"string\" || options.childCheckpointsRunId === \"\")) {", "sha": "04a02402c8e7" }],
-      "packages/core/src/workflow.ts:963-1020": [{ "text": "async run(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {", "sha": "6735e9f03ce4" }]
+      "packages/core/src/workflow.ts:963-1020": [{ "text": "async run(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {", "sha": "c6893c562976" }]
     }
   }
 }

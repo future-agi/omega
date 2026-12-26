@@ -80,7 +80,12 @@ describe("what the teams of a turn gave back", () => {
       { tool: "run_task_tree", part: "two", text: "tabs", note: "not finished" },
       { tool: "run_task_tree_direct", part: "Join", text: "both" },
       { tool: "delegate_to_society", text: "the third" },
-      { tool: "wide_research", part: "a", text: "one" },
+      {
+        tool: "wide_research",
+        part: "a",
+        text: "one",
+        note: "from what the model knows, nothing was looked up",
+      },
       {
         tool: "run_orchestration_script",
         part: "osr-abc",

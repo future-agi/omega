@@ -12,10 +12,15 @@ export const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[
   [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
   // Qwen, the same page: the workspace of the key may not call the model.
   [403, /Model\.AccessDenied|Model access denied/],
+  // GitHub Copilot for a model that the account does not have, and for one that answers at another address only:
+  // github.com/github/copilot-cli/issues/1637.
+  [400, /"code"\s*:\s*"(?:model_not_supported|unsupported_api_for_model)"/],
   // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
   [403, /"code"\s*:\s*"model_not_found"/],
   // docs.z.ai/api-reference/api-code: Unknown Model.
   [400, /"code"\s*:\s*"?1211\b/],
+  // Google: the free plan does not have the model (usage-limit-error.ts, `isNotInPlan`).
+  [429, /\bquota\b[^]{0,600}?\blimit: 0\b(?!\.\d)/iu],
   // openrouter.ai/docs/api/reference/errors-and-debugging: `error.code` is the HTTP status, and 404 is "The requested resource
   // (model, file, etc.) does not exist". A chat request names no resource but the model.
   [404, /"code"\s*:\s*404\b/],

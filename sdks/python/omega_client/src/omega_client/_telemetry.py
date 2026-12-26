@@ -1,4 +1,4 @@
-"""Privacy-first PostHog product analytics and scrubbed crash reporting for omega-client.
+"""Privacy-first PostHog product analytics and crash reporting for omega-client.
 
 Zero third-party dependencies (Python 3.10+ stdlib only):
 - Respects OMEGA_TELEMETRY=0/false/off/no/disabled, DO_NOT_TRACK=1/true/yes/on,
@@ -6,15 +6,16 @@ Zero third-party dependencies (Python 3.10+ stdlib only):
 - Safe no-op (0 network requests, 0 disk writes) when opted out or no PostHog key is set
   (OMEGA_POSTHOG_KEY unset and none baked in by the release build).
 - Non-blocking background daemon worker thread with exit flush capped at <= 0.5s.
-- Strict per-event property allow-list and stack/message scrubber (no prompts, traces, paths, URLs, emails, or secrets).
+- Strict per-event property allow-list, and each value has to have a known form. Of an error only its class, a known code and
+  the frames in this package are sent: its text can repeat what somebody typed.
 """
 from __future__ import annotations
 
 import atexit
+import errno
 import functools
 import hashlib
 import json
-import math
 import os
 import platform
 import queue
@@ -92,35 +93,6 @@ EVENT_ALLOWLIST: dict[str, frozenset[str]] = {
     }),
 }
 
-_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE), "<redacted-auth>"),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b"), "<redacted-jwt>"),
-    (re.compile(r"\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b"), "<redacted-token>"),
-    (re.compile(r"\b(?:phc|phx)_[A-Za-z0-9_-]{10,}\b"), "<redacted-token>"),
-    (re.compile(r"\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{12,}\b"), "<redacted-token>"),
-    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), "<redacted-token>"),
-    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "<redacted-token>"),
-    (re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"), "<redacted-token>"),
-    (re.compile(r"\b(?:npm|pypi|studio|omega)[-_][A-Za-z0-9_-]{12,}\b", re.IGNORECASE), "<redacted-token>"),
-    (
-        re.compile(
-            r"""\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\s*[:=]\s*["']?[^\s"',;})]{4,}["']?""",
-            re.IGNORECASE,
-        ),
-        "<redacted-secret>",
-    ),
-    (re.compile(r"([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+", re.IGNORECASE), r"\1<redacted>"),
-)
-
-_URL_RE = re.compile(r"\b(?:https?|wss?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?|amqps?|ftps?|mysql|file)://[^\s)'\"<>]+", re.IGNORECASE)
-_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-_UNIX_HOME_RE = re.compile(r"(?:/Users|/home)/[^/\s:)'\"]+")
-_UNIX_ROOT_RE = re.compile(r"/root(?=/|$)")
-_WIN_HOME_RE = re.compile(r"[A-Za-z]:\\Users\\[^\\\s:)'\"]+", re.IGNORECASE)
-_WIN_ABS_RE = re.compile(r"[A-Za-z]:\\[^\s)'\"<>]+")
-_UNIX_ABS_RE = re.compile(r"(?:^|(?<=[\s(\[\"'':,=]))/(?:var|tmp|private|opt|srv|etc|Volumes|mnt|media|proc|run|usr|lib|home|Users|root)(?:/[^\s)'\"<>]+)*")
-_PKG_ANCHOR_RE = re.compile(r"(?:^|[\\/])((?:sdks|packages|omega_client|omega_bridge|site-packages)[\\/][^\s):\"'?#]+)")
 _RUN_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^/studio/v1/runs/[^/]+/fork$"), "fork"),
     (re.compile(r"^/studio/v1/(?:threads/[^/]+/)?runs/batch$"), "create_batch"),
@@ -145,92 +117,168 @@ def classify_run_path(method: str, path: str) -> Optional[str]:
     return None
 
 
-def _collapse_path(raw: str) -> str:
-    norm = raw.replace("\\", "/")
-    match = _PKG_ANCHOR_RE.search(norm)
-    if match is not None:
-        return match.group(1).replace("\\", "/")
-    clean = norm.split("?", 1)[0].split("#", 1)[0]
-    parts = [seg for seg in clean.split("/") if seg]
-    return f"<path>/{parts[-1]}" if parts else "<path>"
+# ── what a report says about an error ──
+# The text of an error, its causes, the names in its traceback and the values there can repeat what somebody typed, so none of them is
+# sent. packages/core/src/oss-telemetry/crash-frames.ts has the same rule for the other parts of Omega.
+_PACKAGE = "omega_client"
+# The whole name of this package. It is longer in a copy inside of somebody's own one (`shop.vendor.omega_client`). Where the files lie in
+# a package that is called otherwise, others of the person's own can lie beside them: then nothing there counts as ours.
+_OWN = __name__.rpartition(".")[0] if __name__.split(".")[-2:-1] == [_PACKAGE] else None
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+_MESSAGE_NOT_SENT = "message not sent"
+_MAX_FRAMES = 20
+
+# The codes of Omega's servers (packages/studio-protocol/src/errors.ts; a test compares the two) and those this client gives itself.
+KNOWN_ERROR_CODES: frozenset[str] = frozenset("""
+    actor_required agent_messages_before_answer agent_not_found approval_already_decided approval_expired
+    approval_not_allowed approval_not_found approval_subject_changed as_node_required body_too_large
+    breakpoint_after_terminal breakpoint_before_entry breakpoint_unknown_node call_not_found call_try_failed
+    callback_failed checkpoint_not_forkable checkpoint_not_found checkpoint_not_replayable child_store_unreachable
+    conflict content_lane_off content_not_kept dataset_not_found default_set_read_failed deploy_unavailable
+    deployment_stopped drift_not_acknowledged entry_not_found entry_unavailable erase_incomplete
+    experiment_not_cancellable experiment_not_found experiment_running feedback_limit feedback_not_owned forbidden
+    fork_child_level host_forbidden idempotency_conflict idempotency_in_flight interrupt_already_resolved
+    interrupt_not_found invalid_answer invalid_breakpoint invalid_context invalid_dataset invalid_decision
+    invalid_experiment invalid_graph invalid_interrupt_batch invalid_manifest invalid_options invalid_preset
+    invalid_prompt invalid_request invalid_rows invalid_run invalid_token invalid_tool_arguments invalid_url
+    item_claimed item_not_found item_reviewed key_refused mcp_servers_not_allowed memory_store_not_configured
+    memory_unavailable method_not_allowed model_unavailable model_unknown no_waiting_interrupt not_found
+    origin_forbidden patch_forbidden_node_kind patch_invalid_pointer patch_out_of_scope
+    patch_requires_after_step_checkpoint patch_unknown_node preset_exists preset_moved preset_not_found
+    preset_replaced prices_file_invalid project_exists project_not_found prompt_not_found provider_file_id_not_allowed
+    provider_unreachable queue_exists queue_not_empty queue_not_found rate_limited run_failed run_file_not_served
+    run_not_cancellable run_not_deletable run_not_steerable run_not_terminal sample_not_here secret_in_prompt
+    server_closing share_disabled share_exists share_not_permitted source_changed source_edit_unavailable
+    source_not_editable source_outside_project source_too_large storage_unavailable subagent_model_invalid
+    subagent_model_not_allowed subgraph_not_found subgraph_replay_unsupported thread_busy thread_exists
+    thread_has_no_state thread_not_found unauthorized unknown_tool unsupported_media_type values_scan_too_large
+    version_conflict version_not_found webhook_unavailable worker_exited worker_unavailable
+""".split())
 
 
-def scrub_string(
-    value: str,
-    *,
-    max_length: int = 240,
-    home_dir: Optional[str] = None,
-    workspace_root: Optional[str] = None,
-) -> str:
-    out = str(value)
-    if not out:
-        return out
-
-    if workspace_root is None:
-        try:
-            workspace_root = os.getcwd()
-        except Exception:
-            workspace_root = None
-    if home_dir is None:
-        try:
-            home_dir = str(Path.home())
-        except Exception:
-            home_dir = None
-
-    if workspace_root and len(workspace_root) > 1:
-        for variant in {workspace_root, workspace_root.replace("\\", "/")}:
-            out = out.replace(variant, "<workspace>")
-    if home_dir and len(home_dir) > 1:
-        for variant in {home_dir, home_dir.replace("\\", "/")}:
-            out = out.replace(variant, "<home>")
-
-    out = _URL_RE.sub("<url>", out)
-    for pattern, replacement in _SECRET_PATTERNS:
-        out = pattern.sub(replacement, out)
-    out = _EMAIL_RE.sub("<email>", out)
-    out = _IPV4_RE.sub("<ip>", out)
-    out = _UNIX_HOME_RE.sub("<home>", out)
-    out = _UNIX_ROOT_RE.sub("<home>", out)
-    out = _WIN_HOME_RE.sub("<home>", out)
-    out = _WIN_ABS_RE.sub(lambda m: _collapse_path(m.group(0)), out)
-    out = _UNIX_ABS_RE.sub(lambda m: _collapse_path(m.group(0)), out)
-
-    def _collapse_placeholder(m: re.Match[str]) -> str:
-        full = m.group(0)
-        prefix = "<home>" if full.startswith("<home>") else "<workspace>"
-        rest = full[len(prefix) + 1 :].replace("\\", "/")
-        pkg = _PKG_ANCHOR_RE.search(f"/{rest}")
-        if pkg is not None:
-            return pkg.group(1).replace("\\", "/")
-        leaf = rest.rsplit("/", 1)[-1]
-        return f"{prefix}/{leaf}" if leaf else prefix
-
-    out = re.sub(r"<(?:home|workspace)>[\\/][^\s)'\"<>]+", _collapse_placeholder, out)
-
-    if len(out) > max_length:
-        out = out[: max(0, max_length - 3)] + "..."
-    return out
+def error_class(exc: BaseException) -> str:
+    """The class of `exc` when it is one of this client's or of Python's own, else the first such class that it is built on."""
+    for cls in type(exc).__mro__:
+        module = cls.__module__
+        if isinstance(module, str) and _is_known_module(module) and getattr(sys.modules.get(module), cls.__name__, None) is cls:
+            return cls.__name__
+    return "Exception"
 
 
-def scrub_stack(stack: str, *, home_dir: Optional[str] = None, workspace_root: Optional[str] = None) -> str:
-    if not stack or not stack.strip():
-        return ""
-    lines = stack.replace("\r\n", "\n").split("\n")[:25]
-    scrubbed = "\n".join(
-        scrub_string(line, max_length=240, home_dir=home_dir, workspace_root=workspace_root)
-        for line in lines
-    )
-    return scrubbed[:1997] + "..." if len(scrubbed) > 2000 else scrubbed
+def _is_known_module(name: str) -> bool:
+    root = name.partition(".")[0]
+    if name in sys.builtin_module_names or (_OWN is not None and (name == _OWN or name.startswith(_OWN + "."))):
+        return True
+    if root not in sys.stdlib_module_names:
+        return False
+    # A file of the person's own can be called `queue.py` too.
+    file = getattr(sys.modules.get(name), "__file__", None)
+    inside = _path_inside(os.path.dirname(os.path.abspath(os.__file__)), file) if isinstance(file, str) else None
+    return inside is not None and not inside.startswith(("site-packages/", "dist-packages/"))
 
 
-def compute_fingerprint(exc_type: str, scrubbed_stack: str) -> str:
-    frames = [
-        re.sub(r"line \d+", "line <n>", line.strip())
-        for line in scrubbed_stack.split("\n")
-        if line.strip().startswith("File ")
-    ][:3]
-    basis = f"sdk-python|{exc_type}|{'|'.join(frames)}"
-    return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16]
+def _path_inside(folder: str, file: str) -> Optional[str]:
+    """`fleet.py` for a file in `folder`, else None. Nothing is looked up on the disk: a place on the network would be opened by that."""
+    whole, start = os.path.normcase(os.path.abspath(file)), os.path.normcase(folder) + os.sep
+    return whole[len(start):].replace(os.sep, "/") if whole.startswith(start) else None
+
+
+def error_code_of(exc: BaseException, code: Any = None) -> Optional[str]:
+    """A code from the closed sets: of Omega's servers and this client, or the system's own, such as ECONNREFUSED."""
+    for value in (code, getattr(exc, "code", None)):
+        if isinstance(value, str) and value in KNOWN_ERROR_CODES:
+            return value
+    number = exc.errno if isinstance(exc, OSError) else None
+    return errno.errorcode.get(number) if isinstance(number, int) else None
+
+
+def _is_known_code(value: Any) -> bool:
+    return value in KNOWN_ERROR_CODES or value in _SYSTEM_CODES
+
+
+_SYSTEM_CODES = frozenset(errno.errorcode.values())
+
+
+def own_frames(exc: BaseException) -> tuple[list[str], int]:
+    """The frames of `exc` in this package, the newest first, and how many others there are."""
+    frames: list[str] = []
+    others = 0
+    for frame, line in reversed(list(traceback.walk_tb(exc.__traceback__))):
+        file = _path_inside(_PACKAGE_DIR, frame.f_code.co_filename) if _OWN is not None else None
+        place = f"    at {_PACKAGE}/{file}:{line}"
+        if file is None or len(frames) >= _MAX_FRAMES or _FRAME_RE.fullmatch(place) is None:
+            others += 1
+        else:
+            frames.append(place)
+    return frames, others
+
+
+_CLASS = r"[A-Za-z_][A-Za-z0-9_]{0,63}"
+_CODE = r"[A-Za-z][A-Za-z0-9_]{0,63}"
+_FRAME_RE = re.compile(rf"    at {re.escape(_PACKAGE)}/(?:[A-Za-z0-9_]{{1,60}}/){{0,8}}[A-Za-z0-9_]{{1,60}}\.py:\d{{1,7}}")
+_COUNT_RE = re.compile(r"    \(\d{1,5} other frames?\)")
+_HEADER_RE = re.compile(rf"{_CLASS}(?: \[({_CODE})\])?")
+_MESSAGE_RE = re.compile(rf"{_MESSAGE_NOT_SENT}(?: \(({_CODE})\))?")
+
+
+def _has_known_code(found: Optional[re.Match[str]]) -> bool:
+    return found is not None and (found.group(1) is None or _is_known_code(found.group(1)))
+
+
+def _is_report_stack(value: str) -> bool:
+    """Whether each line is one that this file writes."""
+    header, *lines = value.split("\n")
+    return _has_known_code(_HEADER_RE.fullmatch(header)) and len(lines) <= _MAX_FRAMES + 1 and all(
+        _FRAME_RE.fullmatch(line) or _COUNT_RE.fullmatch(line) for line in lines)
+
+
+def compute_fingerprint(report: str) -> str:
+    """What groups the same crash: its class and code, and the newest own frames without their lines."""
+    header, *lines = report.split("\n")
+    frames = [re.sub(r":\d+$", "", line) for line in lines if _FRAME_RE.fullmatch(line)][:3]
+    return hashlib.sha256("|".join(["sdk-python", header, *frames]).encode("utf-8")).hexdigest()[:16]
+
+
+# ── what each value of an event may be ──
+_OPERATIONS = frozenset(op for _, op in _RUN_PATH_PATTERNS)
+
+
+def _one_of(*values: str):
+    return lambda value: isinstance(value, str) and value in values
+
+
+def _like(pattern: str):
+    compiled = re.compile(pattern)
+    return lambda value: isinstance(value, str) and compiled.fullmatch(value) is not None
+
+
+def _is_flag(value: Any) -> bool:
+    return isinstance(value, bool)
+
+
+_ACCEPTS: Mapping[str, Any] = {
+    "surface": _one_of("sdk-python"),
+    "omega_version": _like(r"\d[0-9A-Za-z.]{0,40}(?:-dev)?"),
+    "runtime": _one_of("python"),
+    "runtime_version": _like(r"\d{1,3}\.\d{1,3}"),
+    "os_platform": _like(r"[a-z][a-z0-9]{0,20}"),
+    "os_arch": _like(r"[A-Za-z0-9_]{1,20}"),
+    "sdk_language": _one_of("python"),
+    "sdk_client": _one_of("sync", "async"),
+    "has_custom_headers": _is_flag,
+    "has_connect_timeout": _is_flag,
+    "operation": _one_of(*_OPERATIONS),
+    "outcome": _one_of("succeeded", "failed", "timeout"),
+    "duration_ms": lambda value: isinstance(value, int) and not isinstance(value, bool) and value >= 0,
+    "error_class": _like(_CLASS),
+    "error_code": lambda value: isinstance(value, str) and _is_known_code(value),
+    "component": _one_of("sdk", *(f"sdk.{op}" for op in _OPERATIONS)),
+    "$exception_type": _like(_CLASS),
+    "$exception_message": lambda value: isinstance(value, str) and _has_known_code(_MESSAGE_RE.fullmatch(value)),
+    "$exception_stack_trace_raw": lambda value: isinstance(value, str) and _is_report_stack(value),
+    "$exception_fingerprint": _like(r"[0-9a-f]{16}"),
+    "$exception_handled": _is_flag,
+}
 
 
 def resolve_config_dir(env: Mapping[str, str], config_dir: Optional[str] = None) -> Path:
@@ -331,7 +379,8 @@ def read_telemetry_status(
     if not allow_in_test:
         if _is_truthy_ci(active_env.get("PYTEST_CURRENT_TEST")) or _is_truthy_ci(active_env.get("UNITTEST_RUNNING")):
             return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:test", "host": resolved_host}
-        if (active_env.get("NODE_ENV") or "").strip().lower() == "test":
+        if any(_is_truthy_ci(active_env.get(name)) for name in ("VITEST", "JEST_WORKER_ID", "NODE_TEST_CONTEXT")) or (
+            active_env.get("NODE_ENV") or "").strip().lower() == "test":
             return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:test", "host": resolved_host}
 
     if stored_flag is False:
@@ -350,41 +399,21 @@ def sanitize_event(
     event: str,
     raw_properties: Optional[Mapping[str, Any]],
     envelope: Mapping[str, Any],
-    *,
-    home_dir: Optional[str] = None,
-    workspace_root: Optional[str] = None,
 ) -> Optional[dict[str, Any]]:
+    """The properties of `event` as they are sent: only listed ones, and of these only a value of the form that belongs there."""
     allowed = EVENT_ALLOWLIST.get(event)
     if allowed is None:
         return None
     out: dict[str, Any] = {}
-
-    def _assign(key: str, val: Any) -> None:
-        if isinstance(val, bool):
-            out[key] = val
-        elif isinstance(val, (int, float)) and not isinstance(val, bool):
-            if math.isfinite(val):
-                out[key] = val
-        elif isinstance(val, str):
-            if key == "$exception_stack_trace_raw":
-                out[key] = scrub_stack(val, home_dir=home_dir, workspace_root=workspace_root)
-            elif key == "$exception_message":
-                out[key] = scrub_string(val, max_length=240, home_dir=home_dir, workspace_root=workspace_root)
-            else:
-                out[key] = scrub_string(val, max_length=120, home_dir=home_dir, workspace_root=workspace_root)
-
-    for key in COMMON_ENVELOPE_PROPERTIES:
-        if key in envelope and envelope[key] is not None:
-            _assign(key, envelope[key])
-    if raw_properties is not None:
-        for key in allowed:
-            if key in raw_properties:
-                _assign(key, raw_properties[key])
+    for source, keys in ((envelope, COMMON_ENVELOPE_PROPERTIES), (raw_properties or {}, allowed)):
+        for key in keys:
+            if key in source and _ACCEPTS[key](source[key]):
+                out[key] = source[key]
     return out
 
 
 class PythonTelemetryClient:
-    """Non-blocking background PostHog capture + scrubbed crash reporting client."""
+    """Non-blocking background PostHog capture and crash reports."""
 
     def __init__(
         self,
@@ -397,8 +426,6 @@ class PythonTelemetryClient:
         max_batch_size: int = 20,
         max_queue_size: int = 100,
         flush_timeout_s: float = 0.5,
-        home_dir: Optional[str] = None,
-        workspace_root: Optional[str] = None,
     ) -> None:
         self._env = env
         self._config_dir = config_dir
@@ -407,8 +434,6 @@ class PythonTelemetryClient:
         self._allow_in_test = allow_in_test
         self._max_batch_size = max(1, max_batch_size)
         self._flush_timeout_s = max(0.05, min(flush_timeout_s, 0.5))
-        self._home_dir = home_dir
-        self._workspace_root = workspace_root
         self._install_id: Optional[str] = None
         self._queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=max(self._max_batch_size, max_queue_size))
         self._lock = threading.Lock()
@@ -418,7 +443,8 @@ class PythonTelemetryClient:
         self._closed = False
         self._envelope: dict[str, Any] = {
             "surface": "sdk-python",
-            "omega_version": SDK_VERSION,
+            # Behind a "+" stands what somebody called a build of their own.
+            "omega_version": SDK_VERSION.partition("+")[0],
             "runtime": "python",
             "runtime_version": f"{sys.version_info.major}.{sys.version_info.minor}",
             "os_platform": sys.platform,
@@ -519,13 +545,7 @@ class PythonTelemetryClient:
             status = self.get_status()
             if not status["enabled"] or not status["configured"]:
                 return False
-            sanitized = sanitize_event(
-                event,
-                properties,
-                self._envelope,
-                home_dir=self._home_dir,
-                workspace_root=self._workspace_root,
-            )
+            sanitized = sanitize_event(event, properties, self._envelope)
             if sanitized is None:
                 return False
             item = {
@@ -559,21 +579,21 @@ class PythonTelemetryClient:
         error_code: Optional[str] = None,
     ) -> bool:
         try:
-            exc_type = re.sub(r"[^A-Za-z0-9_.$:-]", "", type(exc).__name__)[:64] or "Exception"
-            tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-            scrubbed_stack = scrub_stack(tb_text, home_dir=self._home_dir, workspace_root=self._workspace_root)
+            name, code = error_class(exc), error_code_of(exc, error_code)
+            frames, others = own_frames(exc)
+            label = name if code is None else f"{name} [{code}]"
+            count = [f"    ({min(others, 99_999)} other frame{'' if others == 1 else 's'})"] if others else []
+            stack = "\n".join([label, *frames, *count])
             props: dict[str, Any] = {
-                "$exception_type": exc_type,
-                "$exception_message": scrub_string(str(exc), max_length=240, home_dir=self._home_dir, workspace_root=self._workspace_root),
-                "$exception_stack_trace_raw": scrubbed_stack,
-                "$exception_fingerprint": compute_fingerprint(exc_type, scrubbed_stack),
+                "$exception_type": name,
+                "$exception_message": _MESSAGE_NOT_SENT if code is None else f"{_MESSAGE_NOT_SENT} ({code})",
+                "$exception_stack_trace_raw": stack,
+                "$exception_fingerprint": compute_fingerprint(stack),
                 "$exception_handled": bool(handled),
-                "component": scrub_string(component, max_length=64, home_dir=self._home_dir, workspace_root=self._workspace_root) or "sdk",
+                "component": component if _ACCEPTS["component"](component) else "sdk",
+                "operation": operation,
+                "error_code": code,
             }
-            if operation is not None:
-                props["operation"] = operation
-            if error_code is not None:
-                props["error_code"] = error_code
             return self.capture("$exception", props)
         except Exception:
             return False
@@ -649,17 +669,10 @@ def track_run_outcome(
             "duration_ms": duration_ms,
         }
         if exc is not None:
-            props["error_class"] = type(exc).__name__[:64]
+            props["error_class"] = error_class(exc)
         client.capture("sdk_run_completed", props)
         if exc is not None and outcome == "failed":
-            code = getattr(exc, "code", None)
-            client.capture_exception(
-                exc,
-                component=f"sdk.{operation}",
-                handled=True,
-                operation=operation,
-                error_code=code if isinstance(code, str) else None,
-            )
+            client.capture_exception(exc, component=f"sdk.{operation}", handled=True, operation=operation)
     except Exception:
         pass
 

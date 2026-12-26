@@ -4,6 +4,7 @@ import type { StudioAnnotationQueue, StudioAnnotationQueueClaim, StudioRunFeedba
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { stopHeldKey } from "../input/held-key.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
 import "../presets/presets.css";
 import { FIVE_STEP_LABELS, criterionTitle, parseCriterion, type Criterion } from "./queue-scales.js";
@@ -270,7 +271,8 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
   latest.current = () => { void done(); };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (readOnly || held === undefined) return;
+    // The next run takes the place of the one just done: a key still held down is about the one before (held-key.ts).
+    if (stopHeldKey(event) || readOnly || held === undefined) return;
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); latest.current(); return; }
     const target = event.target as { tagName?: string; type?: string } | null;
     const tag = String(target?.tagName ?? "").toUpperCase();

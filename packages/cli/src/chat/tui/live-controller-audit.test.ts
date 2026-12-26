@@ -1613,7 +1613,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
     const ctrlB = mk();
     await ctrlB.start(b.handlers);
     await vi.waitFor(
-      () => expect(b.messages.some((message) => message.text.includes("restored"))).toBe(true),
+      () => expect(b.messages.some((message) => message.text.includes("is open again"))).toBe(true),
       { timeout: 8_000 },
     );
     const painted = b.messages.map((message) => `${message.role}:${message.text}`);

@@ -120,11 +120,11 @@ A run takes a `SubagentProfile`, which says how to launch the worker, and a `Sub
 
 An external run's time limit is its own `timeoutMs`, else the profile's, else the runner's `defaultTimeoutMs`, which is 120,000 ms unless you set it. A supervised session uses the same precedence, including its configured runner's `defaultTimeoutMs`. The profile's `allowedTools` and `memoryScope` are recorded on the trace; Omega cannot enforce them on a foreign program.
 
-Two caps limit a run's subagents, and both are on by default. `maxDepth` (default 3) limits how deep spawns nest. A subagent started by a subagent is depth 2. `maxConcurrent` (default 20) limits the subagent sessions live at once for one root run. Pass either to `new SubagentSupervisor({ maxDepth, maxConcurrent })`, or to `createSubagentSpawnTool` and `createSubagentTools`; `Infinity` turns a cap off. A spawn past a cap is not run. It is recorded as a refused subagent, and the parent run continues. [Subagent options](subagents-options.md#subagentsupervisoroptions) has the fields and the refusal codes.
+Two caps limit a run's subagents, and both are on by default. `maxDepth` (default 3) limits how deep spawns nest. A subagent started by a subagent is depth 2. `maxConcurrent` (default 20) limits the subagent sessions live at once for one root run; a session that still runs from an earlier turn of the same chat counts too. Pass either to `new SubagentSupervisor({ maxDepth, maxConcurrent })`, or to `createSubagentSpawnTool` and `createSubagentTools`; `Infinity` turns a cap off. A spawn past a cap is not run. It is recorded as a refused subagent, and the parent run continues. [Subagent options](subagents-options.md#subagentsupervisoroptions) has the fields and the refusal codes.
 
 <details><summary>Source</summary>
 
-The limit of a run (`packages/core/src/subagents.ts:991-1009`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1210-1236`).
+The limit of a run (`packages/core/src/subagents.ts:997-1015`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1226-1252`).
 
 </details>
 
@@ -137,6 +137,8 @@ A `SubagentSupervisor` records runs as sessions in its configured store; without
 - `start()` records a `running` session and returns at once, and `wait(id)` resolves when the session ends.
 - `cancel(id, reason)` stops the program.
 - A `FileSubagentSessionStore` keeps every session in one file that another process, or `omega subagent replay`, can read.
+
+A session that an agent starts in a turn goes on after a turn that ended well, until its program ends or its time limit passes. A turn that is stopped, fails or meets a limit ends the sessions it started. In the next turns of the chat the session tools find it by its id, also when each turn makes its supervisor anew. A host that erases a chat, or its folder, ends the chat's sessions first: `cancel(id)` and `wait(id)` for each one of `list()` whose `parent.sessionId` is the chat's. Omega Studio, in `omega dev` and `omega serve`, does this when a chat is deleted, and when the deployment is stopped together with its running work. In `omega dev` a saved project file loads the project again, which ends them too, so a session there must not write into a folder that `omega dev` watches.
 
 Give `start()` a `trace` and the session's events go there, a spawn refused by `maxDepth` or `maxConcurrent` as one `subagent.refused` event with its code and message. The `subagent_spawn` and `subagent_session_start` tools take the same sink as their `trace` option. When the sink is the app's own, Omega Studio shows a run's sessions under the run's ⋯ > Subagents as a tree: each session's status, task, profile and duration, its own spawns under it, and a refused spawn with its message.
 
@@ -199,7 +201,7 @@ A status change, such as `succeeded` to `cancelled`, is a `critical` change: it 
 
 <details><summary>Source</summary>
 
-The status mapping (`packages/core/src/subagents.ts:1077-1084`); `SubagentSupervisor` (`packages/core/src/subagents.ts:642-798`); the comparison and its timing default (`packages/core/src/subagents.ts:1754-1969`).
+The status mapping (`packages/core/src/subagents.ts:1083-1090`); `SubagentSupervisor` (`packages/core/src/subagents.ts:642-800`); the comparison and its timing default (`packages/core/src/subagents.ts:1770-1985`).
 
 </details>
 
@@ -275,7 +277,7 @@ The model asked for two spawns: one through the reviewer profile, and one with a
 
 <details><summary>Source</summary>
 
-The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1114-1185`); how a call becomes a profile (`packages/core/src/subagents.ts:2456-2493`).
+The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1121-1201`); how a call becomes a profile (`packages/core/src/subagents.ts:2472-2509`).
 
 </details>
 

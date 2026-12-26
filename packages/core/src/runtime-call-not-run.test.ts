@@ -159,6 +159,8 @@ const textOf = (messages: readonly Message[]): string =>
     .join("\n");
 const HINT = /\[(?:CURIOSITY|TOOL-SKILL|PRESSURE)\]/u;
 
+const SAID_NO = "[Omega host instruction — the person said no]";
+const NO_ANSWER = "[Omega host instruction — no answer]";
 const NO: ToolApprovalDecision = {
   approved: false,
   reason: "Declined: the operator chose deny.",
@@ -214,26 +216,27 @@ describe("after a no with words", () => {
   });
 
   it.each([
-    ["a plain no", NO],
-    ["a refusal by a rule", RULE],
-  ] as const)("beside %s in the same step the text for a no stands", async (_name, other) => {
+    ["a plain no", NO, SAID_NO],
+    ["a refusal by a rule", RULE, "not run]"],
+  ] as const)("beside %s in the same step each has its own note", async (_name, other, note) => {
     const { requests } = await run([[line("a"), line("b")]], (call) =>
       call === "a" ? NO_WITH_WORDS : other,
     );
-    expect(textOf(requests[1]!)).toContain(NOTE_AFTER_A_NO);
-    expect(textOf(requests[1]!)).not.toContain("Do now what they wrote");
+    expect(textOf(requests[1]!)).toContain(note);
+    expect(textOf(requests[1]!)).toContain("Do now what they wrote");
+    expect(textOf(requests[1]!)).toContain("What was refused before stays refused");
   });
 });
 
 describe("after a person's answer", () => {
   it.each([
-    ["a no", NO],
-    ["no answer", NOBODY],
-    ["a no from before", BEFORE],
-    ["a no without a cause", BARE],
-  ] as const)("%s: today's note, no hint, nothing counted", async (_name, decision) => {
+    ["a no", NO, SAID_NO],
+    ["no answer", NOBODY, NO_ANSWER],
+    ["a no from before", BEFORE, SAID_NO],
+    ["a no without a cause", BARE, NOTE_AFTER_A_NO],
+  ] as const)("%s: its note, no hint, nothing counted", async (_name, decision, note) => {
     const { requests, seen } = await run([[line("a")]], () => decision);
-    expect(textOf(requests[1]!)).toContain(NOTE_AFTER_A_NO);
+    expect(textOf(requests[1]!)).toContain(note);
     expect(textOf(requests[1]!)).not.toMatch(HINT);
     expect(seen).toEqual([]);
   });
@@ -242,7 +245,7 @@ describe("after a person's answer", () => {
     const { requests, seen } = await run([[line("a"), line("b")]], (call) =>
       call === "a" ? NO : RULE,
     );
-    expect(textOf(requests[1]!)).toContain(NOTE_AFTER_A_NO);
+    expect(textOf(requests[1]!)).toContain(SAID_NO);
     expect(textOf(requests[1]!)).not.toMatch(HINT);
     expect(seen).toEqual([]);
   });
@@ -495,26 +498,32 @@ describe("the note behind a refusal before a question", () => {
     [
       "a program that says no reason of its own for the model",
       other({ posture: "sandbox-policy" }),
+      NOTE_AFTER_A_NO,
     ],
-    ["plan mode", other({ posture: "plan", reasonForModel: "x", offersAnotherWay: true })],
+    [
+      "plan mode",
+      other({ posture: "plan", reasonForModel: "x", offersAnotherWay: true }),
+      NOTE_AFTER_A_NO,
+    ],
     [
       "a no with a reason for the model",
       other({ declineCause: "denied", reasonForModel: "x", offersAnotherWay: true }),
+      SAID_NO,
     ],
-  ])("%s: today's note", async (_name, decision) => {
+  ])("%s: no other way is offered", async (_name, decision, note) => {
     const { requests } = await run([[line("a")]], () => decision);
-    expect(textOf(requests[1]!)).toContain(NOTE_AFTER_A_NO);
+    expect(textOf(requests[1]!)).toContain(note);
     expect(textOf(requests[1]!)).not.toContain("not run]");
   });
 
   it.each([[["a", "b"]], [["b", "a"]]])(
-    "a no and a refusal in one step, in either order: only today's note",
+    "a no and a refusal in one step, in either order: the no first, and no other way",
     async (order) => {
       const { requests } = await run([order.map(line)], (call) => (call === "a" ? NO : WITH_WAY));
       const told = textOf(requests[1]!);
-      expect(told).toContain(NOTE_AFTER_A_NO);
+      expect(told).toContain(SAID_NO);
+      expect(told.indexOf("not run]")).toBeGreaterThan(told.indexOf(SAID_NO));
       expect(told).not.toContain(EXCEPTION);
-      expect(told).not.toContain("not run]");
     },
   );
 });

@@ -144,9 +144,18 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
   if (partKept ? isAnswerCutError(error) : isModelStreamInterruptedError(error)) {
     return [`Message failed: ${CUT_ANSWER_HEADLINE.replace(/^The/u, "the")}`, partKept ? CUT_ANSWER_KEPT : "Use /retry to ask again.", `[${TUI_TURN_CODE}]`].join("\n");
   }
+  const server = vendorForBackend(asked?.provider);
+  if (server !== undefined && isLocalServerVendor(server) && localServerNotRunning(error) !== undefined) {
+    const address = `http://${refusedModelAddress(error)}`;
+    return [CLASSIFIED_TURN_FAILURE_HEADLINES.network, `Fix: ${localServerDown(server, address)}, then resend.`, `[${TUI_TURN_CODE}]`].join("\n");
+  }
   const refused = refusedModelAdvice(error instanceof Error ? error.message : typeof error === "string" ? error : "", asked);
   if (refused !== undefined) {
     return [CLASSIFIED_TURN_FAILURE_HEADLINES.model, refused.what, `Fix: ${refused.inChat}`, `[${TUI_TURN_CODE}]`].join("\n");
   }
   return formatTuiTurnError(error);
 }
+import { isLocalServerVendor } from "../../connect/local-server-probe.js";
+import { vendorForBackend } from "../../connect/vendor-metadata.js";
+import { localServerNotRunning, refusedModelAddress } from "../../model-network-error.js";
+import { localServerDown } from "../local-server-start-line.js";

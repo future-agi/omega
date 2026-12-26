@@ -90,6 +90,441 @@
         "\\b(?:postgres(?:ql)?|rediss?|mongodb(?:\\+srv)?):\\/\\/(?!(?:[^/\\s:@]*\\$\\{\\w{1,128}:[-?][^{}\\s/:@]*\\}){0,8}[^/\\s:@]*(?::(?:\\$?\\{(?:\\d{0,2}|[A-Za-z_$](?:[\\w$.?!()[\\]]|\\[\\\\?[\"'][\\w.-]{1,64}\\\\?[\"']\\]|(?:get|getenv|env)\\(\\\\?[\"'][\\w.-]{1,64}\\\\?[\"']\\)){0,200}(?::?-|:\\?[\\w.-]{0,64})?)\\}|\\$?\\{\\{[A-Za-z_$][\\w$.]{0,200}\\}\\}|\\$[A-Za-z_]\\w{0,200}|%(?:\\([\\w.-]{1,64}\\))?s|<[A-Za-z_][\\w.-]{0,64}>|[\"'\\x60]\\+[A-Za-z_$](?:[\\w$.?!()[\\]]|\\[\\\\?[\"'][\\w.-]{1,64}\\\\?[\"']\\]|(?:get|getenv|env)\\(\\\\?[\"'][\\w.-]{1,64}\\\\?[\"']\\)){0,200}\\+[\"'\\x60]){1,16})?@(?![^/\\s@\"'\\x60]{0,1000}@))[^/\\s:@]+:[^/\\s@]+@",
         "i",
         "a connection URI with an embedded password"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-ant-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-ant-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-proj-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-proj-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-svcacct-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-svcacct-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-admin-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-admin-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-or-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-or-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-lf-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (sk-lf-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))lsv2_(?:pt|sk)_[0-9a-f]{32}_[0-9a-f]{10}(?![A-Za-z0-9])",
+        "",
+        "a secret key (lsv2_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))pplx-[A-Za-z0-9]{48}(?![A-Za-z0-9])",
+        "",
+        "a secret key (pplx-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))nvapi-[A-Za-z0-9_-]{60,}",
+        "",
+        "a secret key (nvapi-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))csk-[a-z0-9]{48}(?![A-Za-z0-9])",
+        "",
+        "a secret key (csk-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))r8_[A-Za-z0-9]{37}(?![A-Za-z0-9])",
+        "",
+        "a secret key (r8_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))jina_[A-Za-z0-9_-]{60,}",
+        "",
+        "a secret key (jina_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))llx-[A-Za-z0-9]{48}(?![A-Za-z0-9])",
+        "",
+        "a secret key (llx-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glpat-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (glpat-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))gldt-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (gldt-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glrt-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (glrt-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glptt-[0-9a-f]{40}(?![A-Za-z0-9])",
+        "",
+        "a secret key (glptt-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glcbt-[A-Za-z0-9]{1,5}_[A-Za-z0-9_-]{20}(?![A-Za-z0-9])",
+        "",
+        "a secret key (glcbt-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))gloas-[A-Za-z0-9_-]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (gloas-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))npm_[A-Za-z0-9]{36}(?![A-Za-z0-9])",
+        "",
+        "a secret key (npm_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}",
+        "",
+        "a secret key (pypi-AgEIcHlwaS5vcmc...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))pypi-AgENdGVzdC5weXBpLm9yZw[A-Za-z0-9_-]{50,}",
+        "",
+        "a secret key (pypi-AgENdGVzdC5weXBpLm9yZw...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))dckr_(?:pat|oat)_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{27,}",
+        "",
+        "a secret key (dckr_...)"
+      ],
+      [
+        "[A-Za-z0-9]{14}\\.atlasv1\\.[A-Za-z0-9_-]{60,}",
+        "",
+        "a secret key (.atlasv1....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))HRKU-AA[A-Za-z0-9_-]{58,}",
+        "",
+        "a secret key (HRKU-AA...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))fo1_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{43,}",
+        "",
+        "a secret key (fo1_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))fm1a_[A-Za-z0-9+/]{100,}={0,3}",
+        "",
+        "a secret key (fm1a_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))fm1r_[A-Za-z0-9+/]{100,}={0,3}",
+        "",
+        "a secret key (fm1r_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))fm2_[A-Za-z0-9+/]{100,}={0,3}",
+        "",
+        "a secret key (fm2_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))dop_v1_[0-9a-f]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (dop_v1_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))doo_v1_[0-9a-f]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (doo_v1_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))dor_v1_[0-9a-f]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (dor_v1_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))hvs\\.(?:[A-Za-z0-9]{24}(?![A-Za-z0-9_(-])|[A-Za-z0-9_-]{90,})",
+        "",
+        "a secret key (hvs....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))hvb\\.[A-Za-z0-9_-]{130,}",
+        "",
+        "a secret key (hvb....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))dp\\.(?:pt|ct|sa|scim|audit|st(?:\\.[a-z0-9_-]{2,35})?)\\.[A-Za-z0-9]{40,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (dp....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))tskey-[a-z]+-[A-Za-z0-9]{10,}-[A-Za-z0-9]{20,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (tskey-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))AGE-SECRET-KEY-1[0-9A-Z]{58}(?![A-Za-z0-9])",
+        "",
+        "a secret key (AGE-SECRET-KEY-1...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ops_eyJ[A-Za-z0-9+/]{100,}={0,2}",
+        "",
+        "a secret key (ops_eyJ...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))GOCSPX-[A-Za-z0-9_-]{28}(?![A-Za-z0-9])",
+        "",
+        "a secret key (GOCSPX-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ya29\\.(?:[a-z]\\.)?[A-Za-z0-9_-]{60,}",
+        "",
+        "a secret key (ya29....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))AQ\\.(?=[A-Za-z_-]{0,40}[0-9])[A-Za-z0-9_-]{40,}",
+        "",
+        "a secret key (AQ....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))lin_(?:api|oauth)_[A-Za-z0-9]{40,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (lin_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ntn_[A-Za-z0-9]{46}(?![A-Za-z0-9])",
+        "",
+        "a secret key (ntn_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ATATT3[A-Za-z0-9_-]{100,}(?:=[0-9A-F]{8})?",
+        "",
+        "a secret key (ATATT3...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ATCTT3[A-Za-z0-9_-]{60,}(?:=[0-9A-F]{8})?",
+        "",
+        "a secret key (ATCTT3...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))apify_api_[A-Za-z0-9]{36}(?![A-Za-z0-9])",
+        "",
+        "a secret key (apify_api_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))xoxe-[0-9]-[A-Za-z0-9-]{100,}",
+        "",
+        "a secret key (xoxe-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))xapp-[0-9]-[A-Z0-9]{9,}-[0-9]{9,}-[0-9a-f]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (xapp-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))figd_[A-Za-z0-9_-]{40,}",
+        "",
+        "a secret key (figd_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))PMAK-[0-9a-f]{24}-[0-9a-f]{34}(?![A-Za-z0-9])",
+        "",
+        "a secret key (PMAK-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))shp(?:at|ca|pa|ss|ua)_[0-9a-f]{32}(?![A-Za-z0-9])",
+        "",
+        "a secret key (shp...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sq0csp-[A-Za-z0-9_-]{43,}",
+        "",
+        "a secret key (sq0csp-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9])",
+        "",
+        "a secret key (SG....)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sbp_[0-9a-f]{40}(?![A-Za-z0-9])",
+        "",
+        "a secret key (sbp_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?!\\w{10}N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz)sb_secret_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{28,}",
+        "",
+        "a secret key (sb_secret_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))phx_[A-Za-z0-9]{43,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (phx_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sntrys_eyJ[A-Za-z0-9+/=_-]{60,}",
+        "",
+        "a secret key (sntrys_eyJ...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sntryu_[0-9a-f]{64}(?![A-Za-z0-9])",
+        "",
+        "a secret key (sntryu_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glsa_[A-Za-z0-9]{32}_[0-9a-f]{8}(?![A-Za-z0-9])",
+        "",
+        "a secret key (glsa_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))glc_eyJ[A-Za-z0-9+/]{40,}={0,2}",
+        "",
+        "a secret key (glc_eyJ...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])fw_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{20,}(?![A-Za-z0-9_])",
+        "",
+        "a secret key (fw_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))tgp_v1_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}",
+        "",
+        "a secret key (tgp_v1_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ABSKQmVkcm9ja0FQSUtleS[A-Za-z0-9+/]{40,}={0,2}",
+        "",
+        "a secret key (ABSKQmVkcm9ja0FQSUtleS...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))tvly-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9-]{20,}",
+        "",
+        "a secret key (tvly-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))pcsk_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_]{20,}",
+        "",
+        "a secret key (pcsk_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ghs_[0-9]{1,20}_eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{16,}",
+        "",
+        "a secret key (ghs_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))bedrock-api-key-[A-Za-z0-9+/]{100,}={0,2}",
+        "",
+        "a secret key (bedrock-api-key-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))cfk_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{40,}",
+        "",
+        "a secret key (cfk_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))cfut_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{40,}",
+        "",
+        "a secret key (cfut_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))cfat_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{40,}",
+        "",
+        "a secret key (cfat_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])vcp_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (vcp_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])vci_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (vci_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])vca_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (vca_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])vcr_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (vcr_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))(?=[A-Za-z_]{1,80}[0-9])vck_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (vck_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))gh[pousr]_[A-Za-z0-9]{30,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (gh...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))github_pat_[A-Za-z0-9_]{40,}",
+        "",
+        "a secret key (github_pat_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))[sr]k_live_[A-Za-z0-9]{16,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (k_live_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))whsec_[A-Za-z0-9]{24,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (whsec_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))AKIA[0-9A-Z]{16}(?![A-Za-z0-9])",
+        "",
+        "a secret key (AKIA...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))ASIA[0-9A-Z]{16}(?![A-Za-z0-9])",
+        "",
+        "a secret key (ASIA...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))hf_[A-Za-z0-9]{30,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (hf_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))xox[abposr]-(?=[A-Za-z-]{0,20}[0-9])[A-Za-z0-9-]{16,}",
+        "",
+        "a secret key (xox...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9])",
+        "",
+        "a secret key (AIza...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))gsk_[A-Za-z0-9]{40,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (gsk_...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))xai-[A-Za-z0-9]{40,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (xai-...)"
+      ],
+      [
+        "\\b(?![A-Za-z0-9_-]{0,200}(?:your|YOUR|Your|here|HERE|fake|FAKE|test|TEST|demo|DEMO|dummy|DUMMY|sample|SAMPLE|example|EXAMPLE|xxxxx|XXXXX|aaaaaa|AAAAAA|000000|111111|123456|abcdef|ABCDEF|change|CHANGE|replace|REPLACE|insert|INSERT|placeholder|PLACEHOLDER))sk-(?=[A-Za-z]{0,31}[0-9])[A-Za-z0-9]{32,}(?![A-Za-z0-9])",
+        "",
+        "a secret key (sk-...)"
       ]
     ]
   },

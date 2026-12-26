@@ -22,10 +22,15 @@ interface UntestedLangGraph {
   readonly install: readonly string[];
 }
 
-/** The site-packages folders of the project's own .venv; undefined without one. */
-function venvPackages(root: string): string[] | undefined {
-  const venv = path.join(root, ".venv");
-  if (!existsSync(venv)) return undefined;
+/** The site-packages folders of the project's own environment, .venv or the active one in it, such as venv or .pixi/envs/default; undefined without one. */
+function venvPackages(root: string, env: NodeJS.ProcessEnv): string[] | undefined {
+  const active = [env.VIRTUAL_ENV, env.CONDA_PREFIX].filter((one) =>
+    one?.startsWith(root + path.sep),
+  );
+  const venv = [path.join(root, ".venv"), ...active].find(
+    (one) => one !== undefined && existsSync(one),
+  );
+  if (venv === undefined) return undefined;
   let versions: string[] = [];
   try {
     versions = readdirSync(path.join(venv, "lib")).filter((name) => name.startsWith("python"));
@@ -48,7 +53,7 @@ function readUntestedLangGraph(
   env: NodeJS.ProcessEnv,
 ): UntestedLangGraph | undefined {
   const configured = existsSync(path.join(root, "langgraph.json")),
-    packages = venvPackages(root);
+    packages = venvPackages(root, env);
   if (packages === undefined ? !configured : packages.length === 0) return undefined;
   // Started in the bridge's folder: a relative entry on PATH must not name a program of the project.
   const read = spawnSync("python3", ["-I", "-B", "-c", READ, table, ...(packages ?? [])], {

@@ -47,6 +47,45 @@ export function linkKeyArrived(token: string, holder: KeyHolder, offer: (token: 
   return "offered";
 }
 
+/** The name of this tab, kept with its key (sessionStorage), and under it the mark that each change of the tab's key leaves (localStorage). */
+export const TAB_STORAGE_KEY = "omega-studio-tab";
+/**
+ * Back can bring a page out of the browser's own cache as it was left: the views, the words in its boxes and its key, all alive. Somebody
+ * else may have signed in in this tab since, or the person signed out. Such a page still sees the tab's own storage as it was, and so does
+ * a reload of it (measured in Chromium): the slot cannot tell it, and would sign the first person in again. Each change of the tab's key
+ * leaves a mark in localStorage, which it does see. A mark is random and says nothing about the key.
+ */
+export function tabKeyMarks(tab: StorageLike | undefined, shared: StorageLike | undefined): { moved(): void; movedSince(): boolean } {
+  const random = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  let place: string | undefined;
+  try {
+    let name = tab?.getItem(TAB_STORAGE_KEY) ?? undefined;
+    if (name === undefined && tab !== undefined) tab.setItem(TAB_STORAGE_KEY, name = random());
+    if (name !== undefined) place = `${TAB_STORAGE_KEY}:${name}`;
+  } catch { /* the tab keeps nothing: nor does it keep a key */ }
+  const read = () => { try { return place === undefined ? null : shared?.getItem(place) ?? null; } catch { return null; } };
+  let seen = read();
+  return {
+    moved: () => { try { if (place !== undefined) shared?.setItem(place, seen = random()); } catch { /* no mark can be left */ } },
+    movedSince: () => read() !== seen
+  };
+}
+
+/**
+ * A page out of the browser's cache whose tab has had another key since is hidden at once, lets go of its own key where it still finds it in
+ * the slot (then a key is asked for), and is loaded anew. True when it is.
+ */
+export function startsAnewFromCache(
+  persisted: boolean, marks: { movedSince(): boolean },
+  page: { readonly root: { readonly style: { visibility: string } }; dropOwnKey(): void; reload(): void }
+): boolean {
+  if (!persisted || !marks.movedSince()) return false;
+  page.root.style.visibility = "hidden";
+  page.dropOwnKey();
+  page.reload();
+  return true;
+}
+
 /**
  * Follows the fragment for a key. Register it before the router does: listeners run in the order they were added, so
  * the router then sees the address without the key. Returns the function that stops following.

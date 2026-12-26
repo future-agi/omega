@@ -119,7 +119,7 @@ const OVERRIDE_KEYS = [
   "stack"
 ] as const;
 
-const SECRET_SPAN_RE = /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
+const SECRET_SPAN_RE = /\b(?:sk-[A-Za-z0-9_-]{16,}|AQ\.[A-Za-z0-9_-]{40,}|(?:gsk|hf|fw|github_pat|tgp_v1)_[A-Za-z0-9_-]{20,}|(?:xai|nvapi|pplx|csk)-[A-Za-z0-9_-]{40,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
 
 function ownEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return Object.hasOwn(env, name) ? env[name] : undefined;

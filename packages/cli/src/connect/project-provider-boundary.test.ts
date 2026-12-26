@@ -2115,7 +2115,10 @@ it("a start refused because the provider waits for an answer names the command t
       "provider team is not in use: defined in this project's .omega/models.json: you have not confirmed where it connects; confirm with /trust",
     ),
   ).toEqual([CONFIRM_PROVIDER_FIX, "omega providers list"]);
-  expect(card("provider team is not in use: no models yet")).toEqual(["omega providers list"]);
+  expect(card("provider team is not in use: no models yet")).toEqual([
+    "omega chat --backend team --model <name>   (a model that team has)",
+    "omega providers list",
+  ]);
 });
 
 it("under a profile the project chose, the advice names the profile, and answering there starts the chat", async () => {

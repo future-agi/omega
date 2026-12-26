@@ -14,6 +14,7 @@ import {
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import type { QuickShellNoResult } from "./tui/quick-shell-cancel.js";
+import type { TypedFolder } from "./typed-folder.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js"; import { allSaid, readGitWork, type GitWorkOnCard } from "./git-work-card.js";
 import { writeOut } from "./utils.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -26,6 +27,7 @@ import { sandboxScopeFromSandbox } from "./approval-gate.js";
 import { openFolder } from "./looking-commands.js";
 import { kindsOfLine, nameOfFolder, whyAlwaysAsked, whyAsked } from "./yes-kinds.js";
 import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js"; import { openForNextRun } from "./opened-files.js"; import { filesToOpen } from "./refused-anyway.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
@@ -76,6 +78,8 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
   /** Called when the line ends without an exit code: refused, declined, cancelled before it ran, or broken off. */
   readonly onNoResult?: (how: QuickShellNoResult) => void;
+  /** Where the line runs: `cd src` alone moves it for the next ones. Without it every line runs in the open folder. */
+  readonly folder?: TypedFolder;
   /** Called with what the line printed once it has run to its end. The sentence it returns is said under it. */
   readonly onPrinted?: (line: string, printed: string) => string | undefined;
 }
@@ -369,12 +373,28 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     return;
   }
   const args = spawn.argv.slice(1);
+  const folder = json ? undefined : input.folder;
+  const target = /^cd\s+(~\S*)$/u.exec(cmd)?.[1];
+  if (folder !== undefined && ((program === "cd" && !spawn.shell) || target !== undefined)) {
+    const { moved, said } = folder.go(target === undefined ? args : [target]);
+    if (!moved) input.onNoResult?.("command failed");
+    writeOut(input.io, `\n  ${moved ? "" : "\u26a0 "}${said}\n`);
+    return;
+  }
+  const gone = folder?.gone();
+  if (gone !== undefined) {
+    input.onNoResult?.("command failed");
+    writeOut(input.io, `\n  \u26a0 ${gone}\n`);
+    return;
+  }
+  const cwd = folder?.now ?? ".";
+  const line = folder?.withPlace(cmd) ?? cmd; // the same for whoever stands in the open folder
   // The sandbox's own verdict BEFORE any prompt: its shell-line guard checks every program the line
   // starts (after `&&` `;` `|`, in `$(…)`, through `env`/`xargs`/`find -exec`…) against the denylist
   // and every word and redirect target, after expansion, against the protected paths. A refusal is
   // final — no answer to a prompt could make the sandbox run it — so it is reported, never asked.
   const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
-    ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
+    ? await input.sandbox.inspectCommand({ command: program, args, cwd, ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
@@ -384,7 +404,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
-  const isConfined = chatShellConfined(input.sandbox), assessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(cmd));
+  const isConfined = chatShellConfined(input.sandbox), assessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(line));
   // `!cmd` is the operator's own action: moderate commands (a fetch, a package install) auto-run as
   // they always have; high/critical ones, every safety-net escalation, and anything the sandbox could
   // not check in advance (`$(…)`, `eval`, an unknown `$VAR` — `unresolvable_*`) go to `confirm`,
@@ -395,7 +415,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
   const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
-    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? readGitWork(inspection).others[0]?.factor // git commands that change the repository: the person typed them
+    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(line, spawn.shell)) ?? readGitWork(inspection).others[0]?.factor // git commands that change the repository: the person typed them
       // A zsh line outside the subset both shells read the same way is asked about even when the
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
@@ -410,13 +430,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
     const factor = escalation ?? assessment.factors[0];
     let approved = false;
-    const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
+    const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd }, input.io);
     try {
       const request = quickShellConfirmation({
-        command: cmd,
+        command: line,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...cardOfTyped(sandboxScopeFromSandbox(input.sandbox), cmd, factor, readGitWork(inspection).git),
+        ...cardOfTyped(sandboxScopeFromSandbox(input.sandbox), line, factor, readGitWork(inspection).git),
         ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
@@ -434,6 +454,11 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     sayYes?.();
   }
+  // A person typed the line at the terminal of this chat, in a folder they trust, so the files outside that it names are open for this run,
+  // as after a yes on a card. Not for a line of a pipe, a script or another place that hands lines in.
+  const { io } = input, isTyped = io.nobodyAnswers !== true && io.oneShot !== true && !json && (io.personTyped === true || input.isTty === true);
+  const opens = isTyped && directoryTrustAllowsRelaxations({ workspaceRoot: sandboxScopeFromSandbox(input.sandbox) ?? ".", env: io.env ?? process.env }) ? filesToOpen(cmd, undefined, input.sandbox) : undefined;
+  if (opens !== undefined) openForNextRun(input.sandbox, { command: program, args, cwd: "." }, opens);
   const activity = createChatActivityIndicator({
     io: input.io,
     enabled: !json && input.isTty === true,
@@ -441,20 +466,20 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     hint: "sandboxed"
   });
   activity.start();
-  const keptBefore = keptWithTyped(cmd, input.io.env);
+  const keptBefore = keptWithTyped(line, input.io.env);
   try {
     const result = await input.sandbox.run({
       command: program,
       args,
-      cwd: ".",
+      cwd,
       ...(input.signal !== undefined ? { signal: input.signal } : {})
     });
-    activity.stop(); const keptFiles = keptWithTyped(cmd, input.io.env) ?? keptBefore;
+    activity.stop(); const keptFiles = keptWithTyped(line, input.io.env) ?? keptBefore;
     if (json) {
       writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
-    writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
+    writeOut(input.io, `\n  \u250c\u2500 !${cwd === "." ? "" : ` ${cwd}`} $ ${cmd}\n`);
     const out = sanitizeExternalTerminalText(result.stdout ?? "").replace(/\n$/, "");
     const err = sanitizeExternalTerminalText(result.stderr ?? "").replace(/\n$/, "");
     if (out.length > 0) {
@@ -466,8 +491,10 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const ended = shellTerminationLabel(result);
     const termination = ended === undefined ? "" : ` (${ended})`;
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
-    const goesAlong = input.onPrinted?.(cmd, [out, err, `exit ${result.exitCode}${termination}`].filter((part) => part !== "").join("\n"));
+    const goesAlong = input.onPrinted?.(line, [out, err, `exit ${result.exitCode}${termination}`].filter((part) => part !== "").join("\n"));
     if (goesAlong !== undefined) writeOut(input.io, `  ${goesAlong}\n`);
+    const nextRuns = spawn.shell ? folder?.afterCd(cmd) : undefined;
+    if (nextRuns !== undefined) writeOut(input.io, `  ${nextRuns}\n`);
     if (keptFiles !== undefined) writeOut(input.io, `  ${keptFiles}\n`);
   } catch (error) {
     activity.stop();
@@ -483,7 +510,7 @@ function writeQuickShellBlocked(io: ChatCommandIo, cmd: string, detail: string, 
   if (json) {
     writeOut(io, `${JSON.stringify({ bash: cmd, blocked: detail.slice(0, 200) })}\n`);
   } else {
-    writeOut(io, `\n  \u26a0 ${detail}\n`);
+    writeOut(io, `\n  \u26a0 ${noCommandRunsHere(detail, io.env)?.join("\n    ") ?? detail}\n`);
   }
 }
 
@@ -648,3 +675,4 @@ export function shellCommandTypedInChatNotice(text: string): string | undefined 
   const chatForm = `${CHAT_FORM_OF_SHELL_COMMAND[command]}${mcpVerb === undefined ? "" : ` ${mcpVerb}${mcpVerb === "list" ? "" : " …"}`}`;
   return `that is a command for your shell — here, type ${chatForm}`;
 }
+import { noCommandRunsHere } from "./sandbox-policy.js";

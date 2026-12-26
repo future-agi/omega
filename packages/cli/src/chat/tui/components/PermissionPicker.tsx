@@ -32,6 +32,8 @@ export interface PermissionPickerProps extends WithTheme {
   /** Ends one of them, and says so in a sentence. */
   readonly onTakeBack: (yes: StandingYes) => string;
   readonly onCancel: () => void;
+  /** What Omega leaves alone in this folder until the person trusts it. */
+  readonly leftAlone?: string | undefined;
 }
 
 /** The title, a note, the empty rows, the hint, the two rows at the bottom, and one row of the chat. */
@@ -49,6 +51,7 @@ export function PermissionPicker({
   yeses,
   onTakeBack,
   onCancel,
+  leftAlone,
 }: PermissionPickerProps) {
   const [full, setFull] = useState<"asked" | "left">();
   const [standing, setStanding] = useState(yeses);
@@ -82,6 +85,7 @@ export function PermissionPicker({
               "Now: asks before commands, because you allowed all edits in this chat.",
             ]
           : []),
+        ...(leftAlone === undefined ? [] : [leftAlone]),
       ]}
       lines={[
         ...LEVELS.map((level) => ({

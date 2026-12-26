@@ -229,7 +229,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
     const { lastFrame, stdin } = mount(controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/clear screen");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("transcript view cleared"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen is empty again."));
     expect(controller.dispatched).toEqual([]);
   });
 
@@ -240,7 +240,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
     await submitSlashLine(stdin, lastFrame, "/clear everything");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/clear doesn't understand \"everything\""));
     await submitSlashLine(stdin, lastFrame, "/clear");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("transcript view cleared"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen is empty again."));
     expect(controller.dispatched).toEqual([]);
   });
 });

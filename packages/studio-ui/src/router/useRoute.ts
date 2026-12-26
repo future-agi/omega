@@ -1,9 +1,10 @@
 // The page's route as React state: one concern. It follows the address bar (a link, a reload, back and
 // forward all arrive as a hash change), and `navigate` pushes a new history entry for every new selection,
 // so Back returns to the previous one. `replace` corrects the current entry without adding one. When a host
-// frames the page, every route it shows is reported to the host (omega-embed/1 `embed.route`).
+// frames the page, every route it shows is reported to the host (omega-embed/1 `embed.route`). Once this page is gone, because
+// another person signed in, `navigate` moves nothing: the address is the next person's.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { reportRouteToHost } from "../connection/embed.js";
 import { parseRoute, routeHash, sameRoute, type StudioPageRoute } from "./routes.js";
 
@@ -24,7 +25,10 @@ export function useRoute(): readonly [StudioPageRoute, Navigate] {
     };
   }, []);
   useEffect(() => { reportRouteToHost(routeHash(route).slice(1)); }, [route]);
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   const navigate = useCallback<Navigate>((next, options = {}) => {
+    if (gone.current) return;
     const hash = routeHash(next);
     if (options.replace === true) {
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);

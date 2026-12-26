@@ -155,6 +155,23 @@ export function stringifyRedacted(value: unknown, values: readonly string[], spa
 }
 
 /**
+ * One line of JSON for a file of Omega, each text in `value` without the keys that this process holds and without what has the
+ * shape of one. Give it the value, never a line that is JSON already: there a key with a quote, a backslash or a tab in it is
+ * written in another way, and nobody finds it. Undefined when the keys are not known: then nothing may be written. `held`: which
+ * of them are looked for.
+ */
+export function maskedJsonLine(
+  value: unknown,
+  held: () => readonly string[] = heldSecretValuesNow,
+): string | undefined {
+  try {
+    return stringifyRedacted(value, held());
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The masked form of each string of a document that is written again and again (a chat record), kept between writes so
  * that a write scans only the strings that are new. A form depends on nothing but the string and the known values.
  */

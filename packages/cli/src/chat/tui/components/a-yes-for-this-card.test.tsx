@@ -506,8 +506,10 @@ describe("the card shows at once that a key has arrived", () => {
     await sleep(40);
     const frame = (view.lastFrame() ?? "").replace(/\s+/gu, " ");
     expect(frame).toContain("❯ Yes Not now");
-    expect(frame).toContain("any other key takes it back");
     await sleep(KEY_ALONE_MS + 60);
+    expect(onDecide).not.toHaveBeenCalled(); // it only moves the mark
+    view.stdin.write("\r");
+    await sleep(KEY_ALONE_MS);
     expect(onDecide).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ decision: "trusted", remember: true }),
     );

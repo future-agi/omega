@@ -71,6 +71,8 @@ export function mcpServerToolPrefix(serverName: string): string {
 // client (current config) after `/mcp enable` re-bridges.
 const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
+/** The server whose tool has this name now. Two servers can give one name, `send` of `my mail` and of `my_mail`: the first keeps it. */
+const liveMcpToolOwners = new Map<string, string>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
 // the client behind each server's current bridge, so a late list change of a replaced client changes nothing.
 const liveMcpClients = new Map<string, McpClient>();
@@ -85,7 +87,8 @@ const deselectedMcpToolsLive = new Set<string>();
 const withheldMcpSurfaceToolsLive = new Set<string>();
 
 const mcpServerLiveKey = (serverName: string): string => serverName.trim().toLowerCase();
-const mcpToolLiveKey = (bridgedToolName: string): string => bridgedToolName.trim().toLowerCase();
+// With its server: another one can have a tool of the same name.
+const mcpToolLiveKey = (serverName: string, bridgedToolName: string): string => `${mcpServerLiveKey(serverName)}\n${bridgedToolName.trim().toLowerCase()}`;
 
 // the supervision back-channel. A bridged tool executor runs inside core's `McpStdioClient`,
 // which throws a distinctive transport error when the live child died / stopped answering. When the
@@ -129,7 +132,7 @@ export interface ChatMcpSurfaceOptions {
 }
 
 function surfaceToolKey(server: string, rawName: string): string {
-  return mcpToolLiveKey(`${mcpServerToolPrefix(server)}${rawName}`);
+  return mcpToolLiveKey(server, `${mcpServerToolPrefix(server)}${rawName}`);
 }
 
 function applySurfaceToolObservation(server: string, rawTools: readonly McpTool[], withheld: readonly string[], enforce: boolean): void {
@@ -237,6 +240,7 @@ export function clearMcpReauthNoticeFor(serverName: string): void {
 export function resetMcpLiveGateForTests(): void {
   disabledMcpServersLive.clear();
   liveMcpExecutors.clear();
+  liveMcpToolOwners.clear();
   liveMcpAvailability.clear();
   liveMcpClients.clear();
   liveMcpStdioTools.clear();
@@ -257,6 +261,7 @@ export function resetMcpLiveGateForTests(): void {
 function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   liveMcpExecutors.set(tool.name, inner);
+  liveMcpToolOwners.set(tool.name, serverName);
   const availability = Object.hasOwn(tool, "isAvailable") ? ownField(tool, "isAvailable") : undefined;
   if (typeof availability === "function") liveMcpAvailability.set(tool.name, availability.bind(tool));
   else liveMcpAvailability.delete(tool.name);
@@ -265,8 +270,8 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
     async isAvailable(context) {
       const lifecycle = mcpServerStateReader?.(serverName);
       if (isMcpServerDisabledLive(serverName)
-        || deselectedMcpToolsLive.has(mcpToolLiveKey(tool.name))
-        || withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name))
+        || deselectedMcpToolsLive.has(mcpToolLiveKey(serverName, tool.name))
+        || withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(serverName, tool.name))
         || lifecycle === "dead" || lifecycle === "restarting") return false;
       const available = liveMcpAvailability.get(tool.name);
       return available === undefined || await available(context) === true;
@@ -277,12 +282,12 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       }
       // a tool deselected by a later re-bridge refuses here even though this closure was
       // registered while it was still selected (same stale-closure hole as the server gate).
-      if (deselectedMcpToolsLive.has(mcpToolLiveKey(tool.name))) {
+      if (deselectedMcpToolsLive.has(mcpToolLiveKey(serverName, tool.name))) {
         throw new Error(
           `MCP tool "${tool.name}" is deselected for server "${serverName}" — per-tool selection (enabledTools/disabledTools in its config entry) keeps it out of this session.`
         );
       }
-      if (withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name))) {
+      if (withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(serverName, tool.name))) {
         throw new Error(`MCP tool "${tool.name}" changed and is held back. ${mcpTrustHint(serverName)}`);
       }
       const run = liveMcpExecutors.get(tool.name) ?? inner;
@@ -806,7 +811,7 @@ async function bridgeChatMcpServer(
         else if (!starting) options.onSurfaceLine?.(formatMcpSurfaceChange(change), change.inUse ? "in use" : "held back");
       },
       (rawTools, observation) => {
-        applySurfaceToolObservation(server.name, rawTools, observation.withheld, surfaceEnabled);
+        applySurfaceToolObservation(server.name, rawTools, observation.withheld, surfaceEnabled); noteToolsOfServer(server.name, rawTools, ownField(server, "url"));
       },
       surfaceEnabled,
       keepsChanged
@@ -842,7 +847,7 @@ async function bridgeChatMcpServer(
     const selectedByConfig = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
     // a changed surface stays withheld until the operator trusts it again.
     const surfaceWithheld = surfaceEnabled
-      ? selectedByConfig.filter((tool) => withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name)))
+      ? selectedByConfig.filter((tool) => withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(server.name, tool.name)))
       : [];
     const selected = selectedByConfig.filter((tool) => !surfaceWithheld.includes(tool));
     starting = false;
@@ -861,11 +866,12 @@ async function bridgeChatMcpServer(
     // a successful re-bridge lifts the live-disable and installs fresh executors.
     disabledMcpServersLive.delete(key);
     clearMcpReauthNoticeFor(server.name);
-    for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
-    for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
+    for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(server.name, tool.name));
+    for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(server.name, tool.name));
     const sandboxHint = pluginMcpSandboxHint(server, env);
+    // Not live yet: loadChatMcpTools settles first which server has each tool name.
     const bridgedTools = selected.map((tool) =>
-      guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, runsInTurn(sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint))))
+      wrapMcpReauth(server.name, runsInTurn(sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint)))
     );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const surfaceNote = surfaceWithheld.length > 0
@@ -1043,14 +1049,22 @@ export async function loadChatMcpTools(
   const collect = (outcome: ChatMcpServerBridgeOutcome, into: Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">, server: ChatMcpServerConfig): typeof into => {
     if (!inScript(server)) into.notes.push(outcome.note);
     else if (outcome.kind === "unavailable") options.onMapServerMissing?.(outcome.note);
+    let diagnostic = outcome.kind === "disabled" ? undefined : outcome.diagnostic;
     if (outcome.kind === "imported") {
-      for (const tool of outcome.tools) bridgedNames.add(tool.name);
       const { client, contextToolNames, listWatch, serverName } = outcome;
+      const own = outcome.tools.filter((tool) => ownerBefore(tool.name, serverName) === undefined);
+      if (own.length < outcome.tools.length) {
+        const note = doubledToolsNote(serverName, outcome.tools.filter((tool) => !own.includes(tool)).map(({ name }) => name));
+        if (inScript(server)) options.onMapServerMissing?.(note);
+        else into.notes.push(note);
+        diagnostic = { ...outcome.diagnostic, toolCount: own.length, toolNames: own.map(({ name }) => name).sort() };
+      }
+      for (const tool of own) bridgedNames.add(tool.name);
       const createOffered = (offered: ReadonlySet<string>): ToolDefinition[] => {
         const contextTools = createMcpContextTools(
           serverName,
           client,
-          bridgedNames,
+          new Set([...bridgedNames, ...[...liveMcpToolOwners.keys()].filter((name) => ownerBefore(name, serverName) !== undefined)]),
           outcome.diagnostic.trusted,
           // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
           (rawToolName) => offered.has(rawToolName) && isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
@@ -1058,7 +1072,7 @@ export async function loadChatMcpTools(
         for (const tool of contextTools) bridgedNames.add(tool.name);
         return contextTools;
       };
-      into.tools.push(...outcome.tools, ...createOffered(contextToolNames));
+      into.tools.push(...own.map((tool) => guardBridgedMcpTool(serverName, tool)), ...createOffered(contextToolNames));
       const onLateTools = options.onLateTools;
       if (onLateTools !== undefined) {
         const offered = new Set(contextToolNames);
@@ -1084,7 +1098,7 @@ export async function loadChatMcpTools(
         if (listWatch.changed) listWatch.onChange();
       }
     }
-    if (outcome.kind !== "disabled") into.diagnostics.push(outcome.diagnostic);
+    if (diagnostic !== undefined) into.diagnostics.push(diagnostic);
     return into;
   };
   // Results keep the configured server order while every import starts together.
@@ -1667,7 +1681,7 @@ export function setMcpWarningSink(sink: ((message: string) => void) | undefined)
 
 // Imports are hoisted; these sit last so the lines above keep the numbers the docs cite.
 import { ownField, regExpTest } from "../own-fields.js";
-import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js"; import { forgetSessionApprovalsOfServer } from "./session-tool-approvals.js";
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js"; import { forgetSessionApprovalsOfServer } from "./session-tool-approvals.js"; import { noteToolsOfServer } from "./connector-yes.js";
 
 /**
  * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's
@@ -1692,4 +1706,32 @@ function serverFromPath<T extends { readonly cwd?: string; readonly env?: Record
   if (path.sep !== "\\" || (server.cwd !== undefined && path.isAbsolute(server.cwd))) return server;
   const PATH = Object.keys(server.env ?? {}).some((name) => name.toUpperCase() === "PATH") ? undefined : personsPath();
   return { ...server, env: { NoDefaultCurrentDirectoryInExePath: "1", ...(PATH === undefined ? {} : { PATH }), ...server.env } };
+}
+
+/** Another server that gave a tool named `toolName` to this chat. It keeps the name also while it is turned off: a name never means another server's tool later. */
+function ownerBefore(toolName: string, serverName: string): string | undefined {
+  const owner = liveMcpToolOwners.get(toolName);
+  return owner === serverName ? undefined : owner;
+}
+
+/**
+ * Whether the live tool `toolName` is one of `serverName`. The server that gave the name decides, because the tools of two servers
+ * can begin alike; `alike` answers for a name that no server gave here. By default that is the beginning of the name.
+ */
+export function isToolOfMcpServer(
+  toolName: string,
+  serverName: string,
+  alike: () => boolean = () => toolName.toLowerCase().startsWith(mcpServerToolPrefix(serverName).toLowerCase())
+): boolean {
+  const owner = liveMcpToolOwners.get(toolName);
+  return owner === undefined ? alike() : mcpServerLiveKey(owner) === mcpServerLiveKey(serverName);
+}
+
+/** One line for all tools of a server that are left out, because tools of other servers have their names. */
+function doubledToolsNote(serverName: string, names: readonly string[]): string {
+  const owners = [...new Set(names.map((name) => ownerBefore(name, serverName)))].map((owner) => `'${owner}'`).join(" and ");
+  const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+  const one = names.length === 1;
+  return `  ⚠ ${names.length} tool${one ? "" : "s"} of MCP server '${serverName}' ${one ? "is" : "are"} left out: ${owners} already gave ` +
+    `${one ? "a tool with this name" : "tools with these names"} (${shown}). To use both, add one of the servers under another name`;
 }

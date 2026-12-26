@@ -2970,6 +2970,7 @@ export interface ChatUsageStatusInput {
     readonly limitTokens?: number;
     readonly remainingTokens?: number;
     readonly resetAtMs?: number;
+    readonly limitEndsAtMs?: number;
   };
   readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly health?: ChatHealthSnapshot;
@@ -2993,6 +2994,7 @@ function usageCallLine(ledger: ChatSessionUsageBreakdown): string {
 }
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
+  const allowanceReset = input.providerUsage?.limitEndsAtMs ?? input.providerUsage?.resetAtMs;
   const background = backgroundTaskCounts(input.backgroundTasks);
   const usage = {
     turns: input.cost.outcomes?.submitted ?? input.turn,
@@ -3031,7 +3033,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     ...(input.providerUsage !== undefined ? [
       `    provider allowance: ${input.providerUsage.remainingRequests !== undefined ? `${input.providerUsage.remainingRequests}${input.providerUsage.limitRequests !== undefined ? ` of ${input.providerUsage.limitRequests}` : ""} requests` : "unknown requests"}` +
       `${input.providerUsage.remainingTokens !== undefined ? ` · ${input.providerUsage.remainingTokens}${input.providerUsage.limitTokens !== undefined ? ` of ${input.providerUsage.limitTokens}` : ""} tokens` : ""}` +
-      `${input.providerUsage.resetAtMs !== undefined ? ` · resets ${new Date(input.providerUsage.resetAtMs).toISOString()}` : ""}`
+      `${allowanceReset === undefined ? "" : ` · resets ${atMoment(allowanceReset)}`}`
     ] : []),
     ...(input.monthlyQuota !== undefined
       ? [`    monthly headroom  : $${input.monthlyQuota.remainingUsd.toFixed(2)} of $${input.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${input.monthlyQuota.source}${input.monthlyQuota.warning ? " · warning" : ""}`]
@@ -4498,3 +4500,4 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
 import { chatToCopy } from "./chat-to-copy.js";
+import { atMoment } from "./asked-wait.js";

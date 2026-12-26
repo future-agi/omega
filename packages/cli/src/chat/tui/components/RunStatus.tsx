@@ -13,6 +13,8 @@ export interface RunStatusProps extends WithTheme {
   readonly motion: MotionLevel;
   /** Ctrl+O opens all steps; false when `/keymap` put another action on it. */
   readonly stepsKey: boolean;
+  /** Esc closes something else first. */
+  readonly escIsTaken: boolean;
 }
 
 /**
@@ -32,11 +34,12 @@ export const RunStatus = memo(function RunStatus({
   calm,
   motion,
   stepsKey,
+  escIsTaken,
 }: RunStatusProps) {
   const view = useSyncExternalStore(tally.subscribe, tally.getSnapshot);
   useEffect(
-    () => tally.fitTo({ columns, rows, calm, motion, key: stepsKey }),
-    [tally, columns, rows, calm, motion, stepsKey],
+    () => tally.fitTo({ columns, rows, calm, motion, key: stepsKey, escIsTaken }),
+    [tally, columns, rows, calm, motion, stepsKey, escIsTaken],
   );
   if (view.rows.length === 0) return null;
   return (

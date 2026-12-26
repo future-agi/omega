@@ -98,7 +98,7 @@ function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean
   if (isModelTransportFinal(error) && !(allowExhaustedFinal && (isModelTransportRetriesExhausted(error) || isRefusedForThePlan(error)))) return false;
   const chain = errorCauseChain(error);
   // A model the account cannot use fails the same way on every attempt, even behind a 503 status.
-  if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : ""))) return false;
+  if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : "")) || lacksModelInPlan(error)) return false;
   // Nor does an account without credit or quota get any back by waiting. So `--retry-window` does not wait for one.
   if (chain.some(isSpentAccount) || (!allowExhaustedFinal && (isPlanUsedUp(error) || chain.some((entry) => entry instanceof Error && isHeldOpen(entry.message))))) return false; // held open: it would stand at the end of the queue once more
   if (chain.some((entry) => {
@@ -153,21 +153,22 @@ function isAbortShape(error: unknown): boolean {
 /** The longest wait of a refused request that a retry waits out, as in core's retry wrapper. */
 const SHORT_WAIT_MS = 60_000;
 /**
- * True when the plan of the account is used up until it resets, so asking again at once cannot help. A limit that is
- * counted by the minute, or for which the provider names a wait of a minute at the most, passes by itself: a rate limit.
+ * True when the plan of the account, or a limit of it, is used up until it resets, so asking again at once cannot help. A
+ * limit that is counted by the minute, or for which the provider names a wait of a minute at the most, passes by itself: a
+ * rate limit. One that lasts longer than a retry waits is used up.
  */
 export function isPlanUsedUp(error: unknown): boolean {
   const chain = errorCauseChain(error).filter((entry): entry is Error => entry instanceof Error);
+  if (modelErrorHttpStatus(error) === 429 && usedUpMs(error) > 0) return true;
   return chain.some((entry) => isUsageLimitError(entry.message)) && !chain.some(passesByItself);
 }
 
 function passesByItself(error: Error): boolean {
-  if (/per[ _-]?(?:second|minute)/iu.test(error.message)) return true;
+  if (countsByTheMinute(error.message)) return true;
   const { retryAfterMs } = error as { retryAfterMs?: unknown };
   // ChatGPT names the wait in its answer, not in a header.
-  const resets = /\bresets?_in_seconds\\?"\s*:\s*(\d+)/u.exec(error.message)?.[1];
-  const wait = typeof retryAfterMs === "number" ? retryAfterMs : resets === undefined ? undefined : Number(resets) * 1000;
-  return wait !== undefined && wait <= SHORT_WAIT_MS;
+  const wait = typeof retryAfterMs === "number" ? retryAfterMs : namedWaitMs(error);
+  return (wait > 0 || retryAfterMs === 0) && wait <= SHORT_WAIT_MS;
 }
 
 /** A plan that is used up is asked once, so no retry was spent. It resets by itself, and `--retry-window` can wait for that. */
@@ -178,20 +179,20 @@ function isRefusedForThePlan(error: unknown): boolean {
 /** `options` of a retry wrapper that asks an account whose plan is used up only once. */
 export function exceptUsedUpPlan(options: ModelRetryOptions): ModelRetryOptions {
   const passes = options.isTransient ?? isTransientModelError;
-  return { ...options, isTransient: (error) => !isPlanUsedUp(error) && passes(error) };
+  return { ...options, isTransient: (error) => !isPlanUsedUp(error) && !lacksModelInPlan(error) && passes(error) };
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { modelErrorHttpStatus, type ModelRetryOptions } from "@omega/core";
 import { isSpentAccount } from "../providers/quota-failover.js"; import { isHeldOpen } from "./held-open-words.js";
-import { isUsageLimitError } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
+import { countsByTheMinute, isNotInPlan, isUsageLimitError, namedWaitMs, RATE_LIMIT_WAIT_MS, usedUpMs } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
 
 /**
  * How long a model call waits for a rate limit to pass: longer than the minute that most of them count. Not when the user
  * named the number of tries: that number then holds. And not for a plan that is used up or an account without credit,
  * which gets nothing back in that time, nor for a call {@link BESIDE_THE_WORK}.
  */
-export const RATE_LIMIT_WAIT_MS = 90_000;
+export { RATE_LIMIT_WAIT_MS };
 /**
  * The agents of the chat's own calls beside the work: a look at the answer or at the state of the turn, and a summary of
  * the chat. The work is done or goes on without them, and no line tells of their waits, so they keep to the usual tries.
@@ -199,7 +200,7 @@ export const RATE_LIMIT_WAIT_MS = 90_000;
 const BESIDE_THE_WORK: ReadonlySet<string> = new Set(["chat-model-skeptic-verifier", "chat-finding-kind", "chat-metacognition-monitor", "chat-forage-relevance", "chat-compaction"]);
 export const RATE_LIMIT_BACKOFF = {
   totalMs: ({ error, request }: { readonly error: unknown; readonly request: ModelRequest }): number =>
-    BESIDE_THE_WORK.has(request.agent.id) || isPlanUsedUp(error) || errorCauseChain(error).some(isSpentAccount) ? 0 : RATE_LIMIT_WAIT_MS
+    BESIDE_THE_WORK.has(request.agent.id) || isPlanUsedUp(error) || lacksModelInPlan(error) || errorCauseChain(error).some(isSpentAccount) ? 0 : RATE_LIMIT_WAIT_MS
 };
 
 /** How long a call waits for a rate limit in all, or how long for this refusal. */
@@ -212,6 +213,10 @@ export interface RateLimitBackoff {
 export function rateLimitBackoff(backoff: RateLimitBackoff): object {
   return { [Symbol.for("omega.model-retry.rate-limit-backoff")]: backoff };
 }
+
+/** Whether the plan of the key does not have the model that was asked ({@link isNotInPlan}). */
+export const lacksModelInPlan = (error: unknown): boolean =>
+  errorCauseChain(error).some((entry) => entry instanceof Error && isNotInPlan(entry.message));
 
 /** Whether `onRetry` was called before such a wait, which is none of the tries that are counted. */
 export function isRateLimitPause(info: object): boolean {

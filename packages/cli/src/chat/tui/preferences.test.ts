@@ -43,6 +43,13 @@ describe("sanitizeTuiPreferences (W1-06)", () => {
     expect(sanitizeTuiPreferences("nope")).toEqual({});
   });
 
+  it("keeps how often the list under the message was opened, up to the number after which it is known", () => {
+    expect(sanitizeTuiPreferences({ listOpened: 2 })).toEqual({ listOpened: 2 });
+    expect(sanitizeTuiPreferences({ listOpened: 400 })).toEqual({ listOpened: 3 });
+    for (const value of [0, -1, 1.5, "2", true, null])
+      expect(sanitizeTuiPreferences({ listOpened: value })).toEqual({});
+  });
+
   it("W2-12 — keeps a valid motion level (lowercased) and drops an unknown one", () => {
     expect(sanitizeTuiPreferences({ motion: "OFF" })).toEqual({ motion: "off" });
     expect(sanitizeTuiPreferences({ motion: "reduced" })).toEqual({ motion: "reduced" });

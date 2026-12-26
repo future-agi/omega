@@ -170,6 +170,11 @@ export function forgetTokenIf(storage: StorageLike | undefined, refused: string)
   try { if (storage?.getItem(TOKEN_STORAGE_KEY) === refused) storage.removeItem(TOKEN_STORAGE_KEY); } catch { /* storage is off: there is nothing to remove */ }
 }
 
+/** The key that this tab's slot holds now, as it stands there; undefined for none. */
+export function slotKey(storage: StorageLike | undefined): string | undefined {
+  try { return storage?.getItem(TOKEN_STORAGE_KEY) ?? undefined; } catch { return undefined; }
+}
+
 function readToken(storage: StorageLike | undefined): string | undefined {
   try {
     const value = storage?.getItem(TOKEN_STORAGE_KEY) ?? undefined;

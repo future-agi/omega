@@ -95,12 +95,13 @@ export function resolveCarriageReturnFrames(text: string): { readonly text: stri
 /**
  * Join what repeats exactly: a line that comes again and again, unchanged, and the states of a line that a program wrote
  * over with a carriage return (`\r`), of which the last one stays. A mark says how much is left out in its place. Every
- * other line stays as it is.
+ * other line stays as it is, and so does a text without any line end: its carriage returns can be the line ends of a file.
  */
 export function collapseTerminalProgressAndRepeats(
   text: string,
   options: SalienceCompressionOptions = {}
 ): CollapsedStreamResult {
+  if (!text.includes("\n")) return { text, progressFramesCollapsed: 0, repetitiveLinesCollapsed: 0 };
   const minRepeatRun = Math.max(3, Math.floor(options.minRepeatRun ?? 5));
   const lines = text.replace(/\r\n/gu, "\n").split("\n");
   const out: string[] = [];

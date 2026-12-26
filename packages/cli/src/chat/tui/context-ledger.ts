@@ -79,6 +79,24 @@ export function contextWindowIsKnown(model: string, provider?: ModelProvider, ve
   );
 }
 
+/**
+ * The window when more than the model's name says it: a setting, the server or the catalog. A name counts only at the address of
+ * the vendor it belongs to (`isVendorsOwn`): a server at home also calls its model `deepseek-r1:8b`, and gives it far less room.
+ */
+export function statedContextWindow(
+  model: string,
+  provider: ModelProvider | undefined,
+  vendor: string | undefined,
+  isVendorsOwn: boolean,
+): number | undefined {
+  const source = provider === undefined ? "default" : modelContextWindow(provider).source;
+  const isStated =
+    overlaySessionContextWindow(model, provider, vendor) !== undefined ||
+    (source !== "default" && source !== "family") ||
+    (isVendorsOwn && contextWindowIsKnown(model, provider, vendor));
+  return isStated ? contextWindowForModel(model, provider, vendor) : undefined;
+}
+
 /** chars/4 estimate, rounded up; never negative. */
 export function estimateTokensFromChars(chars: number): number {
   return chars <= 0 ? 0 : Math.ceil(chars / CHARS_PER_TOKEN);
@@ -99,6 +117,8 @@ export interface ContextLedgerCharCounts {
   readonly recalledMemory?: number;
   /** Full skill bodies returned by `load_skill` and carried by the current run's tool history. */
   readonly loadedSkills?: number;
+  /** Of `toolSchemas` those that a request takes along now. */
+  readonly sentToolSchemas?: number;
 }
 
 /** Per-segment token counts. `estimated` is true until provider usage confirms (→ `~` labels). */
@@ -110,6 +130,11 @@ export interface ContextLedgerComposition {
   readonly recalledMemory?: number;
   readonly loadedSkills?: number;
   readonly estimated: boolean;
+  /**
+   * For a window of unknown size: what the newest request takes along, until a whole turn is counted: the provider's count, or an estimate of what is
+   * really sent. The parts hold every tool, also those that are only found by a search.
+   */
+  readonly request?: { readonly tokens: number; readonly isCounted: boolean };
   /** False when nothing says how large the model's window is: `max` is then only a cautious guess. */
   readonly windowKnown?: boolean;
 }
@@ -182,20 +207,45 @@ export function createContextLedger(): ContextLedger {
     estimateTokensFromChars(counts.recalledMemory ?? 0) +
     estimateTokensFromChars(counts.loadedSkills ?? 0);
 
-  const scaled = (chars: number): number => Math.round(estimateTokensFromChars(chars) * ratio);
-  const scaledOptional = (chars: number): number | undefined => chars > 0 ? scaled(chars) : undefined;
+  const requestNow = (): { readonly tokens: number; readonly isCounted: boolean } =>
+    turnPromptTokensFloor > 0
+      ? { tokens: turnPromptTokensFloor, isCounted: true }
+      : {
+          tokens:
+            rawEstimate() -
+            estimateTokensFromChars(counts.toolSchemas) +
+            estimateTokensFromChars(counts.sentToolSchemas ?? counts.toolSchemas),
+          isCounted: false,
+        };
+
+  /**
+   * How much of the estimate each kind of part holds. What people and the model wrote is about four characters a token.
+   * When a provider counted less than the estimate, it is the tools and the instructions that were estimated too large:
+   * a tool that is only found by a search is not sent. So the text keeps its size, and they get what is left.
+   */
+  const scales = (): { readonly text: number; readonly fixed: number } => {
+    const fixed = estimateTokensFromChars(counts.system) + estimateTokensFromChars(counts.toolSchemas);
+    const text = rawEstimate() - fixed;
+    const left = (text + fixed) * ratio - text;
+    return ratio < 1 && fixed > 0 && left > 0 ? { text: 1, fixed: left / fixed } : { text: ratio, fixed: ratio };
+  };
 
   const snapshot = (): ContextLedgerSnapshot => {
-    const recalledMemory = scaledOptional(counts.recalledMemory ?? 0);
-    const loadedSkills = scaledOptional(counts.loadedSkills ?? 0);
+    const scale = scales();
+    const fixed = (chars: number): number => Math.round(estimateTokensFromChars(chars) * scale.fixed);
+    const text = (chars: number): number => Math.round(estimateTokensFromChars(chars) * scale.text);
+    const textOptional = (chars: number): number | undefined => (chars > 0 ? text(chars) : undefined);
+    const recalledMemory = textOptional(counts.recalledMemory ?? 0);
+    const loadedSkills = textOptional(counts.loadedSkills ?? 0);
     const composition: ContextLedgerComposition = {
-      system: scaled(counts.system),
-      pins: scaled(counts.pins),
-      history: scaled(counts.history),
-      toolSchemas: scaled(counts.toolSchemas),
+      system: fixed(counts.system),
+      pins: text(counts.pins),
+      history: text(counts.history),
+      toolSchemas: fixed(counts.toolSchemas),
       ...(recalledMemory === undefined ? {} : { recalledMemory }),
       ...(loadedSkills === undefined ? {} : { loadedSkills }),
       estimated: !confirmed,
+      ...(confirmed || windowKnown ? {} : { request: requestNow() }),
       ...(windowKnown ? {} : { windowKnown }),
     };
     const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas

@@ -103,7 +103,7 @@ describe("a command that has room stands there whole, with its yes", () => {
         .split("\n")
         .filter((row) => /[❯›]/u.test(row));
       expect(marks, `${columns} columns`).toHaveLength(1);
-      expect(marks[0]).toMatch(/^ ❯ (?:No|Yes|Show the)/u);
+      expect(marks[0]).toMatch(/^❯ (?:No|Yes|Show the)/u);
       expect(card.frame()).toContain("\\u276f");
       cleanup();
     }

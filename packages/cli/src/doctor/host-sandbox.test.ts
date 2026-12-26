@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DOCTOR_CHECK_IDS } from "./checks.js";
 import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
-import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, formatDoctorSandboxReport } from "./sandbox-command.js";
+import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, formatDoctorSandboxReport, runDoctorSandboxCommand } from "./sandbox-command.js";
 
 /** The Windows row is only there on Windows. */
 const CHECK_IDS_HERE = DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites" || process.platform === "win32");
@@ -75,7 +75,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     rmSync(home, { recursive: true, force: true });
   });
 
-  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv);
+  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, XDG_CACHE_HOME: path.join(home, "cache"), PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv);
   const run = async (args: string[], host: object): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, { ...host, env: env(), workspace, stdout: { write(value: string) { out += value; return true; } } });
@@ -136,6 +136,55 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
       measured: "chat's shell runs without filesystem isolation (missing unshare (util-linux unshare at /usr/bin/unshare)), so the home directory's credential stores stay readable",
       fixHint: "omega doctor sandbox lists every fix"
     });
+  });
+
+  it("names the variable when it makes the chat refuse every command, and what to set", async () => {
+    for (const [variable, word, cannot, open] of [
+      ["OMEGA_SHELL_CONFINEMENT", "requried", "confine a command", "auto"],
+      ["OMEGA_SHELL_CONFINEMENT", "required", "confine a command", "auto"],
+      ["OMEGA_SANDBOX_NETWORK", "none", "limit the network of a command", "full"],
+    ] as const) {
+      const withWord = { ...env(), [variable]: word };
+      const report = buildDoctorSandboxReport(workspace, { ...STOCK_UBUNTU, env: withWord });
+      const row = checkHostSandbox(report, withWord)!;
+      expect(row.status).toBe("warn");
+      expect(row.measured).toContain(`chat refuses every command here: this computer cannot ${cannot}, and ${variable} is set to "${word}"`);
+      expect(row.measured).not.toContain("runs without filesystem isolation");
+      expect(row.fixHint.startsWith(`Set it to ${open} and start Omega again: `)).toBe(true);
+      expect(row.fixHint).toContain(SYSCTL_FIX);
+      let out = "";
+      const io = { ...STOCK_UBUNTU, env: withWord, workspace, stdout: { write: (text: string) => { out += text; return true; } } };
+      expect(await runDoctorSandboxCommand([], io)).toBe(0);
+      expect(out.split("\n")[0]).toContain(`${variable} is set to "${word}". Set it to ${open}`);
+      out = "";
+      await runDoctorSandboxCommand(["--json"], io);
+      expect(JSON.parse(out)).toMatchObject({ protocol: "omega-doctor-sandbox/v1" });
+    }
+    // Where the host confines, or the word opens, nothing is refused.
+    for (const [host, word] of [[CONFINING_HOST, "required"], [STOCK_UBUNTU, "auto"], [STOCK_UBUNTU, "off"]] as const) {
+      const withWord = { ...env(), OMEGA_SHELL_CONFINEMENT: word };
+      expect(checkHostSandbox(buildDoctorSandboxReport(workspace, { ...host, env: withWord }), withWord)?.measured ?? "").not.toContain("refuses every command");
+    }
+  });
+
+  it.each(["win32", "darwin"] as const)("says it on %s too, which has no such report, and offers no kernel setting", async (platform) => {
+    const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...real, value: platform });
+    try {
+      const withWord = { ...env(), OMEGA_SHELL_CONFINEMENT: "required" };
+      const elsewhere = { sandboxNetworkHost: { platform, hasExecutable: () => false, probeDocker: () => DOCKER_ABSENT }, sandboxShellMountNamespace: () => undefined };
+      const row = checkHostSandbox(buildDoctorSandboxReport(workspace, { ...elsewhere, env: withWord }), withWord)!;
+      // A Mac of the tests has its driver: only a system without one refuses.
+      if (platform === "darwin" && real.value === "darwin") return;
+      expect(row.measured).toContain('chat refuses every command here: this computer cannot confine a command, and OMEGA_SHELL_CONFINEMENT is set to "required"');
+      expect(row.fixHint).toBe("Set it to auto and start Omega again: a command then also runs where it cannot be confined.");
+      let out = "";
+      await runDoctorSandboxCommand([], { ...elsewhere, env: withWord, workspace, stdout: { write: (text: string) => { out += text; return true; } } });
+      expect(out.split("\n")[0]).toContain("chat refuses every command here");
+      expect(out).not.toContain("chat's own commands run with full network");
+    } finally {
+      Object.defineProperty(process, "platform", real);
+    }
   });
 
   it("a probe that throws is a warning, not a silent all good", async () => {

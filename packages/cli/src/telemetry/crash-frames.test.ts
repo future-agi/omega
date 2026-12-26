@@ -149,6 +149,8 @@ describe("a crash report holds no text of the error", () => {
   });
 });
 
+import { toldHome } from "./told-home.test-helper.js";
+
 describe("crash events in the offline queue", () => {
   const env = {
     OMEGA_HOME: dir,
@@ -159,7 +161,7 @@ describe("crash events in the offline queue", () => {
   } as NodeJS.ProcessEnv;
 
   it("an older version's texts are taken out, today's report stays as it is", async () => {
-    const client = createTelemetryClient({ env, allowInTest: true });
+    const client = createTelemetryClient({ env: toldHome(env), allowInTest: true });
     client.captureCrash("cli_crash", crash(TEXTS["several lines"], { code: "ENOENT" }));
     client.dispose();
     const file = telemetryQueuePath(env);

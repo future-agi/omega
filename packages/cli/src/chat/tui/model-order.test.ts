@@ -8,6 +8,7 @@ import {
   familyOf,
   generationOf,
   newestFor,
+  orderOverAccounts,
 } from "./model-order.js";
 
 describe("generationOf", () => {
@@ -136,5 +137,45 @@ describe("the model that a key begins with", () => {
     );
     expect(newestFor(["llama-3.3-70b", "gpt-image-9"], "gpt-6.2-sol")).toBeUndefined();
     expect(newestFor([], "gpt-6.2-sol")).toBeUndefined();
+  });
+});
+
+describe("a key of Google", () => {
+  const FREE = "gemini-3.5-flash-lite";
+  const list = ["gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", FREE];
+
+  it("begins with the model of the free plan, though the list has newer ones, which that plan refuses", () => {
+    expect(newestFor(list, FREE)).toBe(FREE);
+    expect(newestFor(["gemini-4-hydrogen", "gemini-3.8-flash"], FREE)).toBe("gemini-4-hydrogen");
+  });
+
+  it("a service of one's own that has the same models is not Google", () => {
+    expect(bestModel(["gemini-3.8-flash", FREE, "llama-3.3-70b"])).toBe("gemini-3.8-flash");
+  });
+});
+
+describe("the order over all accounts", () => {
+  const own = (vendor: string, ...ids: string[]) => ids.map((id) => ({ vendor, id, isEnding: id === "gpt-4o" }));
+  const models = [...own("shop", "gpt-5.5", "claude-sonnet-5-5", "claude-opus-5-6", "grok-4.7"), ...own("openai", "gpt-4o", "gpt-5.5", "gpt-6.3-astra", "gpt-6.2-sol")];
+  const sorted = (inUse: string, used: readonly string[] = []) =>
+    [...models]
+      .sort(orderOverAccounts(models, { isInUse: ({ vendor, id }) => `${vendor}:${id}` === inUse, used, standards: new Map([["shop", "claude-opus-5-6"], ["openai", "gpt-6.2-sol"]]) }))
+      .map(({ vendor, id }) => `${vendor}:${id}`);
+
+  it("begins with the one in use and the ones used before, the latest first", () => {
+    expect(sorted("shop:grok-4.7", ["shop:grok-4.7", "openai:gpt-5.5", "shop:gpt-5.5"]).slice(0, 3)).toEqual(["shop:grok-4.7", "openai:gpt-5.5", "shop:gpt-5.5"]);
+  });
+
+  it("then has the newest one of each account, then the rest by family, and what its company ends last", () => {
+    expect(sorted("shop:grok-4.7")).toEqual([
+      "shop:grok-4.7",
+      "shop:claude-opus-5-6",
+      "openai:gpt-6.3-astra",
+      "shop:claude-sonnet-5-5",
+      "openai:gpt-6.2-sol",
+      "shop:gpt-5.5",
+      "openai:gpt-5.5",
+      "openai:gpt-4o",
+    ]);
   });
 });

@@ -4792,15 +4792,15 @@ describe("in-session self-improvement (omega-embodiment-profile/v0)", () => {
   /**
    * A two-turn provider:
    *   Turn 1 → emits a tool call that will FAIL.
-   *   Turn 2 → records the system messages it received so the test can assert that the
+   *   Every later turn → records the system messages it received, so the test can tell when the
    *             turn-1 failure lesson was recalled and injected as a transient system message.
    */
   class TwoTurnFailingProvider implements ModelProvider {
     readonly id = "two-turn-failing";
     readonly supports = ["text"] as const;
     private turn = 0;
-    /** All `role:"system"` message contents seen on turn 2. Populated after generate() is called. */
-    turn2SystemContents: string[] = [];
+    /** All `role:"system"` message contents seen on the latest later turn. Populated after generate() is called. */
+    laterSystemContents: string[] = [];
 
     async generate(request: ModelRequest): Promise<ModelResponse> {
       this.turn += 1;
@@ -4811,8 +4811,8 @@ describe("in-session self-improvement (omega-embodiment-profile/v0)", () => {
           toolCalls: [{ id: "call_fail_1", name: "failing_tool", arguments: {} }]
         };
       }
-      // Turn 2: capture any system messages injected by the embodiment organ (recall addendum).
-      this.turn2SystemContents = request.messages
+      // Later: capture any system messages injected by the embodiment organ (recall addendum).
+      this.laterSystemContents = request.messages
         .filter((m) => m.role === "system")
         .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
       return { content: "Finished." };
@@ -4836,7 +4836,7 @@ describe("in-session self-improvement (omega-embodiment-profile/v0)", () => {
     sandbox: { mode: "none" }
   };
 
-  it("in-session self-improvement: a turn-1 tool failure is recalled and surfaced on turn 2 of the same run", async () => {
+  it("in-session self-improvement: a turn-1 tool failure is recalled and surfaced once the request no longer says it", async () => {
     // Build a real embodiment profile with in-memory stores (fully deterministic).
     const profile = createEmbodimentProfile({ enabled: true });
     if (!profile) throw new Error("Profile must be non-undefined when enabled:true");
@@ -4868,21 +4868,16 @@ describe("in-session self-improvement (omega-embodiment-profile/v0)", () => {
     // Turn 0 has no prior lessons → no recall addendum.
     expect(recalledEvents[0]?.data.turn).toBe(0);
     expect(recalledEvents[0]?.data.hadRecall).toBe(false);
-    // Turn 1 ran AFTER the failure was stored — the profile's memory now contains the failure lesson.
+    // Turn 1 ran AFTER the failure was stored, and its request has the failed call and its result: the
+    // lesson would only say them again.
     expect(recalledEvents[1]?.data.turn).toBe(1);
-    // STRONG: turn-1 recall ACTUALLY surfaced the turn-0 failure lesson — the loop CLOSED, not just
-    // fired. ACT-R recency ranks the just-stored episode top, so recall is non-empty on turn 1.
-    expect(recalledEvents[1]?.data.hadRecall).toBe(true);
+    expect(recalledEvents[1]?.data.hadRecall).toBe(false);
+    expect(provider.laterSystemContents.some((c) => c.includes("MEMORY CONTEXT"))).toBe(false);
 
-    // PROOF 3 (strongest — the loop closes end-to-end): the model on turn 2 literally RECEIVED the
-    // recalled turn-0 failure lesson as a transient injected system message. THIS is in-session
-    // self-improvement — the agent's later turn is informed by what failed earlier in the SAME run.
-    expect(provider.turn2SystemContents.length).toBeGreaterThan(0);
-    expect(
-      provider.turn2SystemContents.some(
-        (c) => c.includes("failing tool") || c.includes("Turn 0") || c.includes("MEMORY CONTEXT")
-      )
-    ).toBe(true);
+    // PROOF 3 (strongest — the loop closes end-to-end): the next run of the session does not have those
+    // messages, and the model literally RECEIVES the turn-0 failure lesson as a transient system message.
+    await runtime.run(embodimentAgent, { input: "Run it once more.", sessionId: "embodiment-session" });
+    expect(provider.laterSystemContents.some((c) => c.includes("Turn 0: Let me try the failing tool.. Tools: failing_tool:"))).toBe(true);
 
     // PROOF 4: the turn-0 failure episode was persisted with a real id.
     expect(rememberedEvents[0]?.data.rememberId).not.toBeNull();

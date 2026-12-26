@@ -85,6 +85,7 @@ import { acquireCdpEndpointScope, resolveCdpEndpointKey, type CdpEndpointScope }
 import { environmentEgressProxies } from "./egress-proxy-upstream.js";
 import { WEBKIT_WEBRTC_REFUSAL } from "./webrtc-boundary.js";
 import { LAUNCH_ARGS_ATTESTATION_TYPE_ERROR, attachedChromiumRefusal, attestedLaunchArgs } from "./attached-chromium-boundary.js";
+import { firstPageLimit, untilBrowserEnds } from "./browser-start-limit.js";
 import { BrowserTabManager, normalizeNavUrl, type BrowserTabDescriptor } from "./browser-tab-manager.js";
 import {
   OMEGA_BROWSER_DOM_QUERY_MAX_FIELD_CHARS,
@@ -6092,29 +6093,45 @@ export class OmegaPlaywrightBrowserToolsProvider {
       throw error;
     }
     this.connectedOverCdp = false;
+    const browser = this.browser;
+    // Nobody else looks after this browser before its first page is open: when it hangs, this call and every later one would wait for ever.
+    const over = firstPageLimit(() => { void this.letGoOfHungBrowser().catch(() => undefined); });
     try {
-      const contextOptions =
-        injectedStorageState !== undefined
-          ? { ...this.contextOptions, storageState: injectedStorageState as NonNullable<BrowserContextOptions["storageState"]> }
-          : this.contextOptions;
-      this.context = await this.browser.newContext({
-        // The headless product token is restated to the ordinary one for THIS live build; a caller-supplied
-        // `userAgent` in `contextOptions` wins because it is spread after.
-        ...this.humanUserAgentOption(this.browser),
-        ...contextOptions,
-        // Playwright routes do not see service-worker-handled requests. Fresh policy-bound contexts therefore block
-        // service workers outright; adopted CDP contexts receive the additional Network.setBypassServiceWorker guard.
-        ...(originPolicy !== undefined ? { serviceWorkers: "block" as const } : {}),
-        // Every request of its pages, each redirect hop included, goes through the context's egress proxy.
-        ...(egressProxy !== undefined ? { proxy: egressProxy.context } : {})
-      });
-      await this.applyHumanBrowsingProfile(this.context);
-      await this.installOriginBoundary(this.context, originPolicy, originPolicySessionId);
-      return await this.wireTabManagerAndAdopt(false);
+      return await untilBrowserEnds(browser, this.openFirstPage(browser, injectedStorageState, originPolicy, originPolicySessionId, egressProxy));
     } catch (error) {
       await this.teardownConnection();
       throw error;
+    } finally {
+      over();
     }
+  }
+
+  /** The context of a browser that was just launched, with its rules, and its first page. */
+  private async openFirstPage(
+    browser: Browser,
+    injectedStorageState: unknown,
+    originPolicy: BrowserAllowedOriginPolicy | undefined,
+    originPolicySessionId: string | undefined,
+    egressProxy: { readonly context: NonNullable<LaunchOptions["proxy"]> } | undefined
+  ): Promise<Page> {
+    const contextOptions =
+      injectedStorageState !== undefined
+        ? { ...this.contextOptions, storageState: injectedStorageState as NonNullable<BrowserContextOptions["storageState"]> }
+        : this.contextOptions;
+    this.context = await browser.newContext({
+      // The headless product token is restated to the ordinary one for THIS live build; a caller-supplied
+      // `userAgent` in `contextOptions` wins because it is spread after.
+      ...this.humanUserAgentOption(browser),
+      ...contextOptions,
+      // Playwright routes do not see service-worker-handled requests. Fresh policy-bound contexts therefore block
+      // service workers outright; adopted CDP contexts receive the additional Network.setBypassServiceWorker guard.
+      ...(originPolicy !== undefined ? { serviceWorkers: "block" as const } : {}),
+      // Every request of its pages, each redirect hop included, goes through the context's egress proxy.
+      ...(egressProxy !== undefined ? { proxy: egressProxy.context } : {})
+    });
+    await this.applyHumanBrowsingProfile(this.context);
+    await this.installOriginBoundary(this.context, originPolicy, originPolicySessionId);
+    return await this.wireTabManagerAndAdopt(false);
   }
 
   /**

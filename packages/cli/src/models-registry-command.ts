@@ -217,6 +217,7 @@ const VALUE_FLAGS = new Set([
   "--auth-env",
   "--header",
   "--default-model",
+  "--model",
   "--openai-compatible",
   "--base-url",
   "--auto-compact",
@@ -1441,7 +1442,7 @@ async function addProvider(
     key = raw;
   }
   const label = flagValue(args, "--label");
-  const defaultModel = flagValue(args, "--default-model");
+  const defaultModel = flagValue(args, "--default-model") ?? flagValue(args, "--model");
   let credential = undefined as string | undefined;
   const saved = await changeOverlay(layer, io, out, async (overlay) => {
     const existing = existingIn(overlay);
@@ -1793,13 +1794,15 @@ export async function modelsAtAddress(
   return mapped.ok ? { ok: true, models: mapped.models } : { ok: false, error: mapped.error };
 }
 
-/** The models of a provider in the file, asked with its own key, are filed there. Returns undefined (and says why) on failure. */
-async function discover(
+/**
+ * What a provider in the file answers when it is asked for its models with its own key. Nothing is saved. Undefined, and `out` says why, when
+ * it was not asked or gave no list.
+ */
+export async function modelsOfProvider(
   id: string,
   io: ModelRegistryCommandIo,
-  out: Out,
-  preferLayer?: OverlayLayer,
-): Promise<DiscoverResult | undefined> {
+  out: Pick<Out, "warn">,
+): Promise<{ readonly url: string; readonly models: readonly OverlayModel[] } | undefined> {
   const env = io.env ?? process.env;
   const registry = loadModelRegistry(locationOf(io));
   const provider = registry.providers.find((entry) => entry.id === id);
@@ -1842,16 +1845,30 @@ async function discover(
     }
     headers.authorization = `Bearer ${material.secret.reveal()}`;
   }
-  const layer = preferLayer ?? provider.layer;
-  const asked = readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
   const url = `${provider.baseUrl}/models`;
   const mapped = await modelsAtAddress({ id, baseUrl: provider.baseUrl, headers }, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
   if (!mapped.ok) {
     out.warn(mapped.refused === true ? `Not discovering ${id}: ${mapped.error}` : `Discover failed for ${id} (GET ${url}): ${mapped.error}`);
     return undefined;
   }
-  const found = mapped.models;
-  const saved = await changeOverlay(layer, io, out, (overlay) => {
+  return { url, models: mapped.models };
+}
+
+/** The entry of a provider as it was before it was asked: a list is not filed under one that changed meanwhile. */
+const entryNow = (id: string, layer: OverlayLayer, io: ModelRegistryCommandIo): OverlayProvider | undefined =>
+  readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
+
+/** Files the models that a provider named, and the best of them as its default when it has none. Undefined, and `out` says why, on failure. */
+async function fileModels(
+  id: string,
+  found: readonly OverlayModel[],
+  asked: OverlayProvider | undefined,
+  layer: OverlayLayer,
+  io: ModelRegistryCommandIo,
+  out: Out,
+): Promise<{ readonly added: number; readonly updated: number; readonly path: string } | undefined> {
+  const { bestModel } = await import("./chat/tui/model-order.js"); // the first of a list can be one for embeddings
+  return await changeOverlay(layer, io, out, (overlay) => {
     const own = overlay.doc.providers?.[id];
     if (own?.baseUrl !== asked?.baseUrl) {
       out.warn(
@@ -1876,17 +1893,41 @@ async function discover(
     }
     const providers = { ...(overlay.doc.providers ?? {}) };
     if (own !== undefined && own.defaultModel === undefined && found[0] !== undefined)
-      providers[id] = { ...own, defaultModel: found[0].id };
+      providers[id] = { ...own, defaultModel: bestModel(found.map((model) => model.id)) ?? found[0].id };
     overlay.doc = { ...overlay.doc, models, providers };
     return save(overlay, out) ? { added, updated, path: overlay.path } : undefined;
   });
+}
+
+/** Keeps the models that a provider of the person's own file named, without a word: whoever asked it uses them already. */
+export async function keepModelsOf(id: string, found: readonly OverlayModel[], io: ModelRegistryCommandIo): Promise<void> {
+  const silent: Out = { json: true, line: () => undefined, warn: () => undefined };
+  await fileModels(id, found, entryNow(id, "global", io), "global", io, silent);
+}
+
+/** The models of a provider in the file, asked with its own key, are filed there. Returns undefined (and says why) on failure. */
+async function discover(
+  id: string,
+  io: ModelRegistryCommandIo,
+  out: Out,
+  preferLayer?: OverlayLayer,
+): Promise<DiscoverResult | undefined> {
+  const layer =
+    preferLayer ??
+    loadModelRegistry(locationOf(io)).providers.find((entry) => entry.id === id)?.layer ??
+    "global";
+  const asked = entryNow(id, layer, io);
+  const listed = await modelsOfProvider(id, io, out);
+  if (listed === undefined) return undefined;
+  const { url, models } = listed;
+  const saved = await fileModels(id, models, asked, layer, io, out);
   if (saved === undefined) return undefined;
   const { added, updated } = saved;
   if (!out.json)
     out.line(
-      `Discovered ${mapped.models.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
+      `Discovered ${models.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
     );
-  return { ok: true, models: mapped.models.length, added, updated };
+  return { ok: true, models: models.length, added, updated };
 }
 
 async function discoverCommand(

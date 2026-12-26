@@ -41,7 +41,7 @@ import type { ChatRequestLedgerRow } from "./request-ledger.js";
 /** Why a turn on a subscription login (ChatGPT account, Claude subscription) has no USD figure. */
 export const CHAT_PLAN_BILLED_REASON = "billed by your plan, not per token";
 /** Why a turn on a per-token route has no USD figure: the vendor list carries no price for its model on that route. */
-export const CHAT_NO_LIST_PRICE_REASON = "price unknown for this model";
+export const CHAT_NO_LIST_PRICE_REASON = "price unknown for this model"; /** The price that the person gave is 0. */ export const CHAT_PRICE_OF_ZERO_REASON = "the price you gave is 0";
 export { GATEWAY_NO_COST_REASON as CHAT_GATEWAY_NO_COST_REASON } from "./gateway-billed-cost.js";
 
 /** The usage both surfaces hand in: a `ModelUsage`, or the part of it that carries tokens. */
@@ -271,7 +271,7 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
  * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
- *   service tier and prompt length ({@link callPrice}), else unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
+ *   service tier and prompt length ({@link callPrice}), else at {@link givenPrice}, else {@link CHAT_NO_LIST_PRICE_REASON}.
  *
  * `undefined` when the turn reported no usage (nothing to count).
  */
@@ -300,7 +300,8 @@ export function priceChatTurn(input: {
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: CHAT_LOCAL_REASON };
   }
-  const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
+  const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId) ?? givenPrice(input);
+  if (price === "free") return { unpricedReason: CHAT_PRICE_OF_ZERO_REASON };
   if (price === undefined) return { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
   const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
   const rated = calls.map(({ usage, terms }) => ({ usage, price: callPrice(price, terms, usage.inputTokens) }));
@@ -925,3 +926,51 @@ export const CHAT_LOCAL_REASON = "local usage · unpriced";
 export const isLocalRoute = (route: ModelProvider["route"] | undefined): boolean => LOCAL_ROUTE.test(route?.providerId ?? "");
 
 const estimateRequestTokensFor: (...input: [...Required<Parameters<typeof estimateRequestTokens>>, model: string]) => ReturnType<typeof estimateRequestTokens> = estimateRequestTokens; // the last one says how an image is counted
+
+let read: (() => Pick<MergedModelRegistry, "files">) | undefined;
+/** The chat hands in who reads the file, so that a command without a chat does not load that code. */
+export function readGivenPricesWith(reader: typeof read): void {
+  read = reader;
+}
+
+/**
+ * The price that a person wrote down for a model (`omega models edit <model> --input-price … --output-price …`), where Omega's list has
+ * none. Only their own file counts: the file of a folder must not make a cost limit loose.
+ * `free`: both prices are 0. That is no price to count with: a limit would never be reached.
+ */
+export function givenPrice({
+  providerId,
+  model,
+  route,
+}: {
+  readonly providerId: string;
+  readonly model?: string;
+  readonly route?: ModelProvider["route"];
+}): OmegaModelPrice | "free" | undefined {
+  const own = read?.().files.find(
+    ({ layer, errors }) => layer === "global" && errors.length === 0,
+  )?.doc;
+  const id = route?.modelId ?? model ?? providerId;
+  const vendor = route?.providerId.toLowerCase();
+  // A provider at an address of the person's own does not say its name here. Where two of them have the model, the dearer price counts.
+  const isAsked = (provider: string): boolean =>
+    vendor === undefined
+      ? Object.hasOwn(own?.providers ?? {}, provider)
+      : provider.toLowerCase() === vendor;
+  const prices = (own?.models ?? []).flatMap((one) =>
+    one.id === id && one.pricing !== undefined && isAsked(one.provider) ? [one.pricing] : [],
+  );
+  if (prices.length === 0) return undefined;
+  const [inputPerMillionUsd, outputPerMillionUsd] = [
+    Math.max(...prices.map(({ input }) => input)),
+    Math.max(...prices.map(({ output }) => output)),
+  ];
+  return inputPerMillionUsd === 0 && outputPerMillionUsd === 0
+    ? "free"
+    : {
+        // The budget counts nothing at all where one of the two is 0 (`validPrice` in core), and the side that is paid has to count.
+        inputPerMillionUsd: inputPerMillionUsd || Number.MIN_VALUE,
+        outputPerMillionUsd: outputPerMillionUsd || Number.MIN_VALUE,
+      };
+}
+import type { MergedModelRegistry } from "../connect/model-registry-overlay.js"; // last, so no line above moves

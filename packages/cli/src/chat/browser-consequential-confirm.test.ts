@@ -15,6 +15,11 @@ describe("browserConsequentialConfirmer", () => {
       command: 'browser_click on https://shop.example: submit control; name matches "pay"',
       risk: "high",
       factor: "browser_consequential",
+      yes: {
+        title: "go on with this click on shop.example",
+        isSaid: true,
+        because: "it sends a form and its name says “pay”"
+      },
       grants: []
     }]);
   });

@@ -16,9 +16,9 @@ import { STUDIO_LANGGRAPH_ANSWERS } from "./interrupts/langgraph-pause.js";
 import { resumeApprovalInput, studioLangGraphAnswers, studioResumeInput, studioResumeInputs, type StudioSelectedApproval } from "./resume-input.js";
 import { discardUnsupportedBreakpoints, mayHoldStaleBreakpoints, requestBreakpointSource, type StudioBreakpointSource } from "./runs/breakpoint-source.js";
 import { isStudioCancellation } from "./runs/cancel.js";
-import { type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt } from "./runs/checkpoint-persistence.js";
+import { type OpenedAttempt, type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt } from "./runs/checkpoint-persistence.js";
 import { createStudioAttemptRecorder, type StudioAttemptRecorder } from "./runs/async-checkpoint-persistence.js";
-import { claimStudioContinuation, indexResumeApprovals, releaseStudioContinuation, type StudioContinueAnswer, sameStudioContinuationWorkflow, saveStudioContinuation } from "./runs/continue.js";
+import { claimStudioContinuation, indexResumeApprovals, type OpenedRun, openResumedRun, putBackResumedRun, releaseStudioContinuation, type StudioContinueAnswer, sameStudioContinuationWorkflow, saveStudioContinuation } from "./runs/continue.js";
 import { savesCheckpointsAsTheyHappen } from "./runs/durability.js";
 import { NOBODY, runStudioAttempt, type StudioResumePoint } from "./runs/executor.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./runs/legacy-runs.js";
@@ -319,7 +319,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         ...(sessionRevision === undefined ? {} : { sessionRevision }),
         ...(reviewerNotes === undefined ? {} : { reviewerNotes }),
         ...(calls === undefined ? {} : { calls }),
-        ...(attemptRecorder.runId === undefined ? {} : { runId: attemptRecorder.runId }),
+        ...(attemptRecorder.runId === undefined ? {} : { runId: attemptRecorder.runId }), server: ctx.server,
         ...(ctx.serverAuthUser === undefined ? {} : { serverAuthUser: ctx.serverAuthUser }),
         ...(admittedAskHandles === undefined ? {} : { askHandles: admittedAskHandles }),
         ...(ctx.outputTruncationBytes === undefined ? {} : { outputTruncationBytes: ctx.outputTruncationBytes }),
@@ -523,6 +523,26 @@ function withoutLangGraphAnswers(input: AgentWorkflowRunInput): AgentWorkflowRun
 }
 
 /**
+ * For a run of an agent in its own process: the run's row learns of the resume, with its answers, before core's record is claimed
+ * (openResumedRun). Undefined for any other run, and for one that cannot be resumed as it is: core's claim then says why.
+ */
+async function openBeforeClaim(
+  ctx: StudioExecutionContext, runId: string, request: StudioResumeRequest, owner: StudioRunOwner, batch: readonly StudioResumeRequest[] | undefined
+): Promise<OpenedRun | undefined> {
+  if (!isBridgeWorkflow(ctx.fixture.workflow)) return undefined;
+  const prior = await ctx.index.get(runId), stored = await ctx.runs.get(runId);
+  if (prior === undefined || (prior.status !== "waiting" && prior.status !== "paused") || prior.lastCheckpointId !== request.checkpointId) return undefined;
+  if (stored?.status !== "waiting" || workflowRunClaimId(stored) !== undefined || stored.run.checkpoints.at(-1)?.id !== request.checkpointId
+    || !sameStudioContinuationWorkflow(stored.workflow, ctx.fixture.workflow)) return undefined;
+  const record = withIndexedCheckpoints(stored, prior.checkpoints), claimId = createId("workflow_claim"), selected: StudioSelectedApproval[] = [];
+  const { input } = studioLangGraphAnswers(record, batch ?? [request], batch === undefined ? studioResumeInput(record, request, selected) : studioResumeInputs(record, batch, selected));
+  return openResumedRun(ctx, prior, {
+    kind: "resume", record, workflow: ctx.fixture.workflow, input: indexResumeApprovals(input, claimId, selected), coreClaimId: claimId,
+    ...(prior.breakpoints === undefined ? {} : { breakpoints: prior.breakpoints })
+  }, owner);
+}
+
+/**
  * Per resume request, a check that refuses a selected approval its caller may not decide (step approvers: the run's resume
  * route sets it). resumeRun runs it on the gates the resume selected, before execution, so a refusal releases the claim.
  */
@@ -545,15 +565,30 @@ async function resumeRun(
       await discardUnsupportedBreakpoints(ctx, previous.workflow, runId, owner);
     }
   }
+  const opened = await openBeforeClaim(ctx, runId, request, owner, batch);
   let claim: Awaited<ReturnType<typeof claimWaitingWorkflowRun>>;
-  try { claim = await claimWaitingWorkflowRun(store, runId, { expectedCheckpointId: request.checkpointId, source: "omega-studio" }); }
-  catch (error) {
-    if (error instanceof WorkflowRunClaimError) throw new StudioProtocolError("invalid_run", error.message, 409);
+  try {
+    claim = await claimWaitingWorkflowRun(store, runId, { expectedCheckpointId: request.checkpointId, source: "omega-studio", ...(opened === undefined ? {} : { claimId: opened.claimId }) });
+  } catch (error) {
+    if (error instanceof WorkflowRunClaimError) {
+      if (opened !== undefined) await putBackResumedRun(ctx, opened.prior, owner);
+      throw new StudioProtocolError("invalid_run", error.message, 409);
+    }
+    // The row names the claim, whether it is there or not: the run is cut off, and Continue carries it on with its answers.
+    if (opened !== undefined) await endUnsettledAttempt(ctx, runId, owner, false);
     // A thrown write may have committed its claim. Do not release or execute on an unknown outcome.
     throw new StudioProtocolError("storage_unavailable", `Could not claim run: ${error instanceof Error ? error.message : String(error)}`, 503, { retryable: true, operation: "claim", outcome: "unknown" });
   }
   let executing = false;
+  // Nothing ran: the core claim goes first, so that a server that dies in between leaves no run that waits behind a claim.
+  const giveBack = async (): Promise<void> => {
+    await releaseStudioClaim(store, runId, claim.claimId);
+    if (opened !== undefined) await putBackResumedRun(ctx, opened.prior, owner);
+  };
   try {
+    if (opened !== undefined && (await ctx.index.get(runId))?.owner?.attempt !== owner.attempt) {
+      throw new StudioProtocolError("invalid_run", `Run ${runId} is being resumed by another caller.`, 409, { refusal: "already_claimed", runId });
+    }
     // An earlier release that went on with a long run saved its record with the checkpoints it could see: the index has the others.
     claim = { ...claim, record: withIndexedCheckpoints(claim.record, (await ctx.index.get(runId))?.checkpoints) };
     if (!sameStudioContinuationWorkflow(claim.record.workflow, ctx.fixture.workflow)) throw new StudioProtocolError("invalid_run", "Workflow changed since this run; load its original workflow before resuming", 409);
@@ -577,9 +612,9 @@ async function resumeRun(
     const stored = (await runRow(ctx.index, runId))?.breakpoints;
     const breakpoints = stored === undefined ? {} : { breakpoints: stored };
     executing = true;
-    const attempt: StudioRunAttempt = {
+    const attempt: StudioRunAttempt & OpenedAttempt = {
       kind: "resume", record: claim.record, workflow: ctx.fixture.workflow,
-      input: indexResumeApprovals(input, claim.claimId, selected), coreClaimId: claim.claimId, ...breakpoints
+      input: indexResumeApprovals(input, claim.claimId, selected), coreClaimId: claim.claimId, ...breakpoints, ...(opened === undefined ? {} : { opened: true as const })
     };
     selected.forEach(approval => onApproval?.(approval));
     const executionInput = resumeApprovalInput(input, selected);
@@ -596,7 +631,7 @@ async function resumeRun(
     // release the claim and answer 409, and the same resume can be retried with allowUnfingerprintedCheckpoint.
     const graphRefusal = events.length === 0 ? graphChangedRefusal(error, runId) : undefined;
     if (graphRefusal !== undefined) {
-      try { await releaseStudioClaim(store, runId, claim.claimId); }
+      try { await giveBack(); }
       catch (cleanupError) { throw new AggregateError([graphRefusal, cleanupError], "Resume refusal and claim release failed"); }
       throw graphRefusal;
     }
@@ -604,7 +639,7 @@ async function resumeRun(
     if (executing && !refusedBeforeExecution(ctx, error, events)) {
       throw new StudioProtocolError("run_failed", `Continuation could not be finalized; claim retained for recovery: ${error instanceof Error ? error.message : String(error)}`, 503);
     }
-    try { await releaseStudioClaim(store, runId, claim.claimId); }
+    try { await giveBack(); }
     catch (cleanupError) { throw new AggregateError([error, cleanupError], "Resume validation and claim release failed"); }
     throw error;
   }
@@ -655,7 +690,7 @@ function refusedBeforeExecution(ctx: StudioExecutionContext, error: unknown, eve
   if (isOmegaAgentWorkflow(ctx.fixture.workflow)) return error.code === "invalid_run"
     && (error.details?.refusal === "omega_agent_history_mismatch" || error.details?.refusal === "omega_agent_approval_mismatch");
   return isBridgeWorkflow(ctx.fixture.workflow) && ((error.code === "thread_busy" && error.details?.refusal === "bridge_thread_busy_before_execution")
-    || (error.code === "invalid_run" && error.details?.refusal === "bridge_state_edit_uncertain"));
+    || (error.code === "invalid_run" && (error.details?.refusal === "bridge_state_edit_uncertain" || error.details?.refusal === "bridge_resume_refused_before_execution")));
 }
 
 /** Validation has no execution side effects; a transient release failure may safely be retried. */

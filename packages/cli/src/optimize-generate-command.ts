@@ -17,7 +17,7 @@ import {
   type SimulationScenario,
   type TraceSink
 } from "@omega/core";
-import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js"; import { fileReadReason } from "./file-read-reason.js"; import { readJsonInput } from "./run-spec-file.js";
+import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js"; import { fileReadReason } from "./json-read-error.js"; import { readJsonInput } from "./run-spec-file.js";
 
 /**
  * `omega optimize --generate`: reflective candidate generation. The plan's first candidate is the current

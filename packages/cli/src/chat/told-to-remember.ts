@@ -2,6 +2,7 @@ import type { ToolResult } from "@omega/core";
 import { KnownCredentialMemoryWriteRefusedError } from "./known-credential-memory.js";
 import { CHAT_MEMORY_POISON_REFUSAL } from "./learning-workflow.js";
 import type { rememberVerifiedUserFact } from "./memory-operator.js";
+import { savedFactLine } from "./remember-said.js";
 
 /** Longer than this is a piece of work, not a fact. */
 const LONGEST = 500;
@@ -69,6 +70,7 @@ export function rememberedLine(
   saved: Remembered,
   { wasSaved = false, isFirst = false } = {},
 ): string {
+  if (saved.line !== undefined) return saved.line;
   if (!saved.ok) {
     const refusal =
       saved.failure === "poison-blocked"
@@ -78,6 +80,5 @@ export function rememberedLine(
           : saved.reason;
     return `Not saved for later chats: ${refusal ?? "the write was not confirmed. Try /remember <fact>."}`;
   }
-  const fact = `${saved.content}${/[.!…]$/u.test(saved.content) ? "" : "."}`;
-  return `✓ ${wasSaved ? "Already saved" : "Saved"} for this project: ${fact} /forget removes it.${isFirst ? " For every project, write it in the AGENTS.md of your Omega home." : ""}`;
+  return `${savedFactLine(saved.content, wasSaved)}${isFirst ? " For every project, write it in the AGENTS.md of your Omega home." : ""}`;
 }

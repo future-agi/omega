@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   agent,
   createOmega,
@@ -9,7 +9,12 @@ import {
   tool,
 } from "./index.js";
 import { RuntimeContextManager } from "./runtime-context-manager.js";
-import { ownHitsFirst, ownRecallText, turnRecallQuery } from "./turn-recall-query.js";
+import {
+  notInConversation,
+  ownHitsFirst,
+  ownRecallText,
+  turnRecallQuery,
+} from "./turn-recall-query.js";
 
 const said = (content: string): Message => ({ role: "user", content });
 const TASK = "Write the weekly files.";
@@ -265,6 +270,101 @@ it("a message that stands in the conversation is not given a second time out of 
   );
 });
 
+describe("what stands in the conversation", () => {
+  const LONG = `Please look at this text.\n${Array.from({ length: 60 }, (_, n) => `Line ${n} speaks of onyx and of the ${n}th shelf.`).join("\n")}`;
+  const FACT = "The staging server is called heron-four";
+  const ANSWER = "The text has sixty lines about onyx.";
+  /** The front of the request that asks `asked` after `history`; memory has the long message, its answer, a fact and a port. */
+  async function frontOf(asked: string, history: Message[]): Promise<string> {
+    const requests: ModelRequest[] = [];
+    const memory = new InMemoryMemoryStore();
+    const place = { sessionId: "one", ownerId: "ada", agentId: "desk", importance: 0.3 };
+    for (const content of [LONG, ANSWER, "The port of the shelf is 80"])
+      await memory.put({ ...place, scope: "session", content, tags: ["conversation"] });
+    await memory.put({
+      scope: "user",
+      ownerId: "ada",
+      content: FACT,
+      tags: ["user-fact"],
+      importance: 0.9,
+    });
+    const app = createOmega({
+      providers: [
+        {
+          ...{ id: "scripted", supports: ["text"] },
+          generate: async (request) => {
+            requests.push(request);
+            return { content: "Done." };
+          },
+        },
+      ],
+      ...{ memory, autoTracing: false, trace: new InMemoryTraceSink() },
+      agents: [
+        agent({
+          ...{ id: "desk", name: "Desk", instructions: "Read texts.", model: "scripted" },
+          memory: { enabled: true, scopes: ["session", "user"], retrieval: {} },
+        }),
+      ],
+    });
+    await app.run(asked, { agentId: "desk", userId: "ada", sessionId: "one", history });
+    return system(requests.at(-1));
+  }
+  const talk = [said(LONG), { role: "assistant", content: ANSWER } as Message];
+
+  it.each([
+    "What does the text say about onyx in its first line, please?",
+    "thanks",
+    "And which shelf is in line 5 of the text?",
+    "Please look at the text about onyx again and say what is wrong with it.",
+  ])("is not given a second time out of memory: %s", async (asked) => {
+    expect(await frontOf(asked, talk)).not.toContain("onyx");
+  });
+
+  it("is given when it stands there no more, because it was cut, folded or never loaded", async () => {
+    const asked = "What does the text say about onyx in its first line, please?";
+    expect(await frontOf(asked, [])).toContain("Line 0 speaks of onyx");
+    expect(await frontOf(asked, [said("Hello, please help me with a text.")])).toContain(
+      "Line 0 speaks of onyx",
+    );
+  });
+
+  it("is known also when it is so long that memory has only its beginning and its end", async () => {
+    const lines = Array.from(
+      { length: 900 },
+      (_, n) => `Line ${n} speaks of onyx and of the ${n}th shelf.`,
+    );
+    const long = `Please look at this text.\n${lines.join("\n")}`;
+    const kept = projectSemanticGoal(long);
+    expect(kept.length).toBeLessThan(long.length);
+    const hits = [{ record: { content: kept } }];
+    expect(notInConversation({ history: [said(long)] }, hits)).toEqual([]);
+    expect(notInConversation({ history: [said("Please look at this text.")] }, hits)).toEqual(hits);
+  });
+
+  it("does not take a memory away whose words only occur in a message", async () => {
+    const question = `Is it true that ${FACT}?`;
+    expect(await frontOf("Are you sure about the staging server?", [said(question)])).toContain(
+      FACT,
+    );
+    expect(
+      await frontOf("Which port has the shelf?", [
+        said("The port of the shelf is 8080, or is it?"),
+      ]),
+    ).toContain("The port of the shelf is 80");
+  });
+
+  it("knows a message by its words, also with what had been recalled for it and with other line ends", () => {
+    const hits = [LONG, ` ${LONG.replaceAll("\n", "  ")}`, FACT, ""].map((content) => ({
+      record: { content },
+    }));
+    const recalled = said(`<recalled-memory>\nThings.\n</recalled-memory>\n\n${LONG}`);
+    expect(
+      notInConversation({ history: [recalled] }, hits).map(({ record }) => record.content),
+    ).toEqual([FACT, ""]);
+    expect(notInConversation({}, hits)).toHaveLength(4);
+  });
+});
+
 it("knows a word that tells one memory from another, and leaves half of the places to the task", () => {
   for (const [asked, own] of [
     ["Landlord name?", true],
@@ -297,3 +397,4 @@ it("knows a word that tells one memory from another, and leaves half of the plac
     "1",
   );
 });
+import { projectSemanticGoal } from "./semantic-goal.js";

@@ -7,6 +7,7 @@
  * Ctrl+S and the rounds of `/goal` belong to the same run. A step only changes numbers here and one kept row
  * (step-source.ts), so step 1,000,000 costs what step 5 costs and nothing about single steps is printed.
  */
+import { withShortKeys } from "../typed-keys.js";
 import { commandWords, type CommandWords } from "./command-words.js";
 import { ownStopInNotice } from "./context-recovery-notice.js";
 import { DEFAULT_MOTION_LEVEL, motionIntervalMs } from "./motion.js";
@@ -14,6 +15,7 @@ import { screenNotice } from "./plain-screen.js";
 import { createRunBlock, pausedWords, type BlockRow } from "./run-block.js";
 import { closingRows, lateOwnStop, timeRow, type RunEnd } from "./run-closing.js";
 import { isSameAnswer } from "../refused-answer.js";
+import { Beside } from "./run-beside.js";
 import { noteReached, noteSaid, RECENT_STEPS } from "./run-reached.js";
 import { splitOutputTruncationNotice } from "../../output-truncation.js";
 import { isFailedMessage, whereRowGoes } from "./run-rows.js";
@@ -32,8 +34,17 @@ import {
   type RunState,
   type RunWindow,
 } from "./run-state.js";
+import { ChatFiles } from "./file-changes.js";
+import {
+  createKeptSteps,
+  type KeptRows,
+  readPrinted,
+  type StepPlace,
+  withKeptRows,
+  workOf,
+} from "./kept-steps.js";
 import { finishedRow, runningRow, stepCard } from "./step-record.js";
-import { noteProof, testedWords } from "./run-tested.js";
+import { besideStillOpen, noteProof, testedWords } from "./run-tested.js";
 import { stepName } from "./step-names.js";
 import { createStepMemory, type StepRow, type StepSource } from "./step-source.js";
 import {
@@ -51,7 +62,8 @@ import {
   stepKind,
   writtenCall,
 } from "./step-words.js";
-import { isFileWriterTool } from "./tool-diff-evidence.js"; import { opensNoTurn } from "../begins-with-file.js";
+import { isFileWriterTool } from "./tool-diff-evidence.js";
+import { opensNoTurn } from "../begins-with-file.js";
 import type { TuiMessage, TuiTool, TuiToolWriting } from "./types.js";
 
 export interface RunView {
@@ -67,9 +79,13 @@ export interface RunTallyOptions {
   readonly print?: (rows: readonly TuiMessage[]) => void;
   /** A line to say once, above the first closing row. */
   readonly firstClosing?: () => string | undefined;
+  /** How the message left these files, when they are as they were before (undo-plan.ts). */
+  readonly leftAs?: (files: readonly string[]) => string | undefined;
   readonly readOutput?: (file: string) => string | undefined;
   /** The engine runs elsewhere: it does not say which of its texts is the last one before the work is over. */
   readonly remote?: boolean;
+  /** Where the open chat keeps its steps for another day; undefined when nothing is kept. */
+  readonly place?: StepPlace;
 }
 
 /** The events come in here; what a method gives back is to be printed in the chat. */
@@ -117,9 +133,19 @@ export interface RunTally {
   readonly stopping: () => void;
   /** The program ends. */
   readonly leave: () => readonly TuiMessage[];
-  readonly clear: () => void;
+  /** `goesOn`: the same chat is drawn anew. */
+  readonly clear: (goesOn?: boolean) => void;
   readonly dispose: () => void;
 
+  /**
+   * A chat was opened again, or this one is drawn anew: its steps come back from the disk, and the rows about its work
+   * stand below the answers again.
+   */
+  readonly reopened: (messages: readonly TuiMessage[]) => readonly TuiMessage[];
+  /** A line that stays below the last answer when the chat is opened again: a server was stopped. */
+  readonly stays: (text: string) => void;
+  /** What the steps of this chat did with its files. */
+  readonly files: ChatFiles;
   /** Files changed in this chat by Omega's own edits; without those of a team when `mainOnly`. */
   readonly touched: (mainOnly: boolean) => readonly string[];
   /** The rows of a chat with the kept steps in their places, for the reader of the whole chat. */
@@ -155,7 +181,17 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     const text = (options.readOutput ?? readSavedOutput)(file);
     return text === undefined ? undefined : plainOutput(text);
   };
-  const memory = createStepMemory(readOutput);
+  const memory = createStepMemory(readOutput, undefined, readPrinted);
+  const kept = createKeptSteps(
+    options.place ?? (() => undefined),
+    () => memory.isOlder?.() === true,
+  );
+  /** The last message and its answer, for a line that comes after them. */
+  let last = { run: 0, asked: "", answer: "" };
+  /** Messages of the person in this chat, for an engine that does not number them. */
+  let sent = 0;
+  const newest = (text: string): { readonly number: number; readonly text: string } =>
+    options.place?.()?.newestMessage?.() ?? { number: sent, text };
   const s: RunState = {
     run: undefined,
     running: new Map(),
@@ -187,6 +223,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
   const otherRows = { engine: 0, app: 0 };
   /** Changed files of the whole chat; true: by the agent of this chat, false: only by a team. */
   const touched = new Map<string, boolean>();
+  const files = new ChatFiles();
 
   // ── drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   const listeners = new Set<() => void>();
@@ -300,29 +337,50 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     return text === undefined || s.open ? [] : [answerRow(text)];
   };
   let testsFailSaid = false;
+  const beside = new Beside();
   /** The work is over: the rows that stay, in front of the answer. */
-  const finish = (how: RunEnd, answer = ""): readonly TuiMessage[] => {
+  const finish = (how: RunEnd, answer = "", stillOpen = false): readonly TuiMessage[] => {
     const { run } = s;
     if (run === undefined) return [];
     const out: TuiMessage[] = [];
     // Without an answer the last words of the agent stand in its place. Beside a short answer only a long text does.
     if (answer.trim() !== "" && (isLong(answer) || !isLong(run.unprinted ?? ""))) leaveInList(run);
     ownStopSaid = how === "done" && run.ownStop !== undefined;
+    files.last =
+      how === "done" && run.steps > run.ownSteps
+        ? { names: [...run.files.changed.all, ...run.files.moved.all], since: run.startedAt }
+        : undefined;
     if ((run.steps > run.ownSteps || ownStopSaid) && !s.open) {
       const once = options.firstClosing?.();
       if (once !== undefined) out.push(systemRow("run-once", once));
-      const text = closingRows(s, run, how, now());
-      const files = run.files.shown();
+      const text = closingRows(s, run, how, now(), beside.words(run, answer), options.leftAs);
+      const made = files.take(run.files);
+      const shown = run.files.shown();
       testsFailSaid = how === "done" && testedWords(run)?.failed === true;
+      const below = stillOpen ? besideStillOpen(text) : text;
+      const message = newest(run.text);
+      kept.rows(
+        {
+          run: run.id,
+          at: now(),
+          message: message.number,
+          rows:
+            below === "" ? [] : [{ text: below, ...(shown.length === 0 ? {} : { files: shown }) }],
+          ...(made.length === 0 ? {} : { made }),
+        },
+        message.text,
+        answer,
+      );
       if (text !== "")
         out.push({
           id: `run-closed-${run.id}`,
           role: "system",
           text,
-          ...(files.length === 0 ? {} : { files }),
+          ...(shown.length === 0 ? {} : { files: shown }),
         });
     }
     out.push(...unprintedWords(run));
+    last = { run: run.id, asked: run.text, answer };
     s.run = undefined;
     asked = "";
     s.answered = s.busy;
@@ -378,14 +436,18 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     }
     return run !== undefined && moreMayFollow(run)
       ? hold(run, row)
-      : [...finish("done", row.text), ...orItStays(row), ...(run?.after ?? [])];
+      : [
+          ...finish("done", row.text, row.stillOpen === true),
+          ...orItStays(row),
+          ...(run?.after ?? []),
+        ];
   };
   const finishWithHeldAnswer = (): readonly TuiMessage[] => {
     const answer = s.run?.heldAnswer;
     if (s.run === undefined || answer === undefined) return finish("done");
     const { after } = s.run;
     s.run.unprinted = undefined;
-    return [...finish("done", answer.text), answer, ...after];
+    return [...finish("done", answer.text, answer.stillOpen === true), answer, ...after];
   };
 
   // ── rows of the chat ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -405,9 +467,10 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     s.window.calm ? [systemRow("run-now", text)] : [];
 
   /** A row of the list that is no step. */
-  const list = (word: string, text: string, whole: string): void => {
+  const list = (word: string, said: string, wholly: string): void => {
+    const [text, whole] = [withShortKeys(said), withShortKeys(wholly)]; // as the chat shows them
     const what = fit(oneLine(text), 400);
-    memory.put({
+    const row: StepRow = {
       seq: memory.nextSeq(),
       run: s.run?.id ?? runs,
       at: now(),
@@ -417,7 +480,9 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       right: [],
       tail: [],
       ...(whole.trim() !== what ? { output: whole.trim() } : {}),
-    });
+    };
+    memory.put(row);
+    kept.step(row, memory.failed());
   };
   const note = (row: Pick<TuiMessage, "id" | "text">): void => {
     const text = screenNotice(row, false);
@@ -685,7 +750,10 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
         now: now(),
         readOutput,
       });
+      const failedBefore = memory.failed();
       memory.put(row);
+      if (end.state === "ok") files.note(kind, row, end);
+      kept.step(row, failedBefore, workOf(kind, end));
       const { call } = done;
       const command = before?.command ?? wordsOf({ ...done, detail: row.what });
       const counted = { kind, about: row.what, command, call, end, elapsedMs: row.elapsedMs };
@@ -696,6 +764,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
           : undefined;
       const output = saved ?? tool.output ?? "";
       countStep(run, tool.name, counted, output);
+      beside.note(run, tool.name, counted, tool.raw);
       if (!isOwnStep(tool.name))
         noteProof(run.proof, tool.name, counted, output, /^exit 0\b/u.test(tool.summary ?? ""));
       s.quietSince = now();
@@ -731,11 +800,11 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     if (end.state === "ok") {
       run.times[kind] += 1;
       if (kind === "read") run.read.add(about);
-      const files = end.files.length > 0 ? end.files : [about];
+      const own = end.files.length > 0 ? end.files : [about];
       if (kind === "change")
-        for (const file of files)
+        for (const file of own)
           run.files.change(file, end.outside, end.created?.includes(file) === true);
-      if (kind === "delete") for (const file of files) run.files.delete(file);
+      if (kind === "delete") for (const file of own) run.files.delete(file);
       if (kind === "move" && end.moved !== undefined) run.files.move(...end.moved);
       else if (kind === "move" || kind === "copy") run.files.change(end.moved?.[1] ?? about);
     }
@@ -893,6 +962,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       if (text === "" || opensNoTurn(text)) return [];
       const closing = s.run !== undefined && s.run.phase !== "working" ? finish("stopped") : [];
       asked = text;
+      sent += 1;
       list("you", text, text);
       return closing;
     }),
@@ -976,7 +1046,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       changedNow();
     },
     leave: unlessOpen(() => (s.run === undefined || s.run.steps === 0 ? [] : finish("stopped"))),
-    clear: () => {
+    clear: (goesOn = false) => {
       s.run = undefined;
       s.running.clear();
       s.approvals.clear();
@@ -986,24 +1056,95 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       s.answered = false;
       otherRows.engine = otherRows.app = 0;
       touched.clear();
+      files.clear();
       memory.clear();
+      if (goesOn) kept.flush();
+      else kept.leave();
+      last = { run: 0, asked: "", answer: "" };
+      sent = 0;
       asked = "";
       newWork = false;
       changedNow();
     },
+    reopened: (messages) => {
+      const above = messages.filter(({ id }) => !id.startsWith("run-closed-"));
+      if (!above.some(({ role }) => role === "assistant")) return messages;
+      const number =
+        options.place?.()?.newestMessage?.()?.number ??
+        above.reduce(
+          (sum, row) => sum + (row.role === "user" ? 1 : (row.compactionSummary?.turns ?? 0)),
+          0,
+        );
+      sent = number;
+      const chat = kept.load(number) ?? { entries: [], isOlder: true };
+      // What Omega said while it started comes after the steps from before.
+      const early = memory.page(0, Number.MAX_SAFE_INTEGER, false);
+      memory.clear();
+      files.clear();
+      const steps = chat.entries.filter((entry) => entry.kind === "step");
+      const first = steps.find(({ row }) => row.n !== undefined);
+      const lost = (first?.row.n ?? 1) - 1;
+      memory.goOn(lost, first?.failed ?? 0, chat.isOlder);
+      files.isWhole = !chat.isOlder && lost === 0;
+      const numbers = new Map<number, number>();
+      const numberOf = (run: number): number => {
+        if (!numbers.has(run)) numbers.set(run, (runs += 1));
+        return numbers.get(run)!;
+      };
+      const rows: KeptRows[] = [];
+      for (const entry of chat.entries) {
+        if (entry.kind === "rows") {
+          files.takeAgain(entry.rows.made ?? []);
+          rows.push({ ...entry.rows, run: numberOf(entry.rows.run) });
+          continue;
+        }
+        const { drawn: _, n, ...kindOf } = entry.row;
+        const row: StepRow = {
+          ...kindOf,
+          seq: memory.nextSeq(),
+          run: numberOf(entry.row.run),
+          ...(n === undefined ? {} : { n: memory.nextNumber() }),
+        };
+        memory.put(row);
+        if (entry.work !== undefined) files.note(entry.work.kind, row, entry.work.end);
+      }
+      const newest = (wanted: TuiMessage["role"]): string =>
+        above.filter(({ role }) => role === wanted).at(-1)?.text ?? "";
+      for (const row of early) memory.put({ ...row, seq: memory.nextSeq() });
+      last = {
+        run: runs,
+        asked: newest("user"),
+        answer: newest("assistant"),
+      };
+      changedNow();
+      return withKeptRows(above, number, rows);
+    },
+    stays: (text) => {
+      const message = newest(last.asked);
+      kept.rows(
+        { run: last.run, at: now(), message: message.number, rows: [{ text }], isLine: true },
+        message.text,
+        last.answer,
+      );
+    },
     dispose: () => {
+      kept.close();
       clearInterval(clock);
       clearTimeout(timer);
       clock = timer = undefined;
       listeners.clear();
     },
+    files,
     touched: (mainOnly) =>
       [...touched].filter(([, main]) => main || !mainOnly).map(([file]) => file),
     withSteps: (messages) => {
       const cards = new Map<number, TuiMessage[]>();
       for (const row of memory.page(0, Number.MAX_SAFE_INTEGER, false)) {
         // The reader takes a saved output from its file, as many of them as it has room for.
-        const card = row.drawn === true ? undefined : stepCard(row, row.output);
+        const card =
+          row.drawn === true
+            ? undefined
+            : stepCard(row, row.outputAt === undefined ? row.output : memory.output(row));
         if (card === undefined) continue;
         const ofRun = cards.get(row.run) ?? [];
         ofRun.push(card);

@@ -1,3 +1,5 @@
+import { SURE_KEYS } from "./secret-key-starts.js";
+
 // The literal credential shapes a deploy refuses to ship: one concern. The bundle scan reads them in every project file,
 // and the build checks (build-config.ts) read them in the build commands and Dockerfile lines that reach the image.
 
@@ -22,8 +24,8 @@ const URI_PASSWORD = new RegExp(
   "i",
 );
 
-/** High-confidence literal secret shapes, each with the words a refusal names it by. */
-export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
+/** High-confidence literal secret shapes, each with the words a refusal names it by, and a piece that each text with it has. */
+export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [pattern: RegExp, label: string, piece?: string])[] = [
   [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
   [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}/, "an API key"],
   [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, "a live API key"],
@@ -37,11 +39,14 @@ export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[]
   [/\bxox[baprs]-[A-Za-z0-9-]{16,}/, "a Slack token"],
   [/\bnpm_[A-Za-z0-9]{36}\b/, "an npm token"],
   [URI_PASSWORD, "a connection URI with an embedded password"],
+  // Every form that Omega knows (secret-key-starts.ts), so that a new one is refused here too.
+  ...SURE_KEYS.map(({ start, pattern }) => [new RegExp(pattern), `a secret key (${start}...)`, start] as const),
 ];
 
 /** The first secret shape in `text`, or undefined. */
 export function textSecretShape(text: string): string | undefined {
-  return BUNDLE_CONTENT_SECRET_RULES.find(([pattern]) => pattern.test(text))?.[1];
+  // Looking for the piece first is many times faster than the pattern.
+  return BUNDLE_CONTENT_SECRET_RULES.find(([pattern, , piece]) => (piece === undefined || text.includes(piece)) && pattern.test(text))?.[1];
 }
 
 /**

@@ -1382,7 +1382,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // Environment honesty: when the failure is the sandbox's missing network, the result must
         // SAY so (with the web-tool routing advice) instead of leaving a bare resolver error.
         const networkIsolation = detectShellNetworkIsolation(result);
-        const scratchWriteRefused = detectScratchWriteRefusal(result), temporaryFiles = noteTemporaryFiles(context.sandbox, { command: argv.join(" "), startedAtMs });
+        const scratchWriteRefused = detectScratchWriteRefusal(result, argv.join(" ")), temporaryFiles = noteTemporaryFiles(context.sandbox, { command: argv.join(" "), startedAtMs });
         const brokenDocument = result.timedOut || result.cancelled === true
           ? undefined
           : await checkWrittenDocuments(context.sandbox, { command: argv.join(" "), output: result.stdout, cwd, startedAtMs });

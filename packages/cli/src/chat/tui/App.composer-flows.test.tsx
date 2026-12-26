@@ -262,7 +262,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await runSlash(stdin, lastFrame, "/keymap set palette ctrl+d");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+d is reserved (leaves the chat). Free: ctrl+n, ctrl+f"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+d is reserved (leaves the chat). Free: ctrl+n, ctrl+q"));
     expect(save).not.toHaveBeenCalled();
   });
 });

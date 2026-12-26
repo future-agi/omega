@@ -128,7 +128,7 @@ Anthropic says `prompt is too long`:
 Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 215402 tokens > 200000 maximum"}}
 ```
 
-**Why.** The request is longer than the model's context window. Once Omega knows the window (declared `limits`, or a refusal that states it, as both above do), it cuts the run's oldest tool results to fit, and sends a refused request once more. It does not cut the instructions, the `history` you pass, the input or the newest turn: here those alone are too long, or the refusal named no window.
+**Why.** The request is longer than the model's context window. Once Omega knows the window (declared `limits`, or a refusal that states it, as both above do), it cuts the run's oldest tool results to fit, and sends a refused request once more. It does not cut the instructions, the `history` you pass or the input, and of the newest turn only the results: here the rest alone is too long, or the refusal named no window.
 
 **Fix.** Send less: trim or summarise `history` before the run ([Long conversations](../../components/short-term-memory.md#long-conversations)), shorten what the model sees of large tool results ([Tool results](../../components/context-engineering.md#tool-results)), or choose a model with a larger window. For a run with many tool turns, give the app a `contextManager` ([Keep long runs bounded](../../components/context-engineering.md#keep-long-runs-bounded)).
 
@@ -136,7 +136,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{
 
 <details><summary>Source</summary>
 
-Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2055-2070`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5035-5042`).
+Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2055-2070`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5066-5073`).
 
 </details>
 

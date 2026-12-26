@@ -116,7 +116,7 @@ describe("Thread state history: subgraph state of a saved checkpoint", () => {
     expect(renderToStaticMarkup(<>{host!.tree}</>)).toContain("Could not read the nested graph state of this saved point.");
   });
 
-  it("on a bridge entry posts the edit to the child's own namespace and opens the new run", async () => {
+  it("on a bridge entry posts the edit to the child's own namespace, stays with the run that waits and reads the change back", async () => {
     mount(); await host!.settle();
     click(host!, "thread-history-subgraphs"); await host!.settle();
     expect(controls(host!.tree, "subgraph-edit-state")).toHaveLength(1); // only the top child; nested rows offer no edit
@@ -126,8 +126,12 @@ describe("Thread state history: subgraph state of a saved checkpoint", () => {
     const [url, init] = posts()[0]!;
     expect(url).toBe("http://studio.test/studio/v1/threads/thread-one/state");
     expect(JSON.parse(String(init?.body))).toEqual({ checkpointId: "checkpoint-finished", checkpointNs: "sub:task-1", values: { note: "edited" } });
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread-one", runId: "run-edited", xray: 0 });
-    expect(h.close).toHaveBeenCalledOnce();
+    // The conversation's newest run is the edit's own by now: the page is told to stay where the question is.
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread-one", runId: "run-new", xray: 0 }, { replace: true });
+    expect(h.close).not.toHaveBeenCalled();
+    expect(controls(host!.tree, "subgraph-save")).toHaveLength(0);
+    expect(stateReads()).toHaveLength(2);
+    expect(renderToStaticMarkup(<>{controls(host!.tree, "subgraph-saved")}</>)).toContain("Saved.");
   });
 
   it("offers no subgraph edit when the entry is not a bridge, the thread is busy, or the child has no next step", async () => {

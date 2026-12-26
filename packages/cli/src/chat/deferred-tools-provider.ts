@@ -18,6 +18,7 @@ import {
   TOOL_SEARCH_TOOL_NAME,
   type ChatToolSurface,
 } from "./tool-surface.js";
+import { ownWords } from "./recalled-facts.js";
 import { isTrivialChatPrompt } from "./trivial-turn.js";
 import { parseChatWorkflowStatusInspectionControl } from "./workflow-status-inspection-control.js";
 import { parseChatWorkflowTaskTreeContinuationControl } from "./workflow-task-tree-continuation-control.js";
@@ -30,6 +31,9 @@ const ORGANISM_ENTRY_TOOLS = new Set(["run_task_tree", "dispatch_task_tree", "dr
 const CONVERSATIONAL_WITHHELD_CORE_TOOLS = new Set(CHAT_CORE_TOOL_NAMES.filter((name) => name !== TOOL_SEARCH_TOOL_NAME));
 const ALPHA_PARITY_BLOCK_START = "\n\nBefore completing, derive verification cases from the task contract";
 const INTERACTIVE_TURNS_HEADING = "\n\n# Interactive turns\n";
+/** Where a part of the instructions ends: at the next heading, and at each block that stands behind them (standing-section.ts). */
+export const NEXT_BLOCK =
+  /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT|Relevant memory: facts|The person had Omega save|Rules of the person|The person you work for has saved rules)/u;
 
 /**
  * Where an instruction to the agent can start: the start of the message or a sentence or clause, or
@@ -330,8 +334,8 @@ export function compactConversationalSystemPrompt(text: string): string {
       "\n# Tools\nWorkspace, web, memory, browser, and agent tools load on demand via `tool_search` if needed." +
       next.slice(envIdx);
   }
-  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
-  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, NEXT_BLOCK);
+  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, NEXT_BLOCK);
   return next;
 }
 
@@ -371,7 +375,7 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
     // Only greetings, first-turn acknowledgments, and two-operand arithmetic: a keyword denylist
     // also caught workspace requests ("Summarize the README", "What is in this project?") and
     // follow-up confirmations ("yes", "ok") after a proposal must keep full tools.
-    isTrivialChatPrompt(latestUserText(request), { hasPriorAssistantTurn });
+    isTrivialChatPrompt(ownWords(latestUserText(request)), { hasPriorAssistantTurn });
   // Loaded tools go AFTER the base list, so the base tools' serialized prefix is the same on every
   // request whatever is loaded.
   const baseTools = request.tools.filter((tool) =>
@@ -425,6 +429,8 @@ export function createDeferredToolsProvider(provider: ModelProvider, surface: Ch
     ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createDeferredToolsProvider(map(provider), surface),
+    // The run measures its request by the tools that go out (core's model-provider-turn-hints.ts).
+    [Symbol.for("omega.model-provider.sent-request")]: (request: ModelRequest) => shapeChatToolSurfaceRequest(request, surface),
     generate: (request) => provider.generate(shapeChatToolSurfaceRequest(request, surface)),
     ...(provider.stream !== undefined
       ? { stream: (request: ModelRequest) => provider.stream!(shapeChatToolSurfaceRequest(request, surface)) }

@@ -1299,7 +1299,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       });
       return;
     }
-    ({ loginCommand } = await import("./auth-command.js")); process.exitCode = await loginCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ loginCommand } = await import("./auth-command.js")); process.exitCode = await (await import("./after-sign-in.js")).thenChat(args, async (onConnected) => await loginCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive, onConnected }));
     return;
   }
 
@@ -1381,7 +1381,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "setup" || command === "connect" || command === "onboarding" || command === "onboard") {
-    ({ setupCommand } = await import("./setup-command.js")); process.exitCode = await setupCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ setupCommand } = await import("./setup-command.js")); process.exitCode = await (await import("./after-sign-in.js")).thenChat(args, async (onConnected) => await setupCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive, onConnected }));
     return;
   }
 
@@ -1678,7 +1678,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
+  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate, letYesCoverWhatCameLater } = await import("./chat/directory-trust.js"); letYesCoverWhatCameLater(true);
   let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
   try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
   catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
@@ -11978,7 +11978,7 @@ function evalSkippedJudgeJson(judge: JsonValue): JsonValue {
 }
 // Imported last (imports are hoisted) so the line numbers above stay put: the eval CI gate (--fail-on-regression, --junit).
 import { evalCaseErrored as evalGateCaseErrored, evalCaseJudgedFailure, evalErroredTurnLabel, evalSuiteStatus, finishEvalSuiteRun, runGatedEval } from "./eval-ci-gate.js";
-import { fileReadReason } from "./file-read-reason.js";
+import { fileReadReason } from "./json-read-error.js";
 
 async function readPlanJson(filePath: string, shownAs: string, what: string): Promise<unknown> {
   let text: string;

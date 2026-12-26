@@ -1902,7 +1902,7 @@ export class OmegaApp {
     // maxToolCalls counts per hop and the hops share the journal.
     const runtimeRunOptions = runtimeRunOptionsFrom(plan.options);
     return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, "sessionId"), async () => {
-      const input = this.threadStore === undefined ? plan.input : await this.threadInput(plan.input);
+      const input = withFinishedTurns(this.threadStore === undefined ? plan.input : await this.threadInput(plan.input), this.runtime.tools);
       // every hop of one app run shares one prompt-injection taint (run-injection-taint.ts), whatever its contextMode.
       const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions,
         (hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));
@@ -2303,7 +2303,7 @@ export class OmegaApp {
       };
     return withSessionRun(tool ? undefined : sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, "sessionId"), async () => {
       // Strategy "tool" keeps no thread; the thread records only the final turn of a routed call.
-      const input = tool || this.threadStore === undefined ? plan.input : await this.threadInput(plan.input);
+      const input = withFinishedTurns(tool || this.threadStore === undefined ? plan.input : await this.threadInput(plan.input), this.runtime.tools);
       const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions, dispatch)); // one taint across the hops
       const run = withHandoffMetadata(routed.output, routed);
       let result: OmegaStructuredRunResult<TOutput> | OmegaStructuredRawRunResult<TOutput>;
@@ -9512,6 +9512,6 @@ function standardSchemaToolRead(given: ToolDefinition, registry?: ToolRegistry):
 /** The `inputSchema` of the given object at the time a tool was read from it. */
 const readInputSchemas = new WeakMap<ToolDefinition, unknown>();
 import { types as utilTypes } from "node:util";
-import { givenTool, toolThatRuns } from "./framework-tool-registration.js";
+import { givenTool, toolThatRuns } from "./framework-tool-registration.js"; import { withFinishedTurns } from "./context-dropped-digest.js";
 import { unknownAgentMessage, unknownRunOptions } from "./run-call-problems.js";
 import { warnAppOptionsOnRun, warnRunOptionsOnAgent, warnToolParameters, warnToolSchema } from "./ignored-options.js";

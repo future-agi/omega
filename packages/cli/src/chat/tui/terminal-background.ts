@@ -332,7 +332,7 @@ export function nodeTerminalBackgroundIo(
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
-    write: (data) => { writeTtyControlSequence(stdout, data); }, // the terminal itself: the stream that masks keys can hold the last letter back
+    write: (data) => { writeToTerminal(stdout, data); }, // the terminal itself: the stream that masks keys can hold the last letter back
     subscribe: (listener) => {
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
@@ -374,4 +374,18 @@ export function backgroundWithoutAsking(env: NodeJS.ProcessEnv, profiles: unknow
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { WriteStream } from "node:tty";
 import { writeTtyControlSequence } from "./terminal-input.js";
+
+/**
+ * The console of Windows reads bytes that go to its descriptor in its own code page, and signs such as `─` come out as others.
+ * What the stream itself writes, without a `write` that somebody has put over it, comes as it is.
+ */
+export function writeToTerminal(
+  stdout: NodeJS.WriteStream,
+  data: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform === "win32" && stdout instanceof WriteStream) WriteStream.prototype.write.call(stdout, data);
+  else writeTtyControlSequence(stdout, data);
+}

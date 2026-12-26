@@ -135,6 +135,8 @@ export interface AuthCommandIo {
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
   /** Optional stdin reader for `--key-stdin` in tests; defaults to reading piped stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
+  /** Called with what a person can chat with now, when the command asked for it itself (after-sign-in.ts). */
+  readonly onConnected?: ((backend: string | undefined) => void) | undefined;
 }
 
 const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
@@ -928,6 +930,7 @@ async function runClaudeCodeLoginAndPersist(
     } catch {
       // Best-effort project-override hint; never fail login on a missing/unreadable/non-file project config.
     }
+    io.onConnected?.(CLAUDE_CODE_BACKEND);
   }
   return code;
 }
@@ -2081,11 +2084,12 @@ async function checkedApiKey(
     writeErr(io, `${incomplete} Nothing stored.\n`);
     return undefined;
   }
-  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  const waits = io.isTty ?? Boolean(process.stdin.isTTY); // a script gets its answer at once
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(waits ? { whileNew: { say: (line: string) => { closeInteractivePrompt(); writeErr(io, `${line}\n`); } } } : {}) });
   if (verification.status === "rejected") {
     onFailureReason?.("refused_by_vendor");
     const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n${verification.sentence === undefined ? "" : `${verification.sentence}\n`}`);
     return undefined;
   }
   return { key, verification };
@@ -2152,8 +2156,11 @@ async function storeApiKey(
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   // For a person who pasted the key at the terminal. A script gets the one request that checks the key, as before. The newest model is
   // remembered in place of Omega's default and not saved as a choice of the person, so that a later default can take its place.
-  if (resolved.ok && atTerminal && again !== undefined && process.stdin.isTTY === true)
-    await (await import("./chat/newest-model-of-key.js")).beginWithNewest({ vendor, key, env, fetch: io.fetch });
+  let price: string | undefined;
+  if (resolved.ok && atTerminal && again !== undefined && process.stdin.isTTY === true) {
+    const { beginWithNewest, priceOfNewest } = await import("./chat/newest-model-of-key.js");
+    price = priceOfNewest(vendor, await beginWithNewest({ vendor, key, env, fetch: io.fetch }), env);
+  }
   const defaultUpdated = persistDefaultUserChatBackend(
     chatConfigHome(store.dir, env),
     vendor,
@@ -2166,6 +2173,7 @@ async function storeApiKey(
     writeOut(io, `Note: ${vendor} API key saved unverified (${verification.reason}). Run \`omega doctor --online\` to test.\n`);
   } else {
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${defaultAtStart(vendor, resolved.model, env)}).\n` : `Note: ${resolved.reason}\n`);
+    if (price !== undefined) writeOut(io, `${price}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
     } else if (verification.status === "unsupported" && verification.note !== undefined) writeOut(io, `${verification.note}\n`);
@@ -2174,6 +2182,7 @@ async function storeApiKey(
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
   if (vendor !== "vertex") noteChatElsewhere(io, env, vendor, false); // the chat never uses a Vertex key
+  if (vendor !== "vertex" && again !== undefined) io.onConnected?.(vendor);
   return 0;
 }
 
@@ -2632,6 +2641,7 @@ async function oauthLogin(
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
       });
     }
+    await beginAtTerminal(credential, io, env);
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
@@ -2660,6 +2670,12 @@ async function oauthLogin(
     writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, what)}\n${next}${otherSignInLine(vendor)}`);
     return 1;
   }
+}
+
+/** For a person at the terminal: the account begins with the newest model of its own list. In the chat its models are listed instead. */
+async function beginAtTerminal(credential: ConnectCredential, io: AuthCommandIo, env: NodeJS.ProcessEnv): Promise<void> {
+  if (credential.vendor !== "github-copilot" || io.prompt !== undefined || process.stdin.isTTY !== true) return;
+  await (await import("./chat/newest-model-of-key.js")).beginSignInWithNewest(credential, env, io.fetch);
 }
 
 /**
@@ -2734,6 +2750,7 @@ async function reuseForeignCredential(
     onlyIfUnset: true,
     ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
   });
+  await beginAtTerminal(result.credential, io, env);
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +
@@ -3131,6 +3148,7 @@ async function afterAccountSignIn(
   }
   if (setDefault) persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, stored.authMode));
   noteChatElsewhere(io, env, vendor, true);
+  io.onConnected?.(vendor);
   return code;
 }
 

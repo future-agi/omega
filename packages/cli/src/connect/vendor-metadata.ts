@@ -332,7 +332,10 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   "github-copilot": {
     label: "GitHub Copilot",
-    defaultModel: "gpt-4o",
+    // For an account whose list can not be read. The newest model that every paid plan has, that is not kept off for companies at first, and
+    // that answers at the address of the chat:
+    // docs.github.com/en/copilot/reference/ai-models/supported-models, read 2026-12-26.
+    defaultModel: "claude-sonnet-5.6",
     apiKeyEnv: "GITHUB_TOKEN",
     modelEnv: "OMEGA_GITHUB_COPILOT_MODEL",
     kind: "openai-compatible",

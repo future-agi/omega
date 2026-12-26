@@ -534,6 +534,11 @@ describe("chat agent runtime helpers", () => {
     )) as { total: number; succeeded: number; failed: number; concurrency: number };
     expect(out).toMatchObject({ total: 2, succeeded: 2, failed: 0 });
     expect(out.concurrency).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(out)[0]).toBe("note");
+    // The tools stand at the beginning of every request: one other byte, and all of it is paid again.
+    const told = (all: typeof tools): string =>
+      JSON.stringify(all.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })));
+    expect(told(chatTools(provider))).toBe(told(tools));
     expect(calls).toEqual(["One-line profile of\n\nItem: acme", "One-line profile of\n\nItem: globex"]);
   });
 

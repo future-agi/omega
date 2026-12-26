@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-server",
-  "version": "1.14.1",
+  "version": "1.14.2",
   "engines": {
     "node": ">=22.18.0"
   },

@@ -8,7 +8,7 @@ import {
 } from "@omega/core";
 import { noteConnectedAddress } from "./connected-address.js"; import { noteAddedProviderAddress } from "../managed-settings.js";
 import { loadCustomProviders } from "./with-overlay.js";
-import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { liveOverlayModelLimits, nameUnlistedModels, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
 import { providerAccountHeld, withProviderCredential } from "../../connect/provider-credential.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
@@ -42,6 +42,8 @@ export async function resolveCustomProviderBackend(
   options: ResolveCustomProviderBackendOptions,
 ): Promise<CustomProviderBackendResolution> {
   const env = options.env ?? process.env;
+  // An own address that was saved without a model runs on the one that is named here.
+  if (options.read === undefined && options.model !== undefined) nameUnlistedModels(options.vendor, [options.model], env);
   const definition = loadCustomProviders(env, options.read)
     .find((provider) => provider.id.toLowerCase() === options.vendor.toLowerCase());
   if (definition === undefined) {

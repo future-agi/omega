@@ -2,26 +2,28 @@
 // authorization gave; the page keeps the latest reason per action for this page's life, so the header's signed-in popover can list
 // what this sign-in was refused without asking the server anything more. Nothing is stored in the browser.
 
-const seen = new Map<string, string>();
+import { perPerson } from "./account.js";
+
+const seen = perPerson(() => new Map<string, string>());
 const listeners = new Set<() => void>();
 let version = 0;
 
 /** Records that `action` ("prices", "assistants:create", ...) was refused, with the server's reason (may be empty). */
 export function recordRefusal(action: string, reason: string): void {
-  if (seen.get(action) === reason) return;
-  seen.set(action, reason);
+  if (seen().get(action) === reason) return;
+  seen().set(action, reason);
   version += 1;
   for (const listener of listeners) listener();
 }
 
 /** The refusals met so far, oldest first, as [action, reason]. */
 export function refusalsSeen(): ReadonlyArray<readonly [string, string]> {
-  return [...seen.entries()];
+  return [...seen().entries()];
 }
 
 export function forgetRefusals(): void {
-  if (seen.size === 0) return;
-  seen.clear();
+  if (seen().size === 0) return;
+  seen().clear();
   version += 1;
   for (const listener of listeners) listener();
 }

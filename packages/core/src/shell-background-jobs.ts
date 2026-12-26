@@ -796,4 +796,143 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, stay put.
-import { localCommandStopOver, noteProcessIsEnding } from "./sandbox-orphan-reap.js";
+import { endLocalSandboxCommandsNow, localCommandStopOver, noteProcessIsEnding } from "./sandbox-orphan-reap.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { holdUntilProcessEnds } from "./harness-os/sandbox/service-process-groups.js";
+import type { RunOutput } from "./types.js";
+import sameLocalSandbox from "./sandbox.js";
+
+// The sandbox of a supervised subagent session: one concern. The runtime disposes the local sandbox it built for a run when the
+// run ends, and `dispose()` ends what its commands left running. A session outlives a turn that ended well, so it gets a sandbox
+// of its own, which enforces exactly what the run's one does (its policy as that one holds it, not the agent's spec) and ends with
+// the session, or with this process. A turn that was stopped, failed or met a limit ends the sessions it started, as it ends
+// everything else of it. Any other sandbox is used as it is: the caller's own, a wrapped or narrowed one, Docker, a remote one and
+// none. A session in one of those ends when it is disposed, and says so.
+
+/** A turn: the outermost run of an agent, a workflow or a society, with everything it runs in turn. */
+interface Turn {
+  open: boolean;
+  /** The sandboxes of the sessions it started that have not ended, each with the run's sandbox it was started in and its stop. */
+  readonly sessions: Map<Sandbox, { readonly startedIn: object; readonly stop: () => void }>;
+}
+
+const turns = new AsyncLocalStorage<Turn>();
+/** The local sandboxes a runtime built itself, for one run each, and the turn of that run. */
+const builtForRun = new WeakMap<object, Turn>();
+/** The sandboxes disposed because the turn they were built for, or their session, ended with it. */
+const endedWithTurn = new WeakSet<object>();
+/** The turn a session's own sandbox was made in. */
+const madeIn = new WeakMap<object, Turn>();
+/** What to call when a session's own sandbox has ended. */
+const releases = new WeakMap<object, () => void>();
+
+/** Whether a run goes on that this one is a part of. */
+export function insideTurn(): boolean {
+  return turns.getStore()?.open === true;
+}
+
+/** Runs a turn, or a part of one. A turn that does not end well (it throws, or `endedWell` says so) ends the sessions it started. */
+export async function asTurn<Output>(
+  run: () => Promise<Output>,
+  endedWell: (output: Output) => boolean,
+): Promise<Output> {
+  if (insideTurn()) return await run();
+  const turn: Turn = { open: true, sessions: new Map() };
+  let well = false;
+  try {
+    const output = await turns.run(turn, run);
+    well = endedWell(output);
+    return output;
+  } finally {
+    turn.open = false;
+    if (!well) await endSessions(turn, [...turn.sessions.keys()]);
+  }
+}
+
+/** Whether an agent's run ended by itself, not because it was stopped or met a limit. */
+export function runEndedWell(
+  output: Pick<RunOutput, "stopReason"> | undefined,
+  signal: AbortSignal | undefined,
+): boolean {
+  const reason = output?.stopReason;
+  return (
+    output !== undefined &&
+    signal?.aborted !== true &&
+    (reason === undefined || reason === "middleware_end")
+  );
+}
+
+/** Says that a runtime built `sandbox` from an agent's spec, for one run, and disposes it when that run ends. */
+export function noteRunSandbox(sandbox: unknown): void {
+  if (typeof sandbox === "object" && sandbox !== null)
+    builtForRun.set(sandbox, turns.getStore() ?? { open: true, sessions: new Map() });
+}
+
+/** Says that the run `sandbox` was built for has ended, before it is disposed. */
+export function noteTurnEnded(sandbox: unknown): void {
+  if (typeof sandbox === "object" && sandbox !== null) endedWithTurn.add(sandbox);
+}
+
+/** Ends the sessions started in `sandbox`, of a run that did not end well while its turn may go on. */
+export async function endSessionsStartedIn(sandbox: object | undefined): Promise<void> {
+  const turn = sandbox === undefined ? undefined : builtForRun.get(sandbox);
+  if (turn === undefined) return;
+  await endSessions(
+    turn,
+    [...turn.sessions].flatMap(([own, { startedIn }]) => (startedIn === sandbox ? [own] : [])),
+  );
+}
+
+async function endSessions(turn: Turn, sandboxes: readonly Sandbox[]): Promise<void> {
+  await Promise.allSettled(
+    sandboxes.map((own) => {
+      endedWithTurn.add(own);
+      turn.sessions.get(own)?.stop();
+      return endSessionSandbox(own);
+    }),
+  );
+}
+
+/** Whether what still ran in `sandbox` was ended with the turn it was built for. */
+export function wasEndedWithTurn(sandbox: Sandbox): boolean {
+  return endedWithTurn.has(sandbox);
+}
+
+/**
+ * The sandbox a session that starts in `sandbox` runs in: one of its own, else `sandbox` itself. `stop` stops the session's
+ * command, also before it has begun; one that starts after its run has ended is stopped at once.
+ */
+export function sandboxForSession(sandbox: Sandbox, stop: () => void): Sandbox {
+  if (endedWithTurn.has(sandbox)) {
+    stop();
+    return sandbox;
+  }
+  const turn = builtForRun.get(sandbox);
+  const own = turn === undefined ? undefined : sameLocalSandbox(sandbox);
+  if (turn === undefined || own === undefined) return sandbox;
+  turn.sessions.set(own, { startedIn: sandbox, stop });
+  madeIn.set(own, turn);
+  const release = holdUntilProcessEnds(() => endLocalSandboxCommandsNow(own));
+  releases.set(own, () => {
+    turn.sessions.delete(own);
+    release();
+  });
+  return own;
+}
+
+/** Whether the turn that started the session in `sandbox`, one of its own, is over. */
+export function outlivesItsTurn(sandbox: Sandbox): boolean {
+  return madeIn.get(sandbox)?.open === false;
+}
+
+/** Ends a session's own sandbox with everything its command left running; any other sandbox stays as it is. */
+export async function endSessionSandbox(sandbox: Sandbox): Promise<void> {
+  const release = releases.get(sandbox);
+  if (release === undefined) return;
+  releases.delete(sandbox);
+  try {
+    await sandbox.dispose?.();
+  } finally {
+    release();
+  }
+}

@@ -703,7 +703,7 @@ export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): s
 
 /** The providers that got a newer default model after 1.9.2. */
 const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set([
-  "anthropic", "apertis", "doubleword", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai",
+  "anthropic", "apertis", "doubleword", "github-copilot", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai",
 ]);
 
 /**
@@ -719,7 +719,7 @@ function defaultAmongProviders(candidate: AutoModelCandidate): string {
 function defaultIn192({ vendor, authMode, defaultModel }: AutoModelCandidate, model = defaultModel): string {
   const backends = isCodexBackend(vendor as ConnectVendor, authMode) ? ["openai-chatgpt", vendor] : [vendor];
   const known = backends.find((id) => NEW_DEFAULT_SINCE_192.has(id) && isOmegaDefaultModel(id, model));
-  return (known === undefined ? undefined : defaultModelIn190(known)) ?? model; // these nine had the same default in both
+  return (known === undefined ? undefined : defaultModelIn190(known)) ?? model; // these ten had the same default in both
 }
 
 /** The default model before today's, while the provider still has it. */

@@ -15,8 +15,9 @@
  *   - every row says how to stop it, when it can be stopped: `/ps` opens the process panel, where
  *     ↑↓ pick a row and `k` stops it.
  */
-import type { RunningProcess } from "../process-registry.js";
+import { COMMAND_OF_A_STEP, type RunningProcess } from "../process-registry.js";
 import type { LaneAttention } from "../lane-attention.js";
+import { runningName } from "./command-words.js";
 import { formatActivityElapsed, plainLine } from "./live-activity.js";
 
 /** How long a finished row stays on screen. */
@@ -74,8 +75,8 @@ function startedAt(iso: string | undefined, fallback: number): number {
 
 /**
  * The process rows the tray watches, as entries. Background lanes and controller shells while they
- * run; an MCP server only while it is starting or restarting. A lane's final status is kept so the
- * tray can show ✓/✗/↻ when it stops.
+ * run; an MCP server only while it is starting or restarting. The final status of a lane and of a command beside
+ * the chat is kept, so the tray can show ✓/✗/↻ when it stops.
  */
 export function trayEntriesFromProcesses(
   processes: readonly RunningProcess[],
@@ -93,14 +94,16 @@ export function trayEntriesFromProcesses(
         status: p.status,
         ...(p.attention !== undefined ? { attention: p.attention } : {}),
       });
-    } else if (p.kind === "shell" && (p.status === "running" || p.noResult !== undefined)) {
+    } else if (p.kind === "shell" && p.detail === COMMAND_OF_A_STEP) {
+      continue; // its step names it, while it runs and when it ends
+    } else if (p.kind === "shell" && (p.status === "running" || p.noResult !== undefined || p.id.startsWith("job_"))) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
-        label: p.label,
+        label: runningName(p.label),
         ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
-        status: p.status,
+        status: p.stopped === true ? "stale" : p.status,
         ...(p.noResult !== undefined ? { noResult: p.noResult } : {}),
         ...(p.detail?.startsWith("! shell") === true ? { ownLine: true } : {}),
       });
@@ -296,7 +299,7 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
     const time =
       e.status === "running"
         ? formatActivityElapsed(now - e.since)
-        : e.noResult ?? `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+        : e.noResult ?? `${e.status === "done" ? "done" : e.status === "stale" ? (e.kind === "task" ? "stopped, resumable" : "stopped") : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
     const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;

@@ -368,9 +368,9 @@ describe("--fullscreen settled transcript (F35)", () => {
     expect(moved, `moved ${moved.length} times`).toEqual([]);
     expect(shownParagraphs(harness).slice(0, read.length), "the row about the running work went, so there can be more below").toEqual(read);
 
-    // With something in the box Enter would send it, so the line names the other key.
+    // With something in the box Enter would send it, so the line names another key; Esc, for nothing runs that it would stop.
     harness.stdin.type("half a sen");
-    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/new lines · End goes down/u));
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/new lines · Esc goes down · Ctrl\+F finds words/u));
     harness.stdin.type(String.fromCharCode(21)); // Ctrl+U
     await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/new lines · Enter goes down/u));
     expect(shownParagraphs(harness).slice(0, read.length)).toEqual(read);
@@ -382,6 +382,51 @@ describe("--fullscreen settled transcript (F35)", () => {
     harness.stdin.type("\r");
     await vi.waitFor(() => expect(shownParagraphs(harness)).toContain(89));
     expect(screen(harness.terminal).join("\n")).not.toContain("Enter goes down");
+    expect(harness.submitted).toEqual(["a long one"]);
+  }, 30_000);
+
+  it("Esc goes down when nothing runs, a message that was begun stays, and two of them still bring the last one back", async () => {
+    const harness = await mountFullscreen(80, 24);
+    await ask(harness, "a long one");
+    harness.handlers().onStreamDelta(paragraphs(60));
+    const goUp = async () => {
+      for (let press = 0; press < 3; press += 1) { harness.stdin.type(PAGE_UP); await pause(60); }
+      await vi.waitFor(() => expect(shownParagraphs(harness)).not.toContain(59));
+    };
+    await vi.waitFor(() => expect(shownParagraphs(harness)).toContain(59));
+    harness.handlers().onStreamEnd();
+    harness.handlers().onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
+    await pause(200);
+
+    await goUp();
+    const place = shownParagraphs(harness);
+    // The search of the old messages closes with it, and nothing else.
+    harness.stdin.type(String.fromCharCode(18));
+    await pause(100);
+    harness.stdin.type(ESC);
+    await pause(200);
+    expect(shownParagraphs(harness)).toEqual(place);
+    harness.stdin.type("half");
+    await pause(700);
+    harness.stdin.type(ESC);
+    await pause(200);
+    expect(shownParagraphs(harness)).toContain(59);
+    expect(screen(harness.terminal).join("\n")).toContain("❯ half");
+    expect(screen(harness.terminal).join("\n")).not.toContain("Esc again");
+    harness.stdin.type(String.fromCharCode(21)); // Ctrl+U
+    await pause(700);
+    await goUp();
+
+    harness.stdin.type(ESC);
+    await vi.waitFor(() => expect(shownParagraphs(harness)).toContain(59));
+    expect(screen(harness.terminal).join("\n")).not.toContain("❯ a long one▍");
+    await pause(700);
+    await goUp();
+    harness.stdin.type(ESC);
+    await pause(150);
+    harness.stdin.type(ESC);
+    await vi.waitFor(() => expect(screen(harness.terminal).at(-4) ?? "", screen(harness.terminal).join("\n")).toContain("a long one"));
+    expect(shownParagraphs(harness)).toContain(59);
     expect(harness.submitted).toEqual(["a long one"]);
   }, 30_000);
 
@@ -606,6 +651,146 @@ describe("--fullscreen settled transcript (F35)", () => {
       expect(decided).toEqual([]);
       expect(card()).toBe(before);
     });
+  });
+
+  describe("finding words", () => {
+    const CTRL_F = String.fromCharCode(6);
+    const text = (harness: Harness): string => screen(harness.terminal).join("\n");
+    const inverse = (harness: Harness): string => {
+      const buffer = harness.terminal.buffer.active;
+      return Array.from({ length: harness.terminal.rows }, (_, y) => Array.from({ length: harness.terminal.cols }, (_unused, x) => buffer.getLine(buffer.baseY + y)!.getCell(x)!)
+        .filter((cell) => cell.isInverse() !== 0).map((cell) => cell.getChars()).join("")).join("");
+    };
+    async function longChat(decide?: (id: string, decision: string) => void): Promise<Harness> {
+      const harness = await mountFullscreen(80, 30, undefined, decide);
+      harness.handlers().onMessage({ id: "u0", role: "user", text: "Where do pears grow?" });
+      for (let i = 0; i < 40; i += 1) harness.handlers().onMessage({ id: `a${i}`, role: "assistant", text: `part ${i}\n\n${paragraphs(6)}` });
+      harness.handlers().onMessage({ id: "last", role: "assistant", text: "The **session** cookie is set twice." });
+      await vi.waitFor(() => expect(text(harness)).toContain("set twice"));
+      await pause(60);
+      return harness;
+    }
+
+    it("Ctrl+F takes the place of the message box, marks the nearest words further up, and Esc stays there with the message kept", async () => {
+      const harness = await longChat();
+      harness.stdin.type("half a sentence");
+      await vi.waitFor(() => expect(text(harness)).toContain("half a sentence"));
+      const below = screen(harness.terminal).slice(-2); // what Omega may do, and where one works
+      harness.stdin.type(CTRL_F);
+      await vi.waitFor(() => expect(text(harness)).toContain("Find in this chat:"));
+      expect(screen(harness.terminal).slice(-2)).toEqual(below);
+      harness.stdin.type("SESSION COOKIE");
+      await vi.waitFor(() => expect(inverse(harness)).toBe("session cookie"));
+      harness.stdin.type(String.fromCharCode(21)); // Ctrl+U
+      harness.stdin.type("pears");
+      await vi.waitFor(() => expect(inverse(harness)).toBe("pears"));
+      expect(text(harness)).toContain("Where do pears grow?");
+      harness.stdin.type(`${ESC}[A`);
+      await vi.waitFor(() => expect(text(harness)).toContain("The only place · Esc stays here"));
+      harness.stdin.type(ESC);
+      await vi.waitFor(() => expect(text(harness)).not.toContain("Find in this chat:"));
+      await pause(60);
+      expect(text(harness)).toContain("Where do pears grow?");
+      expect(text(harness)).toContain("❯ half a sentence");
+      expect(inverse(harness)).toBe("");
+      expect(harness.submitted).toEqual([]);
+    }, 30_000);
+
+    it("says when there is nothing, and Esc goes back to where one read", async () => {
+      const harness = await longChat();
+      const before = screen(harness.terminal);
+      harness.stdin.type(CTRL_F);
+      await vi.waitFor(() => expect(text(harness)).toContain("Find in this chat:"));
+      harness.stdin.type("no such words");
+      await vi.waitFor(() => expect(text(harness)).toContain("Not found"));
+      harness.stdin.type(ESC);
+      await vi.waitFor(() => expect(screen(harness.terminal)).toEqual(before));
+    }, 30_000);
+
+    it("does not stop the answer with its Esc, and a question that comes meanwhile waits behind it", async () => {
+      const decided: string[] = [];
+      const harness = await longChat((id, decision) => { decided.push(`${id} ${decision}`); });
+      const interrupted = vi.spyOn(harness.controller, "interrupt");
+      harness.handlers().onStatus({ busy: true, statusLabel: "working" });
+      await vi.waitFor(() => expect(text(harness)).toMatch(/● .* · Esc stops/u));
+      harness.stdin.type(CTRL_F);
+      await vi.waitFor(() => expect(text(harness)).toContain("Find in this chat:"));
+      // What Omega does stays on the screen; Esc closes the search there and stops nothing.
+      expect(text(harness)).toMatch(/● \S.* · \d+s$/mu);
+      expect(text(harness)).not.toContain("Esc stops");
+      harness.stdin.type("pears");
+      await vi.waitFor(() => expect(inverse(harness)).toBe("pears"));
+      harness.handlers().onApproval({ id: "p1", command: "npm install", risk: "high", factor: "network" });
+      await vi.waitFor(() => expect(text(harness)).toMatch(/waiting: npm install/u));
+      await pause(1800);
+      for (const key of [" grow", "\r", "\r"]) { harness.stdin.type(key); await pause(60); }
+      expect(text(harness)).toContain("Find in this chat: pears grow");
+      expect(decided).toEqual([]);
+      harness.stdin.type(ESC);
+      await vi.waitFor(() => expect(text(harness)).not.toContain("Find in this chat:"));
+      expect(text(harness)).toContain("npm install");
+      await pause(1700);
+      harness.stdin.type("\r"); // the first press of a real answer counts
+      await vi.waitFor(() => expect(decided, text(harness)).toHaveLength(1));
+      expect(interrupted).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it.each([
+      ["typed", ["\u0006", "pears", "\r"]],
+      ["typed on a slow line, all in one read", ["\u0006pears\r"]],
+      ["pasted", ["\u0006", `${ESC}[200~pears${ESC}[201~`, "\r"]],
+    ])("opens at a question, which waits behind it and hears no key of the search: %s", async (_how, keys) => {
+      const decided: string[] = [];
+      const harness = await longChat((id, decision) => { decided.push(`${id} ${decision}`); });
+      harness.handlers().onStatus({ busy: true, statusLabel: "working" });
+      harness.handlers().onApproval({ id: "p1", command: "npm install", risk: "high", factor: "network" });
+      await vi.waitFor(() => expect(text(harness)).toContain("npm install"));
+      await pause(1200);
+      for (const key of keys) harness.stdin.type(key);
+      await vi.waitFor(() => expect(inverse(harness)).toBe("pears"));
+      expect(text(harness)).toMatch(/waiting: npm install/u);
+      for (const key of ["y", "1", "a", "n", "\r"]) { harness.stdin.type(key); await pause(60); }
+      await vi.waitFor(() => expect(text(harness)).toContain("Not found"));
+      // Two quick Esc and an Enter: all of them were meant for the search.
+      harness.stdin.type(ESC);
+      await vi.waitFor(() => expect(text(harness)).not.toContain("Find in this chat:"));
+      harness.stdin.type(ESC);
+      harness.stdin.type("\r");
+      await pause(300);
+      expect(decided, text(harness)).toEqual([]);
+      expect(text(harness)).toContain("npm install");
+      expect(text(harness)).not.toContain("pears\n");
+      await pause(1700);
+      harness.stdin.type("\r");
+      await vi.waitFor(() => expect(decided, text(harness)).toHaveLength(1));
+    }, 30_000);
+
+    it.each([
+      ["Ctrl+F and the word", ["\u0006pears"]],
+      ["Ctrl+F, then the word before the search is drawn", ["\u0006", "pears"]],
+      ["Esc and Ctrl+F", [`${ESC}\u0006`, "pears"]],
+    ])("finds what came in one read with the key, on a slow line: %s", async (_how, keys) => {
+      const harness = await longChat();
+      for (const key of keys) harness.stdin.type(key);
+      await vi.waitFor(() => expect(inverse(harness)).toBe("pears"));
+      expect(text(harness)).toContain("Find in this chat: pears");
+      expect(text(harness)).toContain("The only place");
+    });
+
+    it("is in the list under the message, and nothing of it in the ordinary chat", async () => {
+      const harness = await longChat();
+      harness.stdin.type(`${ESC}[B`);
+      await vi.waitFor(() => expect(text(harness)).toContain("Find words in this chat"));
+      const ordinary = await mountFullscreen(80, 30, undefined, undefined, false);
+      ordinary.handlers().onMessage({ id: "u0", role: "user", text: "Where do pears grow?" });
+      await vi.waitFor(() => expect(text(ordinary)).toContain("pears grow"));
+      ordinary.stdin.type(CTRL_F);
+      await pause(120);
+      expect(text(ordinary)).not.toContain("Find in this chat:");
+      ordinary.stdin.type(`${ESC}[B`);
+      await vi.waitFor(() => expect(text(ordinary)).toContain("What Omega may do"));
+      expect(text(ordinary)).not.toContain("Find words");
+    }, 30_000);
   });
 
   describe("/message-box", () => {

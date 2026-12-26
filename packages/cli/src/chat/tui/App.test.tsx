@@ -50,8 +50,6 @@ import {
   directoryTrustAllowsRelaxations,
   resolveDirectoryTrust,
   shouldRunDirectoryTrustCeremony,
-  DIRECTORY_TRUST_TRUSTED_NOTE,
-  DIRECTORY_TRUST_REDUCED_NOTE,
 } from "../directory-trust.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
@@ -815,7 +813,7 @@ describe("ChatApp (Ink integration)", () => {
     await waysReadable(); // the menu opened by itself, so Enter saves only when it does not come with other keys
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test"));
+    await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test", expect.anything()));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Anthropic is connected. Choose a model:"));
     await waysReadable();
     expect(completeOnboarding).not.toHaveBeenCalled();
@@ -841,7 +839,7 @@ describe("ChatApp (Ink integration)", () => {
     await waysReadable(); // the menu opened by itself, so Enter saves only when it does not come with other keys
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test"));
+    await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test", expect.anything()));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(notice));
     expect(completeOnboarding).not.toHaveBeenCalled();
     expect(lastFrame() ?? "").not.toContain("setup complete");
@@ -1066,11 +1064,11 @@ describe("ChatApp (Ink integration)", () => {
     // Asserted line by line: the receipt is longer than the 100-column frame and wraps, so a single
     // `toContain` on the whole sentence would fail on the wrap, not on the copy.
     await vi.waitFor(() => {
-      expect(lastFrame() ?? "").toContain("transcript view cleared — the conversation continues and the stored transcript is unchanged.");
+      expect(lastFrame() ?? "").toContain("The screen is empty again. The chat goes on, and nothing of it was deleted");
     });
     const cleared = lastFrame() ?? "";
     const joined = cleared.replace(/\s+/gu, " ");
-    expect(joined).toContain("/delete confirm deletes it; /new starts a fresh chat and keeps this one.");
+    expect(joined).toContain("/delete confirm does that. /new starts a new chat.");
     // The receipt rendered here IS the shared copy, not a lookalike — so the privacy screen, line
     // mode and this surface cannot describe `/clear` differently again.
     for (const line of clearViewOnlyReceipt().split(". ").map((part) => part.trim()).filter((part) => part.length > 0)) {
@@ -1095,7 +1093,7 @@ describe("ChatApp (Ink integration)", () => {
     const framesBeforeCls = stdout.frames.length;
     await submitSlashLine(stdin, lastFrame, "/cls");
     await vi.waitFor(() => {
-      expect(lastFrame() ?? "").toContain("transcript view cleared — the conversation continues and the stored transcript is unchanged.");
+      expect(lastFrame() ?? "").toContain("The screen is empty again. The chat goes on, and nothing of it was deleted");
     });
     expect(controller.dispatched).toEqual(["/status"]);
     // The terminal really was cleared (the same erase-display + scrollback sequence /clear writes).
@@ -2995,7 +2993,6 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/use the internet\.|before it runs a command\./u)); // what a yes allows is named
-      expect(DIRECTORY_TRUST_TRUSTED_NOTE).toMatch(/Directory trusted/); // copy contract
       // A bare letter is the user talking, never a decision (`consent-gesture.ts`). TUI-B08 (X16): Yes is marked, ONE Enter
       // answers, and the answer is kept. The second confirming Enter is gone: it was the Enter the user meant for their message.
       const flattenFrame = (value: string): string =>
@@ -3063,7 +3060,6 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
           trustCeremony={ceremony} workspaceRoot={ws} env={env} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
-      expect(DIRECTORY_TRUST_REDUCED_NOTE).toMatch(/Running untrusted/); // copy contract (a REMEMBERED reduced)
       await promptTakesEnter();
       stdin.write("\x1b"); // Esc → decide later (never a blank accept, never a saved decision)
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i)); // ceremony closed
@@ -3079,7 +3075,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
 
   // F29 — the store is machine-global; its write can fail. The choice just made must still apply to
   // this session (a `reduced` keeps withholding relaxations), be said ONCE as a plain line, and never
-  // bring the ceremony back. It used to print "Running untrusted — recorded." whatever was chosen,
+  // bring the ceremony back. It used to say that the answer was kept, whatever was chosen,
   // and leave the directory undecided — which allows relaxations.
   it("a choice that cannot be saved still applies for this session, is said once, and is not re-asked", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-app-trust-unsaved-"));
@@ -3100,11 +3096,11 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Not now"));
       await promptTakesEnter(); // an answer that is saved counts once it was on the screen
       stdin.write("\r");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running untrusted for this session/));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Not trusted in this chat/));
       const flat = (lastFrame() ?? "").replace(/\s+/gu, " ");
-      expect(flat).toContain("could not be saved (the trust log's folder is not a directory)");
+      expect(flat).toContain("could not keep your answer (the trust log's folder is not a directory)");
       expect(flat).not.toContain(home); // a plain reason, not an errno and an absolute path
-      expect(flat.match(/Running untrusted/g)).toHaveLength(1); // one line — and not the "recorded" claim
+      expect(flat.match(/Not trusted/g)).toHaveLength(1); // one line, and not that it holds from now on
       expect(flat).not.toMatch(/do you trust the folder/i);
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
       expect(shouldRunDirectoryTrustCeremony({ workspaceRoot: ws, env })).toBe(false);

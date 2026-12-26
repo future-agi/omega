@@ -10,6 +10,7 @@ import type {
   ChatToolCallRecord,
   ChatToolResultRecord
 } from "./types.js";
+import { ALREADY_UNDONE } from "./undo-once.js";
 import {
   commandLineFromArgs,
   contentToText,
@@ -33,7 +34,7 @@ import { withoutHeldSecrets } from "./tui/error-safety.js"; import { withoutSecr
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
 import { salientToolDetail } from "./tui/tool-format.js"; import type { StreamLayout } from "./stream-layout.js";
 import { summarizeToolResult } from "./tui/tool-result-summary.js"; import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js"; import { outsideFolderSentence } from "./own-folder-refusal.js"; import { TOO_MANY_WORDS } from "./line-of-shell.js";
-import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js"; import { pathChangeOf } from "./kept-result.js";
+import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js"; import { pathChangeOf } from "./kept-result.js"; import { type EditRow, editRow } from "./edit-row.js";
 
 export function handleStreamRender(
   event: ModelStreamEvent,
@@ -87,6 +88,8 @@ export interface ToolResultRenderOptions {
   readonly verbose?: boolean;
   /** A person reads this row at a terminal (`speaksToPerson`): it names what Omega's own tools do instead of their receipt. */
   readonly person?: boolean;
+  /** The person has just said yes to this edit, with its lines before them. */
+  readonly wasAsked?: boolean | undefined;
 }
 
 function renderToolCallCard(call: ToolCall, person: boolean): string {
@@ -173,6 +176,8 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (continuationRefusal !== undefined) return `${renderBoundedLine("\n  ↳ ", continuationRefusal)}\n`;
   if (freeSearchGaveNoAnswer(result.name, content)) return `${renderBoundedLine("\n  ↳ ", `${options.person === true ? screenToolName(result.name) : result.name} · ${NO_SEARCH_ANSWER}`)}\n`;
   const forgeCard = forgeToolCardSummary(result.name, content); if (forgeCard !== undefined) return `${renderBoundedLine("\n  ↳ ", `${result.name} ${forgeCard}`)}\n`; // forge-surface.ts: "not adopted: <reason>", never "ok"
+  const edit = options.person === true ? editRow(result, options.wasAsked === true) : undefined;
+  if (edit !== undefined) return renderEditRow(edit);
   if (result.name === "file_write") {
     if (content.ok === false) return renderBoxedResult(`refused, nothing written: ${(stringField(content, "error") ?? "no reason given").replace(/^Not written: /u, "")}`); const bytes = numberField(content, "bytes");
     return renderBoxedResult(`applied${bytes !== undefined ? ` · ${bytes} bytes` : ""}`);
@@ -816,7 +821,19 @@ function renderBoxedResult(detail: string): string {
   ].join("\n") + "\n";
 }
 
+/** The lines keep the space in front of them. */
+function renderEditRow({ head, lines, more }: EditRow): string {
+  const budget = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength("  │ "));
+  return [
+    renderBoundedLine("\n  │ ↳ ", head),
+    ...lines.map((line) => `  │ ${truncateToWidth(withoutKeys(sanitizeExternalTerminalText(line.replaceAll("\t", "  "))), budget)}`),
+    ...(more === 0 ? [] : [renderBoundedLine("  │ ", `${more} more: /diff`)]),
+    "  └─"
+  ].join("\n") + "\n";
+}
+
 function renderFailedToolResult(name: string, message: string, options: ToolResultRenderOptions): string {
+  if (message === ALREADY_UNDONE) return `${renderBoundedLine("\n  ↳ ", "Not run: already undone")}\n`;
   const lines = excerptCardLines(message, maxCardLines(TOOL_CARD_ERROR_LINES, options));
   const first = lines[0] ?? "denied by sandbox";
   const rest = lines.slice(1);

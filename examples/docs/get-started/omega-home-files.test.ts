@@ -101,7 +101,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/update-command.ts")]: { writes: [], other: ["package.json"] },
   [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
-  [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
+  [cli("update/staged-install.ts")]: { writes: [], other: ["package.json", "omega.ps1"] },
   // The compiled form of the program, and an empty file beside it while a program runs that could write it.
   [cli("compile-cache-folder.ts")]: {
     writes: ["compile-cache", ".omega-compile-cache"],
@@ -169,6 +169,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     derived: ["<profile>.json", "<profile>.cleared", "<profile>.json.lock"]
   },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
+  [cli("chat/rules.ts")]: { writes: ["rules", "rules.json"], derived: ["rules.json.key"] },
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions", "chat-folders"], derived: ["<pid>.json"] },
   [cli("chat/session-tool-approvals.ts")]: { writes: ["chat-answers"] },
   // Copies of files that an answer names or a command throws away, and the list of the chats they belong to.
@@ -225,7 +226,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: [],
     other: ["state-version.json", "memory.json", "chat-memory.json", "chat.config.json", "config.json", "connect.json"]
   },
-  [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
+  [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"], other: ["package.json"] },
   [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
   [cli("chat/trajectdb-bridge.ts")]: {
@@ -256,6 +257,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
+  // Finds the caches of the person's own build tools, to read them. It writes only into the folder that chat/sandbox-policy.ts names.
+  "packages/core/src/sandbox-build-caches.ts": { writes: [] },
   // Only checks where the folders Podman reads in the home folder are.
   "packages/core/src/container-runtime-trust.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {

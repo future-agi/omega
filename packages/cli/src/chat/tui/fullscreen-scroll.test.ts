@@ -148,11 +148,12 @@ describe("ChatScroll", () => {
     expect(belowLine("3 new lines", "Enter")).toBe("3 new lines · Enter goes down");
     expect(belowLine("3 new lines", "End")).toBe("3 new lines · End goes down");
     expect(belowLine("", "End")).toBe("End goes down");
+    expect(belowLine("", "Esc", "Ctrl+F")).toBe("Esc goes down · Ctrl+F finds words");
   });
 
   it("names no key while a question has the keys: Enter would answer it", () => {
     expect(belowLine("3 new lines", "none")).toBe("3 new lines below");
-    expect(belowLine("", "none")).toBe("More below");
+    expect(belowLine("", "none", "Ctrl+F")).toBe("More below");
   });
 
   it("finds the same words again in another width", () => {

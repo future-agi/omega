@@ -1,4 +1,5 @@
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { withoutMark } from "./page.js";
 import type { TuiMessage } from "./types.js";
 
 /** Rows of the question that are said again. */
@@ -27,5 +28,5 @@ export function lastWords(
   if (text === undefined) return question;
   const seen = drawn(isWritten ? undefined : answer!.id)?.replace(/^(?:\s*\n)+|\s+$/gu, "") ?? "";
   // Somebody who has scrolled far up leaves an answer that is not laid out: its own text then.
-  return `${question}${seen.length > 0 ? seen : sanitizeExternalTerminalText(text).trim()}\n\n`;
+  return `${question}${seen.length > 0 ? seen : withoutMark(sanitizeExternalTerminalText(text)).trim()}\n\n`;
 }

@@ -16,6 +16,10 @@ export interface FullscreenTranscriptProps extends WithTheme {
   readonly draftStore: NonNullable<TipsBarProps["draftStore"]>;
   /** False while a question or a list has the keys. */
   readonly hasKeys: boolean;
+  /** Esc goes down also when a message was begun: nothing runs that it would stop. */
+  readonly escGoesDown: boolean;
+  /** The key that finds words in the chat, unless it was given to something else. */
+  readonly findKey: string | undefined;
   /** The window and the line below it: the live block's budget treats it as not-chrome. */
   readonly regionRef: RefObject<DOMElement | null>;
   /** The window (its measured height is the page size). */
@@ -43,7 +47,7 @@ export interface FullscreenTranscriptProps extends WithTheme {
  * innermost clip. And nothing here may be lower than its content (a fixed height, `flexShrink`): what stands above the
  * window by its own height is not drawn at all, also when its text ran down into the window.
  */
-export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, messages, gap, below, draftStore, hasKeys, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true, saysWho = false, children }: FullscreenTranscriptProps) {
+export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, messages, gap, below, draftStore, hasKeys, escGoesDown, findKey, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true, saysWho = false, children }: FullscreenTranscriptProps) {
   const isWriting = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
   return (
     <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden">
@@ -60,7 +64,7 @@ export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, 
       </Box>
       {below !== undefined ? (
         <Box paddingLeft={2} flexShrink={0}>
-          <Text color={theme.dim} wrap="truncate-end">{belowLine(below, !hasKeys ? "none" : isWriting ? "End" : "Enter")}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{belowLine(below, !hasKeys ? "none" : !isWriting ? "Enter" : escGoesDown ? "Esc" : "End", findKey)}</Text>
         </Box>
       ) : null}
     </Box>

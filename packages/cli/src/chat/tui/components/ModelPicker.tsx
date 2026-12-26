@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { regExpTest } from "../../../own-fields.js";
 import { listedAs } from "../../../connect/models-dev.js";
+import { needsPaidPlan } from "../../../connect/paid-plan-models.js";
 import { isCustomModelEntry, modelRowsForVendor, modelsForVendor, type ModelCatalogRow } from "../model-catalog.js";
-import { bestModel, canChat, compareAt, compareNewest, familyOf, newestFor } from "../model-order.js";
+import { bestModel, canChat, compareAt, compareNewest, familyOf, newestFor, orderOverAccounts, type ModelOfAccount } from "../model-order.js";
 import type { PickerKeyOutcome } from "../picker-input.js";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { modelPickerDetail } from "./model-picker-window.js";
@@ -203,6 +204,7 @@ export function ModelPicker({
             ...(inUse && !openedItself ? ["in use"] : []),
             ...(option.ended !== undefined ? [option.ended] : []),
             ...modelRowNotes(row),
+            ...(needsPaidPlan(option.vendor, row.id) ? ["needs a paid plan"] : []),
           ].join(" · ");
           return {
             id: `${option.vendor}:${row.id}`,
@@ -218,16 +220,18 @@ export function ModelPicker({
         }),
     );
     const inUse = (entry: Entry): boolean => entry.does === "model" && isCurrent(entry.vendor, entry.model);
-    const byName = account !== undefined && accounts[0] !== undefined ? compareAt(familyOf(accounts[0].defaultModel)) : compareNewest;
-    const usedAt = (entry: Entry): number => {
-      const at = used.indexOf(entry.id);
-      return at < 0 ? used.length : at;
-    };
+    const isEnding = (entry: Entry): boolean => entry.more?.includes("deprecated") === true;
+    const asModel = (entry: Entry): ModelOfAccount => ({ vendor: entry.does === "model" ? entry.vendor : "", id: entry.words, isEnding: isEnding(entry) });
+    const overAll = orderOverAccounts(all.filter((entry) => entry.works).map(asModel), {
+      isInUse: ({ vendor, id }) => isCurrent(vendor, id),
+      used,
+      standards: new Map(accounts.map((option) => [option.vendor, option.defaultModel])),
+    });
+    const ofOne = compareAt(familyOf(accounts[0]?.defaultModel ?? ""));
     const order = (one: Entry, other: Entry): number =>
-      Number(inUse(other)) - Number(inUse(one)) ||
-      usedAt(one) - usedAt(other) ||
-      Number(one.more?.includes("deprecated") === true) - Number(other.more?.includes("deprecated") === true) ||
-      byName(one.words, other.words);
+      account === undefined
+        ? overAll(asModel(one), asModel(other))
+        : Number(inUse(other)) - Number(inUse(one)) || Number(isEnding(one)) - Number(isEnding(other)) || ofOne(one.words, other.words);
     return {
       working: [...all.filter((entry) => entry.works).sort(order), ...(account === undefined ? options.filter(({ waiting }) => waiting === true).map(companyRow) : [])],
       notListed: all.filter((entry) => !entry.works).sort(order),

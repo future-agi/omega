@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { convertClaudeCodeHooks, hooksCommand } from "./hooks-command.js";
-import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { trustFolderAsItIs } from "./chat/trusted-folder.test-helper.js";
 
 function capture() {
   let out = "";
@@ -97,12 +97,7 @@ describe("omega hooks CLI", () => {
       HOME: process.env.HOME ?? workspace,
       OMEGA_HOME: path.join(workspace, ".omega-home"),
     };
-    recordDirectoryTrustDecision({
-      workspaceRoot: workspace,
-      decision: "trusted",
-      sessionId: "hooks-command-test",
-      env,
-    });
+    trustFolderAsItIs({ workspaceRoot: workspace, env });
 
     const tested = capture();
     const testCode = await hooksCommand(["test", "PreToolUse", "--tool", "danger_rm", "--json"], {
@@ -242,12 +237,7 @@ describe("Claude Code hook import", () => {
       HOME: process.env.HOME ?? project,
       OMEGA_HOME: path.join(project, ".omega-home"),
     };
-    recordDirectoryTrustDecision({
-      workspaceRoot: project,
-      decision: "trusted",
-      sessionId: "hooks-import-test",
-      env,
-    });
+    trustFolderAsItIs({ workspaceRoot: project, env });
 
     const tested = capture();
     expect(

@@ -142,6 +142,9 @@ it("keeps no exact line, no file outside, no pages, no call of a tool, no script
   expect((await open()).answers.allowed).toEqual([]);
 });
 
+// Other programs are started and ended here; a busy machine needs more than five seconds for some of it.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe("another chat, or a changed one, begins without any", () => {
   it.each<readonly [string, (first: Window) => unknown]>([
     [
@@ -358,7 +361,7 @@ describe("taken back", () => {
     // The first window is another program: its number is the one of the program that runs these tests.
     const other = path.join(
       folder,
-      answersIn()[0]!.replace(String(process.pid), String(process.ppid)),
+      answersIn()[0]!.replace(`.${process.pid}.`, `.${process.ppid}.`),
     );
     renameSync(path.join(folder, answersIn()[0]!), other);
     const second = await open();

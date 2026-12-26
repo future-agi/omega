@@ -1,3 +1,4 @@
+import { untilMoment } from "./asked-wait.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -125,7 +126,7 @@ describe("the sentence", () => {
     );
     const usedUp = said(429, { error: { type: "usage_limit_reached", resets_in_seconds: 7200 } });
     expect(sentence(usedUp, { ...claude, vendor: "openai" })).toBe(
-      "Your ChatGPT plan is used up for the next 2 hours.",
+      `Your ChatGPT plan is used up ${untilMoment(7_200_000, 0)}.`,
     );
     const noAccess = said(403, { error: { message: "Not allowed for this organization." } });
     expect(sentence(noAccess, claude)).toBe(
@@ -167,7 +168,7 @@ describe("the sentence", () => {
     const { mark } = endedAccess(usedUp, claude, asked(), 0)!;
     expect(mark).toEqual({ why: "plan used up", until });
     expect(endedBefore({ ...claude, ended: mark }, env, until - 60_000)?.sentence).toBe(
-      "Your Claude plan is used up for the next 1 minute.",
+      `Your Claude plan is used up ${untilMoment(until, until - 60_000)}.`,
     );
     expect(endedBefore({ ...claude, ended: mark }, env, until)).toBeUndefined();
     expect(endedBefore(claude, env)).toBeUndefined();

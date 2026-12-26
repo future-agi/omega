@@ -2992,7 +2992,7 @@ export async function runSociety(
   } = {},
   options: SocietyRuntimeOptions = {}
 ): Promise<SocietyRunResult> {
-  if (societyRunStartsInsideTurn(options, options.runLimiter)) return runSociety(goal, candidates, policy, inheritedSocietyRunOptions(options)); const pin = currentManagedMemberTaskPin();
+  if (!insideTurn()) return asTurn(() => runSociety(goal, candidates, policy, options), ({ status }) => status === "completed" && options.signal?.aborted !== true); if (societyRunStartsInsideTurn(options, options.runLimiter)) return runSociety(goal, candidates, policy, inheritedSocietyRunOptions(options)); const pin = currentManagedMemberTaskPin();
   if (pin !== undefined && !admittedManagedSocietyOptions.has(options)) {
     return pin.runRoot(() => {
       const snapshot = { ...options };
@@ -8809,3 +8809,4 @@ import {
 import { memberForPart } from "./society-tree-stopped-parts.js";
 import { memberSteerText, SaidToMember } from "./society-member-steers.js";
 import { currentWorkClock, onWorkClock, settlesInTime, WorkClock } from "./work-clock.js";
+import { asTurn, insideTurn } from "./shell-background-jobs.js";

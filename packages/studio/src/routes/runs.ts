@@ -303,15 +303,15 @@ async function deleteRun(context: StudioRouteContext): Promise<void> {
     }
     const link = state.devStore.threads.linkOf(runId) ?? { threadId: null, entryId: null };
     if ((link.threadId !== null && chatStartingOn(state, link.threadId)) || state.devStore.sqlite.prepare(
-      "SELECT json_extract(input_json, '$.input') AS input FROM studio_runs WHERE json_extract(input_json, '$.input.chat.after') = ?"
-    ).all(runId).some(row => studioChatTurnOf(JSON.parse(String(row.input))) !== undefined)) {
+      "SELECT input_json FROM studio_runs WHERE instr(input_json, ?) > 0" // the few that name this run: any other input stays in the database
+    ).all(JSON.stringify(runId)).some(row => studioChatTurnOf((JSON.parse(String(row.input_json)) as { input?: unknown }).input)?.chat.after === runId)) {
       throw new StudioProtocolError("run_not_deletable", "Wait for pending chat sends and delete dependent replies first", 409, { status });
     }
     const changes = state.controls.interrupts.store.withdraw(runId, new Set(), new Date().toISOString());
     // Include terminal withdrawals already synced by the write wrapper, not just those made above.
     const withdrawals = state.devStore.sqlite.prepare(
-      "SELECT seq, interrupt_id, at, row_json FROM studio_interrupt_events WHERE kind = 'interrupt.withdrawn' AND json_extract(row_json, '$.runId') = ?"
-    ).all(runId);
+      "SELECT seq, interrupt_id, at, row_json FROM studio_interrupt_events WHERE kind = 'interrupt.withdrawn' AND instr(row_json, ?) > 0"
+    ).all(JSON.stringify(runId)).filter((event) => (JSON.parse(String(event.row_json)) as { runId?: unknown }).runId === runId);
     state.devStore.deleteRuns([runId], true);
     // Retain original event ids and links; publish only newly created changes after commit.
     for (const event of withdrawals) state.devStore.sqlite.prepare(
@@ -332,7 +332,7 @@ async function deleteRun(context: StudioRouteContext): Promise<void> {
   state.controls.interrupts.publish(changes, () => link);
   state.reads.registry.failures.delete(runId);
   state.reads.registry.touch(runId);
-  state.controls.keys.deliverDeletion(runId);
+  state.controls.keys.deliverDeletion(runId); await endHelpersOfRuns(state, [runId]);
   context.reply.json(200, answer, { [STUDIO_RECEIPT_HEADER]: id });
 }
 
@@ -381,7 +381,7 @@ async function deleteRunOnUrl(context: StudioRouteContext, runId: string): Promi
   }, answer, context.writeReservation));
   state.reads.registry.failures.delete(runId);
   state.reads.registry.touch(runId);
-  state.controls.keys.deliverDeletion(runId);
+  state.controls.keys.deliverDeletion(runId); await endHelpersOfRuns(state, [runId]);
   context.reply.json(200, answer, { [STUDIO_RECEIPT_HEADER]: id });
 }
 
@@ -496,3 +496,6 @@ export const runsRoutes: readonly StudioRoute[] = [
 export const runSteerRoutes: readonly StudioRoute[] = [
   { method: "POST", path: "/studio/v1/runs/{runId}/steer", group: "api", operationId: "steerRun", handle: steerRunRoute }
 ];
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { endHelpersOfRuns } from "../subagents/running-helpers.js";

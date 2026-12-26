@@ -791,15 +791,14 @@ describe("ChatApp approval, and which keys answer it", () => {
       clearInterval(held);
     }
     expect(lastFrame() ?? "").toContain("Enter is held down or came too fast: let go");
-    // The first ones went to the message box. The yes that the card marked itself waits 3 s after such a key.
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
     expect(harness.resolveApproval).not.toHaveBeenCalled();
     stdin.write("\r");
     await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "once"));
     unmount();
   }, 15_000);
 
-  it("an Enter soon behind the one that sent the message takes no yes and says so, and the next one does", async () => {
+  it("an Enter behind the one that sent the message takes no yes while the card is new, and the next one does", async () => {
     const { harness, stdin, lastFrame, unmount } = await open();
     for (const ch of "fix it") {
       stdin.write(ch);
@@ -807,13 +806,14 @@ describe("ChatApp approval, and which keys answer it", () => {
     }
     stdin.write("\r");
     await vi.waitFor(() => expect(harness.submit.mock.calls.flat()).toContain("fix it"));
+    await new Promise((resolve) => setTimeout(resolve, 700)); // one that comes sooner counts as held down
     harness.emit(EDIT_REQUEST);
     await shown(lastFrame);
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     stdin.write("\r");
-    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("That Enter came right after your message. In a moment, press it again to say yes."));
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(harness.resolveApproval).not.toHaveBeenCalled();
+    expect(lastFrame()).not.toMatch(/came|again/u);
     stdin.write("\r");
     await vi.waitFor(() => expect(harness.resolveApproval.mock.calls).toEqual([["ap-1", "once"]]));
     unmount();

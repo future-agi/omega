@@ -3,7 +3,8 @@
 // on every read of the waiting list, and every half second while an interrupt stream is open. A run that went
 // on through Continue or resume decided its pauses (the write's receipt records how); one that ended, was
 // cancelled or deleted withdraws them. A run that executes or was interrupted keeps its rows as they are, except
-// that a breakpoint pause a Continue took is decided the moment the run executes again (it no longer waits there).
+// that a breakpoint pause a Continue took is decided the moment the run executes again (it no longer waits there), and that a row
+// which a decision held when its server went away waits again.
 
 import type { JsonObject, WorkflowRunRecord, WorkflowRunStore } from "@omega/core";
 import type { StudioInterrupt, StudioInterruptEvent, StudioInterruptResolution, StudioReceipt } from "@omega/studio-protocol";
@@ -18,6 +19,27 @@ import {
 } from "./interrupt-store.js";
 import { isLangGraphPauseOf, recordedLangGraphAnswers } from "./langgraph-pause.js";
 import { interruptsOfRecord } from "./projection.js";
+
+/** How long a decision of another server may hold a row before its run executes: the run's claim follows within a moment. */
+const ABANDONED_MS = 30_000;
+/** When each server began: what was held before is held by nobody here. Beside the class, whose private names stand in the API report. */
+const beganAt = new WeakMap<StudioInterrupts, number>();
+
+/**
+ * Rows that a decision held when its server went away: nobody decides them any more, so they wait again. A row is somebody's while a
+ * write of this server holds its run, while the run executes, or for a moment after another server took it. A second decision can never
+ * run the agent twice: it still needs the run's own claim.
+ */
+async function freeAbandoned(
+  rows: Pick<PostgresStudioInterruptStore, "forRun" | "release"> | StudioInterruptStore, runId: string, isBusy: boolean, began: number, now: Date
+): Promise<void> {
+  if (isBusy) return;
+  for (const row of await rows.forRun(runId)) {
+    if (row.status !== "resolving" || row.claimId === null) continue;
+    const taken = Date.parse(row.updatedAt);
+    if (taken < began || now.getTime() - taken >= ABANDONED_MS) await rows.release(row.id, row.claimId, now.toISOString());
+  }
+}
 
 export type StudioInterruptListener = (seq: number, event: StudioInterruptEvent) => void;
 
@@ -69,6 +91,7 @@ export class StudioInterrupts {
   private readonly decidedBy = new Map<string, StudioDecidingReceipt>();
 
   constructor(private readonly deps: StudioInterruptsDeps) {
+    beganAt.set(this, deps.clock().getTime());
     this.store = new StudioInterruptStore(deps.db, deps.withholdNotes);
     this.external = deps.external;
   }
@@ -137,6 +160,7 @@ export class StudioInterrupts {
   async syncRun(runId: string): Promise<void> {
     if (this.external !== undefined) return this.syncRunShared(this.external, runId);
     const entry = await runRow(this.deps.index, runId);
+    await freeAbandoned(this.store, runId, entry?.status === "running" || this.held.has(runId), beganAt.get(this) ?? 0, this.deps.clock());
     if (entry?.status === "running") { this.continuedPauses(runId); return; }
     if (entry?.status === "interrupted") return;
     const record = await this.deps.runs.get(runId);
@@ -164,6 +188,7 @@ export class StudioInterrupts {
   /** `syncRun` on the shared rows: the same decisions, each row write one transaction there. */
   private async syncRunShared(external: PostgresStudioInterruptStore, runId: string): Promise<void> {
     const entry = await runRow(this.deps.index, runId);
+    await freeAbandoned(external, runId, entry?.status === "running" || this.held.has(runId), beganAt.get(this) ?? 0, this.deps.clock());
     if (entry?.status === "running") { await this.continuedPausesShared(external, runId); return; }
     if (entry?.status === "interrupted") return;
     const record = await this.deps.runs.get(runId);

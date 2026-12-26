@@ -25,7 +25,8 @@ import { answersToSend, asksUnrecorded, continuedCuts, cutOffAnswer, endNotRecor
 import { recoverInterruptedRun } from "./interrupted-recovery.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./legacy-runs.js";
 import { recordToSave } from "./long-run-record.js";
-import type { StudioRunIndexEntry, StudioRunOwner } from "./run-index.js";
+import { persistedInput, type StudioRunAttempt } from "./checkpoint-persistence.js";
+import type { StudioRunIndexEntry, StudioRunOwner, StudioRunStart } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./sqlite-run-store.js";
 
@@ -374,6 +375,63 @@ function revisionWrite<T>(index: StudioRunIndexStore, owner: StudioRunOwner, run
     : index.revisionOwnership.withAttempt(runId, expected, write);
 }
 
+/** A run's row that a resume made its own before it claimed core's record, and what stood in it. */
+export interface OpenedRun {
+  readonly prior: StudioRunIndexEntry;
+  /** The id that core's claim gets: the row names it before the claim is there. */
+  readonly claimId: string;
+}
+
+/**
+ * Makes the run's row this attempt's, with the answers it takes, before core's record is claimed and before the agent gets anything. A server
+ * that dies from here on leaves a run that is cut off, which Continue carries on, and never one that waits behind a claim nobody holds any
+ * more. Undefined when the row is not as `prior` any more: core's claim says what is wrong then.
+ */
+export async function openResumedRun(
+  ctx: Pick<StudioContinueContext, "index" | "events">, prior: StudioRunIndexEntry, attempt: Extract<StudioRunAttempt, { readonly kind: "resume" }>, owner: StudioRunOwner
+): Promise<OpenedRun | undefined> {
+  const { record } = attempt;
+  const start: StudioRunStart = {
+    id: prior.id, workflowId: prior.workflowId, traceId: record.traceId ?? prior.traceId, executionId: prior.executionId ?? prior.id,
+    createdAt: record.createdAt, startedAt: record.startedAt ?? prior.startedAt, workflow: attempt.workflow, input: persistedInput(attempt.input),
+    ...(attempt.breakpoints === undefined ? {} : { breakpoints: attempt.breakpoints }),
+    steps: record.run.steps, checkpoints: record.run.checkpoints, coreClaimId: attempt.coreClaimId, startMetadata: record.input.metadata ?? {}
+  };
+  const asBefore = (now: StudioRunIndexEntry | undefined): boolean => now?.status === prior.status && now.lastCheckpointId === prior.lastCheckpointId;
+  const opened = hasSqliteRunCore(ctx.index, ctx.events) ? revisionWrite(ctx.index, owner, undefined, () => {
+    const { index } = sqliteRunCore(ctx.index, ctx.events);
+    if (!asBefore(index.get(prior.id))) return false;
+    index.start(start, owner);
+    return true;
+  }) : await asyncRevisionWrite(ctx, owner, undefined, async (writes) => {
+    if (!asBefore(await writes.get(prior.id))) return false;
+    await writes.start(start, owner);
+    return true;
+  });
+  return opened ? { prior, claimId: attempt.coreClaimId } : undefined;
+}
+
+/**
+ * Puts an opened row back as it was, input included, when nothing ran: core refused the claim, or the agent the answer. A core claim is given
+ * back before this. Three writes, as only a start writes the input: the attempt is given back, the old row is written, and that is given back
+ * too. A row that is another attempt's by now stays as it is.
+ */
+export async function putBackResumedRun(ctx: Pick<StudioContinueContext, "index" | "events">, prior: StudioRunIndexEntry, owner: StudioRunOwner): Promise<void> {
+  const { id, status, interruptedAt } = prior;
+  if ((await ctx.index.get(id))?.owner?.attempt !== owner.attempt) return;
+  const start: StudioRunStart = { ...prior, executionId: prior.executionId ?? id, status: "running" };
+  if (hasSqliteRunCore(ctx.index, ctx.events)) {
+    const { index } = sqliteRunCore(ctx.index, ctx.events);
+    revisionWrite(ctx.index, owner, id, () => index.release(id, owner, status, interruptedAt, true));
+    revisionWrite(ctx.index, owner, undefined, () => index.start(start, owner));
+    revisionWrite(ctx.index, owner, id, () => index.release(id, owner, status, interruptedAt));
+    return;
+  }
+  await asyncRevisionWrite(ctx, owner, id, (writes) => writes.release(id, owner, status, interruptedAt, true));
+  await asyncRevisionWrite(ctx, owner, undefined, (writes) => writes.start(start, owner));
+  await asyncRevisionWrite(ctx, owner, id, (writes) => writes.release(id, owner, status, interruptedAt));
+}
+
 /** The writes Continue makes on a store without a SQLite core. */
 type ContinueWrites = Pick<StudioGatedRunWrites, "get" | "claim" | "attach" | "release" | "catchUp" | "start">;
 
@@ -579,6 +637,8 @@ export async function assertNativeHeadForContinue(
     if (native.interruptIds.length > 0) { await older(); throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds); }
     const last = newestStep(entry);
     if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") { await older(); throw breakpointUnknown(runId, entry.lastCheckpointId); }
+    // The thread stands behind this run's last step: when a newer run took it there, going back would leave that one's work out.
+    if (recorded !== undefined && native.checkpointId !== recorded) await older();
     return undefined;
   }
   // This answer names the head that it saw, so an edit since counts as a move, also when the question is still the same.

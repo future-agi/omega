@@ -31,7 +31,7 @@
  * (`unshare … true`), and where that fails, `docker version` and then `docker info` once per process
  * (5 s at most each).
  */
-import { spawnSync } from "./own-programs.js";
+import { isOnlyInProject, programFile, spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import {
@@ -136,6 +136,9 @@ const NO_DOCKER_EXECUTABLE = "no docker executable on PATH";
 
 function dockerExecutableOnPath(): string | undefined {
   const names = process.platform === "win32" ? ["docker.exe", "docker.cmd", "docker.bat", "docker"] : ["docker"];
+  if (isOnlyInProject("docker")) return undefined;
+  const outside = process.platform === "win32" ? undefined : programFile("docker");
+  if (outside !== undefined) return outside;
   for (const entry of (process.env["PATH"] ?? "").split(path.delimiter)) {
     if (entry.trim() === "") continue;
     for (const name of names) {

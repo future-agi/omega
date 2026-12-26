@@ -103,7 +103,7 @@ export function secretValueShape(text: string): SecretShapeClass | undefined {
     if (match === null) continue;
     return shape === "openai-key" && match[0].startsWith("sk-ant-") ? "anthropic-key" : shape;
   }
-  return undefined;
+  return KEY_STARTS.find(({ start, pattern, shape }) => shape !== undefined && text.includes(start) && regExpExec(new RegExp(pattern), text) !== null)?.shape as SecretShapeClass | undefined;
 }
 
 /** Global copies of `SECRET_VALUE_PATTERNS` for `String.replace`, which resets their `lastIndex`. */
@@ -433,7 +433,7 @@ export interface SecretTextRedactionOptions {
  * placeholder such as `your-key-here`, a type or a look-up in code (secret-text-values.ts).
  */
 export function redactSecretsInText(text: string, options: SecretTextRedactionOptions = {}): string {
-  let out = text;
+  let out = maskQuotedValues(text, REDACTED_PLACEHOLDER);
   const values = [...new Set(ownField(options, "values") ?? [])]
     .filter((value) => value.length >= 8)
     .sort((a, b) => b.length - a.length);
@@ -502,7 +502,7 @@ import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "./own-f
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField } from "./own-fields.js";
-import { isPlainUserinfo, maskPlacedSecrets, maskValue } from "./secret-text-values.js";
+import { isPlainUserinfo, maskPlacedSecrets, maskQuotedValues, maskValue } from "./secret-text-values.js";
 
 const maskNamedValue = (match: string): string => maskValue(match, REDACTED_PLACEHOLDER);
 

@@ -361,17 +361,22 @@ describe("the launch line and the /trust 'now' line", () => {
   });
 
   it("a session-only note says what the next launch does: ask again, or use the saved choice", () => {
-    expect(directoryTrustSessionNote("trusted")).toBe("Directory trusted for this session (answer not saved). The next launch here asks again; /trust can save it.");
-    expect(directoryTrustSessionNote("reduced")).toBe("Running reduced for this session (answer not saved). The next launch here asks again; /trust can save it.");
-    expect(directoryTrustSessionNote("trusted", "reduced")).toBe("Directory trusted for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it.");
-    expect(directoryTrustSessionNote("reduced", "trusted")).toBe("Running reduced for this session (answer not saved). The next launch here uses the saved choice, trusted; /trust can change it.");
+    expect(directoryTrustSessionNote("trusted")).toBe("Trusted for this chat only. The next chat here asks again. /trust can keep your answer.");
+    expect(directoryTrustSessionNote("reduced")).toBe("Not trusted in this chat, so Omega asks before it does more than read, unless you have allowed it. The next chat here asks again. /trust can keep your answer.");
+    expect(directoryTrustSessionNote("trusted", "reduced")).toBe("Trusted for this chat only. The next chat here goes by your answer from before: not trusted. /trust changes it.");
+    expect(directoryTrustSessionNote("reduced", "trusted")).toBe("Not trusted in this chat, so Omega asks before it does more than read, unless you have allowed it. The next chat here goes by your answer from before: trusted. /trust changes it.");
+    expect(directoryTrustSessionNote("trusted", "trusted")).toBe("Trusted, here and in the next chats. /trust changes it.");
+    expect(directoryTrustSessionNote("reduced", "reduced")).toBe("Not trusted, here and in the next chats. /trust changes it.");
+    expect(directoryTrustSessionNote("trusted", undefined, "does not trust it")).toBe("Trusted for this chat only. The next chat here does not trust it.");
   });
 
   it("describes what applies now in one line", () => {
-    expect(describeDirectoryTrustNow({ posture: "reduced", chainOk: true })).toBe("not decided — runs reduced: its instruction files, agents, skills and saved approvals wait for a decision");
-    expect(describeDirectoryTrustNow({ decision: "reduced", posture: "reduced", chainOk: true, inHand: true, decidedAt: "x" })).toBe("reduced for this session (not saved; the next launch asks again)");
-    expect(describeDirectoryTrustNow({ decision: "trusted", posture: "full", chainOk: true, inHand: true, decidedAt: "x" }, "reduced")).toBe("trusted for this session (not saved; the next launch uses the saved choice, reduced)");
-    expect(describeDirectoryTrustNow({ decision: "trusted", posture: "full", chainOk: true, decidedAt: "2026-10-24T10:00:00.000Z" })).toBe("trusted (saved 2026-10-24T10:00:00.000Z)");
-    expect(describeDirectoryTrustNow({ posture: "reduced", chainOk: false })).toBe("reduced — the trust log failed verification, so every directory runs reduced until you decide");
+    expect(describeDirectoryTrustNow({ posture: "reduced", chainOk: true })).toBe("this folder is not trusted until you say so. The next chat here asks again.");
+    expect(describeDirectoryTrustNow({ decision: "reduced", posture: "reduced", chainOk: true, inHand: true, decidedAt: "x" })).toBe("this folder is not trusted in this chat. The next chat here asks again.");
+    expect(describeDirectoryTrustNow({ decision: "trusted", posture: "full", chainOk: true, inHand: true, decidedAt: "x" }, "reduced")).toBe("this folder is trusted for this chat only. The next chat here goes by your answer from before: not trusted.");
+    expect(describeDirectoryTrustNow({ decision: "trusted", posture: "full", chainOk: true, inHand: true, decidedAt: "x" }, "trusted")).toBe("this folder stays trusted.");
+    expect(describeDirectoryTrustNow({ decision: "trusted", posture: "full", chainOk: true, decidedAt: "2026-10-24T10:00:00.000Z" })).toBe("this folder stays trusted.");
+    expect(describeDirectoryTrustNow({ decision: "reduced", posture: "reduced", chainOk: true, decidedAt: "x" })).toBe("this folder is still not trusted.");
+    expect(describeDirectoryTrustNow({ posture: "reduced", chainOk: false })).toBe("no folder is trusted until you answer, as Omega's list of your answers was damaged or changed by something else.");
   });
 });

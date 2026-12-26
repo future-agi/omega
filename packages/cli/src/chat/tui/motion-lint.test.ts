@@ -44,6 +44,12 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: how long a person waits for the lists of their own services (ANSWER_MS) after `/model <name>`. It must end with
   // motion off too, or a service that does not answer holds the question for the key back.
   "ask-own-services.ts",
+  // Non-animation: asks a service that does not answer yet once more after a while (ASK_AGAIN_MS), so that its models come by
+  // themselves; with motion off too.
+  "components/OwnServiceScreen.tsx",
+  // Non-animation: the search over an open question closes by itself when no key comes for a while (closesAfterMs), also with
+  // motion off, or the question stays covered.
+  "components/FindBar.tsx",
   // Non-animation: the offline slash-command bridge's time-out and "still running" notice
   // (TUI-BRIDGE-003) — a deadline on a boot that can hang, which must fire with motion off.
   "backend-bridge.ts",
@@ -57,10 +63,16 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: a paste whose end never comes goes to the message after a pause (PASTE_PAUSE_MS). It must come with
   // motion off too, or the pasted text is lost.
   "components/BottomList.tsx",
+  // Non-animation: a paste is over when nothing more of it comes; then it goes to the message box as one text.
+  "components/ChoiceScreen.tsx",
+  "picker-input.ts",
   "entry.tsx",
   // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
   // they show only when the next words come.
   "error-safety.ts",
+  // Non-animation: the steps of a chat are written down a quarter of a second later, and old copies are looked for two seconds after the
+  // start. Both must go on with motion off too, or the last steps are missing on another day.
+  "kept-steps.ts",
   "live-controller.ts",
   // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
   // It must run with motion off too, or typed text shows late.
@@ -158,6 +170,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // How long a key waits to be alone, and how long a "no" waits for a `u`: they decide what a key means.
   "consent-gesture.ts",
   "components/said-no.ts",
+  // The same at the question about a folder: whether a "p" is alone, and whether the word of a stop still comes behind a key.
+  "components/TrustPrompt.tsx",
   // Non-animation: the list of what runs is read again after a command of the answer has ended, also with motion off.
   "use-live-activity.ts",
 ];

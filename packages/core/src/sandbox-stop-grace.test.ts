@@ -2,7 +2,15 @@
 // disposed or the run ends in that time, and also for what the command's shell started: the shell itself is gone at once.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -385,6 +393,70 @@ describe.skipIf(process.platform === "win32")(
         }
       }, 30_000);
     }
+
+    it.runIf(canConfine)(
+      "a held shell that something wakes up is held again",
+      async () => {
+        const root = workspace(),
+          abort = new AbortController();
+        const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto" });
+        const waker =
+          "trap 'sleep 0.2; kill -CONT $PPID; sleep 0.3; echo woke > log.txt; exit' TERM; echo 2 > started.txt; while :; do sleep 0.05; done";
+        const run = sandbox.run({
+          command: "bash",
+          args: ["-c", `bash -c "$WAKER"; echo next > next.txt`],
+          env: { WAKER: waker },
+          signal: abort.signal,
+          timeoutMs: 60_000,
+        });
+        await started(root);
+        abort.abort();
+        await run;
+        await sandbox.dispose();
+        expect([read(root, "log.txt"), read(root, "next.txt")]).toEqual(["woke\n", ""]);
+      },
+      20_000,
+    );
+
+    it.runIf(canConfine && existsSync(new URL("../dist/index.js", import.meta.url)))(
+      "nothing of a confined command is left when the program that runs or stops it is killed",
+      async () => {
+        for (const isStopped of [true, false]) {
+          const root = workspace();
+          const child = spawn(
+            process.execPath,
+            [
+              "--input-type=module",
+              "-e",
+              `import { existsSync } from "node:fs";
+              import { LocalSandbox } from ${JSON.stringify(new URL("../dist/index.js", import.meta.url).href)};
+              const abort = new AbortController();
+              const sandbox = new LocalSandbox({ mode: "local", root: ${JSON.stringify(root)}, confineShell: "auto" });
+              void sandbox.run({ command: "bash", args: ["-c", "bash work.sh; echo next > next.txt"], signal: abort.signal, timeoutMs: 60000 });
+              setInterval(() => { if (${String(isStopped)} && existsSync(${JSON.stringify(path.join(root, "started.txt"))})) abort.abort(); }, 20);`,
+            ],
+            { stdio: "ignore" },
+          );
+          while (read(root, isStopped ? "log.txt" : "started.txt") === "")
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          child.kill("SIGKILL");
+          await once(child, "exit");
+          const left = (): string[] =>
+            readdirSync("/proc").filter((entry) => {
+              try {
+                return /^\d+$/u.test(entry) && readlinkSync(`/proc/${entry}/cwd`) === root;
+              } catch {
+                return false;
+              }
+            });
+          for (let tries = 0; tries < 40 && left().length > 0; tries += 1)
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          expect(left(), isStopped ? "while it was stopped" : "while it ran").toEqual([]);
+          expect(read(root, "next.txt")).toBe("");
+        }
+      },
+      30_000,
+    );
 
     it.runIf(canConfine)(
       "a stopped line is over as soon as its programs have ended",

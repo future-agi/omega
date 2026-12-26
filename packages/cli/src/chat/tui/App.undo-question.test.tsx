@@ -67,7 +67,7 @@ it("asks with its choices below each other, and Enter takes back exactly what it
   const { undoEdits, stdin, frame, shows } = await chat(PLAN);
   await shows(PLAN.question);
   expect(frame()).toContain("what npm install did stays");
-  expect(frame()).toMatch(/^ +❯ Yes *\n +No *\n +Enter chooses · Esc no *$/mu);
+  expect(frame()).toMatch(/^❯ Yes *\n {2}No *\nEnter chooses · Esc no *$/mu);
   expect(undoEdits).not.toHaveBeenCalled();
   await readable();
   stdin.write("\r");
@@ -164,7 +164,7 @@ it("says no when a turn began while the question was open", async () => {
   controller.fire((handlers) => handlers.onStatus({ busy: true, statusLabel: "agent working" }));
   await new Promise((resolve) => setTimeout(resolve, 60));
   stdin.write("\r");
-  await shows("/undo not run");
+  await shows("then type /undo again");
   expect(undoEdits).not.toHaveBeenCalled();
 });
 

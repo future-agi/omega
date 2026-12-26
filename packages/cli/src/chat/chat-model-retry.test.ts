@@ -1154,7 +1154,7 @@ describe("the wait a provider asks for", { timeout: 60_000 }, () => {
     message: "Too many requests",
     ...(wait === undefined ? {} : { wait }),
   });
-  const FIX = "The provider asks to wait 1 hour. Wait that long, then run this command again.";
+  const FIX = "account is used up for 1 hour. Wait that long, or use another provider with --backend, then run this command again.";
   const OLD = "Wait a minute, then run this command again.";
   it("a script: stdout keeps its text, and stderr names the time", async () => {
     const { code, out, err } = await world("openrouter", [refused("3600")]).line([]);
@@ -1177,7 +1177,7 @@ describe("the wait a provider asks for", { timeout: 60_000 }, () => {
       return (JSON.parse(row) as { recovery: Record<string, unknown> }).recovery;
     };
     const [named, none] = [await recovery("3600"), await recovery()];
-    expect(named.fix).toContain(FIX);
+    expect(named.fix).toContain("The provider asks to wait 1 hour. Wait that long, then run this command again.");
     expect(none.fix).toContain(OLD);
     expect(Object.keys(named)).toEqual(Object.keys(none));
   });

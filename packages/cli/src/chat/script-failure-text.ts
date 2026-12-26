@@ -15,6 +15,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
 import {
   buildOneShotTurnFailure,
+  formatOneShotTurnFailure,
   type OneShotTurnFailure,
   type OneShotTurnFailureInput,
 } from "./one-shot-turn-failure.js";
@@ -26,6 +27,7 @@ import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 import { wordToCopy } from "../copy-line.js";
 import { andThen, goOnCommand } from "./go-on-command.js";
+import { isNotInPlan } from "./usage-limit-error.js";
 
 /** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
 export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
@@ -153,10 +155,20 @@ function fixIn190(input: OneShotTurnFailureInput): string {
   }
 }
 
+/**
+ * What Google says of a model that the plan does not have, and of the limit of a day: "Add credit" was the wrong repair there, so a script
+ * gets the right one also where the words of 1.9.0 stand. Undefined for every other failure.
+ */
+function fixOfPlanLimit(input: OneShotTurnFailureInput, refusedModel?: RefusedModelAdvice): string | undefined {
+  const isDay = Boolean(input.askedWaitMs) && /\bquota\b[^]*\bretry in\b/iu.test(input.message);
+  if (causeIn190(input.message) !== "quota" || !(isDay || isNotInPlan(input.message))) return undefined;
+  return withRefusedModel(buildOneShotTurnFailure(input), refusedModel).fix;
+}
+
 /** The failure as 1.9.0 described it. */
-function failureIn190(input: OneShotTurnFailureInput) {
+function failureIn190(input: OneShotTurnFailureInput, refusedModel?: RefusedModelAdvice) {
   const detail = detailIn190(input.message);
-  const fix = fixIn190(input);
+  const fix = fixOfPlanLimit(input, refusedModel) ?? fixIn190(input);
   const sessionId = ownField(input, "sessionId");
   const saved =
     sessionId === undefined
@@ -173,8 +185,13 @@ export function writeOneShotFailureForScript(
   notRunning?: string,
   refusedModel?: RefusedModelAdvice,
 ): void {
-  const before = failureIn190({ ...input, message: copilotRefusalIn190(input.message) });
+  const before = failureIn190({ ...input, message: copilotRefusalIn190(input.message) }, refusedModel);
   const now = withRefusedModel(buildOneShotTurnFailure(input), refusedModel);
+  // No script reads the screen of a person: they get one text, the better one.
+  if ((io.stdout ?? process.stdout).isTTY === true) {
+    writeOut(io, formatOneShotTurnFailure(now));
+    return;
+  }
   writeOut(io, before.text);
   if (now.cause.kind === "connection-dropped") {
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
@@ -186,18 +203,20 @@ export function writeOneShotFailureForScript(
 }
 
 /** A failed `-p` run with `--json`: the record on stdout, in the words a script knows. */
-export function oneShotFailureRecord(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  return buildOneShotTurnFailure({
+export function oneShotFailureRecord(input: OneShotTurnFailureInput, refusedModel?: RefusedModelAdvice): OneShotTurnFailure {
+  const record = buildOneShotTurnFailure({
     ...input,
     message: copilotRefusalIn190(input.message),
     record: true,
   });
+  return { ...record, fix: fixOfPlanLimit(input, refusedModel) ?? record.fix };
 }
 
 /** What that record does not say better goes to stderr. */
-export function writeBesideRecord(io: ChatCommandIo, input: OneShotTurnFailureInput): void {
-  const now = buildOneShotTurnFailure(input);
-  const record = oneShotFailureRecord(input);
+export function writeBesideRecord(io: ChatCommandIo, input: OneShotTurnFailureInput, refusedModel?: RefusedModelAdvice): void {
+  const isPlan = fixOfPlanLimit(input, refusedModel) !== undefined;
+  const now = withRefusedModel(buildOneShotTurnFailure(input), isPlan ? refusedModel : undefined);
+  const record = oneShotFailureRecord(input, refusedModel);
   const stderr = io.stderr ?? process.stderr;
   if (now.cause.detail !== record.cause.detail) stderr.write(`  Cause: ${now.cause.detail}\n`);
   if (now.fix !== record.fix) stderr.write(`  Fix: ${now.fix}\n`);

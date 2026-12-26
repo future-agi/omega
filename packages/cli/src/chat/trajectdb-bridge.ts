@@ -13,6 +13,7 @@
  * - Exposes the `/trajectdb` (alias `/traces`) slash command: `status`, `recent [n]`, `search <query>`,
  *   `inspect <id>`, `connect <url>`, `recall on|off`.
  */
+import { maskLinesInPlace, typedJsonLine } from "../connect/masked-lines-in-place.js";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -225,8 +226,14 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
+/** Without the keys and passwords of this process, before anything is cut: half of one is found by nobody. */
+function withoutHeldValues(text: string): string {
+  const line = typedJsonLine(text);
+  return line === undefined ? "[redacted]" : (JSON.parse(line) as string);
+}
+
 function sanitizeText(text: string, maxLen: number): string {
-  const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
+  const redacted = redactSensitiveText(withoutHeldValues(text)).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 
@@ -358,7 +365,10 @@ export function readLocalTrajectories(storePath: string): ChatTrajectoryRecord[]
 
 /** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord, env: NodeJS.ProcessEnv): void {
   mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env);
-  appendFileSync(storePath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
+  const line = typedJsonLine(record);
+  if (line === undefined) return;
+  maskLinesInPlace(storePath);
+  appendFileSync(storePath, `${line}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
 /** Tokenize text for lightweight BM25 + token-overlap ranking. */
@@ -662,7 +672,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env); // see appendLocalTrajectory
         appendFileSync(
           storePath,
-          `${matchingLegacy.map((rec) => JSON.stringify(rec)).join("\n")}\n`,
+          matchingLegacy.map((rec) => typedJsonLine(rec)).filter((line) => line !== undefined).map((line) => `${line}\n`).join(""),
           { encoding: "utf8", mode: 0o600 }
         );
       }

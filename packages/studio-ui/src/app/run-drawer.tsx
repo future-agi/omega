@@ -69,7 +69,10 @@ function focusedNow(): HTMLElement | null {
   return typeof HTMLElement !== "undefined" && active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
-export function useRunDrawer(runId: string | undefined): RunDrawerControl {
+/** Drawers about the whole conversation: another run of it, a message just sent for one, leaves them open. */
+const OF_THE_THREAD: ReadonlySet<string> = new Set(["thread-history"]);
+
+export function useRunDrawer(runId: string | undefined, threadId?: string): RunDrawerControl {
   const [open, setOpen] = useState<OpenDrawer | undefined>(undefined);
   const opener = useRef<HTMLElement | null>(null);
   // The opener that was in a hidden pane when the drawer closed: focus goes back to it once the page shows that pane.
@@ -79,8 +82,14 @@ export function useRunDrawer(runId: string | undefined): RunDrawerControl {
     if (STUDIO_DRAWERS.some((drawer) => drawer.id === request.drawer)) show({ id: request.drawer, focus: request.focus, runId: request.runId,
       ...(Object.hasOwn(request, "threadId") ? { threadId: request.threadId } : {}) });
   }), [show]);
-  // Another run closes the drawer, unless it is the run the drawer let the page move to (follow).
-  useEffect(() => { setOpen((current) => current !== undefined && current.stays !== undefined && current.stays === runId ? current : undefined); }, [runId]);
+  // Another run closes the drawer, unless it is the run the drawer let the page move to (follow), or the drawer is about the conversation
+  // that both are of.
+  const shownThread = useRef(threadId);
+  useEffect(() => {
+    const same = threadId !== undefined && shownThread.current === threadId;
+    shownThread.current = threadId;
+    setOpen((current) => current !== undefined && (current.stays !== undefined && current.stays === runId || same && OF_THE_THREAD.has(current.id)) ? current : undefined);
+  }, [runId, threadId]);
   // Removing the focused drawer drops focus to the body; leave it alone if another surface has it. An opener in a hidden
   // pane gets focus back once the page shows that pane (restoreFocus).
   const wasOpen = useRef(false);
@@ -163,7 +172,7 @@ export function RunDrawerHost({ control, entryId, runId, threadId, run, graph }:
   const follow = control.follow === undefined ? undefined : (to: string) => control.follow!(about, to);
   return (
     <DrawerFollow.Provider value={follow}>
-      <drawer.Drawer key={`${drawer.id}:${about ?? ""}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
+      <drawer.Drawer key={`${drawer.id}:${OF_THE_THREAD.has(drawer.id) && thread !== undefined ? thread : about ?? ""}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
         run={about === runId ? run : open.stays !== undefined && open.stays === runId ? held.current : undefined} focus={open.focus} graph={graph} />
     </DrawerFollow.Provider>
   );

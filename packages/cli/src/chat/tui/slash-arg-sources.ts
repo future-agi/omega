@@ -1,4 +1,6 @@
+import { isDeprecatedModel } from "../../connect/models-dev.js";
 import { modelsForVendor } from "./model-catalog.js";
+import { canChat, orderOverAccounts, type ModelOfAccount } from "./model-order.js";
 import type { SlashArgChoice, SlashArgSources } from "./slash-args.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -6,10 +8,10 @@ import type { TuiModelOption } from "./types.js";
  * The `/model <id>` value list: what a typed `/model <value>` will actually switch to (model-query.ts
  * `resolveTypedModelTarget` is the parser these values are written for).
  *
- *  - the active vendor's models as bare ids (`/model <known-model-id>` switches within the vendor that lists
- *    it, a configured vendor first), the current model first;
- *  - every other CONFIGURED vendor's models as `vendor/id` (the `<vendor>/<model>` form), so an id two vendors
- *    share is never ambiguous;
+ *  - the models that can chat of every CONFIGURED vendor, in the order of the list that `/model` alone opens (model-order.ts
+ *    `orderOverAccounts`): the current one first, then the ones used before, then the newest of each account;
+ *  - the active vendor's as bare ids (`/model <known-model-id>` switches within the vendor that lists it, a configured vendor
+ *    first), every other vendor's as `vendor/id` (the `<vendor>/<model>` form), so an id two vendors share is never ambiguous;
  *  - each vendor's own name (`/model <vendor>` switches to its default model, or asks for its key).
  *
  * The catalog's "type a custom model id…" row is not a value and is left out; a custom id is simply typed.
@@ -29,7 +31,7 @@ function isModelId(id: string): boolean {
 
 export function modelArgChoices(
   options: readonly TuiModelOption[],
-  active: { readonly vendor?: string; readonly model?: string } = {},
+  active: { readonly vendor?: string; readonly model?: string; readonly used?: readonly string[] } = {},
   vendorModels: ModelArgVendorModels = defaultVendorModels,
 ): readonly SlashArgChoice[] {
   const choices: SlashArgChoice[] = [];
@@ -51,24 +53,22 @@ export function modelArgChoices(
       return [];
     }
   };
-  if (activeOption !== undefined) {
-    const models = safeModels(activeOption);
-    const current =
-      active.model !== undefined && isModelId(active.model) ? active.model : undefined;
-    if (current !== undefined) {
-      push(current, `${activeOption.label} · current model`);
-    }
-    for (const id of models) {
-      push(id, activeOption.label);
-    }
-  }
-  for (const option of options) {
-    if (option === activeOption || !option.configured) {
-      continue;
-    }
-    for (const id of safeModels(option)) {
-      push(`${option.vendor}/${id}`, `${option.label} · switches provider`);
-    }
+  // The offline echo is no model that somebody chooses; its name stands with the others at the end.
+  const accounts = options.filter((option) => option.vendor !== "echo" && (option === activeOption || option.configured));
+  const current = active.model !== undefined && isModelId(active.model) ? active.model : undefined;
+  const models = accounts.flatMap((option): readonly ModelOfAccount[] => {
+    const ids = safeModels(option).filter(canChat);
+    const own = option === activeOption && current !== undefined && !ids.includes(current) ? [current, ...ids] : ids;
+    return own.map((id) => ({ vendor: option.vendor, id, isEnding: isDeprecatedModel(option.vendor, id) }));
+  });
+  const order = orderOverAccounts(models, {
+    isInUse: ({ vendor, id }) => vendor === activeOption?.vendor && id === current,
+    used: active.used ?? [],
+    standards: new Map(accounts.map((option) => [option.vendor, option.defaultModel])),
+  });
+  const labels = new Map(options.map((option) => [option.vendor, option.label]));
+  for (const { vendor, id } of [...models].sort(order)) {
+    push(vendor === activeOption?.vendor ? id : `${vendor}/${id}`, labels.get(vendor) ?? vendor);
   }
   for (const option of options) {
     const state = option.configured ? `default ${option.defaultModel}` : option.waiting === true ? "waiting for your answer: /trust" : "needs sign-in or a key";
@@ -88,20 +88,22 @@ let lastModelSource:
       readonly options: readonly TuiModelOption[];
       readonly vendor: string | undefined;
       readonly model: string | undefined;
+      readonly used: readonly string[] | undefined;
       readonly source: SlashArgSources;
     }
   | undefined;
 
 export function modelArgSource(
   options: readonly TuiModelOption[],
-  active: { readonly vendor?: string | undefined; readonly model?: string | undefined } = {},
+  active: { readonly vendor?: string | undefined; readonly model?: string | undefined; readonly used?: readonly string[] | undefined } = {},
 ): SlashArgSources {
   const last = lastModelSource;
   if (
     last !== undefined &&
     last.options === options &&
     last.vendor === active.vendor &&
-    last.model === active.model
+    last.model === active.model &&
+    last.used === active.used
   ) {
     return last.source;
   }
@@ -113,9 +115,10 @@ export function modelArgSource(
     built ??= modelArgChoices(options, {
       ...(active.vendor !== undefined ? { vendor: active.vendor } : {}),
       ...(active.model !== undefined ? { model: active.model } : {}),
+      ...(active.used !== undefined ? { used: active.used } : {}),
     });
     return built.length > 0 ? built : undefined;
   };
-  lastModelSource = { options, vendor: active.vendor, model: active.model, source };
+  lastModelSource = { options, vendor: active.vendor, model: active.model, used: active.used, source };
   return source;
 }

@@ -7,7 +7,7 @@ import { type ApprovalRule, loadApprovalRules, revokeApprovalRule } from "./appr
 import { listed } from "./command-yes.js";
 import { printableName } from "./directory-trust-preview.js";
 import { keptFamily } from "./kept-families.js";
-import { openFolder } from "./looking-commands.js";
+import { folderForEdits, openFolder } from "./looking-commands.js";
 import type { ChatOperatorState } from "./operator-state.js";
 import { STAYS_IN_FILE } from "./session-tool-approvals.js";
 import { kindsOfLine } from "./yes-kinds.js";
@@ -26,7 +26,7 @@ const wordsOf = (text: string): string =>
 
 /** What a row of the lists says beside the command, the file or the tool it names. */
 const BESIDE =
-  /^(?:exactly:|commands that begin with|changes to the one file) | \((?:this exact tool call|terminal_exec commands that begin with it)\)$/giu;
+  /^(?:exactly:|commands that begin with|changes to the one file) | \((?:this exact tool call|every call[^()]*|terminal_exec commands that begin with it)\)$/giu;
 
 /** How a saved answer is named: the script, the tool, or the whole command. */
 export const nameOfRule = (rule: Pick<ApprovalRule, "kind" | "pattern">): string =>
@@ -36,7 +36,10 @@ export const nameOfRule = (rule: Pick<ApprovalRule, "kind" | "pattern">): string
 export function endInChat({ workspaceRoot, state }: Chat, named: string) {
   const command = named.replace(BESIDE, "").replace(/^(["'`])(.+)\1$/u, "$2");
   const words = wordsOf(command);
-  const folder = openFolder(workspaceRoot);
+  // On Windows git is the one program with an answer of its own.
+  const folder = /^git\b/u.test(command)
+    ? folderForEdits(workspaceRoot)
+    : openFolder(workspaceRoot);
   // `npm t` is `npm test` too. Git commands have one answer for all of them, and their options do not matter for it.
   const kinds =
     folder === undefined
@@ -121,7 +124,7 @@ export interface StandingYes {
 
 /** The open folder by its name, as the cards call it, and what is in it without the way to it. */
 function inShort(workspaceRoot: string, words: string): string {
-  const folder = openFolder(workspaceRoot)?.root ?? workspaceRoot;
+  const folder = folderForEdits(workspaceRoot)?.root ?? workspaceRoot;
   return words
     .replaceAll(`${folder}${path.sep}`, "")
     .replaceAll(folder, path.basename(folder) || folder);
@@ -132,7 +135,7 @@ const ONLY_THIS = "exactly as it was asked";
 
 /** The folder of a yes, when it is not the open one: the whole way counts, not the name. */
 const elsewhere = (chat: Chat, place: string): string | undefined =>
-  place === (openFolder(chat.workspaceRoot)?.root ?? chat.workspaceRoot)
+  place === (folderForEdits(chat.workspaceRoot)?.root ?? chat.workspaceRoot)
     ? undefined
     : `in ${printableName(inShort(chat.workspaceRoot, place))}`;
 
@@ -142,10 +145,14 @@ function plainly(chat: Chat, row: string): Pick<StandingYes, "words" | "narrow">
   if (script !== undefined) return { words: script, narrow: elsewhere(chat, place!) };
   if (row.startsWith("exactly: "))
     return { words: row.slice("exactly: ".length), narrow: ONLY_THIS };
-  const [, tool] = /^(.+) \(this exact tool call\)$/u.exec(row) ?? [];
+  const [, tool, which] = /^(.+) \((this exact tool call|every call[^()]*)\)$/u.exec(row) ?? [];
   return tool === undefined
     ? { words: inShort(chat.workspaceRoot, row) }
-    : { words: tool, narrow: ONLY_THIS };
+    : {
+        words: tool,
+        narrow:
+          which === "this exact tool call" ? ONLY_THIS : which === "every call" ? undefined : which,
+      };
 }
 
 /** Every yes that stands, for the list in which a person takes one back. */

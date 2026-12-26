@@ -20,11 +20,17 @@
 import "./programs-from-path.js"; import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
-import { paintStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js";
+import { paintStartupProgress, shouldShowStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 if (isMainModule()) process.argv.splice(2, process.argv.length, ...(asChat(process.argv.slice(2)) ?? process.argv.slice(2))); if (isMainModule() && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder); from here on `omega` alone at a terminal is `omega chat`, and the flags of the chat need no `chat`
+/** Loaded where a chat starts at a terminal, and only there: from here on the terminal does not write what is typed. */
+const typing =
+  isMainModule() &&
+  shouldShowStartupProgress({ argv: process.argv, env: { ...process.env, OMEGA_STARTUP_PROGRESS: "1" }, stdoutIsTty: process.stdout.isTTY === true, stderrIsTty: true })
+    ? await import("./typing-held.js")
+    : undefined;
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
  *
@@ -107,6 +113,7 @@ const PREWARM: ReadonlyArray<() => Promise<unknown>> = [() => import("@omega/cor
  */
 const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
 
+if (!FAST_HANDLED) typing?.showTyping(); // no screen comes from here on, or one that asks something in plain lines first
 const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED || (await runAsTelemetryFlusher());
 
 if (!SKIP_CLI_MAIN) {

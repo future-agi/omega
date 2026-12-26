@@ -11,7 +11,7 @@ const [UP, DOWN, ENTER, ESC] = ["\u001b[A", "\u001b[B", "\r", "\u001b"];
 const npmTest = { named: '"npm test" with plain options, in shop', words: "npm test", later: false };
 const lint = { named: "npm run lint", words: "npm run lint", narrow: "exactly as it was asked", later: true };
 
-function open(current?: PermissionLevel, editsAllowed = false, stand = [npmTest, lint]) {
+function open(current?: PermissionLevel, editsAllowed = false, stand = [npmTest, lint], leftAlone?: string) {
   const [onLevel, onCancel] = [vi.fn(), vi.fn()];
   const onTakeBack = vi.fn((yes: (typeof stand)[number]) => {
     stand = stand.filter((other) => other !== yes);
@@ -27,6 +27,7 @@ function open(current?: PermissionLevel, editsAllowed = false, stand = [npmTest,
       yeses={() => stand}
       onTakeBack={onTakeBack}
       onCancel={onCancel}
+      leftAlone={leftAlone}
     />,
   );
   const frame = (): string => view.lastFrame() ?? "";
@@ -38,6 +39,12 @@ function open(current?: PermissionLevel, editsAllowed = false, stand = [npmTest,
 }
 
 describe("what Omega may do without asking", () => {
+  it("says what it leaves alone in a folder that nobody has said yes to", () => {
+    const says = "Omega does not use the skill of this folder (deploy-check).";
+    expect(open("default", false, [], says).frame()).toContain(says);
+    expect(open("default", false, []).frame()).not.toContain("does not use");
+  });
+
   it("shows every level in plain words with the one of now marked; Enter there keeps it", async () => {
     const view = open("auto-edit");
     expect(view.frame()).toMatch(/❯ \S[^\n]* · now/u);

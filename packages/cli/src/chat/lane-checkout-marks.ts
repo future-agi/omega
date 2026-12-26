@@ -5,6 +5,7 @@ import path from "node:path";
 import { execFile } from "../own-programs.js";
 import { sanitizeRefPart } from "./background-worktrees.js";
 import { isOpenInAnotherChat, processIsAlive } from "./live-sessions.js";
+import type { ProcessName } from "./process-name.js";
 
 /**
  * Which open chat has a background lane's checkout. A chat that starts a lane writes a small file into the private git
@@ -16,15 +17,6 @@ import { isOpenInAnotherChat, processIsAlive } from "./live-sessions.js";
 interface WindowMark extends ProcessName {
   /** The lane runs. Without it the lane has ended, and its chat still lists it. */
   readonly working: boolean;
-}
-
-/** One process of one machine. A number is given out again, and a container counts its processes for itself. */
-interface ProcessName {
-  readonly pid: number;
-  readonly started: string;
-  readonly host: string;
-  readonly boot: string;
-  readonly space: string;
 }
 
 const MARK = /^omega-window-(\d+)-(\d+)$/u;
@@ -191,18 +183,38 @@ async function markCounts(file: string, running: boolean): Promise<boolean> {
   const mark = parseMark(text);
   if (mark === undefined) return isRecent;
   if (running && !mark.working) return false;
+  const runs = await runsHere(mark);
+  return runs === "in this process" ? openHere.has(Number(MARK.exec(path.basename(file))?.[2])) : (runs ?? isRecent);
+}
+
+/** Whether the program still runs; undefined when it ran on another machine or in another container, which cannot be asked. */
+async function runsHere(name: ProcessName): Promise<boolean | "in this process" | undefined> {
   const here = await thisProcess();
-  if (mark.boot !== here.boot || mark.space !== here.space) {
-    // The same machine has started again since, so the process is gone. Another one cannot be asked.
-    const isSameSystem = mark.host === here.host && mark.boot !== "" && here.boot !== ""; // not Windows beside its WSL
-    return isRecent && !(isSameSystem && mark.boot !== here.boot);
+  if (name.boot !== here.boot || name.space !== here.space) {
+    // The same machine has started again since, so the process is gone.
+    const isSameSystem = name.host === here.host && name.boot !== "" && here.boot !== ""; // not Windows beside its WSL
+    return isSameSystem && name.boot !== here.boot ? false : undefined;
   }
-  if (mark.pid === process.pid && mark.started === here.started) {
-    return openHere.has(Number(MARK.exec(path.basename(file))?.[2]));
-  }
-  if (!processIsAlive(mark.pid)) return false;
-  const started = await processStart(mark.pid);
-  return started === "" || mark.started === "" || started === mark.started;
+  if (name.pid === process.pid && name.started === here.started) return "in this process";
+  if (!processIsAlive(name.pid)) return false;
+  const started = await processStart(name.pid);
+  return started === "" || name.started === "" || started === name.started;
+}
+
+/**
+ * Whether a task that is saved as running can still do so. "maybe" when its program is on another machine or in another container,
+ * which nobody here can ask: its word counts for a day. One of an older version names no program, so nobody knows.
+ */
+export async function canStillRun(task: {
+  readonly window?: ProcessName;
+  readonly left?: true;
+  readonly startedAt: string;
+}): Promise<boolean | "maybe"> {
+  if (task.left === true) return false;
+  if (task.window === undefined) return true;
+  const runs = await runsHere(task.window);
+  if (runs !== undefined) return runs !== false;
+  return Date.now() - Date.parse(task.startedAt) < UNKNOWN_MACHINE_MS ? "maybe" : false;
 }
 
 function parseMark(text: string): WindowMark | undefined {
@@ -220,7 +232,7 @@ function parseMark(text: string): WindowMark | undefined {
 }
 
 let self: Promise<ProcessName> | undefined;
-const thisProcess = (): Promise<ProcessName> =>
+export const thisProcess = (): Promise<ProcessName> =>
   (self ??= (async () => {
     const isLinux = process.platform === "linux";
     const [started, boot, space] = await Promise.all([

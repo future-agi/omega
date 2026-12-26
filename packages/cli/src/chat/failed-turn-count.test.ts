@@ -20,6 +20,7 @@ import {
   resumedTurnCount,
 } from "./transcript-turns.js";
 import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js";
+import { cutText } from "./turn-work-done.js";
 
 /** Answers a prompt, and fails the ones that start with `fail`. */
 class FlakyProvider implements ModelProvider {
@@ -28,6 +29,7 @@ class FlakyProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<{ content: string }> {
     const last = request.messages.filter((message) => message.role === "user").at(-1)?.content;
     if (typeof last === "string" && last.includes("fail")) throw new Error("upstream unavailable");
+    if (typeof last === "string" && last.includes("leave")) return { content: cutText("1. One") };
     return { content: "an answer" };
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
@@ -67,6 +69,14 @@ describe("a resumed session with failed turns", () => {
     );
     return text;
   };
+
+  it("does not count an answer that was cut because the person left", async () => {
+    const store = sessionStore();
+    await chat(store, ["a list, and I leave"]);
+    expect(await chat(store, ["/resume s1"])).toMatch(/Your chat is (?:open|loaded) again\./u);
+    await chat(store, ["another one"]);
+    expect(await chat(store, ["/resume s1"])).toMatch(/ again: 1 message answered\./u);
+  });
 
   it.each([
     [
@@ -185,12 +195,13 @@ describe("a resumed session with failed turns", () => {
   });
 
   it("takes the end of OpenRouter's own limit from its answer", () => {
-    const body = `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429,"metadata":{"headers":{"X-RateLimit-Reset":"7200000"}}}}`;
+    const now = Date.UTC(2026, 9, 8, 10), end = now + 7_200_000;
+    const body = `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429,"metadata":{"headers":{"X-RateLimit-Reset":"${end}"}}}}`;
     const error = `Model provider some/model failed: 429 ${body}`;
     const words =
       "the provider's limit was reached (429): Rate limit exceeded: free-models-per-day.";
-    expect(providerFailureWords({ error }, 0)).toBe(`${words} Try again in 2 hours.`);
-    expect(providerFailureWords({ error }, 7_200_001)).toBe(words);
+    expect(providerFailureWords({ error }, now)).toBe(`${words} Try again in 2 hours.`);
+    expect(providerFailureWords({ error }, end + 1)).toBe(words);
   });
 
   it("counts the same in the full-screen chat, and a turn that failed and then answered is not failed", () => {

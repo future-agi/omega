@@ -18,6 +18,9 @@ export const FIELD_HINT = "Enter saves · Esc back";
 /** Below a page that is read. */
 export const PAGE_HINT = "Esc back";
 
+/** Below the lines of a list that does not fit: how many it has besides the ones on the screen, and what brings one there. */
+export const moreInList = (count: number, how = "type a name"): string => `${count} more · ${how} to find one`;
+
 /** In front of the chosen line. Seen without colour too; as wide as {@link UNMARKED}. */
 export const MARKED = "❯ ";
 export const UNMARKED = "  ";

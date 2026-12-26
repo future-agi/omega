@@ -1,3 +1,4 @@
+import { atMoment, untilMoment } from "./asked-wait.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,12 +100,19 @@ describe("a rate limit is not an empty account, and an empty account is not a ra
     ["Google, prepaid credits spent", '429 [{"error":{"code":429,"message":"Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}]'],
     ["Google, a model the free tier does not have", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED"}}]`],
     ["Google, the same with a long wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 5h10m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
-    ["Google, a daily limit", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 5h10m11.4s.","status":"RESOURCE_EXHAUSTED"}}]`],
-    ["Google, a daily limit shortly before it starts again", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 45m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
     ["Google, a daily limit that names a short wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}]`]
   ])("%s: an account without credit", (_vendor, reply) => {
     expect(isQuotaError(reply)).toBe(true);
     expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("out of credit");
+  });
+  it.each([
+    ["Google, a daily limit", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 5h10m11.4s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, a daily limit shortly before it starts again", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 45m10s.","status":"RESOURCE_EXHAUSTED"}}]`]
+  ])("%s: the time from which it works again", (_vendor, reply) => {
+    expect(isQuotaError(reply)).toBe(true);
+    const told = decorateTurnError(`Model provider m failed: ${reply}`);
+    expect(told).toMatch(/used up until .*\d\d:\d\d/u);
+    expect(told).not.toContain("out of credit");
   });
 });
 
@@ -252,22 +260,23 @@ describe("decorateTurnError", () => {
   });
 
   it("shows reset time and the provider's short message while withholding the full body", () => {
-    const now = Date.parse("2026-10-08T10:00:00Z");
+    const now = Date.now();
     const error = '429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_in_seconds":6029}}';
     const out = decorateTurnError(error, providerUsageStatusFromError(error, now));
     expect(out).toContain("Provider: The usage limit has been reached");
-    expect(out).toContain("Allowance: free again now"); // the clock of the test is later than the one of the reply
+    expect(out).toContain(`is used up ${untilMoment(now + 6_029_000)}.`);
     expect(out).toContain("Details withheld.");
     expect(out).not.toContain("resets_in_seconds");
   });
 
   it("shows request and token allowance from typed provider headers", () => {
+    const resetAtMs = Date.now() + 120_000;
     const out = decorateTurnError("429 Too Many Requests", {
       limitRequests: 100,
       remainingRequests: 7,
       limitTokens: 10000,
       remainingTokens: 250,
-      resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+      resetAtMs
     });
     expect(out).toContain("7 of 100 requests remaining");
     expect(out).toContain("250 of 10000 tokens remaining");
@@ -308,7 +317,7 @@ describe("decorateTurnError", () => {
       for (const error of ['{"error":{"type":"usage_limit_reached","message":"x","resets_in_seconds":7200}}', '{"error":{"message":"Too Many Requests","resets_in_seconds":7200}}']) {
         const out = decorateTurnError(`Model provider gpt-5.5 failed: 429 ${error}`);
         expect(out.split("\n").slice(0, 2)).toEqual([
-          "Message failed: your provider plan's usage limit has been reached.",
+          error.includes("usage_limit") ? "Message failed: your provider plan's usage limit has been reached." : "Message failed: the limit of your provider account is used up.",
           `Fix: the limit of gpt-5.5 is used up until ${clock(inTwoHours)}. Choose another model with /model, or send it again then.`,
         ]);
         expect(out).not.toMatch(/wait a minute|\d{4}-\d\d-\d\dT|free again/u);
@@ -462,12 +471,13 @@ describe("provider text in a turn error", () => {
   });
 
   it("shows no provider text when the credential was rejected or revoked, and keeps the allowance", () => {
+    const end = Date.now() + 86_400_000;
     for (const code of ["invalid_api_key", "token_revoked"]) {
-      const body = JSON.stringify({ error: { message: "Fixture provider wording", code, resets_at: "2030-01-02T03:04:05.000Z" } });
+      const body = JSON.stringify({ error: { message: "Fixture provider wording", code, resets_at: new Date(end).toISOString() } });
       const out = decorateTurnError(`Model provider fixture failed: 401 ${body}`);
       expect(out).not.toContain("Provider:");
       expect(out).not.toContain("Fixture provider wording");
-      expect(out).toMatch(/^Allowance: free again on \d{1,2} January at \d\d:\d\d$/mu);
+      expect(out).toContain(`Allowance: free again ${atMoment(end)}`);
       expect(out.split("\n").at(-1)).toBe("Details withheld.");
     }
   });

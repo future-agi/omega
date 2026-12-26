@@ -52,6 +52,7 @@ async function world() {
     id: "fixture",
     stream: true,
     respond(request) {
+      if (request.agent.id === "chat-sort-said") return '["fact"]'; // whether what is saved is a rule (sort-said.ts)
       requests.push(request);
       if (goesOn(request)) return "All done.";
       if (requests.length > 1) return limited();

@@ -4,6 +4,7 @@
  */
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "./chat/auth-actions.js";
+import { compareNewest } from "./chat/tui/model-order.js";
 import { looksLikeTypedKey } from "./chat/credential-value.js";
 import type { ReusableLoginVendor } from "./chat/reusable-login.js";
 import { oauthProviderMenuEntries } from "./chat/tui/auth-menu-offers.js";
@@ -381,7 +382,7 @@ async function modelsOf(
     return { why: `${name} gave no list of models.`, asksForKey: false, hasNoList: true };
   return {
     models: [
-      ...models.filter((model) => !regExpTest(NO_CHAT, model)),
+      ...models.filter((model) => !regExpTest(NO_CHAT, model)).sort(compareNewest),
       ...models.filter((model) => regExpTest(NO_CHAT, model)),
     ],
   };

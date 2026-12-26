@@ -4,6 +4,7 @@ import {
   DEFAULT_CONTEXT_WINDOW,
   contextSwitchNeedsCompaction,
   contextWindowForModel,
+  statedContextWindow,
   createContextLedger,
   estimateTextTokens,
   estimateTokensFromChars,
@@ -30,6 +31,30 @@ describe("context ledger — estimation", () => {
     expect(contextWindowForModel("deepseek-chat")).toBe(65_536);
     expect(contextWindowForModel("openai/gpt-oss-20b")).toBe(DEFAULT_CONTEXT_WINDOW);
     expect(contextWindowForModel("echo")).toBe(DEFAULT_CONTEXT_WINDOW);
+  });
+});
+
+describe("context ledger — a window that is more than a guess by the name", () => {
+  const at = (modelId: string, limits?: object) =>
+    ({
+      id: "openai",
+      route: { providerId: "openai", endpointId: "api", modelId },
+      ...(limits === undefined ? {} : { limits }),
+    }) as unknown as ModelProvider;
+
+  it.each(["deepseek-r1:8b", "claude-at-home", "some-model"])("is not there for %s at another address", (model) => {
+    expect(statedContextWindow(model, at(model), undefined, false)).toBeUndefined();
+    expect(statedContextWindow(model, undefined, undefined, false)).toBeUndefined();
+  });
+
+  it("is what the server says, at any address", () => {
+    const limits = { contextTokens: { value: 16_000, source: "provider" } };
+    expect(statedContextWindow("deepseek-r1:8b", at("deepseek-r1:8b", limits), undefined, false)).toBe(16_000);
+  });
+
+  it("goes by the family at the vendor's own address", () => {
+    expect(statedContextWindow("claude-opus-9", at("claude-opus-9"), undefined, true)).toBeGreaterThan(100_000);
+    expect(statedContextWindow("some-model", at("some-model"), undefined, true)).toBeUndefined();
   });
 });
 
@@ -107,10 +132,27 @@ describe("context ledger — snapshot", () => {
       estimated: true,
       // "echo" is of no family, so nothing says how large its window is.
       windowKnown: false,
+      request: { tokens: 700, isCounted: false },
     });
     expect(ledger.snapshot().used).toBe(700);
     ledger.setModel("claude-opus-4-8");
     expect(ledger.snapshot().composition.windowKnown).toBeUndefined();
+  });
+
+  it("for a window of unknown size says what a request really takes along: only the tools that are sent, then the provider's count", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    const counts = { system: 4_000, pins: 0, history: 16, toolSchemas: 40_000 };
+    ledger.setCharCounts({ ...counts, sentToolSchemas: 8_000 });
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 3_004, isCounted: false });
+    ledger.setCharCounts(counts);
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 11_004, isCounted: false });
+    ledger.reportTurnPromptTokens(3_100);
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 3_100, isCounted: true });
+    ledger.reconcile(3_200, 1);
+    expect(ledger.snapshot().composition.request).toBeUndefined();
+    ledger.setModel("claude-opus-4-8");
+    expect(ledger.snapshot().composition.request).toBeUndefined();
   });
 });
 
@@ -202,6 +244,31 @@ describe("context ledger — provider reconciliation", () => {
     const snap = ledger.snapshot();
     expect(snap.estimated).toBe(true);
     expect(snap.used).toBe(1_000);
+  });
+
+  it("does not shrink the chat when it was the list of tools that was estimated too large", () => {
+    const ledger = createContextLedger();
+    // Most tools are found by a search and are not sent: 30,000 estimated, 8,000 counted by the provider.
+    ledger.setCharCounts({ system: 20_000, pins: 0, history: 4_000, toolSchemas: 96_000 });
+    ledger.reconcile(8_000, 1);
+    const { used, composition } = ledger.snapshot();
+    expect(composition.history).toBe(1_000);
+    expect(composition.system + composition.toolSchemas).toBe(7_000);
+    expect(used).toBe(8_000);
+    // What the chat grows by is counted as it is.
+    ledger.setCharCounts({ system: 20_000, pins: 400, history: 8_000, toolSchemas: 96_000 });
+    expect(ledger.snapshot().composition).toMatchObject({ history: 2_000, pins: 100 });
+  });
+
+  it("scales every part alike when the provider counted more, or less than the text alone", () => {
+    const more = createContextLedger();
+    more.setCharCounts({ system: 4_000, pins: 0, history: 4_000, toolSchemas: 4_000 });
+    more.reconcile(6_000, 1);
+    expect(more.snapshot().composition).toMatchObject({ system: 2_000, history: 2_000, toolSchemas: 2_000 });
+    const less = createContextLedger();
+    less.setCharCounts({ system: 400, pins: 0, history: 40_000, toolSchemas: 400 });
+    less.reconcile(5_100, 1);
+    expect(less.snapshot().composition).toMatchObject({ system: 50, history: 5_000, toolSchemas: 50 });
   });
 
   it("clamps the reconcile ratio so one weird usage report cannot zero or explode the ledger", () => {

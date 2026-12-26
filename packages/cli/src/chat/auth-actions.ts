@@ -231,23 +231,9 @@ export function importedProviderKeysNote(tool: string, imported: readonly string
   return [head, ...notices].join(". ");
 }
 
-/** Key prefixes that belong to one vendor. A bare `sk-` is left out: OpenAI, DeepSeek, Moonshot and others share it. */
-const API_KEY_PREFIXES: readonly (readonly [prefix: RegExp, vendor: ConnectVendor])[] = [
-  [/^sk-ant-/u, "anthropic"],
-  [/^sk-or-/u, "openrouter"],
-  [/^sk-(?:proj|svcacct|admin)-/u, "openai"],
-  [/^AIza/u, "google"],
-  [/^gsk_/u, "groq"],
-  [/^xai-/u, "xai"],
-  [/^nvapi-/u, "nvidia"],
-  [/^hf_/u, "huggingface"],
-  [/^pplx-/u, "perplexity"],
-  [/^csk-/u, "cerebras"]
-];
-
-/** The vendor whose key prefix `key` starts with, or `undefined` when the prefix does not say. */
+/** The vendor whose key prefix `key` starts with (secret-key-starts.ts), or `undefined` when the prefix does not say. */
 export function vendorOfApiKey(key: string): ConnectVendor | undefined {
-  return API_KEY_PREFIXES.find(([prefix]) => prefix.test(key))?.[1];
+  return vendorOfKey(key) as ConnectVendor | undefined;
 }
 
 /** Why `key` can not be a whole key of `vendor`, with what to do; `undefined` when nothing speaks against it. */
@@ -265,12 +251,13 @@ export function incompleteApiKeyNotice(vendor: string, key: string): string | un
 export async function apiKeyRefusalNotice(
   vendor: string,
   key: string,
-  options: { readonly env?: NodeJS.ProcessEnv; readonly fetch?: typeof fetch } = {}
+  options: NonNullable<Parameters<typeof verifyVendorApiKey>[2]> = {}
 ): Promise<string | undefined> {
   const v = vendor.trim().toLowerCase();
   if (!isApiKeyVendor(v) || key.trim().length === 0) return undefined;
   const checked = await verifyVendorApiKey(v, key, options).catch(() => undefined);
   if (checked?.status !== "rejected") return undefined;
+  if (checked.sentence !== undefined) return checked.sentence;
   const why = checked.reason === undefined ? `HTTP ${checked.httpStatus}` : `HTTP ${checked.httpStatus}: ${checked.reason}`;
   return `${VENDOR_PROFILES[v].label} did not accept this key (${why}). Nothing was saved. Copy the whole key and paste it again.`;
 }
@@ -293,6 +280,7 @@ export async function savedKeyNotInUseLine(vendor: string, key: string, env: Nod
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { vendorOfKey } from "../secret-key-starts.js";
 import path from "node:path";
 import { providerKeyFileNames, readProviderKeyFile } from "../connect/key-file.js";
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
@@ -307,4 +295,10 @@ export async function modelsOfKey(vendor: string, key: string, env: NodeJS.Proce
   const { modelsForKey } = await import("../connect/model-list-refresh.js");
   const listed = await modelsForKey({ vendor: v, baseUrl: VENDOR_PROFILES[v].baseUrl ?? "", key }, env, fetchImpl).catch(() => undefined);
   return listed !== undefined && listed.length > 0 ? listed : undefined;
+}
+
+/** The same for an account that somebody just signed in to: only GitHub Copilot tells such a sign-in its models. */
+export async function modelsOfSignIn(credential: ConnectCredential | undefined, env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): Promise<readonly string[] | undefined> {
+  if (credential?.vendor !== "github-copilot" || (fetchImpl === fetch && env.VITEST !== undefined)) return undefined;
+  return await (await import("../connect/copilot-models.js")).copilotModels(credential, env, fetchImpl);
 }

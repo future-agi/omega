@@ -124,6 +124,14 @@ export function isOpenStudioRequest({ method, pathname, studioPage }: ServeMount
   return DOCUMENT_PATHS.includes(pathname) || (studioPage && isStudioPublicPath(pathname));
 }
 
+/**
+ * Studio's page. No browser may keep it: Back would bring it out of the browser's cache as it was left, with the chats, the words in its
+ * boxes and the key, also after a sign-out. The page has a guard of its own for a browser that keeps it all the same (key-links.ts).
+ */
+function isStudioPage(context: ServeMountContext): boolean {
+  return context.pathname === "/" || context.pathname === "/index.html";
+}
+
 export const studioMount: ServeMount = {
   name: "studio",
   matches: () => true,
@@ -135,7 +143,7 @@ export const studioMount: ServeMount = {
     const presetOperation = readable === undefined || !context.tokenAccepted ? undefined : presetReplyOperation(context.method, context.pathname);
     const callerMay = context.tokenAccepted && principal !== undefined && context.method === "GET" && context.pathname === "/studio/v1/info" ? await callerMayHeader(context) : null;
     return forwardRequest(context.req, context.res, {
-    upstream: context.upstream, responseHeaders: context.cors,
+    upstream: context.upstream, responseHeaders: { ...context.cors, ...(isStudioPage(context) ? { "cache-control": "no-store" } : {}) },
     ...(presetOperation === undefined ? {} : {
       headers: { "accept-encoding": "identity" },
       onAnswer: (answer: import("node:http").IncomingMessage) => answerWithPresetRead(context, presetOperation, answer, readable!)

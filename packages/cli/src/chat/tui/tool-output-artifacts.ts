@@ -11,13 +11,15 @@ import {
   readSync,
   readdirSync,
   renameSync,
+  rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import type { DurableRunStore, JsonValue } from "@omega/core";
-import { restAfterWrite } from "../save-pace.js";
+import type { DurableRunStore, JsonValue, Message } from "@omega/core";
+import { isDeletedSince, restAfterWrite } from "../save-pace.js";
+import { regExpTest } from "../../own-fields.js";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
 import type { OutputFile } from "./whole-output.js";
 
@@ -130,9 +132,14 @@ export function writeToolOutputFile(
     const filename = `${artifactId}.txt`;
     const target = path.join(directory, filename);
     const temporary = `${target}.${process.pid}.tmp`;
-    writeFileSync(temporary, output, { encoding: "utf8", mode: 0o600 });
-    chmodSync(temporary, 0o600);
-    renameSync(temporary, target);
+    try {
+      writeFileSync(temporary, output, { encoding: "utf8", mode: 0o600 });
+      chmodSync(temporary, 0o600);
+      renameSync(temporary, target);
+    } catch (error) {
+      rmSync(temporary, { force: true }); // a full disk leaves a part of it
+      throw error;
+    }
     return { artifactId, outputPath: target };
   } catch {
     return undefined;
@@ -375,6 +382,14 @@ function* blocksOf(file: string, from: number): Generator<Buffer, void> {
   }
 }
 
+function removeToolOutputFile(outputPath: string): void {
+  try {
+    if (isToolOutputFilePath(outputPath)) rmSync(outputPath, { force: true });
+  } catch {
+    // Another program holds it open (Windows).
+  }
+}
+
 function artifactFromJson(value: unknown): StoredToolOutputArtifact | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
@@ -421,6 +436,65 @@ export function isInsideDirectory(root: string, file: string): boolean {
 }
 
 /**
+ * The long outputs that no card of the saved chat names: the process ended before it was written again. `steps` are what is known of
+ * the turn; the id of a call begins the name of its file. `others` counts the outputs of steps that are not known any more.
+ */
+export function outputsWithoutCard(
+  record: { readonly metadata?: Record<string, unknown> },
+  directory: string,
+  steps: readonly Message[],
+): { readonly found: readonly StoredToolOutputArtifact[]; readonly others: number } {
+  const listed = new Set(
+    restoreToolOutputArtifacts(record).map(({ outputPath }) => path.basename(outputPath)),
+  );
+  let left: string[] = [];
+  try {
+    if (!anyLinked(path.dirname(directory), directory))
+      left = readdirSync(directory).filter((name) => regExpTest(OUTPUT_NAME, name) && !listed.has(name));
+  } catch {
+    // The chat has no folder.
+  }
+  if (left.length === 0) return { found: [], others: 0 };
+  const byCall = new Map(left.map((name) => [name.slice(0, -UUID_CHARS - ".txt".length), name]));
+  const found: StoredToolOutputArtifact[] = [];
+  const failed = new Set(
+    steps.flatMap(({ toolCallId, content }) =>
+      toolCallId !== undefined && String(content).startsWith('{"ok":false') ? [toolCallId] : [],
+    ),
+  );
+  for (const call of steps.flatMap((row) => row.toolCalls ?? [])) {
+    const name = byCall.get(safeSegment(call.id));
+    if (name === undefined) continue;
+    byCall.delete(safeSegment(call.id));
+    const about = [
+      call.arguments["path"],
+      call.arguments["command"],
+      ...Object.values(call.arguments),
+    ];
+    const detail = about.find((value): value is string => typeof value === "string");
+    found.push({
+      artifactId: name.slice(0, -".txt".length),
+      name: call.name,
+      state: failed.has(call.id) ? "failed" : "ok",
+      outputPath: path.join(directory, name),
+      ...(detail === undefined ? {} : { detail: detail.slice(0, 200) }),
+    });
+  }
+  return { found, others: byCall.size };
+}
+/** The sentence under the cards of a chat whose process ended: these outputs cannot be opened from here. */
+export const outputsNotListed = (others: number, directory: string): TuiMessage => ({
+  id: "outputs-not-listed",
+  role: "system",
+  text: `${others} more long output${others === 1 ? " is" : "s are"} not listed here, because the chat ended in the middle of a message. ${others === 1 ? "It stands" : "They stand"} in ${directory}.`,
+});
+
+/** A dash and a UUID end the name of each file. */
+const UUID_CHARS = 37;
+/** Other files of the chat stand in its folder too, such as its kept steps: they are no output that lost its card. */
+const OUTPUT_NAME = /-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/iu;
+
+/**
  * Repaint saved long-output cards after a session resume; the pager lazily reads their full files. A
  * saved path outside `outputRoot` (the store's own tool-output directory) is dropped, so a record's
  * metadata cannot point the pager or `/copy` at another file; that card shows its preview only.
@@ -455,9 +529,11 @@ export function restoredToolOutputMessages(
 
 const persistenceQueues = new WeakMap<object, Map<string, Promise<void>>>();
 
-/** The cards of one record that no write has taken yet, what the last write took, and how to end the rest after it. */
+/** The cards of one record that no write has taken yet, how many stand there, what the last write took, and how to end the rest after it. */
 interface WaitingCards {
-  cards: StoredToolOutputArtifact[];
+  /** `since`: when the turn began that made it, or the card itself between two turns. */
+  cards: { readonly card: StoredToolOutputArtifact; readonly since: number }[];
+  saved: number;
   lastWriteMs: number;
   endRest: (() => void) | undefined;
 }
@@ -468,11 +544,11 @@ function waitingFor(store: DurableRunStore, recordId: string): WaitingCards {
   if (byRecord === undefined) waitingCards.set(store, (byRecord = new Map()));
   let waiting = byRecord.get(recordId);
   if (waiting === undefined)
-    byRecord.set(recordId, (waiting = { cards: [], lastWriteMs: 0, endRest: undefined }));
+    byRecord.set(recordId, (waiting = { cards: [], saved: 0, lastWriteMs: 0, endRest: undefined }));
   return waiting;
 }
 
-/** Runs `work` once the cards of `recordId` that are on their way are saved, and before any later one. */
+/** Runs `work` once the cards of `recordId` that wait are saved, and before any later one. */
 export function afterPendingToolOutputs(
   store: DurableRunStore,
   recordId: string,
@@ -481,7 +557,14 @@ export function afterPendingToolOutputs(
   const waiting = waitingFor(store, recordId);
   waiting.lastWriteMs = 0; // somebody waits: no rest now
   waiting.endRest?.();
+  if (waiting.cards.length > 0) void saveCards(store, recordId, waiting);
   return enqueue(store, recordId, work);
+}
+
+/** Saves the cards that wait, of every chat of `store`. */
+export async function saveWaitingToolOutputs(store: DurableRunStore): Promise<void> {
+  const recordIds = [...(waitingCards.get(store)?.keys() ?? [])];
+  await Promise.all(recordIds.map((id) => afterPendingToolOutputs(store, id, async () => {})));
 }
 
 function enqueue(
@@ -505,16 +588,30 @@ function enqueue(
 }
 
 /**
- * Append only the small card index to the durable record; the large body remains a file. Cards that come while the record
- * is written, or while the writes rest after a long one, go into the next write together.
+ * Append only the small card index to the durable record; the large body remains a file. Every write is one of the whole record.
+ * So the cards of a turn that runs, which began at `turnBegan`, wait until as many wait as stand there, and at most to its end
+ * (`saveWaitingToolOutputs`). When another window deletes the chat meanwhile, they go with it, and so do their files.
+ * Cards that come while the record is written, or while the writes rest after a long one, go into the next write together.
  */
 export function persistToolOutputArtifact(
   store: DurableRunStore,
   recordId: string,
   artifact: StoredToolOutputArtifact,
+  turnBegan?: number,
 ): Promise<void> {
   const waiting = waitingFor(store, recordId);
-  waiting.cards.push(artifact);
+  waiting.cards.push({ card: artifact, since: turnBegan ?? Date.now() });
+  const old = waiting.cards.at(-CARDS_WITH_TEXT - 1);
+  if (old !== undefined)
+    waiting.cards[waiting.cards.length - CARDS_WITH_TEXT - 1] = {
+      ...old,
+      card: withoutText(old.card),
+    };
+  if (turnBegan !== undefined && waiting.cards.length < waiting.saved) return Promise.resolve();
+  return saveCards(store, recordId, waiting);
+}
+
+function saveCards(store: DurableRunStore, recordId: string, waiting: WaitingCards): Promise<void> {
   return enqueue(store, recordId, async () => {
     if (waiting.cards.length === 0) return; // an earlier write took it
     const rest = restAfterWrite(waiting.lastWriteMs);
@@ -529,10 +626,19 @@ export function persistToolOutputArtifact(
     waiting.cards = [];
     const started = Date.now();
     const record = await store.get(recordId);
-    if (record === undefined) return;
+    if (record === undefined) {
+      // It was erased meanwhile (`omega memory erase`).
+      for (const { card } of cards) removeToolOutputFile(card.outputPath);
+      return;
+    }
     const existing = restoreToolOutputArtifacts(record);
     const known = new Set(existing.map((row) => row.artifactId));
-    const added = cards.filter((card) => !known.has(card.artifactId));
+    for (const { card, since } of cards)
+      if (isDeletedSince(record, since)) removeToolOutputFile(card.outputPath);
+    const added = cards.flatMap(({ card, since }) =>
+      known.has(card.artifactId) || isDeletedSince(record, since) ? [] : [card],
+    );
+    waiting.saved = existing.length + added.length;
     if (added.length === 0) return;
     await store.update(recordId, {
       metadata: {
@@ -549,13 +655,15 @@ export function persistToolOutputArtifact(
 function withoutOldText(
   cards: readonly StoredToolOutputArtifact[],
 ): readonly StoredToolOutputArtifact[] {
-  return cards.map((card, index) => {
-    if (
-      index >= cards.length - CARDS_WITH_TEXT ||
-      (card.output === undefined && card.raw === undefined)
-    )
-      return card;
-    const { output: _output, raw: _raw, ...rest } = card;
-    return rest;
-  });
+  return cards.map((card, index) =>
+    index >= cards.length - CARDS_WITH_TEXT ? card : withoutText(card),
+  );
+}
+
+function withoutText({
+  output: _output,
+  raw: _raw,
+  ...rest
+}: StoredToolOutputArtifact): StoredToolOutputArtifact {
+  return rest;
 }

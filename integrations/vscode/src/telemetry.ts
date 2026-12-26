@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { VsCodeApi } from "./vscode-types.js";
 
 export type VsCodeTelemetryEventName = "vscode_activated" | "vscode_command_used" | "$exception";
@@ -18,6 +19,8 @@ export interface VsCodeTelemetryOptions {
   readonly fetch?: VsCodeTelemetryFetch;
   readonly allowInTest?: boolean;
   readonly extensionVersion?: string;
+  /** Where the extension is installed: a crash report names only files in there. */
+  readonly extensionPath?: string;
 }
 
 const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
@@ -61,26 +64,82 @@ const ALLOWED_COMMANDS = new Set([
   "omega.applyDiff"
 ]);
 
-const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
-  [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
-  [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
-  [/\b(?:phc|phx)_[A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
-  [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{12,}\b/g, "<redacted-token>"],
-  [/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, "<redacted-token>"],
-  [/\bAKIA[0-9A-Z]{16}\b/g, "<redacted-token>"],
-  [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
-  [/\b(?:api[_-]?key|access[_-]?token|secret|password|token|authorization)\s*[:=]\s*["']?[^\s"',;})]{4,}["']?/gi, "<redacted-secret>"]
-];
+// ── what a report says about an error ──
+// The text of an error, its causes and the files in its stack can repeat what somebody typed or named, so none of them is sent.
+// packages/core/src/oss-telemetry/crash-frames.ts has the same rule for the other parts of Omega.
+const ERROR_NAMES: ReadonlySet<string> = new Set([
+  "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "AbortError",
+  "TimeoutError", "SystemError"
+]);
+const ERROR_CODES: ReadonlySet<string> = new Set([...Object.keys(os.constants.errno), "ENOTFOUND", "EAI_AGAIN", "ABORT_ERR"]);
+const ACP_MODES: ReadonlySet<string> = new Set(["default", "auto-edit", "plan", "read-only", "full-access"]);
+const COMPONENTS: ReadonlySet<string> = new Set(["extension", "command.newSession"]);
+const MESSAGE_NOT_SENT = "message not sent";
+const MAX_FRAMES = 20;
+const FRAME_LINE = /^\s*at\s/;
+const FRAME_PLACE = /^\s*at (?:async )?(?:.*\()?((?:file:\/\/\/|\/(?!\/)|[A-Za-z]:[\\/])[^()]*):(\d{1,7}):(\d{1,7})\)?$/;
+const OWN_FRAME = / {4}at omega-vscode\/(?:[A-Za-z0-9_-]{1,60}\/){0,6}[A-Za-z0-9_-]{1,60}\.[cm]?[jt]s:\d{1,7}:\d{1,7}/;
+const OWN_FRAME_LINE = new RegExp(`^${OWN_FRAME.source}$`);
+const REPORT_STACK = new RegExp(
+  `^(?:${[...ERROR_NAMES].join("|")})(?: \\[(?:${[...ERROR_CODES].join("|")})\\])?(?:\\n${OWN_FRAME.source}){0,${MAX_FRAMES}}(?:\\n {4}\\(\\d{1,5} other frames?\\))?$`
+);
+const REPORT_MESSAGE = new RegExp(`^${MESSAGE_NOT_SENT}(?: \\((?:${[...ERROR_CODES].join("|")})\\))?$`);
 
-const URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|rediss?|file):\/\/[^\s)'"<>]+/gi;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
-const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
-const UNIX_HOME_RE = /(?:\/Users|\/home)\/[^/\s:)'"]+/g;
-const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\\\s:)'"]+/gi;
-const WIN_ABS_RE = /[A-Za-z]:\\[^\s)'"<>]+/g;
-const UNIX_ABS_RE = /(?:^|(?<=[\s(\["':,=]))\/(?:var|tmp|private|opt|srv|etc|Volumes|mnt|usr|lib|home|Users|root)(?:\/[^\s)'"<>]+)*/g;
-const PKG_ANCHOR_RE = /(?:^|[\\/])((?:integrations|packages|sdks)[\\/][^\s):"'?#]+)/;
+/** What each value of an event may be; anything else is not sent. */
+const ACCEPTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  acp_mode: (value) => typeof value === "string" && ACP_MODES.has(value),
+  has_custom_command: (value) => typeof value === "boolean",
+  has_workspace: (value) => typeof value === "boolean",
+  command: (value) => typeof value === "string" && ALLOWED_COMMANDS.has(value),
+  outcome: (value) => value === "ok" || value === "error",
+  component: (value) => typeof value === "string" && COMPONENTS.has(value),
+  $exception_type: (value) => typeof value === "string" && ERROR_NAMES.has(value),
+  $exception_message: (value) => typeof value === "string" && REPORT_MESSAGE.test(value),
+  $exception_stack_trace_raw: (value) => typeof value === "string" && REPORT_STACK.test(value),
+  $exception_fingerprint: (value) => typeof value === "string" && /^[0-9a-f]{16}$/.test(value),
+  $exception_handled: (value) => typeof value === "boolean"
+};
+
+/** `omega-vscode/dist/extension.js` for a file of the extension, else undefined. */
+function ownFile(place: string, extensionPath: string | undefined): string | undefined {
+  if (extensionPath === undefined || extensionPath === "") return undefined;
+  try {
+    const inside = path.relative(extensionPath, place.startsWith("file:") ? fileURLToPath(place) : place);
+    return inside === "" || inside.startsWith("..") || path.isAbsolute(inside) ? undefined : `omega-vscode/${inside.split(path.sep).join("/")}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The class, a known code and the own frames of what was thrown, with the number of the others. */
+function crashReport(error: unknown, extensionPath: string | undefined) {
+  const thrown = error instanceof Error ? error : undefined;
+  const name = thrown !== undefined && ERROR_NAMES.has(thrown.name) ? thrown.name : "Error";
+  const given = own(thrown, "code");
+  const code = typeof given === "string" && ERROR_CODES.has(given) ? given : undefined;
+  let text = thrown?.stack ?? "";
+  // The stack begins with the message, and a line of that can look like a frame.
+  const start = thrown === undefined || thrown.message === "" ? -1 : text.indexOf(thrown.message);
+  if (start !== -1) text = text.slice(start + thrown!.message.length);
+  const frames: string[] = [];
+  let others = 0;
+  for (const line of text.split("\n").map((one) => one.trimEnd())) {
+    if (!FRAME_LINE.test(line)) continue;
+    const place = FRAME_PLACE.exec(line);
+    const file = place === null ? undefined : ownFile(place[1]!, extensionPath);
+    const frame = file === undefined ? "" : `    at ${file}:${place![2]!}:${place![3]!}`;
+    if (frames.length < MAX_FRAMES && OWN_FRAME_LINE.test(frame)) frames.push(frame);
+    else others += 1;
+  }
+  const label = code === undefined ? name : `${name} [${code}]`;
+  const count = others === 0 ? [] : [`    (${Math.min(others, 99_999)} other frame${others === 1 ? "" : "s"})`];
+  return {
+    name,
+    message: code === undefined ? MESSAGE_NOT_SENT : `${MESSAGE_NOT_SENT} (${code})`,
+    stack: [label, ...frames, ...count].join("\n"),
+    fingerprint: createHash("sha256").update(["vscode", label, ...frames.slice(0, 3)].join("|")).digest("hex").slice(0, 16)
+  };
+}
 
 function own(obj: unknown, key: string): unknown {
   if (obj === null || obj === undefined || typeof obj !== "object") return undefined;
@@ -90,60 +149,6 @@ function own(obj: unknown, key: string): unknown {
 function ownStr(obj: unknown, key: string): string | undefined {
   const val = own(obj, key);
   return typeof val === "string" ? val : undefined;
-}
-
-function collapsePath(raw: string): string {
-  const norm = raw.replace(/\\/g, "/");
-  const pkg = PKG_ANCHOR_RE.exec(norm);
-  if (pkg !== null) return pkg[1]!;
-  const clean = norm.replace(/[?#].*$/, "");
-  const parts = clean.split("/").filter(Boolean);
-  return parts.length > 0 ? `<path>/${parts[parts.length - 1]}` : "<path>";
-}
-
-export function scrubVsCodeString(input: string, maxLength = 240): string {
-  let out = String(input);
-  if (out.length === 0) return out;
-  out = out.replace(URL_RE, "<url>");
-  for (const [pattern, replacement] of SECRET_PATTERNS) {
-    out = out.replace(pattern, replacement);
-  }
-  out = out.replace(EMAIL_RE, "<email>");
-  out = out.replace(IPV4_RE, "<ip>");
-  out = out.replace(UNIX_HOME_RE, "<home>");
-  out = out.replace(WIN_HOME_RE, "<home>");
-  out = out.replace(WIN_ABS_RE, (m) => collapsePath(m));
-  out = out.replace(UNIX_ABS_RE, (m) => collapsePath(m));
-  out = out.replace(/<home>[\\/][^\s)'"<>]+/g, (m) => {
-    const rest = m.slice("<home>".length + 1).replace(/\\/g, "/");
-    const pkg = PKG_ANCHOR_RE.exec(`/${rest}`);
-    if (pkg !== null) return pkg[1]!;
-    const idx = rest.lastIndexOf("/");
-    return idx >= 0 ? `<home>/${rest.slice(idx + 1)}` : "<home>";
-  });
-  if (out.length > maxLength) out = `${out.slice(0, Math.max(0, maxLength - 3))}...`;
-  return out;
-}
-
-function scrubStack(stack: string | undefined): string {
-  if (typeof stack !== "string" || stack.trim().length === 0) return "";
-  const joined = stack
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .slice(0, 25)
-    .map((line) => scrubVsCodeString(line, 240))
-    .join("\n");
-  return joined.length > 2000 ? `${joined.slice(0, 1997)}...` : joined;
-}
-
-function fingerprintOf(type: string, stack: string): string {
-  const frames = stack
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("at "))
-    .slice(0, 3)
-    .map((line) => line.replace(/:\d+(?::\d+)?/g, ":<n>"));
-  return createHash("sha256").update(`vscode|${type}|${frames.join("|")}`).digest("hex").slice(0, 16);
 }
 
 function resolveConfigDir(options: VsCodeTelemetryOptions): string {
@@ -302,15 +307,8 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
       };
       if (properties !== undefined && properties !== null && typeof properties === "object") {
         for (const key of allowed) {
-          if (!Object.hasOwn(properties, key)) continue;
-          const value = properties[key];
-          if (typeof value === "boolean") props[key] = value;
-          else if (typeof value === "number" && Number.isFinite(value)) props[key] = value;
-          else if (typeof value === "string") {
-            props[key] = key === "$exception_stack_trace_raw"
-              ? scrubStack(value)
-              : scrubVsCodeString(value, key === "$exception_message" ? 240 : 120);
-          }
+          const value = own(properties, key);
+          if (ACCEPTS[key]?.(value) === true) props[key] = value as VsCodeTelemetryPrimitive;
         }
       }
 
@@ -333,16 +331,14 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
   };
 
   const captureException = (error: unknown, component = "extension", handled = true): boolean => {
-    const err = error instanceof Error ? error : new Error(typeof error === "string" ? error : "Unknown error");
-    const safeType = (err.name || "Error").replace(/[^A-Za-z0-9_.$:-]/g, "").slice(0, 64) || "Error";
-    const stack = scrubStack(err.stack);
+    const report = crashReport(error, ownStr(options, "extensionPath"));
     return capture("$exception", {
-      $exception_type: safeType,
-      $exception_message: scrubVsCodeString(err.message ?? "", 240),
-      $exception_stack_trace_raw: stack,
-      $exception_fingerprint: fingerprintOf(safeType, stack),
+      $exception_type: report.name,
+      $exception_message: report.message,
+      $exception_stack_trace_raw: report.stack,
+      $exception_fingerprint: report.fingerprint,
       $exception_handled: handled,
-      component: scrubVsCodeString(component, 64) || "extension"
+      component: COMPONENTS.has(component) ? component : "extension"
     });
   };
 

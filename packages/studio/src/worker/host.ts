@@ -136,7 +136,7 @@ export class StudioWorkerHost implements StudioDevControl {
   private constructor(private readonly options: StudioWorkerHostOptions) {
     this.entry = options.workerEntry ?? findStudioWorkerEntry();
     this.typescript = options.typescript ?? chooseStudioTypeScript(options.root);
-    this.mode = options.reload ?? "restart";
+    this.mode = options.reload ?? "restart"; noteHelperWorker(this, async (end) => (await this.current?.ipc.call("helpers", { end }))?.runIds ?? []);
     this.projectPolicyEnv = studioProjectContextRepairPolicyEnv(options.env ?? process.env, options.root, (line) => { process.stderr.write(`${line}\n`); });
     this.attempts = new StudioRemoteAttempts((start) => { for (const listener of this.runListeners) listener(start); }, options.contentLane ?? true);
   }
@@ -805,3 +805,4 @@ function effectiveTypeScriptLoader(choice: StudioTypeScriptChoice): StudioTypeSc
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { withMaskedLoadErrors } from "../project/load-error-mask.js";
+import { noteHelperWorker } from "../subagents/running-helpers.js";

@@ -110,7 +110,8 @@ describe("an account without credit or quota", () => {
     ["Moonshot, quota", 429, error("Your account is suspended, please check your plan and billing details", "exceeded_current_quota_error")],
     ["Z.ai, balance", 429, error("Insufficient balance or no resource package. Please recharge.", "1113")],
     ["xAI, credits", 429, error("Your team has either used all available credits or reached its monthly spending limit.", "resource-exhausted")],
-    ["Gemini, per day", 429, gemini(DAY, "Please retry in 22.5s.")]
+    ["Gemini, per day", 429, gemini(DAY, "Please retry in 22.5s.")],
+    ["Groq, per day", 429, error("Rate limit reached for model `x` on tokens per day (TPD): Limit 100000, Used 99999. Please try again in 7m12s. Need more tokens? Upgrade at https://console.groq.com/settings/billing", "rate_limit_exceeded")]
   ])("is not asked again: %s", (_name, status, body) => {
     const spent = refused(status, body);
     expect(isTransientChatError(spent)).toBe(false);
@@ -123,7 +124,7 @@ describe("an account without credit or quota", () => {
     ["Anthropic", error("This request would exceed your organization's rate limit of 50 requests per minute.", "rate_limit_error")],
     ["Qwen, tokens per minute", error("You exceeded your current quota, please check your plan and billing details. Read https://help.aliyun.com/zh/model-studio/error-code#token-limit", "insufficient_quota")],
     ["Qwen, allocated quota", error("Allocated quota exceeded, please increase your quota limit.", "insufficient_quota")],
-    ["Groq", error("Rate limit reached for model `x` on tokens per day (TPD): Limit 100000, Used 99999. Please try again in 7m12s. Need more tokens? Upgrade at https://console.groq.com/settings/billing", "rate_limit_exceeded")],
+    ["Groq, tokens per minute", error("Rate limit reached for model `x` on tokens per minute (TPM): Limit 6000, Used 5999. Please try again in 7.2s. Need more tokens? Upgrade at https://console.groq.com/settings/billing", "rate_limit_exceeded")],
     ["Cerebras", error("Tokens per minute limit exceeded - too many tokens processed.", "token_quota_exceeded")],
     ["Moonshot, overloaded", error("The engine is currently overloaded, please try again later", "engine_overloaded_error")],
     ["Moonshot", error("Your account reached organization max RPM: 3, please try again after 1 seconds", "rate_limit_reached_error")],

@@ -100,7 +100,7 @@ import {
 import type { ComposableToolDescriptor } from "./tool-composition.js";
 import type { BenchmarkTaskOutcome } from "./benchmark-learning-bridge.js";
 import type { MemoryBackendItem } from "@omega/memory/machinery";
-import type { AgentMemoryContext } from "./memory-layers.js";
+import type { AgentMemoryContext } from "./memory-layers.js"; import { episodesIn, recallForTurn } from "./turn-recall-query.js";
 
 // ---------------------------------------------------------------------------
 // Protocol constant
@@ -449,10 +449,10 @@ export function createEmbodimentProfile(
   async function beforeTurn(context: TurnContext): Promise<BeforeTurnResult> {
     const k = context.recallK ?? 5;
     // Delegate verbatim to the real organ — no logic reimplemented here.
-    const recallAddendum =
+    const recallAddendum = await recallForTurn(context, episodesIn, () =>
       layeredMemory !== undefined
-        ? await layeredMemory.recall(context.query, scopeFor(context), k)
-        : await memory.recall(context.query, k);
+        ? layeredMemory.recall(context.query, scopeFor(context), k)
+        : memory.recall(context.query, k));
     const routingDecision = dualProcess.route(context.signal);
 
     // Curiosity: propose an exploratory subgoal when stalled (DEFAULT-OFF).

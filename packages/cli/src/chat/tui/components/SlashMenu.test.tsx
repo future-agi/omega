@@ -4,6 +4,7 @@ import {
   SlashMenu,
   SlashCommandHint,
   SlashNoMatchesHint,
+  menuRows,
   activeSlashCommandHint,
   filterSlashEntries,
   slashMenuAction,
@@ -621,6 +622,44 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
   });
 
 
+});
+
+describe("a list of values that does not fit", () => {
+  it("says how many more there are and that typing finds one, below its ten lines", () => {
+    const values: readonly SlashMenuEntry[] = Array.from({ length: 108 }, (_, i) => ({ name: `model-${i}`, summary: "shop" }));
+    const drawn = (selected: number, saysMore: boolean): readonly string[] =>
+      plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={values} selected={selected} columns={80} surface="value" saysMore={saysMore} />).lastFrame()).split("\n").filter((line) => line.trim() !== "");
+    expect(drawn(0, true)).toHaveLength(11);
+    expect(drawn(0, true).at(-1)?.trim()).toBe("98 more · type a name to find one");
+    expect(drawn(107, true).join("\n")).toContain("❯ model-107");
+    expect(drawn(0, false)).toHaveLength(10);
+    expect(drawn(0, false).join("\n")).not.toContain("more");
+  });
+
+  it("the list of commands says it on a bare /, with the true number, and no more once something is typed", async () => {
+    const commands: readonly SlashMenuEntry[] = Array.from({ length: 30 }, (_, i) => ({ name: `/order-${i}`, summary: "does it" }));
+    const { stdin, lastFrame } = render(<Composer theme={defaultTuiTheme} value="/" onChange={() => {}} onSubmit={() => {}} commandEntries={commands} columns={80} />);
+    await settleInkInput();
+    expect(plainFrame(lastFrame())).toContain("20 more · type to find one");
+    expect(plainFrame(lastFrame()).split("\n").filter((line) => line.includes("order-"))).toHaveLength(10);
+    for (let i = 0; i < 29; i += 1) stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(plainFrame(lastFrame())).toContain("❯ order-29"));
+    expect(plainFrame(lastFrame())).toContain("20 more · type to find one");
+    const typed = render(<Composer theme={defaultTuiTheme} value="/ord" onChange={() => {}} onSubmit={() => {}} commandEntries={commands} columns={80} />);
+    await settleInkInput();
+    expect(plainFrame(typed.lastFrame())).toContain("order-");
+    expect(plainFrame(typed.lastFrame())).not.toContain("more");
+  });
+
+  it("a low window gives one line of the list for it, and a very low one leaves it out", () => {
+    expect(menuRows(108, 18, true)).toEqual({ rows: 10, hasMore: true });
+    expect(menuRows(108, 12, true)).toEqual({ rows: 10, hasMore: true });
+    expect(menuRows(108, 11, true)).toEqual({ rows: 9, hasMore: true });
+    expect(menuRows(108, 7, true)).toEqual({ rows: 6, hasMore: true });
+    expect(menuRows(108, 2, true)).toEqual({ rows: 2, hasMore: false });
+    expect(menuRows(10, 18, true)).toEqual({ rows: 10, hasMore: false });
+    expect(menuRows(108, 18, false)).toEqual({ rows: 10, hasMore: false });
+  });
 });
 
 describe("SlashMenu file rows use the width and keep the file name (X30: PAR-03)", () => {

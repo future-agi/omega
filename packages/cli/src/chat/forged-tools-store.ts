@@ -27,6 +27,8 @@ export class ForgedToolStore {
   /** The records the last load() did not return, each with why (`forgedToolRecordProblem`: no test, too many
    *  tests, a malformed test, no test-result digest, or a digest mismatch). They stay in the file. */
   lastNotAttached: readonly ForgedToolRefusal[] = [];
+  /** What a person is told when the last load() could not read the file at all, and so returned no tools. */
+  lastUnread?: string;
   private refusedSinceTaken: ForgedToolRefusal[] = [];
   constructor(private readonly file: string) {}
 
@@ -43,7 +45,7 @@ export class ForgedToolStore {
   }
 
   /** Every admitted record of `entries` (the file's), tested or not (rejects secret-readers/junk even if the file was tampered). */
-  private loadAdmitted(entries: readonly unknown[] = this.readEntries()): readonly ForgedTool[] {
+  private loadAdmitted(entries: readonly unknown[]): readonly ForgedTool[] {
     return entries.filter((t): t is ForgedTool =>
       t !== null && typeof t === "object" && typeof (t as ForgedTool).name === "string" &&
       typeof (t as ForgedTool).code === "string" && typeof (t as ForgedTool).description === "string" &&
@@ -51,9 +53,20 @@ export class ForgedToolStore {
     );
   }
 
-  /** Load the tools that may be attached: admitted, with a saved test-result digest that matches. See `lastNotAttached`. */
+  /** The file's entries; undefined when it cannot be read, and `lastUnread` says why. Nothing may be written then: it would replace the file. */
+  private entriesIfReadable(): readonly unknown[] | undefined {
+    delete this.lastUnread;
+    try {
+      return this.readEntries();
+    } catch (error) {
+      this.lastUnread = `Tools saved for this project are left out, because Omega cannot read ${this.file} (${(error instanceof Error ? error.message : String(error)).replace(/, \w+ '.*'$/u, "")}).`;
+      return undefined;
+    }
+  }
+
+  /** Load the tools that may be attached: admitted, with a saved test-result digest that matches. See `lastNotAttached`, `lastUnread`. */
   load(): readonly ForgedTool[] {
-    const admitted = this.loadAdmitted().filter((t) => !isForgeRecord(t)); // the forge's own records: `--forge-tools` restores them (chat-forge-wiring.ts)
+    const admitted = this.loadAdmitted(this.entriesIfReadable() ?? []).filter((t) => !isForgeRecord(t)); // the forge's own records: `--forge-tools` restores them (chat-forge-wiring.ts)
     const notAttached: ForgedToolRefusal[] = [];
     const attachable = admitted.filter((t) => {
       const problem = forgedToolRecordProblem(t);
@@ -73,12 +86,19 @@ export class ForgedToolStore {
    * before its tests run, and again at the write, in case the forge adopted that name while they ran.
    */
   async add(tools: readonly ForgedTool[], sandbox: ForgeSandbox, gate: ForgedToolTestGate): Promise<ForgedToolSaveResult> {
-    const atStart = splitByForgeHeldName(tools, (t) => t.name, this.readEntries()); // a held name asks nobody and runs nothing
+    const before = this.entriesIfReadable();
+    if (before === undefined) { // nobody is asked and nothing runs for a tool that cannot be saved
+      const unsaved = tools.map(({ name }) => ({ name, reason: FORGED_TOOL_FILE_UNREADABLE_REASON }));
+      this.refusedSinceTaken.push(...unsaved);
+      return { saved: [], refused: unsaved };
+    }
+    const atStart = splitByForgeHeldName(tools, (t) => t.name, before); // a held name asks nobody and runs nothing
     const { passed, refused } = await testForgedTools(sandbox, atStart.free, gate);
     refused.unshift(...atStart.refused);
     let saved: { name: string; tests: number }[] = [];
-    if (passed.length > 0) {
-      const entries = this.readEntries();
+    const entries = passed.length > 0 ? this.entriesIfReadable() : undefined;
+    if (passed.length > 0 && entries === undefined) refused.push(...passed.map((p) => ({ name: p.tool.name, reason: FORGED_TOOL_FILE_UNREADABLE_REASON })));
+    if (entries !== undefined) {
       const { free, refused: heldNow } = splitByForgeHeldName(passed, (p) => p.tool.name, entries);
       refused.push(...heldNow);
       const byName = new Map<string, ForgedTool>();
@@ -113,6 +133,9 @@ export class ForgedToolStore {
 /** Why a team-written tool is not saved under a name the chat's forge already keeps in the same file. */
 export const FORGED_TOOL_NAME_HELD_BY_FORGE_REASON =
   "the chat's forge (--forge-tools) keeps a tool by this name in this file, and a team-written tool may not replace it; give it another name";
+
+/** Why a team-written tool is not saved where the file of the saved tools cannot be read. */
+export const FORGED_TOOL_FILE_UNREADABLE_REASON = "the tools saved for this project cannot be read, so nothing is saved there";
 
 /** A record `omega chat --forge-tools` wrote (`forgedToolRecordToJson` stamps the protocol); team-written records have none. */
 function isForgeRecord(entry: unknown): boolean {

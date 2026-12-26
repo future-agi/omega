@@ -15,9 +15,11 @@ import {
   type Row,
   type Tone,
 } from "./team-cells.js";
+import { frameSigns, lineAcross } from "../cell-width.js";
 import { CHOICE_HINT, MARKED, markOf } from "./components/choice-hint.js";
 import { teamRow } from "./error-safety.js";
 import type { TeamInRun } from "./run-state.js";
+import { withHiddenKeys } from "../hidden-keys.js";
 import { involves, type TeamMessage, type TeamParty } from "./team-feed.js";
 import {
   byNeed,
@@ -208,7 +210,7 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
   const head = [titleRow(screen), numbersRow(screen)];
   const foot = [footRow(screen)];
   const body = height - head.length - 1 - (small ? 0 : 1);
-  const rule = (text: string): Row => [{ text, tone: "line" }];
+  const rule = (text: string): Row => [{ text: frameSigns(text), tone: "line" }];
 
   if (view.keysShown) {
     const all = keyRows(columns);
@@ -217,7 +219,7 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
       ...frame,
       rows: [
         ...head,
-        rule("─".repeat(columns)),
+        rule(lineAcross(columns)),
         ...filled(keys, height - 4, columns),
         softRow(" any key goes back"),
       ].map((row) => fitRow(row, columns)),
@@ -232,7 +234,7 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
     return {
       ...frame,
       ...part.frame,
-      rows: [...head, rule("─".repeat(columns)), ...part.rows, ...foot].map((row) =>
+      rows: [...head, rule(lineAcross(columns)), ...part.rows, ...foot].map((row) =>
         fitRow(row, columns),
       ),
     };
@@ -265,7 +267,7 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
     for (let index = 0; index < body - 1; index += 1)
       rows.push([
         ...fitRow(left.rows[index] ?? [], width),
-        { text: " │", tone: "line" },
+        { text: frameSigns(" │"), tone: "line" },
         ...(right.rows[index] ?? []),
       ]);
     rows.push(rule(`${"─".repeat(width + 1)}┴${"─".repeat(columns - width - 2)}`), ...foot);
@@ -306,9 +308,9 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
     rows: [
       ...head,
       ...teamRows,
-      rule("─".repeat(columns)),
+      rule(lineAcross(columns)),
       ...right.rows,
-      rule("─".repeat(columns)),
+      rule(lineAcross(columns)),
       ...foot,
     ]
       .slice(0, height)
@@ -342,7 +344,7 @@ function readingFrame(
   const rows: Row[] = [
     headRow(board, began, columns),
     softRow(`  Reading this team, it is long · ${Math.floor(part * 100)}%`),
-    [{ text: "─".repeat(columns), tone: "line" }],
+    [{ text: lineAcross(columns), tone: "line" }],
     ...filled([], height - 4, columns),
     softRow(" Esc back"),
   ];
@@ -632,7 +634,7 @@ function leftPart(
   if (free >= DETAIL_ROWS && tellsMore && about.length > 0)
     rows.push(
       [],
-      [{ text: `  ${"─".repeat(width - 3)}`, tone: "line" }],
+      [{ text: `  ${lineAcross(width - 3)}`, tone: "line" }],
       ...about.slice(0, free - 2),
     );
   else if (free > 0) {
@@ -1172,10 +1174,10 @@ export function whoToWhom(board: TeamBoardModel, message: TeamMessage): string {
 }
 
 /** In front of what somebody else wrote; Omega's own words never have it. */
-const SAID: Piece = { text: "│ ", tone: "soft" };
+const said = (): Piece => ({ text: frameSigns("│ "), tone: "soft" });
 /** With one page at a time it is set in and has no line. */
 const SET_IN: Piece = { text: "  " };
-const saidIn = ({ shows }: TeamView): Piece => (shows === "both" ? SAID : SET_IN);
+const saidIn = ({ shows }: TeamView): Piece => (shows === "both" ? said() : SET_IN);
 
 /** `Login reader to Omega · result`. */
 function whoIn({ board, view }: TeamScreen, message: TeamMessage): string {
@@ -1411,9 +1413,9 @@ function firstNew(list: readonly TeamMessage[], seen: number): number | undefine
 function inLine(text: string, width: number): Row {
   const side = Math.max(0, width - cells(text));
   return [
-    { text: "─".repeat(Math.floor(side / 2)), tone: "line" },
+    { text: lineAcross(Math.floor(side / 2)), tone: "line" },
     { text: fit(text, width), tone: "soft" },
-    { text: "─".repeat(Math.ceil(side / 2)), tone: "line" },
+    { text: lineAcross(Math.ceil(side / 2)), tone: "line" },
   ];
 }
 
@@ -1733,7 +1735,7 @@ function helperReader(
     open === undefined || tail.length === 0 || height < 14
       ? []
       : [
-          screen.view.shows === "both" ? [{ text: "─".repeat(width), tone: "line" }] : [],
+          screen.view.shows === "both" ? [{ text: lineAcross(width), tone: "line" }] : [],
           softRow(
             `of the chosen step, ${fit(`${open.words.did} ${open.words.subject}`, width - 40)}, its last lines:`,
           ),
@@ -2180,7 +2182,7 @@ function footRow(screen: TeamScreen): Row {
   if (view.input !== undefined) {
     const label = view.input.mode === "search" ? "Find" : `To ${board.nameOf(view.input.to ?? "")}`;
     const room = columns - cells(label) - 5;
-    const text = view.input.text;
+    const text = withHiddenKeys(view.input.text);
     return [
       { text: ` ${label}: `, tone: "title", bold: true },
       { text: `${cells(text) > room ? `…${text.slice(-Math.max(1, room - 2))}` : text}▍` },

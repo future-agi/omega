@@ -286,6 +286,7 @@ export function buildContractRepairPrompt(
 }
 
 function clipOutput(text: string): string {
+  if (text.length <= MAX_PROBE_OUTPUT_CHARS) return text;
   const collapsed = collapseTerminalProgressAndRepeats(text).text;
   if (collapsed.length <= MAX_PROBE_OUTPUT_CHARS) return collapsed;
   const head = collapsed.slice(0, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.6));

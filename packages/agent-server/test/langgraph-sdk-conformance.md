@@ -1,7 +1,7 @@
 # langgraph_sdk (Python) against the LangGraph-wire mount
 
 The official `langgraph_sdk` client, version pinned in
-`src/serve/langgraph-sdk-conformance/requirements.lock` (0.4.14), drives `omega serve` on loopback with real Python
+`src/serve/langgraph-sdk-conformance/requirements.lock` (0.4.14; for LangGraph 1.3 `requirements-langgraph-1.3.lock`, 0.4.17), drives `omega serve` on loopback with real Python
 graphs (`src/serve/langgraph-sdk-conformance/graph.py`: an interrupt, a subgraph, a streaming model node, a slow node).
 `src/serve/langgraph-sdk-conformance.integration.test.ts` runs the driver once per client flavor (sync and async) and
 surface and pins every row below; both flavors give the same answer on every row. State answers are compared with the

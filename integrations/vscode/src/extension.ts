@@ -103,7 +103,7 @@ export function activateWithApi(
   activeClient = acp;
 
   const extensionVersion = extensionVersionAt(context.extensionPath);
-  const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode, ...(extensionVersion === undefined ? {} : { extensionVersion }) });
+  const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode, extensionPath: context.extensionPath, ...(extensionVersion === undefined ? {} : { extensionVersion }) });
   activeTelemetry = telemetry;
   const sessionKey = `omega.acp.session:${workspaceRoot}`;
   const sessionStore: AcpSessionStore | undefined = context.workspaceState

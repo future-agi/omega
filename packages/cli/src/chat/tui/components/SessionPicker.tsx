@@ -91,6 +91,7 @@ export function filterSessions<T extends ChatSessionSummary>(
     s.id.toLowerCase().includes(q) ||
     (s.title !== undefined && s.title.toLowerCase().includes(q)) ||
     (s.firstMessage !== undefined && s.firstMessage.toLowerCase().includes(q)) ||
+    (s.lastMessage !== undefined && s.lastMessage.toLowerCase().includes(q)) ||
     folderNameOf(s)?.toLowerCase().includes(q) === true
   );
 }
@@ -98,11 +99,30 @@ export function filterSessions<T extends ChatSessionSummary>(
 const folderNameOf = (session: ChatSessionSummary | OtherFolderChat): string | undefined =>
   "folderName" in session ? session.folderName : undefined;
 
+const inOneLine = (text: string | undefined): string =>
+  text === undefined ? "" : replaceControlCharsWithSpaces(text).replace(/\s+/gu, " ").trim();
+
 /** What a row says a chat was about: its name, else its first message, as one line. */
 function sessionSummaryText(session: ChatSessionSummary): string {
-  const text = session.title ?? session.firstMessage;
-  const line = text === undefined ? "" : replaceControlCharsWithSpaces(text).replace(/\s+/gu, " ").trim();
-  return line.length > 0 ? line : "(no message text)";
+  return inOneLine(session.title ?? session.firstMessage) || "(no message text)";
+}
+
+const LAST = ", last: ";
+/** Each of the two messages gets at least this many cells, or only the last one is shown. */
+const LEAST_OF_A_MESSAGE = 16;
+
+/**
+ * The words of a row in `room` cells. A chat that went on to something else says that too, `create me a game, last: now a quiz page`:
+ * the row "Last chat" at the start names it by that.
+ */
+function rowWords(session: ChatSessionSummary, room: number): string {
+  const first = sessionSummaryText(session);
+  const last = inOneLine(session.lastMessage);
+  if (last === "" || last === inOneLine(session.firstMessage)) return cutToCells(first, room);
+  const forBoth = room - cellWidth(LAST);
+  if (forBoth < 2 * LEAST_OF_A_MESSAGE) return cutToCells(session.title === undefined ? last : first, room);
+  const forFirst = Math.min(cellWidth(first), Math.max(Math.floor(forBoth / 2), forBoth - cellWidth(last)));
+  return `${cutToCells(first, forFirst)}${LAST}${cutToCells(last, forBoth - forFirst)}`;
 }
 
 /** The most a row shows of a chat's name or first message, in cells. */
@@ -157,7 +177,7 @@ export function sessionPickerRowTexts(
   const whole = moreOf(true);
   const more = roomFor(whole) >= SESSION_PICKER_SUMMARY_MIN * 2 ? whole : moreOf(false);
   const budget = Math.max(SESSION_PICKER_SUMMARY_MIN, Math.min(SESSION_PICKER_SUMMARY_MAX, roomFor(more)));
-  const cut = visible.map((s) => cutToCells(sessionSummaryText(s), budget));
+  const cut = visible.map((s) => rowWords(s, budget));
   const width = widest(cut);
   return cut.map((summary, i) => ({ summary: padToCells(summary, width), more: more[i] ?? "" }));
 }
@@ -299,8 +319,9 @@ export function SessionPicker({ theme, sessions, elsewhere = [], folder, running
     return true;
   };
   /** A key of the question before a chat of another folder. True when it was answered with yes. */
-  const answerKey = (ch: string, key: SessionPickerKey, pasted: boolean, chat: OtherFolderChat): "closed" | "drop" | undefined => {
-    if (pasted || /^\d$/u.test(ch) || parseMouseEvent(ch) !== undefined) return "drop";
+  const answerKey = (ch: string, key: SessionPickerKey, pasted: boolean, chat: OtherFolderChat): "closed" | "drop" | "for-message" | undefined => {
+    if (pasted) return "for-message";
+    if (/^\d$/u.test(ch) || parseMouseEvent(ch) !== undefined) return "drop";
     const action = modelPickerAction(ch, key, live.current.answer, 2);
     if (action.kind === "move") {
       questionClock.tookKey();

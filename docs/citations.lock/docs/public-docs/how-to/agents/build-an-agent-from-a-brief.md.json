@@ -18,8 +18,8 @@
       "packages/core/src/framework.ts:3113-3135": [{ "text": "app,", "sha": "4a79d0837e30" }],
       "packages/core/src/framework.ts:5572-5585": [{ "text": "source: \"createOmegaAppFromBrief\",", "sha": "3c45bfa47ce6" }],
       "packages/core/src/prototype-readiness.ts:166-228": [{ "text": "export function createOmegaNoUiPrototypeReadiness(", "sha": "21f7a3041bb8" }],
-      "packages/core/src/sandbox-network-host.ts:155-209": [{ "text": "function dockerSecurityOptions(executable: string): readonly string[] | undefined {", "sha": "b3dd0a7bd832" }],
-      "packages/core/src/sandbox-network-host.ts:234-304": [{ "text": "export function describeSandboxNetworkNoneHost(input: SandboxNetworkNoneHostInput = {}): SandboxNetworkNoneHostReport {", "sha": "17bc9003dc66" }]
+      "packages/core/src/sandbox-network-host.ts:158-212": [{ "text": "function dockerSecurityOptions(executable: string): readonly string[] | undefined {", "sha": "b3dd0a7bd832" }],
+      "packages/core/src/sandbox-network-host.ts:237-307": [{ "text": "export function describeSandboxNetworkNoneHost(input: SandboxNetworkNoneHostInput = {}): SandboxNetworkNoneHostReport {", "sha": "17bc9003dc66" }]
     }
   }
 }

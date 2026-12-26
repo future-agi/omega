@@ -1,12 +1,14 @@
 import { redactSecretValuesInText, SECRET_VALUE_PATTERNS } from "@omega/core";
 import { regExpExec, regExpMatchAll, regExpTest } from "../own-fields.js";
+import { alsoHide, BEGINNING, namedPlaces } from "./hidden-keys.js";
 
 /**
  * Whether a key stands in `text` that somebody typed or pasted. `@omega/core` decides what a key is, by the same rule that
  * masks what is stored: a known beginning with a long body behind it, never a word that is only long or random. So a commit
- * number, an id or a file name is no key here.
+ * number, an id or a file name is no key here. A long value is one where its name says so (`aws_secret_access_key=…`).
  */
-export const holdsKey = (text: string): boolean => redactSecretValuesInText(text) !== text;
+export const holdsKey = (text: string): boolean =>
+  redactSecretValuesInText(text) !== text || namedPlaces(text).length > 0;
 
 const PATTERNS = SECRET_VALUE_PATTERNS.map(({ source }) => new RegExp(source, "g"));
 /** The same inside a word, for a key behind a line break or a sign as code writes it, `\\nsk-…`. */
@@ -23,6 +25,7 @@ function placesOf(text: string, patterns = PATTERNS): readonly Place[] {
         index + key.length,
       ]),
     )
+    .concat(namedPlaces(text).map(([from, to]): [number, number] => [from, to]))
     .sort(([a], [b]) => a - b);
   const places: [number, number][] = [];
   for (const [from, to] of found) {
@@ -51,13 +54,9 @@ export function keysIn(text: string): readonly string[] {
   return [...new Set(placesOf(text).map(([from, to]) => text.slice(from, to)))];
 }
 
-/** What a maker writes before every key of his. Without such a beginning, the first four characters. */
-const BEGINNING =
-  /^(?:sk-(?:ant|proj|svcacct|admin|or|lf)-|github_pat_|(?:tgp|dop|doo|dor)_v1_|(?:AIza|AKIA|ASIA|ABSK)|[A-Za-z][A-Za-z0-9]{0,7}[-_.]|-----BEGIN |.{4})/u;
-
-/** `sk-ant-…9f2c`: enough to know which key it is, and too little to use it. */
+/** `sk-ant-…9f2c`: enough to know which key it is, and too little to use it. Without a known beginning, the first four characters. */
 function shortKey(key: string): string {
-  const beginning = regExpExec(BEGINNING, key)?.[0] ?? "";
+  const beginning = regExpExec(BEGINNING, key)?.[0] ?? key.slice(0, 4);
   return `${beginning}…${beginning.startsWith("-----") ? "" : key.slice(-4)}`;
 }
 
@@ -90,3 +89,5 @@ export const draftHoldsKey = (draft: {
   readonly pastes: readonly { readonly payload: string }[];
 }): boolean =>
   [draft.text, draft.held ?? "", ...draft.pastes.map(({ payload }) => payload)].some(holdsKey);
+
+alsoHide((text) => (holdsKey(text) ? placesOf(text) : []));

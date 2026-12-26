@@ -3,7 +3,7 @@
 // calls waiting for a person on every read. Creating one honours `Idempotency-Key`. Deleting one deletes its runs
 // with it, and is refused while one of them executes (a run waiting on a tool call too: its attempt is live).
 
-import { runRow, runRowSync } from "../runs/run-row.js";
+import { runRow, runRowSync, sessionRunsSync } from "../runs/run-row.js";
 import { revokeThreadShares } from "../shares/share-store.js";
 import { createId, type JsonValue, type WorkflowRunRecord } from "@omega/core";
 import {
@@ -217,7 +217,7 @@ function threadBusy(state: StudioServerState, thread: Awaited<ReturnType<typeof 
   const linked = new Set(runIds);
   // sync: check() runs inside the deletion's sqliteTransaction (terminalOnly); no awaits under that write lock.
   const core = sqliteRunCore(state.devStore.runStore.index, state.devStore.runStore.events).index;
-  const waitingApproval = core.list().some((row) => row.status === "waiting" && isOmegaAgentWorkflow(row.workflow) &&
+  const waitingApproval = sessionRunsSync(core, { session: thread.id, runs: runIds }).some((row) => row.status === "waiting" && isOmegaAgentWorkflow(row.workflow) &&
     (linked.has(row.id) || (Object.hasOwn(row.input, "sessionId") && row.input.sessionId === thread.id)));
   // A terminal/waiting checkpoint can precede the final durable save. Registry-active executions stay
   // busy through that save, even after continuation admission has released for multitask decisions.
@@ -247,7 +247,7 @@ function threadOlderThan(state: StudioServerState, thread: Awaited<ReturnType<ty
 }
 
 /** The sole deletion path, including cleanup-only guards. Prune never passes those DELETE-only options. */
-export async function removeThread(
+async function removeThreadAndRuns(
   state: StudioServerState, threadId: string, terminalOnly = false, expireBefore?: number,
   scope?: Readonly<Record<string, string>>, updatedBefore?: number, eraseTranscript = false, nativeErased = false
 ): Promise<StudioThreadDeleted> {
@@ -762,3 +762,13 @@ function ownStatus(row: Record<string, unknown> | undefined): unknown {
   if (row === undefined) return undefined;
   return Object.hasOwn(row, "status") ? row.status : undefined;
 }
+
+/** Deletes a thread with its runs (`removeThreadAndRuns`), and ends the helpers of its turns that still go on. */
+export async function removeThread(...given: Parameters<typeof removeThreadAndRuns>): Promise<StudioThreadDeleted> {
+  const deleted = await removeThreadAndRuns(...given);
+  await endHelpersOfRuns(given[0], [...deleted.deletedRunIds, ...deleted.keptRunIds]);
+  return deleted;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { endHelpersOfRuns } from "../subagents/running-helpers.js";

@@ -28,7 +28,7 @@ import {
   RuntimeToolGuidanceTracker,
   toolResultLooksLikeError,
   type ObservedToolCallOutcome
-} from "./runtime-tool-guidance.js";
+} from "./runtime-tool-guidance.js"; import { noteRestoredToolMessages, noteToolMessage } from "./context-dropped-digest.js"; import { withFinishedTurns } from "./context-dropped-digest.js";
 import { EpistemicLedger } from "./epistemic-ledger.js";
 import { PidBudgetController } from "./pid-budget-controller.js";
 import {
@@ -136,7 +136,7 @@ import { reliabilityFailsFast, reliabilityPolicyCanHalt, resolveReliabilityDispo
 import { authorizeToolCall, type OmegaPreActionAuthorizer } from "./pre-action-authorization.js";
 import type { OmegaPrincipal } from "./operation-authorization.js";
 import { syscallForToolCall, type SyscallTable } from "./harness-os/syscall/index.js";
-import type { EmbodimentAgentProfile } from "./embodiment-profile.js";
+import type { EmbodimentAgentProfile } from "./embodiment-profile.js"; import { answerEpisode, cutOffMemory, keepLeftOut, turnOfRequest } from "./turn-recall-query.js";
 import type { EmbodiedProgressSignal } from "./embodied-curiosity-loop.js";
 import type { EmbodiedToolLoop } from "./embodied-tool-loop.js";
 import { RuntimeToolForge } from "./runtime-tool-forge.js";
@@ -146,7 +146,7 @@ import type { RuntimeCuriosity } from "./runtime-curiosity.js";
 import type { RuntimeForaging } from "./runtime-foraging.js";
 import type { RuntimePressure } from "./war-pressure.js";
 import type { RuntimeToolSkill } from "./runtime-tool-skill.js";
-import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-budget.js";
+import { estimateContextTokens } from "./context-budget.js"; import { toolsSentBy } from "./model-provider-turn-hints.js";
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
@@ -243,7 +243,7 @@ import type {
   JsonObject,
   JsonValue,
   LearningItem,
-  MemoryRecord,
+  MemoryRecord, MemorySearchResult,
   MemoryScope,
   Message,
   OmegaContextRotSignal,
@@ -2195,10 +2195,10 @@ interface InitialMessagePlan {
   readonly messages: Message[];
   /** Exact canonical system prompt pinned for this run, including skills and recalled memory. */
   readonly systemPrompt: string;
-  readonly contextPack: ContextPack;
+  readonly contextPack: ContextPack; /** What memory found and did not give, as the history has it. */ readonly said: readonly MemorySearchResult[];
   readonly refreshBlocks?: () => Promise<ContextPack>;
   readonly capturePack: (pack: ContextPack) => Promise<ContextVersionRecord | undefined>;
-  readonly renderSystem: (pack: ContextPack) => string;
+  readonly renderSystem: (pack: ContextPack | undefined) => string; // undefined: without recalled memory
   readonly contextVersionRecord?: ContextVersionRecord;
 }
 
@@ -2577,7 +2577,7 @@ export class OmegaRuntime {
    * result the model sees, not an exception. An aborted `input.signal` rejects the run. A `sessionId`, `userId`, `orgId` or `workspaceId` that only `Object.prototype` holds is not the run's. The run reads `userId`, `orgId` and `workspaceId` once, when it starts, and throws a `TypeError` for one that only a Proxy's `get` trap answers (`runScopeChecked`).
    * Caller session ids starting with `workflow_child_session_` throw `ReservedSessionIdError` before memory access.
    */
-  async run(agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions = {}): Promise<RunOutput> { input = sanitizedRunInput(input); // the SDK boundary too: HTTP, scripts and embedded callers never send NUL/control bytes to a provider
+  async run(agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions = {}): Promise<RunOutput> { input = withFinishedTurns(sanitizedRunInput(input), this.tools); // the SDK boundary too: HTTP, scripts and embedded callers never send NUL/control bytes to a provider
     // A remoteA2aAgent spec is answered by its remote peer, not a model (remote-a2a-agent.ts), under the same
     // agent middleware and declared guardrails as a local run.
     // Checked at the public entry, before agent middleware or any memory access, for local and remote runs alike
@@ -2586,10 +2586,10 @@ export class OmegaRuntime {
     // Checked for remote agents too, which never send them: a bad value fails before the peer is called.
     runModelSettings(ownField(options, "modelSettings")); readRunContext(options);
     const remote = remoteAgentRunner(agent);
-    return withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
+    let endedWell = (): boolean => true; return asTurn(() => withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
       ? ((): Promise<RunOutput> => { let scope: RunScope | undefined; return withInvocationTools(this.tools, () => this.blockEditors(agent, input, () => (scope ??= runScopeChecked(input))), () => // the run's identity is read once: by the editors when they need it, else by runInvocation
-          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, scope)); })()
-      : this.runRemote(remote, agent, input, options, agentMiddleware)));
+          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, scope, (well) => { endedWell = well; })); })()
+      : this.runRemote(remote, agent, input, options, agentMiddleware))), () => endedWell()); // asked last: a stop in the run's last steps counts too
   }
 
   private blockEditors(agent: AgentSpec, input: RunInput, runScopeOnce: () => RunScope = () => runScopeChecked(input)): ToolDefinition[] {
@@ -2682,7 +2682,7 @@ export class OmegaRuntime {
 
   private async runInvocation(
     agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions, agentMiddleware: RuntimeCallControls["middleware"],
-    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope
+    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope, onEnd?: (endedWell: () => boolean) => void
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
@@ -3887,7 +3887,7 @@ export class OmegaRuntime {
         (ownField(options, "skipAdversarialVerify") !== true && this.adversarialVerify !== undefined &&
           (this.executedVerifierSandboxFactory !== undefined || this.executedVerifierTaskEligibility !== undefined))
       )) await awaitParallelInputGuard();
-      const sandbox = await this.sandboxFactory(agent, input, context);
+      const sandbox = await this.sandboxFactory(agent, input, context); if (this.buildsOwnSandboxes) noteRunSandbox(sandbox);
       sandboxForCleanup = sandbox;
       const learningEngine = new ContinualLearningEngine({
         store: this.learning,
@@ -4189,7 +4189,7 @@ export class OmegaRuntime {
       // `actionFollowThroughProposal`); undefined otherwise. The send-back below also needs that action to be a mutating tool offered in the turn.
       const actionFollowThroughProposes = actionFollowThroughMax > 0 && pendingResponse === undefined
         ? actionFollowThroughProposal(messages) : undefined;
-      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); // recallPlacement "turn": after the reads of the input as the caller wrote it
+      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); /* recallPlacement "turn": after the reads of the input as the caller wrote it */ const behindInput = showBehindInput(prepared, agent, registeredProvider, ofThisRun(options), pendingToolTurn === undefined); initial = behindInput.initial;
       // Set once this run plans or runs a tool call. A flag, not a slice of `messages`: context management rewrites the transcript in place.
       let actionFollowThroughToolCalled = false;
       // Set once a tool turn calls a proposed mutating tool: the model acted on the reply, so no skip is traced.
@@ -4435,6 +4435,18 @@ export class OmegaRuntime {
         verifyGateNeeded = true;
         verificationMutationEpoch += 1;
       };
+      // A host that can tell the state of the workspace (VerifyGateHost): how it was when it was last looked at, and
+      // whether a command of this run may still write when no call runs.
+      const verifyGateState = verifyGateWorkspaceState(verifyGate); let verifyGateSeen: string | undefined, verifyGateBeside = false;
+      /** Looks again. What is different now was written since the last look, by a command that goes on beside the run. */
+      const lookAgain = async (): Promise<string | undefined> => {
+        const now = await verifyGateState?.();
+        if (verifyGateSeen !== undefined && now !== verifyGateSeen) armVerification();
+        return now;
+      };
+      const noteBackgroundShellJob = (call: ToolCall, result: ToolResult, epoch: number): void => {
+        const content = result.content; if (call.name === "shell" && result.ok && content !== null && typeof content === "object" && !Array.isArray(content) && ownField(content, "background") === true && typeof ownField(content, "jobId") === "string") { const jobId = ownField(content, "jobId") as string; shellJobEpochs.set(jobId, epoch); if (verifyGate !== undefined) verifyGateShellJobs.set(jobId, verifyGate.invokesEntryPoint(call) === true); }
+      };
       const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>): Promise<ToolResult> => {
         if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute();
         if (verifyGate === undefined && verifyBeforeFinishMode === "any_mutation") {
@@ -4487,7 +4499,7 @@ export class OmegaRuntime {
         if (!VERIFY_BEFORE_FINISH_MUTATIONS.has(call.name)) return execute();
         if (verifyGateReadOnly(call)) return execute();
         const op = ownField(call.arguments, "op");
-        if (call.name === "shell_output") { const jobId = ownField(call.arguments, "jobId"); return execute().then((result) => { if (typeof jobId === "string" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === "python_session") {
+        if (call.name === "shell_output") { const jobId = ownField(call.arguments, "jobId"); return execute().then((result) => { if (typeof jobId === "string" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; verifyGateSeen = undefined; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === "python_session") {
           if (op === "poll" || op === "wait") {
             const handle = ownField(call.arguments, "handle");
             return execute().then((result) => {
@@ -4506,6 +4518,25 @@ export class OmegaRuntime {
           }
           if (typeof op !== "string" || !VERIFY_BEFORE_FINISH_PYTHON_MUTATIONS.has(op)) return execute();
         }
+        // Where the state of the workspace can be told, a command counts as a change only when the state differs behind it:
+        // a test run that fails has changed nothing, and nobody asked for a repair of it.
+        if (verifyGateState !== undefined && (call.name === "shell" || call.name === "terminal_exec")) {
+          return lookAgain().then((before) => {
+            if (before === undefined) armVerification();
+            if (goesOnBeside(call)) verifyGateBeside = true;
+            const startEpoch = verificationMutationEpoch;
+            return execute().then(async (result) => {
+              const uninterrupted = startEpoch === verificationMutationEpoch;
+              if (verifyGate !== undefined) ownField(verifyGate, "onMutation")?.call(verifyGate, call);
+              verifyGateSeen = await verifyGateState();
+              if (before !== undefined && verifyGateSeen !== before) armVerification();
+              if (verifyBeforeFinishExecutionSucceeded(call, result)) { verifyBeforeFinishNeeded = false; verifyGateClears(call, result, uninterrupted); }
+              else if (before === undefined) armVerification();
+              noteBackgroundShellJob(call, result, uninterrupted ? verificationMutationEpoch : startEpoch);
+              return result;
+            });
+          });
+        }
         armVerification();
         const executionEpoch = verificationMutationEpoch;
         return execute().then((result) => {
@@ -4517,7 +4548,7 @@ export class OmegaRuntime {
           // Preserve physical completion order: a mutation finishing after a check dirties the run
           // again and invalidates any handles started while that mutation was still in flight.
           else armVerification();
-          const content = result.content; if (call.name === "shell" && result.ok && content !== null && typeof content === "object" && !Array.isArray(content) && ownField(content, "background") === true && typeof ownField(content, "jobId") === "string") { const jobId = ownField(content, "jobId") as string; shellJobEpochs.set(jobId, uninterrupted ? verificationMutationEpoch : executionEpoch); if (verifyGate !== undefined) verifyGateShellJobs.set(jobId, verifyGate.invokesEntryPoint(call) === true); }
+          noteBackgroundShellJob(call, result, uninterrupted ? verificationMutationEpoch : executionEpoch); const content = result.content;
           if (call.name === "python_session" && op === "start" && result.ok &&
             content !== null && typeof content === "object" && !Array.isArray(content) && ownField(content, "ok") === true) {
             const handle = ownField(content, "handle");
@@ -4692,7 +4723,7 @@ export class OmegaRuntime {
       // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
       const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
       const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
-      let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages);
+      let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
       const epistemicLedger = ownField(options, "epistemicLedger");
@@ -5024,7 +5055,7 @@ export class OmegaRuntime {
         // `messages` transcript (no cross-turn bloat). When the organ is absent, `turnMessages`
         // is the same reference as `messages` — byte-identical, zero overhead.
         toolMediaWindow.prune(messages); // no request carries tool media evicted from the run's view
-        let turnMessages: Message[] = messages;
+        let turnMessages: Message[] = messages, cutOff: Message | undefined;
 
         // ── Context-manager: assemble bounded context (DEFAULT-OFF) ─────────
         // BEFORE the model request, build a bounded working set from the full transcript so a
@@ -5118,7 +5149,7 @@ export class OmegaRuntime {
           toolGuidanceContent.length +
           clthSuffixChars +
           modelCallBudgetContent.length +
-          budgetWarningContent.length;
+          budgetWarningContent.length + (resumedToolTurn === undefined ? behindInput.shown.missingChars(messages) : 0);
         // ONE overheadTokens semantics across all context.* trace events: STATIC overhead
         // (tool schemas ONLY — instructions are NOT counted here: they already live in the
         // transcript's seed system message, which estimateContextTokens counts on both budget
@@ -5126,8 +5157,9 @@ export class OmegaRuntime {
         // compaction/engagement early). Pre-known hints are traced separately as
         // pendingHintTokens (assemble side) / measured as transientTokens (review side),
         // so longitudinal analysis can join the two events without a semantic mismatch.
+        const cmSentTools = this.contextManager !== undefined ? toolsSentBy(provider, { agent, messages, tools }) : tools; // the same ones that the guard counts
         const cmStaticOverheadTokens =
-          this.contextManager !== undefined ? estimatePromptOverheadTokens({ tools }) : 0;
+          this.contextManager !== undefined ? contextOverflowGuard.toolTokens(cmSentTools) : 0;
         const cmPendingHintTokens = Math.ceil(cmPendingHintChars / 4);
         const cmPromptOverheadTokens = cmStaticOverheadTokens + cmPendingHintTokens;
         if (this.contextManager !== undefined) {
@@ -5137,7 +5169,7 @@ export class OmegaRuntime {
             messages,
             promptOverheadTokens: cmPromptOverheadTokens
           });
-          turnMessages = [...assembled.turnMessages];
+          turnMessages = [...assembled.turnMessages]; if (assembled.evictedCount > 0) cutOff = cutOffMemory(initial.said, turnMessages, this.contextManager.window.tokens);
           cmRecallCoverage = assembled.recalled.length > 0
             ? Math.min(1, assembled.recalled.length / 4)
             : this.contextManager.hasRecall ? 0 : undefined;
@@ -5155,7 +5187,9 @@ export class OmegaRuntime {
         // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
         // after the appends and added to reviewTurn's prompt overhead so the budget sees
         // the FULL request the model actually read.
-        let cmTurnBaseLen = turnMessages.length;
+        let cmTurnBaseLen = turnMessages.length; if (resumedToolTurn === undefined) turnMessages = [...turnMessages, ...behindInput.shown.missing(turnMessages)]; if (cutOff !== undefined) turnMessages = [...turnMessages, cutOff];
+        // Behind a tool's result the chat shows none of it: what a cut or a change brings back stands behind the input again, in this request only.
+        if (behindInput.isChat && turnMessages.length > cmTurnBaseLen && messageToAnswer(messages) === undefined) { turnMessages = withRowsBehindInput(turnMessages.slice(0, cmTurnBaseLen), turnMessages.slice(cmTurnBaseLen), isConversationTurn); cmTurnBaseLen = turnMessages.length; }
         // ── /Context-manager: assemble ──────────────────────────────────────
 
         if (this.embodiment !== undefined) {
@@ -5165,10 +5199,10 @@ export class OmegaRuntime {
           // Neutral signal — we do not reimplement dual-process routing here; we reuse the profile's
           // own router if the caller also configured dual-process, or default to a safe neutral signal.
           const embodimentSignal: DualProcessSignal = { novelty: 0.5, confidence: 0.5, risk: "low" };
-          const beforeResult = await this.embodiment.beforeTurn({
+          const beforeResult = await this.embodiment.beforeTurn(turnOfRequest({
             query: embodimentTurnQuery,
             signal: embodimentSignal
-          });
+          }, turnMessages));
           await inputTrace.record(traceEvent(traceId, runId, "embodiment.recalled", {
             turn,
             hadRecall: beforeResult.recallAddendum.length > 0
@@ -5378,14 +5412,14 @@ export class OmegaRuntime {
         let cmHintsRetained = resumedToolTurn !== undefined
           && ownField(provider, "keepsTurnHints") === true && ownField(agent, "promptCaching") !== false;
         if (resumedToolTurn === undefined) {
-          const keptTurnMessages = keepTurnHints(provider, agent, messages, turnMessages, cmTurnBaseLen, this.compactTurnHints ? turnHintMemory : undefined);
+          const keptTurnMessages = keepTurnHints(provider, agent, messages, turnMessages, cmTurnBaseLen, this.compactTurnHints ? turnHintMemory : undefined, behindInput.isChat);
           cmHintsRetained = keptTurnMessages !== turnMessages;
           turnMessages = keptTurnMessages;
         }
         const builtTurnMessages = turnMessages;
         const contextOverflowRun = { transcript: messages, start: contextOverflowRunStart }; const requestBodyLimit = routeRequestBodyLimitBytes(provider, ownField(options, "requestBodyLimitBytes") as number | false | undefined);
         if (resumedToolTurn === undefined) {
-          const fitted = contextOverflowGuard.fit({ providerId: provider.id, limits: provider.limits, messages: turnMessages, tools, run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {}) });
+          const fitted = contextOverflowGuard.fit({ providerId: provider.id, limits: provider.limits, messages: turnMessages, tools: toolsSentBy(provider, { agent, messages: turnMessages, tools }), run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {}) });
           if (fitted.messages !== turnMessages) {
             // A cut never reaches the transient tail, so it keeps the same number of messages after the baseline.
             cmTurnBaseLen += fitted.messages.length - turnMessages.length;
@@ -5678,14 +5712,16 @@ export class OmegaRuntime {
             callCounts.modelCalls + (this.callControls.onModelCallLimit === "finish" ? 3 : 2) <= this.callControls.maxModelCalls);
         // The strict gate's send-backs, up to its `maxNudges`, under the same turn bounds; it replaces the bounded reminder when set.
         const deadlinePermitsPostStopCheck = pidBudgetController?.hasSufficientDeadlineForFinalVerification() !== false;
-        const verifyGateMaySendBack =
+        const verifyGateHasRoom =
           verifyGate !== undefined &&
-          verifyGateNeeded &&
           verifyGateNudges < verifyGateMaxNudges &&
           deadlinePermitsPostStopCheck &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
+        const verifyGateMaySendBack = verifyGateHasRoom && verifyGateNeeded;
+        // Something may be written while the model writes its answer: then the workspace is looked at once more at the end.
+        const verifyGateLooksAtEnd = verifyGateHasRoom && !verifyGateNeeded && verifyGateBeside;
         const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
         const contractVerifyMaySendBack =
           contractVerifier !== undefined &&
@@ -5813,7 +5849,7 @@ export class OmegaRuntime {
           (!inputPublished || selectsToolOutput || (activeAdversarialVerify !== undefined && !verifierStreamsProvisionally) || beforeEnd !== undefined || runtimeHasOutputCheck(agent, this.guardrailChecks))
           ? createRuntimeStreamHold(options.onModelStreamEvent, { ...context, turn, model: modelRequest.agent.model }, runSignal)
           : undefined;
-        const streamsProvisionally = heldStream === undefined && (continueOnOutputTruncation || failOnOutputTruncation || completionMaySendBack || verifyBeforeFinishMaySendBack || verifyGateMaySendBack || completionAuditMaySendBack || contractVerifyMaySendBack || pidFinalVerifyMaySendBack || preFinishCheckMaySendBack || actionFollowThroughMaySendBack || verifierStreamsProvisionally) && options.onModelStreamEvent !== undefined;
+        const streamsProvisionally = heldStream === undefined && (continueOnOutputTruncation || failOnOutputTruncation || completionMaySendBack || verifyBeforeFinishMaySendBack || verifyGateMaySendBack || verifyGateLooksAtEnd || completionAuditMaySendBack || contractVerifyMaySendBack || pidFinalVerifyMaySendBack || preFinishCheckMaySendBack || actionFollowThroughMaySendBack || verifierStreamsProvisionally) && options.onModelStreamEvent !== undefined;
         let provisionalStreamDelivered = false; const verifierDraftForTurn = verifierDraft = streamsProvisionally && verifierStreamsProvisionally ? createReadOnlyVerificationDraft(ownField(options, "onModelStreamEvent")!, { ...context, turn, model: modelRequest.agent.model }, runSignal, capturedResponseHandoffs) : undefined;
         const onModelStreamEvent = verifierDraftForTurn?.capture ?? heldStream?.capture ?? (!streamsProvisionally
           ? options.onModelStreamEvent
@@ -6061,7 +6097,7 @@ export class OmegaRuntime {
                 providerId: provider.id,
                 limits: provider.limits,
                 messages: builtTurnMessages,
-                tools,
+                tools: toolsSentBy(provider, { agent, messages: builtTurnMessages, tools }),
                 run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {})
               });
               // A context-overflow refusal the guard could not refit falls through to here, and degrades when it carried media.
@@ -6741,14 +6777,15 @@ export class OmegaRuntime {
           if (verifyGate !== undefined && !fromTool && response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined) {
             verifyGateEvaluations += 1;
             if (verifyGateFallbackNow()) verifyGateFallbackUsed = true;
-            if (verifyGateMaySendBack) {
+            if (verifyGateLooksAtEnd) await lookAgain();
+            if (verifyGateMaySendBack || (verifyGateLooksAtEnd && verifyGateNeeded)) {
               verifyGateNudges += 1;
               preFinishCheckTriggered = true;
               pidBudgetController?.markFinalVerificationCompleted();
               await retractProvisionalStream("verify_before_finish", "unverified");
               await this.trace.record(traceEvent(traceId, runId, "model.verify_before_finish.continued", { turn, count: verifyGateNudges }));
               appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
-              messages.push({ role: "user", metadata: { runtimeContinuation: "verify_before_finish" }, content: VERIFY_GATE_NUDGE_TEXT });
+              messages.push({ role: "user", metadata: { runtimeContinuation: "verify_before_finish" }, content: verifyGateNudgeText(verifyGate) });
               await onTurnCommitted?.(
                 { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
                 context
@@ -7027,7 +7064,7 @@ export class OmegaRuntime {
                   ? {}
                   : {
                       episode: {
-                        content: `Turn ${turn} (terminal): ${terminalContent}`,
+                        content: answerEpisode(turn, terminalContent),
                         importance: 0.3,
                         metadata: { turn, toolCalls: 0, anyToolFailed: false }
                       }
@@ -9234,7 +9271,7 @@ export class OmegaRuntime {
         const guidanceTurnOutcomes: ObservedToolCallOutcome[] = [];
         for (const [outcomeIndex, outcome] of outcomes.entries()) {
           messages.push(outcome.message);
-          if (outcome.toolResult) {
+          if (outcome.toolResult) { noteToolMessage(outcome.message, outcome.toolResult, readOnlyTool(outcome.toolResult.name) ?? false); // a tool that left the registry meanwhile may have had an effect
             const call = responseToolCalls(response, capturedResponseHandoffs)![outcomeIndex];
             if (call !== undefined && heldMetadataField(outcome.toolResult, "reviewerResponded") !== true) {
               const observedCall = editedCalls[outcomeIndex] ?? call;
@@ -9456,7 +9493,7 @@ export class OmegaRuntime {
                     episode: {
                       content: episodeContent,
                       importance: anyToolFailed ? 0.8 : 0.4,
-                      metadata: { turn, toolCalls: toolSummaryParts.length, anyToolFailed }
+                      metadata: { turn, toolCalls: toolSummaryParts.length, anyToolFailed, toolCallIds: outcomes.flatMap((o) => (o.toolResult === undefined ? [] : [o.toolResult.id])) }
                     }
                   }),
               progress: embProgress
@@ -9691,7 +9728,7 @@ export class OmegaRuntime {
             anchor: { systemPrompt: agent.instructions, goal: conversationGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
             estTokens: estimateContextTokens(messages),
-            promptOverheadTokens: cmStaticOverheadTokens + cmTransientTokens,
+            promptOverheadTokens: contextOverflowGuard.toolTokens(cmSentTools) + cmTransientTokens, // with the count of this turn's request
             recallCoverage: cmRecallCoverage,
             rotSignals: contextRotSignals.slice(rotSignalsBeforeTurn),
             repeatCount: news.repeatCount,
@@ -10384,18 +10421,18 @@ export class OmegaRuntime {
         }
         if (sandboxForCleanup !== undefined) {
           try {
-            await sandboxForCleanup.dispose?.(); await recordSandboxReapedOrphans(this.trace, traceId, runId, sandboxForCleanup);
+            noteTurnEnded(sandboxForCleanup); await sandboxForCleanup.dispose?.(); await recordSandboxReapedOrphans(this.trace, traceId, runId, sandboxForCleanup);
           } catch {
             cleanupFailureKind ??= "primary";
           }
         }
       } else if (this.buildsOwnSandboxes && sandboxForCleanup?.mode === "local") {
-        // A local sandbox the runtime built from the spec is the runtime's too: nothing else holds it.
+        // A local sandbox the runtime built from the spec is the runtime's too: nothing else holds it (a session has its own).
         // Disposing it deletes its private temp directory, if any; LocalSandbox.dispose never throws, and a
         // failure here must not fail the run, so nothing is recorded. The verifier sandbox is the
         // caller's (`executedVerifierSandboxFactory`), so it is left alone.
         try {
-          await sandboxForCleanup.dispose?.(); await recordSandboxReapedOrphans(this.trace, traceId, runId, sandboxForCleanup);
+          noteTurnEnded(sandboxForCleanup); await sandboxForCleanup.dispose?.(); await recordSandboxReapedOrphans(this.trace, traceId, runId, sandboxForCleanup);
         } catch {
           // Unreachable for LocalSandbox; a temp directory it could not delete goes at process exit.
         }
@@ -10403,7 +10440,7 @@ export class OmegaRuntime {
       closeAskRunCount(runId); if (!primaryFailed && cleanupFailureKind === undefined && completedOutput !== undefined && verifierDraft !== undefined) { // the run settled: its ask count closes (ask-agent-count.ts)
         try { await verifierDraft.deliver(completedOutput.content); }
         catch (error) { primaryFailed = true; primaryFailureError = error; primaryFailureStage = "execution"; await verifierDraft.fail(); }
-      }
+      } const endedWell = (): boolean => !primaryFailed && runEndedWell(completedOutput, callerRunSignal); onEnd?.(endedWell); if (!endedWell()) await endSessionsStartedIn(sandboxForCleanup);
       if (primaryFailed) {
         try {
           await this.trace.record(traceEvent(traceId, runId, "run.failed", { error: publicRuntimeFailureDetail(primaryFailureStage ?? "execution"), ...publicRuntimeFailureCauseWith(publicRuntimeFailureClassification(primaryFailureError), primaryFailureError) }));
@@ -11123,7 +11160,7 @@ export class OmegaRuntime {
     let queryCount = 0;
     let recallStartedAt: string | undefined;
     let recallEndedAt: string | undefined;
-    let refreshBlocks: (() => Promise<ContextPack>) | undefined;
+    let refreshBlocks: (() => Promise<ContextPack>) | undefined; const said = keepLeftOut(input);
     const contextPack = await assembleRunContextPack({
       screenMemoryBlockWrite: (content, scope) => this.screenBlock(content, scope, context),
       onBlockRefreshReady: (refresh) => { refreshBlocks = refresh; },
@@ -11170,8 +11207,8 @@ export class OmegaRuntime {
       return contextVersionRecord;
     };
     const initial: { -readonly [Key in keyof InitialMessagePlan]: InitialMessagePlan[Key] } = {
-      systemPrompt: "", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),
-      renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
+      systemPrompt: "", messages: [], contextPack, said, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),
+      renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIsTurn(agent) && pack === contextPack) ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
     };
     const captureContext = async () => {
       const captured = await capturePack(contextPack);
@@ -12854,7 +12891,7 @@ function runFinishedMemorySelectionFields(metadata: JsonObject | undefined): Jso
 }
 
 import { structuredOutputToolResponse, structuredOutputToolScope } from "./structured-output-tool-strategy.js";
-import { compactTurnHints, newTurnHintMemory, type TurnHintMemory } from "./turn-hint-compaction.js";
+import { ShownBehindInput, boundedEarlierMessages, compactTurnHints, lastShown, newTurnHintMemory, ofThisRun, turnHintContent, withInputOnceMore, withRowsBehindInput, type TurnHintMemory } from "./turn-hint-compaction.js";
 
 /**
  * A route that caches the conversation (`ModelProvider.keepsTurnHints`: Anthropic Messages or Bedrock Claude with prompt caching on, OpenAI Responses) needs a
@@ -12863,16 +12900,19 @@ import { compactTurnHints, newTurnHintMemory, type TurnHintMemory } from "./turn
  * `metadata.omegaTurnHint`, so every later request carries the same history byte for byte. Dropping a shown hint on the
  * next request would be a history edit: the cache misses from there, and on models that keep their thinking every later
  * thinking block is invalidated. Returns this turn's messages; with any other route, or an agent with
- * `promptCaching: false`, the turn is unchanged and nothing is written.
+ * `promptCaching: false`, the turn is unchanged and nothing is written. With `isChat`, Omega's own chat, the message to
+ * answer stands once more behind a tail that follows it.
  */
-function keepTurnHints(provider: ModelProvider, agent: AgentSpec, messages: Message[], turnMessages: Message[], baseLength: number, memory?: TurnHintMemory): Message[] {
+function keepTurnHints(provider: ModelProvider, agent: AgentSpec, messages: Message[], turnMessages: Message[], baseLength: number, memory?: TurnHintMemory, isChat = false): Message[] {
   if (ownField(provider, "keepsTurnHints") !== true || ownField(agent, "promptCaching") === false) return turnMessages;
   const shown = turnMessages.slice(baseLength);
   if (shown.length === 0) return turnMessages;
   const tail = memory === undefined ? shown : compactTurnHints(shown, memory);
-  const kept = tail.map((message): Message => message.role === "system" || message.role === "developer"
-    ? { ...message, metadata: { ...(ownField(message, "metadata") ?? {}), omegaTurnHint: true } }
+  const hints = tail.map((message): Message => message.role === "system" || message.role === "developer"
+    ? { ...message, content: turnHintContent(message.content), metadata: { ...(ownField(message, "metadata") ?? {}), omegaTurnHint: true } }
     : message);
+  const input = isChat ? messageToAnswer(messages) : undefined;
+  const kept = input === undefined ? hints : withInputOnceMore(hints, input);
   messages.push(...kept);
   return [...turnMessages.slice(0, baseLength), ...kept];
 }
@@ -13483,7 +13523,7 @@ async function recordConversationFactScreen(trace: TraceSink, traceId: string, r
   }));
 }
 
-import { RUN_INPUT_CONTINUATIONS, askedOfRun, isMarkedAsSaid, noteSaidMeanwhile, conversationGoal, conversationSummary, conversationTurnMarks, conversationTurnText, isConversationTurn, marksOfTurn, noteGuardedWindow, rememberConversationUserTurns, requestTurns, rewriteRecordedTurns, textAfterRecalledMemoryBlock, withoutRecalledMemoryBlock } from "./conversation-request.js";
+import { RUN_INPUT_CONTINUATIONS, askedOfRun, isMarkedAsSaid, noteSaidMeanwhile, conversationGoal, conversationSummary, conversationTurnMarks, conversationTurnText, isConversationTurn, marksOfTurn, messageToAnswer, noteGuardedWindow, rememberConversationUserTurns, requestTurns, rewriteRecordedTurns, textAfterRecalledMemoryBlock, withoutRecalledMemoryBlock } from "./conversation-request.js";
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
@@ -14127,7 +14167,8 @@ function recallPlacementIsTurn(agent: AgentSpec): boolean {
  * carries no version id or token estimate. A closing tag inside the body is escaped the way
  * `renderFencedContextPack` escapes its own fence, so recalled text cannot end the block early.
  */
-function recalledMemoryTurnBlock(pack: ContextPack): string {
+function recalledMemoryTurnBlock(given: ContextPack, isChat = false): string {
+  const pack = isChat ? { ...given, entries: boundedEarlierMessages(given.entries) } : given;
   const rendered = renderContextPack(pack);
   if (rendered === "") return "";
   const versionedHeading = `Memory context (${pack.version.id}, estimated ${pack.totalEstimatedTokens} tokens):`;
@@ -14472,3 +14513,78 @@ function saysItFailed(content: unknown): boolean {
 }
 // Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
 import { inputOfCall } from "./given-call-id.js";
+import { asTurn, endSessionsStartedIn, noteRunSandbox, noteTurnEnded, runEndedWell } from "./shell-background-jobs.js";
+
+/**
+ * Begins what the chat shows behind the input of a run (`ofThisRun`, turn-hint-compaction.ts): recalled memory and the
+ * chat's note leave the system prompt. That holds only on a route that keeps turn hints with prompt caching on, the
+ * condition `keepTurnHints` reads. On any other route recalled memory stays in the system prompt and the note ends it.
+ * A resumed transcript is left as it is; what it holds counts as shown.
+ */
+function showBehindInput(
+  prepared: { readonly initial: InitialMessagePlan; readonly messages: Message[] },
+  agent: AgentSpec,
+  provider: ModelProvider | undefined,
+  own: { readonly note: string; readonly recall: boolean },
+  startingTranscript: boolean
+): { readonly shown: ShownBehindInput; readonly initial: InitialMessagePlan; readonly isChat: boolean } {
+  const shown = new ShownBehindInput();
+  const hints = provider !== undefined && ownField(provider, "keepsTurnHints") === true && ownField(agent, "promptCaching") !== false;
+  const recall = hints && own.recall && !recallPlacementIsTurn(agent);
+  if (hints) shown.set("note", own.note);
+  if (!recall && (hints || own.note === "")) return { shown, initial: prepared.initial, isChat: false };
+  const { initial } = prepared;
+  const renderSystem = (pack: ContextPack | undefined): string => {
+    if (!recall) return [initial.renderSystem(pack), own.note].filter(Boolean).join("\n\n");
+    // A pack other than the run's first one: a memory block was edited during the run.
+    if (pack !== undefined && pack !== initial.contextPack) {
+      const block = recalledMemoryTurnBlock(pack, true);
+      shown.set("recall", block === "" ? "" : `Memory changed during this run. This replaces the recalled memory above.\n${block}`);
+    }
+    return initial.renderSystem(undefined);
+  };
+  const systemPrompt = renderSystem(initial.contextPack);
+  if (recall) shown.set("recall", startingTranscript ? recalledMemoryTurnBlock(initial.contextPack, true) : lastShown(prepared.messages, "recall") ?? "");
+  const first = prepared.messages[0];
+  if (startingTranscript && first?.role === "system") {
+    const { metadata: _prefix, ...system } = first;
+    prepared.messages[0] = recall ? { ...system, content: systemPrompt } : { ...first, content: systemPrompt };
+  }
+  return { shown, initial: { ...initial, renderSystem, systemPrompt }, isChat: recall };
+}
+
+/** What Omega's own chat adds to a verify gate. Read by name, so the public policy stays as it is. */
+interface VerifyGateHost {
+  /** The state of the files of the project, as one string; undefined when it cannot tell. */
+  readonly workspaceState?: () => Promise<string | undefined>;
+  /** The reminder in the host's own words, in place of {@link VERIFY_GATE_NUDGE_TEXT}. */
+  readonly nudgeText?: string;
+}
+
+/** Reads that state; undefined where the host has no such hook, and as a value where it fails. */
+function verifyGateWorkspaceState(
+  gate: VerifyGatePolicy | undefined,
+): (() => Promise<string | undefined>) | undefined {
+  const hook = gate === undefined ? undefined : ownField(gate as VerifyGateHost, "workspaceState");
+  if (typeof hook !== "function") return undefined;
+  return async () => {
+    try {
+      const state: unknown = await hook.call(gate);
+      return typeof state === "string" ? state : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+function verifyGateNudgeText(gate: VerifyGatePolicy | undefined): string {
+  const text = gate === undefined ? undefined : ownField(gate as VerifyGateHost, "nudgeText");
+  return typeof text === "string" && text.trim() !== "" ? text : VERIFY_GATE_NUDGE_TEXT;
+}
+
+/** Whether a command can go on after its call has ended, and so write when no call runs: `background: true`, or a `&`. */
+function goesOnBeside(call: ToolCall): boolean {
+  if (ownField(call.arguments, "background") === true) return true;
+  const command = ownField(call.arguments, "command");
+  return typeof command === "string" && command.replace(/&&|&>>?|\d*>&/gu, "").includes("&");
+}

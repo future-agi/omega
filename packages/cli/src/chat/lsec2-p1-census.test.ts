@@ -326,7 +326,7 @@ const permitted: readonly string[] = [
   ),
   // Ruling 3: the launch-time trust card reads an injected control reader when present, else its one TTY question.
   ...routes(
-    `${chat}directory-trust-line-card.ts`,
+    `${chat}line-answer.ts`,
     "lineModeTrustCardAsks | readControlLine | BinaryExpression io.readControlLine",
     "lineModeTrustAnswerReader | readControlLine | VariableDeclaration readControlLine",
     "lineModeTrustAnswerReader | readControlLine | bind readControlLine io.readControlLine",
@@ -537,8 +537,8 @@ const permittedTerminalReaders = [
   // Ruling 3: launch-time trust boundary. One question, only when lineModeTrustCardAsks (not --json, not one-shot, not CI,
   // no injected stdin, stdin and stdout TTY); the interface closes on settle and Ctrl-C/EOF decide nothing.
   // It runs before the chat loop creates its lineSource or Ink reader (asserted below), never alongside.
-  `${chat}directory-trust-line-card.ts | lineModeTrustAnswerReader | createInterface | createInterface({ input: process.stdin, output: process.stdout, terminal: true })`,
-  `${chat}directory-trust-line-card.ts | lineModeTrustAnswerReader | question | rl.question(question, (answer) => settle(answer))`,
+  `${chat}line-answer.ts | lineModeTrustAnswerReader | createInterface | createInterface({ input: process.stdin, output: process.stdout, terminal: true, })`,
+  `${chat}line-answer.ts | lineModeTrustAnswerReader | question | rl.question(question, (answer) => settle(answer))`,
   // The pre-mount OSC probe consumes terminal colour replies, not decisions.
   `${chat}tui/terminal-background.ts | subscribe | stdin.data | stdin.on("data", onData)`,
   // Code-worker task and supervisor bodies use the shared bounded stdin adapter, not raw data listeners.

@@ -16,12 +16,12 @@
  * printed as a command. Every command line that is printed is shell-quoted, with control characters escaped.
  */
 import { runRegistryRollbackNpm } from "@omega/studio";
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
 import { withAutoUpdateLock } from "./auto-update.js";
-import { changedInstall, installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, npmPackageDir, type StagedInstallSeams } from "./staged-install.js";
+import { canStartNpm, changedInstall, deleteWords, installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, npmPackageDir, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -52,8 +52,10 @@ export function npmPrefixOf(packageRoot: string, packageName: string): string | 
   for (let up = 0; up < packageName.split("/").length; up += 1) modules = path.dirname(modules);
   if (path.basename(modules) !== "node_modules" || path.join(modules, ...packageName.split("/")) !== real) return undefined;
   const parent = path.dirname(modules);
-  if (path.basename(parent) === "lib") return path.dirname(parent);
-  return process.platform === "win32" ? parent : undefined;
+  if (process.platform !== "win32") return path.basename(parent) === "lib" ? path.dirname(parent) : undefined;
+  // There a global install lies as one of a project does. npm keeps a list only in a project and in the folder of npx.
+  const isProject = existsSync(path.join(parent, "package.json")) || existsSync(path.join(modules, ".package-lock.json"));
+  return isProject ? undefined : parent;
 }
 
 function isEntry(value: unknown): value is RegistryInstallEntry {
@@ -217,7 +219,7 @@ export async function rollbackRegistryInstall(input: {
   }
   const entry = target.entry;
   if (!yes) return { kind: "dry-run", entry };
-  if (process.platform === "win32") return { kind: "unsupported-platform", entry };
+  if (!canStartNpm()) return { kind: "unsupported-platform", entry };
   // The lock `omega update` and the background update take, so none of them replaces the copy another one installs.
   const locked = await withAutoUpdateLock(env, () => installStagedNpm({
     prefix: entry.prefix,
@@ -266,12 +268,12 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "dry-run":
       return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  npm fills a new copy beside the installed one, which it replaces once it starts.\n  dry run: add --yes to run it.\n`, 0];
     case "unsupported-platform":
-      return [`omega update rollback — running npm from here is not supported on Windows. Run it yourself:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — omega found no npm beside the Node it runs with. Run this yourself:\n\n${npmRollbackLine(outcome.entry)}\n`, 0];
     case "npm-failed":
       return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  ${outcome.changed ?? "the installed version is unchanged"}; to run npm by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
     case "refused":
       return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? `  ${outcome.changed ?? "the installed version is unchanged"}.\n` : ""}`, 1];
     case "rolled-back":
-      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", outcome.leftover]))}`}`, 0];
+      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(deleteWords(outcome.leftover)))}`}`, 0];
   }
 }

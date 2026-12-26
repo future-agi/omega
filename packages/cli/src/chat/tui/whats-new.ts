@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.14.3": [
+    "Omega keeps your rules for every chat",
+    "Down shows files, the model and all steps",
+    "What you paste arrives in one piece",
+  ],
   "1.14.2": [
     "omega alone opens the chat",
     "Your words and Omega's answers have no boxes",

@@ -235,7 +235,7 @@ describe("live TUI controller — Esc/Ctrl-C/stop reach backend slash commands",
       if (controller.shutdown !== undefined) await controller.shutdown();
       else controller.stop();
     }));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   function mkController(provider: ModelProvider, sessionStore?: InMemoryDurableRunStore, memory?: InMemoryMemoryStore): ChatTuiController {

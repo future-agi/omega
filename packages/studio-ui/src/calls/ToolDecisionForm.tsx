@@ -119,6 +119,33 @@ export function ArgumentList({ args, schema, was, withheld, testId }: {
   );
 }
 
+/** So many characters of arguments stand in a brief: one line of a phone. */
+const BRIEF_CHARACTERS = 40;
+
+/** The first short arguments in words ("Amount 98000", "To Harbour Works Ltd"), as many as one line takes, and how many are left out. */
+export function briefArguments(args: JsonRecord, schema: unknown): { readonly said: readonly string[]; readonly more: number } {
+  const words = Object.keys(args).map((key) => `${argumentTitle(schema, key)} ${argumentText(args[key])}`.replace(/\s+/g, " ").trim());
+  const said: string[] = [];
+  let left = BRIEF_CHARACTERS;
+  for (const text of words) if (text.length <= left) { said.push(text); left -= text.length; }
+  if (said.length === 0 && words[0] !== undefined) said.push(`${words[0].slice(0, BRIEF_CHARACTERS)}…`);
+  return { said, more: words.length - said.length };
+}
+
+/**
+ * What Approve approves, in one line right above it, where the card scrolls as one (interrupts.css, chat.css): there the
+ * arguments can be out of view when the button is in it. `args`: as they would be sent now; undefined while an edit does not check.
+ */
+function ToolBrief({ name, args, schema }: { readonly name: string; readonly args: JsonRecord | undefined; readonly schema: unknown }): ReactElement {
+  const { said, more } = briefArguments(args ?? {}, schema);
+  return (
+    <p className="tool-brief" data-testid="tool-brief">
+      <span className="tool-brief-said"><code>{name}</code>{said.map((text, index) => <span key={index}> · <bdi>{text}</bdi></span>)}</span>
+      {more > 0 && <span className="tool-brief-more">&nbsp;· {more} more</span>}
+    </p>
+  );
+}
+
 export function ToolDecisionForm({ interrupt, busy, problems, decide }: ToolDecisionFormProps): ReactElement {
   const original: JsonRecord = isJsonRecord(interrupt.input) ? interrupt.input as JsonRecord : {};
   const tool = interrupt.tool;
@@ -185,6 +212,7 @@ export function ToolDecisionForm({ interrupt, busy, problems, decide }: ToolDeci
         onChange={(event) => { setReason(event.target.value); if (event.target.value.trim() !== "") setNeedsReason(false); }} />
       {needsReason && <p id={`${reasonId}-problem`} className="form-problem" role="alert" data-testid="decision-problem">Add a reason to reject.</p>}
       {blocked !== undefined && <BlockedLine id={`${reasonId}-blocked`} block={blocked} approve={approveWords} />}
+      <ToolBrief name={tool?.toolName ?? interrupt.label ?? "tool"} args={open ? input.value : original} schema={tool?.inputSchema} />
       <div className="decision-actions">
         <button type="button" className="button" data-variant="primary" data-testid="decision-approve" aria-busy={busy} onClick={approve}
           {...(refused["aria-disabled"] === "true" ? refused : blockedProps(blocked, `${reasonId}-blocked`))}>{approveWords}</button>

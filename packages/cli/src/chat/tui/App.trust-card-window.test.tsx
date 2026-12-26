@@ -214,9 +214,11 @@ async function openCard(columns: number, rows: number, names: readonly string[])
         await keys.press("\r");
         await pause(300);
       }
-      await vi.waitFor(() => expect(window.screen().join("\n")).toContain("trusted"), {
-        timeout: 8_000,
-      });
+      // A low window has scrolled past it: what comes behind it takes more rows than there are.
+      await vi.waitFor(
+        () => expect(window.written()).toMatch(/Trusted(?:fromnowon|forthischatonly)/u),
+        { timeout: 8_000 },
+      );
     },
   };
 }
@@ -260,7 +262,7 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     20_000,
   );
 
-  const TRUSTED = /irectorytrusted/u;
+  const TRUSTED = /Trusted(?:fromnowon|forthischatonly)/u;
   /** Longer than a card must have been on the screen after a resize before Enter can give trust. */
   const SEEN_AFTER_RESIZE_MS = 900;
   const expectNoTrust = (window: Window, approved: () => string[]): void => {
@@ -395,8 +397,8 @@ describe("the trust card of a folder whose path does not fit the window", () => 
   }, 20_000);
 
   it.each([
-    ["Enter on Not now", ["\r"], /Running(?:reduced|untrusted)|typeatask/u],
-    ["Esc", [ESC], /Decidelater/u],
+    ["Enter on Not now", ["\r"], /Nottrusted(?:fromnowon|inthischat)|typeatask/u],
+    ["Esc", [ESC], /Nottrustedinthischat.*asksagain\.\/trustchangesthat/su],
     ["an arrow", [UP], /❯Yes/u],
   ] as const)(
     "%s works at once after a resize",
@@ -487,7 +489,7 @@ describe("the trust card in a window of nine to twelve rows", () => {
     expect(screen).toContain("Do you trust the folder");
     expect(packed(window.screen())).toMatch(/\/plain/u);
     expect(screen).toMatch(/^ *Yes *$/mu);
-    expect(screen).toMatch(/❯ Not now/mu);
+    expect(screen).toMatch(/^ *Not now/mu); // Enter sends the words, so no answer is marked
   }, 20_000);
 
   it("the card says when the answer counts for this chat only, in a row of its own or in the answers", async () => {
@@ -510,12 +512,12 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     plain: [],
     once: [" "],
     preview: ["p"],
-    typed: ["hello", "\r"], // no answer: it goes to the message, and the card says so
+    pasted: [`${ESC}[200~hello${ESC}[201~`, "\u0015"], // the words went into the message line, and away again
   } as const;
   type State = keyof typeof STATES;
   /** The notice of either answer. The group is there for "Not now". */
-  const ANSWERED = /(Running(?:reduced|untrusted))|(?:D|d)irectorytrusted/u;
-  const ALL: readonly State[] = ["plain", "once", "preview", "typed"];
+  const ANSWERED = /(Nottrusted(?:fromnowon|inthischat))|Trusted(?:fromnowon|forthischatonly)/u;
+  const ALL: readonly State[] = ["plain", "once", "preview", "pasted"];
 
   /** Opens the card, brings it into a state, chooses trust and presses Enter: what the screen said, and the answer. */
   async function answer(columns: number, rows: number, name: string, state: State) {
@@ -539,11 +541,11 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
   it.each([
     [40, 10, ALL, ALL],
     [40, 9, ALL, ALL],
-    [40, 8, ALL, ["plain", "once"]],
+    [40, 8, ALL, ["plain", "once", "pasted"]],
     [30, 9, ALL, ALL],
     [24, 9, ALL, ALL],
-    [24, 8, ALL, ["plain", "once"]],
-    [40, 7, ["plain", "once"], []],
+    [24, 8, ALL, ["plain", "once", "pasted"]],
+    [40, 7, ["plain", "once", "pasted"], []],
     [24, 6, [], []],
     [40, 6, [], []],
     [40, 5, [], []],
@@ -561,7 +563,7 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
           ALL.slice(0, -1).map((state) => answer(columns, rows, name, state)),
         );
         // One keyboard for the whole process: text typed at one card is text for the others too.
-        if (plain.length > 0) answers.push(await answer(columns, rows, name, "typed"));
+        if (plain.length > 0) answers.push(await answer(columns, rows, name, "pasted"));
         expect(ALL.filter((_, index) => answers[index]?.trusted)).toEqual(expected);
         for (const { screen, trusted } of answers) {
           if (trusted) {
@@ -587,8 +589,8 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     "at %sx%s Enter says not now and Esc decides nothing",
     async (columns, rows) => {
       for (const [key, words] of [
-        ["\r", /Running(?:reduced|untrusted)/u],
-        [ESC, /Decidelater/u],
+        ["\r", /Nottrusted(?:fromnowon|inthischat)/u],
+        [ESC, /Nottrustedinthischat.*asksagain\.\/trustchangesthat/su],
       ] as const) {
         const { window, keys } = await openCard(columns, rows, ["plain"]);
         await pause(700);
@@ -620,12 +622,12 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     await seen(window, /❯Notnow.*Windowtoosmalltotrust/u);
     await keys.press("\r");
     await vi.waitFor(() => expect(window.written()).toMatch(ANSWERED), { timeout: 8_000 });
-    expect(ANSWERED.exec(window.written())?.[1]).toBe("Runningreduced");
+    expect(ANSWERED.exec(window.written())?.[1]).toBe("Nottrustedinthischat");
   }, 20_000);
 
   it.each([
     ["kept", [], /❯YesNotnow/u, "trusted"],
-    ["only for now", [" "], /thischatonly/u, undefined],
+    ["only for now", [" ", UP], /thischatonly/u, undefined],
   ] as const)(
     "how long the answer counts never takes the row that trust needs: %s",
     async (_name, more, said, kept) => {

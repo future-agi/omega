@@ -1,3 +1,4 @@
+import { modelName } from "./model-name.js";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -144,7 +145,7 @@ async function start(
 }
 
 const LOST = /It goes on with groq\/\S+\.$/u;
-const KEPT = `This chat goes on with ${route.provider}/${route.model}, as before.`;
+const KEPT = `This chat goes on with ${modelName(route.model)}, as before.`;
 
 describe("a chat opened with --session", () => {
   it("goes on with its own provider and model, not with the default of new chats", async () => {
@@ -283,6 +284,7 @@ describe("a chat opened with --session", () => {
     confirmProjectProviders({ workspaceRoot: who.workspace, entries, save: true, env: who.env });
     const now = await start(who, [], {}, team);
     expect(now.on, now.told.join("\n")).toBe("team/m1");
+    expect(now.told).toContain("This chat goes on with m1 at Team, as before.");
     vi.restoreAllMocks();
     rmSync(file);
     // One that this person added themselves is theirs.
@@ -476,13 +478,16 @@ describe("the full screen", () => {
 
     // The launch puts the provider of new chats into the arguments; the person typed none.
     const again = await open(who, ["--session", "s1"], ["--backend", "deepseek"]);
-    expect(again.said.join("\n")).toMatch(/This chat goes on with groq\/\S+, as before\./u);
+    expect(again.said.join("\n")).toMatch(/This chat goes on with \S+, as before\./u);
     await again.ask("and again", GROQ);
     again.controller.dispatchSlash!("/resume s2");
-    await vi.waitFor(() => expect(again.said.join("\n")).toContain("is open again"), {
-      timeout: 20_000,
-    });
-    expect(again.said.join("\n")).toMatch(/This chat goes on with deepseek\/\S+, as before\./u);
+    await vi.waitFor(
+      () =>
+        expect(again.said.join("\n")).toMatch(/This chat goes on with deepseek-\S+, as before\./u),
+      {
+        timeout: 20_000,
+      },
+    );
     await again.ask("and once more", DEEPSEEK);
     await again.controller.shutdown?.();
     // Opening an old chat is no choice for new ones.
@@ -543,4 +548,37 @@ describe("the full screen", () => {
     expect(sent.filter((request) => request === DEEPSEEK)).toEqual([]);
     await two.controller.shutdown?.();
   }, 120_000);
+});
+
+import { sessionRouteKept } from "./session-route.js";
+
+describe("the line of a chat that goes on where it was", () => {
+  it("names the model as people say it, and a service of one's own only by the name it was given", async () => {
+    const who = await person([]);
+    const at = (label: string) => ({
+      kind: "openai-compatible",
+      baseUrl: "http://127.0.0.1:18317/v1",
+      label,
+      defaultModel: "gpt-6.3-astra",
+    });
+    const said = (label: string): string => {
+      const folder = mkdtempSync(path.join(tmpdir(), "omega-service-name-"));
+      writeFileSync(
+        path.join(folder, "models.json"),
+        JSON.stringify({
+          providers: { "local-18317": at(label) },
+          models: [{ id: "gpt-6.3-astra", provider: "local-18317" }],
+        }),
+      );
+      return sessionRouteKept(
+        { provider: "local-18317", model: "gpt-6.3-astra", payer: "key" },
+        { ...who.env, OMEGA_HOME: folder },
+      );
+    };
+    expect(said("127.0.0.1:18317")).toBe("This chat goes on with GPT 6.3 Astra, as before.");
+    expect(said("My desk")).toBe("This chat goes on with GPT 6.3 Astra at My desk, as before.");
+    expect(
+      sessionRouteKept({ provider: "anthropic", model: "claude-opus-5-6", payer: "key" }, who.env),
+    ).toBe("This chat goes on with Opus 5.6, as before.");
+  });
 });
