@@ -8343,7 +8343,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/swarm-command-surface.ts:462"
+        "packages/cli/src/chat/swarm-command-surface.ts:509"
       ],
       "literals": [
         "packages/cli/src/connect/project-provider-boundary.ts:146"
@@ -8357,7 +8357,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/swarm-command-surface.ts:454"
+        "packages/cli/src/chat/swarm-command-surface.ts:486"
       ],
       "literals": []
     },

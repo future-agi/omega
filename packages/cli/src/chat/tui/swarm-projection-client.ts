@@ -6,9 +6,14 @@ import type {
 } from "@omega/studio-protocol";
 import { ownField } from "../../own-fields.js";
 import { pathSegment } from "../../path-segment.js";
+import { FrameParser } from "../../runs-stream.js";
 import { sameHostFetch } from "../../same-host-fetch.js";
 import type { SocietyStatus, SocietyTree, SocietyTreeNode } from "../../society/contract.js";
 import type { SocietyLaneTreeSummary } from "../society-lane-tree.js";
+import {
+  replaceControlCharsWithSpaces,
+  sanitizeExternalTerminalText,
+} from "../terminal-text-sanitizer.js";
 
 /** Wire protocol shared between Console `/workspace/swarms/fabric/*` and the Omega TUI. */
 export const SWARM_PROJECTION_PROTOCOL = "omega-swarm-projection/v1" as const;
@@ -278,45 +283,80 @@ export interface SwarmMcpClientConfig {
 }
 
 export interface SwarmFabricClient {
-  readonly listSwarms: () => Promise<readonly SwarmCommandRibbon[]>;
+  readonly listSwarms: (options?: {
+    readonly signal?: AbortSignal;
+  }) => Promise<readonly SwarmCommandRibbon[]>;
   readonly fetchTree: (
     swarmId: string,
     options?: {
       readonly zoom?: SwarmZoomLevel;
       readonly parentId?: string;
       readonly limit?: number;
+      readonly signal?: AbortSignal;
     },
   ) => Promise<SwarmProjectionSnapshot>;
+  readonly fetchBoard?: (
+    swarmId: string,
+    options?: {
+      readonly since?: number;
+      readonly limit?: number;
+      readonly signal?: AbortSignal;
+    },
+  ) => Promise<readonly SwarmBoardMessage[]>;
   readonly scaleSwarm: (
     swarmId: string,
     targetAgents: number,
-    options?: { readonly pool?: string; readonly dryRun?: boolean },
+    options?: { readonly pool?: string; readonly dryRun?: boolean; readonly signal?: AbortSignal },
   ) => Promise<SwarmScaleResult>;
-  readonly listNodes: () => Promise<readonly SwarmComputeNodeRow[]>;
-  readonly listOrgs: () => Promise<readonly SwarmOrgBlueprint[]>;
+  readonly listNodes: (options?: {
+    readonly signal?: AbortSignal;
+  }) => Promise<readonly SwarmComputeNodeRow[]>;
+  readonly listOrgs: (options?: {
+    readonly signal?: AbortSignal;
+  }) => Promise<readonly SwarmOrgBlueprint[]>;
   readonly launchOrg: (
     blueprintId: string,
-    options?: { readonly targetAgents?: number },
+    options?: { readonly targetAgents?: number; readonly signal?: AbortSignal },
   ) => Promise<SwarmCommandRibbon>;
-  readonly fetchMerkleProof: (swarmId: string) => Promise<SwarmMerkleProofBadge>;
-  readonly fetchMcpConfigs: () => Promise<readonly SwarmMcpClientConfig[]>;
+  readonly fetchMerkleProof: (
+    swarmId: string,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<SwarmMerkleProofBadge>;
+  readonly fetchMcpConfigs: (options?: {
+    readonly signal?: AbortSignal;
+  }) => Promise<readonly SwarmMcpClientConfig[]>;
   readonly forkSwarm: (
     swarmId: string,
     fromSeq: number,
-    options?: { readonly goal?: string },
+    options?: { readonly goal?: string; readonly signal?: AbortSignal },
   ) => Promise<SwarmForkResult>;
   readonly evolveSwarm: (
     swarmId: string,
-    options?: { readonly generations?: number; readonly goal?: string },
+    options?: {
+      readonly generations?: number;
+      readonly goal?: string;
+      readonly signal?: AbortSignal;
+    },
   ) => Promise<SwarmEvolveResult>;
   readonly raceSwarm: (
     swarmId: string,
-    options?: { readonly candidates?: number; readonly goal?: string },
+    options?: {
+      readonly candidates?: number;
+      readonly goal?: string;
+      readonly signal?: AbortSignal;
+    },
   ) => Promise<SwarmRaceResult>;
   readonly subscribeStream: (
     swarmId: string,
     onEvent: (evt: SwarmProjectionStreamEvent) => void,
-    options?: { readonly signal?: AbortSignal },
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly zoom?: SwarmZoomLevel;
+      readonly since?: number;
+      readonly reconnectDelayMs?: number;
+      readonly maxReconnects?: number;
+      readonly idleTimeoutMs?: number;
+    },
   ) => Promise<void>;
 }
 
@@ -386,7 +426,7 @@ export function formatCompactCount(count: number): string {
       : `${millions.toFixed(1).replace(/\.0$/, "")}M`;
   }
   if (safe >= 1_000) {
-    const thousands = safe / 1_000;
+    const thousands = Math.floor((safe / 1_000) * 10) / 10;
     return Number.isInteger(thousands)
       ? `${thousands}k`
       : `${thousands.toFixed(1).replace(/\.0$/, "")}k`;
@@ -416,6 +456,10 @@ export function formatMicroUsd(value: string | bigint | number): string {
   const dollars = micro / 1_000_000n;
   const rem = micro % 1_000_000n;
   const dollarStr = dollars.toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
+  if (micro > 0n && micro < 100n) {
+    const frac6 = rem.toString().padStart(6, "0");
+    return `$${dollarStr}.${frac6}`;
+  }
   if (micro > 0n && micro < 10_000n) {
     const frac4 = (rem / 100n).toString().padStart(4, "0");
     return `$${dollarStr}.${frac4}`;
@@ -508,8 +552,11 @@ export function buildVisibleOrgRows(
   expandedIds: ReadonlySet<string>,
   maxRows: number,
   totalNodeCount?: number,
+  rootParentId: string | null = null,
+  explicitExpansion = false,
 ): { readonly rows: readonly SwarmOrgTreeNode[]; readonly hiddenCount: number } {
   const limit = Math.max(1, Math.floor(maxRows));
+  const nodeIds = new Set(nodes.map((n) => n.id));
   const childrenByParent = new Map<string | null, SwarmOrgTreeNode[]>();
   for (const node of nodes) {
     const list = childrenByParent.get(node.parentId);
@@ -521,13 +568,20 @@ export function buildVisibleOrgRows(
   }
 
   const rows: SwarmOrgTreeNode[] = [];
-  const roots = childrenByParent.get(null) ?? [];
+  let roots = childrenByParent.get(rootParentId) ?? [];
+  if (roots.length === 0 && nodes.length > 0) {
+    roots = nodes.filter((n) => n.parentId === null || !nodeIds.has(n.parentId));
+  }
   const stack: SwarmOrgTreeNode[] = [...roots].reverse();
+  const visited = new Set<string>();
 
   while (stack.length > 0 && rows.length < limit) {
     const current = stack.pop();
-    if (current === undefined) break;
-    const isExpanded = expandedIds.has(current.id) || (expandedIds.size === 0 && current.expanded);
+    if (current === undefined || visited.has(current.id)) continue;
+    visited.add(current.id);
+    const isExpanded = explicitExpansion
+      ? expandedIds.has(current.id)
+      : expandedIds.has(current.id) || (expandedIds.size === 0 && current.expanded);
     rows.push(isExpanded === current.expanded ? current : { ...current, expanded: isExpanded });
     if (isExpanded) {
       const children = childrenByParent.get(current.id);
@@ -709,18 +763,11 @@ export function projectFromSocietyTree(
   const totalAgents = Math.max(tree.totalAgents, activeAgents + doneAgents + failedAgents);
   const unverifiedCount = tree.unverified?.length ?? 0;
   const verifiedLeaves = Math.max(0, merkleLeaves.length - unverifiedCount);
+  const passedAgents = Math.max(0, totalAgents - failedAgents - unverifiedCount);
   const proofPassPct =
     totalAgents === 0
-      ? 100
-      : Math.max(
-          0,
-          Math.min(
-            100,
-            Math.round(
-              (Math.max(1, totalAgents - failedAgents - unverifiedCount) / totalAgents) * 1000,
-            ) / 10,
-          ),
-        );
+      ? 0
+      : Math.max(0, Math.min(100, Math.round((passedAgents / totalAgents) * 1000) / 10));
 
   const messages: SwarmBoardMessage[] = (tree.messages ?? []).map((msg, idx) => {
     const seq = idx + 1;
@@ -1458,13 +1505,143 @@ function mergeRibbonDelta(
   };
 }
 
+const MAX_BOARD_MESSAGES = 500;
+const MAX_TREE_NODES = 2_048;
+const MAX_WORKERS = 512;
+const MAX_LEASES = 512;
+const MAX_NODE_DEPTH = 32;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const DEFAULT_STREAM_IDLE_MS = 45_000;
+const DEFAULT_STREAM_RECONNECT_MS = 500;
+const DEFAULT_STREAM_MAX_RECONNECTS = 3;
+
+export class InvalidSwarmFabricResponseError extends Error {
+  override readonly name = "InvalidSwarmFabricResponseError";
+}
+
+function cleanRemoteText(raw: string): string {
+  const stripped = sanitizeExternalTerminalText(raw);
+  return replaceControlCharsWithSpaces(stripped).trim();
+}
+
+function clampDepth(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(MAX_NODE_DEPTH, Math.floor(raw)));
+}
+
+function clampPct(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(100, raw));
+}
+
+function sanitizeMicroUsdString(raw: unknown): string {
+  if (typeof raw === "bigint") return raw < 0n ? "0" : raw.toString();
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? BigInt(Math.round(raw)).toString() : "0";
+  }
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (/^\d+$/u.test(t)) return t;
+  }
+  return "0";
+}
+
+function deriveComputeMixFromNodes(
+  nodes: readonly SwarmOrgTreeNode[],
+  totalAgents: number,
+): SwarmComputeMix {
+  if (nodes.length === 0) {
+    return { arm64: 0, cloud: 0, e2b: 0, shared: Math.max(0, totalAgents) };
+  }
+  let arm64 = 0;
+  let cloud = 0;
+  let e2b = 0;
+  let shared = 0;
+  for (const node of nodes) {
+    if (node.depth === 0 && nodes.length > 1) continue;
+    const weight = Math.max(1, node.agentCount);
+    const provider = normalizeSwarmProvider(node.computePool, undefined, node.arch);
+    if (provider === "mac-arm64" || provider === "linux-arm64") arm64 += weight;
+    else if (provider === "e2b") e2b += weight;
+    else if (provider === "cloud" || provider === "daytona") cloud += weight;
+    else shared += weight;
+  }
+  const counted = arm64 + cloud + e2b + shared;
+  if (counted === 0) {
+    const root = nodes[0];
+    const provider = normalizeSwarmProvider(root?.computePool, undefined, root?.arch);
+    const safeTotal = Math.max(0, totalAgents);
+    if (provider === "mac-arm64" || provider === "linux-arm64") {
+      return { arm64: safeTotal, cloud: 0, e2b: 0, shared: 0 };
+    }
+    if (provider === "e2b") return { arm64: 0, cloud: 0, e2b: safeTotal, shared: 0 };
+    if (provider === "cloud" || provider === "daytona") {
+      return { arm64: 0, cloud: safeTotal, e2b: 0, shared: 0 };
+    }
+    return { arm64: 0, cloud: 0, e2b: 0, shared: safeTotal };
+  }
+  return { arm64, cloud, e2b, shared };
+}
+
+/** Merge list-level summary ribbon metadata onto a tree projection snapshot cleanly. */
+export function mergeRibbonMetadata(
+  snapshot: SwarmProjectionSnapshot,
+  summary: SwarmCommandRibbon | undefined,
+): SwarmProjectionSnapshot {
+  if (summary === undefined) return snapshot;
+  const r = snapshot.ribbon;
+  const useSummaryTitle = r.title === r.swarmId && summary.title.length > 0;
+  const useSummaryState = r.state === "idle" && summary.state !== "idle";
+  const useSummaryLeases = r.activeLeases === 0 && summary.activeLeases > 0;
+  const useSummaryProof =
+    r.merkleProof.leafCount === 0 && summary.merkleProof.leafCount > 0
+      ? summary.merkleProof
+      : r.merkleProof;
+  return {
+    ...snapshot,
+    ribbon: {
+      ...r,
+      title: useSummaryTitle ? summary.title : r.title,
+      state: useSummaryState ? summary.state : r.state,
+      activeLeases: useSummaryLeases ? summary.activeLeases : r.activeLeases,
+      leaseConflicts: useSummaryLeases ? summary.leaseConflicts : r.leaseConflicts,
+      merkleProof: useSummaryProof,
+    },
+  };
+}
+
 /** Pure immutable SSE projection reducer. */
 export function applySwarmProjectionEvent(
   current: SwarmProjectionSnapshot,
   evt: SwarmProjectionStreamEvent,
 ): SwarmProjectionSnapshot {
   if (evt.type === "snapshot") {
-    return evt.snapshot;
+    const incoming = evt.snapshot;
+    const sameSwarm = incoming.ribbon.swarmId === current.ribbon.swarmId;
+    const keepBoard =
+      sameSwarm && incoming.board.messages.length === 0 && current.board.messages.length > 0;
+    const keepWorkers =
+      sameSwarm && incoming.board.workers.length === 0 && current.board.workers.length > 0;
+    const keepLeases =
+      sameSwarm && incoming.board.leases.length === 0 && current.board.leases.length > 0;
+    const merged = mergeRibbonMetadata(incoming, sameSwarm ? current.ribbon : undefined);
+    return {
+      ...merged,
+      cursor: Math.max(current.cursor, incoming.cursor),
+      board: {
+        ...merged.board,
+        messages: keepBoard ? current.board.messages : merged.board.messages,
+        totalMessages: keepBoard
+          ? Math.max(current.board.totalMessages, merged.board.totalMessages)
+          : merged.board.totalMessages,
+        lastSeq: keepBoard
+          ? Math.max(current.board.lastSeq, merged.board.lastSeq)
+          : merged.board.lastSeq,
+        workers: keepWorkers ? current.board.workers : merged.board.workers,
+        leases: keepLeases ? current.board.leases : merged.board.leases,
+      },
+    };
   }
   const cursor = Math.max(current.cursor, evt.cursor);
   switch (evt.type) {
@@ -1476,10 +1653,11 @@ export function applySwarmProjectionEvent(
       };
     case "tree.upsert": {
       const idx = current.tree.nodes.findIndex((n) => n.id === evt.node.id);
-      const nextNodes =
+      const nextNodes = (
         idx >= 0
           ? [...current.tree.nodes.slice(0, idx), evt.node, ...current.tree.nodes.slice(idx + 1)]
-          : [...current.tree.nodes, evt.node];
+          : [...current.tree.nodes, evt.node]
+      ).slice(0, MAX_TREE_NODES);
       return {
         ...current,
         cursor,
@@ -1491,11 +1669,23 @@ export function applySwarmProjectionEvent(
       };
     }
     case "board.message": {
-      const exists = current.board.messages.some((m) => m.seq === evt.message.seq);
-      const nextMessages = exists
-        ? current.board.messages.map((m) => (m.seq === evt.message.seq ? evt.message : m))
-        : [...current.board.messages, evt.message].sort((a, b) => a.seq - b.seq);
-      const lastSeq = Math.max(current.board.lastSeq, evt.message.seq);
+      const incoming = evt.message;
+      const isActivity = incoming.text.startsWith("[mcp:");
+      const existsIdx = current.board.messages.findIndex(
+        (m) =>
+          m.seq === incoming.seq &&
+          (isActivity ? m.text.startsWith("[mcp:") : !m.text.startsWith("[mcp:")),
+      );
+      const nextMessages = (
+        existsIdx >= 0
+          ? [
+              ...current.board.messages.slice(0, existsIdx),
+              incoming,
+              ...current.board.messages.slice(existsIdx + 1),
+            ]
+          : [...current.board.messages, incoming].sort((a, b) => a.seq - b.seq)
+      ).slice(-MAX_BOARD_MESSAGES);
+      const lastSeq = Math.max(current.board.lastSeq, incoming.seq);
       return {
         ...current,
         cursor,
@@ -1510,10 +1700,11 @@ export function applySwarmProjectionEvent(
     case "worker.upsert": {
       const prevWorkers = current.board.workers;
       const idx = prevWorkers.findIndex((w) => w.id === evt.worker.id);
-      const nextWorkers =
+      const nextWorkers = (
         idx >= 0
           ? [...prevWorkers.slice(0, idx), evt.worker, ...prevWorkers.slice(idx + 1)]
-          : [...prevWorkers, evt.worker];
+          : [...prevWorkers, evt.worker]
+      ).slice(0, MAX_WORKERS);
       return {
         ...current,
         cursor,
@@ -1526,10 +1717,11 @@ export function applySwarmProjectionEvent(
     case "lease.upsert": {
       const prevLeases = current.board.leases;
       const idx = prevLeases.findIndex((l) => l.leaseId === evt.lease.leaseId);
-      const nextLeases =
+      const nextLeases = (
         idx >= 0
           ? [...prevLeases.slice(0, idx), evt.lease, ...prevLeases.slice(idx + 1)]
-          : [...prevLeases, evt.lease];
+          : [...prevLeases, evt.lease]
+      ).slice(0, MAX_LEASES);
       const leaseConflicts = nextLeases.reduce((acc, row) => acc + row.conflictCount, 0);
       return {
         ...current,
@@ -1554,6 +1746,8 @@ export function applySwarmProjectionEvent(
           merkleProof: evt.merkleProof,
         },
       };
+    default:
+      return current;
   }
 }
 
@@ -1630,23 +1824,35 @@ function readNum(obj: object, key: string, fallback = 0): number {
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
+function readOptNum(obj: object, key: string): number | undefined {
+  const v = ownField(obj, key);
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
 function readStr(obj: object, key: string, fallback = ""): string {
   const v = ownField(obj, key);
-  return typeof v === "string" ? v : fallback;
+  return typeof v === "string" ? cleanRemoteText(v) : fallback;
 }
 
 function readObj(obj: object, key: string): object | undefined {
   const v = ownField(obj, key);
-  return v !== null && typeof v === "object" ? v : undefined;
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? v : undefined;
 }
 
 function normalizeMerkleBadge(raw: unknown): SwarmMerkleProofBadge {
-  if (raw !== null && typeof raw === "object") {
-    const rootHash = readStr(raw, "rootHash") || computeMerkleRootHex(["empty"]);
-    const shortRoot = readStr(raw, "shortRoot") || rootHash.slice(0, 12);
-    const leafCount = readNum(raw, "leafCount", 0);
-    const verifiedCount = readNum(raw, "verifiedCount", leafCount);
-    const verified = ownField(raw, "verified") !== false;
+  if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
+    const rootHash = readStr(raw, "rootHash");
+    const shortRoot =
+      readStr(raw, "shortRoot") || (rootHash.length > 0 ? rootHash.slice(0, 12) : "—");
+    const leafCount = Math.max(0, Math.floor(readNum(raw, "leafCount", 0)));
+    const verifiedCountRaw = readOptNum(raw, "verifiedCount");
+    const verifiedFlag = ownField(raw, "verified") === true && rootHash.length > 0;
+    const verifiedCount =
+      verifiedCountRaw !== undefined
+        ? Math.max(0, Math.min(leafCount, Math.floor(verifiedCountRaw)))
+        : verifiedFlag
+          ? leafCount
+          : 0;
     const lastVerifiedAt =
       readStr(raw, "lastVerifiedAt") || readStr(raw, "generatedAt") || undefined;
     return {
@@ -1654,134 +1860,257 @@ function normalizeMerkleBadge(raw: unknown): SwarmMerkleProofBadge {
       shortRoot,
       leafCount,
       verifiedCount,
-      verified,
+      verified: verifiedFlag,
       algorithm: "sha256-merkle-v1",
       ...(lastVerifiedAt !== undefined ? { lastVerifiedAt } : {}),
     };
   }
-  const emptyRoot = computeMerkleRootHex(["empty"]);
   return {
-    rootHash: emptyRoot,
-    shortRoot: emptyRoot.slice(0, 12),
+    rootHash: "",
+    shortRoot: "—",
     leafCount: 0,
     verifiedCount: 0,
-    verified: true,
+    verified: false,
     algorithm: "sha256-merkle-v1",
   };
 }
 
-function normalizeSwarmRibbon(raw: unknown): SwarmCommandRibbon {
-  if (raw === null || typeof raw !== "object") {
-    return createHyperscaleRollupProjection({ totalAgents: 0 }).ribbon;
+function normalizeComputeMix(raw: object): SwarmComputeMix {
+  return {
+    arm64: Math.max(0, Math.floor(readNum(raw, "arm64", 0))),
+    cloud: Math.max(0, Math.floor(readNum(raw, "cloud", 0))),
+    e2b: Math.max(0, Math.floor(readNum(raw, "e2b", 0))),
+    shared: Math.max(0, Math.floor(readNum(raw, "shared", 0))),
+  };
+}
+
+function normalizeSwarmRibbon(
+  raw: unknown,
+  nodesForMix: readonly SwarmOrgTreeNode[] = [],
+): SwarmCommandRibbon {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new InvalidSwarmFabricResponseError("Invalid swarm fabric response: expected an object.");
   }
   const existingMix = readObj(raw, "computeMix");
   const existingMerkle = readObj(raw, "merkleProof");
-  if (typeof ownField(raw, "swarmId") === "string" && existingMix !== undefined) {
-    return {
-      ...(raw as SwarmCommandRibbon),
-      merkleProof: normalizeMerkleBadge(existingMerkle),
-    };
+  const swarmId = readStr(raw, "id") || readStr(raw, "swarmId");
+  if (swarmId.length === 0) {
+    throw new InvalidSwarmFabricResponseError("Invalid swarm fabric response: missing swarm id.");
   }
-  const swarmId = readStr(raw, "id") || readStr(raw, "swarmId") || "swarm-live";
   const title = readStr(raw, "title") || swarmId;
   const counts = readObj(raw, "statusCounts");
   const budget = readObj(raw, "budget");
-  const totalAgents = readNum(
-    raw,
-    "totalLogicalAgents",
-    readNum(raw, "totalAgents", counts !== undefined ? readNum(counts, "total", 0) : 0),
+  const totalAgents = Math.max(
+    0,
+    Math.floor(
+      readNum(
+        raw,
+        "totalLogicalAgents",
+        readNum(raw, "totalAgents", counts !== undefined ? readNum(counts, "total", 0) : 0),
+      ),
+    ),
   );
-  const activeAgents =
-    counts !== undefined
-      ? readNum(counts, "working", 0) +
-        readNum(counts, "spawning", 0) +
-        readNum(counts, "verifying", 0)
-      : readNum(raw, "activeAgents", 0);
-  const doneAgents =
-    counts !== undefined ? readNum(counts, "completed", 0) : readNum(raw, "doneAgents", 0);
-  const failedAgents =
-    counts !== undefined
-      ? readNum(counts, "failed", 0) + readNum(counts, "halted", 0)
-      : readNum(raw, "failedAgents", 0);
-  const spendMicroUsd =
-    budget !== undefined
-      ? readStr(budget, "spentMicroUsd", "0")
-      : readStr(raw, "spendMicroUsd", "0");
-  const budgetCapMicroUsd =
-    budget !== undefined
-      ? readStr(budget, "capMicroUsd", "0")
-      : readStr(raw, "budgetCapMicroUsd", "0");
-  const merkleRootHash = readStr(raw, "merkleRootHash") || computeMerkleRootHex([swarmId]);
-  const proofPackCount = readNum(raw, "proofPackCount", 0);
+  const activeAgents = Math.max(
+    0,
+    Math.floor(
+      counts !== undefined
+        ? readNum(counts, "working", 0) +
+            readNum(counts, "spawning", 0) +
+            readNum(counts, "verifying", 0)
+        : readNum(raw, "activeAgents", 0),
+    ),
+  );
+  const doneAgents = Math.max(
+    0,
+    Math.floor(
+      counts !== undefined ? readNum(counts, "completed", 0) : readNum(raw, "doneAgents", 0),
+    ),
+  );
+  const failedAgents = Math.max(
+    0,
+    Math.floor(
+      counts !== undefined
+        ? readNum(counts, "failed", 0) + readNum(counts, "halted", 0)
+        : readNum(raw, "failedAgents", 0),
+    ),
+  );
+  const spendMicroUsd = sanitizeMicroUsdString(
+    budget !== undefined ? ownField(budget, "spentMicroUsd") : ownField(raw, "spendMicroUsd"),
+  );
+  const budgetCapMicroUsd = sanitizeMicroUsdString(
+    budget !== undefined ? ownField(budget, "capMicroUsd") : ownField(raw, "budgetCapMicroUsd"),
+  );
+  const merkleRootHash = readStr(raw, "merkleRootHash");
+  const proofPackCount = Math.max(0, Math.floor(readNum(raw, "proofPackCount", 0)));
   const updatedAt = readStr(raw, "updatedAt") || undefined;
+  const rawState = ownField(raw, "status") ?? ownField(raw, "state");
+  const inferredState: SwarmCommandRibbon["state"] =
+    rawState !== undefined
+      ? normalizeSwarmLifecycleState(rawState)
+      : activeAgents > 0
+        ? "running"
+        : doneAgents > 0 || failedAgents > 0
+          ? "completed"
+          : "idle";
+  const explicitProofPct = readOptNum(raw, "proofPassPct");
+  const settled = doneAgents + failedAgents;
+  const derivedProofPct =
+    explicitProofPct !== undefined
+      ? clampPct(explicitProofPct)
+      : settled > 0
+        ? clampPct(Math.round((doneAgents / settled) * 1000) / 10)
+        : 0;
+  const computeMix =
+    existingMix !== undefined
+      ? normalizeComputeMix(existingMix)
+      : deriveComputeMixFromNodes(nodesForMix, totalAgents);
+  const merkleProof =
+    existingMerkle !== undefined
+      ? normalizeMerkleBadge(existingMerkle)
+      : merkleRootHash.length > 0
+        ? normalizeMerkleBadge({
+            rootHash: merkleRootHash,
+            shortRoot: merkleRootHash.slice(0, 12),
+            leafCount: proofPackCount,
+            verifiedCount: 0,
+            verified: false,
+          })
+        : normalizeMerkleBadge(undefined);
   return {
     swarmId,
     title,
-    state: normalizeSwarmLifecycleState(ownField(raw, "status") ?? ownField(raw, "state")),
+    state: inferredState,
     totalAgents,
     activeAgents,
     doneAgents,
     failedAgents,
-    computeMix: { arm64: 0, cloud: totalAgents, e2b: 0, shared: 0 },
+    computeMix,
     spendMicroUsd,
     budgetCapMicroUsd,
-    proofPassPct: proofPackCount > 0 || doneAgents > 0 ? 100 : readNum(raw, "proofPassPct", 100),
-    activeLeases: readNum(raw, "activeLeaseCount", readNum(raw, "activeLeases", 0)),
-    leaseConflicts: readNum(raw, "leaseConflicts", 0),
-    merkleProof: normalizeMerkleBadge(
-      existingMerkle ?? {
-        rootHash: merkleRootHash,
-        shortRoot: merkleRootHash.slice(0, 12),
-        leafCount: proofPackCount,
-        verifiedCount: proofPackCount,
-        verified: true,
-      },
+    proofPassPct: derivedProofPct,
+    activeLeases: Math.max(
+      0,
+      Math.floor(readNum(raw, "activeLeaseCount", readNum(raw, "activeLeases", 0))),
     ),
+    leaseConflicts: Math.max(0, Math.floor(readNum(raw, "leaseConflicts", 0))),
+    merkleProof,
     ...(updatedAt !== undefined ? { updatedAt } : {}),
   };
 }
 
 function normalizeSwarmTreeNode(raw: object): SwarmOrgTreeNode {
-  if (typeof ownField(raw, "label") === "string" && typeof ownField(raw, "tier") === "string") {
-    return raw as SwarmOrgTreeNode;
-  }
   const id = readStr(raw, "id", "node");
   const parentRaw = ownField(raw, "parentId");
-  const parentId = typeof parentRaw === "string" ? parentRaw : null;
-  const depth = readNum(raw, "depth", parentId === null ? 0 : 1);
+  const parentId = typeof parentRaw === "string" ? cleanRemoteText(parentRaw) : null;
+  const depth = clampDepth(readNum(raw, "depth", parentId === null ? 0 : 1));
+  const label = readStr(raw, "label") || readStr(raw, "name") || id;
+  const rawTier = ownField(raw, "tier");
+  const tier: SwarmOrgTreeNode["tier"] =
+    rawTier === "root" ||
+    rawTier === "department" ||
+    rawTier === "squad" ||
+    rawTier === "role" ||
+    rawTier === "worker"
+      ? rawTier
+      : normalizeSwarmTier(ownField(raw, "role"), depth);
   const budget = readObj(raw, "budget");
   const placement = readObj(raw, "placement");
   const rawArch = placement !== undefined ? readStr(placement, "arch") : readStr(raw, "arch");
   const arch = rawArch === "amd64" ? "x64" : rawArch || undefined;
   const computePool =
-    placement !== undefined ? readStr(placement, "runtime") || undefined : undefined;
-  const spendMicroUsd =
-    budget !== undefined
-      ? readStr(budget, "spentMicroUsd") || undefined
-      : readStr(raw, "spendMicroUsd") || undefined;
-  const modelTier = readStr(raw, "model") || readStr(raw, "modelTier") || undefined;
-  const childCount = readNum(raw, "childCount", 0);
-  const agentCount = Math.max(1, readNum(raw, "descendantCount", 0) + 1);
-  const activeCount = readNum(raw, "activeDescendants", 0);
-  const doneCount = readNum(raw, "completedDescendants", 0);
-  const failedCount = readNum(raw, "failedDescendants", 0);
+    readStr(raw, "computePool") ||
+    (placement !== undefined ? readStr(placement, "runtime") : "") ||
+    undefined;
+  const rawSpend =
+    budget !== undefined ? ownField(budget, "spentMicroUsd") : ownField(raw, "spendMicroUsd");
+  const spendMicroUsd = rawSpend !== undefined ? sanitizeMicroUsdString(rawSpend) : undefined;
+  const modelTier = readStr(raw, "modelTier") || readStr(raw, "model") || undefined;
+  const childCount = Math.max(0, Math.floor(readNum(raw, "childCount", 0)));
+  const explicitAgentCount = readOptNum(raw, "agentCount");
+  const agentCount =
+    explicitAgentCount !== undefined
+      ? Math.max(0, Math.floor(explicitAgentCount))
+      : Math.max(1, Math.floor(readNum(raw, "descendantCount", 0)) + 1);
+  const activeCount = Math.max(
+    0,
+    Math.floor(readNum(raw, "activeCount", readNum(raw, "activeDescendants", 0))),
+  );
+  const doneCount = Math.max(
+    0,
+    Math.floor(readNum(raw, "doneCount", readNum(raw, "completedDescendants", 0))),
+  );
+  const failedCount = Math.max(
+    0,
+    Math.floor(readNum(raw, "failedCount", readNum(raw, "failedDescendants", 0))),
+  );
+  const rawExpanded = ownField(raw, "expanded");
+  const expanded = typeof rawExpanded === "boolean" ? rawExpanded : depth < 2;
+  const rawProof = readOptNum(raw, "proofPassPct");
   return {
     id,
     parentId,
-    label: readStr(raw, "name") || id,
-    tier: normalizeSwarmTier(ownField(raw, "role"), depth),
+    label,
+    tier,
     depth,
-    state: normalizeSwarmNodeState(ownField(raw, "status") ?? ownField(raw, "state")),
+    state: normalizeSwarmNodeState(ownField(raw, "state") ?? ownField(raw, "status")),
     agentCount,
     activeCount,
     doneCount,
     failedCount,
     childCount,
-    expanded: depth < 2,
+    expanded,
     ...(modelTier !== undefined ? { modelTier } : {}),
     ...(computePool !== undefined ? { computePool } : {}),
     ...(arch !== undefined ? { arch } : {}),
     ...(spendMicroUsd !== undefined ? { spendMicroUsd } : {}),
+    ...(rawProof !== undefined ? { proofPassPct: clampPct(rawProof) } : {}),
+  };
+}
+
+function normalizeSwarmWorkerRow(raw: object): SwarmWorkerRow {
+  const id = readStr(raw, "id", "worker");
+  const arch = readStr(raw, "arch", "x64");
+  const rawProv = ownField(raw, "provider");
+  const provider: SwarmComputeProvider =
+    rawProv === "mac-arm64" ||
+    rawProv === "linux-arm64" ||
+    rawProv === "linux-x64" ||
+    rawProv === "e2b" ||
+    rawProv === "daytona" ||
+    rawProv === "cloud" ||
+    rawProv === "shared"
+      ? rawProv
+      : normalizeSwarmProvider(rawProv, undefined, arch);
+  const currentTask = readStr(raw, "currentTask") || undefined;
+  const lastTool = readStr(raw, "lastTool") || undefined;
+  const rawSpend = ownField(raw, "spendMicroUsd");
+  const spendMicroUsd = rawSpend !== undefined ? sanitizeMicroUsdString(rawSpend) : undefined;
+  return {
+    id,
+    label: readStr(raw, "label") || id,
+    squadId: readStr(raw, "squadId") || "root",
+    state: normalizeSwarmNodeState(ownField(raw, "state") ?? ownField(raw, "status")),
+    modelTier: readStr(raw, "modelTier") || "default",
+    computeNode: readStr(raw, "computeNode") || "fabric",
+    arch,
+    provider,
+    ...(currentTask !== undefined ? { currentTask } : {}),
+    ...(lastTool !== undefined ? { lastTool } : {}),
+    toolCount: Math.max(0, Math.floor(readNum(raw, "toolCount", 0))),
+    ...(spendMicroUsd !== undefined ? { spendMicroUsd } : {}),
+  };
+}
+
+function normalizeSwarmLeaseRow(raw: object): SwarmFileLeaseRow {
+  const mode = ownField(raw, "mode") === "shared" ? "shared" : "exclusive";
+  const expiresAt = readStr(raw, "expiresAt") || undefined;
+  return {
+    leaseId: readStr(raw, "leaseId", "lease"),
+    holderId: readStr(raw, "holderId") || readStr(raw, "holderNodeId") || "unknown",
+    pathPattern: readStr(raw, "pathPattern") || readStr(raw, "path") || "*",
+    mode,
+    conflictCount: Math.max(0, Math.floor(readNum(raw, "conflictCount", 0))),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
   };
 }
 
@@ -1791,14 +2120,17 @@ function normalizeSwarmBoardMessage(raw: object): SwarmBoardMessage {
   const squadId = readStr(raw, "squadId") || readStr(raw, "scopeId") || "root";
   const rawMentions = ownField(raw, "mentions");
   const mentions = Array.isArray(rawMentions)
-    ? rawMentions.filter((m): m is string => typeof m === "string")
+    ? rawMentions
+        .filter((m): m is string => typeof m === "string")
+        .map(cleanRemoteText)
+        .filter((m) => m.length > 0)
     : [];
   const timestamp = readStr(raw, "timestamp") || readStr(raw, "createdAt") || "";
   const nodeHost = readStr(raw, "nodeHost") || undefined;
   const arch = readStr(raw, "arch") || undefined;
   const merkleLeafHash = readStr(raw, "merkleLeafHash") || undefined;
   return {
-    seq: readNum(raw, "seq", 0),
+    seq: Math.max(0, Math.floor(readNum(raw, "seq", 0))),
     author,
     squadId,
     text: readStr(raw, "text", ""),
@@ -1812,82 +2144,168 @@ function normalizeSwarmBoardMessage(raw: object): SwarmBoardMessage {
 }
 
 function normalizeSwarmProjectionSnapshot(raw: unknown): SwarmProjectionSnapshot {
-  if (raw !== null && typeof raw === "object") {
-    const proto = ownField(raw, "protocol");
-    if (proto === SWARM_PROJECTION_PROTOCOL && readObj(raw, "ribbon") !== undefined) {
-      return raw as SwarmProjectionSnapshot;
-    }
-    const rawZoom = readNum(raw, "zoom", 1);
-    const zoom: SwarmZoomLevel = rawZoom === 0 || rawZoom === 2 ? rawZoom : 1;
-    const ribbon = normalizeSwarmRibbon(raw);
-    const rawNodes = ownField(raw, "nodes");
-    const nodes = Array.isArray(rawNodes)
-      ? rawNodes
-          .filter((n): n is object => n !== null && typeof n === "object")
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new InvalidSwarmFabricResponseError(
+      "Invalid swarm fabric projection response: expected an object.",
+    );
+  }
+  const proto = ownField(raw, "protocol");
+  const rawRibbon = readObj(raw, "ribbon");
+  if (proto === SWARM_PROJECTION_PROTOCOL && rawRibbon !== undefined) {
+    const rawTree = readObj(raw, "tree");
+    const rawTreeNodes = rawTree !== undefined ? ownField(rawTree, "nodes") : undefined;
+    const nodes = Array.isArray(rawTreeNodes)
+      ? rawTreeNodes
+          .filter((n): n is object => n !== null && typeof n === "object" && !Array.isArray(n))
+          .slice(0, MAX_TREE_NODES)
           .map(normalizeSwarmTreeNode)
       : [];
-    const pageObj = readObj(raw, "page");
-    const totalNodeCount = readNum(
-      raw,
-      "totalLogicalAgents",
-      pageObj !== undefined ? readNum(pageObj, "totalMatching", nodes.length) : nodes.length,
-    );
-    const visibleCap = pageObj !== undefined ? readNum(pageObj, "limit", 50) : 50;
-    const truncated =
-      pageObj !== undefined
-        ? ownField(pageObj, "hasMore") === true || totalNodeCount > nodes.length
-        : totalNodeCount > nodes.length;
-    const parentRaw = ownField(raw, "parentId");
-    const parentId = typeof parentRaw === "string" ? parentRaw : null;
-    const workers: SwarmWorkerRow[] = nodes
-      .filter((n) => n.tier === "worker" || n.depth >= 2)
-      .slice(0, 32)
-      .map((n) => ({
-        id: n.id,
-        label: n.label,
-        squadId: n.parentId ?? ribbon.swarmId,
-        state: n.state,
-        modelTier: n.modelTier ?? "default",
-        computeNode: n.computePool ?? "fabric",
-        arch: n.arch ?? "x64",
-        provider: normalizeSwarmProvider(n.computePool, undefined, n.arch),
-        toolCount: 0,
-        ...(n.spendMicroUsd !== undefined ? { spendMicroUsd: n.spendMicroUsd } : {}),
-      }));
+    const ribbon = normalizeSwarmRibbon(rawRibbon, nodes);
+    const rawZoom = readNum(raw, "zoom", 1);
+    const zoom: SwarmZoomLevel = rawZoom === 0 || rawZoom === 2 ? rawZoom : 1;
+    const rawBoard = readObj(raw, "board");
+    const rawMsgs = rawBoard !== undefined ? ownField(rawBoard, "messages") : undefined;
+    const messages = Array.isArray(rawMsgs)
+      ? rawMsgs
+          .filter((m): m is object => m !== null && typeof m === "object" && !Array.isArray(m))
+          .slice(-MAX_BOARD_MESSAGES)
+          .map(normalizeSwarmBoardMessage)
+      : [];
+    const rawWorkers = rawBoard !== undefined ? ownField(rawBoard, "workers") : undefined;
+    const workers = Array.isArray(rawWorkers)
+      ? rawWorkers
+          .filter((w): w is object => w !== null && typeof w === "object" && !Array.isArray(w))
+          .slice(0, MAX_WORKERS)
+          .map(normalizeSwarmWorkerRow)
+      : [];
+    const rawLeases = rawBoard !== undefined ? ownField(rawBoard, "leases") : undefined;
+    const leases = Array.isArray(rawLeases)
+      ? rawLeases
+          .filter((l): l is object => l !== null && typeof l === "object" && !Array.isArray(l))
+          .slice(0, MAX_LEASES)
+          .map(normalizeSwarmLeaseRow)
+      : [];
+    const rawCompute = ownField(raw, "computeNodes");
+    const computeNodes: SwarmComputeNodeRow[] = [];
+    if (Array.isArray(rawCompute)) {
+      for (const item of rawCompute) {
+        const norm = normalizeSwarmComputeNode(item);
+        if (norm !== undefined) computeNodes.push(norm);
+      }
+    }
+    const parentRaw = rawTree !== undefined ? ownField(rawTree, "parentId") : null;
+    const parentId = typeof parentRaw === "string" ? cleanRemoteText(parentRaw) : null;
     return {
       protocol: SWARM_PROJECTION_PROTOCOL,
       zoom,
       ribbon,
       tree: {
         nodes,
-        totalNodeCount,
-        visibleCap,
-        truncated,
+        totalNodeCount: Math.max(
+          nodes.length,
+          Math.floor(rawTree !== undefined ? readNum(rawTree, "totalNodeCount", nodes.length) : 0),
+        ),
+        visibleCap: Math.max(
+          1,
+          Math.floor(rawTree !== undefined ? readNum(rawTree, "visibleCap", 50) : 50),
+        ),
+        truncated: rawTree !== undefined && ownField(rawTree, "truncated") === true,
         parentId,
       },
       board: {
-        squadId: ribbon.swarmId,
-        squadLabel: ribbon.title,
-        messages: [],
+        squadId:
+          (rawBoard !== undefined ? readStr(rawBoard, "squadId") : "") || ribbon.swarmId,
+        squadLabel:
+          (rawBoard !== undefined ? readStr(rawBoard, "squadLabel") : "") || ribbon.title,
+        messages,
         workers,
-        leases: [],
-        totalMessages: 0,
-        lastSeq: 0,
+        leases,
+        totalMessages: Math.max(
+          messages.length,
+          Math.floor(rawBoard !== undefined ? readNum(rawBoard, "totalMessages", 0) : 0),
+        ),
+        lastSeq: Math.max(
+          messages.reduce((acc, m) => Math.max(acc, m.seq), 0),
+          Math.floor(rawBoard !== undefined ? readNum(rawBoard, "lastSeq", 0) : 0),
+        ),
       },
-      computeNodes: [],
-      cursor: 0,
+      computeNodes,
+      cursor: Math.max(0, Math.floor(readNum(raw, "cursor", 0))),
     };
   }
-  return createHyperscaleRollupProjection({ totalAgents: 0 });
+  const rawZoom = readNum(raw, "zoom", 1);
+  const zoom: SwarmZoomLevel = rawZoom === 0 || rawZoom === 2 ? rawZoom : 1;
+  const rawNodes = ownField(raw, "nodes");
+  const nodes = Array.isArray(rawNodes)
+    ? rawNodes
+        .filter((n): n is object => n !== null && typeof n === "object" && !Array.isArray(n))
+        .slice(0, MAX_TREE_NODES)
+        .map(normalizeSwarmTreeNode)
+    : [];
+  const ribbon = normalizeSwarmRibbon(raw, nodes);
+  const pageObj = readObj(raw, "page");
+  const totalNodeCount = Math.max(
+    nodes.length,
+    Math.floor(
+      readNum(
+        raw,
+        "totalLogicalAgents",
+        pageObj !== undefined ? readNum(pageObj, "totalMatching", nodes.length) : nodes.length,
+      ),
+    ),
+  );
+  const visibleCap = Math.max(
+    1,
+    Math.floor(pageObj !== undefined ? readNum(pageObj, "limit", 50) : 50),
+  );
+  const truncated =
+    pageObj !== undefined
+      ? ownField(pageObj, "hasMore") === true || totalNodeCount > nodes.length
+      : totalNodeCount > nodes.length;
+  const parentRaw = ownField(raw, "parentId");
+  const parentId = typeof parentRaw === "string" ? cleanRemoteText(parentRaw) : null;
+  const workers: SwarmWorkerRow[] = nodes
+    .filter((n) => n.tier === "worker" || n.depth >= 2)
+    .slice(0, 32)
+    .map((n) => ({
+      id: n.id,
+      label: n.label,
+      squadId: n.parentId ?? ribbon.swarmId,
+      state: n.state,
+      modelTier: n.modelTier ?? "default",
+      computeNode: n.computePool ?? "fabric",
+      arch: n.arch ?? "x64",
+      provider: normalizeSwarmProvider(n.computePool, undefined, n.arch),
+      toolCount: 0,
+      ...(n.spendMicroUsd !== undefined ? { spendMicroUsd: n.spendMicroUsd } : {}),
+    }));
+  return {
+    protocol: SWARM_PROJECTION_PROTOCOL,
+    zoom,
+    ribbon,
+    tree: {
+      nodes,
+      totalNodeCount,
+      visibleCap,
+      truncated,
+      parentId,
+    },
+    board: {
+      squadId: ribbon.swarmId,
+      squadLabel: ribbon.title,
+      messages: [],
+      workers,
+      leases: [],
+      totalMessages: 0,
+      lastSeq: 0,
+    },
+    computeNodes: [],
+    cursor: 0,
+  };
 }
 
 function normalizeSwarmComputeNode(raw: unknown): SwarmComputeNodeRow | undefined {
-  if (raw === null || typeof raw !== "object") return undefined;
-  const rawProvider = ownField(raw, "provider");
-  const rawHealth = ownField(raw, "health");
-  if (typeof rawProvider === "string" && typeof rawHealth === "string") {
-    return raw as SwarmComputeNodeRow;
-  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const nodeId = readStr(raw, "nodeId") || readStr(raw, "id");
   if (nodeId.length === 0) return undefined;
   const rawStatus = ownField(raw, "status") ?? ownField(raw, "health");
@@ -1895,6 +2313,17 @@ function normalizeSwarmComputeNode(raw: unknown): SwarmComputeNodeRow | undefine
     rawStatus === "draining" || rawStatus === "offline" ? rawStatus : "online";
   const rawArch = readStr(raw, "arch", "x64");
   const arch = rawArch === "amd64" ? "x64" : rawArch;
+  const rawProv = ownField(raw, "provider");
+  const provider: SwarmComputeProvider =
+    rawProv === "mac-arm64" ||
+    rawProv === "linux-arm64" ||
+    rawProv === "linux-x64" ||
+    rawProv === "e2b" ||
+    rawProv === "daytona" ||
+    rawProv === "cloud" ||
+    rawProv === "shared"
+      ? rawProv
+      : normalizeSwarmProvider(ownField(raw, "runtime"), ownField(raw, "os"), rawArch);
   const memoryMb = readNum(raw, "memoryMb", 0);
   const ramGb =
     readNum(raw, "ramGb", 0) > 0
@@ -1908,10 +2337,10 @@ function normalizeSwarmComputeNode(raw: unknown): SwarmComputeNodeRow | undefine
     nodeId,
     label: readStr(raw, "label") || readStr(raw, "name") || nodeId,
     arch,
-    provider: normalizeSwarmProvider(ownField(raw, "runtime"), ownField(raw, "os"), rawArch),
+    provider,
     health,
-    activeAgents: readNum(raw, "activeAgents", 0),
-    maxAgents: readNum(raw, "maxAgents", 1),
+    activeAgents: Math.max(0, Math.floor(readNum(raw, "activeAgents", 0))),
+    maxAgents: Math.max(1, Math.floor(readNum(raw, "maxAgents", 1))),
     ...(ramGb !== undefined ? { ramGb } : {}),
     ...(cpuCores !== undefined ? { cpuCores } : {}),
     ...(zone !== undefined ? { zone } : {}),
@@ -1919,38 +2348,41 @@ function normalizeSwarmComputeNode(raw: unknown): SwarmComputeNodeRow | undefine
 }
 
 function normalizeSwarmOrgBlueprint(raw: unknown): SwarmOrgBlueprint | undefined {
-  if (raw === null || typeof raw !== "object") return undefined;
-  if (
-    typeof ownField(raw, "blueprintId") === "string" &&
-    typeof ownField(raw, "title") === "string"
-  ) {
-    return raw as SwarmOrgBlueprint;
-  }
-  const blueprintId = readStr(raw, "id") || readStr(raw, "blueprintId");
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const blueprintId = readStr(raw, "blueprintId") || readStr(raw, "id");
   if (blueprintId.length === 0) return undefined;
   const rawDepts = ownField(raw, "departments");
   const departments = Array.isArray(rawDepts)
     ? rawDepts
         .map((d) => {
-          if (typeof d === "string") return d;
-          if (d !== null && typeof d === "object") {
+          if (typeof d === "string") return cleanRemoteText(d);
+          if (d !== null && typeof d === "object" && !Array.isArray(d)) {
             return readStr(d, "name") || readStr(d, "id");
           }
           return "";
         })
         .filter((s) => s.length > 0)
     : [];
-  const defaultAgents = readNum(raw, "targetAgentCount", readNum(raw, "defaultAgents", 1));
+  const defaultAgents = Math.max(
+    1,
+    Math.floor(readNum(raw, "defaultAgents", readNum(raw, "targetAgentCount", 1))),
+  );
+  const rawMode = ownField(raw, "verificationMode");
+  const verificationMode: SwarmOrgBlueprint["verificationMode"] =
+    rawMode === "merkle-strict" || rawMode === "tribunal" || rawMode === "standard"
+      ? rawMode
+      : ownField(raw, "blindVerificationRequired") === false
+        ? "standard"
+        : "merkle-strict";
   return {
     blueprintId,
-    title: readStr(raw, "name") || readStr(raw, "title") || blueprintId,
-    summary: readStr(raw, "description") || readStr(raw, "summary") || "",
+    title: readStr(raw, "title") || readStr(raw, "name") || blueprintId,
+    summary: readStr(raw, "summary") || readStr(raw, "description") || "",
     defaultAgents,
-    maxAgents: Math.max(defaultAgents, readNum(raw, "maxAgents", defaultAgents)),
+    maxAgents: Math.max(defaultAgents, Math.floor(readNum(raw, "maxAgents", defaultAgents))),
     departments,
     recommendedPool: readStr(raw, "recommendedPool") || "heterogeneous-mesh",
-    verificationMode:
-      ownField(raw, "blindVerificationRequired") === false ? "standard" : "merkle-strict",
+    verificationMode,
   };
 }
 
@@ -1958,25 +2390,25 @@ function parseNamedSseFrame(
   eventName: string | undefined,
   candidate: object,
 ): SwarmProjectionStreamEvent | undefined {
-  const evtType = ownField(candidate, "type");
-  if (typeof evtType === "string") {
-    return candidate as SwarmProjectionStreamEvent;
-  }
   if (eventName === "projection") {
     const snap = normalizeSwarmProjectionSnapshot(candidate);
     return { type: "snapshot", cursor: snap.cursor, snapshot: snap };
   }
   if (eventName === "board") {
-    const msg = normalizeSwarmBoardMessage(candidate);
+    const wrapped = readObj(candidate, "message") ?? candidate;
+    const msg = normalizeSwarmBoardMessage(wrapped);
     return { type: "board.message", cursor: msg.seq, message: msg };
   }
   if (eventName === "node.update") {
     const node = normalizeSwarmTreeNode(candidate);
-    const cursor = readNum(candidate, "checkpointSeq", readNum(candidate, "cursor", 0));
+    const cursor = Math.max(
+      0,
+      Math.floor(readNum(candidate, "checkpointSeq", readNum(candidate, "cursor", 0))),
+    );
     return { type: "tree.upsert", cursor, node };
   }
   if (eventName === "mcp.activity") {
-    const seq = readNum(candidate, "seq", 0);
+    const seq = Math.max(0, Math.floor(readNum(candidate, "seq", 0)));
     const tool = readStr(candidate, "tool") || readStr(candidate, "method") || "mcp";
     const summary = readStr(candidate, "summary") || readStr(candidate, "text") || tool;
     const msg: SwarmBoardMessage = {
@@ -1991,17 +2423,126 @@ function parseNamedSseFrame(
     return { type: "board.message", cursor: seq, message: msg };
   }
   if (eventName === "halt") {
-    const cursor = readNum(candidate, "cursor", readNum(candidate, "seq", 0));
+    const cursor = Math.max(
+      0,
+      Math.floor(readNum(candidate, "cursor", readNum(candidate, "seq", 0))),
+    );
+    const updatedAt = readStr(candidate, "updatedAt");
     return {
       type: "ribbon.delta",
       cursor,
       ribbon: {
         state: "halted",
         activeAgents: 0,
-        ...(readStr(candidate, "updatedAt").length > 0
-          ? { updatedAt: readStr(candidate, "updatedAt") }
-          : {}),
+        ...(updatedAt.length > 0 ? { updatedAt } : {}),
       },
+    };
+  }
+  const evtType = ownField(candidate, "type");
+  if (evtType === "snapshot") {
+    const snapObj = readObj(candidate, "snapshot");
+    if (snapObj === undefined) return undefined;
+    const snapshot = normalizeSwarmProjectionSnapshot(snapObj);
+    return {
+      type: "snapshot",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      snapshot,
+    };
+  }
+  if (evtType === "ribbon.delta") {
+    const deltaObj = readObj(candidate, "ribbon");
+    if (deltaObj === undefined) return undefined;
+    const delta: SwarmRibbonDelta = {
+      ...(readStr(deltaObj, "title").length > 0 ? { title: readStr(deltaObj, "title") } : {}),
+      ...(ownField(deltaObj, "state") !== undefined
+        ? { state: normalizeSwarmLifecycleState(ownField(deltaObj, "state")) }
+        : {}),
+      ...(readOptNum(deltaObj, "totalAgents") !== undefined
+        ? { totalAgents: Math.max(0, Math.floor(readNum(deltaObj, "totalAgents", 0))) }
+        : {}),
+      ...(readOptNum(deltaObj, "activeAgents") !== undefined
+        ? { activeAgents: Math.max(0, Math.floor(readNum(deltaObj, "activeAgents", 0))) }
+        : {}),
+      ...(readOptNum(deltaObj, "doneAgents") !== undefined
+        ? { doneAgents: Math.max(0, Math.floor(readNum(deltaObj, "doneAgents", 0))) }
+        : {}),
+      ...(readOptNum(deltaObj, "failedAgents") !== undefined
+        ? { failedAgents: Math.max(0, Math.floor(readNum(deltaObj, "failedAgents", 0))) }
+        : {}),
+      ...(readObj(deltaObj, "computeMix") !== undefined
+        ? { computeMix: normalizeComputeMix(readObj(deltaObj, "computeMix")!) }
+        : {}),
+      ...(ownField(deltaObj, "spendMicroUsd") !== undefined
+        ? { spendMicroUsd: sanitizeMicroUsdString(ownField(deltaObj, "spendMicroUsd")) }
+        : {}),
+      ...(ownField(deltaObj, "budgetCapMicroUsd") !== undefined
+        ? { budgetCapMicroUsd: sanitizeMicroUsdString(ownField(deltaObj, "budgetCapMicroUsd")) }
+        : {}),
+      ...(readOptNum(deltaObj, "proofPassPct") !== undefined
+        ? { proofPassPct: clampPct(readNum(deltaObj, "proofPassPct", 0)) }
+        : {}),
+      ...(readOptNum(deltaObj, "activeLeases") !== undefined
+        ? { activeLeases: Math.max(0, Math.floor(readNum(deltaObj, "activeLeases", 0))) }
+        : {}),
+      ...(readOptNum(deltaObj, "leaseConflicts") !== undefined
+        ? { leaseConflicts: Math.max(0, Math.floor(readNum(deltaObj, "leaseConflicts", 0))) }
+        : {}),
+      ...(readObj(deltaObj, "merkleProof") !== undefined
+        ? { merkleProof: normalizeMerkleBadge(readObj(deltaObj, "merkleProof")) }
+        : {}),
+      ...(readStr(deltaObj, "updatedAt").length > 0
+        ? { updatedAt: readStr(deltaObj, "updatedAt") }
+        : {}),
+    };
+    return {
+      type: "ribbon.delta",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      ribbon: delta,
+    };
+  }
+  if (evtType === "tree.upsert") {
+    const nodeObj = readObj(candidate, "node");
+    if (nodeObj === undefined) return undefined;
+    return {
+      type: "tree.upsert",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      node: normalizeSwarmTreeNode(nodeObj),
+    };
+  }
+  if (evtType === "board.message") {
+    const msgObj = readObj(candidate, "message");
+    if (msgObj === undefined) return undefined;
+    return {
+      type: "board.message",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      message: normalizeSwarmBoardMessage(msgObj),
+    };
+  }
+  if (evtType === "worker.upsert") {
+    const workerObj = readObj(candidate, "worker");
+    if (workerObj === undefined) return undefined;
+    return {
+      type: "worker.upsert",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      worker: normalizeSwarmWorkerRow(workerObj),
+    };
+  }
+  if (evtType === "lease.upsert") {
+    const leaseObj = readObj(candidate, "lease");
+    if (leaseObj === undefined) return undefined;
+    return {
+      type: "lease.upsert",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      lease: normalizeSwarmLeaseRow(leaseObj),
+    };
+  }
+  if (evtType === "merkle.verified") {
+    const proofObj = readObj(candidate, "merkleProof");
+    if (proofObj === undefined) return undefined;
+    return {
+      type: "merkle.verified",
+      cursor: Math.max(0, Math.floor(readNum(candidate, "cursor", 0))),
+      merkleProof: normalizeMerkleBadge(proofObj),
     };
   }
   return undefined;
@@ -2009,36 +2550,31 @@ function parseNamedSseFrame(
 
 export function parseSwarmSseChunk(rawChunk: string): readonly SwarmProjectionStreamEvent[] {
   const parsed: SwarmProjectionStreamEvent[] = [];
-  const frames = rawChunk.split(/\r?\n\r?\n/u);
-  for (const frame of frames) {
-    let eventName: string | undefined;
-    const dataLines: string[] = [];
-    for (const line of frame.split(/\r?\n/u)) {
-      if (line.startsWith("event:")) {
-        eventName = line.slice("event:".length).trim();
-      } else if (line.startsWith("data:")) {
-        dataLines.push(line.slice("data:".length).trimStart());
-      }
-    }
-    if (dataLines.length === 0) continue;
-    const payload = dataLines.join("\n").trim();
-    if (payload.length === 0 || payload === "[DONE]") continue;
-    try {
-      const candidate: unknown = JSON.parse(payload);
-      if (candidate !== null && typeof candidate === "object") {
-        const evt = parseNamedSseFrame(eventName, candidate);
-        if (evt !== undefined) {
-          parsed.push(evt);
+  const parser = new FrameParser(
+    (frame) => {
+      const payload = frame.data.trim();
+      if (payload.length === 0 || payload === "[DONE]") return;
+      try {
+        const candidate: unknown = JSON.parse(payload);
+        if (candidate !== null && typeof candidate === "object" && !Array.isArray(candidate)) {
+          const eventName = frame.event === "message" ? undefined : frame.event;
+          const evt = parseNamedSseFrame(eventName, candidate);
+          if (evt !== undefined) {
+            parsed.push(evt);
+          }
         }
+      } catch {
+        // Ignore malformed/partial SSE JSON payloads.
       }
-    } catch {
-      // Ignore malformed/partial SSE frames; caller buffers incomplete tail chunks.
-    }
-  }
+    },
+    () => undefined,
+    () => new Error("Swarm fabric SSE event exceeds 1 MiB limit."),
+  );
+  parser.push(rawChunk);
   return parsed;
 }
 
-/** Generate copy-paste MCP client configs for the Omega Swarm MCP server (27+ tools). */
+/** Generate copy-paste MCP client configs for the Omega Swarm MCP server (35 tools). */
 export function buildSwarmMcpClientConfigs(
   options: { readonly command?: string; readonly fabricBaseUrl?: string } = {},
 ): readonly SwarmMcpClientConfig[] {
@@ -2074,7 +2610,7 @@ export function buildSwarmMcpClientConfigs(
     {
       client: "codex",
       displayName: "Codex CLI",
-      configPath: "~/.codex/mcp.json",
+      configPath: "~/.codex/config.toml",
       toolCount: SWARM_MCP_TOOL_COUNT,
       config: sharedServer,
     },
@@ -2099,6 +2635,7 @@ export interface SwarmFabricHttpClientOptions {
   readonly baseUrl: string;
   readonly bearerToken?: string;
   readonly fetchImpl?: typeof fetch;
+  readonly requestTimeoutMs?: number;
 }
 
 function normalizeBaseUrl(raw: string): string {
@@ -2107,6 +2644,46 @@ function normalizeBaseUrl(raw: string): string {
     clean = clean.slice(0, -1);
   }
   return clean;
+}
+
+function combineSignalWithTimeout(
+  caller: AbortSignal | undefined,
+  timeoutMs: number,
+): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return caller !== undefined ? AbortSignal.any([caller, timeout]) : timeout;
+}
+
+function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function readBoundedJson(response: Response, label: string): Promise<unknown> {
+  const rawText = await response.text();
+  if (Buffer.byteLength(rawText, "utf8") > MAX_RESPONSE_BYTES) {
+    throw new InvalidSwarmFabricResponseError(
+      `Swarm fabric response for ${label} exceeds ${MAX_RESPONSE_BYTES} bytes.`,
+    );
+  }
+  try {
+    return JSON.parse(rawText) as unknown;
+  } catch {
+    throw new InvalidSwarmFabricResponseError(`Swarm fabric returned invalid JSON for ${label}.`);
+  }
 }
 
 type SwarmsListResponse =
@@ -2132,11 +2709,16 @@ export function createSwarmFabricHttpClient(
     what: "Swarm fabric",
   });
   const authToken = ownField(options, "bearerToken");
+  const timeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
 
-  const makeHeaders = (accept: string): Record<string, string> => {
+  const makeHeaders = (
+    accept: string,
+    extra?: Readonly<Record<string, string>>,
+  ): Record<string, string> => {
     const headers: Record<string, string> = {
       accept,
       "content-type": "application/json",
+      ...extra,
     };
     if (typeof authToken === "string" && authToken.length > 0) {
       headers.authorization = `Bearer ${authToken}`;
@@ -2144,29 +2726,44 @@ export function createSwarmFabricHttpClient(
     return headers;
   };
 
-  const requestJson = async <T>(
+  const requestJson = async (
     method: "GET" | "POST",
     pathSuffix: string,
     body?: Record<string, unknown>,
-  ): Promise<T> => {
+    signal?: AbortSignal,
+  ): Promise<unknown> => {
+    if (signal?.aborted) {
+      throw new Error("Swarm fabric request cancelled.");
+    }
     const fullUrl = `${base}${SWARM_FABRIC_BASE_PATH}${pathSuffix}`;
     const response = await fetchFn(fullUrl, {
       method,
       headers: makeHeaders("application/json"),
+      signal: combineSignalWithTimeout(signal, timeoutMs),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
       throw new Error(`Swarm fabric HTTP ${response.status} on ${method} ${pathSuffix}`);
     }
-    return (await response.json()) as T;
+    return readBoundedJson(response, `${method} ${pathSuffix}`);
   };
 
   return {
-    async listSwarms() {
-      const payload = await requestJson<SwarmsListResponse>("GET", "/swarms");
-      const rawList = Array.isArray(payload) ? payload : ownField(payload, "swarms");
-      if (!Array.isArray(rawList)) return [];
-      return rawList.map(normalizeSwarmRibbon);
+    async listSwarms(opts) {
+      const payload = (await requestJson("GET", "/swarms", undefined, opts?.signal)) as
+        | SwarmsListResponse
+        | unknown;
+      const rawList = Array.isArray(payload)
+        ? payload
+        : payload !== null && typeof payload === "object"
+          ? ownField(payload, "swarms")
+          : undefined;
+      if (!Array.isArray(rawList)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /swarms response: expected an array.",
+        );
+      }
+      return rawList.map((item) => normalizeSwarmRibbon(item));
     },
 
     async fetchTree(swarmId, opts) {
@@ -2175,47 +2772,106 @@ export function createSwarmFabricHttpClient(
       if (opts?.parentId !== undefined) params.set("parentId", opts.parentId);
       if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
       const qs = params.toString();
-      const raw = await requestJson<unknown>(
+      const raw = await requestJson(
         "GET",
         `/swarms/${pathSegment(swarmId)}/tree${qs.length > 0 ? `?${qs}` : ""}`,
+        undefined,
+        opts?.signal,
       );
       return normalizeSwarmProjectionSnapshot(raw);
+    },
+
+    async fetchBoard(swarmId, opts) {
+      const params = new URLSearchParams();
+      if (opts?.since !== undefined) params.set("since", String(opts.since));
+      if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+      const qs = params.toString();
+      const raw = await requestJson(
+        "GET",
+        `/swarms/${pathSegment(swarmId)}/board${qs.length > 0 ? `?${qs}` : ""}`,
+        undefined,
+        opts?.signal,
+      );
+      const rawList = Array.isArray(raw)
+        ? raw
+        : raw !== null && typeof raw === "object"
+          ? ownField(raw, "messages")
+          : undefined;
+      if (!Array.isArray(rawList)) return [];
+      return rawList
+        .filter((m): m is object => m !== null && typeof m === "object" && !Array.isArray(m))
+        .slice(-MAX_BOARD_MESSAGES)
+        .map(normalizeSwarmBoardMessage);
     },
 
     async scaleSwarm(swarmId, targetAgents, opts) {
       const optPool = opts !== undefined ? ownField(opts, "pool") : undefined;
       const optDryRun = opts !== undefined ? ownField(opts, "dryRun") : undefined;
-      const raw = await requestJson<unknown>("POST", `/swarms/${pathSegment(swarmId)}/scale`, {
-        targetAgents,
-        targetAgentCount: targetAgents,
-        ...(optPool !== undefined ? { pool: optPool } : {}),
-        ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
-      });
-      if (
-        raw !== null &&
-        typeof raw === "object" &&
-        typeof ownField(raw, "applied") === "boolean"
-      ) {
-        return raw as SwarmScaleResult;
+      const raw = await requestJson(
+        "POST",
+        `/swarms/${pathSegment(swarmId)}/scale`,
+        {
+          targetAgents,
+          targetAgentCount: targetAgents,
+          ...(optPool !== undefined ? { pool: optPool } : {}),
+          ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
+        },
+        opts?.signal,
+      );
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /scale response: expected an object.",
+        );
       }
-      const wrappedSwarm =
-        raw !== null && typeof raw === "object" ? readObj(raw, "swarm") : undefined;
-      const ribbon = normalizeSwarmRibbon(wrappedSwarm ?? raw);
+      if (typeof ownField(raw, "applied") === "boolean") {
+        const mixObj = readObj(raw, "computeMix");
+        return {
+          swarmId: readStr(raw, "swarmId") || swarmId,
+          previousAgents: Math.max(0, Math.floor(readNum(raw, "previousAgents", 0))),
+          targetAgents: Math.max(0, Math.floor(readNum(raw, "targetAgents", targetAgents))),
+          computeMix:
+            mixObj !== undefined
+              ? normalizeComputeMix(mixObj)
+              : { arm64: 0, cloud: 0, e2b: 0, shared: targetAgents },
+          estimatedBurnMicroUsdPerMin: sanitizeMicroUsdString(
+            ownField(raw, "estimatedBurnMicroUsdPerMin"),
+          ),
+          applied: ownField(raw, "applied") === true,
+          mode: ownField(raw, "mode") === "plan" ? "plan" : "live",
+        };
+      }
+      const wrappedSwarm = readObj(raw, "swarm");
+      if (wrappedSwarm === undefined) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /scale response: missing confirmation.",
+        );
+      }
+      const ribbon = normalizeSwarmRibbon(wrappedSwarm);
       return {
         swarmId: ribbon.swarmId,
         previousAgents: 0,
         targetAgents: ribbon.totalAgents > 0 ? ribbon.totalAgents : targetAgents,
         computeMix: ribbon.computeMix,
         estimatedBurnMicroUsdPerMin: "0",
-        applied: optDryRun !== true,
+        applied: optDryRun !== true && ribbon.totalAgents === targetAgents,
         mode: "live",
       };
     },
 
-    async listNodes() {
-      const payload = await requestJson<NodesListResponse>("GET", "/nodes");
-      const rawList = Array.isArray(payload) ? payload : ownField(payload, "nodes");
-      if (!Array.isArray(rawList)) return [];
+    async listNodes(opts) {
+      const payload = (await requestJson("GET", "/nodes", undefined, opts?.signal)) as
+        | NodesListResponse
+        | unknown;
+      const rawList = Array.isArray(payload)
+        ? payload
+        : payload !== null && typeof payload === "object"
+          ? ownField(payload, "nodes")
+          : undefined;
+      if (!Array.isArray(rawList)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /nodes response: expected an array.",
+        );
+      }
       const out: SwarmComputeNodeRow[] = [];
       for (const item of rawList) {
         const normalized = normalizeSwarmComputeNode(item);
@@ -2224,10 +2880,20 @@ export function createSwarmFabricHttpClient(
       return out;
     },
 
-    async listOrgs() {
-      const payload = await requestJson<OrgsListResponse>("GET", "/orgs");
-      const rawList = Array.isArray(payload) ? payload : ownField(payload, "orgs");
-      if (!Array.isArray(rawList)) return [];
+    async listOrgs(opts) {
+      const payload = (await requestJson("GET", "/orgs", undefined, opts?.signal)) as
+        | OrgsListResponse
+        | unknown;
+      const rawList = Array.isArray(payload)
+        ? payload
+        : payload !== null && typeof payload === "object"
+          ? ownField(payload, "orgs")
+          : undefined;
+      if (!Array.isArray(rawList)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /orgs response: expected an array.",
+        );
+      }
       const out: SwarmOrgBlueprint[] = [];
       for (const item of rawList) {
         const normalized = normalizeSwarmOrgBlueprint(item);
@@ -2237,183 +2903,351 @@ export function createSwarmFabricHttpClient(
     },
 
     async launchOrg(blueprintId, opts) {
-      const raw = await requestJson<unknown>(
+      const raw = await requestJson(
         "POST",
         `/orgs/${pathSegment(blueprintId)}/launch`,
         opts?.targetAgents !== undefined
           ? { targetAgents: opts.targetAgents, targetAgentCount: opts.targetAgents }
           : {},
+        opts?.signal,
       );
-      const wrapped = raw !== null && typeof raw === "object" ? readObj(raw, "swarm") : undefined;
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /orgs/launch response: expected an object.",
+        );
+      }
+      const wrapped = readObj(raw, "swarm");
       return normalizeSwarmRibbon(wrapped ?? raw);
     },
 
-    async fetchMerkleProof(swarmId) {
-      const raw = await requestJson<unknown>("GET", `/swarms/${pathSegment(swarmId)}/merkle-proof`);
+    async fetchMerkleProof(swarmId, opts) {
+      const raw = await requestJson(
+        "GET",
+        `/swarms/${pathSegment(swarmId)}/merkle-proof`,
+        undefined,
+        opts?.signal,
+      );
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /merkle-proof response: expected an object.",
+        );
+      }
       return normalizeMerkleBadge(raw);
     },
 
-    async fetchMcpConfigs() {
-      const payload = await requestJson<McpConfigsResponse>("GET", "/mcp/configs");
-      if (Array.isArray(payload)) return payload;
-      const configs = ownField(payload, "configs");
-      return Array.isArray(configs) ? (configs as readonly SwarmMcpClientConfig[]) : [];
+    async fetchMcpConfigs(opts) {
+      const payload = (await requestJson("GET", "/mcp/configs", undefined, opts?.signal)) as
+        | McpConfigsResponse
+        | unknown;
+      const rawList = Array.isArray(payload)
+        ? payload
+        : payload !== null && typeof payload === "object"
+          ? ownField(payload, "configs")
+          : undefined;
+      if (!Array.isArray(rawList)) return [];
+      return rawList as readonly SwarmMcpClientConfig[];
     },
 
     async forkSwarm(swarmId, fromSeq, opts) {
-      const raw = await requestJson<unknown>("POST", "/fork", {
-        swarmId,
-        fromSeq,
-        atSeq: fromSeq,
-        ...(opts?.goal !== undefined ? { goal: opts.goal, objective: opts.goal } : {}),
-      });
-      if (
-        raw !== null &&
-        typeof raw === "object" &&
-        typeof ownField(raw, "applied") === "boolean"
-      ) {
-        return raw as SwarmForkResult;
+      const raw = await requestJson(
+        "POST",
+        "/fork",
+        {
+          swarmId,
+          fromSeq,
+          atSeq: fromSeq,
+          ...(opts?.goal !== undefined ? { goal: opts.goal, objective: opts.goal } : {}),
+        },
+        opts?.signal,
+      );
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /fork response: expected an object.",
+        );
       }
-      if (raw !== null && typeof raw === "object") {
-        const forkedSwarmId = readStr(raw, "forkedSwarmId") || `${swarmId}-fork-${fromSeq}`;
-        const wrapped = readObj(raw, "swarm");
-        const merkleAnchor =
-          (wrapped !== undefined ? readStr(wrapped, "merkleRootHash") : "") ||
-          computeMerkleRootHex([forkedSwarmId]).slice(0, 12);
+      if (typeof ownField(raw, "applied") === "boolean") {
         return {
-          parentSwarmId: readStr(raw, "sourceSwarmId") || swarmId,
-          forkedSwarmId,
-          fromSeq: readNum(raw, "forkSeq", fromSeq),
-          inheritedMessages: readNum(raw, "reusedReceiptCount", 0),
-          merkleAnchor: merkleAnchor.slice(0, 12),
-          goal: opts?.goal ?? "counterfactual branch",
-          applied: true,
-          mode: "live",
+          parentSwarmId: readStr(raw, "parentSwarmId") || swarmId,
+          forkedSwarmId: readStr(raw, "forkedSwarmId") || `${swarmId}-fork-${fromSeq}`,
+          fromSeq: Math.max(0, Math.floor(readNum(raw, "fromSeq", fromSeq))),
+          inheritedMessages: Math.max(0, Math.floor(readNum(raw, "inheritedMessages", 0))),
+          merkleAnchor: readStr(raw, "merkleAnchor") || "—",
+          goal: readStr(raw, "goal") || opts?.goal || "counterfactual branch",
+          applied: ownField(raw, "applied") === true,
+          mode: ownField(raw, "mode") === "plan" ? "plan" : "live",
         };
       }
-      return raw as SwarmForkResult;
+      const forkedSwarmId = readStr(raw, "forkedSwarmId");
+      if (forkedSwarmId.length === 0) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /fork response: missing forkedSwarmId.",
+        );
+      }
+      const wrapped = readObj(raw, "swarm");
+      const rawRoot = wrapped !== undefined ? readStr(wrapped, "merkleRootHash") : "";
+      const merkleAnchor = rawRoot.length > 0 ? rawRoot.slice(0, 12) : "—";
+      return {
+        parentSwarmId: readStr(raw, "sourceSwarmId") || swarmId,
+        forkedSwarmId,
+        fromSeq: Math.max(0, Math.floor(readNum(raw, "forkSeq", fromSeq))),
+        inheritedMessages: Math.max(0, Math.floor(readNum(raw, "reusedReceiptCount", 0))),
+        merkleAnchor,
+        goal: opts?.goal ?? "counterfactual branch",
+        applied: true,
+        mode: "live",
+      };
     },
 
     async evolveSwarm(swarmId, opts) {
-      const raw = await requestJson<unknown>("POST", "/evolve", {
-        swarmId,
-        ...(opts?.generations !== undefined ? { generations: opts.generations } : {}),
-        ...(opts?.goal !== undefined ? { goal: opts.goal } : {}),
-      });
-      if (
-        raw !== null &&
-        typeof raw === "object" &&
-        typeof ownField(raw, "applied") === "boolean"
-      ) {
-        return raw as SwarmEvolveResult;
+      const raw = await requestJson(
+        "POST",
+        "/evolve",
+        {
+          swarmId,
+          ...(opts?.generations !== undefined ? { generations: opts.generations } : {}),
+          ...(opts?.goal !== undefined ? { goal: opts.goal } : {}),
+        },
+        opts?.signal,
+      );
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /evolve response: expected an object.",
+        );
       }
-      if (raw !== null && typeof raw === "object") {
+      if (typeof ownField(raw, "applied") === "boolean") {
         const rawMuts = ownField(raw, "mutations");
         const mutations = Array.isArray(rawMuts)
-          ? rawMuts
-              .map((m) => {
-                if (typeof m === "string") return m;
-                if (m !== null && typeof m === "object") {
-                  const kind = readStr(m, "kind");
-                  const rationale = readStr(m, "rationale");
-                  return rationale.length > 0 ? `${kind}: ${rationale}` : kind;
-                }
-                return "";
-              })
-              .filter((s) => s.length > 0)
+          ? rawMuts.filter((m): m is string => typeof m === "string").map(cleanRemoteText)
           : [];
         return {
           swarmId: readStr(raw, "swarmId") || swarmId,
-          generation: opts?.generations ?? 1,
-          goal: opts?.goal ?? "evolve org genome",
+          generation: Math.max(1, Math.floor(readNum(raw, "generation", opts?.generations ?? 1))),
+          goal: readStr(raw, "goal") || opts?.goal || "evolve org genome",
           mutations,
-          projectedSpeedupPct: mutations.length > 0 ? 15 : 0,
-          merkleRoot: readStr(raw, "proposalId") || computeMerkleRootHex([swarmId]).slice(0, 12),
-          applied: ownField(raw, "status") === "applied",
-          mode: "live",
+          projectedSpeedupPct: clampPct(readNum(raw, "projectedSpeedupPct", 0)),
+          merkleRoot: readStr(raw, "merkleRoot") || "—",
+          applied: ownField(raw, "applied") === true,
+          mode: ownField(raw, "mode") === "plan" ? "plan" : "live",
         };
       }
-      return raw as SwarmEvolveResult;
+      const rawMuts = ownField(raw, "mutations");
+      const mutations = Array.isArray(rawMuts)
+        ? rawMuts
+            .map((m) => {
+              if (typeof m === "string") return cleanRemoteText(m);
+              if (m !== null && typeof m === "object" && !Array.isArray(m)) {
+                const kind = readStr(m, "kind");
+                const rationale = readStr(m, "rationale");
+                return rationale.length > 0 ? `${kind}: ${rationale}` : kind;
+              }
+              return "";
+            })
+            .filter((s) => s.length > 0)
+        : [];
+      const rawRoot = readStr(raw, "merkleRootHash");
+      return {
+        swarmId: readStr(raw, "swarmId") || swarmId,
+        generation: opts?.generations ?? 1,
+        goal: opts?.goal ?? "evolve org genome",
+        mutations,
+        projectedSpeedupPct: mutations.length > 0 ? 15 : 0,
+        merkleRoot: rawRoot.length > 0 ? rawRoot.slice(0, 12) : "—",
+        applied: ownField(raw, "status") === "applied",
+        mode: "live",
+      };
     },
 
     async raceSwarm(swarmId, opts) {
-      const raw = await requestJson<unknown>("POST", "/race", {
-        swarmId,
-        ...(opts?.candidates !== undefined ? { candidates: opts.candidates } : {}),
-        ...(opts?.goal !== undefined ? { goal: opts.goal, objective: opts.goal } : {}),
-      });
-      if (
-        raw !== null &&
-        typeof raw === "object" &&
-        typeof ownField(raw, "applied") === "boolean"
-      ) {
-        return raw as SwarmRaceResult;
+      const raw = await requestJson(
+        "POST",
+        "/race",
+        {
+          swarmId,
+          ...(opts?.candidates !== undefined ? { candidates: opts.candidates } : {}),
+          ...(opts?.goal !== undefined ? { goal: opts.goal, objective: opts.goal } : {}),
+        },
+        opts?.signal,
+      );
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /race response: expected an object.",
+        );
       }
-      if (raw !== null && typeof raw === "object") {
-        const winnerId = readStr(raw, "winnerCandidateId") || readStr(raw, "winnerId") || "";
-        const rootHex = readStr(raw, "merkleRootHash") || computeMerkleRootHex([swarmId]);
-        const rawCands = ownField(raw, "candidates");
-        const candidates: SwarmRaceCandidate[] = Array.isArray(rawCands)
-          ? rawCands
-              .filter((c): c is object => c !== null && typeof c === "object")
-              .map((c) => {
-                const candidateId = readStr(c, "candidateId") || "cand";
-                return {
-                  candidateId,
-                  topology: readStr(c, "strategy") || readStr(c, "label") || "candidate",
-                  proofScore: readNum(c, "verifierScore", 0),
-                  spendMicroUsd: readStr(c, "spentMicroUsd", "0"),
-                  merkleShortRoot: rootHex.slice(0, 12),
-                  winner: candidateId === winnerId || ownField(c, "status") === "winner",
-                };
-              })
-          : [];
-        return {
-          swarmId: readStr(raw, "swarmId") || swarmId,
-          goal: readStr(raw, "objective") || opts?.goal || "speculative race",
-          candidates,
-          winnerId: winnerId || candidates.find((c) => c.winner)?.candidateId || "",
-          applied: true,
-          mode: "live",
-        };
+      const rawCands = ownField(raw, "candidates");
+      const hasAppliedFlag = typeof ownField(raw, "applied") === "boolean";
+      const winnerId = readStr(raw, "winnerCandidateId") || readStr(raw, "winnerId");
+      if (!hasAppliedFlag && !Array.isArray(rawCands) && winnerId.length === 0) {
+        throw new InvalidSwarmFabricResponseError(
+          "Invalid swarm fabric /race response: missing race confirmation.",
+        );
       }
-      return raw as SwarmRaceResult;
+      const rootHex = readStr(raw, "merkleRootHash");
+      const fallbackShortRoot = rootHex.length > 0 ? rootHex.slice(0, 12) : "—";
+      const candidates: SwarmRaceCandidate[] = Array.isArray(rawCands)
+        ? rawCands
+            .filter((c): c is object => c !== null && typeof c === "object" && !Array.isArray(c))
+            .map((c) => {
+              const candidateId = readStr(c, "candidateId") || "cand";
+              return {
+                candidateId,
+                topology:
+                  readStr(c, "topology") ||
+                  readStr(c, "strategy") ||
+                  readStr(c, "label") ||
+                  "candidate",
+                proofScore: clampPct(readNum(c, "proofScore", readNum(c, "verifierScore", 0))),
+                spendMicroUsd: sanitizeMicroUsdString(
+                  ownField(c, "spendMicroUsd") ?? ownField(c, "spentMicroUsd"),
+                ),
+                merkleShortRoot: readStr(c, "merkleShortRoot") || fallbackShortRoot,
+                winner:
+                  ownField(c, "winner") === true ||
+                  (winnerId.length > 0 && candidateId === winnerId) ||
+                  ownField(c, "status") === "winner",
+              };
+            })
+        : [];
+      const confirmedApplied = hasAppliedFlag
+        ? ownField(raw, "applied") === true
+        : ownField(raw, "evcTriggered") !== false &&
+          (winnerId.length > 0 || candidates.length > 0);
+      return {
+        swarmId: readStr(raw, "swarmId") || swarmId,
+        goal: readStr(raw, "goal") || readStr(raw, "objective") || opts?.goal || "speculative race",
+        candidates,
+        winnerId: winnerId || candidates.find((c) => c.winner)?.candidateId || "",
+        applied: confirmedApplied,
+        mode: ownField(raw, "mode") === "plan" ? "plan" : "live",
+      };
     },
 
     async subscribeStream(swarmId, onEvent, opts) {
-      const streamPath = `/swarms/${pathSegment(swarmId)}/stream`;
+      const callerSignal = opts?.signal;
+      const maxReconnects = opts?.maxReconnects ?? DEFAULT_STREAM_MAX_RECONNECTS;
+      const reconnectDelayMs = opts?.reconnectDelayMs ?? DEFAULT_STREAM_RECONNECT_MS;
+      const idleTimeoutMs = opts?.idleTimeoutMs ?? DEFAULT_STREAM_IDLE_MS;
+      const params = new URLSearchParams();
+      if (opts?.zoom !== undefined) params.set("zoom", String(opts.zoom));
+      if (opts?.since !== undefined) params.set("since", String(opts.since));
+      const qs = params.toString();
+      const streamPath = `/swarms/${pathSegment(swarmId)}/stream${qs.length > 0 ? `?${qs}` : ""}`;
       const fullUrl = `${base}${SWARM_FABRIC_BASE_PATH}${streamPath}`;
-      const response = await fetchFn(fullUrl, {
-        method: "GET",
-        headers: makeHeaders("text/event-stream"),
-        ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
-      });
-      if (!response.ok) {
-        throw new Error(`Swarm fabric stream HTTP ${response.status} on ${swarmId}`);
-      }
-      if (response.body === null) {
-        return;
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+
+      let lastEventId: string | undefined;
+      let consecutiveEmptyDrops = 0;
+
       for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const boundary = buffer.lastIndexOf("\n\n");
-        if (boundary >= 0) {
-          const complete = buffer.slice(0, boundary + 2);
-          buffer = buffer.slice(boundary + 2);
-          for (const evt of parseSwarmSseChunk(complete)) {
-            onEvent(evt);
+        if (callerSignal?.aborted) return;
+        const connController = new AbortController();
+        const forwardAbort = (): void => {
+          connController.abort();
+        };
+        callerSignal?.addEventListener("abort", forwardAbort, { once: true });
+        let idleTimer: ReturnType<typeof setTimeout> | undefined;
+        let idledOut = false;
+        const armIdle = (): void => {
+          if (idleTimer !== undefined) clearTimeout(idleTimer);
+          idleTimer = setTimeout(() => {
+            idledOut = true;
+            connController.abort();
+          }, idleTimeoutMs);
+        };
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+        let deliveredInConn = false;
+        let sawCleanEof = false;
+
+        try {
+          armIdle();
+          const response = await fetchFn(fullUrl, {
+            method: "GET",
+            headers: makeHeaders(
+              "text/event-stream",
+              lastEventId !== undefined ? { "last-event-id": lastEventId } : undefined,
+            ),
+            signal: connController.signal,
+          });
+          if (!response.ok) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new Error(`Swarm fabric stream HTTP ${response.status} on ${swarmId}`);
           }
+          if (response.body === null) {
+            return;
+          }
+          reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          const parser = new FrameParser(
+            (frame) => {
+              deliveredInConn = true;
+              if (frame.id !== undefined) lastEventId = frame.id;
+              const payload = frame.data.trim();
+              if (payload.length === 0 || payload === "[DONE]") return;
+              try {
+                const candidate: unknown = JSON.parse(payload);
+                if (
+                  candidate !== null &&
+                  typeof candidate === "object" &&
+                  !Array.isArray(candidate)
+                ) {
+                  const eventName = frame.event === "message" ? undefined : frame.event;
+                  const evt = parseNamedSseFrame(eventName, candidate);
+                  if (evt !== undefined) {
+                    onEvent(evt);
+                  }
+                }
+              } catch {
+                // Ignore malformed SSE JSON payloads.
+              }
+            },
+            () => {
+              deliveredInConn = true;
+            },
+            () => new Error("Swarm fabric SSE event exceeds 1 MiB limit."),
+          );
+
+          for (;;) {
+            armIdle();
+            const chunk = await reader.read();
+            if (chunk.done) {
+              const tail = decoder.decode();
+              if (tail.length > 0) parser.push(tail);
+              parser.push("\n\n");
+              sawCleanEof = true;
+              break;
+            }
+            parser.push(decoder.decode(chunk.value, { stream: true }));
+          }
+        } catch (err) {
+          if (callerSignal?.aborted) return;
+          if (!idledOut && consecutiveEmptyDrops >= maxReconnects) {
+            throw err;
+          }
+          if (
+            !idledOut &&
+            err instanceof Error &&
+            err.message.includes("Swarm fabric stream HTTP")
+          ) {
+            throw err;
+          }
+          if (!idledOut && err instanceof Error && err.message.includes("exceeds 1 MiB")) {
+            throw err;
+          }
+        } finally {
+          if (idleTimer !== undefined) clearTimeout(idleTimer);
+          callerSignal?.removeEventListener("abort", forwardAbort);
+          connController.abort();
+          void reader?.cancel().catch(() => undefined);
         }
-      }
-      if (buffer.trim().length > 0) {
-        for (const evt of parseSwarmSseChunk(buffer)) {
-          onEvent(evt);
+
+        if (callerSignal?.aborted) return;
+        if (sawCleanEof && deliveredInConn && maxReconnects === 0) return;
+        if (sawCleanEof && maxReconnects <= 0) return;
+        if (sawCleanEof && !idledOut && opts?.maxReconnects === undefined) {
+          // Cleanly closed stream ends when caller did not opt into reconnects.
+          return;
         }
+        consecutiveEmptyDrops = deliveredInConn ? 1 : consecutiveEmptyDrops + 1;
+        if (consecutiveEmptyDrops > maxReconnects) return;
+        await delayWithSignal(reconnectDelayMs, callerSignal);
       }
     },
   };

@@ -56,7 +56,7 @@ const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
   "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/git", "/effort",
   "/think", "/fast", "/apex", "/plan", "/btw", "/delegate", "/compact", "/rewind",
   "/undo", "/redo", "/fork", "/verify", "/review", "/commit", "/branch",
-  "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task"
+  "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task", "/swarm"
 ]);
 
 export function offlineSlashRefusal(command: string): string | undefined {

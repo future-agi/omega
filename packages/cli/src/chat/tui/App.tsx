@@ -93,7 +93,7 @@ import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const ChangedFilesOverlay = lazy(() => import("./components/ChangedFilesOverlay.js").then((m) => ({ default: m.ChangedFilesOverlay })));
-const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay }))); const SwarmFabricWatchOverlay = lazy(() => import("./components/SwarmFabricBoardPanel.js").then((m) => ({ default: m.SwarmFabricWatchOverlay })));
+const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay }))); const SwarmFabricWatchOverlay = lazy(() => import("./components/SwarmFabricBoardPanel.js").then((m) => ({ default: m.SwarmFabricWatchOverlay }))); import { projectFromSocietyTree } from "./swarm-projection-client.js";
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
@@ -1433,7 +1433,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // always-on society view is a single calm line. `societyWatch` accumulates the per-member timeline by
   // folding EACH throttled society-tree snapshot (a lone snapshot only holds a member's LATEST line);
   // it resets when the run clears. Mounted like every overlay.
-  const [societyWatchOpen, setSocietyWatchOpen] = useState(false); const [swarmWatch, setSwarmWatch] = useState<{ readonly projection: import("./swarm-projection-client.js").SwarmProjectionSnapshot; readonly zoom: import("./swarm-projection-client.js").SwarmZoomLevel } | undefined>(undefined);
+  const [societyWatchOpen, setSocietyWatchOpen] = useState(false); const [swarmWatch, setSwarmWatch] = useState<{ readonly id: number; readonly projection: import("./swarm-projection-client.js").SwarmProjectionSnapshot; readonly zoom: import("./swarm-projection-client.js").SwarmZoomLevel; readonly liveSource?: { readonly client: import("./swarm-projection-client.js").SwarmFabricClient; readonly swarmId: string } } | undefined>(undefined);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
   // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
   // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
@@ -1468,7 +1468,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     hadSocietyTree.current = true;
-    setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
+    setSocietyWatch((prev) => foldSocietyWatch(prev, tree)); setSwarmWatch((prev) => prev !== undefined && prev.liveSource === undefined ? { ...prev, projection: projectFromSocietyTree(tree, { zoom: prev.zoom }) } : prev);
   }, [state.societyTree]);
   // A swarm that stops producing events triggers no render, so the stall watchdog is also checked on a coarse timer
   // while the live tree has running members; the summary line then shows the no-progress alarm.
@@ -2273,7 +2273,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onSocietyBoardEvent: (event) => {
         applySocietyBoardEvent(event);
       },
-      onSwarmWatch: (projection, zoom) => { flushStream(); setSwarmWatch({ projection, zoom }); }, onSocietyTree: (tree) => {
+      onSwarmWatch: (projection, zoom, liveSource) => { flushStream(); setSwarmWatch((prev) => ({ id: (prev?.id ?? 0) + 1, projection, zoom, ...(liveSource !== undefined ? { liveSource } : {}) })); }, onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
         // W2-04 — fold the execution-event tree into the anchored todo checklist. Only a real
@@ -2838,7 +2838,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && plainScreen === undefined && (pagerOpen || changedFiles !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || swarmWatch !== undefined || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && plainScreen === undefined && (pagerOpen || changedFiles !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -5977,7 +5977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   return (
     <TuiCrashBoundary
       recoverOnce
-      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})} exitText={() => exitEpilogueRef.current().join("")} {...(plainPart === undefined ? {} : { onFallback: plainPart.onFallback, fallback: () => plainPart.draw(approvalCard, { live: liveStreamStore, tools: state.tools, busy: state.status.busy || pendingTurnSubmit, statusLabel: state.status.statusLabel, queued: queuedCount, columns: cols, rows, fullscreen, regionRef: liveBudget.rootRef, menuOpen, hint: ctrlCExitHint ? "press Ctrl-C again to exit" : undefined, draft: composerDraft, onType: appendStrayText, onErase: eraseStrayText, onSubmit: stableComposerSubmit }) })}
+      onCrash={(detail, error, recoverable) => { setSwarmWatch(undefined); onRenderCrash?.(detail, error, recoverable); }} exitText={() => exitEpilogueRef.current().join("")} {...(plainPart === undefined ? {} : { onFallback: plainPart.onFallback, fallback: () => plainPart.draw(approvalCard, { live: liveStreamStore, tools: state.tools, busy: state.status.busy || pendingTurnSubmit, statusLabel: state.status.statusLabel, queued: queuedCount, columns: cols, rows, fullscreen, regionRef: liveBudget.rootRef, menuOpen, hint: ctrlCExitHint ? "press Ctrl-C again to exit" : undefined, draft: composerDraft, onType: appendStrayText, onErase: eraseStrayText, onSubmit: stableComposerSubmit }) })}
     >
       {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
           the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
@@ -7201,7 +7201,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onClose={() => setSocietyWatchOpen(false)}
         /></Suspense>
       ) : swarmWatch !== undefined ? (
-        <Suspense fallback={null}><SwarmFabricWatchOverlay theme={theme} projection={swarmWatch.projection} initialZoom={swarmWatch.zoom} maxRows={Math.max(8, rows - 8)} onClose={() => setSwarmWatch(undefined)} /></Suspense>
+        <Suspense fallback={null}><SwarmFabricWatchOverlay key={swarmWatch.id} theme={theme} projection={swarmWatch.projection} initialZoom={swarmWatch.zoom} maxRows={Math.max(8, rows - 8)} {...(swarmWatch.liveSource !== undefined ? { liveClient: swarmWatch.liveSource.client, liveSwarmId: swarmWatch.liveSource.swarmId } : {})} onClose={() => setSwarmWatch(undefined)} /></Suspense>
       ) : (
         <>
           {queuedItems.length > 0 ? (

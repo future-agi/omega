@@ -8542,7 +8542,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         for (const failedTurn of session.history.flatMap((message) => chatFailedTurnOf(message) ?? []).slice(-TUI_RECENT_FAILURE_LIMIT)) {
           recentFailures.push({ stage: "turn.error", detail: failedTurnCard(failedTurn).split("\n", 1)[0]! });
         }
-        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
+        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { latestSocietyTree = undefined; if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
         const restoredQueueItems = queuePersistence.begin(
           session.sessionStore, session.sessionRecord.id, session.restoredTuiTurnQueue
         );
@@ -9227,7 +9227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack,
           editRedoStack: structuredEditRedoStack,
-          onClearEditUndoStack: () => { shellWriteTurns.length = 0; }, onNewChat: (previous, next) => { if (previous === next) chatShellJobs.setAside(previous); },
+          onClearEditUndoStack: () => { shellWriteTurns.length = 0; }, onNewChat: (previous, next) => { latestSocietyTree = undefined; if (previous === next) chatShellJobs.setAside(previous); },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
           onSessionDeleted: notifySessionDeleted,
@@ -9241,7 +9241,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts, onTaskTreeStarted: (ids) => { for (const id of ids) taskTreesStartedHere.add(id); },
           getProviderUsageStatus: () => lastProviderUsageStatus,
           getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
-          getSocietyLanes: () => societyLaneTree.summary(), getSocietyTree: () => latestSocietyTree, onOpenSwarmWatch: (projection, zoom) => { handlers?.onSwarmWatch?.(projection, zoom); },
+          getSocietyLanes: () => societyLaneTree.summary(), getSocietyTree: () => latestSocietyTree, onOpenSwarmWatch: (projection, zoom, liveSource) => { handlers?.onSwarmWatch?.(projection, zoom, liveSource); },
           persistPinnedContexts: () => persistPinnedContexts(session.sessionStore, resolveLiveChatSessionRecordId(session.sessionStore, session.sessionRecord.id), pinnedContexts),
           healthRuntime,
           // W1-03 — /queue (and the /now·/activity chips) read + mutate the REAL TUI queue: the same
@@ -11725,7 +11725,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // The run settled (or threw): a held tree must never land after the settled one below.
               societyTreeThrottle.cancel();
             });
-            if (signal.aborted || !ownsTurn()) return;
+            if (signal.aborted || !ownsTurn()) { latestSocietyTree = society.tree; return; }
             if (!signal.aborted) {
               turnCandidateReconciliation = society.candidateReconciliation;
               candidateResolutionRequired = candidateResolutionEnabled && (

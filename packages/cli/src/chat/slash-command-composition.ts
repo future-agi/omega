@@ -121,7 +121,7 @@ import type { OrchestrationRunRegistry } from "./orchestration-script-registry.j
 import { createOrchestrationScriptSlashCommands } from "./orchestration-script-slash.js";
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createClaimsSlashCommand } from "./claims-surface.js";
-import { createSwarmSlashCommand } from "./swarm-command-surface.js"; import type { SwarmProjectionSnapshot, SwarmZoomLevel } from "./tui/swarm-projection-client.js"; import type { SocietyTree } from "../society/contract.js";
+import { createSwarmSlashCommand, type SwarmWatchLiveSource } from "./swarm-command-surface.js"; import type { SwarmProjectionSnapshot, SwarmZoomLevel } from "./tui/swarm-projection-client.js"; import type { SocietyTree } from "../society/contract.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
@@ -361,7 +361,7 @@ export interface ChatSlashCompositionInput {
   /** External issue trackers surfaced by `/tasks` alongside native background lanes. */
   readonly taskSources?: readonly ChatTaskSource[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
-  readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined; readonly getSocietyTree?: () => SocietyTree | undefined; readonly onOpenSwarmWatch?: (projection: SwarmProjectionSnapshot, zoom: SwarmZoomLevel) => void;
+  readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined; readonly getSocietyTree?: () => SocietyTree | undefined; readonly onOpenSwarmWatch?: (projection: SwarmProjectionSnapshot, zoom: SwarmZoomLevel, liveSource?: SwarmWatchLiveSource) => void;
   readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[]; readonly onTaskTreeStarted?: (receiptIds: readonly string[]) => void; // of a tree `/task-tree run` just started
   readonly pinnedContexts: ChatPinnedContext[];
   readonly persistPinnedContexts?: () => Promise<void>;
@@ -2522,7 +2522,7 @@ export function createChatSlashComposition(
       json: input.json,
       workspaceRoot: input.workspaceRoot,
       getModel: input.getModel,
-      ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}), ...(input.getSocietyTree !== undefined ? { getSocietyTree: input.getSocietyTree } : {}), ...(input.onOpenSwarmWatch !== undefined ? { onOpenWatch: input.onOpenSwarmWatch } : {}),
+      ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}), ...(input.getSocietyTree !== undefined ? { getSocietyTree: input.getSocietyTree } : {}), ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}), ...(input.onOpenSwarmWatch !== undefined ? { onOpenWatch: input.onOpenSwarmWatch } : {}),
     }),
     taskTree: taskTreeSlashCommand,
     process: processSlashCommand,

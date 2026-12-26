@@ -6,12 +6,13 @@
  * `SocietyBoardView` into the unified hyperscale `SwarmProjectionSnapshot` contract shared with
  * Console `/workspace/swarms/fabric/*`.
  */
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Box, Text, useInput } from "ink";
 import type { SocietyBoardView } from "@omega/studio-protocol";
 import type { WithTheme } from "../types.js";
 import type { SocietyTree } from "../../../society/contract.js";
 import {
+  applySwarmProjectionEvent,
   buildVisibleOrgRows,
   formatCompactCount,
   formatMicroUsd,
@@ -20,6 +21,7 @@ import {
   type SwarmBoardBadge,
   type SwarmBoardMessage,
   type SwarmCommandRibbon,
+  type SwarmFabricClient,
   type SwarmFileLeaseRow,
   type SwarmNodeState,
   type SwarmOrgTreeNode,
@@ -28,6 +30,7 @@ import {
   type SwarmWorkerRow,
   type SwarmZoomLevel,
 } from "../swarm-projection-client.js";
+import { windowAround } from "./SocietyWatchOverlay.js";
 
 function nodeStateGlyph(state: SwarmNodeState): string {
   switch (state) {
@@ -130,6 +133,9 @@ export function SwarmCommandRibbonRow({
   const countLabel = `${formatCompactCount(ribbon.totalAgents)} agent${ribbon.totalAgents === 1 ? "" : "s"}`;
   const stateColor =
     ribbon.failedAgents > 0 ? theme.danger : ribbon.activeAgents > 0 ? theme.accent : theme.success;
+  const proofLabel = Number.isFinite(ribbon.proofPassPct)
+    ? `${ribbon.proofPassPct.toFixed(1)}% proved`
+    : "— proved";
 
   return (
     <Text>
@@ -142,7 +148,7 @@ export function SwarmCommandRibbonRow({
       </Text>
       <Text color={theme.muted}>{`  · ${formatComputeMixSummary(ribbon)}`}</Text>
       <Text color={theme.dim}>{`  · ${formatBurnSummary(ribbon)}`}</Text>
-      <Text color={theme.success}>{`  · ${ribbon.proofPassPct.toFixed(1)}% proved`}</Text>
+      <Text color={theme.success}>{`  · ${proofLabel}`}</Text>
       <Text color={merkleOk ? theme.success : theme.warn}>
         {`  · ◆ merkle:${ribbon.merkleProof.shortRoot} ${merkleOk ? "✓" : "✗"}`}
       </Text>
@@ -155,7 +161,10 @@ function OrgTreeRow({
   node,
   selected,
 }: WithTheme & { readonly node: SwarmOrgTreeNode; readonly selected: boolean }): ReactElement {
-  const indent = "  ".repeat(node.depth);
+  const safeDepth = Number.isFinite(node.depth)
+    ? Math.max(0, Math.min(32, Math.floor(node.depth)))
+    : 0;
+  const indent = "  ".repeat(safeDepth);
   const toggleGlyph = node.childCount > 0 ? (node.expanded ? "▾" : "▸") : "·";
   const countBadge = `(${formatCompactCount(node.agentCount)})`;
   const poolBadge =
@@ -169,7 +178,7 @@ function OrgTreeRow({
       <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
       <Text color={theme.dim}>{`${indent}${toggleGlyph} `}</Text>
       <Text color={nodeStateColor(theme, node.state)}>{`${nodeStateGlyph(node.state)} `}</Text>
-      <Text color={selected ? theme.accentBright : theme.text} bold={selected || node.depth === 0}>
+      <Text color={selected ? theme.accentBright : theme.text} bold={selected || safeDepth === 0}>
         {node.label}
       </Text>
       <Text color={theme.muted}>{` ${countBadge}`}</Text>
@@ -185,7 +194,9 @@ function OrgTreeRow({
 export interface SwarmOrgTreeViewProps extends WithTheme {
   readonly nodes: readonly SwarmOrgTreeNode[];
   readonly totalNodeCount: number;
+  readonly rootParentId?: string | null;
   readonly expandedIds?: ReadonlySet<string>;
+  readonly explicitExpansion?: boolean;
   readonly selectedIndex?: number;
   readonly maxRows?: number;
 }
@@ -195,7 +206,9 @@ export function SwarmOrgTreeView({
   theme,
   nodes,
   totalNodeCount,
+  rootParentId = null,
   expandedIds,
+  explicitExpansion = false,
   selectedIndex = -1,
   maxRows = 16,
 }: SwarmOrgTreeViewProps): ReactElement {
@@ -203,23 +216,41 @@ export function SwarmOrgTreeView({
     () => expandedIds ?? new Set(nodes.filter((n) => n.expanded).map((n) => n.id)),
     [expandedIds, nodes],
   );
-  const { rows, hiddenCount } = useMemo(
-    () => buildVisibleOrgRows(nodes, effectiveExpanded, maxRows, totalNodeCount),
-    [nodes, effectiveExpanded, maxRows, totalNodeCount],
+  const allExpanded = useMemo(
+    () =>
+      buildVisibleOrgRows(
+        nodes,
+        effectiveExpanded,
+        Math.max(maxRows, nodes.length),
+        totalNodeCount,
+        rootParentId,
+        explicitExpansion,
+      ),
+    [nodes, effectiveExpanded, maxRows, totalNodeCount, rootParentId, explicitExpansion],
+  );
+  const win = useMemo(() => {
+    const heights = allExpanded.rows.map(() => 1);
+    const focus = selectedIndex >= 0 ? Math.min(selectedIndex, Math.max(0, heights.length - 1)) : 0;
+    return windowAround(heights, focus, Math.max(1, maxRows));
+  }, [allExpanded.rows, selectedIndex, maxRows]);
+  const shownRows = allExpanded.rows.slice(win.start, win.end);
+  const hiddenCount = Math.max(
+    0,
+    Math.max(totalNodeCount, allExpanded.rows.length) - shownRows.length,
   );
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      {rows.map((node, idx) => (
+      {shownRows.map((node, idx) => (
         <OrgTreeRow
           key={`org:${node.id}`}
           theme={theme}
           node={node}
-          selected={idx === selectedIndex}
+          selected={win.start + idx === selectedIndex}
         />
       ))}
       {hiddenCount > 0 ? (
-        <Text color={theme.dim}>
+        <Text color={theme.dim} wrap="truncate-end">
           {`  … ${formatCompactCount(hiddenCount)} more nodes · Enter expands · 0/1/2 zoom`}
         </Text>
       ) : null}
@@ -236,7 +267,7 @@ function MessageRow({
       ? ` [${message.nodeHost}${message.arch !== undefined ? `/${message.arch}` : ""}]`
       : "";
   return (
-    <Text>
+    <Text wrap="truncate-end">
       <Text color={theme.dim}>{`  #${message.seq} `}</Text>
       <Text color={theme.accentBright} bold>
         {message.author}
@@ -257,7 +288,7 @@ function WorkerRow({
   worker,
 }: WithTheme & { readonly worker: SwarmWorkerRow }): ReactElement {
   return (
-    <Text>
+    <Text wrap="truncate-end">
       <Text
         color={nodeStateColor(theme, worker.state)}
       >{`  ${nodeStateGlyph(worker.state)} `}</Text>
@@ -284,7 +315,7 @@ function LeaseRow({
 }: WithTheme & { readonly lease: SwarmFileLeaseRow }): ReactElement {
   const conflictColor = lease.conflictCount > 0 ? theme.danger : theme.dim;
   return (
-    <Text>
+    <Text wrap="truncate-end">
       <Text color={theme.muted}>{`  ⚿ ${lease.pathPattern}`}</Text>
       <Text color={theme.dim}>{` (${lease.mode} · ${lease.holderId})`}</Text>
       {lease.conflictCount > 0 ? (
@@ -301,6 +332,7 @@ export interface SwarmSquadBoardViewProps extends WithTheme {
   readonly ribbon: SwarmCommandRibbon;
   readonly maxMessages?: number;
   readonly maxWorkers?: number;
+  readonly maxLeases?: number;
 }
 
 /** Zoom 2: Scoped `#seq` message board, active workers with compute badges, leases, and Merkle proof. */
@@ -310,15 +342,18 @@ export function SwarmSquadBoardView({
   ribbon,
   maxMessages = 8,
   maxWorkers = 8,
+  maxLeases = 6,
 }: SwarmSquadBoardViewProps): ReactElement {
   const shownMessages = board.messages.slice(-Math.max(1, maxMessages));
   const hiddenMessages = Math.max(0, board.totalMessages - shownMessages.length);
   const shownWorkers = board.workers.slice(0, Math.max(1, maxWorkers));
   const hiddenWorkers = Math.max(0, board.workers.length - shownWorkers.length);
+  const shownLeases = board.leases.slice(0, Math.max(1, maxLeases));
+  const hiddenLeases = Math.max(0, board.leases.length - shownLeases.length);
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text>
+      <Text wrap="truncate-end">
         <Text color={theme.highlight} bold>{`◈ board · ${board.squadLabel}`}</Text>
         <Text color={theme.dim}>
           {`  #${board.lastSeq} · ${board.totalMessages} msg${board.totalMessages === 1 ? "" : "s"} · ${board.workers.length} worker${board.workers.length === 1 ? "" : "s"} · ${board.leases.length} lease${board.leases.length === 1 ? "" : "s"}`}
@@ -357,19 +392,22 @@ export function SwarmSquadBoardView({
         )}
       </Box>
 
-      {board.leases.length > 0 ? (
+      {shownLeases.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
           <Text color={theme.muted} bold>
             {"  leases"}
           </Text>
-          {board.leases.map((lease) => (
+          {shownLeases.map((lease) => (
             <LeaseRow key={`lease:${lease.leaseId}`} theme={theme} lease={lease} />
           ))}
+          {hiddenLeases > 0 ? (
+            <Text color={theme.dim}>{`  … ${formatCompactCount(hiddenLeases)} more leases`}</Text>
+          ) : null}
         </Box>
       ) : null}
 
       <Box marginTop={1}>
-        <Text color={ribbon.merkleProof.verified ? theme.success : theme.warn}>
+        <Text color={ribbon.merkleProof.verified ? theme.success : theme.warn} wrap="truncate-end">
           {`  ◆ merkle:${ribbon.merkleProof.shortRoot} · ${ribbon.merkleProof.verifiedCount}/${ribbon.merkleProof.leafCount} leaves verified (${ribbon.merkleProof.algorithm})`}
         </Text>
       </Box>
@@ -385,10 +423,12 @@ export interface SwarmFabricBoardPanelProps extends WithTheme {
   readonly societyBoardView?: SocietyBoardView;
   readonly zoom?: SwarmZoomLevel;
   readonly expandedIds?: ReadonlySet<string>;
+  readonly explicitExpansion?: boolean;
   readonly selectedIndex?: number;
   readonly maxRows?: number;
   readonly maxMessages?: number;
   readonly maxWorkers?: number;
+  readonly maxLeases?: number;
 }
 
 /**
@@ -402,10 +442,12 @@ export function SwarmFabricBoardPanel({
   societyBoardView,
   zoom,
   expandedIds,
+  explicitExpansion = false,
   selectedIndex = -1,
   maxRows = 16,
   maxMessages = 8,
   maxWorkers = 8,
+  maxLeases = 6,
 }: SwarmFabricBoardPanelProps): ReactElement | null {
   const resolved = useMemo<SwarmProjectionSnapshot | undefined>(() => {
     if (projection !== undefined) return projection;
@@ -433,7 +475,9 @@ export function SwarmFabricBoardPanel({
           theme={theme}
           nodes={resolved.tree.nodes}
           totalNodeCount={resolved.tree.totalNodeCount}
+          rootParentId={resolved.tree.parentId}
           {...(expandedIds !== undefined ? { expandedIds } : {})}
+          explicitExpansion={explicitExpansion}
           selectedIndex={selectedIndex}
           maxRows={maxRows}
         />
@@ -445,6 +489,7 @@ export function SwarmFabricBoardPanel({
           ribbon={resolved.ribbon}
           maxMessages={maxMessages}
           maxWorkers={maxWorkers}
+          maxLeases={maxLeases}
         />
       ) : null}
     </Box>
@@ -455,6 +500,8 @@ export interface SwarmFabricWatchOverlayProps extends WithTheme {
   readonly projection: SwarmProjectionSnapshot;
   readonly initialZoom?: SwarmZoomLevel;
   readonly maxRows?: number;
+  readonly liveClient?: SwarmFabricClient;
+  readonly liveSwarmId?: string;
   readonly onClose: () => void;
 }
 
@@ -468,29 +515,82 @@ export function SwarmFabricWatchOverlay({
   projection,
   initialZoom,
   maxRows = 16,
+  liveClient,
+  liveSwarmId,
   onClose,
 }: SwarmFabricWatchOverlayProps): ReactElement {
+  const [liveProjection, setLiveProjection] = useState<SwarmProjectionSnapshot>(projection);
   const [zoom, setZoom] = useState<SwarmZoomLevel>(initialZoom ?? projection.zoom);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(
     () => new Set(projection.tree.nodes.filter((n) => n.expanded).map((n) => n.id)),
   );
+  const [explicitExpansion, setExplicitExpansion] = useState(false);
 
-  const visible = useMemo(
+  useEffect(() => {
+    setLiveProjection(projection);
+  }, [projection]);
+
+  useEffect(() => {
+    if (liveClient === undefined || liveSwarmId === undefined || liveSwarmId.length === 0) {
+      return;
+    }
+    const controller = new AbortController();
+    void liveClient
+      .subscribeStream(
+        liveSwarmId,
+        (evt) => {
+          if (controller.signal.aborted) return;
+          setLiveProjection((prev) => applySwarmProjectionEvent(prev, evt));
+        },
+        { signal: controller.signal, zoom, maxReconnects: 3 },
+      )
+      .catch(() => undefined);
+    return () => {
+      controller.abort();
+    };
+  }, [liveClient, liveSwarmId, zoom]);
+
+  const allVisible = useMemo(
     () =>
       buildVisibleOrgRows(
-        projection.tree.nodes,
+        liveProjection.tree.nodes,
         expandedIds,
-        maxRows,
-        projection.tree.totalNodeCount,
+        Math.max(maxRows, liveProjection.tree.nodes.length),
+        liveProjection.tree.totalNodeCount,
+        liveProjection.tree.parentId,
+        explicitExpansion,
       ),
-    [projection.tree.nodes, expandedIds, maxRows, projection.tree.totalNodeCount],
+    [
+      liveProjection.tree.nodes,
+      expandedIds,
+      maxRows,
+      liveProjection.tree.totalNodeCount,
+      liveProjection.tree.parentId,
+      explicitExpansion,
+    ],
   );
   const clampedSelection =
-    visible.rows.length > 0 ? Math.min(selectedIndex, visible.rows.length - 1) : 0;
+    allVisible.rows.length > 0 ? Math.min(selectedIndex, allVisible.rows.length - 1) : 0;
+
+  useEffect(() => {
+    if (selectedIndex !== clampedSelection) {
+      setSelectedIndex(clampedSelection);
+    }
+  }, [selectedIndex, clampedSelection]);
+
+  const budgetRows = Math.max(4, maxRows);
+  const zoom2Workers = Math.max(2, Math.floor((budgetRows - 6) / 3));
+  const zoom2Messages = Math.max(2, Math.floor((budgetRows - 6) / 2));
+  const zoom2Leases = Math.max(1, Math.min(4, budgetRows - zoom2Workers - zoom2Messages - 4));
 
   useInput((ch, key) => {
-    if (key.escape || ch === "q" || (key.ctrl && ch === "c")) {
+    if (key.escape || (key.ctrl && ch === "c")) {
+      onClose();
+      return;
+    }
+    if (key.ctrl || key.meta) return;
+    if (ch === "q") {
       onClose();
       return;
     }
@@ -508,28 +608,55 @@ export function SwarmFabricWatchOverlay({
     }
     if (zoom !== 1) return;
     if (ch === "j" || key.downArrow) {
-      setSelectedIndex((prev) => Math.min(Math.max(0, visible.rows.length - 1), prev + 1));
+      setSelectedIndex((prev) => Math.min(Math.max(0, allVisible.rows.length - 1), prev + 1));
       return;
     }
     if (ch === "k" || key.upArrow) {
-      setSelectedIndex((prev) => Math.max(0, prev - 1));
+      setSelectedIndex((prev) => Math.max(0, Math.min(prev, allVisible.rows.length - 1) - 1));
       return;
     }
     if (key.return || key.rightArrow || ch === " ") {
-      const target = visible.rows[clampedSelection];
+      const target = allVisible.rows[clampedSelection];
       if (target !== undefined && target.childCount > 0) {
+        setExplicitExpansion(true);
+        const willExpand = !expandedIds.has(target.id);
         setExpandedIds((prev) => {
           const next = new Set(prev);
           if (next.has(target.id)) next.delete(target.id);
           else next.add(target.id);
           return next;
         });
+        const hasLoadedChildren = liveProjection.tree.nodes.some((n) => n.parentId === target.id);
+        if (
+          willExpand &&
+          !hasLoadedChildren &&
+          liveClient !== undefined &&
+          liveSwarmId !== undefined
+        ) {
+          void liveClient
+            .fetchTree(liveSwarmId, { zoom: 1, parentId: target.id, limit: 32 })
+            .then((childSnap) => {
+              setLiveProjection((prev) => {
+                let next = prev;
+                for (const child of childSnap.tree.nodes) {
+                  next = applySwarmProjectionEvent(next, {
+                    type: "tree.upsert",
+                    cursor: next.cursor,
+                    node: child,
+                  });
+                }
+                return next;
+              });
+            })
+            .catch(() => undefined);
+        }
       }
       return;
     }
     if (key.leftArrow) {
-      const target = visible.rows[clampedSelection];
+      const target = allVisible.rows[clampedSelection];
       if (target !== undefined && expandedIds.has(target.id)) {
+        setExplicitExpansion(true);
         setExpandedIds((prev) => {
           const next = new Set(prev);
           next.delete(target.id);
@@ -538,6 +665,11 @@ export function SwarmFabricWatchOverlay({
       }
     }
   });
+
+  const isEmpty =
+    liveProjection.ribbon.totalAgents === 0 &&
+    liveProjection.tree.nodes.length === 0 &&
+    liveProjection.board.messages.length === 0;
 
   return (
     <Box
@@ -548,19 +680,31 @@ export function SwarmFabricWatchOverlay({
       paddingX={1}
     >
       <Box justifyContent="space-between">
-        <Text color={theme.highlight} bold>{`⧉ swarm watch · zoom ${zoom}`}</Text>
-        <Text color={theme.dim}>
+        <Text color={theme.highlight} bold>
+          {`⧉ swarm watch · zoom ${zoom}${liveClient !== undefined ? " · live" : ""}`}
+        </Text>
+        <Text color={theme.dim} wrap="truncate-end">
           {"0 ribbon · 1 tree · 2 board · ↑↓/jk · Enter expand · q close"}
         </Text>
       </Box>
-      <SwarmFabricBoardPanel
-        theme={theme}
-        projection={projection}
-        zoom={zoom}
-        expandedIds={expandedIds}
-        selectedIndex={clampedSelection}
-        maxRows={maxRows}
-      />
+      {isEmpty ? (
+        <Text color={theme.dim}>
+          {"  No active swarm yet. Run /swarm org launch or start a team."}
+        </Text>
+      ) : (
+        <SwarmFabricBoardPanel
+          theme={theme}
+          projection={liveProjection}
+          zoom={zoom}
+          expandedIds={expandedIds}
+          explicitExpansion={explicitExpansion}
+          selectedIndex={clampedSelection}
+          maxRows={maxRows}
+          maxWorkers={zoom2Workers}
+          maxMessages={zoom2Messages}
+          maxLeases={zoom2Leases}
+        />
+      )}
     </Box>
   );
 }

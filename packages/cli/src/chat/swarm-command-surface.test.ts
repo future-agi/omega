@@ -19,6 +19,7 @@ import {
   formatMicroUsd,
   parseSwarmSseChunk,
   projectFromSocietyTree,
+  type SwarmFabricClient,
   type SwarmProjectionStreamEvent,
 } from "./tui/swarm-projection-client.js";
 import type { ChatCommandIo, ChatOutputStream } from "./types.js";
@@ -154,6 +155,58 @@ describe("swarm-projection-client — BigInt micro-USD, Merkle proofs, O(visible
       }
       if (urlStr.endsWith("/mcp/configs")) {
         return new Response(JSON.stringify({ configs: [] }), { status: 200 });
+      }
+      if (urlStr.endsWith("/scale")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            previousAgents: 64,
+            targetAgents: 128,
+            computeMix: sample.ribbon.computeMix,
+            estimatedBurnMicroUsdPerMin: "18560",
+            applied: false,
+            mode: "live",
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/fork")) {
+        return new Response(
+          JSON.stringify({
+            sourceSwarmId: "sw-1",
+            forkedSwarmId: "sw-1-fork-3",
+            forkSeq: 3,
+            reusedReceiptCount: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/evolve")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            status: "applied",
+            mutations: ["split_congested_squad"],
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/race")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            winnerCandidateId: "race-c1",
+            candidates: [
+              {
+                candidateId: "race-c1",
+                strategy: "balanced",
+                verifierScore: 99,
+                spentMicroUsd: "100",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
       }
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as typeof fetch;
@@ -560,6 +613,58 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
           { status: 200 },
         );
       }
+      if (urlStr.endsWith("/scale")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            previousAgents: 64,
+            targetAgents: 128,
+            computeMix: sample.ribbon.computeMix,
+            estimatedBurnMicroUsdPerMin: "18560",
+            applied: false,
+            mode: "live",
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/fork")) {
+        return new Response(
+          JSON.stringify({
+            sourceSwarmId: "sw-1",
+            forkedSwarmId: "sw-1-fork-3",
+            forkSeq: 3,
+            reusedReceiptCount: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/evolve")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            status: "applied",
+            mutations: ["split_congested_squad"],
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith("/race")) {
+        return new Response(
+          JSON.stringify({
+            swarmId: "sw-1",
+            winnerCandidateId: "race-c1",
+            candidates: [
+              {
+                candidateId: "race-c1",
+                strategy: "balanced",
+                verifierScore: 99,
+                spentMicroUsd: "100",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as typeof fetch;
 
@@ -604,5 +709,174 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
       verifiedCount: 12,
       verified: true,
     });
+  });
+
+  it("enforces --dry-run, --swarm, origin-bound token, AbortSignal, and fail-closed validation", async () => {
+    const postCalls: string[] = [];
+    const sample = createHyperscaleRollupProjection({ totalAgents: 12 });
+    const mockClient: SwarmFabricClient = {
+      listSwarms: async () => [sample.ribbon],
+      fetchTree: async () => sample,
+      fetchBoard: async () => sample.board.messages,
+      scaleSwarm: async () => {
+        postCalls.push("scale");
+        return {
+          swarmId: sample.ribbon.swarmId,
+          previousAgents: 12,
+          targetAgents: 24,
+          computeMix: sample.ribbon.computeMix,
+          estimatedBurnMicroUsdPerMin: "3480",
+          applied: true,
+          mode: "live",
+        };
+      },
+      listNodes: async () => sample.computeNodes,
+      listOrgs: async () => [
+        {
+          blueprintId: "engineering-org",
+          title: "Engineering Org",
+          summary: "eng",
+          defaultAgents: 12,
+          maxAgents: 100,
+          departments: ["platform"],
+          recommendedPool: "arm64",
+          verificationMode: "merkle-strict",
+        },
+      ],
+      launchOrg: async () => {
+        postCalls.push("launchOrg");
+        return sample.ribbon;
+      },
+      fetchMerkleProof: async () => sample.ribbon.merkleProof,
+      fetchMcpConfigs: async () => [],
+      forkSwarm: async () => {
+        postCalls.push("fork");
+        return {
+          parentSwarmId: sample.ribbon.swarmId,
+          forkedSwarmId: "fork-1",
+          fromSeq: 1,
+          inheritedMessages: 1,
+          merkleAnchor: "abcd",
+          goal: "alt",
+          applied: true,
+          mode: "live",
+        };
+      },
+      evolveSwarm: async () => {
+        postCalls.push("evolve");
+        return {
+          swarmId: sample.ribbon.swarmId,
+          generation: 1,
+          goal: "opt",
+          mutations: [],
+          projectedSpeedupPct: 10,
+          merkleRoot: "—",
+          applied: true,
+          mode: "live",
+        };
+      },
+      raceSwarm: async () => {
+        postCalls.push("race");
+        return {
+          swarmId: sample.ribbon.swarmId,
+          goal: "race",
+          candidates: [],
+          winnerId: "c1",
+          applied: true,
+          mode: "live",
+        };
+      },
+      subscribeStream: async () => undefined,
+    };
+
+    const runLive = async (
+      line: string,
+      opts?: { readonly signal?: AbortSignal; readonly env?: NodeJS.ProcessEnv },
+    ): Promise<string> => {
+      const cap = captureIo(opts?.env);
+      const cmd = createSwarmSlashCommand({
+        io: cap.io,
+        json: false,
+        workspaceRoot: "/tmp/ws",
+        ...(opts?.env === undefined ? { fabricClient: mockClient } : {}),
+        ...(opts?.signal !== undefined ? { getSignal: () => opts.signal } : {}),
+      });
+      await cmd.run(line, {} as never);
+      return cap.text();
+    };
+
+    // P1-1: --dry-run prevents all live mutations; omitting --swarm refuses live mutations
+    await runLive("/swarm race --candidates 4 --dry-run --json");
+    await runLive("/swarm fork 1 --dry-run --json");
+    await runLive("/swarm evolve --dry-run --json");
+    await runLive("/swarm org launch engineering-org --dry-run --json");
+    const missingSwarm = JSON.parse(await runLive("/swarm race --candidates 3 --json")) as Record<
+      string,
+      unknown
+    >;
+    expect(missingSwarm.commandError).toMatchObject({ reason: "missing-arguments" });
+    const badBlueprint = JSON.parse(
+      await runLive("/swarm org launch does-not-exist --json"),
+    ) as Record<string, unknown>;
+    expect(badBlueprint.commandError).toMatchObject({ reason: "invalid-arguments" });
+    expect(postCalls).toEqual([]);
+
+    // Explicit --swarm + non-dry-run executes mutation and org launch prints launched receipt
+    const launchText = await runLive("/swarm org launch engineering-org");
+    expect(launchText).toContain("launched org engineering-org");
+    expect(postCalls).toEqual(["launchOrg"]);
+
+    // P1-2: pre-aborted signal performs zero network calls or output
+    const aborted = new AbortController();
+    aborted.abort();
+    const abortedOut = await runLive("/swarm watch --json", { signal: aborted.signal });
+    expect(abortedOut).toBe("");
+
+    // P1-8: non-loopback cleartext http:// URL is refused
+    const cleartextErr = JSON.parse(
+      await runLive("/swarm status --url http://evil.example.com --json", {
+        env: {
+          OMEGA_SWARM_FABRIC_URL: "https://console.example.com",
+          OMEGA_SWARM_FABRIC_TOKEN: "secret-tok",
+        },
+      }),
+    ) as Record<string, unknown>;
+    expect(cleartextErr.commandError).toMatchObject({ reason: "invalid-arguments" });
+
+    // P1-4 / P1-7 / P2-1: invalid JSON payload fails closed (never falls back to demo fixture),
+    // and CRLF SSE + second projection preserves board messages and clamps negative depth
+    const badClient = createSwarmFabricHttpClient({
+      baseUrl: "http://127.0.0.1:4319",
+      fetchImpl: (async () => new Response("null", { status: 200 })) as typeof fetch,
+    });
+    await expect(badClient.fetchTree("sw-1")).rejects.toThrow("Invalid swarm fabric");
+
+    const crlfSse =
+      "event: board\r\ndata: " +
+      JSON.stringify({ seq: 3, author: "w1", text: "hi\u001b[31mred\u001b[0m" }) +
+      "\r\n\r\n" +
+      "event: projection\r\ndata: " +
+      JSON.stringify({
+        swarmId: "sw-crlf",
+        nodes: [{ id: "n1", parentId: "p0", depth: -5, name: "child", role: "worker" }],
+      }) +
+      "\r\n\r\n";
+    const parsedCrlf = parseSwarmSseChunk(crlfSse);
+    expect(parsedCrlf).toHaveLength(2);
+    let reduced = createHyperscaleRollupProjection({ totalAgents: 1, swarmId: "sw-crlf" });
+    reduced = {
+      ...reduced,
+      board: { ...reduced.board, messages: [] },
+    };
+    for (const evt of parsedCrlf) {
+      reduced = applySwarmProjectionEvent(reduced, evt);
+    }
+    expect(reduced.board.messages).toHaveLength(1);
+    expect(reduced.board.messages[0]?.text).toBe("hired");
+    expect(reduced.tree.nodes[0]?.depth).toBe(0);
+    // P1-6: --parent subtree rows render cleanly even when parentId !== null
+    const subRows = buildVisibleOrgRows(reduced.tree.nodes, new Set(), 8, 1, "p0", true);
+    expect(subRows.rows).toHaveLength(1);
+    expect(subRows.rows[0]?.id).toBe("n1");
   });
 });
