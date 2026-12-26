@@ -69,8 +69,8 @@ describe("the reconnect page", () => {
       expect(html).toContain('data-server="dev"');
       expect(text(html)).toBe(`Studio ${copy.DEV_NO_KEY_TITLE} ${facts.KEY_NEEDED} ${facts.KEY_WHERE[0]} ${facts.STUDIO_KEY_FILE} ${facts.KEY_WHERE[1]} ` +
         `${facts.STUDIO_KEY_ENV} ${facts.KEY_WHERE[2]} ${facts.LINK_COMMAND_LEAD} ${facts.linkCommand("http://127.0.0.1:4190")} ${copy.DEV_NO_KEY_BODY} ` +
-        "The link omega dev printed Show Open Not running? Start it in your project: omega dev");
-      expect(html).toContain('placeholder="Paste the link omega dev printed"');
+        `${copy.DEV_KEY_LABEL} Show Open Not running? Start it in your project: omega dev`);
+      expect(html).toContain(`placeholder="${copy.DEV_KEY_PLACEHOLDER}"`);
       expect(text(html)).not.toMatch(/omega serve/i);
     }
   });
