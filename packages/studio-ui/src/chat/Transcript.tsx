@@ -247,6 +247,9 @@ export function deniedNext(error: string | null): string | undefined {
   return cause.kind === "denied-tool" ? cause.next : undefined;
 }
 
+/** What was written of a reply that did not end is in no later message's history (the server's chat/transcript.ts historyAfter). */
+const LEFT_OUT: ReadonlySet<string> = new Set(["cancelled", "failed", "refused", "interrupted"]);
+
 function AgentMessage({
   message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, newest, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
@@ -307,6 +310,7 @@ function AgentMessage({
             </span>
           )}
           {deniedNext(message.error) !== undefined && <span className="quiet chat-error-next" data-testid="chat-error-next">{deniedNext(message.error)}</span>}
+          {message.text !== "" && LEFT_OUT.has(message.status) && <span className="quiet" data-testid="chat-left-out">The agent does not get this text with your next message.</span>}
           {newest && actions && message.status === "failed" && (
             <ChatAddModel entryId={entryId} title={title} error={message.error} refused={refused} again={() => onRetry(message.runId)} />
           )}
