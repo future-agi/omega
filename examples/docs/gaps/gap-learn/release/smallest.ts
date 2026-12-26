@@ -12,7 +12,7 @@ import {
 import { CASES, V1 } from "./nightly.ts";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const desk = agent({ id: "support-desk", name: "Support desk", instructions: V1, model });
   const registry = new InMemoryAgentReleaseRegistry();
   const release = await registry.createRelease({ // (1)

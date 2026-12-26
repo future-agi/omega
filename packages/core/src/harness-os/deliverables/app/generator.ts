@@ -19,12 +19,14 @@
 
 import type { AgentSpec, ModelRequest } from "../../../types.js";
 import { DeliverableError } from "../errors.js";
+import { readFacts, type DeliverableFactsInput } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { extractJsonObject } from "../site/generator.js";
 import { normalizeAppSpec } from "./normalize.js";
 import { appSystemPrompt, appUserPrompt } from "./prompt.js";
 import { renderAppHtml } from "./render.js";
 import type { AppGenerationInput, AppSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 // --- spec generation --------------------------------------------------------
 
@@ -90,11 +92,7 @@ export async function generateAppSpec(
     });
   }
   return normalizeAppSpec(parsed, {
-    input: {
-      prompt,
-      ...(input.mode !== undefined ? { mode: input.mode } : {}),
-      ...(input.accent !== undefined ? { accent: input.accent } : {})
-    }
+    input: { ...input, prompt }
   });
 }
 
@@ -127,7 +125,7 @@ export const appGenerator: DeliverableGenerator<AppSpec> = {
     return {
       bytes: new TextEncoder().encode(html),
       mime: "text/html; charset=utf-8",
-      filename: `${slugify(spec.title)}.html`
+      filename: `${fileSlug(spec.title, "app", 200)}.html`
     };
   }
 };
@@ -137,7 +135,7 @@ export const appGenerator: DeliverableGenerator<AppSpec> = {
 /** Read the engine-specific generation hints off the loosely-typed `options` bag. */
 function readInput(options: Record<string, unknown> | undefined): Omit<AppGenerationInput, "prompt"> {
   if (options === undefined) return {};
-  const out: { mode?: "light" | "dark"; accent?: string } = {};
+  const out: { mode?: "light" | "dark"; accent?: string } & DeliverableFactsInput = { ...readFacts(options) };
   if (options.mode === "dark" || options.mode === "light") out.mode = options.mode;
   if (typeof options.accent === "string" && options.accent.trim().length > 0) out.accent = options.accent.trim();
   return out;
@@ -152,10 +150,6 @@ function contentToText(content: unknown): string {
   return "";
 }
 
-function slugify(title: string): string {
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "app";
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

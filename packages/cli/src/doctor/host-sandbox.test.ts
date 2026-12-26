@@ -1,7 +1,7 @@
 // on stock Ubuntu 24.04 (kernel.apparmor_restrict_unprivileged_userns=1, no Docker) plain `omega doctor`
 // printed "✓ all good" while chat's shell ran without filesystem isolation; only `omega doctor sandbox` said so.
 // The host is simulated through the probes' seams (as sandbox-start-line.test.ts does); the real host is not changed.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SandboxDockerProbe, SandboxMountNamespaceReport, SandboxNetworkNoneHostInput } from "@omega/core";
@@ -10,6 +10,9 @@ import { DOCTOR_CHECK_IDS } from "./checks.js";
 import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, formatDoctorSandboxReport } from "./sandbox-command.js";
+
+/** The Windows row is only there on Windows. */
+const CHECK_IDS_HERE = DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites" || process.platform === "win32");
 
 const RESTRICTED_PROBE = () => ({
   ok: false as const,
@@ -43,7 +46,7 @@ const SHELL_CLAUSE = "chat's shell runs without filesystem isolation (no user na
 
 describe("omega doctor sandbox on a Docker project", () => {
   it("asks Docker directly on a host that confines the local sandbox, so a usable daemon reads as usable", () => {
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-docker-project-"));
+    const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-docker-project-"));
     try {
       writeFileSync(path.join(workspace, "omega.agent.json"), JSON.stringify({ sandbox: { mode: "docker", network: "full", dockerSocket: "host" } }));
       for (const [docker, expected] of [[DOCKER_PRESENT, "Docker is usable"], [DOCKER_ABSENT, "Docker is not usable here"]] as const) {
@@ -64,8 +67,8 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-host-sandbox-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-host-sandbox-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-host-sandbox-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-host-sandbox-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });
@@ -100,8 +103,8 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(code).toBe(0);
     const report = JSON.parse(out) as { ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
     expect(report.ok).toBe(true);
-    expect(report.summary).toEqual({ ok: 11, warn: 2, fail: 0 });
-    expect(report.checks.map((check) => check.id)).toEqual([...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID]);
+    expect(report.summary).toEqual({ ok: CHECK_IDS_HERE.length - 1, warn: 2, fail: 0 });
+    expect(report.checks.map((check) => check.id)).toEqual([...CHECK_IDS_HERE, DOCTOR_HOST_SANDBOX_ID]);
     const row = report.checks.at(-1)!;
     expect(row).toMatchObject({ id: DOCTOR_HOST_SANDBOX_ID, group: "core", label: "shell sandbox", status: "warn", fixHint: SYSCTL_FIX });
     expect(String(row["measured"])).toContain(SHELL_CLAUSE);
@@ -116,7 +119,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(hostRow(out)).toBeUndefined();
     expect(out.split("\n").slice(-3)).toEqual(["", "  ▲ 1 warning: AI connection. Next: omega login", ""]);
     const json = JSON.parse((await run(["--json"], CONFINING_HOST)).out) as { checks: Array<{ id: string }> };
-    expect(json.checks.map((check) => check.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    expect(json.checks.map((check) => check.id)).toEqual([...CHECK_IDS_HERE]);
   });
 
   it("chat's shell confined but network \"none\" not enforceable (Docker answers): the row names only that", async () => {
@@ -160,7 +163,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
   });
 
   it("chat's /doctor registry (collectDoctorChecks) is unchanged: the row is plain omega doctor's", () => {
-    expect(collectDoctorChecks(env(), workspace).results.map((row) => row.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    expect(collectDoctorChecks(env(), workspace).results.map((row) => row.id)).toEqual([...CHECK_IDS_HERE]);
   });
 });
 

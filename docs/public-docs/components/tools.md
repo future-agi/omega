@@ -52,7 +52,7 @@ export async function main() {
     {
       name: "Stock clerk",
       instructions: "Call check_stock, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [checkStock]
     },
     "Is SKU-1 in stock?"
@@ -161,7 +161,7 @@ offered: add
 
 <details><summary>Source</summary>
 
-The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5515-5527`).
+The registry validates only with `validateInput` (`packages/core/src/tools.ts:641-661`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5544-5556`).
 
 </details>
 
@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7199-7226`), media (`packages/core/src/runtime.ts:7228-7268`), `beforeTool` middleware (`packages/core/src/runtime.ts:7274-7283`), validation (`packages/core/src/runtime.ts:7288-7331`), the repeat policy (`packages/core/src/runtime.ts:7332-7380`), approval (`packages/core/src/runtime.ts:7719-7765`), the pre-action authorizer (`packages/core/src/runtime.ts:7836-7893`), the syscall table (`packages/core/src/runtime.ts:7920-7968`) and `execute` (`packages/core/src/runtime.ts:7617-7632`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8506-8566`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7234-7261`), media (`packages/core/src/runtime.ts:7263-7303`), `beforeTool` middleware (`packages/core/src/runtime.ts:7309-7318`), validation (`packages/core/src/runtime.ts:7323-7366`), the repeat policy (`packages/core/src/runtime.ts:7367-7415`), approval (`packages/core/src/runtime.ts:7754-7800`), the pre-action authorizer (`packages/core/src/runtime.ts:7871-7928`), the syscall table (`packages/core/src/runtime.ts:7955-8003`) and `execute` (`packages/core/src/runtime.ts:7652-7667`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8542-8602`).
 
 </details>
 
@@ -239,7 +239,7 @@ With `toolForgeEngine`, the model gets `forge_tool`: it names a capability it la
 
 <details><summary>Source</summary>
 
-The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2065-2089`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4574-4617`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
+The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2067-2091`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4612-4655`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
 
 </details>
 
@@ -275,7 +275,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Look orders up with get_order.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getOrder] // (2)
     },
     "Check orders 42, A-404 and A-1, and refund A-1.",
@@ -333,7 +333,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8622-8631`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8666-8675`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:955-960`).
 
 </details>
 

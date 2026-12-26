@@ -1,3 +1,4 @@
+import { failureField } from "./model-provider-failure.js";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import ts from "typescript";
@@ -110,7 +111,7 @@ describe("WJS", () => {
     };
     const input = { providerId: value, path: value, traceEvents: 1, traceOut: value, runStorePath: value, streamEvents: [{ id: value }], lineage: { id: value }, result, json: true };
     const before = JSON.stringify(input);
-    const shown = capture({ input });
+    const shown = capture({ input, failureField });
     runInContext(sourceFunctions("./cli-main.ts", ["printWorkflowRun", "summarizeWorkflowRun", "workflowValueToJson"]) + "\nprintWorkflowRun(input);", shown.context);
     const run = { ...result, steps: [{ nodeId: value, kind: "approval", status: "waiting", superstep: 1, runtimeRunId: value, runtimeTraceId: value, tool: value, error: value }] };
     assertJsonDisplay(shown.text(), { provider: value, workflow: value, traceEvents: 1, traceOut: value, runStore: value, streamEvents: input.streamEvents, lineage: input.lineage, run });

@@ -33,13 +33,13 @@ export interface CoveredPagerKey {
   readonly notice: string;
 }
 
-/** How a printable key that reached a card over the transcript pager is handled. Pure. */
-export function coveredPagerKey(text: string): CoveredPagerKey {
+/** How a printable key that reached a card over the transcript pager, or the `/diff` list, is handled. Pure. */
+export function coveredPagerKey(text: string, pager = "transcript pager"): CoveredPagerKey {
   const closesPager = text === PAGER_CLOSE_KEY;
   return {
     closesPager,
     notice: closesPager
-      ? "q closed the transcript pager under this card — nothing was typed or decided · answer the card: ↑/↓ choose, enter confirm, esc deny"
-      : "that key was for the transcript pager under this card — nothing was typed or decided · answer the card: ↑/↓ choose, enter confirm, esc deny"
+      ? `q closed the ${pager} under this card — nothing was typed or decided · answer the card: ↑/↓ choose, enter confirm, esc deny`
+      : `that key was for the ${pager} under this card — nothing was typed or decided · answer the card: ↑/↓ choose, enter confirm, esc deny`
   };
 }

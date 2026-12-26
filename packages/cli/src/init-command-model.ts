@@ -38,9 +38,30 @@ export function initModelEnvironment(model: string): readonly string[] {
 }
 
 function unsupportedModel(model: string, reason = ""): Error {
+  const spelled = reason === "" ? initModelSpelling(model) : undefined;
   return new Error(
-    `omega init: unsupported --model ${JSON.stringify(model)}. ${reason}Use echo or a native vendor:model (for example openai:gpt-4o-mini). ` +
+    `omega init: unsupported --model ${JSON.stringify(model)}. ${spelled === undefined ? reason : `Did you mean --model ${spelled}? `}Use echo or a native vendor:model (for example openai:gpt-6-luna). ` +
     "For a custom gateway, scaffold with --model echo, then configure gatewayModel with an explicit id, model, baseUrl and apiKey in quickstart.ts " +
     "and set omega.agent.json's model to that id. Nothing was written."
   );
+}
+
+/** The provider of a model id a person knows by its name alone. */
+const MODEL_FAMILIES = [[/^(?:gpt-|chatgpt-|o\d)/u, "openai"], [/^claude-/u, "anthropic"], [/^gemini-/u, "google"]] as const;
+
+/**
+ * `gpt-4o-mini` and `openai/gpt-4o-mini` (as other tools write it) as init reads them, `openai:gpt-4o-mini`; undefined
+ * where the provider is not clear or Omega has no route for it. Offered, not taken: the spelling goes into the project.
+ */
+function initModelSpelling(model: string): string | undefined {
+  const slash = model.indexOf("/");
+  const family = MODEL_FAMILIES.find(([name]) => name.test(model))?.[1];
+  const spelled = slash > 0 ? `${model.slice(0, slash)}:${model.slice(slash + 1)}` : family === undefined ? undefined : `${family}:${model}`;
+  if (spelled === undefined || !/^[a-z0-9-]+:[A-Za-z0-9._:/@-]+$/u.test(spelled)) return undefined;
+  try {
+    describeModelRoute(spelled, { env: {} });
+    return spelled;
+  } catch {
+    return undefined;
+  }
 }

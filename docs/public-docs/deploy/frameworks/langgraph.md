@@ -614,7 +614,7 @@ How Studio checks answers on the other paths: [Answer an interrupt](../connect-f
 
 <details><summary>Source</summary>
 
-`sdks/python/omega_bridge/adapters/langgraph.py:151`, `sdks/python/omega_bridge/adapters/langgraph.py:2568-2580`.
+`sdks/python/omega_bridge/adapters/langgraph.py:152`, `sdks/python/omega_bridge/adapters/langgraph.py:2570-2582`.
 
 </details>
 
@@ -1774,9 +1774,9 @@ and a pause inside one branch checkpoints the finished siblings. After a runtime
 restart, the resume re-runs only the paused branch. Nodes declared with
 `RetryPolicy` retry inside the run: the failed attempts emit no `update` event, and the
 node's final result (or its final failure after `max_attempts`) is the only outcome
-the run reports. A failure after the last attempt reaches the client as the redacted
-`adapter_failed` error, like any other adapter failure; the exception text stays in
-the process.
+the run reports. A failure after the last attempt is an `adapter_failed` error, like any
+other adapter failure: the exception's class and text, with the values the run was given
+and the values of environment variables replaced by `[REDACTED]`.
 
 ## Node caching
 
@@ -2644,7 +2644,7 @@ The Python `RemoteGraph` and the JavaScript `remoteGraph` accept the constructor
 
 <details><summary>Source</summary>
 
-Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:143-144`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:47-93`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:877-897`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:105-127`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:195-348`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:164-169`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:393-436`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:383-425`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1584-1622`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
+Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:143-144`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:47-93`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:877-897`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:105-127`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:195-348`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:164-169`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:393-436`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:383-425`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1610-1648`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
 
 </details>
 

@@ -4,7 +4,7 @@
 // Other folders remain empty projects: `omega dev` works in any folder (STUDIO-10X §6.1, §6.2 "Empty project").
 // `--workflow <module>` is a one-entry project. Nothing here imports user code; entry-loader.ts does.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   parseStudioProjectManifest, STUDIO_PROJECT_MANIFEST_FILE, StudioProtocolError,
@@ -124,7 +124,7 @@ export function workflowModuleSource(modulePath: string, cwd = process.cwd()): S
 
 function manifestSource(root: string, manifestPath: string): StudioProjectSource {
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(manifestPath, "utf8")); }
+  try { raw = readProjectJson(manifestPath); }
   catch (error) { throw new Error(`${relativeTo(root, manifestPath)} is not valid JSON: ${jsonReason(error)}`); }
   let manifest;
   try { manifest = parseStudioProjectManifest(raw); }
@@ -196,3 +196,4 @@ function presetDeclarationsOf(entry: StudioManifestEntryDeclaration): { readonly
 
 // Hoisted: jsonReason above reads it only when called.
 import { jsonParseReason } from "./parse-error.js";
+import { readProjectJson } from "./project-text.js";

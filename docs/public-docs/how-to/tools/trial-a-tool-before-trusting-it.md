@@ -140,7 +140,7 @@ export async function main(rootDir: string) {
       {
         name: "Publisher",
         instructions: "Use slugify for every slug. Answer with the slug only.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [asAgentTool(slugify)]
       },
       "What is the URL slug for 'Release Notes: 2.4'?"
@@ -217,7 +217,7 @@ The local sandbox provider runs probes as child processes and is not OS-level is
 
 <details><summary>Source</summary>
 
-The local provider refuses a workspace base that is a symlink (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64`) and takes its base from `baseDir` or the OS temp directory (`packages/core/src/harness-os/sandbox/local-provider.ts:140`).
+The local provider refuses a workspace base that is a symlink (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64`) and takes its base from `baseDir` or the OS temp directory (`packages/core/src/harness-os/sandbox/local-provider.ts:176`).
 
 </details>
 

@@ -139,7 +139,7 @@ Each recipe is a complete example in its own folder: a page, a runnable `index.m
 | [73 · Multi-node tenant lease](73-multinode-tenant-lease/README.md) | Two nodes sharing tenants through one SQLite lease file, a router, and a `SIGKILL` failover drill | [Run several nodes with tenant leases](../../docs/public-docs/deploy/multinode.md) · [Lease plane options](../../docs/public-docs/deploy/multinode-options.md) |
 | [75 · Read Omega's docs with an agent](75-read-omega-docs-with-an-agent/README.md) | An agent that answers from the docs built from your checkout, through the local docs MCP server, with only its read-only tools approved | [MCP servers](../../docs/public-docs/integrations/tools/mcp.md) · [Approvals and human in the loop](../../docs/public-docs/components/approvals-and-hitl.md) |
 | [76 · BAR-Mem multi-hop retrieval and causal credit](76-bar-mem-causal-credit/README.md) | Multi-hop bi-temporal fact reconstruction plus causal do-calculus credit scoring, poison quarantine, and ancestor rollback | [Memory concepts](../../docs/public-docs/memory/concepts.md) · [Explaining recall](../../docs/public-docs/memory/explain-recall.md) |
-| [77 · Living memory dreaming and O(1) rollback](77-dreaming-rollback/README.md) | Governed 4-phase sleep consolidation (`DreamingEngine`) followed by byte-exact SHA-256 rollback from a dream receipt | [Memory concepts](../../docs/public-docs/memory/concepts.md) · [Time-travel and expiring lessons](32-time-travel-and-expiring-lessons/README.md) |
+| [77 · Omega Memory dreaming and O(1) rollback](77-dreaming-rollback/README.md) | Governed 4-phase sleep consolidation (`DreamingEngine`) followed by byte-exact SHA-256 rollback from a dream receipt | [Memory concepts](../../docs/public-docs/memory/concepts.md) · [Time-travel and expiring lessons](32-time-travel-and-expiring-lessons/README.md) |
 | [78 · Multi-provider OAuth setup and credential inspection](78-subscription-oauth-setup/README.md) | Offline-safe verification of headless OAuth terms gates, mode-`0600` credential storage, secret redaction, and logout | [Setup and login](../../docs/public-docs/chat/setup-and-login.md) |
 | [79 · Python omega-client SDK loopback verification](79-python-omega-client/README.md) | Zero-dependency Python `omega-client` connecting to a loopback `/studio/v1` deployment with stateful threads and 401 token masking | [Connect from Python](../../docs/public-docs/deploy/connect-from-python.md) · [Python client reference](../../docs/public-docs/deploy/python-client-reference.md) |
 | [80 · TrajectDB trajectory recording and counterfactual replay](80-trajectdb-replay/README.md) | Hash-chained trajectory capture, zero-prefix-replay step-`t` counterfactual forks, and PII-scrubbed regression eval compilation | [Regression and trajectory evals](55-regression-and-trajectory-evals/README.md) |
@@ -194,9 +194,9 @@ Most recipes get their model from [`liveOrScripted()`](../../docs/public-docs/re
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/02-tool-calling-agent/index.mjs
 OMEGA_LIVE_MODEL=openai-compatible:qwen2.5:7b-instruct OMEGA_LIVE_BASE_URL=http://localhost:11434/v1 node examples/cookbook/02-tool-calling-agent/index.mjs
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 ```
 
@@ -204,7 +204,7 @@ OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node 
 
 <details><summary>Source</summary>
 
-The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes and the other settings: `packages/core/src/testing/live-model.ts:23-166`, and each prefix's key variables: `packages/core/src/model-route-description.ts:77-125`. `OMEGA_LIVE_MODEL` ignored under `node --test`: `packages/core/src/testing/live-model.ts:192-197`. The call cap and the spend log: `packages/core/src/testing/call-budget.ts:50-141`. The `reasoningEffort` option sets the reasoning effort that a provider built from a `vendor:model` string sends on `openai:` and on the other prefixes its doc comment names (the rest ignore it): `packages/core/src/models.ts:7005-7014`. The helper does not pass it: `packages/core/src/testing/live-model.ts:165`. The `--live` checks: `examples/cookbook/run-all.mjs:53-63`. `--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`.
+The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes and the other settings: `packages/core/src/testing/live-model.ts:23-166`, and each prefix's key variables: `packages/core/src/model-route-description.ts:77-125`. `OMEGA_LIVE_MODEL` ignored under `node --test`: `packages/core/src/testing/live-model.ts:192-197`. The call cap and the spend log: `packages/core/src/testing/call-budget.ts:50-141`. The `reasoningEffort` option sets the reasoning effort that a provider built from a `vendor:model` string sends on `openai:` and on the other prefixes its doc comment names (the rest ignore it): `packages/core/src/models.ts:7008-7017`. The helper does not pass it: `packages/core/src/testing/live-model.ts:165`. The `--live` checks: `examples/cookbook/run-all.mjs:53-63`. `--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`.
 
 </details>
 

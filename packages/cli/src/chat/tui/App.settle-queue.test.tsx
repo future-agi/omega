@@ -9,6 +9,8 @@
  *     behind the user's back.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InMemoryDurableRunStore, type JsonObject } from "@omega/core";
+import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "../session-controls.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
@@ -138,6 +140,62 @@ describe("settle lane — startup ready frame drains what was typed while starti
   });
 });
 
+describe("settle lane — App + REAL controller: a message sent while the chat starts", () => {
+  const savedQueue = (text: string) => {
+    const queue = createTuiTurnQueue();
+    queue.add(text);
+    return JSON.parse(JSON.stringify(queue.persistedState())) as JsonObject;
+  };
+  const reached = (provider: { readonly requests: Parameters<typeof lastUserText>[0][] }, text: string): boolean =>
+    provider.requests.some((request) => lastUserText(request) === text);
+
+  it("reaches the model, whether it was typed before the chat opened or into its message box", async () => {
+    for (const how of ["before the chat opened", "into the message box"]) {
+      const { controller, provider } = await createPressureController({ autoFold: false });
+      const text = `typed ${how}`;
+      const view = render(
+        <ChatApp
+          controller={controller}
+          initialStatus={{ ...STATUS, busy: true, statusLabel: "starting" }}
+          columns={120}
+          {...(how === "before the chat opened" ? { initialSubmits: [{ text }] } : {})}
+        />,
+      );
+      const queue = (controller as unknown as { turnQueue: TuiTurnQueue }).turnQueue;
+      if (how === "into the message box") {
+        view.stdin.write(text);
+        view.stdin.write("\r");
+      }
+      await vi.waitFor(() => expect(queue.size(), how).toBe(1), { interval: 5 }); // the chat still starts
+      await vi.waitFor(() => expect(reached(provider, text), view.lastFrame()).toBe(true), { timeout: 30_000 });
+      expect(queue.size()).toBe(0);
+      expect(view.frames.join("\n")).toContain(text);
+    }
+  }, 90_000);
+
+  it("reaches the model in a resumed session too, and the prompts saved with that session stay held", async () => {
+    const store = new InMemoryDurableRunStore();
+    const args = ["--session", "saved-session"];
+    const first = await createPressureController({ autoFold: false, store, args });
+    await first.controller.start(collector().handlers);
+    const [record] = await store.list();
+    await store.update(record!.id, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: savedQueue("saved last time") } });
+    await first.controller.shutdown?.();
+
+    const { controller, provider } = await createPressureController({
+      autoFold: false,
+      store,
+      args,
+      workspaceRoot: first.workspaceRoot,
+    });
+    render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} initialSubmits={[{ text: "typed early" }]} />);
+    await vi.waitFor(() => expect(reached(provider, "typed early")).toBe(true), { timeout: 30_000 });
+    const queue = (controller as unknown as { turnQueue: TuiTurnQueue }).turnQueue;
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["saved last time"]);
+    expect(reached(provider, "saved last time")).toBe(false);
+  }, 90_000);
+});
+
 describe("settle lane — prompts restored from an earlier session stay held", () => {
   it("neither the sessionReady frame nor a settle runs restored items until /queue releases them", async () => {
     const source = createTuiTurnQueue();
@@ -207,6 +265,7 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
     stdin.write("long job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long job"));
     stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["long job"]));
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
 
     // `/schedule every 30s …` firing three times during one long turn.
@@ -217,6 +276,28 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
 
     expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["check the build", "summarize inbox"]);
     expect(submitted).toEqual(["long job"]);
+  });
+});
+
+describe("settle lane — several scheduled tasks due in the same tick", () => {
+  it("runs the first and queues the others, instead of submitting each over the one before", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, submitted, emit } = createSettleController(turnQueue, "ready");
+    let fire: ((prompt: string) => void) | undefined;
+    (controller as unknown as { onScheduledFire: (cb: (prompt: string) => void) => void }).onScheduledFire = (cb) => { fire = cb; };
+    render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(fire).toBeDefined());
+
+    fire!("check the build");
+    fire!("summarize inbox");
+    fire!("check the build");
+
+    expect(submitted).toEqual(["check the build"]);
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["summarize inbox", "check the build"]);
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["check the build", "summarize inbox"]));
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["check the build", "summarize inbox", "check the build"]));
   });
 });
 

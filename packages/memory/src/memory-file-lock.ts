@@ -47,10 +47,10 @@
 import { registerInProcessFileTurn } from "./stores/memory-erasure-sync.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import { lstat, open, readFile, rename, rm, stat, utimes } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { notifyDocumentPublished, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
+import { notifyDocumentPublished, notifyDocumentReplacing, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
 /** Age past which a lock file is assumed to belong to a stopped holder and is broken. */
 export const MEMORY_FILE_LOCK_STALE_MS = 10_000;
 /** Ceiling on waiting for a lock, so a wedged path fails loudly instead of hanging a caller forever. */
@@ -286,7 +286,7 @@ export async function writeFileExclusively(
       let createdTemp: string | undefined;
       try {
         // A null-prototype options object: Node reads `signal` from it, and an inherited one must not abort the lock write.
-        await handle.writeFile(token, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const })));
+        await handle.writeFile(token, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const }))).catch((error: unknown) => dropUnwrittenLock(lockPath, handle!, error));
         await handle.close();
         handle = undefined;
         stopHeartbeat = startHeartbeat(lockPath);
@@ -318,7 +318,7 @@ export async function writeFileExclusively(
           );
         }
         refuseLinkedTarget(target); held.refuseMovedSync(); const before = held.identityOfSync(name); // the held directory is still the one its path names, immediately before the publish
-        await rename(tmpPath, target); // both names are looked up in the held directory (by path where the platform has no such lookup, see `HeldStoreDirectory`)
+        await onceFileIsFree(() => { notifyDocumentReplacing(key); return rename(tmpPath!, target); }, async () => { const ours = await stillOwnsLock(lockPath, token); refuseLinkedTarget(target); held.refuseMovedSync(); return ours && signal?.aborted !== true; }); // Windows can ask for more than one try, and every check above holds for each; both names are looked up in the held directory (by path where the platform has no such lookup, see `HeldStoreDirectory`)
         tmpPath = undefined; confirmPublished(held, name, before, options.pinnedRoot === true ? written : undefined); // and the published name in a pinned root is the temp written above
         notifyDocumentPublished(key);
         await syncDirectory(held.entry("."));
@@ -329,12 +329,12 @@ export async function writeFileExclusively(
           await handle.close().catch(() => undefined);
         }
         if (tmpPath !== undefined) {
-          await rm(tmpPath, { force: true });
+          { const left = tmpPath; await onceFileIsFree(() => rm(left, { force: true })); }
         }
         // Only release a lock that is still ours: a broken lock now belongs to another writer, and
         // removing it would hand a third writer a document nobody is guarding.
         if (await stillOwnsLock(lockPath, token)) {
-          await rm(lockPath, { force: true });
+          await onceFileIsFree(() => rm(lockPath, { force: true }));
         }
       }
       return;
@@ -349,12 +349,12 @@ export async function writeFileExclusively(
  */
 export async function writeFileAtomically(filePath: string, contents: string): Promise<void> {
   const target = await resolveStoreTarget(filePath);
-  await inHeldDirectory(target, undefined, async (held) => {
+  await inHeldDirectory(target, undefined, async (held) => { checkBeforeWrite(); // the directory is held by now
     const name = path.basename(target), tmpPath = uniqueTempPath(held.entry(name));
     try {
       await writeSyncedInHeldDirectory(held, tmpPath, contents);
       refuseLinkedTarget(held.entry(name)); const before = held.identityOfSync(name);
-      await rename(tmpPath, held.entry(name)); confirmPublished(held, name, before, undefined);
+      await onceFileIsFree(() => { notifyDocumentReplacing(target); return rename(tmpPath, held.entry(name)); }, async () => { refuseLinkedTarget(held.entry(name)); return true; }); confirmPublished(held, name, before, undefined);
       notifyDocumentPublished(target);
     } catch (error) {
       await rm(tmpPath, { force: true }); throw error;
@@ -384,7 +384,7 @@ function heldTemp(temp: string): string {
 }
 
 // ---- r6 D1R-1: a publish runs inside one held directory, and a pinned root must be the directory pinned at construction ----
-import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, writePinOf, type StoreDirectoryPin, type StoreEntryIdentity } from "./store-file-write.js";
+import { checkBeforeWrite } from "./store-folder-check.js"; import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, writePinOf, type StoreDirectoryPin, type StoreEntryIdentity } from "./store-file-write.js";
 
 /** Run `write` with the directory of `key` held (`HeldStoreDirectory`). With a `pin`, taken when the store was constructed, the directory must be the one it names, else it is refused. */
 async function inHeldDirectory(key: string, pin: StoreDirectoryPin | undefined, write: (held: HeldStoreDirectory) => Promise<void>): Promise<void> {
@@ -426,3 +426,13 @@ registerInProcessFileTurn(async (filePath, fn) => {
   const key = await resolveStorePath(filePath);
   return withInProcessTurn(key, fn, undefined, filePath);
 });
+
+/**
+ * The lock file was created but its token could not be written (the disk is full): take the file away again. Left behind
+ * empty it belongs to nobody, and every later write would wait {@link MEMORY_FILE_LOCK_STALE_MS} for it.
+ */
+async function dropUnwrittenLock(lockPath: string, handle: Awaited<ReturnType<typeof open>>, error: unknown): Promise<never> {
+  const [own, there] = await Promise.all([handle.stat(), lstat(lockPath)]).catch(() => [undefined, undefined]);
+  if (own !== undefined && there !== undefined && own.dev === there.dev && own.ino === there.ino) await rm(lockPath, { force: true }).catch(() => undefined);
+  throw error;
+}

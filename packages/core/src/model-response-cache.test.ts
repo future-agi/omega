@@ -734,7 +734,7 @@ describe("withModelResponseCache provider wrapper conventions", () => {
     const { InMemoryModelResponseCache, withModelResponseCache } = api();
     const input = request();
     const inner: ModelProvider = {
-      ...provider(), billing: "paid", billingSource: "caller", honorsMaxOutputTokens: true,
+      ...provider(), billing: "paid", billingSource: "caller", honorsMaxOutputTokens: true, requestModel: "cache-model",
       capabilities: unknownModelCapabilitySet(),
       limits: { outputTokens: { value: 2048, source: "inferred" } },
       route: { providerId: "test", endpointId: "default", modelId: "cache:model" },
@@ -748,7 +748,7 @@ describe("withModelResponseCache provider wrapper conventions", () => {
       })
     };
     const wrapped = withModelResponseCache(inner, new InMemoryModelResponseCache());
-    for (const key of ["id", "supports", "capabilities", "limits", "route", "billing", "billingSource", "honorsMaxOutputTokens", "hardBudget", "toolResultMedia", "smokeContract"] as const) {
+    for (const key of ["id", "supports", "capabilities", "limits", "route", "requestModel", "billing", "billingSource", "honorsMaxOutputTokens", "hardBudget", "toolResultMedia", "smokeContract"] as const) {
       expect(wrapped[key]).toBe(inner[key]);
     }
     expect(wrapped[OMEGA_MODEL_PROVIDER_SPEND_BINDING]).toBe(inner[OMEGA_MODEL_PROVIDER_SPEND_BINDING]);
@@ -761,7 +761,7 @@ describe("withModelResponseCache provider wrapper conventions", () => {
   it("does not invent optional declarations or streaming for a bare provider", () => {
     const { InMemoryModelResponseCache, withModelResponseCache } = api();
     const wrapped = withModelResponseCache(provider(), new InMemoryModelResponseCache());
-    for (const key of ["capabilities", "limits", "route", "billingSource", "billing", "hardBudget", "honorsMaxOutputTokens", "smokeContract"] as const) {
+    for (const key of ["capabilities", "limits", "route", "requestModel", "billingSource", "billing", "hardBudget", "honorsMaxOutputTokens", "smokeContract"] as const) {
       expect(Object.hasOwn(wrapped, key)).toBe(false);
     }
     expect(wrapped.stream).toBeUndefined();

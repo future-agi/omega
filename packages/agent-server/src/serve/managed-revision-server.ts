@@ -5,7 +5,7 @@ import { readRevisionAdmissionGeneration, readRevisionAdmissionGenerationFromUrl
 import { deploymentStamp } from "./health.js";
 import { revisionControlActor, startRevisionControlServer, type RevisionActivationRequest, type RevisionActivationReceipt, type RevisionControlState, type DeploymentStopControl, type RevisionStopRequest } from "./revision-control.js";
 import { createRevisionOverlapControl } from "./revision-overlap-control.js";
-import { checkPlatformCredentialDigest, checkRevisionControlDigest, isServeTokenDigest, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV } from "./token.js";
+import { checkPlatformCredentialDigest, checkRevisionControlDigest, isServeTokenDigest, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, servePlatformTokenDigest } from "./token.js";
 
 const OWNERSHIP_LOST = "Revision ownership lost";
 
@@ -37,6 +37,7 @@ export function prepareManagedRevisionServer(options: ManagedRevisionOptions) {
   const platform = Object.hasOwn(config, "platformCredentialDigest") && config.platformCredentialDigest !== undefined ? config.platformCredentialDigest
     : Object.hasOwn(env, PLATFORM_CREDENTIAL_DIGEST_ENV) ? env[PLATFORM_CREDENTIAL_DIGEST_ENV] : undefined;
   if (typeof platform === "string" && platform.trim() !== "") checkPlatformCredentialDigest(platform.trim().toLowerCase(), [controlDigest]);
+  servePlatformTokenDigest(env, [controlDigest]); // The front checks the platform token's digest against the other two.
   // Likewise the serve token's digest, before serving is prepared: the public bearer cannot pass for the control credential.
   // A missing or empty token is left to the serving step's own refusal.
   const serveToken = Object.hasOwn(config, "token") ? config.token : undefined;

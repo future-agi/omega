@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { releaseGateExitCode, releaseGateExitReason } from "./release-gate-exit.js";
 import { createPrefixedIdentifier } from "./identifiers.js";
@@ -417,7 +417,7 @@ async function releaseCreate(args: string[], io: ReleaseCommandIo, evidenceReade
   }
 
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega release"));
   const promptVersions = await promptVersionsFromArgs(args, agent);
   const contractPolicyName = valueAfter(args, "--contract-policy") ?? valueAfter(args, "--contractPolicy") ?? "development";
   // Same contract-readiness evaluation - and the same tool/skill registries -
@@ -588,7 +588,7 @@ async function releaseCreate(args: string[], io: ReleaseCommandIo, evidenceReade
     ...modelRoutePolicies.map(formatModelRoutePolicyLine),
     ...workflowCommunicationPolicies.map(formatWorkflowCommunicationPolicyLine)
   ]);
-  return release.status === "blocked" ? 1 : 0;
+  return verdictCode(release.status === "blocked" ? 1 : 0);
 }
 
 async function releaseCreateRemote(args: string[], io: ReleaseCommandIo, evidenceReader: ReleaseEvidenceReader): Promise<number> {
@@ -611,7 +611,7 @@ async function releaseCreateRemote(args: string[], io: ReleaseCommandIo, evidenc
 
 async function releaseCreateServerBodyFromArgs(args: string[], evidenceReader: ReleaseEvidenceReader): Promise<JsonObject> {
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega release"));
   const appProofEvidence = await appProofReleaseEvidenceFromArgs(args, evidenceReader);
   const liveProofSuiteEvidence = await liveProofSuiteEvidenceFromArgs(args, evidenceReader);
   const prototypeReadinessPackets = await prototypeReadinessPacketsFromArgs(args, evidenceReader);
@@ -1126,7 +1126,7 @@ async function releaseA2ATrustRepairPolicyApply(
   if (planPath === undefined) {
     throw new Error("A2A trust repair policy apply requires --plan trust.policy-plan.json.");
   }
-  const plan = a2aTrustRepairQualityPolicyPlanFromJson(JSON.parse(await readFile(planPath, "utf8")) as unknown, planPath);
+  const plan = a2aTrustRepairQualityPolicyPlanFromJson(await readJsonInput(planPath, "omega release"), planPath);
   const application = applyAgentReleaseA2ATrustRepairQualityPolicyPlan(plan, definedObject({
     mode: hasFlag(args, "--execute") || hasFlag(args, "--apply") ? "apply" : "dry_run",
     actor: valueAfter(args, "--actor"),
@@ -1168,7 +1168,7 @@ async function releaseA2ATrustRepairPolicyRollback(
     throw new Error("A2A trust repair policy rollback requires --application trust.policy.json.");
   }
   const application = a2aTrustRepairQualityPolicyApplicationFromJson(
-    JSON.parse(await readFile(applicationPath, "utf8")) as unknown,
+    await readJsonInput(applicationPath, "omega release"),
     applicationPath
   );
   const rollback = rollbackAgentReleaseA2ATrustRepairQualityPolicyApplication(application, definedObject({
@@ -1236,7 +1236,7 @@ async function releaseOnlineEvals(args: string[], io: ReleaseCommandIo): Promise
     await writeJsonFile(out, payload);
   }
   output(io, args, payload, [formatAgentReleaseOnlineEvalWindow(window)]);
-  return window.status === "failed" ? 1 : 0;
+  return verdictCode(window.status === "failed" ? 1 : 0);
 }
 
 async function releaseOnlineEvalWorker(args: string[], io: ReleaseCommandIo): Promise<void> {
@@ -3574,7 +3574,7 @@ async function a2aTrustRecoveryRehearsalFromArgs(args: string[]): Promise<AgentR
   if (file === undefined) {
     return undefined;
   }
-  return a2aTrustRecoveryRehearsalsFromJson(JSON.parse(await readFile(file, "utf8")) as unknown, file)[0];
+  return a2aTrustRecoveryRehearsalsFromJson(await readJsonInput(file, "omega release"), file)[0];
 }
 
 function workflowOptimizationResultFromJson(value: unknown, source: string): WorkflowOptimizationResult {
@@ -3624,10 +3624,10 @@ function workflowOptimizationResultFromJson(value: unknown, source: string): Wor
     selected,
     baseline,
     candidates,
-    constraints: workflowOptimizationConstraintsFromJson(raw.constraints),
+    ...knownOptimizationLimits(raw, selectedSummary, baselineSummary, workflowOptimizationConstraintsFromJson(raw.constraints)),
     ...(isJsonObject(raw.communicationProfile) ? { communicationProfile: raw.communicationProfile as unknown as WorkflowCommunicationOptimizationProfile } : {}),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as WorkflowOptimizationResult;
 }
 
 function optimizationResultFromJson(value: unknown, source: string): AgentOptimizationResult {
@@ -3677,9 +3677,9 @@ function optimizationResultFromJson(value: unknown, source: string): AgentOptimi
     selected,
     baseline,
     candidates,
-    constraints: optimizationConstraintsFromJson(raw.constraints),
+    ...knownOptimizationLimits(raw, selectedSummary, baselineSummary, optimizationConstraintsFromJson(raw.constraints)),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as AgentOptimizationResult;
 }
 
 function optimizationCandidateResult(
@@ -3888,7 +3888,7 @@ async function a2aTrustRepairQualityBasePolicyFromArgs(
 ): Promise<AgentReleasePolicy | "development" | "release" | "enterprise" | undefined> {
   const policyFile = valueAfter(args, "--base-policy-file") ?? valueAfter(args, "--policy-file");
   if (policyFile !== undefined) {
-    const parsed = JSON.parse(await readFile(policyFile, "utf8")) as unknown;
+    const parsed = await readJsonInput(policyFile, "omega release");
     if (!isJsonObject(parsed)) {
       throw new Error(`A2A trust repair base policy file must contain a JSON object: ${policyFile}`);
     }
@@ -4807,7 +4807,7 @@ function flaggedValuesAfter(args: string[], flag: string): Array<readonly [strin
 }
 
 async function readReleaseEvidenceJson(reader: ReleaseEvidenceReader, flag: string, filePath: string): Promise<unknown> {
-  const value = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const value = await readJsonInput(filePath, "omega release");
   const check = verifyOmegaEvidenceIntegrity(value);
   if (check.state === "mismatch") {
     throw new Error(`Evidence file ${filePath} (${flag}) failed its integrity check: ${check.summary}. Produce it again; a release is not created from edited evidence.`);
@@ -4873,6 +4873,29 @@ function listedIssueCounts(raw: JsonObject): { readonly errors: number; readonly
   return { errors: issues.length - warnings, warnings };
 }
 
+// The limits of a short-form optimizer file, only when the file itself holds both limits and both scores. The readers
+// above fill a missing number in as 0; a release built from that 0 would record a bar or a win that nobody measured.
+function knownOptimizationLimits<Limits>(
+  raw: JsonObject,
+  selectedSummary: JsonObject | undefined,
+  baselineSummary: JsonObject | undefined,
+  limits: Limits
+): { readonly constraints?: Limits } {
+  const given = isJsonObject(raw.constraints) ? raw.constraints : {};
+  const known = [
+    numberValue(ownField(given, "minScore")),
+    numberValue(ownField(given, "minImprovement")),
+    numberValue(raw.selectedScore) ?? numberValue(selectedSummary?.score),
+    numberValue(raw.baselineScore) ?? numberValue(baselineSummary?.score)
+  ];
+  return known.every((value) => value !== undefined) ? { constraints: limits } : {};
+}
+
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { verifyOmegaEvidenceIntegrity, type OmegaEvidenceIntegrityState } from "@omega/core";
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
+import { ownField } from "./own-fields.js";
+import { verdictCode } from "./telemetry/exit-reason.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

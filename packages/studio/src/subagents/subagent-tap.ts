@@ -54,7 +54,7 @@ export function studioSubagentEventOf(event: TraceEvent): StudioSubagentEvent | 
   return {
     phase, sessionId, subagentRunId,
     parentSessionId: phase === "started" || refused ? text(own(data, "parentSubagentSessionId")) : null,
-    task: task === null ? null : task.slice(0, STUDIO_SUBAGENT_TASK_CHARS),
+    task: task === null ? null : textStart(task, STUDIO_SUBAGENT_TASK_CHARS),
     profileName: text(own(data, "profileName")),
     runtime: text(own(data, "runtime")),
     at: event.timestamp,
@@ -73,7 +73,7 @@ function outputOf(data: object): { readonly valueFree: boolean; readonly outputP
   const program = own(data, "program") !== undefined;
   const evidence = objectOf(own(data, "evidence"));
   const stdout = command && !program && evidence !== undefined ? own(evidence, "stdoutPreview") : undefined;
-  return { valueFree: program && !command, outputPreview: typeof stdout === "string" ? maskedOutput(stdout, data).slice(0, STUDIO_SUBAGENT_OUTPUT_CHARS) : null };
+  return { valueFree: program && !command, outputPreview: typeof stdout === "string" ? textStart(maskedOutput(stdout, data), STUDIO_SUBAGENT_OUTPUT_CHARS) : null };
 }
 
 const MASK = "[masked]";
@@ -132,3 +132,4 @@ function count(value: unknown): number | null {
 function integer(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
+import { textStart } from "../whole-text.js";

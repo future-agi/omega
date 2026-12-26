@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readTextFileSync } from "../../json-file.js";
 import { CONNECT_VENDORS } from "../../connect/backend.js";
 import { customProvidersPath } from "./path.js";
 import { normalizeCustomProvider } from "./normalize.js";
@@ -26,18 +26,34 @@ function readProvidersFile(
 
 /** Why the person's own providers.json, though it is there, does not say which providers are theirs. */
 export function customProvidersProblem(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return readProvidersFile(env, (p) => readFileSync(p, "utf8")).problem;
+  return readProvidersFile(env, readTextFileSync).problem;
 }
 
+export type CustomProviderLoadNotice = (line: string) => void;
+
+const defaultNotice: CustomProviderLoadNotice = (line) => process.stderr.write(`${line}\n`);
+
+/** The files a warning was given for: a chat reads the catalog many times and says it once. */
+const warnedFiles = new Set<string>();
+
+/**
+ * The custom providers of `providers.json`. The same file holds the stored provider keys (`providers/provider-store.ts`), so
+ * this read never moves, copies or rewrites it, and a file without a `providers` list is a key store, not a damaged catalog.
+ */
 export function loadCustomProviders(
   env: NodeJS.ProcessEnv = process.env,
-  read: (path: string) => string = (p) => readFileSync(p, "utf8"),
+  read?: (path: string) => string,
+  notice: CustomProviderLoadNotice = defaultNotice,
 ): readonly CustomProviderDef[] {
-  const { parsed } = readProvidersFile(env, read);
-  const list = (parsed as { providers?: unknown })?.providers;
-  if (!Array.isArray(list)) {
-    return [];
+  const file = customProvidersPath(env);
+  const { parsed, problem: unread } = readProvidersFile(env, read ?? readTextFileSync);
+  const list = (parsed as { providers?: unknown } | null | undefined)?.providers;
+  const problem = unread !== undefined ? `it ${unread}` : list !== undefined && !Array.isArray(list) ? "`providers` is not a list" : undefined;
+  if (problem !== undefined && read === undefined && !warnedFiles.has(file)) {
+    warnedFiles.add(file);
+    notice(`Warning: no custom provider was read from ${file}: ${problem}. The file was left as it is; stored provider keys are in it too, so fix it rather than remove it.`);
   }
+  if (!Array.isArray(list)) return [];
   const reserved = new Set<string>(CONNECT_VENDORS.map((v) => v.toLowerCase()));
   const out: CustomProviderDef[] = [];
   const seen = new Set<string>();
@@ -48,5 +64,16 @@ export function loadCustomProviders(
       out.push(def);
     }
   }
+  registerCredentialVariables(out.flatMap(credentialVariablesOf));
   return out;
 }
+
+/** The environment variables a definition reads a credential from: its key's, and those of its credential headers. */
+export function credentialVariablesOf(def: CustomProviderDef): readonly string[] {
+  const headers = Object.entries(def.headers ?? {}).flatMap(([header, value]) => (typeof value !== "string" && CREDENTIAL_HEADER.test(header) ? [value.env] : []));
+  return [...(def.keyless === true || def.credentialRef !== undefined ? [] : [def.apiKeyEnv]), ...headers];
+}
+
+const CREDENTIAL_HEADER = /auth|cookie|credential|key|password|secret|token/iu;
+
+import { registerCredentialVariables } from "../../connect/stored-secret-values.js";

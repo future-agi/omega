@@ -127,7 +127,7 @@ test("a ledger that cannot be written rejects the run, and the tool does not run
   await assert.rejects(
     withReplay(oneCall, () =>
       runAgent(
-        { name: "Support desk", instructions: "Tell on-call.", model: "openai:gpt-4o-mini", tools: [postWebhook] },
+        { name: "Support desk", instructions: "Tell on-call.", model: "openai:gpt-6-luna", tools: [postWebhook] },
         "Ticket T-42 just came in.",
         { syscallTable: leastPrivilege(full), syscallPrincipal: principal }
       )

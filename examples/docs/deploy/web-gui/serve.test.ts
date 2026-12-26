@@ -192,7 +192,7 @@ test("refusals: no endpoint for gateway, a bad port, vertex with no key file, al
 
     const unknown = await runOmega(["web", "--backend", "nosuch"], cleanEnv(root), root);
     assert.equal(unknown.code, 2);
-    assert.match(unknown.output, /Unsupported omega web backend: the --backend name given \(not shown\), so nothing was run\./);
+    assert.match(unknown.output, /Unsupported omega web backend "nosuch" \(--backend\), so nothing was run\./);
 
     const exposed = await runOmega(["web", "--host", "0.0.0.0"], cleanEnv(root), root);
     assert.equal(exposed.code, 1);
@@ -235,7 +235,7 @@ test("POST /api/eval runs each case through the agent and scores a substring; ba
     const get = await call(web, { path: "/api/eval" });
     assert.deepEqual([get.status, get.text], [404, '{"error":"not found"}']);
     const anonymous = await call(web, { method: "POST", path: "/api/eval", headers: { "x-omega-web-session": "" }, body: { cases: [] } });
-    assert.deepEqual([anonymous.status, anonymous.text], [401, '{"error":"unauthorized","reason":"open the address omega web printed when it started"}']);
+    assert.deepEqual([anonymous.status, anonymous.text], [401, '{"error":"unauthorized","reason":"open the address omega web printed, or press Enter in its terminal for a new one; if it printed no token, start it with --token-file <file>"}']);
   } finally {
     await web.stop();
     await rm(root, { recursive: true, force: true });

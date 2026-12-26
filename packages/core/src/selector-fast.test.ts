@@ -85,7 +85,8 @@ describe("answer-time selector request bounds", () => {
 
   it("EXISTING_ROUTES_UNCHANGED", () => {
     for (const [vendor, model, effort] of [["anthropic", "claude-test", ""], ["vertex", "gemini-2.5-flash", ""],
-      ["openrouter", "openai/gpt-5", "none"], ["groq", "openai/gpt-oss-20b", "low"], ["openai", "gpt-5", "minimal"]] as const) {
+      ["openrouter", "openai/gpt-5", "none"], ["groq", "openai/gpt-oss-20b", "low"], ["openai", "gpt-5", "minimal"],
+      ["openai", "gpt-6-luna", "none"], ["openai", "gpt-6.2-sol", "low"], ["openai", "gpt-6.3-astra", "low"]] as const) {
       expect(memorySelectionMinimumReasoning(host(route(vendor, model)))).toBe(effort);
     }
   });
@@ -238,6 +239,21 @@ describe("SFAST-DEFAULT-ON: the cap applies to every route except reasoning rout
     "a reasoning model id is not capped: %s", async (model) => {
       expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(4096);
     });
+
+  it.each(["claude-opus-5-6", "claude-sonnet-5-6", "anthropic/claude-haiku-5-5", "us.anthropic.claude-opus-5-5-v1:0"])(
+    "a Claude model that thinks unasked is not capped: %s", async (model) => {
+      expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(4096);
+    });
+
+  it("a Claude model that thinks unasked is not capped on a provider without a route", async () => {
+    const { route: _route, ...provider } = plain(route("custom", "any"));
+    expect((await selectorRequest({ ...provider, requestModel: "claude-opus-5-6" })).maxOutputTokens).toBe(4096);
+    expect((await selectorRequest({ ...provider, requestModel: "claude-opus-4-8" })).maxOutputTokens).toBe(256);
+  });
+
+  it.each(["claude-opus-4-8", "claude-haiku-4-5"])("a Claude model that thinks only when asked is capped: %s", async (model) => {
+    expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(256);
+  });
 
   it("a route whose request carries thinking effort or a budget is not capped", async () => {
     const asked = await selectorRequest(host(route("custom", "plain-chat-1"), "yes")); // the selector asks for effort "low"

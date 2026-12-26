@@ -61,7 +61,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/37-parallel-research-fanout/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/37-parallel-research-fanout/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/37-parallel-research-fanout/index.mjs
 ```
 
@@ -70,7 +70,7 @@ A live model writes its own arguments, so the `for:` and `against:` lines vary; 
 
 <details><summary>Source</summary>
 
-The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7196-7226`, and the answer-turn retry is at `packages/core/src/runtime.ts:5725-5737`.
+The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7231-7261`, and the answer-turn retry is at `packages/core/src/runtime.ts:5701-5713`.
 
 </details>
 
@@ -148,7 +148,7 @@ A tool node calls its tool directly, with no model in between. When the node set
 
 <details><summary>Source</summary>
 
-The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5235-5256`. A tool node's arguments are built at `packages/core/src/workflow.ts:2749-2753`.
+The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5264-5285`. A tool node's arguments are built at `packages/core/src/workflow.ts:2749-2753`.
 
 </details>
 
@@ -192,7 +192,7 @@ A node with more than one matched incoming edge gets `{ inputs: [...] }`, one en
 
 <details><summary>Source</summary>
 
-`defineWorkflow` is at `packages/core/src/framework.ts:3885`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3619-3650`.
+`defineWorkflow` is at `packages/core/src/framework.ts:3895`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3619-3650`.
 
 </details>
 
@@ -248,7 +248,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` is at `packages/core/src/framework.ts:2350-2359`, `packages/core/src/framework.ts:2412-2454`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3329-3338`.
+`app.runWorkflow` is at `packages/core/src/framework.ts:2360-2369`, `packages/core/src/framework.ts:2422-2464`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3329-3338`.
 
 </details>
 

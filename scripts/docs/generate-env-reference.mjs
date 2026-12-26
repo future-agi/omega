@@ -5,7 +5,7 @@
  *   node scripts/docs/generate-env-reference.mjs            # write the page and the hits JSON
  *   node scripts/docs/generate-env-reference.mjs --check    # exit 1 if either is out of date
  *
- * What it scans. Every packages/<pkg>/src/**\/*.ts file except `*.test.ts`, packages/cli/src/chat/tui/**,
+ * What it scans. Every packages/<pkg>/src/**\/*.ts file except `*.test.ts` and `*.test-helper.ts`, packages/cli/src/chat/tui/**,
  * the internal, unpublished packages (scripts/lib/internal-packages.mjs: no public page documents them)
  * and the generated models.dev snapshot (MODELS_DEV_SNAPSHOT below: data, whose per-provider key and URL
  * variables the models.dev providers page lists), for environment variables named OMEGA_*, OTEL_*, GOOGLE_*, TELEGRAM_*,
@@ -62,7 +62,7 @@ export const NAME_PATTERN = /^(?:OMEGA_|OTEL_|GOOGLE_|TELEGRAM_|ROS_)[A-Z0-9_]+$
 export function isScannedFile(relative) {
   if (relative === HARBOR_ENTRY) return true;
   if (!/^packages\/[^/]+\/src\/.+\.ts$/.test(relative)) return false;
-  if (relative.endsWith(".test.ts") || relative.endsWith(".d.ts")) return false;
+  if (relative.endsWith(".test.ts") || relative.endsWith(".test-helper.ts") || relative.endsWith(".d.ts")) return false;
   if (relative.startsWith("packages/cli/src/chat/tui/")) return false;
   if (isInInternalPackage(relative)) return false;
   if (relative === MODELS_DEV_SNAPSHOT) return false;

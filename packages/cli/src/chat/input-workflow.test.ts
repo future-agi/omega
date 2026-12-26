@@ -12,7 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatTools } from "./agent-runtime.js";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
-import { handleQuickShell } from "./input-workflow.js";
+import { FILE_MENTION_MAX_BYTES, handleQuickShell, resolveFileMentions, shellCommandTypedInChatNotice } from "./input-workflow.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -327,6 +327,13 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
     }
   });
 
+  it("a card for a `!` line offers no session, which the next `!` line would not honour", async () => {
+    const h = spawnHarness(false);
+    await h.run("chmod 777 build");
+    await h.run("chmod 777 build");
+    expect(h.prompts.map((prompt) => [prompt.grants, prompt.onApprovalScope])).toEqual([[["always"], undefined], [["always"], undefined]]);
+  });
+
   // Task-4 regression: the operator's OWN redirect to a normal file is their consent, so `!` runs it
   // with no fresh prompt (unlike a model tool, where a declined write could land through a redirect —
   // GATE-CT-018). A redirect to a PROTECTED path is a separate matter and is still refused by the
@@ -363,7 +370,7 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
         ["ls; sudo reboot", "Sandbox command is denied by policy: sudo"],
         ["true && find . -name '*.tmp' -delete", "Sandbox command is denied by policy: rm (find -delete)"],
         ["echo notes.txt | xargs rm", "Sandbox command is denied by policy: rm"],
-        ["cat .en?", "Sandbox anti-leak policy forbids command referencing protected path: .env"]
+        ["cat .en?", `Sandbox anti-leak policy forbids command referencing protected path: .env. ${chatSandboxPolicy(dir).antiLeak?.readRefusalHint?.(".env")}`]
       ];
       for (const [line, refusal] of cases) {
         const out = capture();
@@ -432,3 +439,94 @@ function chatTerminalExec(): ToolDefinition {
   const provider: ModelProvider = { id: "fake-provider", supports: ["text"], generate: async () => ({ content: "" }) };
   return chatTools(provider).find((tool) => tool.name === "terminal_exec")!;
 }
+
+describe("the size of a mentioned file", () => {
+  const sandboxOf = (content: string) => ({ readFile: async () => content }) as unknown as LocalSandbox;
+
+  it("sends at most 64 KB of a file with few long lines, and says so", async () => {
+    const { input, notices } = await resolveFileMentions("read @app.min.js", sandboxOf("x".repeat(600_000)));
+    expect(Buffer.byteLength(input)).toBeLessThan(FILE_MENTION_MAX_BYTES + 300);
+    expect(input).toContain("(first 64 KB of 586 KB; read the file for the rest)");
+    expect(notices).toEqual(["  \u21b3 included app.min.js (truncated to first 64 KB)"]);
+  });
+
+  it("cuts between characters, in a line range too", async () => {
+    const { input, notices } = await resolveFileMentions("read @app.min.js:1-2", sandboxOf(`a${"\u00e9".repeat(60_000)}\nlast`));
+    expect(input).not.toContain("\ufffd");
+    expect(Buffer.byteLength(input)).toBeLessThan(FILE_MENTION_MAX_BYTES + 300);
+    expect(notices).toEqual(["  \u21b3 included app.min.js (lines 1-2, truncated to first 64 KB)"]);
+  });
+
+  it("sends a file under the limit whole", async () => {
+    const content = "short line\n".repeat(300);
+    const { input, notices } = await resolveFileMentions("read @a.txt", sandboxOf(content));
+    expect(input).toContain(content);
+    expect(notices).toEqual([`  \u21b3 included a.txt (${content.length} B)`]);
+  });
+});
+
+describe("an Omega shell command typed into the chat", () => {
+  it("names what to type in the chat instead, and never repeats what was typed", () => {
+    expect(shellCommandTypedInChatNotice("omega mcp add files --env TOKEN=t npx -y @scope/files ")).toBe(
+      "that is a command for your shell — here, type /mcp add …"
+    );
+    expect(shellCommandTypedInChatNotice("omega mcp list")).toMatch(/type \/mcp list$/u);
+    expect(shellCommandTypedInChatNotice("omega login openai")).toContain("type /login");
+    expect(shellCommandTypedInChatNotice("omega setup")).toContain("type /login");
+    expect(shellCommandTypedInChatNotice("omega chat --continue")).toContain("type /resume to open an earlier chat");
+  });
+
+  it("stays silent for questions, other commands and longer messages", () => {
+    for (const text of ["omega login fails, why?", "omega mcp is slow today", "omega run it", "omega", "what does omega mcp add do", "omega setup\nthen what?"]) {
+      expect(shellCommandTypedInChatNotice(text), text).toBeUndefined();
+    }
+  });
+});
+
+describe("how a `!` line ended", () => {
+  const ran = (result: object | Error, options: { readonly approve?: boolean; readonly command?: string } = {}) => {
+    const run = async () => {
+      if (result instanceof Error) throw result;
+      return { stdout: "", stderr: "", exitCode: 0, timedOut: false, ...result };
+    };
+    return handleQuickShell({
+      command: options.command ?? "echo hi",
+      sandbox: { run } as unknown as LocalSandbox,
+      io: { stdout: capture().stdout },
+      json: false,
+      escalation: () => (options.approve === undefined ? undefined : "needs_approval"),
+      confirm: async () => options.approve === true
+    });
+  };
+
+  it("tells the caller only when it did not end well", async () => {
+    expect(await ran({})).toBeUndefined();
+    expect(await ran({ exitCode: 7 })).toBe("exit 7");
+    expect(await ran({ exitCode: 1, timedOut: true, signal: "SIGTERM" })).toBe("timed out");
+    expect(await ran({ exitCode: 1, signal: "SIGKILL" })).toBe("killed by SIGKILL");
+    expect(await ran({ exitCode: 1, cancelled: true })).toBe("stopped");
+    expect(await ran({}, { command: "help" })).toBeUndefined();
+  });
+
+  it("says that a declined line did not run", async () => {
+    expect(await ran({}, { approve: false })).toBe("did not run");
+  });
+
+  it("does not claim that a line never ran when the sandbox reports an error", async () => {
+    expect(await ran(new Error("connection lost"))).toBe("failed");
+  });
+
+  it.skipIf(process.platform === "win32")("tells a line the local sandbox refuses from one that ran and failed", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "omega-line-end-"));
+    try {
+      const sandbox = new LocalSandbox(chatSandboxPolicy(cwd));
+      const end = (command: string) =>
+        handleQuickShell({ command, sandbox, io: { stdout: capture().stdout }, json: false, escalation: () => undefined, confirm: async () => true });
+      expect(await end("touch .git/config")).toBe("did not run");
+      expect(await end("ls no-such-file")).toMatch(/^exit [1-9]/u);
+      expect(await end("echo hi")).toBeUndefined();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});

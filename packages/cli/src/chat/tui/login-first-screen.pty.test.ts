@@ -200,11 +200,10 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const menu = (await screenAt(run.raw, 80, 24, run.marks[2])).viewport.join("\n");
     expect(menu).toMatch(/▸ {2}1\. Use an API key\s/);
-    const rows = ["1. Use an API key", "2. Sign in with a subscription / OAuth", "3. Sign in to the Anthropic Console", "4. Future AGI AI Gateway"];
+    const rows = ["1. Use an API key", "2. Sign in with a subscription / OAuth", "3. Sign in to the Anthropic Console", "4. Future AGI AI Gateway", "5. Reuse existing login"];
     const at = rows.map((label) => menu.indexOf(label));
     expect(at.every((i) => i >= 0), menu).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(menu).not.toContain("Reuse existing login");
     expect(menu).toContain("paste a key from any supported model provider");
     expect(flat((await screenAt(run.raw, 80, 24, run.marks[2])).history.join("\n"))).toContain(
       "no AI model is connected yet — pick a way to connect one below (esc shows the setup guide instead).",

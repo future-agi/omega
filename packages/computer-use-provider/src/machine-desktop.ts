@@ -17,7 +17,8 @@ import {
 } from "@omega/core";
 
 import { spawnCommandRunner, spawnStreamRunner, type StreamRunner } from "./command-runner.js";
-import type { ComputerViewerEndpoint } from "./desktop.js";
+import { INSTALLED_PROGRAMS_SCRIPT } from "./app-start.js";
+import { DEFAULT_COMPUTER_USE_APPS, type ComputerPerformOptions, type ComputerViewerEndpoint } from "./desktop.js";
 import { checkHostEnvName } from "./host-env.js";
 import { openVncViewer, type VncViewerHost } from "./vnc-tunnel.js";
 import { ownOption } from "./own-options.js";
@@ -92,16 +93,18 @@ const MACHINE_LOGS = "tail -c 2000 /tmp/xvfb.log /tmp/jwm.log 2>&1";
 const MACHINE_LOG_CAP = 2000;
 const DISPLAY_READY_FILE = "/tmp/omega-desktop-ready";
 const DISPLAY = ":99";
+/** The programs of the default apps, looked up along with the wait for the display. */
+const DEFAULT_PROGRAMS = Object.values(DEFAULT_COMPUTER_USE_APPS).map((argv) => argv[0]!);
 
 /**
  * One look for the display, run inside the machine: waits up to `$2` milliseconds, in steps of 10, for the ready file `$1`
- * and for the display to answer, then prints the display geometry (`WIDTH HEIGHT`, as the desktop's start asks for it) and
- * exits 0. Exits 1 when the wait ran out.
+ * and for the display to answer, then prints the display geometry (`WIDTH HEIGHT`, as the desktop's start asks for it) and, for the
+ * programs in the rest of the arguments, what the desktop's look for them prints, and exits 0. Exits 1 when the wait ran out.
  */
 const WAIT_FOR_DISPLAY = [
   "n=$(( ($2 + 9) / 10 ))",
   "while :; do",
-  "  if [ -e \"$1\" ] && g=$(xdotool getdisplaygeometry 2>/dev/null); then printf '%s\\n' \"$g\"; exit 0; fi",
+  `  if [ -e "$1" ] && g=$(xdotool getdisplaygeometry 2>/dev/null); then printf '%s\\n' "$g"; shift 2; ${INSTALLED_PROGRAMS_SCRIPT}; exit 0; fi`,
   "  [ \"$n\" -gt 0 ] || exit 1",
   "  n=$((n - 1)); sleep 0.01",
   "done"
@@ -124,12 +127,13 @@ function helperEligible(command: string, args: readonly string[]): boolean {
 const CAPTURE_AND_READ = 'p=$1; shift; scrot "$@" && cat -- "$p"';
 
 /**
- * What the desktop's commands run through. Two of its questions are answered without a machine command of their own:
- * the first display geometry, which the wait for the display already read, and the frame of a capture, which the capture
+ * What the desktop's commands run through. Three of its questions are answered without a machine command of their own:
+ * the first display geometry and the first look for the default apps' programs, which the wait for the display already read, and the frame of a capture, which the capture
  * command itself prints once it has written the file (the desktop's `scrot` is always followed by a `cat` of the file it wrote). Each
- * answer is used once and only for the very next command; anything else, and anything that fails, goes to the machine as asked.
+ * answer is used once, the geometry and the frame only for the very next command; anything else, and anything that fails, goes to the machine as asked.
  */
-function withKnownAnswers(exec: SandboxExec, geometry: string | undefined): SandboxExec {
+function withKnownAnswers(exec: SandboxExec, geometry: string | undefined, programs: string | undefined): SandboxExec {
+  let programsAnswer = programs;
   let geometryAnswer = geometry === undefined ? undefined : new TextEncoder().encode(geometry);
   let frame: { readonly path: string; readonly bytes: Uint8Array } | undefined;
   return async (command, args, options) => {
@@ -142,6 +146,11 @@ function withKnownAnswers(exec: SandboxExec, geometry: string | undefined): Sand
     }
     if (held !== undefined && command === "cat" && args.length === 2 && args[0] === "--" && args[1] === held.path) {
       return { exitCode: 0, stdout: held.bytes, stderr: "" };
+    }
+    if (programsAnswer !== undefined && command === "sh" && args[1] === INSTALLED_PROGRAMS_SCRIPT) {
+      const known = programsAnswer;
+      programsAnswer = undefined; // a later look asks again: a program may have been installed since
+      if (args.slice(3).join("\n") === DEFAULT_PROGRAMS.join("\n")) return { exitCode: 0, stdout: new TextEncoder().encode(known), stderr: "" };
     }
     const path = capturePath(command, args);
     if (path === undefined) return exec(command, args, options);
@@ -228,13 +237,13 @@ export function guardInputWhilePersonInControl(desktop: SandboxComputerDesktop, 
   if (typeof control !== "function") attachPersonControl(desktop, control);
   const perform = desktop.perform.bind(desktop);
   const performAndCapture = desktop.performAndCapture.bind(desktop);
-  type Options = { readonly signal?: AbortSignal } | undefined;
+  type Options = ComputerPerformOptions | undefined;
   const guarded = <T>(options: Options, body: (options: Options) => Promise<T>): Promise<T> => {
     if (typeof control === "function") {
       if (control()) throw new ComputerDesktopError("person_in_control", PERSON_IN_CONTROL_MESSAGE);
       return body(options);
     }
-    return control.run(options?.signal, (signal) => body({ signal }));
+    return control.run(options?.signal, (signal) => body({ ...options, signal }));
   };
   const fixed = (value: unknown) => ({ value, writable: false, enumerable: false, configurable: false });
   Object.defineProperties(desktop, {
@@ -366,18 +375,20 @@ export async function createMachineDesktop(options: CreateMachineDesktopOptions<
     const workspace = await provider.createWorkspace();
     cleanups.push({ step: "workspace", run: () => provider.destroyWorkspace(workspace) });
     let geometry: string | undefined;
+    let programs: string | undefined;
     let ready = false;
     for (let attempt = 0; attempt < attempts && !ready; attempt += 1) {
       const started = performance.now();
       const look = await provider.exec(workspace, {
         command: "sh",
-        args: ["-c", WAIT_FOR_DISPLAY, "omega-desktop-wait", DISPLAY_READY_FILE, String(pollMs)],
+        args: ["-c", WAIT_FOR_DISPLAY, "omega-desktop-wait", DISPLAY_READY_FILE, String(pollMs), ...DEFAULT_PROGRAMS],
         env: { DISPLAY },
         timeoutMs: pollMs + 20_000
       }).catch((cause: unknown) => cause as Error);
       if (look instanceof Error) throw await displayNotReady(provider, workspace, look);
       ready = look.exitCode === 0;
-      if (ready && /^\d+ \d+\s*$/u.test(look.stdout)) geometry = look.stdout;
+      const end = look.stdout.indexOf("\n") + 1 || look.stdout.length;
+      if (ready && /^\d+ \d+\s*$/u.test(look.stdout.slice(0, end))) [geometry, programs] = [look.stdout.slice(0, end), look.stdout.slice(end) || undefined];
       // 1 is the wait script's own "ran out"; any other code (126, 127, a timeout) will not change on the next look.
       if (!ready && (look.exitCode !== 1 || look.timedOut === true)) throw await displayNotReady(provider, workspace, undefined);
       // A look that came back at once (a machine that no longer runs) must not turn into a spin of back-to-back execs.
@@ -391,7 +402,7 @@ export async function createMachineDesktop(options: CreateMachineDesktopOptions<
     const providerExec = sandboxExecFromProvider(provider, workspace);
     // With a stream, the desktop's short commands (an input, a capture) go through one persistent helper in the machine, not an exec each.
     const helper = stream === undefined ? undefined : createPersistentExec({ stream, exec: providerExec, eligible: helperEligible });
-    const exec = withKnownAnswers(helper === undefined ? providerExec : helper.exec, geometry);
+    const exec = withKnownAnswers(helper === undefined ? providerExec : helper.exec, geometry, programs);
     const dockerBinary = ownOption(options, "dockerBinary");
     // Who the viewer page says holds the desktop. While the person does, the agent's input is refused, and Take over aborts the input in flight;
     // the viewer hands the desktop back when it closes.

@@ -30,15 +30,16 @@
 import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
-import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratesStartedNames } from "./confined-line.js"; export { rateAskedLine, rateConfinedLine } from "./confined-line.js";
+import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratePartsOfLine, ratesStartedNames } from "./confined-line.js"; import { writesOutItsPrograms } from "./shell-line-written-out.js"; export { rateAskedLine, rateConfinedLine, rateUnattendedLine } from "./confined-line.js";
 import { parseShellEvents } from "./shell-line-commands.js";
-import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import type { ShellToken, ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
-  isShellProgram,
+  isPowerShell, isShellProgram,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
+  shellProgramName,
   stdinProgramGrammar,
   type WrapperScan,
   type WrapperSpec
@@ -57,9 +58,12 @@ import {
   ShellReadingTooLarge,
   TOO_LARGE_TO_GRADE,
   omegaShellCommandWords,
+  scriptTokens,
   shellCommandChains,
   spendShellReading,
+  withOneSearch,
   withinShellReadBudget,
+  withStartedLine,
   type OmegaShellCommandWords
 } from "./worker-command-segments.js";
 
@@ -138,7 +142,7 @@ function tokenizeSegmentWords(segment: string): string[] {
     }
     if (quote === '"') {
       if (ch === '"') quote = undefined;
-      else if (ch === "\\") escape = true;
+      else if (ch === "\\" && !keepsBackslash(segment, i)) escape = true;
       else current += ch;
       continue;
     }
@@ -169,7 +173,7 @@ function programBasename(token: string): string {
   if (trimmed.length === 0) return "";
   const slashIdx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   const base = slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;
-  return base.toLowerCase();
+  return process.platform === "win32" ? shellProgramName(base) : base.toLowerCase();
 }
 
 /**
@@ -543,7 +547,8 @@ function hasInitializerOperand(program: string, rest: readonly string[]): boolea
 }
 
 // How deep the initializer scan follows nested shells (`bash -c`, `env -S`) and substitutions (`$(…)`, `<(…)`).
-// Past it the scan fails closed (rated a remote initializer). Wrappers do not count: each one only shortens the argv.
+// Past it the scan fails closed (rated a remote initializer), and so it does for a script that is not read to its end
+// (scriptTokens). Wrappers do not count: each one only shortens the argv.
 const INITIALIZER_SCAN_MAX_DEPTH = 8;
 
 /** A shell word as text: its literal text, or `$NAME` / `$(…)` for an expansion (never an option, so an operand). */
@@ -561,7 +566,8 @@ function shellWordText(word: ShellWord): string {
  * redirections are not words.
  */
 function lineRunsRemoteInitializer(line: string, depth: number): boolean {
-  return depth > INITIALIZER_SCAN_MAX_DEPTH || tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
+  const tokens = depth > INITIALIZER_SCAN_MAX_DEPTH ? undefined : scriptTokens(line);
+  return tokens === undefined || tokensRunRemoteInitializer(tokens, depth);
 }
 
 function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number): boolean {
@@ -1027,6 +1033,7 @@ function interpreterStageReadsStdin(segment: string): boolean {
   if (effective === undefined) return false;
   const program = effective.program;
   if (!isCodeReadingStdinProgram(program)) return false;
+  if (isPowerShell(program)) return scanShellInvocation([program, ...effective.args], 1).stdin;
   return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
 }
 
@@ -1036,6 +1043,10 @@ function interpreterStageReadsStdin(segment: string): boolean {
  * `echo ... | base64 -d | node`).
  */
 export function hasPipedCodeReadingInterpreter(command: string): boolean {
+  return withOneSearch(() => pipesIntoCodeReaderAnywhere(command), () => true); // what was not read may hold one
+}
+
+function pipesIntoCodeReaderAnywhere(command: string): boolean {
   const chains = shellCommandChains(command);
   if (pipesIntoCodeReader(command, [0])) return true;
   return chains.some(({ words, starts }) => {
@@ -1452,10 +1463,11 @@ function collectPsHardenedHits(args: readonly string[]): SegmentRiskHit[] {
 
 function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
-  if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
+  const paths = process.platform === "win32" ? withUnixPaths(segment) : segment;
+  if (OMEGA_VAULT_COMMAND_PATTERN.test(segment) || OMEGA_VAULT_COMMAND_PATTERN.test(paths)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
   }
-  if (PEER_CREDENTIAL_VAULT_PATTERN.test(segment)) {
+  if (PEER_CREDENTIAL_VAULT_PATTERN.test(segment) || PEER_CREDENTIAL_VAULT_PATTERN.test(paths)) {
     hits.push({ level: "high", factor: "sensitive_credential_path" });
   }
   if (INTERPRETER_HEREDOC_LINE_RE.test(segment)) {
@@ -1662,13 +1674,13 @@ function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCom
     if (RISK_ORDER[nextLevel] > RISK_ORDER[level]) level = nextLevel;
   };
 
-  for (const candidate of candidates) {
+  ratePartsOfLine(() => writesOutItsPrograms(command), () => { for (const candidate of candidates) {
     const base = classifyOmegaCommandRisk(candidate);
     for (const factor of base.factors) raise(base.level, factor);
     for (const hit of classifySingleSegment(candidate)) {
       raise(hit.level, hit.factor);
     }
-  }
+  } });
   const localGit = classifyGitLocalOperationRisk(command);
   for (const factor of localGit.factors) raise(localGit.level, factor);
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
@@ -1733,10 +1745,10 @@ export function gradeSandboxCommandApproval(
   const policy = ownField(input, "policy");
   // One reading budget for both gradings, or the enclosing judgement's (a sandbox grading every program of a line).
   const budget = new ShellReadBudget(command.length + (stdin?.length ?? 0));
-  const base = withinShellReadBudget(budget, () => createOmegaWorkerCommandApproval({
+  const base = withinShellReadBudget(budget, () => withStartedLine(() => createOmegaWorkerCommandApproval({
     command,
     ...(policy !== undefined ? { policy } : {})
-  }));
+  })));
   const hardened = withinShellReadBudget(budget, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})
@@ -1819,4 +1831,24 @@ function scanWrapperOnce(wrapper: WrapperSpec, words: readonly string[], start: 
   const scan = scanWrapper(wrapper, words, start, byStart);
   byStart.set(start, scan);
   return scan;
+}
+
+/** On Windows a `\` in double quotes is a folder separator (`"C:\tools\npx.cmd"`), unless it escapes as a shell reads it. */
+function keepsBackslash(segment: string, at: number): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(segment[at + 1] ?? "");
+}
+
+/**
+ * A Windows line with its paths as the patterns above spell them: `\` as `/`, the home folder in any spelling as `~`, and
+ * the stores under `AppData\Roaming` as the folder the same programs use on Unix.
+ */
+function withUnixPaths(segment: string): string {
+  const name = (variable: string): RegExp => new RegExp(`%${variable}%|\\$env:${variable}\\b|\\$\\{(?:env:)?${variable}\\}|\\$${variable}\\b`, "gi");
+  return segment
+    .replace(/\\+/g, "/")
+    .replace(name("OMEGA_HOME"), "$$OMEGA_HOME")
+    .replace(name("APPDATA"), "~/AppData/Roaming")
+    .replace(name("USERPROFILE"), "~")
+    .replace(/(?:[a-z]:|\/[a-z])?\/Users\/[^/"'`\n]+(?=\/)/gi, "~")
+    .replace(/~\/AppData\/Roaming\/(?:gcloud|gnupg|terraform\.d|GitHub CLI|postgresql\/pgpass\.conf)(?=[/\s"'`]|$)/gi, "~/.config/gcloud");
 }

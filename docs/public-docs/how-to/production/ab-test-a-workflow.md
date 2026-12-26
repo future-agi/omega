@@ -103,7 +103,7 @@ omega workflow eval-compare "$baseline" "$candidate" --eval-store "$store" --fai
 
 <details><summary>Source</summary>
 
-`omega workflow eval` records the run whether or not the suite passed, then exits 1 on a failure: `packages/cli/src/cli-main.ts:2389-2480`. `compareWorkflowEvalRuns` and its severities: `packages/core/src/eval-registry.ts:1271-1407`, with a regression a warning unless marked critical at `packages/core/src/eval-registry.ts:2685`. The exit rules of `eval-compare`: `packages/cli/src/cli-main.ts:2527-2534`.
+`omega workflow eval` records the run whether or not the suite passed, then exits 1 on a failure: `packages/cli/src/cli-main.ts:2350-2441`. `compareWorkflowEvalRuns` and its severities: `packages/core/src/eval-registry.ts:1271-1407`, with a regression a warning unless marked critical at `packages/core/src/eval-registry.ts:2685`. The exit rules of `eval-compare`: `packages/cli/src/cli-main.ts:2488-2495`.
 
 </details>
 
@@ -167,12 +167,12 @@ omega workflow optimize --plan ab.optimize.json --selected-workflow-out .omega/s
 
 It scores every candidate on every suite. The winner is the highest-scoring candidate that meets the constraints and scores at least `minImprovement` above the first; on a tie, the one listed first wins. Here `production` and `shorter` both score 1, so production stays and `accepted` is false. [Optimize a prompt or workflow](optimize-a-prompt-or-workflow.md) covers plans in depth.
 <!-- tab: Your own model -->
-Set each agent's `model` in the workflow to a provider id, such as `openai:gpt-4o-mini`. Then set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` for an OpenAI-compatible endpoint, and run each `omega workflow eval` with the provider flags:
+Set each agent's `model` in the workflow to a provider id, such as `openai:gpt-6-luna`. Then set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` for an OpenAI-compatible endpoint, and run each `omega workflow eval` with the provider flags:
 
 <!-- verified-by: examples/docs/how-to/production/hp1/ab-test-a-workflow/check.test.ts -->
 ```bash
 omega workflow eval workflows/production.workflow.json --suite reply.eval.json --record-run \
-  --provider chat-completions --provider-id openai:gpt-4o-mini --json
+  --provider chat-completions --provider-id openai:gpt-6-luna --json
 ```
 
 Without `--provider-id`, the agents name a provider the CLI did not register, and the command exits 1 before any model call.
@@ -182,7 +182,7 @@ The eval store can also be SQLite: pass `--eval-store .omega/evals.sqlite` to bo
 
 <details><summary>Source</summary>
 
-`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:2633-2647`. The provider flags: `packages/cli/src/cli-main.ts:7925-7982`.
+`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:2594-2608`. The provider flags: `packages/cli/src/cli-main.ts:8019-8076`.
 
 </details>
 

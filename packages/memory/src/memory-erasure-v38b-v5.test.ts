@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "./memory-deletion.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8b V5 (fi-security delta read 0537f419, P1 EXISTING; ruling 7d30adbf (3) amended: any cross-org or unproven-org write is P1).
 // Evidence class: deterministic fixtures through public entry points (put, exportSnapshot, restoreSnapshot, listOperations,
@@ -151,6 +152,7 @@ describe("V5: an erase leaves another holder's snapshot-held copy of the erased 
       it(`v5 RED ${kind} [${cell.label}] (cross-org: ${cell.crossOrg}): the copy stays byte-identical, the receipt is verified:false`, {
         timeout: 60_000,
       }, async () => {
+        restoreEntriesHoldTheBundle();
         const opened = await open(kind);
         await landAndSnapshot(opened.store, cell.holder);
         expect(
@@ -205,6 +207,7 @@ describe("V5: an erase leaves another holder's snapshot-held copy of the erased 
     it(`v5 control ${kind} [same-place copy]: a round trip of Ana's own bundle is scrubbed and verifies true (REL parity)`, {
       timeout: 60_000,
     }, async () => {
+      restoreEntriesHoldTheBundle();
       const opened = await open(kind);
       await landAndSnapshot(opened.store, { ...PLACE });
       const held = JSON.stringify(

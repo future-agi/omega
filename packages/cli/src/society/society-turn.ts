@@ -72,6 +72,8 @@ export interface SocietyChatTurnInput {
   readonly verifyNode?: SocietyRunOptions["verifyNode"];
   /** Optional governed member executor. The chat runtime uses this to let fixed-society members call read-only tools. */
   readonly workerExecutor?: SocietyRunOptions["workerExecutor"];
+  /** `--swarm`: the hub whose workers run the members (`SocietyRunOptions.swarmHub`). */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
   /** Phase L2 — cap-only budget (max agents/depth). The society self-configures within it. */
   readonly budget?: SocietyRunOptions["budget"];
   /**
@@ -365,7 +367,7 @@ export function resolveSocietyTurnMaxWallClockMs(
   return value;
 }
 
-export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input)); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return runTurnTeam(() => withSocietyModelRetry(() => runRetriedSocietyChatTurn(input), input.spend?.limited), input.signal); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
   // One total for roster preparation, recursive member work and final synthesis: the caller's setting, else
   // the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else the society default for a run with a worker (a 60 s
   // total could never give one member its own limit).
@@ -474,10 +476,10 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.memberTools !== undefined ? { memberTools: input.memberTools } : {}), ...(input.swarmHub !== undefined ? { swarmHub: input.swarmHub } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
-      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
+      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}), startedTeamsFirst: input.spend?.limited === true,
       ...(input.control !== undefined ? { control: input.control } : {}),
       ...(input.onStreamEvent !== undefined ? { onStreamEvent: input.onStreamEvent } : {}),
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
@@ -503,9 +505,9 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   const result = budgetStop === undefined ? run : { ...run, stoppedEarly: budgetStop };
   const spendStop = result.stoppedEarly !== undefined ? provider.ledger.stopReason() : undefined;
   if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
-  let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
+  const stoppedParts = (result.unfinished ?? []).filter((part) => part.stopped !== undefined), stoppedInstruction = societyStoppedInstruction(stoppedParts); let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
   if (partCount >= 2 && result.stoppedEarly === undefined && input.signal?.aborted !== true) {
-    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, input.text, result.text, signal));
+    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, stoppedInstruction === undefined ? input.text : `${input.text}\n\n${stoppedInstruction}`, result.text, signal));
     if (synthesized !== undefined) {
       finalText = synthesized;
     }
@@ -518,7 +520,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     finalText = finalText.trim().length > 0
       ? `${finalText}\n\n_Partial result: the team stopped early (${result.stoppedEarly})._`
       : `I stopped before producing an answer: the team stopped early (${result.stoppedEarly}), and no member returned anything usable. Ask me again, or narrow the task.`; finalText = withUnfinishedNote(finalText, result.unfinished ?? []);
-  }
+  } else if (stoppedParts.length > 0) finalText = withUnfinishedNote(finalText, stoppedParts).trimStart(); // named on every ending, also when no member finished
   // Keep the tree's `final` consistent with the answer we actually return (callers settle on `text`).
   const finalTree: SocietyTree = finalText === result.text ? result.tree : { ...result.tree, final: finalText };
 
@@ -535,7 +537,9 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   //    and its reason are on the result (`brainContribution`), for every brain implementation alike.
   let brainContribution: BrainWriteResult | undefined;
   const reachesBrain = input.brain !== undefined && result.stoppedEarly === undefined && input.signal?.aborted !== true;
-  if (reachesBrain && result.planSubstituted === true) {
+  if (reachesBrain && stoppedParts.length > 0) {
+    brainContribution = { written: false, reason: "a part was stopped, so the answer is not complete and is not saved" };
+  } else if (reachesBrain && result.planSubstituted === true) {
     brainContribution = { written: false, reason: SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP };
   } else if (reachesBrain && !worthContributing(finalText)) {
     brainContribution = { written: false, reason: "the answer is too short or an error, so it is not saved" };
@@ -592,7 +596,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   // The note on a substituted turn's answer. Such a turn wrote nothing to the brain (above): the lanes that ran
   // were the runtime's own, not a plan for this request.
   if (result.planSubstituted === true) {
-    finalText = `${finalText}\n\n${SOCIETY_PLAN_SUBSTITUTED_NOTE}${result.chainWithoutReason === true ? `\n\n${SOCIETY_CHAIN_WITHOUT_REASON_NOTE}` : ""}`;
+    finalText = `${finalText}\n\n${input.plainNotes === true ? PLAIN_PLAN_SUBSTITUTED_NOTE : SOCIETY_PLAN_SUBSTITUTED_NOTE}${result.chainWithoutReason === true ? `\n\n${input.plainNotes === true ? PLAIN_CHAIN_WITHOUT_REASON_NOTE : SOCIETY_CHAIN_WITHOUT_REASON_NOTE}` : ""}`;
   }
   const settledTree: SocietyTree = finalText === finalTree.final ? finalTree : { ...finalTree, final: finalText };
 
@@ -614,7 +618,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     members: provider.ledger.participants(),
     execution: diagnostics.snapshot(result.stoppedEarly !== undefined ? "failed" : "returned", provider.totals(), societyNestedRuntimeUsage(input.workerExecutor !== undefined, provider.ledger.memberRunnerReported())),
     ...(recapMesh !== undefined ? { mesh: recapMesh } : {}),
-    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}) } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
+    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.finishedWithoutPlan === true ? { partsMissing: result.stoppedEarly } : {}), } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
     ...(result.planSubstituted === true ? { planSubstituted: true as const } : {}),
     ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}),
     candidateReconciliation,
@@ -627,7 +631,7 @@ export function societyForgeGuidance(feedback: string | undefined): string {
 }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
-import { cutForDisplay } from "../display-cut.js";
+import { cutForDisplay } from "../display-cut.js"; import { PLAIN_CHAIN_WITHOUT_REASON_NOTE, PLAIN_PLAN_SUBSTITUTED_NOTE } from "./plain-team-notes.js";
 
 /**
  * The second note a fixed-society turn adds after `SOCIETY_PLAN_SUBSTITUTED_NOTE` when the plan that came back was a chain
@@ -743,7 +747,7 @@ export interface SocietyChatTurnInput {
   readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "./society-model-retry.js";
+import { withSocietyModelRetry } from "./society-model-retry.js"; import { runTurnTeam } from "../chat/turn-pause.js";
 /** How long a turn stopped at its time limit waits for its societies to report what they had finished. */
 const PLAN_LOG_SETTLE_MS = 500;
 /** `text` with the undone parts named under it, when there are any. */
@@ -758,8 +762,22 @@ function withSocietyTeamsPartialResult(work: readonly SocietyFinishedWork[]): ty
 }
 /** The undone parts, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnResult {
-  /** On a turn that stopped before it was done: the parts of the request nobody finished, by name, each with its reason. */
+  /** With `deliverable` false: the turn ended by itself with an answer, and only this is missing: parts of the request (elastic), or a plan, whose call failed. */
+  readonly partsMissing?: string;
+  /** The parts of the request nobody finished, by name, each with its reason: on a turn that stopped before it was done, or that the user stopped (`stopped`). */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }
 // Imported last (imports are hoisted) so the lines above do not move.
-import { createSocietyPlanLog, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** The members' host tools, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** Tools every member built from `provider` gets, as `SocietyRunOptions.memberTools`. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRunOptions["memberTools"];
+}
+
+/** Declared here so the cited lines above keep their numbers. */
+export interface SocietyChatTurnInput {
+  /** A person reads the answer at a terminal: its notes are the plain ones (`plain-team-notes.ts`). Unset, they keep their fixed words, which a script may look for. */
+  readonly plainNotes?: boolean;
+}

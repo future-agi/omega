@@ -56,7 +56,7 @@ const roles = [
   { name: "scribe", description: "write the incident summary", required: false } // (1)
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   options: RunAgentOptions = {}) { // (2)
   const bidder: RoleBiddingModel = async ({ goal, role, candidate }) => { // (3)
     const instructions = 'Score fit 0-100. Reply with JSON {"fitScore","rationale"}.';
@@ -108,19 +108,19 @@ every bid abstains: blocked, provider_failure_for_required_role:investigator; pr
 
 The highest bid wins each role. Raj's unparseable bid counted as failed, and Ana's valid bid filled the scribe role. Only a role whose bids all fail blocks the plan, and only if it is required, unless no role is filled at all. The default capability scorer found no word of either role in either candidate, so every bid scored 0 and roster order gave Ana both roles: unless you pass `distinctMembers`, nothing stops one candidate from winning several roles (`runSociety` passes it for its default bidder).
 
-Set `minimumFitScore` (0 to 100) to leave a role nobody fits unfilled instead: an optional role is skipped, and a required one blocks the plan with `no_fit_for_required_role:<role>`. A plan that fills no role is blocked too, with `no_fit_for_any_role`. A scripted model plays the bidder here. To bid with a real model, set `OMEGA_LIVE_MODEL` to a `vendor:model` id, such as `openai:gpt-4o-mini` with `OPENAI_API_KEY`. `vertex:` and `ollama:` are not model-string prefixes, so for Vertex AI or Ollama call `main(provider.id, { providers: [provider] })`.
+Set `minimumFitScore` (0 to 100) to leave a role nobody fits unfilled instead: an optional role is skipped, and a required one blocks the plan with `no_fit_for_required_role:<role>`. A plan that fills no role is blocked too, with `no_fit_for_any_role`. A scripted model plays the bidder here. To bid with a real model, set `OMEGA_LIVE_MODEL` to a `vendor:model` id, such as `openai:gpt-6-luna` with `OPENAI_API_KEY`. `vertex:` and `ollama:` are not model-string prefixes, so for Vertex AI or Ollama call `main(provider.id, { providers: [provider] })`.
 
 `seatEveryFitCandidate: { minimumFitScore, maxSeats, parallelSubtasks }` seats more members once every role has taken its best bid. First, a role left with no member takes the unseated candidate whose bid for it is highest and reaches `minimumFitScore`. Then a role gets a second member only while it holds fewer members than `parallelSubtasks[role]`, the number of your plan's subtasks for that role that run at the same time.
 
 Without `parallelSubtasks`, no role gets a second member. `maxSeats` stops the extra seats once that many members are seated. A count for a role you did not list, or below 1, throws `RangeError`. `runSociety` forms before it plans, so it seats no second member.
 
-`proposeSocietyRoles({ goal, provider })` asks a model, in one call, for 2 to 5 roles (`minRoles` and `maxRoles` from 1 to 5), each a name, a description and `required`. It resolves to `{ ok: true, roles, droppedRoleCount }` or `{ ok: false, reason }` and does not throw for a model failure. `resolveSocietyRoles` wraps it the way `runSociety` does: the caller's roles, else the proposal, else `FIXED_SOCIETY_ROLES` with the reason.
+`proposeSocietyRoles({ goal, provider })` asks a model, in one call, for the roles the goal needs (at least `minRoles`, 2 unless set; every role in the reply is kept unless `maxRoles` is set), each a name, a description and `required`. It resolves to `{ ok: true, roles, droppedRoleCount }` or `{ ok: false, reason }` and does not throw for a model failure. `resolveSocietyRoles` wraps it the way `runSociety` does: the caller's roles, else the proposal, else `FIXED_SOCIETY_ROLES` with the reason.
 
 `examples/docs/gaps/gap-talk/society/form.live.test.ts` runs this example that way on a real model. Run it with `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=/abs/path/key.json node --import tsx --test examples/docs/gaps/gap-talk/society/form.live.test.ts`, or set `OMEGA_DOCS_LIVE_OLLAMA=<model>` to use a local Ollama model. On 6 October 2026 it passed on Gemini 3.5 Flash: all six bids parsed, Ana won `investigator` (95), Raj won `fixer` (100), and the plan was `formed`. Gemini wrapped every reply in a code fence; before the bidder stripped it, all six bids failed and the plan was blocked.
 
 <details><summary>Source</summary>
 
-`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-455`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:375`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:372-380`); the capability scorer (`packages/core/src/society-default-bidder.ts:93-108`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:518-530`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
+`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-460`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:383`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:380-388`); the capability scorer (`packages/core/src/society-default-bidder.ts:97-112`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:523-535`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
 
 </details>
 
@@ -432,7 +432,7 @@ A lead that delegates can still claim the team confirmed something the team did 
 
 <!-- include: examples/docs/gaps/gap-talk/society/qualification.ts#L9-L41 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const checkRelease = tool({
     name: "check_release_with_team",
     description: "Ask the release team to verify the release.",
@@ -448,7 +448,7 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4
   };
   const run = await runAgent(lead, "Is 2.4.0 ready to ship?");
   const [notice, answer] = String(run.content).split("\n\n"); // (2)
-  console.log(`notice: ${notice?.slice(0, 96)}...`);
+  console.log(`notice: ${notice}`);
   console.log(`model's answer: ${answer}`);
 
   const failed = JSON.stringify({ ok: false, executionSucceeded: false });
@@ -475,17 +475,17 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-talk/society/qualification-output.ts -->
 ```text
-notice: _Verification notice — derived by the Omega runtime from this run's own receipts, not written by...
+notice: _Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._
 model's answer: The team confirmed 2.4.0 is ready to ship.
 after a compaction and a resume: 1 failed delegation
 a run without delegation results: no notice
 ```
 
-The notice is built from counts only, not from tool text, and the result's `metadata.societyAnswerQualification` holds the same record. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
+The sentence names the member and its part when `delegate_to_society` says whose they are, as short plain words, with a file's name set as code; the text of any other tool never reaches it. A part that a later hand-off of the same run finished is not named any more, when that hand-off asked for the same work: the same text, scope, role and success criterion, and the same work in every lane it waits for. The `task` of the two hand-offs is not compared, as the members of such lanes do not see it: put what tells the work apart, such as the name of the supplier, into the lane's `goal`. When something else in the run was refused or not confirmed, such as a second hand-off or another tool's delegation, the same sentence says so after the named part. When nothing failed and every open receipt is one the host could not check (`checked: false`), the sentence says only how many results those are, and the record has the count as `uncheckedCriteria`; those receipts still count in `unverifiedCriteria`. The result's `metadata.societyAnswerQualification` holds the full record: the counts, `notice` with the full finding in words, and `answerNotice` with the sentence. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9814-9817`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:836-900`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:467-471`); the runtime prepends the notice (`packages/core/src/runtime.ts:9877-9880`, `packages/core/src/society-answer-qualification.ts:928-940`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 
@@ -699,7 +699,7 @@ Fitness rises from 0.33 to 0.67 to 1 because each move puts a task with a member
 
 <details><summary>Source</summary>
 
-Bid failures (`packages/core/src/society-emergence.ts:331-342`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
+Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:401-407`).
 
 </details>
 
@@ -713,7 +713,7 @@ Bid failures (`packages/core/src/society-emergence.ts:331-342`); `seedSociety` c
 > - A member with no outcomes in a round counts as fitness 0 and can be flagged as the weakest.
 > - With a `lessonEvidenceGate`, the returned lessons carry the gate's verdict, while the society's own knowledge ledger keeps them as proposals.
 > - Only `runSocietyTree` with `specialistAdmission` calls `admitSpecialist`, and no engine calls `planElasticScaling`; otherwise you call them.
-> - The answer notice counts receipts, not dispatched members, so a member that did not run is not in its total.
+> - The counts on the record are of receipts, not of dispatched members, so a member that did not run is not in the total. The sentence above the answer still names its part.
 
 ## Related
 

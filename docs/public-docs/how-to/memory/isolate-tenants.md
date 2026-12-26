@@ -61,7 +61,7 @@ export async function seedHelpdesk(store: MemoryStore) {
 
 <details><summary>Source</summary>
 
-`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:11351-11378`. `global` admits every query: `packages/memory/src/stores/memory.ts:13219-13222`.
+`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:10420-10447`. `global` admits every query: `packages/memory/src/stores/memory.ts:12259-12262`.
 
 </details>
 
@@ -74,7 +74,7 @@ The memory policy says which scopes the agent searches. It names no tenant: the 
 export const helpdesk = agent({
   name: "Helpdesk",
   instructions: "Answer the customer's question from the memory context in two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["global", "org", "user"], topK: 5 } // (1)
 });
 ```
@@ -101,7 +101,7 @@ export async function ask(store: MemoryStore, caller: { userId: string; orgId?: 
 
 <details><summary>Source</summary>
 
-The recall query built from the run: `packages/core/src/contexts.ts:242-254`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:13183-13207`.
+The recall query built from the run: `packages/core/src/contexts.ts:242-254`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:12247-12299`.
 
 </details>
 
@@ -131,7 +131,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12908-12959`.
+`packages/memory/src/stores/memory.ts:11977-12028`.
 
 </details>
 <!-- /steps -->
@@ -162,7 +162,7 @@ Each caller recalled the shared hours, their own organization's policy and their
 
 <details><summary>Source</summary>
 
-The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:13161-13174`.
+The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:12232-12245`.
 
 </details>
 
@@ -182,7 +182,7 @@ The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:1316
 
 <details><summary>Source</summary>
 
-The session rule: `packages/memory/src/stores/memory.ts:13208-13218`; the run's session id is in every recall query: `packages/core/src/contexts.ts:253`.
+The session rule: `packages/memory/src/stores/memory.ts:12248-12258`; the run's session id is in every recall query: `packages/core/src/contexts.ts:253`.
 
 </details>
 

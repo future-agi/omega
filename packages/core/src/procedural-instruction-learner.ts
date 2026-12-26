@@ -92,12 +92,12 @@ export async function proposeProceduralInstructions(input: ProposeProceduralInst
   const max = typeof requested === "number" && Number.isFinite(requested) ? Math.min(8, Math.max(1, Math.floor(requested))) : 3;
   const lines: unknown = own(input, "currentInstructions");
   const current = (Array.isArray(lines) ? lines as unknown[] : []).filter((line): line is string => typeof line === "string" && line.trim().length > 0)
-    .slice(0, MAX_CURRENT).map((line) => line.slice(0, MAX_CURRENT_CHARS));
+    .slice(0, MAX_CURRENT).map((line) => textStart(line, MAX_CURRENT_CHARS));
   const data = [
     "<current-instructions>", ...current.map((line) => `- ${quote(line)}`), "</current-instructions>",
     ...trajectories.map((item) => [
-      `<trajectory id="${quote(item.id).replace(/"/gu, "&quot;")}">`, "<transcript>", quote(item.transcript.slice(0, MAX_TRANSCRIPT)), "</transcript>",
-      "<feedback>", quote(item.feedback.slice(0, MAX_FEEDBACK)), "</feedback>", "</trajectory>"
+      `<trajectory id="${quote(item.id).replace(/"/gu, "&quot;")}">`, "<transcript>", quote(textStart(item.transcript, MAX_TRANSCRIPT)), "</transcript>",
+      "<feedback>", quote(textStart(item.feedback, MAX_FEEDBACK)), "</feedback>", "</trajectory>"
     ].join("\n"))
   ].join("\n");
   let kept: string[];
@@ -135,3 +135,4 @@ export async function proposeProceduralInstructions(input: ProposeProceduralInst
   }));
   return { outcome: "proposed", candidates };
 }
+import { textStart } from "./society-text-cut.js";

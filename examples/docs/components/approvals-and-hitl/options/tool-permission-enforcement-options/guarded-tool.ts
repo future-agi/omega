@@ -49,7 +49,7 @@ export async function main(
       id: "analyst",
       name: "Analyst",
       instructions: "Export what you are asked to.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [guarded]
     },
     "Export the customers table.",

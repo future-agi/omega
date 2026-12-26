@@ -46,7 +46,7 @@ export function commandText(result: RedGreenToolResult): string {
 /** Quoted strings and heredoc bodies removed, so operators inside them are not read as shell. */
 export function shellSkeleton(command: string): string {
   return command
-    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/gu, "<<HEREDOC")
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[^\S\n]*\2(?=\s|$)/gu, "<<HEREDOC")
     .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/gu, "''");
 }
 
@@ -144,7 +144,8 @@ export function splitShellPieces(command: string): ShellPiece[] {
 export function shellWords(text: string): string[] {
   const line = (text.split("\n")[0] ?? "")
     .replace(/<<-?\s*(['"]?)[\w.-]+\1/gu, " ")
-    .replace(/\d*>&\d+/gu, " ")
+    // `(?:(?<!\d)\d+)?` reads the digits before a redirect once; a bare `\d*` would start again at each of them.
+    .replace(/(?:(?<!\d)\d+)?>&\d+/gu, " ")
     .replace(/(?<![<>=&-])(?:\d|&)?>>?\|?\s*(?:"[^"]*"|'[^']*'|[^\s;&|<>()]+)/gu, " ")
     .replace(/(?<![<])<\s*(?:"[^"]*"|'[^']*'|[^\s;&|<>()]+)/gu, " ");
   const words: string[] = [];
@@ -230,6 +231,20 @@ export function venvActivation(text: string): string | undefined {
 export function resolveWorkspacePath(base: string, target: string, workspaceRoot?: string): string {
   if (base.startsWith("?")) return `${base}/${target}`;
   if (/^(?:~|-$)|\$/u.test(target)) return `?${target}`;
+  const isWindowsAbsolute = (value: string): boolean =>
+    (value.length >= 3 && /^[A-Za-z]:/u.test(value) && (value[2] === "\\" || value[2] === "/")) || value.startsWith("\\\\");
+  const windows = [workspaceRoot ?? "", base, target].some(isWindowsAbsolute);
+  if (windows) {
+    const root = workspaceRoot !== undefined && path.win32.isAbsolute(workspaceRoot)
+      ? path.win32.resolve(workspaceRoot)
+      : "C:\\u0000workspace";
+    const absolute = path.win32.resolve(root, base, target);
+    if (absolute.toLowerCase() === root.toLowerCase()) return "";
+    const prefix = root.endsWith("\\") ? root : `${root}\\`;
+    return absolute.toLowerCase().startsWith(prefix.toLowerCase())
+      ? absolute.slice(prefix.length).replaceAll("\\", "/")
+      : absolute.replaceAll("\\", "/");
+  }
   const root = workspaceRoot !== undefined && path.posix.isAbsolute(workspaceRoot)
     ? path.posix.resolve(workspaceRoot)
     : "/\u0000workspace";
@@ -276,7 +291,7 @@ export function isReadOnlyShellPiece(text: string, testRun: (piece: string) => b
   if (cdTarget(rest) !== undefined || venvActivation(rest) !== undefined || testRun(rest)) return true;
   // A redirect into a file writes it; a command substitution runs a command this reading never sees.
   if (/\$\(|`/u.test(rest)) return false;
-  if (/(?<![<>=&-])>/u.test(shellSkeleton(rest).replace(/\d*>&\d+|&?\d*>>?\s*\/dev\/(?:null|stdout|stderr)\b/gu, ""))) return false;
+  if (/(?<![<>=&-])>/u.test(shellSkeleton(rest).replace(/(?:(?<!\d)\d+)?>&\d+|&?(?:(?<!\d)\d+)?>>?\s*\/dev\/(?:null|stdout|stderr)\b/gu, ""))) return false;
   if (INLINE_PROBE.test(rest)) return !PROBE_RISK.test(rest.replace(/\bopen\s*\(\s*(['"])[^'"]*\1\s*(?:,\s*(['"])r[bt]?\2\s*)?\)/gu, "READ"));
   if (/^sed\s/u.test(rest)) return !/\s-[a-zA-Z]*i|--in-place|[/;}]\s*[we]\b/u.test(rest);
   if (/^awk\s/u.test(rest)) return !/\s-i\b|>|\|\s*"|system|getline/u.test(rest);

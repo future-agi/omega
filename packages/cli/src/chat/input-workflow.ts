@@ -8,10 +8,10 @@ import {
   shellResolutionTarget,
   splitWindowsCommandLine,
   terminalExecSpawnArgv,
-  type LocalSandbox,
+  type LocalSandbox, type SandboxCommandResult,
   type OmegaCommandRiskLevel
 } from "@omega/core";
-import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
+import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
@@ -19,9 +19,11 @@ import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
-import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
+/** A minified or generated file has few lines and any size, so a mention is bounded by bytes as well. */
+export const FILE_MENTION_MAX_BYTES = 64 * 1024;
 const DIR_MENTION_MAX_ENTRIES = 60;
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const QUICK_SHELL_VALID = ["! <command>", "! --json <command>"] as const;
@@ -57,6 +59,8 @@ export interface QuickShellInput {
    */
   readonly escalation: (command: string, evaluatedByShell: boolean) => string | undefined;
   readonly confirm: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** Asks about the line even when its risk is low: the factor the card names. */
+  readonly askFactor?: string;
   /**
    * T5 — cancellation for a `!cmd` the user started. Handed to `sandbox.run`, which SIGTERMs the
    * spawned child's process group on abort (SIGKILL after its grace). Without it the TUI's Esc had
@@ -66,15 +70,35 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
 }
 
+/** The first {@link FILE_MENTION_MAX_BYTES} of `text`, whole characters only, and its full size. */
+function clipMentionText(text: string): { readonly text: string; readonly bytes: number; readonly clipped: boolean } {
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= FILE_MENTION_MAX_BYTES) return { text, bytes, clipped: false };
+  const encoded = Buffer.from(text, "utf8");
+  let end = FILE_MENTION_MAX_BYTES;
+  while (end > 0 && (encoded[end]! & 0b1100_0000) === 0b1000_0000) end -= 1;
+  const kilobytes = (size: number): string => `${Math.round(size / 1024)} KB`;
+  return {
+    text: `${encoded.toString("utf8", 0, end)}\n... (first ${kilobytes(end)} of ${kilobytes(bytes)}; read the file for the rest)`,
+    bytes, clipped: true
+  };
+}
+
+/**
+ * Attach the files `prompt` mentions as `@path`. `typed` is the part of the prompt the mentions are read from: a
+ * caller that knows which part of it was pasted passes the rest ({@link typedTextOf} in paste-collapse.ts).
+ */
 export async function resolveFileMentions(
   prompt: string,
   sandbox: LocalSandbox,
-  options: { readonly editorSelection?: EditorSelectionMention } = {}
+  options: { readonly editorSelection?: EditorSelectionMention } = {},
+  typed: string = prompt
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
+  const mentions = [...typed.matchAll(/(?:^|\s)@([^\s@]+)/g)]
     .map((m) => m[1])
     .map((p) => (p === undefined ? p : p.replace(/[?!,;:.)\]]+$/, "")))
-    .filter((p): p is string => p !== undefined && p.length > 0);
+    // No path holds a NUL: that is an `@` typed right before a paste that was set aside.
+    .filter((p): p is string => p !== undefined && p.length > 0 && !p.includes("\0"));
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
@@ -134,15 +158,17 @@ export async function resolveFileMentions(
       const lines = raw.split("\n");
       if (range !== undefined) {
         const end = Math.min(range.end, lines.length, range.start + FILE_MENTION_MAX_LINES - 1);
-        const region = lines.slice(range.start - 1, end);
-        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.join("\n")}\n</file>`);
-        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end})`);
+        const region = clipMentionText(lines.slice(range.start - 1, end).join("\n"));
+        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.text}\n</file>`);
+        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end}${region.clipped ? `, truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB` : ""})`);
       } else {
         const truncated = lines.length > FILE_MENTION_MAX_LINES;
-        const shown = truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw;
-        blocks.push(`<file path="${relPath}">\n${shown}\n</file>`);
+        const shown = clipMentionText(truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw);
+        blocks.push(`<file path="${relPath}">\n${shown.text}\n</file>`);
         notices.push(
-          truncated
+          shown.clipped
+            ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB)`
+            : truncated
             ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
             : `  \u21b3 included ${relPath} (${raw.length} B)`
         );
@@ -156,7 +182,7 @@ export async function resolveFileMentions(
           // Fall through to the generic no-leak report.
         }
       }
-      if (!isExplicitPathMention(rel)) {
+      if (!isExplicitPathMention(rel) || (isMissingFileError(error) && isPackageOfInstallCommand(rel, prompt))) {
         continue;
       }
       notices.push(`  \u21b3 could not include ${rel}: ${errorDetail(error)}`);
@@ -253,7 +279,7 @@ function quickShellConfirmation(
   const command = capture(request.command, ["command"]);
   line("command", command); domain(command, request.command, ["command"], "shell-request-utf8");
   line("risk", capture(request.risk, ["risk"]));
-  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"]));
+  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"])); if (request.detail !== undefined) line("detail", capture(request.detail, ["detail"]));
   // Preserve the pre-parse original independently. It is not the executed command's byte domain.
   capture(inputCommand, ["inputCommand"]);
   const credentialValues = credentialValueLeaves(argv);
@@ -279,23 +305,27 @@ function quickShellConfirmation(
     ...(decisionDisplay.hasHidden ? { hasHiddenControlCharacters: true } : {}) };
 }
 
-export async function handleQuickShell(input: QuickShellInput): Promise<void> {
+/**
+ * Runs one `!` line. Resolves with how it ended when it did not end well: `exit 7`, `timed out`, `stopped`,
+ * `failed`, or `did not run` when it was refused or declined. Undefined when it ended well, or when there was nothing to run.
+ */
+export async function handleQuickShell(input: QuickShellInput): Promise<string | undefined> {
   const parsed = parseLeadingJson(input.command, input.json);
   const cmd = parsed.command;
   const json = parsed.json;
   if (cmd.length === 0) {
     if (json) {
       writeOut(input.io, formatQuickShellMissingCommandError(input.command));
-      return;
+      return undefined;
     }
     writeQuickShellHelp(input.io);
-    return;
+    return undefined;
   }
   if (cmd === "help") {
     if (!json) {
       writeQuickShellHelp(input.io);
     }
-    return;
+    return undefined;
   }
   // F32 — the line runs the way the model's `terminal_exec` runs it: a plain word list is split with
   // POSIX quoting and spawned directly; a line with shell syntax (`a && b`, `a | b`, `>`, `$VAR`, globs)
@@ -307,24 +337,27 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     spawn = quickShellSpawn(cmd, input.sandbox);
   } catch (error) {
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
-    return;
+    return QUICK_SHELL_NOT_RUN;
   }
   const program = spawn.argv[0];
   if (program === undefined) {
-    return;
+    return QUICK_SHELL_NOT_RUN;
   }
   const args = spawn.argv.slice(1);
   // The sandbox's own verdict BEFORE any prompt: its shell-line guard checks every program the line
   // starts (after `&&` `;` `|`, in `$(…)`, through `env`/`xargs`/`find -exec`…) against the denylist
   // and every word and redirect target, after expansion, against the protected paths. A refusal is
   // final — no answer to a prompt could make the sandbox run it — so it is reported, never asked.
-  const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
+  const inspected = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
+  const wayOut = inspected === undefined ? undefined : await commandWayOut(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
+  // The person's own line may load an env file (`node --env-file=.env.local app.js`) without a question.
+  const inspection = inspected === undefined ? undefined : await withoutLoadedEnvFiles(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, refusal, json);
-    return;
+    writeQuickShellBlocked(input.io, cmd, withWayOut(refusal, wayOut), json);
+    return QUICK_SHELL_NOT_RUN;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
@@ -344,14 +377,15 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
-  if (!autoApprovable || escalation !== undefined) {
+  const isAskedAnyway = autoApprovable && escalation === undefined && input.askFactor !== undefined;
+  if (!autoApprovable || escalation !== undefined || isAskedAnyway) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
     if (input.signal?.aborted === true) {
       writeOut(input.io, json ? `${JSON.stringify({ bash: cmd, cancelled: true })}\n` : "\n  \u26a0 cancelled: not run.\n");
-      return;
+      return QUICK_SHELL_NOT_RUN;
     }
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
-    const factor = escalation ?? assessment.factors[0];
+    const factor = escalation ?? (isAskedAnyway ? input.askFactor : assessment.factors[0]);
     let approved = false;
     const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
     try {
@@ -359,7 +393,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
+        grants: confinedDelete !== undefined || unfinished !== undefined || isAskedAnyway ? [] : ["always"], // a `!` line keeps no session grant, so none is offered
+        ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
@@ -369,9 +404,10 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (!approved) {
       if (!json) {
-        writeOut(input.io, `\n  \u26a0 declined: ${level}-risk command not run.\n`);
+        const way = input.isTty === true || input.io.confirm !== undefined ? undefined : wayOut; // a person who was asked said no
+        writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
-      return;
+      return QUICK_SHELL_NOT_RUN;
     }
     sayYes?.();
   }
@@ -379,7 +415,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     io: input.io,
     enabled: !json && input.isTty === true,
     label: `running ${cmd}`,
-    hint: "sandboxed"
+    ...(chatShellUnconfined(input.sandbox) ? {} : { hint: "sandboxed" })
   });
   activity.start();
   try {
@@ -392,7 +428,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     activity.stop();
     if (json) {
       writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
-      return;
+      return howQuickShellEnded(result);
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
     const out = (result.stdout ?? "").replace(/\n$/, "");
@@ -406,10 +442,20 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const ended = shellTerminationLabel(result);
     const termination = ended === undefined ? "" : ` (${ended})`;
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
+    return howQuickShellEnded(result);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return "failed"; // the error does not tell whether it had started
   }
+}
+
+/** How a `!` line that never started ended. */
+const QUICK_SHELL_NOT_RUN = "did not run";
+
+function howQuickShellEnded(result: SandboxCommandResult): string | undefined {
+  if (result.cancelled === true) return "stopped";
+  return shellTerminationLabel(result) ?? (result.exitCode === 0 ? undefined : `exit ${result.exitCode}`);
 }
 
 function writeQuickShellBlocked(io: ChatCommandIo, cmd: string, detail: string, json: boolean): void {
@@ -427,7 +473,7 @@ function writeQuickShellHelp(io: ChatCommandIo): void {
       "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n" +
       "  Before anything runs, every program in the line (after && ; |, inside $(...), through env/xargs/find -exec)\n" +
       "  is checked against the sandbox denylist (sudo, dd, ...; rm: see below) and every path against the protected paths\n" +
-      "  (.env, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
+      "  (.env, .env.local and the like, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
       "  match one counts (`ls *` where secrets/ exists). A hit refuses the whole line - no prompt can approve it.\n" +
       "  $VARS the sandbox passes (PATH, HOME, TMPDIR) and literal `x=5` assignments are followed. These ask first:\n" +
       "  high-risk lines, $(...), `...`, <(...), eval, source/., bash -c, trap, read, a $VAR the sandbox does not pass\n" +
@@ -535,4 +581,48 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
 
 function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 100);
+}
+import { commandWayOut, withoutLoadedEnvFiles, withWayOut } from "./allowed-reads.js";
+
+/** Whether the read failed because nothing is there. */
+function isMissingFileError(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === "ENOENT" || /\bENOENT\b|No such file or directory/i.test(errorDetail(error));
+}
+
+/** The package a run command starts comes right after it, with only flags in between: `npx -y @scope/name`. */
+const PACKAGE_RUN_BEFORE = /(?:^|[\s"'`])(?:npx|bunx|(?:pnpm|yarn)\s+dlx|npm\s+exec|(?:npm|pnpm|yarn|bun)\s+x)\s+(?:-\S*\s+)*$/iu;
+/** An install command takes several packages: `npm i -D typescript @scope/name`. A small word between them ends the list. */
+const PACKAGE_INSTALL_BEFORE =
+  /(?:^|[\s"'`])(?:npm|pnpm|yarn|bun)\s+(?:global\s+)?(?:-\S+\s+)*(?:i|install|add)\s+(?:(?:-\S+|(?!(?:and|at|for|from|in|of|on|see|the|to|with)\s)@?\w(?:[\w./~^@-]*\w)?)\s+)*$/iu;
+
+/**
+ * Whether `@scope/name` is what an install or run command on the same line names, so not a file to include. In doubt it
+ * is not: `npm test fails, look at @src/none.ts` must still say that the file was not sent.
+ */
+function isPackageOfInstallCommand(rel: string, prompt: string): boolean {
+  if (!/^[a-z0-9~-][\w.~-]*\/[a-z0-9~-][\w.~-]*["'`]?$/iu.test(rel) || /\.[a-z]\w{0,4}["'`]?$/iu.test(rel)) return false;
+  return prompt.split("\n").some((line) => {
+    const at = line.indexOf(`@${rel}`);
+    const before = line.slice(Math.max(0, at - 400), Math.max(0, at));
+    return PACKAGE_RUN_BEFORE.test(before) || PACKAGE_INSTALL_BEFORE.test(before);
+  });
+}
+
+/** What to type in the chat instead of one of Omega's shell commands. */
+const CHAT_FORM_OF_SHELL_COMMAND: Readonly<Record<string, string>> = {
+  chat: "/resume to open an earlier chat", login: "/login", setup: "/login", mcp: "/mcp",
+  model: "/model", models: "/models", doctor: "/doctor", config: "/config", sessions: "/sessions"
+};
+
+/**
+ * One line for a chat message that is really a shell command (`omega mcp add …`), or undefined. The message is still
+ * sent as typed. A question about Omega ("omega login fails, why?") is no command, so only `mcp` may carry plain words.
+ */
+export function shellCommandTypedInChatNotice(text: string): string | undefined {
+  const [, command = "", rest = ""] = /^(?:npx\s+(?:-y\s+)?)?omega\s+([a-z]+)([^\n]*)$/u.exec(text.trim()) ?? [];
+  if (!Object.hasOwn(CHAT_FORM_OF_SHELL_COMMAND, command)) return undefined;
+  if (!(command === "mcp" ? /^(?:\s+(?:add|list|remove|get|enable|disable|test)\b.*)?$/u : /^(?:\s+-.*|\s+[a-z0-9-]+)?$/u).test(rest)) return undefined;
+  const mcpVerb = command === "mcp" ? /^\s+(add|list|get|enable|disable)\b/u.exec(rest)?.[1] : undefined;
+  const chatForm = `${CHAT_FORM_OF_SHELL_COMMAND[command]}${mcpVerb === undefined ? "" : ` ${mcpVerb}${mcpVerb === "list" ? "" : " …"}`}`;
+  return `that is a command for your shell — here, type ${chatForm}`;
 }

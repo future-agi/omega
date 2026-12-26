@@ -14,7 +14,7 @@
 import path from "node:path";
 import type { ScanFs } from "./scan-fs.js";
 import { nodeScanFs } from "./scan-fs.js";
-import { normalizeMcpServerMap } from "./mcp-normalize.js";
+import { normalizeMcpServerMap, type McpReferenceContext } from "./mcp-normalize.js";
 import { readInstructionFile, readJsonFile } from "./read-helpers.js";
 import type {
   AgentImportables,
@@ -39,9 +39,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 /** Read `mcpServers` from `~/.gemini/settings.json`. */
-export function readGeminiMcpServers(fs: ScanFs, home: string): ImportedMcpServer[] {
-  const settings = asRecord(readJsonFile(fs, path.join(home, ".gemini", "settings.json")));
-  return settings === undefined ? [] : normalizeMcpServerMap(settings.mcpServers);
+export function readGeminiMcpServers(fs: ScanFs, home: string, context?: McpReferenceContext, warnings: string[] = []): ImportedMcpServer[] {
+  const settings = asRecord(readJsonFile(fs, path.join(home, ".gemini", "settings.json"), warnings));
+  return settings === undefined ? [] : normalizeMcpServerMap(settings.mcpServers, context);
 }
 
 /** Read `~/.gemini/GEMINI.md` as a normalized instruction block. */
@@ -87,7 +87,8 @@ export function readGeminiImportables(options: GeminiReadOptions): AgentImportab
   const env = options.env ?? {};
   const configDir = path.join(home, ".gemini");
   const installed = fs.isDirectory(configDir);
-  const mcpServers = readGeminiMcpServers(fs, home);
+  const warnings: string[] = [];
+  const mcpServers = readGeminiMcpServers(fs, home, options.env === undefined ? undefined : { env, home, shortReferences: true }, warnings);
   const instructions = readGeminiInstructions(fs, home);
   const modelPref = readGeminiModelPref(fs, home);
   const credentials = detectGeminiCredentials(fs, home, env);
@@ -101,6 +102,6 @@ export function readGeminiImportables(options: GeminiReadOptions): AgentImportab
     instructions,
     ...(modelPref !== undefined ? { modelPref } : {}),
     subagents: 0,
-    warnings: []
+    warnings
   };
 }

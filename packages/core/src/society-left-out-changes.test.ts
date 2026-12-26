@@ -57,6 +57,7 @@ interface Resume {
   readonly queueFilePath: string;
   readonly resume?: boolean;
   readonly stopIn?: string;
+  readonly width?: number;
 }
 
 async function society(
@@ -99,7 +100,7 @@ async function society(
       maxStallRounds: 3,
       perSubtaskMs: 15_000,
     },
-    maxConcurrentSubtasks: 3,
+    maxConcurrentSubtasks: durable?.width ?? 3,
     workDirectory: task,
     signal: stop.signal,
     durableDispatch:
@@ -354,7 +355,9 @@ describe("a member's change that was left out of its merge", () => {
     // The record as it was while the first wave ran: the process died there.
     writeFileSync(`${queueFilePath}.unmerged.json`, kept);
     const { result } = await society(task, parts, { queueFilePath, resume: true });
-    expect(result.finalAnswer).toMatch(/\(a\).*the run ended before this copy was merged/u);
+    expect(result.finalAnswer).toMatch(
+      /\(a\).*the run ended before it recorded the merge of this copy/u,
+    );
     expect(result.status).toBe("partial");
   });
 
@@ -370,9 +373,71 @@ describe("a member's change that was left out of its merge", () => {
       expect(result.finalAnswer).toContain("could not be read, so changes of it may be missing");
       expect(result.durableDispatch?.errors.join()).toContain("left-out record");
       expect(result.status).toBe("partial");
+      // It stays as it is, so a later resume does not take it for "nothing is missing".
+      expect(readFileSync(`${queueFilePath}.unmerged.json`, "utf8")).toBe(text);
+      expect((await society(task, parts, { queueFilePath, resume: true })).result.status).toBe(
+        "partial",
+      );
     },
   );
 
+  /** A run in which `at` fails, and a run that resumes it and dies while `at` works again: the record stays as it is then. */
+  async function dieWhileResumed(
+    parts: Parts,
+    at: string,
+    width?: number,
+  ): Promise<{ readonly task: string; readonly parts: Parts; readonly queueFilePath: string }> {
+    const task = temporary();
+    const queueFilePath = join(temporary(), "queue.jsonl");
+    const record = `${queueFilePath}.unmerged.json`;
+    let kept: string | undefined;
+    const watched: Parts = {
+      ...parts,
+      [at]: {
+        ...parts[at],
+        does: () => {
+          kept = existsSync(record) ? readFileSync(record, "utf8") : undefined;
+          throw new Error("this part fails");
+        },
+      },
+    };
+    expect((await society(task, watched, { queueFilePath })).result.status).not.toBe("completed");
+    const resumed = await society(task, watched, {
+      queueFilePath,
+      resume: true,
+      ...(width === undefined ? {} : { width }),
+    });
+    expect(new Set(resumed.ran)).toEqual(new Set([at]));
+    if (kept === undefined) rmSync(record, { force: true });
+    else writeFileSync(record, kept);
+    return { task, parts, queueFilePath };
+  }
+  it("a run that dies while it resumes does not make a merged part look lost", async () => {
+    const { task, parts, queueFilePath } = await dieWhileResumed(
+      {
+        a: { does: (directory) => writeFileSync(join(directory, "a.txt"), "a\n") },
+        b: { does: other },
+        c: {},
+      },
+      "c",
+    );
+    const { result, ran } = await society(task, parts, { queueFilePath, resume: true });
+    expect(ran).toEqual(["c"]);
+    expect(existsSync(join(task, "a.txt"))).toBe(true);
+    expect(missingFrom(result)).toEqual([]);
+    expect(result.finalAnswer).not.toMatch(/nothing from \S+ \((?:a|b)\)/u);
+  });
+  it("a run that dies while it resumes keeps what the parts it reused had left out", async () => {
+    const after = ["a", "b", "e"];
+    // With two at a time, `e` is reused in a wave of its own before `c` and `d` get their copies.
+    const { task, parts, queueFilePath } = await dieWhileResumed(
+      { a: { does: other }, b: {}, e: { does: leavesOut }, c: { after }, d: { after } },
+      "c",
+      2,
+    );
+    const { result } = await society(task, parts, { queueFilePath, resume: true, width: 2 });
+    expectMissing(result, "e");
+  });
   it("a subtask that runs again in a resumed run no longer counts what it left out before", async () => {
     const task = temporary();
     const queueFilePath = join(temporary(), "queue.jsonl");

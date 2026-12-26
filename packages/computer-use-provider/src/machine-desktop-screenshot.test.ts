@@ -3,6 +3,7 @@ import type { MachineDriver, MachineHandle, SandboxProvider, SandboxWorkspace } 
 
 import { createMachineDesktop } from "./machine-desktop.js";
 import type { SandboxComputerDesktop } from "./sandbox-desktop.js";
+import { isAppLookup } from "./test-desktop.test-support.js";
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** A PNG-looking frame (signature and header, as long as `isPng` wants) that differs by `tag`. */
@@ -36,6 +37,7 @@ function machine(options: { frames: Uint8Array[]; scrotFails?: boolean }) {
       // The wait for the display answers with the geometry; every other command arrives in the desktop executor's wrapper.
       if (args[2] === "omega-desktop-wait") return reply("1280 800\n", 0);
       const [, , , , command, ...rest] = args as string[];
+      if (isAppLookup(rest)) return reply(wrapped(new Uint8Array(), 0), 0);
       commands.push([command ?? "", ...rest]);
       const text = [command, ...rest].join(" ");
       if (command === "cat" || (command === "sh" && text.includes("scrot") && text.includes("cat"))) {

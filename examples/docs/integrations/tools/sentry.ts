@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Triage",
       instructions: "List the newest unresolved issues. Resolve only an issue the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: sentry
     },
     "List the unresolved issues, then resolve WEB-1A: it was fixed in the last release.",

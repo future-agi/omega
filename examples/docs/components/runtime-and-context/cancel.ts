@@ -28,7 +28,7 @@ export async function main() {
       {
         name: "Researcher",
         instructions: "Search, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [slowSearch]
       },
       "Find papers on sandboxing.",

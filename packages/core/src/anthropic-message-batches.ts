@@ -3,6 +3,7 @@ import { deniedToolNameSet } from "./agent-tool-allowlist.js";
 import { deniedUseInBatchMessage } from "./anthropic-mcp-deny.js";
 import { ModelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { ownField } from "./own-fields.js";
+import { ANTHROPIC_SCHEMA_FAILURE } from "./anthropic-schema-failure.js";
 import { accrueSpend, priceTokensUsd, type OmegaModelPrice } from "./spend-budget.js";
 import type { JsonObject, ModelRequest, ModelResponse, ModelUsage } from "./types.js";
 
@@ -193,7 +194,7 @@ export class AnthropicMessageBatches {
       const denied = deniedToolNameSet(request.agent);
       if (denied.size > 0) denials.set(customId, { denied, serverTools: serverToolNames(params) });
     }
-    const body = JSON.stringify({ requests: built });
+    const body = wellFormedJson({ requests: built });
     if (Buffer.byteLength(body, "utf8") > maxBytes) {
       throw new AnthropicMessageBatchError("batch_too_large", `A batch is at most ${maxBytes / (1024 * 1024)} MB.`);
     }
@@ -292,6 +293,8 @@ export class AnthropicMessageBatches {
           const used = denial === undefined ? undefined : deniedUseInBatchMessage(result.message, denial.denied, denial.serverTools);
           if (used !== undefined) return { customId, result: { type: "errored", errorType: "provider_override_prevented", code: "OMEGA_DENIED_TOOL_UNAVAILABLE", tool: used } };
         }
+        // Counted as done by the API, but the reply missed its required format: nothing in it may be used.
+        if (result.message.stop_reason === ANTHROPIC_SCHEMA_FAILURE) return { customId, result: { type: "errored", errorType: ANTHROPIC_SCHEMA_FAILURE } };
         return { customId, result: { type: "succeeded", response: this.route.parse(result.message as JsonObject, tools.get(customId) ?? []) } };
       case "errored": {
         const error = isRecord(result.error) ? result.error : {};
@@ -446,3 +449,4 @@ async function httpError(providerId: string, response: Response): Promise<ModelP
     type
   );
 }
+import { wellFormedJson } from "./well-formed-json.js";

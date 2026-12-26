@@ -24,7 +24,7 @@ import type { DiffLineKind } from "./markdown-format.js";
 const WORKING_TREE_DIFF_CARD = "diff";
 
 /** A delegated member's tool arrives lane-prefixed (`society:edit_file`); the lane is protocol, not the tool. */
-const LANE_PREFIX = /^(?:society|elastic):/u;
+const LANE_PREFIX = /^(?:society|elastic|reviewer):/u;
 
 function toolKey(name: string): string {
   return name.trim().toLowerCase().replace(LANE_PREFIX, "");
@@ -47,7 +47,12 @@ export function isFileWriterTool(name: string | undefined): boolean {
  * one. An unlisted writer falls back to plain command output: the harmless direction.
  */
 export function isFileChangeDiffTool(name: string | undefined): boolean {
-  return isFileWriterTool(name) || (name !== undefined && toolKey(name) === WORKING_TREE_DIFF_CARD);
+  return isFileWriterTool(name) || isWorkingTreeDiffCard(name);
+}
+
+/** True for the card of the `/diff` command: an answer to the person, not a step of a reply. */
+export function isWorkingTreeDiffCard(name: string | undefined): boolean {
+  return name !== undefined && toolKey(name) === WORKING_TREE_DIFF_CARD;
 }
 
 /** A tint for one line of command output that sits inside a real diff. */

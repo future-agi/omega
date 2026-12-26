@@ -64,7 +64,7 @@ export const searchDocs = tool({
 ```ts
 export function createDocsRuntime(trace: InMemoryTraceSink) {
   return new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
     tools: new ToolRegistry({ validateInput: true }).register(searchDocs),
     trace, // (1)
     maxTurns: 3 // (2)
@@ -91,7 +91,7 @@ export async function main(question = "How do I rotate an API key?") {
         id: "docs-helper",
         name: "Docs helper",
         instructions: "Search the docs, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: ["search_docs"]
       },
       { input: question },
@@ -138,7 +138,7 @@ export function howItStopped(result: RunOutput, events: readonly TraceEvent[]) {
 
 <details><summary>Source</summary>
 
-The default of 8 turns (`packages/core/src/runtime.ts:1699-1707`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2775-2778`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6864-6884`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6952-7000`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5464`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:5725-5736`).
+The default of 8 turns (`packages/core/src/runtime.ts:1668-1676`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2775-2778`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6899-6919`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6987-7035`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5438`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:6399-6403`).
 
 </details>
 
@@ -183,7 +183,7 @@ export async function turnCapOnly(question = "How do I rotate an API key?") {
   const agent = {
     name: "Docs helper",
     instructions: "Search the docs, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchDocs]
   };
   return runAgent(agent, question, { maxTurns: 3 });
@@ -205,7 +205,7 @@ A model that keeps searching gets three tool turns; the fourth request turns too
 
 <details><summary>Source</summary>
 
-The `[BUDGET]` notice and when it is added (`packages/core/src/runtime.ts:4989-5003`, `packages/core/src/runtime.ts:5261-5269`).
+The `[BUDGET]` notice and when it is added (`packages/core/src/runtime.ts:4963-4977`, `packages/core/src/runtime.ts:5235-5243`).
 
 </details>
 

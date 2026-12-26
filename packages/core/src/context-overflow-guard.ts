@@ -1,6 +1,7 @@
 import { replayedReasoningChars, withoutChatCompletionsReasoning } from "./chat-completions-reasoning.js";
 import { estimateContextTokens, estimateMessageTokens, estimatePromptOverheadTokens } from "./context-budget.js";
 import { answeredCall, describeToolAction, droppedActionsDigest } from "./context-dropped-digest.js";
+import { carriesFinishedCalls, withFinishedCalls } from "./finished-calls.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
@@ -55,6 +56,8 @@ export class ContextOverflowGuard {
   /** The number of the last message the drop step removed, and the digest that stands in for the dropped turns. */
   private dropThrough: number | undefined;
   private dropDigest: Message | undefined;
+  /** What the finished steps in the digest may take, in tokens. */
+  private dropRoom = 0;
   private droppedTotal = 0;
   /** Request-body limits learned from a 413 of this run, and windows learned from a context-length refusal that states none, by provider id. */
   private readonly learnedBytes = new Map<string, number>();
@@ -221,9 +224,10 @@ export class ContextOverflowGuard {
       dropped = end - dropEnd;
       dropEnd = end;
       this.dropThrough = this.newestOrdinal(original, span.start, end);
-      const prevDigest = this.dropDigest;
-      this.dropDigest = droppedActionsDigest(original.slice(span.start, end));
-      this.dropDigest = mergeDroppedDigest(prevDigest, this.dropDigest);
+      // The finished steps take an eighth of the budget beside the tools at most, and only what the cut leaves free.
+      const budget = Math.min(window === undefined ? Infinity : window.budget / this.factor, (effectiveByteLimit ?? Infinity) / 4);
+      this.dropRoom = Math.max(0, Math.min((budget - overhead) / 8, budget - Math.max(raw, byteTarget === undefined ? 0 : wireBytes / 4)));
+      this.dropDigest = droppedActionsDigest(original.slice(span.start, end), this.dropRoom);
       this.droppedTotal += dropped;
       if (this.dropThrough !== undefined) {
         for (const key of this.receipts.keys()) {
@@ -489,7 +493,12 @@ export class ContextOverflowGuard {
     }
     const droppedCount = dropEnd - start;
     if (droppedCount <= 0) return 0;
-    transcript.splice(start, droppedCount);
+    const dropped = transcript.splice(start, droppedCount);
+    if (this.dropDigest === undefined) return droppedCount;
+    // The digest stays in the transcript in their place, as the newest dropped message: later cuts and rewrites read the finished steps from it.
+    if (!carriesFinishedCalls(this.dropDigest)) this.dropDigest = withFinishedCalls(this.dropDigest, dropped, this.dropRoom * 4);
+    transcript.splice(start, 0, this.dropDigest);
+    this.ordinals.set(this.dropDigest, this.dropThrough);
     return droppedCount;
   }
 }
@@ -611,18 +620,6 @@ export function resolveDefaultUndeclaredWindowBytes(env: Readonly<Record<string,
   return Math.max(MIN_MAX_REQUEST_BYTES, Math.floor(parsed * 4));
 }
 
-function mergeDroppedDigest(previous: Message | undefined, incoming: Message | undefined): Message | undefined {
-  if (incoming === undefined) return previous;
-  if (previous === undefined || typeof previous.content !== "string" || typeof incoming.content !== "string") {
-    return incoming;
-  }
-  const prevLines = previous.content.split("\n").filter((line) => line.startsWith("- "));
-  const nextLines = incoming.content.split("\n").filter((line) => line.startsWith("- "));
-  const header = incoming.content.split("\n")[0] ?? "Earlier turns were compacted:";
-  const combined = [...prevLines, ...nextLines];
-  const kept = combined.length > 24 ? [`- (${combined.length - 24} earlier actions omitted)`, ...combined.slice(-24)] : combined;
-  return { ...incoming, content: [header, ...kept].join("\n") };
-}
 /** Minimum configurable proactive wire-payload ceiling in bytes. */
 const MIN_MAX_REQUEST_BYTES = 4_096;
 /** Per-message JSON envelope overhead in bytes. */

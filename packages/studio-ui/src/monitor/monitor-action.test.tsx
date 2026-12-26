@@ -39,7 +39,7 @@ describe("the header's Monitor button", () => {
     const buttons = html.match(/<button[^>]*>.*?<\/button>/g) ?? [];
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toMatch(/data-testid="monitor-open"/);
-    expect(buttons[0]).toMatch(/class="button"/);
+    expect(buttons[0]).toMatch(/class="button header-monitor"/);
     expect(buttons[0]).toMatch(/data-variant="secondary"/);
     expect(buttons[0]).toMatch(/type="button"/);
     expect(buttons[0]!.replace(/<[^>]*>/g, "")).toBe("Monitor");
@@ -84,13 +84,14 @@ describe("the Monitor button's place in the page's first load", () => {
   it("reaches the sheet only through the lazy chunk", () => {
     const from = imports(source);
     expect(from).toContain("./monitor-chunk.js");
-    for (const path of from) expect(path).toMatch(/^(react|\.\.\/connection\/ConnectionProvider\.js|\.\.\/icons\/icons\.js|\.\/monitor-chunk\.js)$/);
+    for (const path of from) expect(path).toMatch(/^(react|\.\.\/app\/header-actions\.js|\.\.\/connection\/ConnectionProvider\.js|\.\.\/icons\/icons\.js|\.\/monitor-chunk\.js)$/);
     expect(source).not.toMatch(/MonitorSheet\.js|LineChart|BreakdownTable|MonitorControls|monitor-model|useRunAnalytics/);
   });
 
   it("loads the sheet as a separate chunk, with nothing else statically imported from the monitor", () => {
-    expect(chunk).toMatch(/lazyRouteChunk(?:<[\s\S]*?>)?\(\s*\(\)\s*=>\s*import\("\.\/MonitorSheet\.js"\)/);
-    for (const path of imports(chunk).filter((path) => path !== "./MonitorSheet.js")) expect(path).toMatch(/^(react|\.\.\/app\/lazy-chunk\.js)$/);
+    expect(chunk).toMatch(/importChunk\(retry, "monitorsheet", \(\) => import\("\.\/MonitorSheet\.js"\)\)/);
+    expect(chunk, "not asked for before Monitor opens").toMatch(/whenShown: true/);
+    for (const path of imports(chunk).filter((path) => path !== "./MonitorSheet.js")) expect(path).toMatch(/^(react|\.\.\/app\/(lazy-chunk|chunk-frame)\.js)$/);
   });
 
   it("asks for the page's width in the button only, so the sheet takes it as a prop and never imports the button", () => {

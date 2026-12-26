@@ -74,7 +74,7 @@ The kernel keeps one row per process and an ordered event list for it. A charge 
 
 <details><summary>Source</summary>
 
-The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:312-393`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
+The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:322-404`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
 
 </details>
 
@@ -185,7 +185,7 @@ On a member that a harness runs through `defineAgentProcess`, each step also rea
 
 <details><summary>Source</summary>
 
-Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:217-222`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:85-111`.
+Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:29-45`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:126-185`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:350-355`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:379-412`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 
@@ -251,7 +251,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:401-469`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
+`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:412-480`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
 
 </details>
 
@@ -262,7 +262,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 <!-- include: examples/docs/gaps/gap-os/kernels/failover.ts#L13-L60 -->
 ```ts
 export async function main() {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const registry = createDeviceRegistry({
     seed: [primary, backup].map((provider, priority) => ({
@@ -322,26 +322,26 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/failover-output.ts -->
 ```text
 call 1, OpenAI returns 503:
-  device openai:gpt-4o-mini: up -> down
-  failover openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6
+  device openai:gpt-6-luna: up -> down
+  failover openai:gpt-6-luna -> anthropic:claude-sonnet-4-6
   answer: Yes, billing is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 2, breaker open:
   answer: Yes, search is up.
-  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini
+  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna
 call 3, after the cool-down:
-  device openai:gpt-4o-mini: down -> degraded
-  device openai:gpt-4o-mini: degraded -> up
+  device openai:gpt-6-luna: down -> degraded
+  device openai:gpt-6-luna: degraded -> up
   answer: Yes, login is up.
-  models, healthiest first: openai:gpt-4o-mini, anthropic:claude-sonnet-4-6
-breakers: openai:gpt-4o-mini=closed, anthropic:claude-sonnet-4-6=closed
+  models, healthiest first: openai:gpt-6-luna, anthropic:claude-sonnet-4-6
+breakers: openai:gpt-6-luna=closed, anthropic:claude-sonnet-4-6=closed
 ```
 
 A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the breaker and the same call moves to the next provider. A 400, 401, 403, 404 or 422 would fail the same way everywhere, so it is thrown at once.
 
 <details><summary>Source</summary>
 
-The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
+The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:711-713`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
 
 </details>
 
@@ -687,7 +687,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The source is the only place a secret value enters: a vault, an environment, or a token minter such as the [GitHub App provider](../deploy/remote-control-and-github.md).
-2. Hibernation snapshots the workspace's files into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
+2. Hibernation snapshots the workspace's files, folders and links into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
 3. The broker resolves each requested key against its grants for this workspace. The value is in the command's environment for this one command and is stored nowhere else.
 4. Any key the broker refuses stops the command before the provider runs it.
 5. Hibernating frees the workspace; the snapshot keeps the world.
@@ -740,14 +740,14 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/container-defaults.ts -->
 ```text
-docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js
+docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --tmpfs /omega-build:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js
 ```
 
-No network, a read-only root with a small `/tmp`, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is root for `alpine:latest`. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
+No network, a read-only root with a small `/tmp` and a folder for Go's build files, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is root for `alpine:latest`. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2546-2563`.
+`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2547-2564`.
 
 </details>
 
@@ -777,7 +777,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:312-343`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
+`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:322-353`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
 
 </details>
 
@@ -799,7 +799,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/kernel.ts:374-390`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
+`packages/core/src/harness-os/process/kernel.ts:385-401`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
 
 </details>
 

@@ -6,7 +6,8 @@
  * all. So npm installs into a staging directory beside the package, on the same disk. The staged copy must have the
  * files the registry published, start, report its version and load the chat code. Only then is the installed copy
  * renamed aside and the new one renamed into its place; if the installed command does not start after that, the old
- * copy is put back. Every failure before the swap leaves the installed copy as it was.
+ * copy is put back. Every failure before the swap leaves the installed copy as it was. While omega runs from the
+ * install, nothing is replaced: the new copy is kept beside the old one and only new starts use it (ready-copy.ts).
  *
  * Used by `omega update`, its background run (package-manager-update.ts) and `omega update rollback`
  * (registry-rollback.ts) for npm installs; the space check and the start check also cover Homebrew.
@@ -25,19 +26,42 @@ import {
   readFileSync,
   readlinkSync,
   renameSync,
-  rmdirSync,
   rmSync,
   statfsSync,
   statSync,
-  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { cutForDisplay } from "../display-cut.js";
 import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
-import { autoUpdateLockPath, isPidAlive } from "./auto-update.js";
+import {
+  autoUpdateLockPath,
+  isPidAlive,
+  withAutoUpdateLock,
+  withLock,
+  type LockOutcome,
+} from "./auto-update.js";
+import {
+  attempt,
+  commandOf,
+  COPY_MARK,
+  keepAsReady,
+  linkedCopy,
+  linkText,
+  manifestOf,
+  npmPackageDir,
+  READY_DIR,
+  removeCopy,
+  removeTree,
+  replaceLink,
+  startVersionOf,
+  startWith,
+  syncDir,
+} from "./ready-copy.js";
 import { lossWithout } from "./start-notice.js";
 
 /** What the registry says a published version holds, without its dependencies. */
@@ -77,20 +101,22 @@ export type StagedInstallResult =
       readonly npmFailed: boolean;
       /** The optional package npm left out, when that is the reason. */
       readonly missing?: string;
+      /** The version that was downloaded whole but does not start on this computer: trying it again changes nothing. */
+      readonly broken?: string;
     };
+
+/**
+ * Where a tested new copy goes: in npm's place (the old one is replaced, so nothing may run from it), beside it for the
+ * next start (ready-copy.ts; running windows keep every file they have), or nowhere, with the reason.
+ */
+export type Placement = "npm" | "ready" | { readonly refuse: string };
 
 const STAGING_NAME = /^\.omega-update-(\d+)-[A-Za-z0-9]{6}$/u;
 /** A replaced copy that could not move into the staging directory: that directory's name, then this. */
 const BESIDE = ".previous";
-const STAGING_MARK = "owner";
 /** A directory npm moved aside is removed only after this long, so a running `npm i -g` keeps its own. */
 const NPM_LEFTOVER_AGE_MS = 60 * 60 * 1000;
 const MB = 1024 * 1024;
-
-/** The package directory of a global npm install. */
-export function npmPackageDir(prefix: string, packageName: string): string {
-  return path.join(prefix, "lib", "node_modules", packageName);
-}
 
 /** The marker line proves a staging directory is omega's, and names the machine its process id belongs to. */
 function stagingMark(): string {
@@ -101,19 +127,6 @@ function codeOf(error: unknown): string {
   return error instanceof Error
     ? ((error as NodeJS.ErrnoException).code ?? error.message)
     : "unknown error";
-}
-
-function manifestOf(dir: string): {
-  readonly name?: unknown;
-  readonly version?: unknown;
-  readonly optionalDependencies?: unknown;
-} {
-  try {
-    const value = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
-    return value !== null && typeof value === "object" ? value : {};
-  } catch {
-    return {};
-  }
 }
 
 /** Regular files under `dir`, their bytes, and the disk space they take. `skip` names top-level entries to leave out. */
@@ -166,7 +179,7 @@ export function lowSpaceReason(
 ): string | undefined {
   const needs = new Map<number, { readonly dir: string; bytes: number }>();
   try {
-    const installed = treeSize(installedDir).disk;
+    const installed = treeSize(installedDir, [READY_DIR]).disk; // the copies kept inside it do not count
     for (const [dir, share] of [
       [path.dirname(installedDir), 1.25],
       [nearestExisting(cacheDir), 0.75],
@@ -238,13 +251,29 @@ export function npmLowSpaceReason(
   return lowSpaceReason(npmPackageDir(prefix, packageName), npmCacheDir(env, prefix), freeBytes);
 }
 
+/**
+ * Run `action` under both update locks: the one of this omega home, which older versions take too, and one beside npm's
+ * copy, so two homes or two users of one npm prefix never change it at the same time.
+ */
+export async function withInstallLock<T>(
+  env: NodeJS.ProcessEnv,
+  prefix: string,
+  packageName: string,
+  action: () => Promise<T>,
+): Promise<LockOutcome<T> & { readonly lock?: string }> {
+  const lock = path.join(path.dirname(npmPackageDir(prefix, packageName)), ".omega-update.lock");
+  const home = await withAutoUpdateLock(env, () => withLock(lock, action));
+  if (!home.acquired) return home;
+  return home.value.acquired ? home.value : { ...home.value, lock };
+}
+
 /** Why the update lock was not taken. A disk too full to write it is reported as the space an update needs. */
 export function lockRefusal(
   env: NodeJS.ProcessEnv,
   writeError: string | undefined,
   lowSpace: () => string | undefined,
+  lock: string = autoUpdateLockPath(env),
 ): string {
-  const lock = autoUpdateLockPath(env);
   if (writeError === undefined) return `another omega update is running (${lock})`;
   const remedy =
     writeError === "ENOSPC" || writeError === "EDQUOT"
@@ -308,7 +337,7 @@ export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): stri
       lines.find((line) => /error|did not start|failed/iu.test(line)) ??
       lines.find((line) => line.length > 0) ??
       (chat.error === undefined ? `exit ${chat.status ?? "signal"}` : codeOf(chat.error));
-    return `its chat does not start (${why.slice(0, 300)})`;
+    return `its chat does not start (${cutForDisplay(why, 300)})`;
   } catch (error) {
     return `its chat could not be checked (${codeOf(error)})`;
   } finally {
@@ -347,43 +376,6 @@ export function npmRetiredPath(from: string): string {
   return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);
 }
 
-/** Delete `dir` as far as this account may, and say whether all of it is gone. One refused entry does not keep the rest. */
-function removeTree(dir: string): boolean {
-  try {
-    rmSync(dir, { recursive: true, force: true });
-    return true;
-  } catch {
-    // something in it may not be read or deleted: go on entry by entry
-  }
-  try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) removeTree(full);
-      else attempt(() => rmSync(full, { force: true }));
-    }
-  } catch {
-    // a directory that cannot be read can still be deleted when it is empty
-  }
-  return attempt(() => rmdirSync(dir));
-}
-
-/** Run `action`; false when it failed. */
-function attempt(action: () => void): boolean {
-  try {
-    action();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Remove a staging directory, its marker last: stopped half way, the rest can still be proved to be omega's. */
-function removeStaging(dir: string): void {
-  const rest = readdirSync(dir).filter((name) => name !== STAGING_MARK);
-  if (rest.map((name) => removeTree(path.join(dir, name))).every(Boolean))
-    rmSync(dir, { recursive: true, force: true });
-}
-
 /**
  * Remove what stopped updates of this install left behind: staging directories that carry omega's marker and whose
  * process is gone, and the copy and link npm moved aside, by the exact names npm gives them for this install, or that
@@ -410,8 +402,8 @@ function clearLeftovers(prefix: string, packageName: string): void {
       attempt(() => {
         if (beside) return removeRetired(dir);
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
-        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") === stagingMark())
-          removeStaging(dir);
+        if (readFileSync(path.join(dir, COPY_MARK), "utf8") === stagingMark())
+          removeCopy(dir, packageName);
       });
     }
   });
@@ -419,25 +411,8 @@ function clearLeftovers(prefix: string, packageName: string): void {
   attempt(() => {
     const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
     const target = path.resolve(path.dirname(retired), readlinkSync(retired));
-    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) rmSync(retired);
+    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) unlinkSync(retired);
   });
-}
-
-function linkText(file: string): string | undefined {
-  try {
-    return readlinkSync(file);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Point the symlink `file` at `target` in one step, so the command is never missing. */
-function replaceLink(file: string, target: string): void {
-  const next = `${file}.omega-update-${process.pid}`;
-  mkdirSync(path.dirname(file), { recursive: true });
-  rmSync(next, { force: true });
-  symlinkSync(target, next);
-  renameSync(next, file);
 }
 
 /** An optional package the installed copy has and the new one asks for, that npm left out: it does so without an error. */
@@ -468,19 +443,35 @@ async function stagedCopyProblem(
   version: string,
   env: NodeJS.ProcessEnv,
   publishedSize: NonNullable<StagedInstallSeams["publishedSize"]>,
-): Promise<string | undefined> {
+): Promise<{ readonly why: string; readonly broken: boolean } | undefined> {
   const published = await publishedSize(packageName, version);
   if (published !== undefined) {
     const found = treeSize(stagedDir, ["node_modules"]);
     if (found.files !== published.files || found.bytes !== published.bytes)
-      return `npm wrote an incomplete copy (${found.files} of ${published.files} files, ${found.bytes} of ${published.bytes} bytes); the disk may have filled up`;
+      return {
+        why: `npm wrote an incomplete copy (${found.files} of ${published.files} files, ${found.bytes} of ${published.bytes} bytes); the disk may have filled up`,
+        broken: false,
+      };
   }
-  const reported = defaultProbeVersion(stagedBin, env);
+  const why = copyStartProblem(stagedBin, version, env);
+  if (why === undefined) return undefined;
+  // Blame the version only when it was whole and had room to start: a full disk fails any version, and passes.
+  const room = [stagedDir, tmpdir()].every((dir) => (defaultFreeBytes(dir) ?? Infinity) > 50 * MB);
+  return { why, broken: published !== undefined && room && !why.includes("could not be checked") };
+}
+
+/** Why the copy whose command is `omegaBin` cannot be used as `version`, or undefined when it starts and its chat loads. */
+export function copyStartProblem(
+  omegaBin: string,
+  version: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const reported = defaultProbeVersion(omegaBin, env);
   if (reported !== version)
     return reported === undefined
       ? "the new copy does not start"
       : `the new copy reported ${reported}, not ${version}`;
-  const chat = chatStartProblem(stagedBin, env);
+  const chat = chatStartProblem(omegaBin, env);
   return chat === undefined ? undefined : `the new copy starts, but ${chat}`;
 }
 
@@ -511,11 +502,15 @@ async function syncFiles(dir: string): Promise<void> {
   await Promise.all(Array.from({ length: 8 }, worker));
 }
 
-/** What is installed now, when that is no longer version `before`: someone else may install one meanwhile. */
-export function changedInstall(live: string, before: string | undefined): string | undefined {
-  const { version } = manifestOf(live);
+/** What a new start runs now, when that is no longer version `before`: someone else may install one meanwhile. */
+export function changedInstall(
+  prefix: string,
+  packageName: string,
+  before: string | undefined,
+): string | undefined {
+  const version = startVersionOf(prefix, packageName);
   if (version === before) return undefined;
-  return typeof version === "string"
+  return version !== undefined
     ? `omega ${version} is installed now`
     : "no complete omega is installed at this moment, as while an npm runs; check with `omega --version`";
 }
@@ -540,6 +535,14 @@ function swapIn(input: {
   let aside = false;
   let problem: string;
   try {
+    // After an automatic update the link names a ready copy inside `live`, which moves away now. Point it at npm's own
+    // copy first: stopped at any moment from here on, it names a file that is there, or is there again after the renames.
+    const own = commandOf(live);
+    const named = oldTarget === undefined ? own : path.resolve(path.dirname(bin), oldTarget);
+    if (own !== undefined && named !== own && existsSync(own)) {
+      replaceLink(bin, path.relative(path.dirname(bin), own));
+      syncDir(path.dirname(bin));
+    }
     try {
       try {
         renameSync(live, previous);
@@ -562,7 +565,7 @@ function swapIn(input: {
       rmSync(live, { recursive: true });
     }
     renameSync(staged, live);
-    if (oldTarget !== binTarget) replaceLink(bin, binTarget);
+    if (linkText(bin) !== binTarget) replaceLink(bin, binTarget);
     const reported = defaultProbeVersion(bin, env);
     if (reported === version) return undefined;
     problem = `the new copy did not start from its place (it reported ${reported ?? "no version"})`;
@@ -586,15 +589,15 @@ function swapIn(input: {
 
 /**
  * Install `packageName` into the global npm prefix `prefix` with `runNpm`, which must run npm for the prefix it is
- * given and return why it failed, or undefined.
+ * given and return why it failed, or undefined. `ok` with `replaced` means a new start of omega runs the new version.
  */
 export async function installStagedNpm(input: {
   readonly prefix: string;
   readonly packageName: string;
   readonly env: NodeJS.ProcessEnv;
   readonly runNpm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined;
-  /** Asked once the new copy is ready, just before it takes the old one's place: why it may not, or undefined. */
-  readonly beforeSwap?: () => string | undefined;
+  /** Asked once the new copy is tested, with its package directory: where it goes (default: npm's place). */
+  readonly place?: (stagedDir: string) => Placement;
   /** Go on when npm left out an optional package the installed copy has: a person asked for this version. */
   readonly acceptMissing?: boolean;
   readonly seams?: StagedInstallSeams;
@@ -603,35 +606,40 @@ export async function installStagedNpm(input: {
   const seams = input.seams ?? {};
   const live = npmPackageDir(prefix, packageName);
   const bin = path.join(prefix, "bin", "omega");
-  const refuse = (reason: string, npmFailed = false): StagedInstallResult => ({
+  const refuse = (
+    reason: string,
+    npmFailed = false,
+  ): Extract<StagedInstallResult, { readonly ok: false }> => ({
     ok: false,
     reason,
     oldCopyKept: !keepStaging,
     npmFailed,
   });
+  /** The version a new start runs. npm, typed in another terminal, takes no lock of omega's and can change it. */
+  const installedNow = (): string | undefined => startVersionOf(prefix, packageName);
   let staging: string | undefined;
   let keepStaging = false;
   clearLeftovers(prefix, packageName);
   const lowSpace = npmLowSpaceReason(prefix, packageName, env, seams.freeBytes);
   if (lowSpace !== undefined) return refuse(lowSpace);
-  const before = manifestOf(live).version;
   try {
     staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
-    writeFileSync(path.join(staging, STAGING_MARK), stagingMark());
+    writeFileSync(path.join(staging, COPY_MARK), stagingMark());
     // npm reads `<prefix>/etc/npmrc` (a registry, a proxy) by its --prefix; keep it on the real one's.
     const npmrc = path.join(prefix, "etc", "npmrc");
-    const failed = runNpm(staging, {
+    const before = installedNow();
+    const npmProblem = runNpm(staging, {
       ...(existsSync(npmrc) ? { npm_config_globalconfig: npmrc } : {}),
       ...env,
     });
-    if (failed !== undefined) return refuse(failed, true);
+    if (npmProblem !== undefined) return refuse(npmProblem, true);
     const staged = npmPackageDir(staging, packageName);
     const stagedBin = path.join(staging, "bin", "omega");
     const { name, version } = manifestOf(staged);
     const binTarget = linkText(stagedBin);
     if (name !== packageName || typeof version !== "string" || binTarget === undefined)
       return refuse(`npm finished, but did not install ${packageName} with an omega command`);
-    if (version === manifestOf(live).version) return { ok: true, version, replaced: false };
+    if (version === installedNow()) return { ok: true, version, replaced: false };
     const oldTarget = linkText(bin);
     if (
       oldTarget === undefined
@@ -639,7 +647,7 @@ export async function installStagedNpm(input: {
         : !path.resolve(path.dirname(bin), oldTarget).startsWith(live + path.sep)
     )
       return refuse(`${bin} is not the link npm made for this install`);
-    const missing = droppedPackage(live, staged);
+    const missing = droppedPackage(linkedCopy(prefix, packageName) ?? live, staged);
     if (missing !== undefined && input.acceptMissing !== true)
       return { ...refuse(`npm left out ${missing}, which the installed copy has`), missing };
     const problem = await stagedCopyProblem(
@@ -650,18 +658,32 @@ export async function installStagedNpm(input: {
       env,
       seams.publishedSize ?? defaultPublishedSize,
     );
-    if (problem !== undefined) return refuse(problem);
+    if (problem !== undefined)
+      return { ...refuse(problem.why), ...(problem.broken ? { broken: version } : {}) };
     await syncFiles(staged);
-    const notNow = input.beforeSwap?.();
-    if (notNow !== undefined) return refuse(notNow);
-    // Someone may have run `npm i -g` meanwhile. What they installed is newer than this decision, whatever its number.
-    const now = manifestOf(live).version;
+    // The download and the check take a while. A version somebody installed by hand meanwhile is their choice.
+    const now = installedNow();
+    if (now === version) return { ok: true, version, replaced: false };
     if (now !== before)
       return refuse(
-        typeof now === "string"
+        now !== undefined
           ? `omega ${now} was installed while this ran`
           : `${live} was changed while this ran`,
       );
+    const place = input.place?.(staged) ?? "npm";
+    if (typeof place !== "string") return refuse(place.refuse);
+    if (place === "ready") {
+      const copy = keepAsReady(staging, prefix, packageName, version);
+      staging = copy.root;
+      const failed = startWith(copy, prefix, packageName, (at) => defaultProbeVersion(at, env));
+      if (failed !== undefined) {
+        // The link was put back; if even that failed, it still needs the new copy.
+        keepStaging = linkText(bin)?.includes(path.basename(copy.root)) === true;
+        return { ...refuse(failed.why), ...(failed.broken ? { broken: version } : {}) };
+      }
+      staging = undefined;
+      return { ok: true, version, replaced: true, ...(missing === undefined ? {} : { missing }) };
+    }
     const previous = path.join(staging, "previous");
     const beside = `${staging}${BESIDE}`;
     const failure = swapIn({
@@ -690,7 +712,7 @@ export async function installStagedNpm(input: {
   } finally {
     if (staging !== undefined && !keepStaging) {
       try {
-        removeStaging(staging);
+        removeCopy(staging, packageName);
       } catch {
         // the next update removes it
       }

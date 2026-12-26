@@ -22,8 +22,10 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
+import { editedCallMessage } from "./approval-arguments.js";
 import { ownField } from "./own-fields.js";
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
+import { isPathInsideRoot } from "./path-containment.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
@@ -66,7 +68,7 @@ export interface ContractVerificationRequest {
   readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
   /** Maximum tool-use turns allowed for the clean-context verifier. Default 4. */
   readonly maxTurns?: number;
-  /** Per-call maxOutputTokens cap for the verifier. Default 16,384. */
+  /** Per-call maxOutputTokens cap for the verifier. Default 16,384; none on a route that refuses output caps. */
   readonly maxOutputTokens?: number;
   /** Overall wall-clock timeout in ms for one verification pass. Default 45,000. */
   readonly timeoutMs?: number;
@@ -138,7 +140,8 @@ const VERIFIER_SYSTEM_PROMPT = [
   "- If ANY specification postcondition fails with concrete observed evidence:",
   "  CONTRACT_VERDICT: FAIL",
   "  COUNTEREXAMPLE: <spec requirement violated> | COMMAND: <exact command run> | EXPECTED: <spec expectation> | OBSERVED: <exact actual output/exit code>",
-  "  (Add one COUNTEREXAMPLE line per distinct concrete defect.)"
+  "  (Add one COUNTEREXAMPLE line per distinct concrete defect.)",
+  "- Actively design adversarial boundary/edge-case tests in /tmp (empty/malformed/large inputs, exact CLI flags & exit codes, numeric tolerances, permissions, fresh-shell persistence, and live service reachability) to falsify the deliverable before issuing PASS."
 ].join("\n");
 
 const RO_VERIFIER_TOOLS: readonly ModelToolSchema[] = [
@@ -206,15 +209,16 @@ function ownProp(obj: unknown, key: string): unknown {
 
 /** Reject any command or path referencing a protected grader path (e.g., `/tests`). */
 export function touchesGraderPath(text: string, graderPaths: readonly string[], workspaceRoot?: string): boolean {
+  const windows = process.platform === "win32";
+  const read = windows ? asWindowsPathText(text) : text;
   const normalizedGraders = graderPaths.map((g) => path.resolve(g));
   for (const grader of normalizedGraders) {
     // Check direct absolute reference as a token boundary (e.g. `/tests`, `/tests/foo`, `"/tests"`).
-    const escaped = grader.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    const directRe = new RegExp(`(?:^|[\\s"'=:;(])${escaped}(?:$|[/\\s"'&|;)])`, "u");
-    if (directRe.test(text)) return true;
+    const escaped = (windows ? asWindowsPathText(grader) : grader).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const directRe = new RegExp(`(?:^|[\\s"'=:;(])${escaped}(?:$|[/\\s"'&|;)])`, windows ? "iu" : "u");
+    if (directRe.test(read) || (windows && namesFullPathInside(read, grader))) return true;
     if (workspaceRoot !== undefined) {
-      const resolved = path.resolve(workspaceRoot, text.trim());
-      if (resolved === grader || resolved.startsWith(`${grader}/`)) return true;
+      if (isPathInsideRoot(grader, path.resolve(workspaceRoot, read.trim()))) return true;
     }
   }
   return false;
@@ -232,15 +236,15 @@ export function parseContractVerificationVerdict(rawText: string): {
   }
   const verdictMatch = /CONTRACT_VERDICT\s*:\s*(PASS|FAIL)\b/iu.exec(text);
   if (verdictMatch === null) {
-    return { verdict: "abstain", counterexamples: [], summary: text.slice(0, 400) };
+    return { verdict: "abstain", counterexamples: [], summary: textStart(text, 400) };
   }
   const decision = verdictMatch[1]!.toUpperCase();
   if (decision === "PASS") {
-    return { verdict: "pass", counterexamples: [], summary: text.slice(0, 600) };
+    return { verdict: "pass", counterexamples: [], summary: textStart(text, 600) };
   }
   const counterexamples: string[] = [];
   for (const line of text.split("\n")) {
-    const m = /^\s*(?:[-*]\s*)?COUNTEREXAMPLE\s*:\s*(.+)$/iu.exec(line);
+    const m = /^\s*(?:[-*]\s*)?COUNTEREXAMPLE\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (m !== null && m[1]!.trim().length > 0) {
       counterexamples.push(m[1]!.trim());
     }
@@ -257,7 +261,7 @@ export function parseContractVerificationVerdict(rawText: string): {
   return {
     verdict: "fail",
     counterexamples: counterexamples.slice(0, 6),
-    summary: text.slice(0, 800)
+    summary: textStart(text, 800)
   };
 }
 
@@ -288,8 +292,8 @@ export function buildContractRepairPrompt(
 function clipOutput(text: string): string {
   const collapsed = collapseTerminalProgressAndRepeats(text).text;
   if (collapsed.length <= MAX_PROBE_OUTPUT_CHARS) return collapsed;
-  const head = collapsed.slice(0, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.6));
-  const tail = collapsed.slice(-Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.35));
+  const head = textStart(collapsed, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.6));
+  const tail = textEnd(collapsed, Math.floor(MAX_PROBE_OUTPUT_CHARS * 0.35));
   return `${head}\n[… ${collapsed.length - head.length - tail.length} chars omitted …]\n${tail}`;
 }
 
@@ -325,6 +329,7 @@ async function executeVerifierTool(
       : PROBE_COMMAND_TIMEOUT_MS;
     let approvedCommand = command;
     let approvedCwd = cwd;
+    let approvalReason: unknown;
     if (approveShellProbe !== undefined) {
       const decision = await approveShellProbe({
         id: call.id,
@@ -357,8 +362,14 @@ async function executeVerifierTool(
           }
           approvedCwd = editedCwd.trim();
         }
+        approvalReason = ownField(decision, "reason");
       }
     }
+    // A person ran another command than the one asked for: the verifier is told, so it does not judge by a check that never ran.
+    const ranOutput = (output: JsonObject): string => JSON.stringify(
+      approvedCommand === command && approvedCwd === cwd ? output
+        : editedCallMessage({ command: approvedCommand, cwd: approvedCwd, timeoutMs }, output, typeof approvalReason === "string" ? approvalReason : undefined)
+    );
     try {
       const res = await sandbox.run({
         command: "bash",
@@ -367,14 +378,14 @@ async function executeVerifierTool(
         timeoutMs,
         signal
       });
-      return JSON.stringify({
+      return ranOutput({
         ok: res.exitCode === 0,
         exitCode: res.exitCode,
         stdout: clipOutput(res.stdout),
         stderr: clipOutput(res.stderr)
       });
     } catch (error) {
-      return JSON.stringify({
+      return ranOutput({
         ok: false,
         error: error instanceof Error ? error.message : String(error)
       });
@@ -398,7 +409,7 @@ async function executeVerifierTool(
       return JSON.stringify({
         ok: true,
         path: filePath.trim(),
-        content: raw.length <= maxChars ? raw : `${raw.slice(0, maxChars)}\n[… truncated ${raw.length - maxChars} chars …]`
+        content: raw.length <= maxChars ? raw : `${textStart(raw, maxChars)}\n[… truncated ${raw.length - maxChars} chars …]`
       });
     } catch (error) {
       return JSON.stringify({
@@ -458,7 +469,7 @@ export async function runExecutableContractVerification(
   const systemPrompt = allowShellProbes ? VERIFIER_SYSTEM_PROMPT : RO_VERIFIER_SYSTEM_PROMPT;
   const activeTools = allowShellProbes ? VERIFIER_TOOLS : RO_VERIFIER_TOOLS;
   const maxTurns = Math.max(1, Math.min(10, Math.floor(request.maxTurns ?? DEFAULT_MAX_TURNS)));
-  const maxOutputTokens = Math.max(1_024, Math.floor(request.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS));
+  const maxOutputTokens = request.maxOutputTokens === undefined && mayRefuseOutputCap(request.provider) ? undefined : Math.max(1_024, Math.floor(request.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS));
   const timeoutMs = Math.max(5_000, Math.floor(request.timeoutMs ?? DEFAULT_TIMEOUT_MS));
 
   const controller = new AbortController();
@@ -484,10 +495,10 @@ export async function runExecutableContractVerification(
     : "";
 
   const clippedSpec = request.specification.length > 16_000
-    ? `${request.specification.slice(0, 16_000)}\n[… specification truncated …]`
+    ? `${textStart(request.specification, 16_000)}\n[… specification truncated …]`
     : request.specification;
   const clippedClaim = request.claimedSummary.length > 3_000
-    ? `${request.claimedSummary.slice(0, 3_000)}\n[… summary truncated …]`
+    ? `${textStart(request.claimedSummary, 3_000)}\n[… summary truncated …]`
     : request.claimedSummary;
 
   const messages: Message[] = [
@@ -534,7 +545,7 @@ export async function runExecutableContractVerification(
         tools: forceTextOnlySynthesis ? [] : [...activeTools],
         modalities: ["text"],
         promptCache: { key: verifierCacheKey },
-        maxOutputTokens,
+        ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
         signal: controller.signal
       }));
 
@@ -684,3 +695,34 @@ export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
     throw new Error("Verifier shell approval tool is an approval descriptor, not a direct executable.");
   }
 };
+
+/**
+ * Text with the paths in it written one way, as Windows reads them: `\`, `\\?\C:\` and Git Bash's `/c/` as `C:/`, one
+ * separator between names, and no dots after a folder's name. The comparison itself ignores case.
+ */
+function asWindowsPathText(text: string): string {
+  return text
+    .replace(/(?<!\w\w:)[\\/]+/g, "/") // not the `//` of a URL
+    .replace(/\/[?.]\/(?=[a-z]:)|\/[?.]\/unc(?=\/)/gi, "")
+    .replace(/(^|[\s"'`=:;,(<>|&@])\/([a-z])(?=\/)/gi, "$1$2:")
+    .replace(/(?<=[^./\s])\.+(?=[/"'`\s<>|&;)]|$)/g, "");
+}
+
+/**
+ * Whether a full path in a command lies in `folder` once its `.` and `..` are read, from the words alone. Each path is taken up to the next
+ * quote, because a quoted one can hold spaces, and up to the first character that ends a word.
+ */
+function namesFullPathInside(read: string, folder: string): boolean {
+  const root = path.resolve(asWindowsPathText(folder));
+  const starts = [...read.matchAll(/(?<![a-z0-9])[a-z]:\/|(?<=^|[\s"'`=:;,(<>|&@])\//gi)].map((match) => match.index);
+  const named = new Set(starts.flatMap((start, index) => {
+    const text = read.slice(start, starts[index + 1]);
+    return [text.split(/["'`<>|]/u, 1)[0]!, text.split(/[\s"'`<>|&;(),]|(?<!^[a-z]):/iu, 1)[0]!];
+  }));
+  return [...named].some((name) => {
+    const inside = path.relative(root, path.resolve(name));
+    return !path.isAbsolute(inside) && !/^\.\.(?:[\\/]|$)/u.test(inside);
+  });
+}
+import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { textEnd, textStart } from "./society-text-cut.js";

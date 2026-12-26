@@ -152,8 +152,8 @@ export interface MonitorThresholds {
    */
   readonly stuckRepeatCount: number;
   /**
-   * How many turns without new progress (no new successful tool result) count as a stall (for example
-   * 5); the monitor then asks for a fresh start.
+   * How many turns without new progress (no successful tool call with new arguments and no new result)
+   * count as a stall (for example 5); the monitor then asks for a fresh start.
    */
   readonly stallTurns: number;
   /**

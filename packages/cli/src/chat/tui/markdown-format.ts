@@ -6,6 +6,7 @@
  */
 
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -74,6 +75,18 @@ export function visibleInlineText(s: string): string {
 }
 
 const ANSI_STRIP_RE = /(?:\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][\s\S]*?(?:\u0007|\u001b\\)|\u009b[0-?]*[ -/]*[@-~])/g;
+
+/** Whether the escape sequence at a place can end: a terminal link needs its end mark. */
+function escapeCheck(text: string): (start: number) => boolean {
+  const linkEnd = placeFinder(text, /\u0007|\u001b\\/g);
+  return (start) => !text.startsWith("\u001b]", start) || linkEnd(start + 2) < text.length;
+}
+
+/** `text.replace(ANSI_STRIP_RE, "")` for a long text with terminal links. */
+function stripLongAnsi(text: string): string {
+  return replaceEach(text, ANSI_STRIP_RE, /\u001b[[\]]|\u009b/g, escapeCheck, "");
+}
+
 const GRAPHEME_SEGMENTER = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
   : undefined;
@@ -131,7 +144,12 @@ function graphemeDisplayWidth(cluster: string): number {
 /** Terminal display column width of `text` (CJK/Fullwidth = 2, Emoji/ZWJ clusters = 2, combining/ANSI = 0). */
 export function terminalDisplayWidth(text: string): number {
   if (text.length === 0) return 0;
-  const clean = text.includes("\u001b") || text.includes("\u009b") ? text.replace(ANSI_STRIP_RE, "") : text;
+  let clean = text;
+  if (text.includes("\u001b") || text.includes("\u009b")) {
+    clean = text.length < SHORT_TEXT || !text.includes("\u001b]")
+      ? text.replace(ANSI_STRIP_RE, "")
+      : stripLongAnsi(text);
+  }
   // Fast ASCII path.
   let ascii = true;
   for (let i = 0; i < clean.length; i += 1) {
@@ -602,7 +620,7 @@ function pictureWords(text: string): string {
 }
 
 /** `text` in at most `width` cells, cut in the middle: a third for its start, the rest for its end. */
-function elideMiddle(text: string, width: number): string {
+export function elideMiddle(text: string, width: number): string {
   if (terminalDisplayWidth(text) <= width) return text;
   if (width <= 1) return "…";
   const clusters = splitGraphemes(text);

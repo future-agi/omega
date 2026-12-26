@@ -13,6 +13,7 @@ import { useBootShellRelease } from "../app/boot-shell.js";
 import { Icon, StudioMark } from "../icons/icons.js";
 import { CopyButton } from "./CopyButton.js";
 import { useConnection } from "./ConnectionProvider.js";
+import { KeyField } from "./KeyField.js";
 import type { ServerKind, StudioServerKind } from "./gate.js";
 import { keyFacts } from "./key-facts-load.js";
 import { isEmbedded } from "./embed.js";
@@ -157,7 +158,6 @@ function KeyForm({ rejected, served, via }: { readonly rejected: boolean; readon
   useEffect(() => { connection.linkRefused = false; }, [connection]);
   // Editing the key field takes a stale problem away: what it said was about the key before the edit.
   const [edited, setEdited] = useState(false);
-  const [shown, setShown] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => { if (sent && rejected) { setProblem(oldKey); field.current?.focus(); } }, [sent, rejected, oldKey]);
@@ -187,14 +187,8 @@ function KeyForm({ rejected, served, via }: { readonly rejected: boolean; readon
       {out !== null && shownProblem === undefined && <p role="status" data-testid="gate-signed-out">{who === "signin" ? SIGNIN_SIGNED_OUT : who === "serve" ? SERVE_SIGNED_OUT : who === "neutral" ? SIGNED_OUT : DEV_SIGNED_OUT}</p>}
       <form className="reconnect-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="gate-key">{words.label}</label>
-        <span className="reconnect-field">
-          <input id="gate-key" ref={field} type={shown ? "text" : "password"} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={pasted} placeholder={words.placeholder}
-            onChange={(event) => { setPasted(event.target.value); setProblem(undefined); setEdited(true); }} data-testid="gate-key" aria-invalid={shownProblem !== undefined}
-            aria-describedby={shownProblem === undefined ? undefined : "gate-problem"} />
-          {/* Show reveals the paste so a link or key can be checked by eye (it reads Hide while shown); the field stays masked otherwise. */}
-          <button type="button" className="reconnect-show" aria-controls="gate-key" aria-pressed={shown} data-testid="gate-key-show"
-            onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button>
-        </span>
+        <KeyField id="gate-key" data-testid="gate-key" ref={field} value={pasted} placeholder={words.placeholder} aria-invalid={shownProblem !== undefined}
+          aria-describedby={shownProblem !== undefined ? "gate-problem" : undefined} onChange={(event) => { setPasted(event.target.value); setProblem(undefined); setEdited(true); }} />
         <button type="submit" className="button" data-variant="primary" data-testid="gate-primary">Open</button>
       </form>
       {/* One card for a refused key, typed or from a link (and for a paste that is no key): the one key-problem look (KeyProblem.tsx's markup, inline to keep it off the first load) at the card's text size. */}
@@ -233,6 +227,8 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
   useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => { if (sent && rejected) { setProblem(oldKey); field.current?.focus(); } }, [sent, rejected, oldKey]);
   const out = connection.wasReady ? null : takeSignedOut();
+  // As on KeyForm: only a tab that was connected before has lost its connection; a new one is told what it needs.
+  const [title, body] = connection.wasReady ? [RECONNECT_TITLE, RECONNECT_BODY] : [DEV_NO_KEY_TITLE, DEV_NO_KEY_BODY];
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // omega dev's own key has a shape of its own (isStudioToken); omega serve's token takes any printable key, and the server decides.
@@ -245,17 +241,15 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
   };
   return (
     <>
-      <h1 id="gate-title" className="reconnect-title">{serve?.title ?? RECONNECT_TITLE}</h1>
-      {facts === undefined ? <p id="gate-body">{RECONNECT_BODY}</p> : serve !== undefined ? <facts.ServeTokenFacts CopyButton={CopyButton} />
-        : <facts.KeyFacts CopyButton={CopyButton} body={RECONNECT_BODY} />}
+      <h1 id="gate-title" className="reconnect-title">{serve?.title ?? title}</h1>
+      {facts === undefined ? <p id="gate-body">{body}</p> : serve !== undefined ? <facts.ServeTokenFacts CopyButton={CopyButton} />
+        : <facts.KeyFacts CopyButton={CopyButton} body={body} />}
       {/* This tab signed out (the caller popover) and reloaded: what happened and how to get back in, read once. */}
       {out !== null && problem === undefined && <p role="status" data-testid="gate-signed-out">{server === "serve" ? SERVE_SIGNED_OUT : SIGNED_OUT}</p>}
       <form className="reconnect-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="gate-key">{serve?.label ?? "The link omega dev printed"}</label>
-        <input id="gate-key" ref={field} type="password" autoComplete="off" spellCheck={false} value={pasted}
-          placeholder={serve?.placeholder ?? "Paste the link omega dev printed"}
-          onChange={(event) => setPasted(event.target.value)} data-testid="gate-key" aria-invalid={problem !== undefined}
-          aria-describedby={problem === undefined ? undefined : "gate-problem"} />
+        <KeyField id="gate-key" data-testid="gate-key" ref={field} value={pasted} placeholder={serve?.placeholder ?? "Paste the link omega dev printed"} aria-invalid={problem !== undefined}
+          aria-describedby={problem !== undefined ? "gate-problem" : undefined} onChange={(event) => setPasted(event.target.value)} />
         <button type="submit" className="button" data-variant="primary" data-testid="gate-primary">Open</button>
       </form>
       {problem !== undefined && <div id="gate-problem" role="alert" className="key-problem reconnect-problem" data-testid="gate-problem"><Icon name="warning" className="key-problem-icon" />{problem}</div>}

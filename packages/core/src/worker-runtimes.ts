@@ -1427,7 +1427,7 @@ function uniqueStrings(values: readonly string[]): string[] {
 }
 
 function preview(value: string, limit = DEFAULT_PREVIEW_CHARS): string {
-  return value.length <= limit ? value : `${value.slice(0, limit)}...`;
+  return value.length <= limit ? value : `${textStart(value, limit)}...`;
 }
 
 function pathBasename(command: string): string {
@@ -1438,3 +1438,4 @@ function pathBasename(command: string): string {
 function sanitizeId(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9_.:-]+/g, "_").replace(/^_+|_+$/g, "") || "worker-runtime";
 }
+import { textStart } from "./society-text-cut.js";

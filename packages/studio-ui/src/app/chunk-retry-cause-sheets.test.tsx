@@ -42,14 +42,15 @@ function Gate() {
 }
 
 it.each([
-  { name: "Deploy", Page: DeployTrigger },
-  { name: "Add a model", Page: Gate }
-])("$name says why its chunk did not load and which attempt it was", async ({ Page }) => {
+  { name: "Deploy", Page: DeployTrigger, attempt: 2 },
+  // Its chunk is first asked for as the sheet opens, not with the page.
+  { name: "Add a model", Page: Gate, attempt: 1 }
+])("$name says why its chunk did not load and which attempt it was", async ({ Page, attempt }) => {
   const host = await mount(<Page />);
   await act(async () => { await vi.dynamicImportSettled(); });
   await act(async () => { host.querySelector("button")!.click(); });
   await act(async () => { await vi.dynamicImportSettled(); });
   const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
   expect(dialog.querySelectorAll('[data-testid="chunk-retry"]')).toHaveLength(0);
-  expect(cause(dialog)).toBe("The request failed. Attempt 2 of 3. Trying again…");
+  expect(cause(dialog)).toBe(`The request failed. Attempt ${attempt} of 3. Trying again…`);
 });

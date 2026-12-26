@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "./App.js";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
@@ -25,6 +26,8 @@ async function submitSlashLine(
   line: string,
   waitForComposer = true
 ): Promise<void> {
+  // After a command that can open a form the box takes text again once the keyboard was quiet for a moment.
+  await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS * 2));
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`› ${line}`));
   // Esc closes the slash panel the line opened (every panel's footer ends "· esc" / "· esc dismiss").
@@ -122,6 +125,61 @@ describe("ChatApp remote truth fence", () => {
     expect(listConnectors).not.toHaveBeenCalled();
     expect(dispatchBackend).not.toHaveBeenCalled();
   });
+
+  it("runs a server command typed in full while the open menu shows a longer name", async () => {
+    const remote = remoteController();
+    const { stdin, lastFrame } = render(
+      <ChatApp controller={remote.controller} initialStatus={STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("remote origin: https://managed.omega.test"));
+
+    stdin.write("/connect");
+    // The menu is open on `/connectors`, the only listed name that starts like this. No Esc: Enter meets the menu.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /connectors"), { timeout: 20_000 });
+    expect(lastFrame() ?? "").toContain("⏎ run typed");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(remote.dispatchSlash).toHaveBeenCalled());
+    expect(remote.dispatchSlash.mock.calls.map(([line]) => line)).toEqual(["/connect"]);
+
+    // An unfinished name still runs the row that the menu shows.
+    stdin.write("/connecto");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run /connectors"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(remote.dispatchSlash).toHaveBeenCalledTimes(2));
+    expect(remote.dispatchSlash).toHaveBeenLastCalledWith("/connectors");
+  }, 60_000);
+
+  it("a name typed in full goes to the server with the menu open, never the listed command it begins", async () => {
+    const remote = remoteController();
+    const { stdin, lastFrame } = render(
+      <ChatApp controller={remote.controller} initialStatus={STATUS} columns={110} />
+    );
+    const frame = (): string => lastFrame() ?? "";
+    await vi.waitFor(() => expect(frame()).toContain("remote origin: https://managed.omega.test"));
+    const sent = (): readonly string[] => remote.dispatchSlash.mock.calls.map(([line]) => line);
+    // Half a name shows that the lists are here: Enter runs the listed command it begins.
+    stdin.write("/connecto");
+    await vi.waitFor(() => expect(frame()).toContain("⏎ run /connectors"), { timeout: 20_000 });
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent()).toEqual(["/connectors"]));
+    for (const name of ["/connect", "/cd", "/start", "/state", "/init"]) {
+      stdin.write(name);
+      await vi.waitFor(() => expect(frame()).toContain("⏎ run typed"));
+      stdin.write("\r");
+      await vi.waitFor(() => expect(sent().at(-1)).toBe(name));
+    }
+    stdin.write("/connect\r"); // and in one read, before any menu is drawn
+    await vi.waitFor(() => expect(sent()).toEqual(["/connectors", "/connect", "/cd", "/start", "/state", "/init", "/connect"]));
+
+    // The arrows and Tab still choose the listed one.
+    stdin.write("/connect");
+    await vi.waitFor(() => expect(frame()).toContain("⏎ run typed"));
+    stdin.write("\t");
+    await vi.waitFor(() => expect(frame()).toContain("› /connectors"));
+    expect(sent()).toHaveLength(7);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent().at(-1)).toBe("/connectors"));
+  }, 60_000);
 
   it("refuses the fresh local backend fallback when remote slash dispatch is absent", async () => {
     const remote = remoteController({ dispatch: false });

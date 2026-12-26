@@ -121,7 +121,7 @@ function reclaimDeadOwner(lock: string, current: Owner): boolean {
     {
       try {
         if (!comparableBoots && !comparableStartIdentity(owner.startIdentity, current.startIdentity)) return false;
-        process.kill(owner.pid, 0);
+        try { process.kill(owner.pid, 0); } catch (error) { if (errno(error) !== "EPERM") throw error; /* The PID is in use. */ }
         // A reused PID is not the owner. Compare only the same OS-derived start-identity kind;
         // Linux numeric procfs start ticks cannot prove death; only same-domain kill ESRCH above can.
         if (process.platform === "linux") return false; const started = processStartIdentity(owner.pid);

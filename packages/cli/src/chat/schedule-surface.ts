@@ -10,10 +10,11 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { asksAgain, parseScheduleCommand, scheduledTaskNotRunText, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
-import { workspaceScheduledTaskStore } from "./scheduler-store.js";
-import type { ChatCommandIo } from "./types.js";
+import { ScheduledTasksUnreadableError, workspaceScheduledTaskStore } from "./scheduler-store.js";
+import { ownField } from "../own-fields.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
 const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
@@ -33,6 +34,8 @@ export interface ScheduleSlashCommandInput {
    * store the line-mode tick (and the schedule daemon) drains. Without it the command only reports availability.
    */
   readonly workspaceRoot?: string;
+  /** The chat's `--user`: it sees its own tasks and those that name no user, and a task it creates is its own. */
+  readonly userId?: string;
   /** The slash registry's live reservation check, so a workflow can never target a built-in command. */
   readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly now?: () => number;
@@ -47,7 +50,8 @@ function describeTask(task: ScheduledTask): string {
   const t = task.trigger;
   const when = t.kind === "once" ? `once at ${new Date(t.at).toISOString()}` : t.kind === "every" ? `every ${t.intervalMs / 1000}s, next ${new Date(t.nextAt).toISOString()}` : t.kind === "event" ? `on event ${t.event}` : t.kind;
   const target = task.workflow === undefined ? task.prompt : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
-  return `${task.id}  [${task.status}]  ${when}  ${target}`;
+  const notRun = scheduledTaskNotRunText(task.notRun);
+  return `${task.id}  [${task.status}]  ${when}  ${target}${notRun === undefined ? "" : `  not run: ${notRun}`}`;
 }
 
 /**
@@ -60,23 +64,29 @@ export function runLineModeSchedule(
   json: boolean,
   now: number,
   env?: NodeJS.ProcessEnv,
-  isReservedWorkflowCommand: (command: string) => boolean = () => false
+  isReservedWorkflowCommand: (command: string) => boolean = () => false,
+  userId?: string,
+  chatGoesOn = true
 ): string {
-  const store = workspaceScheduledTaskStore(workspaceRoot, env);
+  const store = workspaceScheduledTaskStore(workspaceRoot, env, userId);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
+  const notSaved = (failure: string): string => {
+    store.load(); // a file that is there and cannot be read says so
+    return reply({ error: `${failure}: ${store.problem}` }, `${failure}: ${store.problem}.`);
+  };
   const cmd = parseScheduleCommand(argv, now);
   if (cmd.kind === "error") return reply({ error: cmd.message }, cmd.message);
   if (cmd.kind === "list") {
     const tasks = store.load();
-    return reply({ tasks }, tasks.length === 0 ? "no scheduled tasks" : tasks.map(describeTask).join("\n"));
+    const skipped = store.skipped ?? 0;
+    const note = skipped === 0 ? [] : [`${skipped} stored task${skipped === 1 ? " was" : "s were"} skipped: no usable time, trigger or workflow. Fix or remove ${skipped === 1 ? "it" : "them"} in .omega/scheduled-tasks.json.`];
+    return reply({ tasks, ...(skipped > 0 ? { skipped } : {}) }, [...(tasks.length === 0 ? ["no scheduled tasks"] : tasks.map(describeTask)), ...note].join("\n"));
   }
   if (cmd.kind === "cancel") {
-    const tasks = store.load();
-    const hit = tasks.find((t) => t.id === cmd.id);
-    if (hit === undefined) return reply({ error: `no task ${cmd.id}` }, `no task ${cmd.id}. /schedule list shows ids.`);
-    store.save(tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)));
-    return reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`);
+    if (!store.load().some((t) => t.id === cmd.id)) return reply({ error: `no task ${cmd.id}` }, `no task ${cmd.id}. /schedule list shows ids.`);
+    const cancelled = store.update((tasks) => tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)));
+    return cancelled === undefined ? notSaved("not cancelled") : reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`);
   }
   if (cmd.kind === "fireEvent") {
     return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
@@ -97,8 +107,28 @@ export function runLineModeSchedule(
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
-  store.save([...store.load(), task]);
-  return reply({ scheduled: task }, `scheduled ${describeTask(task)}`);
+  const scheduled = `scheduled ${describeTask(task)}`;
+  if (store.update((tasks) => [...tasks, task]) !== undefined) return reply({ scheduled: task }, scheduled);
+  const failure = notSaved("not scheduled");
+  // A chat that goes on runs it, and says that only it does (`scheduleKeptInWindowNotice`). After a one-shot nothing would.
+  if (!chatGoesOn || store.keep?.(task) !== true) return failure;
+  return reply({ scheduled: task, notSaved: store.problem }, scheduled);
+}
+
+/** Said once while due tasks are not started because the schedule cannot be saved. */
+export function scheduleNotSavedNotice(reason: string): string {
+  return `⏰ scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
+}
+
+/** Said when a new task could not be saved. */
+export function scheduleKeptInWindowNotice(task: ScheduledTask, reason: string): string {
+  return `⏰ scheduled task ${task.id} lives only until this window closes, unless it can be saved before then: ${reason}.`;
+}
+
+/** Said once by the next window of a person: this task's window was killed while the task ran or waited for its turn. */
+export function scheduleCutOffNotice(task: ScheduledTask, queued = false): string {
+  if (asksAgain(task)) return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
+  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : queued ? "Its prompt waits in the queue: /queue shows it" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
 }
 
 export function createScheduleSlashCommand<Ctx>(
@@ -115,7 +145,7 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false)));
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false), ownField(input, "userId"), input.io.oneShot !== true));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));
@@ -164,4 +194,17 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
     "    Details: /schedule --json",
     ""
   ].join("\n");
+}
+
+/**
+ * Answers a `/schedule` that failed because the scheduled-task file cannot be read, so that it does not end the chat.
+ * A `script` gets the reason on stderr too. False when the caller has to throw the error on; after true a script still ends with exit status 1.
+ */
+export function answeredScheduleProblem(error: unknown, line: string, output: { readonly io: ChatCommandIo; readonly json: boolean; readonly script: boolean }): boolean {
+  if (!(error instanceof ScheduledTasksUnreadableError)) return false;
+  const json = output.json || line.split(/\s+/u).includes("--json");
+  const text = sanitizeExternalTerminalText(error.message);
+  writeOut(output.io, json ? `${JSON.stringify({ schedule: { error: error.message } })}\n` : `${text}\n`);
+  if (output.script) (output.io.stderr ?? process.stderr).write(`omega chat: /schedule: ${text}\n`);
+  return true;
 }

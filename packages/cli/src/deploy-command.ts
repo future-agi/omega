@@ -2,21 +2,23 @@
 // (--local-docker) or through a control plane (--control-plane, the omega-deploy/1 contract). Parsing,
 // help and printing live here; the bundle, the deployers and the wire contract in @omega/agent-server.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, type BigIntStats } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { omegaDocsUrl } from "./docs-urls.js";
 import { ACTIONS } from "./deploy-routing.js";
 import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { ownField, regExpTest, setOwn } from "./own-fields.js";
 import {
+  allowedFileNotes,
   bundleSummaryLines,
   DEPLOY_REFERENCE_PAGE,
   deployShortHelp,
   dockerBinaryMissing,
   leftOutReason,
   noDockerLines,
+  outputFileReason,
   wantsFullDeployHelp,
   wantsShortDeployHelp,
   withDeployHelpIndex,
@@ -314,7 +316,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   {
     names: ["--allow-secret-file"],
     value: "<path>",
-    help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)",
+    help: "send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable)",
     apply: (d, v) => {
       const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? [];
       list.push(v);
@@ -1220,15 +1222,6 @@ export interface DeployCommandIo {
   readonly confirm?: (question: string) => Promise<boolean>;
 }
 
-async function askAtTerminal(prompt: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return await rl.question(prompt);
-  } finally {
-    rl.close();
-  }
-}
-
 const DEFAULT_IO: DeployCommandIo = {
   print: (line) => {
     process.stdout.write(`${line}\n`);
@@ -1239,7 +1232,7 @@ const DEFAULT_IO: DeployCommandIo = {
   env: process.env,
   dockerMissing: () => dockerBinaryMissing(),
   // Only with a terminal on both ends; otherwise absent, which makes a local teardown without --yes or --keep-data refuse.
-  ...(process.stdin.isTTY === true && process.stdout.isTTY === true ? { ask: askAtTerminal } : {}),
+  ...(process.stdin.isTTY === true && process.stdout.isTTY === true ? { ask: (question: string) => readTypedAnswer(question) } : {}),
 };
 
 async function runDeployCommand(args: readonly string[], io: DeployCommandIo): Promise<number> {
@@ -1473,6 +1466,9 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       return 1;
     }
     const root = project?.root ?? localProjectRoot(parsed);
+    if (project !== undefined)
+      for (const line of allowedFileNotes(root, (ownField(parsed, "allowSecretFiles") as string[] | undefined) ?? []))
+        io.printError(output.text(line));
     if (parsed.action === "deploy" && parsed.target !== "local-docker" && project !== undefined)
       refuseOverridesWithoutManifest(project.root, ownField(parsed, "buildOverrides"));
     const base = parsed.name ?? deploymentNameFrom(project?.name ?? localProjectName(root));
@@ -1485,6 +1481,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         outputPath: parsed.out!,
         leaveOutEarlierBundles: true,
       });
+      const reasons = outputFileReason(project!.root, parsed.out!, bundle.excluded);
       writeBundleOut(parsed.out!, bundle.archive, destination);
       const summary = bundleSummaryLines({
         out: parsed.out!,
@@ -1505,7 +1502,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         [
           summary.first,
           `  sha256 ${bundle.sha256}`,
-          ...excludedLines(bundle.excluded),
+          ...excludedLines(bundle.excluded, reasons),
           summary.next,
         ],
       );
@@ -2055,7 +2052,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
                     log,
                   }),
                   keepSecretValues: true,
-                  ...resetCheck(local),
+                  ...resetCheck(local), settingDefaults: local.settingDefaults,
                   ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
                   onPhase: (phase) => io.onDeploy?.({ phase }),
                 });
@@ -2139,7 +2136,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
           ...(local.parsed.json ? {} : { log: progress }),
         }),
         keepSecretValues: true,
-        ...resetCheck(local),
+        ...resetCheck(local), settingDefaults: local.settingDefaults,
         ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
         onPhase: (phase) => io.onDeploy?.({ phase }),
       });
@@ -2721,7 +2718,9 @@ export function excludedLines(
   return excluded.length === 0
     ? []
     : [
-        `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        terminalText(
+          `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        ),
       ];
 }
 
@@ -2748,7 +2747,7 @@ function secretValues(
 ): Record<string, string> {
   const values: Record<string, string> = {};
   if (parsed.envFile !== undefined)
-    Object.assign(values, parseEnvFile(readFileSync(parsed.envFile, "utf8"), parsed.envFile));
+    Object.assign(values, parseEnvFile(readTextFileSync(parsed.envFile), parsed.envFile));
   for (const name of parsed.secrets) {
     const value = Object.hasOwn(env, name) ? env[name] : undefined;
     if (value === undefined) {
@@ -3034,6 +3033,7 @@ import { maskEchoedSpan } from "./environment-variable-name.js";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 
 // Imported last (imports are hoisted)
+import { terminalText } from "./deploy-endpoint-output.js";
 import { environmentCredential } from "./store-environment.js";
 
 // Imported last (imports are hoisted)
@@ -3043,7 +3043,7 @@ import { missingControlPlaneCredential } from "./deploy-legacy-token.js";
  * Writes the bundle to --out, creating its folder first as mkdir -p does. A folder that cannot be made, or a file
  * that cannot be written, is reported in words that name --out, never as a bare ENOENT.
  */
-function writeBundleOut(out: string, archive: Buffer, destination: Stats | undefined): void {
+function writeBundleOut(out: string, archive: Buffer, destination: BigIntStats | undefined): void {
   const folder = path.dirname(out);
   try {
     mkdirSync(folder, { recursive: true });
@@ -4181,11 +4181,17 @@ async function withProjectEnv(
     if (inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside))
       leftOut.set(inside.split(path.sep).join("/"), "sent as secrets by --env-file, not bundled");
   }
+  // Apart from the settings: one kept from env set wins over it, which only the deploy itself can tell.
+  const telemetry = telemetryDefault(root, [
+    ...Object.keys(found.settings),
+    ...Object.keys(secrets),
+  ]);
   return {
     parsed: { ...parsed, env: found.settings },
+    settingDefaults: telemetry.settings,
     secrets,
     leftOut,
-    notices: found.notices,
+    notices: [...found.notices, ...telemetry.notices],
     kept: Object.keys(kept),
   };
 }
@@ -4198,7 +4204,7 @@ function showProjectEnv(
   for (const line of local.notices) io.printError(output.text(line));
   if (!local.parsed.json) announceKept(io, output, local.kept);
 }
-import { localSettingsValue, projectEnvironment } from "./deploy-project-env.js";
+import { localSettingsValue, projectEnvironment, telemetryDefault } from "./deploy-project-env.js";
 // Each local command's own --help page (deploy --local-docker, env set/unset, scale, rollback, teardown); imported last so the lines above keep their numbers.
 import { deployCommandHelp, localStatusHelpLines } from "./deploy-command-help.js";
 // A flag a local command does not read is refused with exit 2 (round 8, S15); imported last so the lines above keep their numbers.
@@ -4542,3 +4548,6 @@ function emitDeployRefusal(io: DeployCommandIo, error: unknown): void {
       io.onDeploy({ refusal: { reason: "docker_unreachable" } });
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "./json-file.js";

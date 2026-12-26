@@ -303,8 +303,8 @@ function runProvisioner(options: RunProvisionerOptions): Promise<ProvisionerResu
       stdio: ["pipe", "pipe", "pipe"]
     });
 
-    let stdout = "";
-    let stderr = "";
+    let stdout = ""; const stdoutDecoder = new StringDecoder("utf8");
+    let stderr = ""; const stderrDecoder = new StringDecoder("utf8");
     let stdoutBytes = 0;
     let stderrBytes = 0;
     let timedOut = false;
@@ -365,21 +365,21 @@ function runProvisioner(options: RunProvisionerOptions): Promise<ProvisionerResu
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
       if (stdoutBytes <= options.maxOutputBytes) {
-        stdout += chunk.toString("utf8");
+        stdout += stdoutDecoder.write(chunk);
       }
     });
     child.stderr.on("data", (chunk: Buffer) => {
       stderrBytes += chunk.length;
       if (stderrBytes <= options.maxOutputBytes) {
-        stderr += chunk.toString("utf8");
+        stderr += stderrDecoder.write(chunk);
       }
     });
 
     child.on("error", (error: Error) => {
-      settle({ stdout, stderr: `${stderr}${error.message}`, exitCode: -1, timedOut, spawnFailed: true });
+      settle({ stdout: stdout + stdoutDecoder.end(), stderr: `${stderr}${stderrDecoder.end()}${error.message}`, exitCode: -1, timedOut, spawnFailed: true });
     });
     child.on("close", (code: number | null) => {
-      settle({ stdout, stderr, exitCode: code ?? -1, timedOut, spawnFailed: false });
+      settle({ stdout: stdout + stdoutDecoder.end(), stderr: stderr + stderrDecoder.end(), exitCode: code ?? -1, timedOut, spawnFailed: false });
     });
 
     child.stdin.on("error", () => {
@@ -391,7 +391,7 @@ function runProvisioner(options: RunProvisionerOptions): Promise<ProvisionerResu
 
 function truncate(value: string): string {
   const trimmed = value.trim();
-  return trimmed.length > 2_000 ? `${trimmed.slice(0, 2_000)}...` : trimmed;
+  return trimmed.length > 2_000 ? `${textStart(trimmed, 2_000)}...` : trimmed;
 }
 
 function requireNonEmpty(value: string, field: string): string {
@@ -408,3 +408,7 @@ function positive(value: number, field: string): number {
   }
   return value;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { StringDecoder } from "node:string_decoder";
+import { textStart } from "../../society-text-cut.js";

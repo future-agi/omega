@@ -158,7 +158,6 @@ const RETIRED_COMMAND_MESSAGES_ES: Readonly<Record<string, string>> = {
   "/color": "/theme cambia los colores",
   "/keybindings": "/keymap default|vim elige el mapa de teclas de entrada",
   "/powerup": "/quickstart muestra los consejos iniciales",
-  "/team-onboarding": "/handoff prepara esta sesión para un compañero",
   "/unarchive": "/sessions muestra las sesiones guardadas; /resume <n> abre una",
   "/desktop": "no existe una aplicación de escritorio; /export guarda este chat como markdown",
   "/teleport": "no hay sesiones alojadas que importar; /resume abre una sesión guardada",

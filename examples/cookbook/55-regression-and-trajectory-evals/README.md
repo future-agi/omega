@@ -62,14 +62,14 @@ Not run by CI. `node examples/cookbook/run-all.mjs --live --only 55-regression-a
 
 <!-- verified-by: examples/cookbook/run-all.mjs -->
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
 ```
 
 The output has three lines: `live (<your model>):`, one verdict line in the scripted run's format, and the model's answer. A model that looks the order up once and answers prints:
 
 ```text
-live (openai:gpt-4o-mini):
+live (openai:gpt-6-luna):
   PASS  status-question  tools=lookup_order
   answer: <the model's reply about order C-300>
 ```
@@ -79,7 +79,7 @@ It evaluates only `status-question`, with `maxTurns: 1` and a three-call cap. It
 
 <details><summary>Source</summary>
 
-The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6194-6258`).
+The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6185-6272`).
 
 </details>
 
@@ -148,7 +148,7 @@ The suite's `judges` run on every case, before the case's own. The judges used h
 
 <details><summary>Source</summary>
 
-The judges (`packages/core/src/evals.ts:1080-1187`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:461-483`); `required` defaults to true (`packages/core/src/evals.ts:1531`); the sequence modes (`packages/core/src/eval-judge-validation.ts:68-76`).
+The judges (`packages/core/src/evals.ts:1080-1187`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:470-492`); `required` defaults to true (`packages/core/src/evals.ts:1531`); the sequence modes (`packages/core/src/eval-judge-validation.ts:68-76`).
 
 </details>
 
@@ -308,7 +308,7 @@ The demo branches (`examples/cookbook/55-regression-and-trajectory-evals/index.m
 
 <details><summary>Source</summary>
 
-Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5598-5614`).
+Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:307-313`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5598-5614`).
 
 </details>
 

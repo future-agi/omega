@@ -135,16 +135,19 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const railOverlays = useMediaQuery(RAIL_OVERLAY_QUERY);
   const main = useRef<HTMLDivElement>(null);
   // Another conversation shows "Opening the conversation…" first, so this view mounts again: focus waits for the route.
+  // The one already shown changes no route, so each pick counts too: closing the list would leave focus on the page's body.
+  const [picks, setPicks] = useState(0);
   const pick = useCallback<typeof navigate>((...args) => {
     const [to] = args;
     pickedFor = railOverlays && (to.kind !== "thread" || to.view !== "graph") ? (to.kind === "thread" ? to.threadId : "") : undefined;
     navigate(...args);
+    setPicks((count) => count + 1);
   }, [navigate, railOverlays]);
   useEffect(() => {
     if (pickedFor !== (threadId ?? "")) return;
     pickedFor = undefined;
     main.current?.querySelector<HTMLElement>('[data-testid="chat-transcript"]')?.focus({ preventScroll: true });
-  }, [threadId, route.runId]);
+  }, [threadId, route.runId, picks]);
   const [showTools, setShowTools] = useState(readToolCalls);
   const toggleTools = () => setShowTools((value) => { writeToolCalls(!value); return !value; });
   const answering = isAnswering(chat.view, chat.live);
@@ -304,7 +307,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
               ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can approve or reject its guarded calls. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
               : <p className="chat-note" data-testid="chat-waiting">Waiting for your decision on guarded calls. Approve or reject them to go on: Reject denies them and the agent carries on without them. <button type="button" className="link-button" onClick={onGraph}>Review request</button></p>)
           : runnable
-            ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} reading={threadId !== undefined && chat.view === undefined}
+            ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} entryId={entryId} reading={threadId !== undefined && chat.view === undefined}
               above={<FreshNote graphRuns={inGraph.graphRuns.length} messages={messages.length} elsewhere={inGraph.graphRuns.filter((run) => run.startedBy !== undefined && !(run.startedBy.kind === "person" && run.startedBy.via === "graph")).length} />} blocked={runBlocked(presets)} />
             : <p className="problem chat-note" role="alert" data-testid="chat-unavailable">
               {appendOnly ? "This Omega Agents entry could not load. Check the project's entry and handle factory."

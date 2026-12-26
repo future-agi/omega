@@ -93,7 +93,7 @@ export async function main(notesFile = ".omega/notes.json") {
       {
         name: "Note taker",
         instructions: "Save notes with notes_add_note and read them with notes_list_notes.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: notes.tools.filter((tool) => ALLOWED_TOOLS.includes(tool.name)) // (1)
       },
       "Remember that the release is on Friday, then list my notes.",
@@ -120,7 +120,7 @@ export async function main(notesFile = ".omega/notes.json") {
 
 <details><summary>Source</summary>
 
-The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4574-4582`); the server's environment (`packages/core/src/mcp.ts:1053-1105`); `close` stops the process (`packages/core/src/mcp.ts:1651-1660`).
+The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4612-4620`); the server's environment (`packages/core/src/mcp.ts:1059-1113`); `close` stops the process (`packages/core/src/mcp.ts:1661-1671`).
 
 </details>
 
@@ -177,7 +177,7 @@ The catalog entries (`MCP_SERVER_CATALOG`, generated into `packages/core/src/mcp
 
 <details><summary>Source</summary>
 
-The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:11035-11051`).
+The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:11108-11124`).
 
 </details>
 

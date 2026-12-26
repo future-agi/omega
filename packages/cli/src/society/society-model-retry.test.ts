@@ -8,8 +8,10 @@ import {
   type ModelRequest,
   type ModelRetryOptions,
 } from "@omega/core";
+import { chatModelRetryOptions } from "../chat/chat-model-retry.js";
 import {
   retrySocietyCalls,
+  societyCallProvider,
   SOCIETY_MODEL_RETRIES,
   withSocietyModelRetry,
 } from "./society-model-retry.js";
@@ -120,4 +122,32 @@ describe("a society's calls on a provider that already sends a refused call agai
     );
     expect(seen).toEqual(["wait 1", "sent 1", "wait 2", "sent 2"]);
   });
+});
+
+describe("a society's call whose quota passes in seconds", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const said = "You exceeded your current quota, please check your plan and billing details.";
+  const lineMode = async (error: () => Error): Promise<number> => {
+    const { provider, sent } = failing(error);
+    const retrying = societyCallProvider(provider, {});
+    await finished(withSocietyModelRetry(async () => retrying()!.generate(request)));
+    return sent();
+  };
+  const fullScreen = (error: () => Error): Promise<number> =>
+    sentFor({}, "generate", true, chatModelRetryOptions({ ...quick, maxRetries: 3 }), error);
+
+  for (const [name, count] of Object.entries({ "line mode": lineMode, "full screen": fullScreen }))
+    it(`${name}: is sent again, one with the code of an empty account is not`, async () => {
+      expect(await count(() => new ModelProviderHttpError(said, 429, 2_000))).toBe(
+        1 + SOCIETY_MODEL_RETRIES,
+      );
+      expect(
+        await count(() => new ModelProviderHttpError(`insufficient_quota ${said}`, 429, 2_000)),
+      ).toBe(1);
+    });
 });

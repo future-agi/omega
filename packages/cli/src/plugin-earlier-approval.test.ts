@@ -17,6 +17,7 @@ import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js
 import { settlePluginConfinement } from "./chat/plugin-confinement.js";
 import { pluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
+import { installedPluginStatus } from "./installed-plugin-rows.js";
 import { pluginCommand } from "./plugin-command.js";
 
 /** What `omega plugins add` of the published 1.9.0 wrote for the two files below, with the folder left open. */
@@ -236,6 +237,35 @@ describe("a plugin that 1.9.0 approved", () => {
       );
       expect(text).not.toContain("omega plugins add");
     }
+    expect(existsSync(`${home}-mcp-state`), "no folder is left behind").toBe(false);
+  });
+
+  it.each([
+    ["can make the sandbox", ["-c", ":"], "To put it in the sandbox: omega plugins add "],
+    ["cannot make it", ["-c", "exit 125"], "This computer cannot make the sandbox ("],
+  ])("costs one trial start for a whole list where this computer %s", async (_what, args, says) => {
+    const spawned = vi.mocked(LocalSandbox.prototype.spawn);
+    spawned.mockImplementation(async () => spawn("/bin/sh", args));
+    const many = Array.from({ length: 12 }, (_none, index) => {
+      const plugin = recordOf190(dir);
+      const id = `acme.notes${index}`;
+      return { ...plugin, id, enabled: index > 2, manifest: { ...plugin.manifest, id } };
+    });
+    writeFileSync(registry(), JSON.stringify({ protocol: "omega-plugins/v1", plugins: many }));
+    const { out } = await plugins("list", "--json");
+    const notes = JSON.parse(out).plugins.map(
+      (row: { withoutSandbox: string }) => row.withoutSandbox,
+    );
+    expect(notes).toHaveLength(12);
+    for (const [index, note] of notes.entries()) {
+      expect(note).toContain(`acme.notes${index} runs without the sandbox, as before`);
+      expect(note).toContain(says);
+    }
+    expect(spawned).toHaveBeenCalledTimes(1);
+    // `/plugins` in a chat shows the same rows.
+    const { rows } = await installedPluginStatus(env);
+    expect(rows.map((row) => row.withoutSandbox)).toEqual(notes);
+    expect(spawned).toHaveBeenCalledTimes(2);
     expect(existsSync(`${home}-mcp-state`), "no folder is left behind").toBe(false);
   });
 

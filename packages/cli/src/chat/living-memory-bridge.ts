@@ -21,8 +21,9 @@ import {
   type MemoryStore,
   type ProceduralPlaybook
 } from "@omega/core";
+import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { ownField } from "../own-fields.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { cleanExternalText } from "./external-text.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
 
@@ -141,10 +142,10 @@ function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
 }
 
 function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
-  const cleanGoal = redactSensitiveText(input.goal).replace(/\s+/gu, " ").trim().slice(0, 160);
+  const cleanGoal = textStart(cleanExternalText(input.goal).replace(/\s+/gu, " ").trim(), 160);
   const verdict = input.verifyVerdict ?? "unverified";
   const parts: string[] = [`Task [${input.status}|verify:${verdict}]: ${cleanGoal}`];
-  const files = (input.filesChanged ?? []).slice(0, 5).map((f) => redactSensitiveText(f));
+  const files = (input.filesChanged ?? []).slice(0, 5).map((f) => cleanExternalText(f));
   if (files.length > 0) {
     parts.push(`files=${files.join(",")}`);
   }
@@ -152,13 +153,13 @@ function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
   if (tools.length > 0) {
     parts.push(`tools=${tools.join(",")}`);
   }
-  const lessons = (input.lessons ?? []).slice(0, 2).map((l) => redactSensitiveText(l).replace(/\s+/gu, " ").trim());
+  const lessons = (input.lessons ?? []).slice(0, 2).map((l) => cleanExternalText(l).replace(/\s+/gu, " ").trim());
   if (lessons.length > 0) {
     parts.push(`lesson: ${lessons.join("; ")}`);
   }
   const combined = parts.join(" | ");
   return combined.length > MAX_EPISODE_CONTENT_CHARS
-    ? `${combined.slice(0, MAX_EPISODE_CONTENT_CHARS - 1)}…`
+    ? `${textStart(combined, MAX_EPISODE_CONTENT_CHARS - 1)}…`
     : combined;
 }
 
@@ -185,14 +186,10 @@ function recordMatchesScope(
   return recScope === "workspace";
 }
 
-function livingTenant(options: LivingMemoryCoordinatorOptions, ownerUserId: string | undefined): LivingTenantBinding {
-  return {
-    scope: ownerUserId !== undefined ? "user" : "workspace",
-    workspaceId: options.projectId,
-    agentId: options.agentId,
-    ...(ownerUserId !== undefined ? { ownerId: ownerUserId } : {}),
-    strict: false
-  };
+/** Where a chat keeps and reads its living memory: the user's own scope with `--user`, else the workspace. The one builder. */
+export function chatLivingTenant(place: { readonly workspaceId: string; readonly agentId: string; readonly userId: string | undefined }): LivingTenantBinding {
+  const { workspaceId, agentId, userId } = place;
+  return { scope: userId !== undefined ? "user" : "workspace", workspaceId, agentId, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false };
 }
 
 export function formatDreamReadyNotice(episodesSinceLastDream: number): string {
@@ -228,7 +225,7 @@ export function createLivingMemoryCoordinator(
   let lastDreamAt: string | undefined;
   let notifiedAtEpisodeCount = 0;
   let pendingPlaybookRecalls: Promise<void> = Promise.resolve();
-  const tenant = livingTenant(options, ownerUserId);
+  const tenant = chatLivingTenant({ workspaceId: options.projectId, agentId: options.agentId, userId: ownerUserId });
 
   return {
     isEnabled: () => enabled,
@@ -356,7 +353,7 @@ export function createLivingMemoryCoordinator(
         const header = "Relevant verified task episodes from project memory:\n";
         const budget = maxChars - header.length;
         for (const rec of matched) {
-          const line = `- ${redactSensitiveText(rec.content).replace(/\s+/gu, " ").trim().slice(0, 240)}`;
+          const line = `- ${textStart(cleanExternalText(rec.content).replace(/\s+/gu, " ").trim(), 240)}`;
           const sep = lines.length > 0 ? 1 : 0;
           if (used + sep + line.length > budget) break;
           lines.push(line);
@@ -402,7 +399,7 @@ export function createLivingMemoryCoordinator(
       if (!enabled || options.memory === undefined) return dreamCount;
       try {
         const engine = new DreamingEngine({
-          store: options.memory,
+          store: unfilteredChatMemory(options.memory), // a count of dreams, over the memories of every user
           ...(options.dreamStateDir !== undefined ? { stateDir: options.dreamStateDir } : {})
         });
         const items = await engine.history({ limit: 50, includeUndo: false });
@@ -432,3 +429,4 @@ export function createLivingMemoryCoordinator(
     }
   };
 }
+import { textStart } from "../society/text-start.js";

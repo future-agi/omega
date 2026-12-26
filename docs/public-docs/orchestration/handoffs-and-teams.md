@@ -43,7 +43,7 @@ export async function main() {
     id: "triage",
     name: "Triage desk",
     instructions: "Hand billing questions to billing. Answer anything else yourself.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [], // (1)
     handoffs: ["billing"] // (2)
   });
@@ -51,11 +51,11 @@ export async function main() {
     id: "billing",
     name: "Billing",
     instructions: "Answer billing questions in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage, billing]
   });
 
@@ -132,7 +132,7 @@ Billing got its own instructions, not triage's tools. Both agents got the [ask t
 
 <details><summary>Source</summary>
 
-The tool schema and the conversion of its call (`packages/core/src/runtime.ts:11260-11301`, `packages/core/src/runtime.ts:11479-11499`, `:6276-6313`), where the tool is offered (`packages/core/src/runtime.ts:4878-4887`), and where the run ends on a request (`packages/core/src/runtime.ts:9196-9210`). The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1956-2055`), the request a hop repeats is at `packages/core/src/framework.ts:5207-5218`, and the payload and `handoffFrom` are passed on at `packages/core/src/framework.ts:2026-2028`. A caller's own `handoffFrom` is dropped at `packages/core/src/framework.ts:5495-5499`, and the target reads it at `packages/core/src/contexts.ts:630-634`. `HandoffRequest` (`packages/core/src/types.ts:969-974`).
+The tool schema and the conversion of its call (`packages/core/src/runtime.ts:11333-11374`, `packages/core/src/runtime.ts:11552-11572`, `:6290-6334`), where the tool is offered (`packages/core/src/runtime.ts:4852-4861`), and where the run ends on a request (`packages/core/src/runtime.ts:9259-9273`). The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1956-2055`), the request a hop repeats is at `packages/core/src/framework.ts:5207-5218`, and the payload and `handoffFrom` are passed on at `packages/core/src/framework.ts:2026-2028`. A caller's own `handoffFrom` is dropped at `packages/core/src/framework.ts:5495-5499`, and the target reads it at `packages/core/src/contexts.ts:630-634`. `HandoffRequest` (`packages/core/src/types.ts:969-974`).
 
 </details>
 
@@ -142,7 +142,7 @@ Every desk below asks to hand off; what `app.run` does depends on the options an
 
 <!-- include: examples/docs/orchestration/handoffs-and-teams/when-routing-stops.ts#L11-L44 -->
 ```ts
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 const desk = (id: string, handoffs: string[], handoffPolicies: HandoffRoutePolicy[] = []) =>
   agent({ id, name: id, instructions: `Desk ${id}.`, model, tools: [], handoffs, handoffPolicies });
 
@@ -271,19 +271,19 @@ export async function main() {
     id: "planner",
     name: "Planner",
     instructions: "List the facts a changelog entry needs, one per line.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const writer = agent({
     id: "writer",
     name: "Writer",
     instructions: "Write a one-line changelog entry from the facts you are given.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const team = defineTeam({ name: "Changelog team", agents: [planner, writer], handoff: "previous" }); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [planner, writer] // (2)
   });
 
@@ -317,6 +317,28 @@ By default each later agent gets the original input and the previous answer (`ha
 <details><summary>Source</summary>
 
 `defineTeam` builds the nodes, the input of each agent after the first (`teamAgentInputConfig`), and the edges, and keeps its agents beside the graph for `app.runWorkflow` (`packages/core/src/framework.ts`).
+
+</details>
+
+## The lead of a named team
+
+In a [named team](../how-to/multi-agent/give-a-team-work.md) (`runNamedTeam`) the lead joins the finished parts into the one answer. The lead is `integrator` when you set it. Otherwise it is the member the team itself calls its lead, chair, coordinator or decider: the snapshot's `metadata.lead` (a member's id or name), a member's name or id, the team's own name or `description`, a member's capabilities, in that order. A `metadata.lead` that names nobody in the roster is passed over. When nothing says so, it is the first member of the roster. The trace's `society-integrator` event says who was asked to join.
+
+- **The lead already wrote the closing part.** When the plan ends with a part of the lead that puts the others together, that text is the answer, and no further call is made.
+- **The lead did not finish.** When its part or the joining step failed, was denied or ran out of time, one other member that finished its part is asked once instead. The run is `partial`. Nobody else is asked when the lead had already written a `package` part from the parts of others: its text then comes first in the answer.
+- **Nobody could join.** The finished parts are the answer, in plan order, each under its member's name, with the lead's conclusion first when it wrote one from the others.
+
+Only the roster's own members are asked. The joining step keeps to what is left of `limits.maxWallClockMs`. The answer names each part that is not finished in one sentence, for example that a person denied a step, and its last line says what to do next.
+
+What looks like a credential in a member's error (a key or token in a known form, a password in an address) is written as `[redacted]` there and in what the other members read, but a secret in another form stays, so keep secrets out of error texts; `memberResults` keeps the error as the member gave it.
+
+When a member throws an object, only its own `message` is passed on, or the texts of a list, never the other fields, such as a server's headers. A failed or cancelled `output` is passed on when it is a string or a list with texts, never as any other object. A completed `output` that is not a string is read as text: a list of only text parts as its texts, any other list or object as JSON, an empty one as no answer; a model's thinking parts are left out.
+
+A run does not survive a restart of its process: start it again. The same finished parts give the same choice of who joins, so a host that keeps its members' answers by run, member, part and `attempt` does not pay for the joining twice.
+
+<details><summary>Source</summary>
+
+`namedTeamLead`, `planTeamJoin` and `composeTeamAnswer` in `packages/core/src/named-team-lead.ts`; the cases are in `packages/core/src/named-team-lead.test.ts`.
 
 </details>
 

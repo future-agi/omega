@@ -36,6 +36,7 @@ import { buildChatWorkflowRunInput } from "./workflow-run-input.js";
 // deterministic fixtures. A scripted model drives the real line-mode chatCommand and the real TUI live controller with
 // injected in-memory or sealed file stores. No network, no live provider. Synthetic data only.
 // The BASE literals in (vi) were captured from 8c31dd53 (the chat with no --user) and are compared byte for byte.
+// The session keys also hold lastMessageAt, which every chat has since then.
 
 const PROJECT = "acme";
 const FACT = "The user's dog is named Biscuit.";
@@ -505,11 +506,11 @@ const BASE = {
   sessionMetadata: '{"chatSessionId":"s-base","transcript":[],"chatSessionProtocol":"omega-chat-session-transcript/v0","projectId":"acme"}',
   sessionInput: '{"input":"","sessionId":"s-base","workspaceId":"acme"}',
   lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme"}',
-  lineSessionKeys: "chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
+  lineSessionKeys: "chatRoute,chatSessionId,chatSessionProtocol,lastMessageAt,projectId,transcript,workflowReceipt",
   tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme"}',
   tuiPreSearch: '{"text":"hello there","scopes":["workspace"],"workspaceId":"acme"}',
   tuiRuntimeRecallPrefix: '{"text":"hello there","scopes":["session","workspace"],"workspaceId":"acme","agentId":"omega-chat","sessionId":"base-tui","retrieval":',
-  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
+  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatRoute,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,lastMessageAt,projectId,transcript,workflowReceipt"
 } as const;
 
 describe("(vi) without --user the chat builds what BASE built (byte-compare)", () => {
@@ -532,7 +533,9 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     expect(records.map((record) => JSON.stringify(withoutStoreFields(record)))).toEqual([BASE.rememberRecord]);
     expect(records.map((record) => Object.keys(record).join(","))).toEqual([BASE.rememberRecordKeys]);
     expect(Object.keys(result)).toEqual(["ok", "remembered", "id", "note"]);
-    expect(brain.contributions.map((contribution) => JSON.stringify(contribution))).toEqual([BASE.brainContribution]);
+    // The copy names its memory, so that deleting the fact finds it.
+    const named = BASE.brainContribution.replace('"sessionId"', `"memoryId":${JSON.stringify(records[0]!.id)},"sessionId"`);
+    expect(brain.contributions.map((contribution) => JSON.stringify(contribution))).toEqual([named]);
     await tools.find((tool) => tool.name === "recall")!.execute({ query: "dog" }, NO_CONTEXT);
     expect(queries.splice(0)).toEqual([BASE.recallQuery]);
     await tools.find((tool) => tool.name === "forget")!.execute({ query: "zebra" }, NO_CONTEXT);

@@ -11,7 +11,7 @@ Build a triage desk whose model routes each conversation to the right specialist
 
 <details><summary>Source</summary>
 
-The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/hand-off-between-agents.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI, "I was charged twice for May." ended on `billing`; an account takeover was held with `Handoff from triage to security requires approval`, and once approved `security` answered that it locked the account. The workflow's agents name `openai:gpt-4o-mini`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
+The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/hand-off-between-agents.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI, "I was charged twice for May." ended on `billing`; an account takeover was held with `Handoff from triage to security requires approval`, and once approved `security` answered that it locked the account. The workflow's agents name `openai:gpt-6-luna`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
 
 </details>
 
@@ -41,14 +41,14 @@ export const billing = agent({
   id: "billing",
   name: "Billing",
   instructions: "Refund a duplicate charge in full. Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const security = agent({
   id: "security",
   name: "Security",
   instructions: "Lock a taken-over account and say so in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 ```
@@ -64,7 +64,7 @@ export const triage = agent({
   id: "triage",
   name: "Triage desk",
   instructions: "Hand billing questions to billing and account takeovers to security.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [],
   handoffs: ["billing", "security"], // (1)
   handoffPolicies: [{ toAgentId: "security", requireApproval: true }] // (2)
@@ -91,7 +91,7 @@ export type Approver = (blocked: BlockedHandoff) => boolean | Promise<boolean>;
 
 export async function main(question: string, approve: Approver): Promise<RunOutput> {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage, billing, security] // (1)
   });
   const first = await app.run("triage", question, { maxHandoffs: 1 }); // (2)
@@ -125,7 +125,7 @@ An input with images or files repeats only its text, plus a line saying the atta
 
 <details><summary>Source</summary>
 
-The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4949-4958`, `packages/core/src/runtime.ts:11260-11301`), and the run ending on a handoff request (`packages/core/src/runtime.ts:9581-9595`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1919-2073`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5264-5285`). `runAgent` registers one agent (`packages/core/src/framework.ts:3010-3018`).
+The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4923-4932`, `packages/core/src/runtime.ts:11333-11374`), and the run ending on a handoff request (`packages/core/src/runtime.ts:9644-9658`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1919-2073`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5264-5285`). `runAgent` registers one agent (`packages/core/src/framework.ts:3010-3018`).
 
 </details>
 

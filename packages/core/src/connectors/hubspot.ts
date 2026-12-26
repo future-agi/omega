@@ -796,7 +796,7 @@ function projectObject(value: unknown): JsonObject {
     for (const key of Object.keys(properties)) {
       const entry = (properties as Record<string, unknown>)[key];
       if (typeof entry !== "string" || !isPropertyName(key) || count >= 40) continue;
-      kept[key] = entry.length > MAX_PROPERTY_VALUE_CHARS ? entry.slice(0, MAX_PROPERTY_VALUE_CHARS) : entry;
+      kept[key] = entry.length > MAX_PROPERTY_VALUE_CHARS ? textStart(entry, MAX_PROPERTY_VALUE_CHARS) : entry;
       count += 1;
     }
     out.properties = kept;
@@ -825,7 +825,7 @@ function projectObject(value: unknown): JsonObject {
 }
 
 function shortText(value: unknown, max: number): string | undefined {
-  return typeof value === "string" ? (value.length > max ? value.slice(0, max) : value) : undefined;
+  return typeof value === "string" ? (value.length > max ? textStart(value, max) : value) : undefined;
 }
 
 function projectProperty(value: unknown): JsonObject {
@@ -866,3 +866,4 @@ function projectAssociation(value: unknown): JsonObject {
   }
   return out;
 }
+import { textStart } from "../society-text-cut.js";

@@ -361,20 +361,22 @@ export async function removeDirectoryInside(
     async ({ at, pinned }, name) => {
       if (!recursive) return rmdir(at(name));
       if (!pinned) return rm(at(name), { recursive: true, force: false });
-      return removeTree(at, name);
+      return removeTree(at(name));
     },
     admit,
   );
 }
 
-async function removeTree(at: (name: string) => string, name: string): Promise<void> {
-  if (!(await lstat(at(name))).isDirectory()) return unlink(at(name));
-  const handle = await open(at(name), constants.O_RDONLY | DIRECTORY | NO_FOLLOW);
+async function removeTree(target: string | Buffer): Promise<void> {
+  if (!(await lstat(target)).isDirectory()) return unlink(target);
+  const handle = await open(target, constants.O_RDONLY | DIRECTORY | NO_FOLLOW);
   try {
-    const inner = (child: string): string => `/proc/self/fd/${handle.fd}/${child}`;
-    for (const child of await readdir(`/proc/self/fd/${handle.fd}`)) await removeTree(inner, child);
+    const folder = `/proc/self/fd/${handle.fd}/`;
+    // In bytes: a name on Linux need not be valid UTF-8.
+    for (const child of await readdir(folder, "buffer"))
+      await removeTree(Buffer.concat([Buffer.from(folder), child]));
   } finally {
     await handle.close();
   }
-  await rmdir(at(name));
+  await rmdir(target);
 }

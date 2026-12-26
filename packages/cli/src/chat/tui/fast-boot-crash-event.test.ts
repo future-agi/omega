@@ -1,4 +1,4 @@
-// The full-screen chat, started in a real terminal and ended by a fault: which events are in the local queue file
+// The full-screen chat, started in a real terminal and ended by a fault: which events are in the local queue
 // afterwards? Nothing is sent: the only address is a closed port of this machine.
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -108,6 +108,7 @@ print(json.dumps({'code':code,'sent':sent is not None,'typed':typed,'bytes':b''.
 `;
 
 interface StoredEvent {
+  readonly uuid: string;
   readonly event: string;
   readonly properties: Readonly<Record<string, unknown>>;
 }
@@ -157,15 +158,16 @@ async function chatWithFault(fault: string, setting: Setting = {}) {
       bytes: string;
     };
     expect(run.sent, run.bytes.slice(-2000)).toBe(true);
-    const queue = await readFile(path.join(root, "omega", "telemetry-queue.json"), "utf8").catch(
-      () => "[]",
-    );
-    const events = (JSON.parse(queue) as StoredEvent[]).filter((item) =>
-      /crash|rejection/u.test(item.event),
-    );
     const files = (await readdir(path.join(root, "omega")).catch(() => [])).filter((name) =>
       name.startsWith("telemetry"),
     );
+    const queued = new Map<string, StoredEvent>();
+    for (const name of files.filter((entry) => entry.startsWith("telemetry-queue.json"))) {
+      const text = await readFile(path.join(root, "omega", name), "utf8").catch(() => "[]");
+      for (const item of JSON.parse(text) as StoredEvent[]) queued.set(item.uuid, item);
+    }
+    const queue = JSON.stringify([...queued.values()]);
+    const events = [...queued.values()].filter((item) => /crash|rejection/u.test(item.event));
     return { ...run, queue, events, files };
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -176,7 +178,7 @@ describe("a fault in the full-screen chat, started the usual way", () => {
   it("leaves exactly one crash event without its text, and still ends as before", async () => {
     const run = await chatWithFault("throw");
     expect(run.code).toBe(1);
-    expect(run.bytes).toContain(PRIVATE_WORDS); // Node still prints the error on the person's own terminal
+    expect(run.bytes).toContain("details: zebrawords ~/plan.txt"); // the person's own terminal still gets the error
     expect(run.bytes).toContain("\x1b[?1049l"); // and the terminal leaves the chat's screen
     expect(run.events.map((item) => item.event)).toEqual(["cli_crash"]);
     expect(run.events[0]?.properties).toMatchObject({
@@ -201,7 +203,7 @@ describe("a fault in the full-screen chat, started the usual way", () => {
 
   it("does not count its own terminal going away", async () => {
     const run = await chatWithFault("ownTerminal");
-    expect(run.code).toBe(0); // the chat ends like after /exit when nobody can read it any more
+    expect(run.code).toBe(129); // the chat saves and ends as on SIGHUP when its terminal is gone
     expect(run.events).toEqual([]);
   }, 120_000);
 

@@ -21,9 +21,11 @@
  * appear in `git diff`, so a write there shows only as a path this turn's tools wrote that is absent
  * from the diff; and a git that does not answer within the timeout yields the one-line account.
  */
-import { execFile } from "node:child_process";
+import { lstat, realpath } from "node:fs/promises";
+import path from "node:path";
 import { LocalSandbox } from "@omega/core";
 import { chatSandboxPolicy } from "../sandbox-policy.js"; import { CHANGED_NAMES_OPTIONS, CHAT_DIFF_LEFT_OUT, chatDiffExclusions, chatDiffPathspecs, hasChatForbiddenName } from "../diff-exclusions.js";
+import { execGit } from "../git-exec.js";
 import { safeTuiText } from "./error-safety.js";
 import { isTestVerdictPath } from "./red-green-mutation.js";
 
@@ -63,14 +65,11 @@ interface FileDiff {
 }
 
 function git(root: string, args: readonly string[], timeout = GIT_TIMEOUT_MS): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile("git", ["--no-optional-locks", "-c", "core.quotepath=off", ...args], {
-      cwd: root,
-      timeout,
-      maxBuffer: GIT_MAX_BUFFER,
-      encoding: "utf8",
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", LC_ALL: "C" },
-    }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  return execGit(["--no-optional-locks", "-c", "core.quotepath=off", ...args], {
+    cwd: root,
+    timeoutMs: timeout,
+    maxBufferBytes: GIT_MAX_BUFFER,
+    env: { GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", LC_ALL: "C" },
   });
 }
 
@@ -94,6 +93,30 @@ function trackedFileDiffs(patch: string): FileDiff[] {
   });
 }
 
+const untrackedDiff = (file: string, body: string): FileDiff =>
+  ({ path: file, status: "?", text: `diff --git a/${file} b/${file}\nuntracked file\n--- /dev/null\n+++ b/${file}\n${body}` });
+
+/** A new file as the last diff showed it, by its path, with what the disk said of the file then. */
+let shownBefore: ReadonlyMap<string, { readonly entry: string; readonly body: string }> = new Map();
+/** A file changed less than this before it was read is read again: a second change can leave its times as they are. */
+const SETTLED_AFTER_MS = 2_000;
+
+/**
+ * A regular file as the disk knows it; undefined for a link and for anything else. Its change time is part of it: a program
+ * that puts the old file time back cannot put that one back. FAT and exFAT drives keep no change time of their own, so there
+ * the later of the two times counts as the last change.
+ */
+async function entryOf(absolute: string): Promise<{ readonly entry: string; readonly changedAt: number } | undefined> {
+  try {
+    const info = await lstat(absolute, { bigint: true });
+    return info.isFile()
+      ? { entry: [info.dev, info.ino, info.mode, info.size, info.mtimeNs, info.ctimeNs].join(":"), changedAt: Number(info.ctimeMs > info.mtimeMs ? info.ctimeMs : info.mtimeMs) }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function untrackedFileDiffs(
   root: string,
   rank: (file: string) => number,
@@ -106,20 +129,37 @@ async function untrackedFileDiffs(
     .map(({ file }) => file);
   const diffs: FileDiff[] = [];
   // Read as `file_read` reads, so an untracked link to a protected path or out of the workspace shows no contents.
-  const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+  const policy = chatSandboxPolicy(root);
+  const sandbox = new LocalSandbox(policy);
+  // What was shown under other rules, or while a protected path led elsewhere, is not shown again without a new check.
+  const leadTo = (policy.antiLeak?.forbiddenPaths ?? []).map((entry) => realpath(path.resolve(root, entry)).catch(() => ""));
+  const rules = JSON.stringify([root, policy.antiLeak, await Promise.all(leadTo)]);
+  const shown = new Map<string, { readonly entry: string; readonly body: string }>();
   for (const file of listed.slice(0, UNTRACKED_MAX_FILES)) {
     let body: string;
+    // Checking a read against every protected path costs about 10 ms, and most new files are the same as a turn ago.
+    const key = `${rules}\0${file}`, startedAt = Date.now();
+    const before = await entryOf(path.join(root, file)), known = shownBefore.get(key);
     try {
+      if (before !== undefined && known?.entry === before.entry) {
+        shown.set(key, known);
+        diffs.push(untrackedDiff(file, known.body));
+        continue;
+      }
       const bytes = Buffer.from(await sandbox.readFileBytes(file));
       body = bytes.includes(0)
         ? "(binary file)"
         : bytes.subarray(0, UNTRACKED_FILE_MAX_BYTES).toString("utf8").split("\n").map((line) => `+${line}`).join("\n")
           + (bytes.length > UNTRACKED_FILE_MAX_BYTES ? `\n[… ${bytes.length - UNTRACKED_FILE_MAX_BYTES} bytes omitted …]` : "");
+      if (before !== undefined && startedAt - before.changedAt > SETTLED_AFTER_MS && (await entryOf(path.join(root, file)))?.entry === before.entry) {
+        shown.set(key, { entry: before.entry, body });
+      }
     } catch {
       body = "(unreadable)";
     }
-    diffs.push({ path: file, status: "?", text: `diff --git a/${file} b/${file}\nuntracked file\n--- /dev/null\n+++ b/${file}\n${body}` });
+    diffs.push(untrackedDiff(file, body));
   }
+  shownBefore = shown;
   return { diffs, unshown: Math.max(0, listed.length - UNTRACKED_MAX_FILES) };
 }
 
@@ -143,7 +183,7 @@ export async function readWorkspaceBaseRevision(root: string | undefined): Promi
     // No commit yet (an unborn branch): fall through to the empty tree.
   }
   try {
-    const emptyTree = (await git(root, ["hash-object", "-t", "tree", "/dev/null"], BASE_REVISION_TIMEOUT_MS)).trim();
+    const emptyTree = (await git(root, ["hash-object", "-t", "tree", "--no-filters", "/dev/null"], BASE_REVISION_TIMEOUT_MS)).trim();
     return emptyTree.length > 0 ? emptyTree : undefined;
   } catch {
     return undefined;

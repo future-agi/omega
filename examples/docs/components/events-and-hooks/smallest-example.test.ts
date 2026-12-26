@@ -30,7 +30,7 @@ test("every event carries the run's trace id, and the sink is called for every k
   });
   const { result } = await withReplay({ exchanges: RECORDED }, () =>
     runAgent(
-      { name: "Order support", instructions: "Call lookup_order, then answer.", model: "openai:gpt-4o-mini", tools: [lookup] },
+      { name: "Order support", instructions: "Call lookup_order, then answer.", model: "openai:gpt-6-luna", tools: [lookup] },
       "Where is order A-1042?",
       { trace: sink }
     )

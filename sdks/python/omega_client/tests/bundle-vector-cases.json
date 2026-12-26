@@ -358,11 +358,37 @@
       ]
     },
     {
-      "id": "langgraph-config-with-byte-order-mark-refused",
+      "id": "langgraph-config-with-byte-order-mark",
       "files": [
         {"path": "main.py", "text": "fixture\n"},
         {"path": "langgraph.json", "text": "﻿{\"env\": \"prod.values\"}"},
         {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-in-utf-16",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "encoding": "utf-16-le", "text": "\ufeff{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-in-utf-16-without-mark-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "encoding": "utf-16-le", "text": "{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-files-in-utf-16",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "encoding": "utf-16-le", "text": "\ufeffa.txt\r\n"},
+        {"path": ".omegaignore", "encoding": "utf-16-be", "text": "\ufeffb.txt\r\n"},
+        {"path": "a.txt", "text": "fixture-not-a-secret"},
+        {"path": "b.txt", "text": "fixture-not-a-secret"}
       ]
     },
     {
@@ -792,6 +818,424 @@
       ]
     },
     {
+      "id": "content-uri-with-a-placeholder-password-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/00.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n"]},
+        {"path": "src/01.txt", "parts": ["postgres://svc:", "{}@db.example/app\n"]},
+        {"path": "src/02.txt", "parts": ["postgres://svc:", "{0}@db.example/app\n"]},
+        {"path": "src/03.txt", "parts": ["postgres://svc:", "{pw!r}@db.example/app\n"]},
+        {"path": "src/04.txt", "parts": ["postgres://svc:", "{os.environ[\"DB_PW\"]}@db.example/app\n"]},
+        {"path": "src/05.txt", "parts": ["postgres://svc:", "{os.environ['DB_PW']}@db.example/app\n"]},
+        {"path": "src/06.txt", "parts": ["postgres://svc:", "{os.environ[\\\"DB_PW\\\"]}@db.example/app\n"]},
+        {"path": "src/07.txt", "parts": ["postgres://svc:", "{os.environ.get(\"DB_PW\")}@db.example/app\n"]},
+        {"path": "src/08.txt", "parts": ["postgres://svc:", "{os.getenv(\"DB_PW\")}@db.example/app\n"]},
+        {"path": "src/09.txt", "parts": ["postgres://svc:", "{quote(os.environ[\"DB_PW\"])}@db.example/app\n"]},
+        {"path": "src/10.txt", "parts": ["postgres://svc:", "{settings.db.password}@db.example/app\n"]},
+        {"path": "src/11.txt", "parts": ["postgres://svc:", "{cfg[\"db\"][\"pw\"]}@db.example/app\n"]},
+        {"path": "src/12.txt", "parts": ["postgres://svc:", "${PW}@db.example/app\n"]},
+        {"path": "src/13.txt", "parts": ["postgres://svc:", "${PW:-}@db.example/app\n"]},
+        {"path": "src/14.txt", "parts": ["postgres://svc:", "${PW-}@db.example/app\n"]},
+        {"path": "src/15.txt", "parts": ["postgres://svc:", "${PW:?missing}@db.example/app\n"]},
+        {"path": "src/16.txt", "parts": ["postgres://svc:", "${PW:-$OTHER}@db.example/app\n"]},
+        {"path": "src/17.txt", "parts": ["postgres://svc:", "${PW:-${OTHER}}@db.example/app\n"]},
+        {"path": "src/18.txt", "parts": ["postgres://svc:", "${PW-$OTHER}@db.example/app\n"]},
+        {"path": "src/19.txt", "parts": ["postgres://svc:", "${process.env.DB_PW}@db.example/app\n"]},
+        {"path": "src/20.txt", "parts": ["postgres://svc:", "${encodeURIComponent(process.env.DB_PW!)}@db.example/app\n"]},
+        {"path": "src/21.txt", "parts": ["postgres://svc:", "{{pw}}@db.example/app\n"]},
+        {"path": "src/22.txt", "parts": ["postgres://svc:", "{{ .Values.pw }}@db.example/app\n"]},
+        {"path": "src/23.txt", "parts": ["postgres://svc:", "${{secrets.DB_PW}}@db.example/app\n"]},
+        {"path": "src/24.txt", "parts": ["postgres://svc:", "$PW@db.example/app\n"]},
+        {"path": "src/25.txt", "parts": ["postgres://svc:", "%s@db.example/app\n"]},
+        {"path": "src/26.txt", "parts": ["postgres://svc:", "%(pw)s@db.example/app\n"]},
+        {"path": "src/27.txt", "parts": ["postgres://svc:", "<password>@db.example/app\n"]},
+        {"path": "src/28.txt", "parts": ["postgres://svc:", "<your-password>@db.example/app\n"]},
+        {"path": "src/29.txt", "parts": ["postgres://svc:", "\"+pw+\"@db.example/app\n"]},
+        {"path": "src/30.txt", "parts": ["postgres://svc:", "'+quote(pw)+'@db.example/app\n"]},
+        {"path": "src/31.txt", "parts": ["postgres://svc:", "`+pw+`@db.example/app\n"]},
+        {"path": "src/32.txt", "parts": ["postgres://svc:", "{a}{b}@db.example/app\n"]},
+        {"path": "src/33.txt", "parts": ["postgres://svc:", "%s%s@db.example/app\n"]},
+        {"path": "src/34.txt", "parts": ["postgres://svc:", "$A${B}{c}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-placeholders-in-every-part-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/0.txt", "parts": ["DB = f'postgresql://{user}:", "{os.environ[\"DB_PW\"]}@{os.environ[\"DB_HOST\"]}/app'\n"]},
+        {"path": "src/1.txt", "parts": ["postgres://${DB_USER:-app}:", "${DB_PW}@db.example/app\n"]},
+        {"path": "src/2.txt", "parts": ["rediss://${A:?missing}:", "$PW@db.example/app\n"]},
+        {"path": "src/3.txt", "parts": ["postgres://${DB_USER:-app}", "@db.example/app\n"]},
+        {"path": "src/4.txt", "parts": ["redis://${REDIS_PASSWORD:-}", "@db.example/0\n"]},
+        {"path": "src/5.txt", "parts": ["redis://${REDIS_PASSWORD:-$OTHER}", "@db.example/0\n"]},
+        {"path": "src/6.txt", "parts": ["redis://${REDIS_PASSWORD:-${OTHER}}", "@db.example/0\n"]},
+        {"path": "src/7.txt", "parts": ["redis://${REDIS_PASSWORD:?missing}", "@db.example/0\n"]},
+        {"path": "src/8.txt", "parts": ["urls = ['mongodb+srv://a:", "{pw}@h','mongodb://b:", "<pw>@h','me@db.example']\n"]},
+        {"path": "src/9.txt", "parts": ["REDIS://SVC:", "{PW}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-00-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made{pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-01-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-02-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%sX@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-03-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%(pw)d@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-04-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%d@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-05-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-06-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-07-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-08-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${}x@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-09-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "<>@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-10-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "<pw@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-11-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "$@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-12-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "$1a@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-13-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{madeup@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-14-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-15-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw:made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-16-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:-made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-17-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW-made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-18-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:+made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-19-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:-made$UP}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-20-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:-${UP}made}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-21-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:-${UP:-made}}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-22-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{os.environ.get(\"DB_PW\",\"made-up\")}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-23-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{str(\"made-up\")}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-24-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{\"made-up\"}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-25-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "\"made-up\"@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-26-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "\"+pw+@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-27-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}{@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-28-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}%@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-29-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}<a>b@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-30-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "[pw]@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-31-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pé}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-32-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}😀@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-33-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-34-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}{pw}@{pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-after-a-placeholder-line-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n", "postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-on-a-placeholder-line-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@h,", "postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-after-a-user-default-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://${DB_USER:-app}:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-a-secret-name-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_PASSWORD:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-beside-a-variable-under-a-secret-name-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_PASSWORD:-$A", "-made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-a-plain-name-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/AUTHOR.txt", "parts": ["redis://${AUTHOR:-", "made-up}@db.example/0\n"]},
+        {"path": "src/DB_AUTHORITY.txt", "parts": ["redis://${DB_AUTHORITY:-", "made-up}@db.example/0\n"]},
+        {"path": "src/CREDIT_USER.txt", "parts": ["redis://${CREDIT_USER:-", "made-up}@db.example/0\n"]},
+        {"path": "src/INCREDIBLE.txt", "parts": ["redis://${INCREDIBLE:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-auth-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_AUTH:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-db-authorization-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${Db_Authorization:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-author-auth-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${AUTHOR_AUTH:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-cred-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_CRED:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-db-creds-1-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${db_creds_1:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-the-name-redis-credentials-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://${REDIS_CREDENTIALS:-", "made-up}@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-default-under-a-key-name-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://app${Db_Key:-", "made-up}:", "{pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-key-beside-a-placeholder-password-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n", "sk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-of-files-ending-in-example-is-not-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "settings.py.example", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "Config.EXAMPLE", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-of-a-file-with-example-inside-its-name-is-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "settings.example.py", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
       "id": "content-first-rule-names-the-refusal",
       "files": [
         {"path": "agent.py", "text": "print('hi')\n"},
@@ -930,6 +1374,38 @@
       "id": "content-byte-limit-comes-first",
       "max_bytes": 4,
       "files": [{"path": "a.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}]
+    },
+    {
+      "id": "earlier-bundle-is-left-out",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "old.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAA="},
+        {"path": "padded.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAAAAAAAAAAAAA=="},
+        {"path": "releases/v1", "base64": "H4sIAAAAAAAE/+2WwQ6CMAyGd/YpNB7QC3RsuOfBaGSXhcBI8JF8Dl/MTGQkHBTBLRDbS7dsrM3X/XTp5ax0mF+JQwMAOHBOjAeAvgegdu21LjgFsgaHOdmjq1KnBQEvsWzQ+QzyQiq9CzIZ7FfzyQoz8UXgKFVUVMppOCNqkSR93bdzABp34+f/QcQc9e+0Ju3h201krkCZofpbJH/l1QQLda2HwDL6f9v/uzdB0/+ZiDlbeP8/TbAhUH+0534bWsXxAT/Un1Jm34RN/UEwxhde//G4vH5ZoyEBBwS8XmIMhgSQABJAAl8TeAAatoNtABQAAA=="}
+      ]
+    },
+    {
+      "id": "earlier-bundle-allowed-by-path",
+      "allow_secret_files": ["./old.tgz"],
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "old.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAA="},
+        {"path": "other.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAA="}
+      ]
+    },
+    {
+      "id": "other-archives-are-kept",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "plain.tgz", "base64": "H4sIAAAAAAAAA+3VQQ6CMBAFUNaeQuMC3cC0Hex5MBrppiFQEjiS5/BiBhJj0kUhYsHGeZs23cwkMz/Nb1dtkrKLPAIAOCEOJwDYJwDD9314l8gg2oLPpl6a2uRVBIvU+kFlpbQ5xIWKj5u1eyHLOyudVo32WqMPtcwyR/65nX+OlP9F7HdpvwJ1Qen/S3qGxLRmSo3R/9++C8lRBJ7/ywzf7sXhcZ86xc+NzJ8xYe+CFAIDn38gWkI8WHuvCSGEuD0BGraDbQAUAAA="},
+        {"path": "owner.tgz", "base64": "H4sIAAAAAAAC/+3WsQ7CIBAG4Jt9Co1DdWkPuMrz1GgsC2lamtRH8jl8MWOj0aCDpkJqet9yhIXh+DmKw966tDpCQIiIG6K+IopbxXtFFPRY9/uahIA5QgRt44oaMMpZI1TVxrpVUppkPQM2OVtjs7q1EDr/Os/93D/lX/r5l4Sc/xiWi+x6BZqS0z9JdoDUde77+f8m//5aaUnqz/O/GyBi/8+nT7v4q//fS/+FUP5d0EoRv/8xdIwFwJOVMcbG7QLSxRZ3ABQAAA=="},
+        {"path": "cut.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+"},
+        {"path": "words.tgz", "base64": "H4sIAAAAAAAC/yvPL0op5gIAhrSo1gYAAAA="},
+        {"path": "empty.tgz", "base64": "H4sIAAAAAAAC/2NgGAWjYBSMVAAALq+17wAEAAA="},
+        {"path": "twice.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAAfiwgAAAAAAAL/7dYxDsIgFAZgZk+hcagu7Q+8ynlqNJaFNC1N2iN5Di9m7GLCYEwqpKbvWx5hYXj8PKrb1fm8GUVEAHAimiqAsAKS3utp35CE2EIk0He+agWSnLVATWudP2S1zY4bwVbnbF3R9k7Ezr8pyw/5V2H+FXH+k9jvitcV6GpO/yq5GXI/+J/M/3CtjSL95/m/zJCw/4/7t12M9v+TUod3wWhN/P6nMDAWAU9WxhhbticatoNtABQAAA=="},
+        {"path": "tail.tgz", "base64": "H4sIAAAAAAAC/+3WMQ7CIBQGYGZPoXGoLu0PvMp5ajSWhTQtTdojeQ4vZuxiwmBMKqSm71seYWF4/Dyq29X5vBlFRABwIpoqgLACkt7rad+QhNhCJNB3vmoFkpy1QE1rnT9ktc2OG8FW52xd0fZOxM6/KcsP+Vdh/hVx/pPY74rXFehqTv8quRlyP/ifzP9wrY0i/ef5v8yQsP+P+7ddjPb/k1KHd8FoTfz+pzAwFgFPVsYYW7YnGraDbQAUAAB0YWls"},
+        {"path": "bundle.tar", "base64": "YWdlbnQucHkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMDE0ADAwMDAwMDAwMDAwADAwNzQxMAAgMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1c3RhcgAwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwcmludCgnaGknKQoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="}
+      ]
     }
   ]
 }

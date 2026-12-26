@@ -137,18 +137,18 @@ describe("computeReviewDiff", () => {
     expect(result.stat).toEqual({ files: 2, insertions: 2, deletions: 0 });
   });
 
-  it.each([false, true])("leaves excluded paths out of the untracked files too (repository with a commit: %s)", async (committed) => {
+  it.each([false, true])("a diff for a model names no untracked file and counts those that are not excluded (repository with a commit: %s)", async (committed) => {
     const repo = mkdtempSync(path.join(tmpdir(), "omega-git-excluded-"));
     unbornRepos.push(repo);
     execFileSync("git", ["init", "-q"], { cwd: repo });
     if (committed) execFileSync("git", ["-c", "user.name=F", "-c", "user.email=f@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-    writeFileSync(path.join(repo, "untracked.txt"), "shown\n");
+    writeFileSync(path.join(repo, "untracked.txt"), "new-text\n");
     writeFileSync(path.join(repo, ".env"), "left-out\n");
 
     const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted"), undefined, async () => [":(exclude,literal).env"]);
     expect(result.ok).toBe(true);
-    expect(result.diff).toContain("+shown");
-    expect(result.diff).not.toContain("left-out");
+    expect(result.diff).toBe("");
+    expect(result.leftOut).toBe("1 new file is not in this review; `git add -N <file>` puts it in.");
   });
 });
 

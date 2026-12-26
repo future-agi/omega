@@ -118,7 +118,7 @@ test("a run that asks for more than the fixture holds fails the test", async () 
   const handle = installReplayFetch({ exchanges: [replyExchange(MODELS.openai, { text: "one" })] });
   try {
     const url = vendorEndpoint(MODELS.openai).url;
-    const body = JSON.stringify({ model: "gpt-4o-mini", input: [{ role: "user", content: "hi" }] });
+    const body = JSON.stringify({ model: "gpt-6-luna", input: [{ role: "user", content: "hi" }] });
     assert.equal((await fetch(url, { method: "POST", body })).status, 200);
     await assert.rejects(fetch(url, { method: "POST", body }), /the run made request 2 .* but the fixture has 1 exchange/);
   } finally {

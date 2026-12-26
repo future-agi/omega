@@ -134,7 +134,7 @@ export class ContainerServiceManager {
     const launchNonce = randomBytes(32).toString("hex");
     const workdir = containerWorkdir(rootDir, input.cwd ?? ".");
     const { args: envArgs, cliEnvKeys } = projectEnvArgs(serviceEnvironment(input)); // `env` and `envPassthrough` by rule R
-    const cliEnv = buildCliEnv(cliEnvKeys);
+    const cliEnv = buildCliEnv(cliEnvKeys), imageEnv = await imageBuildFolderEnv(this.binaryPath, policy);
     const runArgs = buildServiceRunArgs(policy, {
       containerName,
       workspaceId: registry.id,
@@ -145,7 +145,7 @@ export class ContainerServiceManager {
       workspaceHostRoot: rootDir,
       workdir,
       ports: ports.map((p) => p.containerPort),
-      envArgs,
+      envArgs: [...(imageEnv === undefined ? [] : buildFolderEnvArgs(imageEnv, envArgs, cliEnv)), ...envArgs],
       command,
       commandArgs: [...(input.argv ?? [])]
     });
@@ -672,7 +672,7 @@ export class ContainerServiceManager {
 function truncateTail(text: string): string {
   const trimmed = text.trim();
   const max = 4_000;
-  return trimmed.length > max ? `...[truncated]${trimmed.slice(trimmed.length - max)}` : trimmed;
+  return trimmed.length > max ? `...[truncated]${textEnd(trimmed, max)}` : trimmed;
 }
 
 function detachedContainerId(stdout: string): string | undefined {
@@ -718,3 +718,7 @@ function serviceEnvironment(input: StartServiceInput): OwnEnvironmentRequest {
 
 // PPOLL-SANDBOX-c: imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { restrictingEnvironmentRequest, type OwnEnvironmentRequest } from "../../sandbox-request.js";
+
+import { buildFolderEnvArgs } from "./build-folder.js";
+import { imageBuildFolderEnv } from "./container-exec.js";
+import { textEnd } from "../../society-text-cut.js";

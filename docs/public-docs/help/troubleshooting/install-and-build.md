@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:76-92`. The README asks for 22.18 or later: `README.md:266`.
+`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:22-23`, `packages/cli/src/doctor/checks.ts:78-94`. The README asks for 22.18 or later: `README.md:266`.
 
 </details>
 
@@ -70,6 +70,16 @@ npm install -g pnpm@10.12.1
 `npmRetiredPath` and `clearLeftovers` in `packages/cli/src/update/staged-install.ts`.
 
 </details>
+
+## pnpm or Yarn installs an older version than the newest
+
+**What you see.** Right after you installed or updated Omega, `omega --version` shows an older version than the newest one.
+
+**Why.** pnpm 11 and later and recent Yarn 4 versions install a new version only when it is one day old, unless you set another time. npm 11.10 and later waits only when you set `min-release-age`.
+
+**Fix.** Wait until the newest version is a day old. For a global pnpm install, then run `pnpm update -g --latest @future-agi/omega`. Before that, this command or `pnpm add -g @future-agi/omega@latest` can put back an older version than the one you have.
+
+**Related:** [Upgrading](../upgrading.md)
 
 ## A workspace command says it is not built
 
@@ -172,7 +182,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/src/init-command.ts:1288-1291,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+`packages/cli/src/init-command.ts:1291-1294,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
 
 </details>
 
@@ -186,7 +196,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/scripts/launcher-env-file.mjs:8-15`.
+`packages/cli/scripts/launcher-env-file.mjs:9-16`.
 
 </details>
 

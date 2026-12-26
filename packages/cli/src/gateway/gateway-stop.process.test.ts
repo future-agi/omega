@@ -98,6 +98,8 @@ async function startWorld(mcp?: "deaf" | "silent") {
   const sent: string[] = [];
   const asked: string[] = [];
   const held: ServerResponse[] = [];
+  /** What happens to the next replies, in order: the connection is closed without an answer, or Telegram refuses. */
+  const failSends: Array<"close" | "refuse"> = [];
   const holdSends = { on: false, waiting: [] as Array<() => void> };
   /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
   const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
@@ -144,6 +146,10 @@ async function startWorld(mcp?: "deaf" | "silent") {
           return;
         }
         if (url.pathname.endsWith("/sendMessage")) {
+          const failure = failSends.shift();
+          if (failure === "close") return void req.socket.destroy();
+          if (failure === "refuse")
+            return json(res, { ok: false, error_code: 403, description: "Forbidden: blocked" });
           sent.push((JSON.parse(body) as { text: string }).text);
           signal.changed();
           const accept = (): void => json(res, { ok: true, result: { message_id: 1 } });
@@ -166,7 +172,9 @@ async function startWorld(mcp?: "deaf" | "silent") {
         const text =
           typeof last?.content === "string" ? last.content : JSON.stringify(last?.content);
         const answer = (): void => {
-          const content = `re:${/one|two|six/u.exec(text)?.[0]}${model.padding}`; // the user's words come first; recalled context may follow
+          // The newest words come last: a message whose turn was given up stands before them. Recalled context follows as a reminder.
+          const words = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gu, "");
+          const content = `re:${words.match(/one|two|six/gu)?.at(-1)}${model.padding}`;
           if (request.stream !== true)
             return json(res, {
               id: "r",
@@ -254,6 +262,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
     sent,
     asked,
     held,
+    failSends,
     holdSends,
     lastConfirmation,
     model,
@@ -777,6 +786,37 @@ describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
       expect(await next.exit()).toEqual({ code: 0, signal: null });
     },
   );
+
+  it("sends a reply again when the connection closes, and says when it cannot deliver one", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.model.answers = true;
+    w.failSends.push("close", "close");
+    w.message(1, "one");
+    let bot = await w.start();
+    await w.until("the first message settled", () => w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one"]);
+    expect(bot.output().match(/replied to 42/g)).toHaveLength(1);
+
+    w.failSends.push("refuse");
+    w.message(2, "two");
+    await w.until("the second message settled", () => w.pending.length === 0);
+    const line =
+      "gave up on message telegram:42:20: its reply could not be delivered: Forbidden: blocked";
+    expect(bot.output()).toContain(line);
+    expect(bot.output().match(/replied to 42/g)).toHaveLength(1);
+    bot.kill("SIGKILL");
+    await bot.exit();
+
+    w.message(2, "two"); // as when the bot is killed before it confirms the message
+    bot = await w.start();
+    await w.until("the second message settled again", () => w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one"]);
+    expect(w.asked).toHaveLength(2);
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+  });
 
   it.skipIf(process.platform === "win32")(
     "gives a message up when the bot was killed three times while answering it, and goes on with the next one",

@@ -54,7 +54,7 @@ export const BACKEND_SLASH_SLOW_AFTER_MS = 1_500;
 const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
   "/model", "/models", "/mode", "/browser", "/add", "/approve", "/add-dir",
   "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/git", "/effort",
-  "/think", "/fast", "/plan", "/btw", "/delegate", "/compact", "/rewind",
+  "/think", "/fast", "/apex", "/plan", "/btw", "/delegate", "/compact", "/rewind",
   "/undo", "/redo", "/fork", "/verify", "/review", "/commit", "/branch",
   "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task"
 ]);
@@ -83,11 +83,13 @@ function isChromeLine(line: string): boolean {
     t.startsWith("▌ omega") ||
     t.startsWith("Your terminal agent for") ||
     t === "What do you want to build?" ||
+    t === "What do you want done?" ||
     t.startsWith("▸ ") ||
     t.startsWith("⏎ send") ||
     t.startsWith("first time here?") ||
     t.startsWith("session ") && t.includes(" ended (") ||
-    t.startsWith("session ") && t.endsWith("· resume later with /resume") ||
+    t.startsWith("session ") && (t.endsWith("· resume later with /resume") || t.endsWith("· not saved")) ||
+    t.startsWith("This chat will not be saved") ||
     t.startsWith("status: turn=")
   );
 }
@@ -113,6 +115,7 @@ export async function dispatchBackendSlashCommand(
     stdout: { write: (value: string) => { buffer.push(value); return true; } },
     stdin: scriptedLines([command, "/exit"]),
     isTty: false,
+    personTyped: true,
     workspace: options.workspaceRoot,
     ...(options.env !== undefined ? { env: options.env } : {})
   };

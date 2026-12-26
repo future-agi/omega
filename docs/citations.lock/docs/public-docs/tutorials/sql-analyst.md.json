@@ -4,20 +4,20 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10918": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:11814-11817": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
-      "packages/core/src/runtime.ts:11912-11933": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
-      "packages/core/src/runtime.ts:1915": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
-      "packages/core/src/runtime.ts:2389": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5191-5202": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
-      "packages/core/src/runtime.ts:5333-5337": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6194-6202": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
-      "packages/core/src/runtime.ts:7804-7818": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
-      "packages/core/src/runtime.ts:8632-8639": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/runtime.ts:8730-8779": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
-      "packages/core/src/runtime.ts:8781-8787": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
-      "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
+      "packages/core/src/runtime.ts:10991": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11884-11887": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
+      "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
+      "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
+      "packages/core/src/runtime.ts:5165-5176": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
+      "packages/core/src/runtime.ts:5307-5311": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// turn into finalization/`OmegaFinalResponseRequiredError` instead of ever reaching here.", "sha": "eab4227c3056" }],
+      "packages/core/src/runtime.ts:7839-7853": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:8792-8841": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "48f19b7962cf" }],
+      "packages/core/src/runtime.ts:8843-8849": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }]
     }
   }
 }

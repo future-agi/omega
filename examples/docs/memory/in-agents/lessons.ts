@@ -16,7 +16,7 @@ export async function main() {
     id: "deployer",
     name: "Deployer",
     instructions: "Deploy what you are asked to. Follow the lessons in memory.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [deploy],
     memory: { enabled: true, scopes: ["agent"] } // (1)
   });

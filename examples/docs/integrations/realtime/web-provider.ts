@@ -11,7 +11,7 @@ export function bindBrowser(room: RealtimeRoomLike, mic: OmegaWebRealtimeTrackLi
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["visitor"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const binding = web.createBinding({
     adapter,

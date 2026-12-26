@@ -9,7 +9,7 @@ import { END, START, StateGraph, StateSchema, type GraphNode } from "@langchain/
 import { ChatOpenAI } from "@langchain/openai";
 import * as z from "zod";
 
-const model = new ChatOpenAI({ model: "gpt-4o-mini" });
+const model = new ChatOpenAI({ model: "gpt-6-luna" });
 
 const State = new StateSchema({
   subject: z.string(),

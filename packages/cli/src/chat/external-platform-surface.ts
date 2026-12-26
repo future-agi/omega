@@ -2,7 +2,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE, chatCommandPaletteTokens } from "./command-palette.js";
 import { CHAT_RETIRED_COMMANDS, formatRetiredChatCommandLine } from "./command-retirement.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { listConnectors, type ConnectorStatus } from "./connectors.js";
+import { listConnectors, savedConnectorState, type ConnectorStatus } from "./connectors.js";
 import { loadSavedWorkflows } from "./saved-workflows.js";
 import { discoverSkillFiles } from "./skill-files.js";
 import {
@@ -20,7 +20,8 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatLocale } from "./locale.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { oneLine, truncateText, writeOut } from "./utils.js";
 
 const EXTERNAL_PLATFORM_PROTOCOL = "omega-chat-external-platform/v0";
 const EXTERNAL_PLATFORM_INVENTORY_PROTOCOL = "omega-chat-external-platform-inventory/v0";
@@ -33,6 +34,7 @@ const MESSAGING_APP_SETUP_PROTOCOL = "omega-chat-messaging-app-setup/v0";
 const SESSION_CONTINUATION_PROTOCOL = "omega-chat-session-continuation/v0";
 const ONBOARDING_FLOW_PROTOCOL = "omega-chat-onboarding-flow/v0";
 const TEAM_ONBOARDING_INVENTORY_PROTOCOL = "omega-chat-team-onboarding/v1";
+const TEAM_DESCRIPTION_MAX_CHARS = 160;
 
 export type ExternalPlatformCategory =
   | "continue-session"
@@ -265,9 +267,11 @@ interface TeamOnboardingItem {
 interface TeamOnboardingConnector {
   readonly id: string;
   readonly label: string;
+  /** The connector is in the config; `state` says what it still needs. */
   readonly connected: boolean;
+  readonly state?: string;
   readonly referencedBy: readonly string[];
-  readonly connectCommand?: "/connect --json";
+  readonly connectCommand?: string;
 }
 
 interface TeamOnboardingInventory {
@@ -1306,14 +1310,14 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_SPECS: Readonly<Record<string, ExternalPla
 
 const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] = [
   { externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias", note: "extra working-directory intent is a native alias for explicit session read-root control" },
-  { externalCommand: "/agent", omegaCommand: "/agent [main|researcher|coder]", coverage: "native", note: "singular agent lane selector is native and no-turn" },
+  { externalCommand: "/agent", omegaCommand: "/agent [main|<role>]", coverage: "native", note: "singular agent lane selector is native and no-turn" },
   { externalCommand: "/advisor", omegaCommand: "/models --json | /agents --json | /plan <goal>", coverage: "posture", note: "not available in this release: no hosted advisor backend; the local model, agent, effort and plan commands run here" },
   { externalCommand: "/agents", omegaCommand: "/agents --json", coverage: "native", note: "agent roster and lane posture are native chat receipts" },
   { externalCommand: "/apps", omegaCommand: "/apps --json", coverage: "native", note: "app integration posture is native capability inspection" },
   { externalCommand: "/approve", omegaCommand: "/approve <command-prefix>", coverage: "native", note: "session approval prefixes are explicit local safety controls" },
   { externalCommand: "/archive", omegaCommand: "/archive [--json]", coverage: "native", note: "session archive is a native lifecycle control" },
   { externalCommand: "/autofix-pr", omegaCommand: "/pr-comments --json | /code-review [scope] | /test | /lint", coverage: "posture", note: "hosted PR autofix requires backend support and stays hidden from end-user slash UX" },
-  { externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
+  { externalCommand: "/background", omegaCommand: "/background [role] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
   { externalCommand: "/batch", omegaCommand: "/agents --json | /background coder <task> | /tasks --json", coverage: "posture", note: "not available in this release: no hosted batch orchestration; /background and /tasks run here" },
   { externalCommand: "/branch", omegaCommand: "/fork [session-id]", coverage: "native", note: "branching the conversation is /fork; Omega's /branch <name> makes a governed git branch and points to /fork" },
   { externalCommand: "/btw", omegaCommand: "/btw <question>", coverage: "native", note: "side question answered from the current context; the exchange is not added to the conversation" },
@@ -1398,7 +1402,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/stickers", omegaCommand: "/stickers", coverage: "posture", note: "account extras stay external" },
   { externalCommand: "/stop", omegaCommand: "/stop", coverage: "native", note: "stop exits cleanly when idle and interrupts active turns" },
   { externalCommand: "/tasks", omegaCommand: "/tasks --json", coverage: "native", note: "background task inventory is native" },
-  { externalCommand: "/team-onboarding", omegaCommand: "/handoff", coverage: "posture", note: "retired: typed, it answers one line pointing at /handoff" },
+  { externalCommand: "/team-onboarding", omegaCommand: "/team-onboarding", coverage: "posture", note: "guidance-only local inventory lists folder skills, workflows and missing connector commands" },
   { externalCommand: "/teleport", omegaCommand: "/resume", coverage: "posture", note: "retired: there are no hosted sessions to pull in; typed, it answers one line pointing at /resume" },
   { externalCommand: "/terminal-setup", omegaCommand: "/terminal-setup --json", coverage: "native", note: "terminal setup posture is native" },
   { externalCommand: "/theme", omegaCommand: "/theme auto|plain|color", coverage: "native", note: "terminal theme mode is native operator state" },
@@ -2072,7 +2076,7 @@ async function buildTeamOnboardingInventory(
       label: connector.label,
       connected: connector.connected,
       referencedBy: referencedBy.get(connector.id) ?? [],
-      ...(!connector.connected ? { connectCommand: "/connect --json" as const } : {})
+      ...(connector.connected ? { state: savedConnectorState(connector, env) } : { connectCommand: `/connect ${connector.id}` })
     }));
   const firstWorkflow = savedWorkflows[0];
   const firstSkill = skills[0];
@@ -2874,15 +2878,20 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
   ].join("\n");
 }
 
+/** A description somebody else wrote, as one short line: a line break in it could look like a row of this list. */
+function teamDescriptionLine(description: string): string {
+  return truncateText(oneLine(sanitizeExternalTerminalText(description)), TEAM_DESCRIPTION_MAX_CHARS);
+}
+
 function formatTeamOnboardingInventory(inventory: TeamOnboardingInventory): readonly string[] {
   const skillRows = inventory.skills.map((skill) =>
-    `    skill       : ${skill.name} — ${skill.description} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
+    `    skill       : ${skill.name} — ${teamDescriptionLine(skill.description)} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
   );
   const workflowRows = inventory.workflows.map((workflow) =>
-    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${workflow.description} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
+    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${teamDescriptionLine(workflow.description)} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
   );
   const connectorRows = inventory.connectors.map((connector) =>
-    `    connector   : ${connector.label} (${connector.id}) — ${connector.connected ? "connected" : `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
+    `    connector   : ${connector.label} (${connector.id}) — ${connector.state ?? `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
   );
   return [
     `    team setup  : ${inventory.skills.length} skill${inventory.skills.length === 1 ? "" : "s"} · ${inventory.workflows.length} workflow${inventory.workflows.length === 1 ? "" : "s"}`,
@@ -3066,7 +3075,7 @@ function parityEquivalent(row: ExternalPlatformParityRow): ExternalPlatformParit
   return { externalCommand: row.externalCommand, servedBy: row.omegaCommand };
 }
 
-/** `1 equivalent (/background, served by /background [researcher|coder] <task>)`: counted apart from `covered`. */
+/** `1 equivalent (/background, served by /background [role] <task>)`: counted apart from `covered`. */
 function formatParityEquivalents(receipt: Pick<ExternalPlatformParityCoverage, "workflowEquivalent" | "equivalents">): string {
   const served = receipt.equivalents.map((row) => `${row.externalCommand}, served by ${row.servedBy}`).join("; ");
   return `${receipt.workflowEquivalent} equivalent${served.length > 0 ? ` (${served})` : ""}`;

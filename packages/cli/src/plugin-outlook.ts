@@ -9,6 +9,7 @@ import {
   managedPluginConfinement,
   pluginServerOutlooks,
   runsAsScriptAdded,
+  sharedTrialStarts,
   type PluginServerOutlook,
 } from "./chat/plugin-confinement.js";
 import { pluginSandboxOf } from "./chat/plugin-mcp-servers.js";
@@ -38,16 +39,24 @@ const localServers = (
       pluginSandbox: pluginSandboxOf(plugin, server, false, env),
     }));
 
-/** How a plugin that was approved earlier gets into the sandbox, or that this computer has none for it. */
-export async function sandboxAdvice(
+export type SandboxAdvice = (
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv,
-): Promise<string> {
-  const problem = await computerCannotConfine(localServers(plugin, env), env);
-  return problem === undefined
-    ? `To put it in the sandbox: ${sandboxCommand(plugin)}`
-    : `This computer cannot make the sandbox${problem === "" ? "" : ` (${problem})`}.`;
+) => Promise<string>;
+/**
+ * How a plugin that was approved earlier gets into the sandbox, or that this computer has none for it. The plugins of one
+ * list share a trial start, so a long list takes no longer than a short one.
+ */
+export function sandboxAdviser(): SandboxAdvice {
+  const trials = sharedTrialStarts(true);
+  return async (plugin, env) => {
+    const problem = await computerCannotConfine(localServers(plugin, env), env, trials);
+    return problem === undefined
+      ? `To put it in the sandbox: ${sandboxCommand(plugin)}`
+      : `This computer cannot make the sandbox${problem === "" ? "" : ` (${problem})`}.`;
+  };
 }
+export const sandboxAdvice: SandboxAdvice = (plugin, env) => sandboxAdviser()(plugin, env);
 
 /** How each local server of the plugin would run now, by the name it has in a chat. */
 export async function pluginServersNow(
@@ -89,9 +98,9 @@ export function scriptAddedLine(
 export async function withoutLimitsNote(
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv,
+  advice = sandboxAdvice,
 ): Promise<string | undefined> {
-  if (runsAsBefore(plugin, env))
-    return withoutSandboxLine(plugin, await sandboxAdvice(plugin, env));
+  if (runsAsBefore(plugin, env)) return withoutSandboxLine(plugin, await advice(plugin, env));
   const names = scriptAddedServers(plugin, env);
   return names.length === 0
     ? undefined

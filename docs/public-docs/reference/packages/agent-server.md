@@ -16,7 +16,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 227 |
+| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 229 |
 | `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 18 |
 | `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 13 |
 
@@ -92,7 +92,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `PROJECT_DIR_IN_IMAGE` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `PUBLISHED_RUNTIME_DIGESTS` | const | The digest of the published runtime image by omega version. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `PUBLISHED_RUNTIME_REPOSITORY` | const | Where a released omega's runtime image is published: one repository, tagged with the omega version. | `packages/agent-server/src/deploy/dockerfile.ts` |
-| `RESERVED_ENV_NAMES` | const | Variables a deployment sets itself (the server token, the deployment stamp, the platform and revision control digests): never a setting or a secret. | `packages/agent-server/src/deploy/protocol.ts` |
+| `RESERVED_ENV_NAMES` | const | Variables a deployment sets itself (the server token, the deployment stamp, the platform's two digests and the revision control digest): never a setting or a secret. | `packages/agent-server/src/deploy/protocol.ts` |
 | `RUNTIME_CONTRACT` | const | What a project image may expect of its runtime; each contract includes the ones before it. 2: `omega serve` takes OMEGA_SERVE_TOKEN as a `sha256:` digest, which is all a container is given. 3: its Studio accepts omega.studio.json's `build` key. 4: the runtime's files under /srv/omega are root-owned, readable and traversable by all (a+rX, no group/other write) and smoke-checked as USER node, so the runtime runs under any builder umask. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `RUNTIME_CONTRACT_LABEL` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `RUNTIME_IMAGE_ENV` | const | The variable that names the runtime image an exported Dockerfile builds FROM; `local` names omega-serve-runtime:local. | `packages/agent-server/src/deploy/local-runtime.ts` |
@@ -127,6 +127,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `createServeMemoryDreaming` | function | Resolve and prepare the `DreamScheduler` for an agent server instance, returning `undefined` when dreaming is explicitly disabled, running inside a check container, or no memory store / saved dream schedule is configured for this project. | `packages/agent-server/src/serve/memory-dreaming.ts` |
 | `createServeOverloadGate` | function | Create a synchronous O(1) bounded in-flight concurrency gate for `omega serve` run starts. | `packages/agent-server/src/serve/overload-gate.ts` |
 | `createSlackChannelHandler` | function | Creates a Slack channel handler. A reply with one file and one caption-sized chunk replaces its preview with a single final post. | `packages/agent-server/src/channels/slack-handler.ts` |
+| `createSwarmHub` | function | Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. | `packages/agent-server/src/serve/mounts/swarm.ts` |
 | `defaultRuntimeProvidesPublishedCore` | function | True when the running omega is in an Omega checkout (whose staged runtime links published core names). | `packages/agent-server/src/deploy/deps/install-plan.ts` |
 | `dependencyImage` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `dependencyImageKey` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |
@@ -237,6 +238,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `stageRuntimeContext` | function | Stage the runtime image's build context: the running omega's files in `<dir>/omega` (checked for what the image needs, with every @omega package linked and the runtime-image marker for a checkout) and the Dockerfile in `<dir>`. | `packages/agent-server/src/deploy/runtime-image.ts` |
 | `startAgentServer` | function | — | `packages/agent-server/src/serve/agent-server.ts` |
 | `startDevRunEvents` | function | Starts omega dev's run webhook sender on the dev store's notices and returns a handle that stops it. | `packages/agent-server/src/serve/run-events/dev.ts` |
+| `startLoopbackSwarmHub` | function | Start an embedded `/swarm/v1` hub on loopback. | `packages/agent-server/src/serve/swarm-loopback.ts` |
 | `startsRun` | function | — | `packages/agent-server/src/serve/front-server.ts` |
 | `stopLocalDocker` | const | — | `packages/agent-server/src/deploy/local-docker.ts` |
 | `teardownLocalDocker` | function | — | `packages/agent-server/src/deploy/local-docker-ops.ts` |
@@ -247,7 +249,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `withLocalRecordLocked` | function | One read of a deployment's record, taken under its lifecycle lock (withLocalLifecycle, as a deploy or an env change takes it), handed to `run`, which proves and answers from THAT read (refuseUnprovenLiveEnvChange and localDockerEnv with `record`). | `packages/agent-server/src/deploy/local-record.ts` |
 | `withReleaseBinding` | function | A revision entry naming the release command the record will hold once this entry is written (`command`; undefined for none) as its `releaseCommandSha256`, which withSecretsMac then binds. | `packages/agent-server/src/deploy/local-revision-mac.ts` |
 | `withSecretsMac` | function | A revision entry with its `secretsMac` replaced by one for this entry (or removed when the key is refused). | `packages/agent-server/src/deploy/local-revision-mac.ts` |
-| `withoutServerToken` | function | A worker environment copy without the serve token, the control credential digest or the platform credential digest. | `packages/agent-server/src/serve/agent-server.ts` |
+| `withoutServerToken` | function | A worker environment copy without the serve token, the control credential digest, the platform credential digest or the platform token digest. | `packages/agent-server/src/serve/agent-server.ts` |
 | `writeLocalDeploySecrets` | function | Replaces a deployment's kept secret values with `secrets` (mode 0600, written atomically); an empty map removes the file. | `packages/agent-server/src/deploy/local-deploy-secrets.ts` |
 | `writeServeTokenFile` | function | Writes a token file readable by its owner only (an existing file is narrowed to 0600 as well). | `packages/agent-server/src/serve/token.ts` |
 | `writeTar` | function | The tar archive of these entries, ending with the two zero blocks. | `packages/agent-server/src/deploy/tar.ts` |

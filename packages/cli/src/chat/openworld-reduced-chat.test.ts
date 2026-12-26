@@ -237,7 +237,7 @@ describe("omega chat full-screen interface in a REDUCED directory: the same sear
       () => expect(status.filter((item) => item.settledTurn === true).length).toBeGreaterThanOrEqual(1),
       { timeout: 30_000 }
     );
-    controller.stop();
+    await controller.shutdown?.(); // the session is saved after the turn settles; the folders go only after that
     return { approvals, sent: searchesCarryingSecret(since), notices };
   }
 

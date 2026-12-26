@@ -97,7 +97,7 @@ export async function main() {
     },
     3 // (4)
   );
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = defaultBuildAgentSpec(spec, provider, spec.allowedTools); // (5)
   const fromPurpose = defaultBuildAgentSpec(createManagedAgentSpec(base), provider, []);
 
@@ -151,7 +151,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (spec: Partial<ManagedAgentSpecInput>, metadata: Record<string, string>) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [whoAmI]
     });
     try {
@@ -196,7 +196,7 @@ export async function main(newContext: NewContext) {
 
 <details><summary>Source</summary>
 
-The spec is declared in `packages/core/src/harness-os/managed/types.ts:219-308`, with the instructions cap at `packages/core/src/harness-os/managed/types.ts:62`. `createManagedAgentSpec` checks each field (`packages/core/src/harness-os/managed/spec.ts:39-99`, `packages/core/src/harness-os/managed/spec.ts:117-125`, `packages/core/src/harness-os/managed/spec.ts:248-308`, `packages/core/src/harness-os/managed/spec.ts:338-416`, `packages/core/src/harness-os/managed/spec.ts:458-476`). `defaultBuildAgentSpec` is at `packages/core/src/harness-os/managed/agent-loop/executor.ts:3020-3032`. The workspace check runs before the drive (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1279-1348`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1667`), the tool allowlist at `packages/core/src/harness-os/managed/agent-loop/executor.ts:2250-2278`, and the version check with `routing` at `packages/core/src/harness-os/managed/agent-loop/executor.ts:1719-1766`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2796` and `packages/core/src/harness-os/managed/agent-loop/executor.ts:3359-3369`.
+The spec is declared in `packages/core/src/harness-os/managed/types.ts:219-308`, with the instructions cap at `packages/core/src/harness-os/managed/types.ts:62`. `createManagedAgentSpec` checks each field (`packages/core/src/harness-os/managed/spec.ts:39-99`, `packages/core/src/harness-os/managed/spec.ts:117-125`, `packages/core/src/harness-os/managed/spec.ts:248-308`, `packages/core/src/harness-os/managed/spec.ts:338-416`, `packages/core/src/harness-os/managed/spec.ts:458-476`). `defaultBuildAgentSpec` is at `packages/core/src/harness-os/managed/agent-loop/executor.ts:2999-3011`. The workspace check runs before the drive (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1282-1351`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1685`), the tool allowlist at `packages/core/src/harness-os/managed/agent-loop/executor.ts:2267-2295`, and the version check with `routing` at `packages/core/src/harness-os/managed/agent-loop/executor.ts:1736-1783`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2824` and `packages/core/src/harness-os/managed/agent-loop/executor.ts:3338-3348`.
 
 </details>
 
@@ -239,7 +239,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (sandboxPolicy: ManagedSandboxPolicy) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [runTests]
     });
     try {
@@ -268,7 +268,7 @@ export async function main(newContext: NewContext) {
 
 <details><summary>Source</summary>
 
-The policy is declared in `packages/core/src/harness-os/managed/types.ts:172-187` and checked in `packages/core/src/harness-os/managed/spec.ts:127-213`. The kind check is `assertManagedRuntimeSandboxBinding` (`packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:106-127`), called before a drive (`packages/core/src/harness-os/managed/agent-loop/executor.ts:617`). The limits reach the provider through `packages/core/src/harness-os/managed/agent-loop/executor.ts:2306-2311` and `packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:202-220`.
+The policy is declared in `packages/core/src/harness-os/managed/types.ts:172-187` and checked in `packages/core/src/harness-os/managed/spec.ts:127-213`. The kind check is `assertManagedRuntimeSandboxBinding` (`packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:106-127`), called before a drive (`packages/core/src/harness-os/managed/agent-loop/executor.ts:620`). The limits reach the provider through `packages/core/src/harness-os/managed/agent-loop/executor.ts:2338-2343` and `packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:202-220`.
 
 </details>
 
@@ -302,8 +302,22 @@ A `ManagedBudgetLimit` has these fields, each unlimited when omitted:
 Under `perTask`:
 
 - **`maxTokens`** and **`maxCostUsd`** make each model call reserve its worst-case cost before it is sent, and refuse a call that would pass either ([Spend](events-and-hooks-options.md#spend-maxunreservedtasktokens-modelpricetable-and-routing)).
-- **`maxWallMs`** counts from the task's creation, not from the drive, so a task that resumes has only what is left. When it runs out, work in flight is aborted and the task fails with `budget_exceeded`: `Task exceeded perTask.maxWallMs (<n> ms).`
+- **`maxWallMs`** counts the time the task works. Time in the queue, while it is paused, while it waits for an approval and while no server runs it is not counted. A task that continues has what its earlier work left of the limit, however often it is stopped. When the limit is reached, work in flight is aborted and the task fails with `budget_exceeded`: `Task exceeded perTask.maxWallMs (<n> ms).`, followed by how long that is and which setting to raise.
+  - Time is left out only once the drive has ended. The limit keeps counting while a host holds a drive open, for example with a `requestApproval` that answers late or a call that waits because the agent is paused. To stop the count, answer `suspend` or abort the context's `signal`, and drive the task again later.
+  - The working time is kept with the task's other saved state, in the context's `hostStateDir` or else the workspace. Give a `hostStateDir` outside the workspace, so that no command of the agent can change it. Each time a server is killed, the task can lose up to 1% of its limit, at most 5 seconds. If the working time cannot be saved, the limit counts from the task's creation instead.
+  - Keep that state for as long as the task lives. A drive that finds it empty, for example on another machine with its own disk, knows only the time the finished tool calls reported, so the task can work longer than its limit.
+  - A task that was stopped under an older Omega, which saved no working time, continues. The time up to its last saved turn or tool call counts as worked.
 - **`maxSandboxCpuMs`** and **`maxSandboxStorageBytes`** are not read by the executor.
+
+Other time limits do not work like this, and a pause does not extend them:
+
+- **`monthly.maxWallMs`** and an agent process's own `maxWallMs` count from the start of the process, paused or not: they limit how long it may live.
+- **A fixed point in time stays where it is.** These settings take one, in epoch milliseconds:
+  - `deadline: { at }` of a [run](runtime-and-context-options.md)
+  - `budget.deadlineAt` of an [organ hook](../orchestration/society-options.md#a-hooks-budget-and-producer)
+  - `deadlineMs` of [`runElasticSociety`](../orchestration/society-options.md#elasticsocietyoptions) and of [`createTreeCertifier`](verification-options.md#tree-certifier)
+  - `deadlineAtMs` of a [tool's execution context](tools-options.md#the-execution-context)
+- **`deadlineMs` of the [web search tool](../integrations/tools/web-search.md)** is a length of time: the longest one search may take.
 
 Every limit must be a non-negative number, and `maxWallMs` a positive whole number of at most 2,147,483,647, or `invalid_budget`.
 
@@ -319,7 +333,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (budget: ManagedBudget, createdAt: string) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [checkStatus]
     });
     const outcome = await executor.executeTask(await newContext(budget, createdAt));
@@ -331,21 +345,21 @@ export async function main(newContext: NewContext) {
   const now = new Date().toISOString();
   const twoMinutesAgo = new Date(Date.now() - 120_000).toISOString();
   return {
-    fresh: await drive({ perTask: { maxWallMs: 60_000 } }, now), // (1)
-    late: await drive({ perTask: { maxWallMs: 60_000 } }, twoMinutesAgo), // (2)
-    monthlyOnly: await drive({ monthly: { maxWallMs: 60_000 } }, twoMinutesAgo) // (3)
+    waited: await drive({ perTask: { maxWallMs: 60_000 } }, twoMinutesAgo), // (1)
+    tooLong: await drive({ perTask: { maxWallMs: 1 } }, now), // (2)
+    monthlyOnly: await drive({ monthly: { maxWallMs: 1 } }, now) // (3)
   };
 }
 ```
 
 <!-- annotations -->
-1. A task created at the current time, with a minute to run: it completes.
-2. A task created two minutes ago: it fails with `Task exceeded perTask.maxWallMs (60000 ms).`, and no model is called.
+1. A task created two minutes ago that starts now, with a minute to work: it completes.
+2. A task that works longer than its limit: it fails with `Task exceeded perTask.maxWallMs (1 ms).` and how to give it more time.
 3. The same limit under `monthly`: the task completes.
 
 <details><summary>Source</summary>
 
-The budget is declared in `packages/core/src/harness-os/managed/types.ts:136-169` and checked in `packages/core/src/harness-os/managed/spec.ts:215-240` and `packages/core/src/harness-os/managed/spec.ts:478-500`. The executor reads `perTask` only: the deadline (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1687`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2956-2991`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2830-2836`) and the spend budget (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1700-1709`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2879-2904`).
+The budget is declared in `packages/core/src/harness-os/managed/types.ts:136-169` and checked in `packages/core/src/harness-os/managed/spec.ts:215-240` and `packages/core/src/harness-os/managed/spec.ts:478-500`. The executor reads `perTask` only: the deadline (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1666`, `packages/core/src/harness-os/managed/agent-loop/work-time.ts:28-83`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2856-2862`) and the spend budget (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1717-1726`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2904-2929`).
 
 </details>
 
@@ -391,7 +405,7 @@ export async function main(newContext: NewContext) {
       return { status: "approved" };
     });
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [refundOrder]
     });
     const outcome = await executor.executeTask(ctx);
@@ -415,7 +429,7 @@ export async function main(newContext: NewContext) {
 
 <details><summary>Source</summary>
 
-The policy is declared in `packages/core/src/harness-os/managed/types.ts:190-206` and checked in `packages/core/src/harness-os/managed/spec.ts:310-336`. The executor picks the handler from `riskyActions` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2286-2289`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:3039-3044`), with the approval threshold at `high` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2371`); the bridge to `requestApproval` is `packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:46-82`, and its outcomes are declared at `packages/core/src/harness-os/managed/types.ts:1287-1302`. Which calls need approval is set out at `packages/core/src/runtime.ts:1788-1797`.
+The policy is declared in `packages/core/src/harness-os/managed/types.ts:190-206` and checked in `packages/core/src/harness-os/managed/spec.ts:310-336`. The executor picks the handler from `riskyActions` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2309-2312`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:3018-3023`), with the approval threshold at `high` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2403`); the bridge to `requestApproval` is `packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:46-82`, and its outcomes are declared at `packages/core/src/harness-os/managed/types.ts:1304-1319`. Which calls need approval is set out at `packages/core/src/runtime.ts:1761-1770`.
 
 </details>
 
@@ -661,7 +675,7 @@ A failed route check or different prices for the same provider on the two routes
 
 <details><summary>Source</summary>
 
-The task fields (`packages/core/src/harness-os/managed/types.ts:392-394`) and the result (`packages/core/src/harness-os/managed/types.ts:697-707`, `packages/core/src/harness-os/managed/types.ts:742`). The request and list checks (`packages/core/src/harness-os/managed/agent-loop/subagent-model.ts:33-39`) and the denial (`packages/core/src/harness-os/managed/agent-loop/subagent-model.ts:119-125`, `packages/core/src/subagent-model-messages.ts:4-14`). The members' provider with no fallback route (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2048-2079`), the per-call trace (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1529-1555`), the reported model (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2768-2779`) and the refused tool (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2501-2507`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2792-2795`). The subagent model's route and its receipt (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1770-1811`).
+The task fields (`packages/core/src/harness-os/managed/types.ts:392-394`) and the result (`packages/core/src/harness-os/managed/types.ts:697-707`, `packages/core/src/harness-os/managed/types.ts:742`). The request and list checks (`packages/core/src/harness-os/managed/agent-loop/subagent-model.ts:33-39`) and the denial (`packages/core/src/harness-os/managed/agent-loop/subagent-model.ts:119-125`, `packages/core/src/subagent-model-messages.ts:4-14`). The members' provider with no fallback route (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2065-2096`), the per-call trace (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1532-1558`), the reported model (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2796-2807`) and the refused tool (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2533-2539`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2820-2823`). The subagent model's route and its receipt (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1787-1828`).
 
 </details>
 
@@ -710,7 +724,7 @@ The task fields (`packages/core/src/harness-os/managed/types.ts:392-394`) and th
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:312-326`); selection, refusal and fallback handling (`packages/core/src/harness-os/managed/agent-loop/executor.ts:597-630`).
+Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:315-329`); selection, refusal and fallback handling (`packages/core/src/harness-os/managed/agent-loop/executor.ts:600-633`).
 
 </details>
 
@@ -718,7 +732,7 @@ Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:312-32
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:327-328`); conditional policy check (`packages/core/src/harness-os/managed/agent-loop/executor.ts:597-613`); policy fields and matching (`packages/core/src/model-registry/selection.ts:78-111`, `packages/core/src/model-registry/selection.ts:120-147`).
+Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:330-331`); conditional policy check (`packages/core/src/harness-os/managed/agent-loop/executor.ts:600-616`); policy fields and matching (`packages/core/src/model-registry/selection.ts:78-111`, `packages/core/src/model-registry/selection.ts:120-147`).
 
 </details>
 
@@ -726,7 +740,7 @@ Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:327-32
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed/agent-loop/executor.ts:374-379`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:653-655`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2249-2251`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2429-2439`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2466-2468`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2891-2893`, `packages/core/src/runtime.ts:2520-2522`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/harness-os/managed/agent-loop/executor.ts:377-382`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:656-658`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2266-2268`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2461-2471`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2498-2500`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2916-2918`, `packages/core/src/runtime.ts:2520-2522`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 
@@ -774,7 +788,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
     });
 
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [lookupOrder, cancelOrder], // (1)
     dynamicTools: (_spec, context) => [accountReport(context.task.ownerAccountId!)], // (2)
     toolPolicy: (tools) => tools.filter((each) => each.annotations?.readOnly === true), // (3)
@@ -814,7 +828,7 @@ The last line is the system prompt the model received. The test also checks that
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/harness-os/managed/agent-loop/executor.ts:279-363`). The tools are built, merged, filtered and narrowed to `allowedTools` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1795-1806`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:673-683`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1900-1920`); the agent and its instructions (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1962-1976`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2612-2624`, `packages/core/src/agent-instructions.ts:5-11`); a member's instructions (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2147-2154`). The skill resolver type (`packages/core/src/harness-os/managed/agent-loop/executor.ts:285-297`), optional configuration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:372-381`) and per-drive validation and snapshot (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1431-1487`).
+The options (`packages/core/src/harness-os/managed/agent-loop/executor.ts:282-366`). The tools are built, merged, filtered and narrowed to `allowedTools` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1812-1823`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:676-686`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1917-1937`); the agent and its instructions (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1979-1993`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2644-2656`, `packages/core/src/agent-instructions.ts:5-11`); a member's instructions (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2164-2171`). The skill resolver type (`packages/core/src/harness-os/managed/agent-loop/executor.ts:288-300`), optional configuration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:375-384`) and per-drive validation and snapshot (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1434-1490`).
 
 </details>
 
@@ -839,7 +853,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const trace = new InMemoryTraceSink();
   const receipts: CanonicalAgentControllerReceipt[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     maxTurns: 2, // (1)
     trace, // (2)
@@ -931,7 +945,7 @@ async function drive(ctx: ManagedTaskExecutionContext, settings: Settings) {
     });
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [lookupOrder, askTeam(nested)],
     observations: { sink: { record: (observation) => observed.push(observation) } },
     ...settings
@@ -981,7 +995,7 @@ maxConcurrentNestedRuns 1          lookups at once: 3, members at once: 1
 
 <details><summary>Source</summary>
 
-The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:189`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:542-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1708-1732`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2006-2007`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7730-7756`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
+The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:192`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:545-565`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:824-829`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:790-822`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1725-1749`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2023-2024`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7765-7791`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
 
 </details>
 
@@ -995,7 +1009,7 @@ The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/ex
 <!-- include: examples/docs/components/events-and-hooks/options/agent-loop-executor-options/failover.ts#L14-L47 -->
 ```ts
 export async function main(ctx: ManagedTaskExecutionContext) {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const fallback = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const devices = createDeviceRegistry();
   for (const provider of [primary, fallback]) {
@@ -1037,11 +1051,11 @@ export async function main(ctx: ManagedTaskExecutionContext) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/events-and-hooks/options/agent-loop-executor-options/failover-no-key.ts -->
 ```text
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker open)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker open)
 outcome: completed, "Order A-1042 is packed."
-device openai:gpt-4o-mini: down
+device openai:gpt-6-luna: down
 device anthropic:claude-sonnet-4-6: up
 ```
 
@@ -1049,7 +1063,7 @@ OpenAI answered 503 to each of the three calls, and Anthropic served each one. T
 
 <details><summary>Source</summary>
 
-The providers and the failover wrapper (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1593-1605`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1290-1308`); the breaker and device health (`packages/core/src/harness-os/device/failover.ts:128-137`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/registry.ts:103-107`). Which errors are hard, and when a call is retried (`packages/core/src/model-retry.ts:252-270`, `packages/core/src/model-retry.ts:374-391`, `packages/core/src/model-retry.ts:536-538`, `packages/core/src/model-retry.ts:402-413`).
+The providers and the failover wrapper (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1596-1608`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1293-1311`); the breaker and device health (`packages/core/src/harness-os/device/failover.ts:128-137`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/registry.ts:103-107`). Which errors are hard, and when a call is retried (`packages/core/src/model-retry.ts:252-270`, `packages/core/src/model-retry.ts:374-391`, `packages/core/src/model-retry.ts:538-540`, `packages/core/src/model-retry.ts:402-413`).
 
 </details>
 
@@ -1057,9 +1071,12 @@ The providers and the failover wrapper (`packages/core/src/harness-os/managed/ag
 
 The spec's `budget.perTask` decides which limits apply. With `maxTokens` or `maxCostUsd` set, each call reserves its worst-case cost before it is sent, through the task context's `reserveModelSpend` and `settleModelSpend`, and a call over the budget is refused. Without either, calls are unreserved.
 
+The task context is told what each call used: `settleModelSpend` gets the settled call when there is a budget, `recordModelUsage` gets the reported usage when there is none. When the provider reports cached prompt tokens, both records also carry `cacheReadInputTokens`, `cacheWriteInputTokens` and `cacheWrite1hInputTokens` (the part of the writes with a one-hour lifetime). They are parts of `inputTokens`, so do not add them to it. A field is absent when the provider reported no such tokens, when the counts do not fit the input, and in records written before Omega had the fields.
+
 - **`maxUnreservedTaskTokens`** is a fuse for unreserved calls. After each response, the reported tokens are added to the task's total, which starts from what the task spent before it resumed. Past the fuse the task fails with `budget_exceeded`, and no further call is sent. It acts after the response, so the call that crosses it is already paid for. Leave it unset for no limit.
 - **`modelPriceTable`** maps a provider id to its rates in USD per million tokens (`inputPerMillionUsd`, `outputPerMillionUsd`) for a budgeted task. It adds to or replaces the built-in table, which prices only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`vertex-maas:zai-org/glm-5-maas`). Every paid provider of the route needs a positive rate, or the task fails before any call is sent. An entry with a rate of 0 or less is ignored.
 - **`routing`** records which physical route served the task, as `result.modelRoutingReceipt`, for a spec that declares `metadata.modelRoute`. For any other spec it is ignored. The route's `model` must equal that `modelRoute`, there may be no `fallbackProviders`, and the spec needs all three `perTask` limits (`maxTokens`, `maxCostUsd` and `maxWallMs`). A mismatch fails the task with `budget_exceeded` before any call is sent. With no `budget.perTask` at all, the limits are not checked and the task runs with no receipt.
+  - The receipt's `deadlineOrigin` is always `task_created_at`, because clients check for that value. The limit itself counts [the time the task works](#managedbudget).
 
 <!-- fields: ManagedModelRoutingConfiguration -->
 
@@ -1086,7 +1103,7 @@ type Limits = Pick<
   "maxUnreservedTaskTokens" | "modelPriceTable" | "routing"
 >;
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const UNPRICED_MODEL = "mistral:mistral-large-latest";
 const price = { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 };
 const perTask = { maxTokens: 20_000, maxCostUsd: 0.05, maxWallMs: 60_000 };
@@ -1120,7 +1137,7 @@ export async function main(newContext: NewContext) {
   const routing = {
     backend: "openai-responses",
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     providerId: MODEL,
     priceTable: priced
   };
@@ -1130,7 +1147,7 @@ export async function main(newContext: NewContext) {
     ["budget, modelPriceTable", { budget }, { modelPriceTable: priced }], // (3)
     [
       "modelRoute, routing",
-      { budget, metadata: { modelRoute: "gpt-4o-mini" } }, // (4)
+      { budget, metadata: { modelRoute: "gpt-6-luna" } }, // (4)
       { modelPriceTable: priced, routing }
     ]
   ];
@@ -1153,14 +1170,14 @@ export async function main(newContext: NewContext) {
 maxUnreservedTaskTokens 100 failed: Managed unreserved model usage reached 120 task tokens, exceeding the 100-token observed safety fuse.
 budget, no price            failed: Paid model provider mistral:mistral-large-latest has no valid positive price-table entry; managed route refused before dispatch.
 budget, modelPriceTable     completed: 120 tokens, $0.000027
-modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-4o-mini
+modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-6-luna
 ```
 
 Each reply reported 60 tokens, so the fuse tripped on the second response. The test also checks that the fuse counts tokens spent before a resume, and that `routing` is ignored without a `modelRoute` and refused on a mismatch or with fallbacks.
 
 <details><summary>Source</summary>
 
-The budget, the price table and the fuse (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1511-1523`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1606-1704`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1712-1729`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2471-2516`, `packages/core/src/spend-budget.ts:124-127`). Routing (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1524-1559`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2921-2924`, `packages/core/src/harness-os/managed/model-routing.ts:15-67`, `packages/core/src/harness-os/managed/model-routing.ts:83-122`).
+The budget, the price table and the fuse (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1514-1526`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1609-1721`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1729-1746`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2503-2548`, `packages/core/src/spend-budget.ts:125-128`). Routing (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1527-1562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2946-2949`, `packages/core/src/harness-os/managed/model-routing.ts:15-67`, `packages/core/src/harness-os/managed/model-routing.ts:83-122`).
 
 </details>
 
@@ -1226,7 +1243,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const auditLog = new InMemoryOmegaAuditLogStore();
   const findings: NestedMemberFinding[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [
       lookupOrder,
       refundOrder,
@@ -1275,7 +1292,7 @@ The refund was refused before it ran, and the model was told why. The test also 
 
 <details><summary>Source</summary>
 
-The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1570-1577`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1314-1325`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1937-1946`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:7126-7174`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1772-1775`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2166-2180`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2418-2421`).
+The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1573-1580`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1317-1328`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1954-1963`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:7161-7209`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1789-1792`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2183-2197`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2450-2453`).
 
 </details>
 
@@ -1289,7 +1306,7 @@ It does not fail the turn. Each file it does not keep is named, with its reason,
 
 <details><summary>Source</summary>
 
-The option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:438-444`) and where a drive creates the harvest, runs it after each root turn and takes its baseline (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1811-1813`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1877-1881`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2402-2403`). The harvest (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/harvest.ts:272-586`), its bounds (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:50-67`, `packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:78-95`), the media type (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/media-type.ts:107-126`), the confined read (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/safe-read.ts:53-93`) and the refusal reasons (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/steps.ts:34-51`). A writer tool's recorded path (`packages/core/src/harness-os/managed/agent-loop/evidence.ts:518-521`) and the receipt both paths share (`packages/core/src/harness-os/managed/agent-loop/artifact-receipt.ts:66-120`). The integration test runs a script that writes `chart.png` and `report.xlsx`, two tenants on one store with a planted cross-tenant link, the size cap, the harvest off and a resumed drive (`packages/core/src/harness-os/managed/agent-loop/binary-artifacts.integration.test.ts:107-235`).
+The option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:441-447`) and where a drive creates the harvest, runs it after each root turn and takes its baseline (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1828-1830`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1894-1898`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2434-2435`). The harvest (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/harvest.ts:272-586`), its bounds (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:50-67`, `packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:78-95`), the media type (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/media-type.ts:107-126`), the confined read (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/safe-read.ts:53-93`) and the refusal reasons (`packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/steps.ts:34-51`). A writer tool's recorded path (`packages/core/src/harness-os/managed/agent-loop/evidence.ts:535-538`) and the receipt both paths share (`packages/core/src/harness-os/managed/agent-loop/artifact-receipt.ts:66-120`). The integration test runs a script that writes `chart.png` and `report.xlsx`, two tenants on one store with a planted cross-tenant link, the size cap, the harvest off and a resumed drive (`packages/core/src/harness-os/managed/agent-loop/binary-artifacts.integration.test.ts:107-235`).
 
 </details>
 
@@ -1320,7 +1337,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const compositions: OmegaExecutionCompositionAttestation[] = [];
   const surfaces: SurfaceParityAttestation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     organs: () => ({ curiosity: new RuntimeCuriosity({ baseSeed: 7 }) }), // (1)
     organProfile: {
@@ -1384,7 +1401,7 @@ The browser fact was observed, the society fact came from the declaration, and `
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/harness-os/managed/agent-loop/executor.ts:455-502`) and the profile checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:557-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:828-874`). Each controller gets fresh components, its manifest and its receipt (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1978-2041`, `packages/core/src/canonical-agent-controller.ts:124-176`, `packages/core/src/canonical-agent-controller.ts:211-260`). The attestations (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2053-2131`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:572-588`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2910-2919`) and the host's facts (`packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:52-71`, `packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:246-303`, `packages/core/src/surface-parity-attestation.ts:280-312`).
+The options (`packages/core/src/harness-os/managed/agent-loop/executor.ts:458-505`) and the profile checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:560-565`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:831-877`). Each controller gets fresh components, its manifest and its receipt (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1995-2058`, `packages/core/src/canonical-agent-controller.ts:124-176`, `packages/core/src/canonical-agent-controller.ts:211-260`). The attestations (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2070-2148`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:575-591`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2935-2944`) and the host's facts (`packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:52-71`, `packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:246-303`, `packages/core/src/surface-parity-attestation.ts:280-312`).
 
 </details>
 
@@ -1401,7 +1418,7 @@ Two options take a function, so they have no fields of their own:
 
 <details><summary>Source</summary>
 
-The two function types are declared at `packages/core/src/harness-os/managed/agent-loop/executor.ts:279-310`.
+The two function types are declared at `packages/core/src/harness-os/managed/agent-loop/executor.ts:282-313`.
 
 </details>
 
@@ -1521,7 +1538,7 @@ What a drive does with each field: [Identity](events-and-hooks-options.md#identi
 
 <details><summary>Source</summary>
 
-The input is `packages/core/src/harness-os/managed/types.ts:217-266`. `createManagedAgentSpec` checks the protocol and version, the required texts, and the scope ids, then builds the spec with its defaults (`packages/core/src/harness-os/managed/spec.ts:39-77`). The memory scope, sandbox and approval checks are `packages/core/src/harness-os/managed/spec.ts:117-146` and `packages/core/src/harness-os/managed/spec.ts:310-336`; the budget, instructions and scope-id checks `packages/core/src/harness-os/managed/spec.ts:215-308`; the text, list and number helpers `packages/core/src/harness-os/managed/spec.ts:458-500`. A task for an agent with no `tenancy` goes to the caller it names, and is refused when it names none and the host allows no fallback (`packages/core/src/harness-os/managed/task-tenancy.ts:186-199`). The test also checks the version argument, an `unattended` kept under `require_approval`, a trimmed schedule, and the blank `ownerId` and `orgId`.
+The input is `packages/core/src/harness-os/managed/types.ts:218-267`. `createManagedAgentSpec` checks the protocol and version, the required texts, and the scope ids, then builds the spec with its defaults (`packages/core/src/harness-os/managed/spec.ts:39-77`). The memory scope, sandbox and approval checks are `packages/core/src/harness-os/managed/spec.ts:117-146` and `packages/core/src/harness-os/managed/spec.ts:310-336`; the budget, instructions and scope-id checks `packages/core/src/harness-os/managed/spec.ts:215-308`; the text, list and number helpers `packages/core/src/harness-os/managed/spec.ts:458-500`. A task for an agent with no `tenancy` goes to the caller it names, and is refused when it names none and the host allows no fallback (`packages/core/src/harness-os/managed/task-tenancy.ts:186-199`). The test also checks the version argument, an `unattended` kept under `require_approval`, a trimmed schedule, and the blank `ownerId` and `orgId`.
 
 </details>
 
@@ -1534,7 +1551,7 @@ The input is `packages/core/src/harness-os/managed/types.ts:217-266`. `createMan
 export async function main() {
   let tick = 0;
   const devices = createDeviceRegistry({
-    seed: [{ id: "openai:gpt-4o-mini", class: "model", name: "OpenAI" }], // (1)
+    seed: [{ id: "openai:gpt-6-luna", class: "model", name: "OpenAI" }], // (1)
     nowIso: () => `2026-09-01T09:00:0${tick++}.000Z` // (2)
   });
   const events: string[] = [];
@@ -1561,7 +1578,7 @@ export async function main() {
     healthy: ids({ health: "up" }),
     streaming: ids({ attributes: { streaming: true } }),
     streamingAsText: ids({ attributes: { streaming: "true" } }), // (6)
-    mountedAt: devices.get("openai:gpt-4o-mini")?.mountedAt,
+    mountedAt: devices.get("openai:gpt-6-luna")?.mountedAt,
     duplicate,
     events
   };

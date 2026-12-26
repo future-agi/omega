@@ -2045,6 +2045,7 @@ interface EventPart extends ContentPartBase {
 
 // @public
 interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";
@@ -2095,6 +2096,15 @@ interface Experiment {
     readonly safetyClass: "read_only" | "sandboxed" | "mutating";
     // (undocumented)
     readonly targetRegionKey: string;
+}
+
+// @public
+interface FactsInInput {
+    readonly facts: readonly {
+        readonly id: string;
+        readonly text: string;
+    }[];
+    readonly heading: string;
 }
 
 // @public (undocumented)
@@ -2936,6 +2946,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -3667,10 +3678,13 @@ class OmegaRuntime {
     readonly toolConcurrency: number;
     readonly toolForge: EmbodiedToolLoop | undefined;
     readonly toolForgeEngine: RuntimeToolForge | undefined;
+    readonly toolMaxTimeoutMs: number | undefined;
+    readonly toolMaxTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly toolMediaBudget: ToolMediaAdmissionLimits;
     readonly tools: ToolRegistry;
     readonly toolSkill: RuntimeToolSkill | undefined;
     readonly toolTimeoutMs: number | undefined;
+    readonly toolTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly trace: TraceSink;
     readonly unannotatedTools: "allow" | "ask";
     readonly unboundedTurns: boolean;
@@ -3736,10 +3750,13 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -3797,6 +3814,7 @@ interface OmegaRuntimeRunOptions {
         readonly graderPaths?: readonly string[];
         readonly allowShellProbes?: boolean;
         readonly maxRepairCycles?: number;
+        readonly checkLastRepair?: boolean;
         readonly maxTurns?: number;
         readonly maxOutputTokens?: number;
         readonly timeoutMs?: number;
@@ -3895,6 +3913,19 @@ interface OmegaRuntimeRunOptions {
 // @public
 interface OmegaRuntimeRunOptions {
     readonly rawStringToolResults?: boolean;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly turnContext?: string;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly factsInInput?: FactsInInput;
+    readonly goalInput?: string;
+    readonly saveTurnNotes?: () => boolean;
+    readonly typedInput?: string;
 }
 
 // @public
@@ -5051,6 +5082,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -5754,6 +5790,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 type ToolErrorPolicy = "return" | "raise" | ((error: unknown, call: ToolCall) => "return" | "raise");
 
 // @public (undocumented)
@@ -6087,10 +6128,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -6098,6 +6141,7 @@ interface ToolRegistryExecutionOptions {
 // @public
 interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }

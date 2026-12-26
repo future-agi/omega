@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider, type ModelResponse, type ModelStreamEvent } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // Setup throws after chat takes SIGINT and SIGTERM over and before its loop starts.
 vi.mock("./chat/memory-tools.js", async (importOriginal) => ({

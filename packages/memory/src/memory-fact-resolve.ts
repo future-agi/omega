@@ -452,9 +452,9 @@ Example 4: "What is Bob's current job?"
 function excerptRecordForQuery(content: string, query: string, maxChars: number): string {
   if (content.length <= maxChars) return content;
   const qTokens = queryTokenSet(query);
-  if (qTokens.size === 0) return `${content.slice(0, maxChars)}...`;
+  if (qTokens.size === 0) return `${textStart(content, maxChars)}...`;
   const rawSentences = content.split(/(?<=[.!?;。！？；])\s+|\n+/u).map((s) => s.trim()).filter((s) => s.length > 0);
-  if (rawSentences.length <= 1) return `${content.slice(0, maxChars)}...`;
+  if (rawSentences.length <= 1) return `${textStart(content, maxChars)}...`;
   const scored = rawSentences.map((text, index) => {
     const toks = queryTokenSet(text);
     let overlap = 0;
@@ -462,14 +462,14 @@ function excerptRecordForQuery(content: string, query: string, maxChars: number)
     return { text, index, overlap };
   });
   const bestOverlap = scored.reduce((m, s) => Math.max(m, s.overlap), 0);
-  if (bestOverlap === 0) return `${content.slice(0, maxChars)}...`;
+  if (bestOverlap === 0) return `${textStart(content, maxChars)}...`;
   const ranked = [...scored].sort((a, b) => b.overlap - a.overlap || a.index - b.index);
   const chosenIdx = new Set<number>();
   let used = 0;
   const tryAdd = (index: number): boolean => {
     if (index < 0 || index >= rawSentences.length || chosenIdx.has(index)) return false;
     const text = rawSentences[index]!;
-    const piece = text.length > maxChars ? text.slice(0, maxChars) : text;
+    const piece = text.length > maxChars ? textStart(text, maxChars) : text;
     const cost = piece.length + (chosenIdx.size > 0 ? 5 : 0);
     if (chosenIdx.size > 0 && used + cost > maxChars) return false;
     chosenIdx.add(index);
@@ -494,7 +494,7 @@ function excerptRecordForQuery(content: string, query: string, maxChars: number)
     parts.push(rawSentences[idx]!);
   }
   const joined = parts.join("");
-  return joined.length > maxChars ? `${joined.slice(0, maxChars)}...` : joined;
+  return joined.length > maxChars ? `${textStart(joined, maxChars)}...` : joined;
 }
 
 const COMPACT_EXTRACT_INSTRUCTIONS = `Extract EVERY claim from RECORDS that states a value for the subject and attribute asked by QUESTION (including equivalent wording, e.g. "works at"/"joined" for "employer", "based in"/"relocated to" for "headquarters", "born in" for "birthplace", or reverse phrasing like "B is the director of A" -> subject="A", value="B").
@@ -1636,3 +1636,4 @@ export function trimResolvedFacts(options: {
   }
   return undefined;
 }
+import { textStart } from "./internal/whole-text.js";

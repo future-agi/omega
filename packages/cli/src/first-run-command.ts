@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   FileAgentReleaseRegistry,
@@ -1260,7 +1260,7 @@ function artifactExists(filePath: string): boolean {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega first-run");
 }
 
 function isMissingFileError(error: unknown): boolean {
@@ -1394,3 +1394,6 @@ import { regExpTest, splitLiteral } from "./own-fields.js";
 
 // `omega doctor` reads `.omega/first-run.json` through the same reader (RC walk R8); exported last so the lines above stay where they are.
 export { parseFirstRunProof };
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

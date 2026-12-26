@@ -596,6 +596,9 @@ export interface DurableMemoryReadBack {
 export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity | undefined;
 
 // @public
+export function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]>;
+
+// @public
 interface ErasureCopyScope {
     readonly identity: ErasureIdentity;
     // (undocumented)
@@ -2851,6 +2854,11 @@ export class MemoryFileCipher {
     // @internal
     ensureDocumentId(): string;
     exportKey(): Promise<string>;
+    // @internal
+    static keepKeyInHome(filePath: string): Promise<{
+        readonly beside: string;
+        readonly kept: string;
+    } | undefined>;
     get keyFilePath(): string | undefined;
     open(raw: string): Promise<string>;
     parse(raw: string): Promise<unknown>;
@@ -3677,6 +3685,9 @@ export function memoryRestCyclePressureToJson(pressure: MemoryRestCyclePressure)
 
 // @public
 export function memoryRestoreBundle(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions, log: (entry: MemoryRestoreRefusalEntry) => void | Promise<void>): Promise<MemorySnapshotBundle>;
+
+// @public
+export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): JsonObject;
 
 // @public
 export interface MemoryRestoreRefusalEntry {
@@ -4820,12 +4831,42 @@ interface PromotionBlastRadius {
 type PromotionBlastRadiusScope = "process" | "tenant" | "org" | "global";
 
 // @public
+interface PromotionCandidateVerdict {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta: number;
+    readonly score: number;
+    readonly summary: string;
+    readonly won: boolean;
+}
+
+// @public
+interface PromotionCandidateVerdictBaseline {
+    readonly id: string;
+    readonly score: number;
+}
+
+// @public
+interface PromotionCandidateVerdictInput {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta?: number;
+    readonly score: number;
+    readonly summary?: string;
+    readonly won: boolean;
+}
+
+// @public
 interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "protocol" | "id" | "decision" | "subject" | "decidedAt" | "reason">> {
+    readonly candidateVerdict?: PromotionCandidateVerdict;
     // (undocumented)
     readonly decidedBy?: string;
     // (undocumented)
     readonly groundTruthReceipts: readonly GroundTruthReceipt[];
-    // (undocumented)
     readonly metadata?: JsonObject;
     // (undocumented)
     readonly obligations?: PromotionObligations;
@@ -4837,6 +4878,7 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
 
 // @public
 interface PromotionDecisionInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedAt?: string;
     readonly decidedBy?: string;
     readonly decision: PromotionDecisionKind;

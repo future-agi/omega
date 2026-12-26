@@ -53,7 +53,7 @@ export const issueRefund = tool({
   })
 });
 
-export const deskModel = (env = process.env) => env.DESK_MODEL ?? "openai:gpt-4o-mini"; // (1)
+export const deskModel = (env = process.env) => env.DESK_MODEL ?? "openai:gpt-6-luna"; // (1)
 
 export function supportDesk(model = deskModel()) {
   return agent({

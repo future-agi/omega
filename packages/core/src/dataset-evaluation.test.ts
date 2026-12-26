@@ -148,7 +148,8 @@ describe("evaluateDataset", () => {
     expect(result.rows[2]!.errors).toEqual([{ stage: "evaluator", code: "evaluator_failed", evaluator: 0 }]);
     expect(result.rows[2]!.scores).toEqual([{ key: "exact", score: 1, value: true }]);
     expect(result.stats).toEqual({ examples: 3, runs: 3, targetErrors: 2, evaluatorErrors: 1 });
-    expect(JSON.stringify(result)).not.toMatch(/secret detail|4242/);
+    // `experimentName` ends in a random id, which can hold 4242 by chance.
+    expect(JSON.stringify({ ...result, experimentName: "" })).not.toMatch(/secret detail|4242/);
     const badScore = await mod.evaluateDataset(target, {
       data: [EXAMPLES[0]!], evaluators: [() => ({ key: "bad key!", score: 1 }), () => ({ key: "nan", score: Number.NaN }), () => ({ key: "empty" })]
     });

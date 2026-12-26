@@ -144,10 +144,10 @@ test("code made from a string is reported (the run-time guard governs its import
     assert.deepEqual(kindsOf(result), ["code-from-string"], chunk);
     assert.equal(loadSitesReport(result).codeFromString.length, 1, chunk);
   }
-  for (const chunk of ["vm.runInThisContext(code);", "runInNewContext(code, ctx);", "new vm.Script(code);", "new SourceTextModule(code);", "compileFunction(code, []);", "process.dlopen(m, file);"]) {
+  for (const chunk of ["vm.runInThisContext(code);", "runInNewContext(code, ctx);", "new vm.Script(code);", "new SourceTextModule(code);", "compileFunction(code, []);", "process.dlopen(m, file);", "process.execve(command, args, env);"]) {
     const { problems } = check(chunk);
     assert.equal(problems.length, 1, `${chunk}: ${problems.join("; ")}`);
-    assert.match(problems[0], /\((vm|native-addon)\) starts JavaScript outside/, chunk);
+    assert.match(problems[0], /\((vm|native-addon|process-replacement)\) starts JavaScript outside/, chunk);
   }
 });
 

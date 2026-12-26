@@ -5,6 +5,8 @@
  */
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
+import { saysKeyRefused } from "./key-refused-words.js";
+import { withoutStreamCounts } from "./stream-counts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export { isModelUnavailableError };
@@ -22,7 +24,13 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
+  tools: "Message failed: this model can't use tools, and Omega works with them.",
+  toolsOff: "Message failed: the model server has tool calls turned off.",
+  modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
+  modelRequest: "Message failed: this model cannot take the request.",
+  effort: "Message failed: this model doesn't take the reasoning effort that was set.",
+  format: "Message failed: Claude's reply did not match the required format, so nothing in it was used."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -34,7 +42,7 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
 function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
@@ -44,7 +52,7 @@ export function isAuthError(message: string): boolean {
     hasStatusCode(m, "401") ||
     m.includes("authentication_error") ||
     m.includes("invalid authentication") ||
-    m.includes("invalid api key") ||
+    saysKeyRefused(message) ||
     m.includes("unauthorized") ||
     m.includes("invalid x-api-key") ||
     m.includes("were signed out or removed") ||
@@ -92,6 +100,16 @@ export function isUsageLimitError(message: string): boolean {
   );
 }
 
+/**
+ * True when a refusal that mentions the plan or a billing page says itself that a short wait is enough. Groq links its
+ * billing page in every rate limit. Google writes "Please retry in ..." into every quota reply, so there the wait must be
+ * seconds or a few minutes, and neither a daily limit nor `limit: 0` (a model the free tier does not have) counts.
+ */
+function saysWaitIsEnough(m: string): boolean {
+  if (m.includes("please retry in ")) return regExpTest(/please retry in (?:\dm)?[\d.]+m?s/u, m) && !regExpTest(/limit: 0\b|per[ _]?day/u, m);
+  return m.includes("rate limit reached") || m.includes("rate_limit_exceeded");
+}
+
 /** True when account-level quota or credit is exhausted (an immediate retry won't help). */
 export function isQuotaError(message: string): boolean {
   const m = message.toLowerCase();
@@ -99,15 +117,17 @@ export function isQuotaError(message: string): boolean {
     isUsageLimitError(message) ||
     m.includes("insufficient_quota") ||
     m.includes("insufficient quota") ||
-    m.includes("exceeded your current quota") ||
+    ((m.includes("exceeded your current quota") || m.includes("billing")) && !saysWaitIsEnough(m)) ||
     m.includes("quota exhausted") ||
     m.includes("quota_exhausted") ||
     m.includes("out of credit") ||
     m.includes("credit balance") ||
-    m.includes("billing") ||
     m.includes("exceeded_current_quota") ||
     m.includes("insufficient balance") ||
+    m.includes("balance is insufficient") ||
     m.includes("used all available credits") ||
+    m.includes("doesn't have any credits") ||
+    m.includes("arrearage") ||
     m.includes("payment required") ||
     hasStatusCode(m, "402")
   );
@@ -165,6 +185,11 @@ export function isSafetyRefusalError(message: string): boolean {
     m.includes("blocked by safety") ||
     /\brefusal\s*\(/i.test(message)
   );
+}
+
+/** True when Claude's reply missed the format it was asked for, and the one resend (when allowed) did too. */
+export function isReplyFormatError(message: string): boolean {
+  return message.includes("schema_enforcement_failed");
 }
 
 /** True when a streaming model response stalled before completing (M10K-005). */
@@ -472,7 +497,7 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
   if (isRevokedOAuthError(message) || isAuthError(message) || status === 401) {
     return { cause: "authentication", next: "reauthenticate with /login or check the API key" };
   }
-  if (status === 403) {
+  if (status === 403 && !isQuotaError(message)) {
     return { cause: "access_denied", next: "check provider entitlement or workspace policy" };
   }
   if (isUsageLimitError(message)) {
@@ -488,6 +513,8 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
     return { cause: "network", next: "check the endpoint and network, then resend" };
   }
   if (status === 404) {
+    const refusal = modelRequestRefusal(message);
+    if (refusal !== undefined) return MODEL_REQUEST_REFUSAL_DIAGNOSIS[refusal];
     return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
   }
   if (status === 400 || status === 422) {
@@ -504,11 +531,11 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
  * Provider response bodies stay withheld; only the status, route label and a fixed action cross
  * the terminal boundary. This also works for custom providers because it does not use a vendor list.
  */
-export function providerTurnDiagnostic(error: unknown): string | undefined {
+export function providerTurnDiagnostic(error: unknown, said?: string): string | undefined {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : String(error ?? "");
   const status = providerStatus(error, message);
   if (status === undefined) return undefined;
-  const classification = providerDiagnosticCause(status, message);
+  const classification = providerDiagnosticCause(status, said ?? withoutQuotedText(message));
   const diagnostic: ProviderTurnDiagnostic = {
     route: providerRoute(error, message),
     status,
@@ -633,11 +660,10 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
 /**
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
- * A rejected or revoked credential shows none of the provider's text.
+ * A rejected or revoked credential shows none of the provider's text, which is in `reply` when `message` has words added.
  */
-export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
-  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
-  if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
+export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message): string {
+  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message)); if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
   if (managedAdvice !== undefined) {
     return withDetails([
@@ -645,6 +671,23 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       `Fix: ${managedAdvice}`
     ], undefined, status);
   }
+  // The provider a person added is not in models.json any more; the resolver of added providers says so in these words.
+  if (/^(?:Error: )?unknown custom provider: /iu.test(message)) {
+    return withDetails([
+      "Message failed: the provider this chat was using is no longer set up.",
+      "Fix: type /model to choose another one, or add it again with `omega providers add`."
+    ], undefined, status);
+  }
+  // The file that lists it has a mistake (connect/model-registry-problem.ts, whose sentence names the file and the mistake).
+  const mistake = (reply.startsWith("Error: ") ? reply.slice(7) : reply).replaceAll("[redacted-local-path]", "models.json"); // the full screen hides the path, with the comma after it
+  if (/^(?:Nothing in .+|"[^"]+" is in .+ but nothing in that file) applies until it is fixed: /u.test(mistake)) {
+    return withDetails([
+      "Message failed: Omega cannot use the file that sets up the provider of this chat.",
+      `Fix: ${mistake} Or type /model to choose another provider.`
+    ], undefined, status);
+  }
+  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
+    ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."], undefined, status);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -661,9 +704,9 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.safety,
       "Fix: revise the prompt to avoid restricted or policy-flagged content."
-    ], message, status);
+    ], reply, status);
   }
-  if (isEntitlementError(message)) {
+  if (isEntitlementError(message) && !isQuotaError(message)) {
     return [
       CLASSIFIED_TURN_FAILURE_HEADLINES.entitlement,
       "Fix: check your plan or workspace admin policy, pick another model, or use another sign-in.",
@@ -683,19 +726,19 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
       "Fix: wait for the provider's usage window to reset, or switch providers with /login."
-    ], message, status);
+    ], reply, status);
   }
   if (isQuotaError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.quota,
       "Fix: add credit with your provider, or switch providers with /login."
-    ], message, status);
+    ], reply, status);
   }
   if (isRateLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.rate,
       "Fix: wait a minute and resend, or switch models with /model."
-    ], message, status);
+    ], reply, status);
   }
   if (isReasoningRepetitionError(message)) {
     return withDetails([
@@ -707,24 +750,44 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.temporary,
       "Fix: resend the request, or switch models with /model if it keeps happening."
-    ], message, status);
+    ], reply, status);
   }
   if (isStreamStallError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       "Fix: resend the request, or check your connection and provider status."
-    ], message, status);
+    ], reply, status);
   }
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
-      "Fix: check your internet connection and resend."
-    ], message, status);
+      "Fix: check your internet connection, or start your local model server, and resend."
+    ], reply, status);
+  }
+  const tools = toolsRefusal(message);
+  if (tools !== undefined) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES[tools === "server" ? "toolsOff" : "tools"],
+      `Fix: ${tools === "server" ? TOOL_CALLS_ON_FIX : "type /model to pick one that can"}, then resend.`
+    ], reply, status);
+  }
+  const refusal = modelRequestRefusal(message);
+  if (refusal !== undefined) {
+    return withDetails([
+      refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
+      MODEL_REQUEST_REFUSAL_FIX[refusal]
+    ], undefined, status);
+  }
+  if (isEffortRefusedError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.effort,
+      "Fix: type /effort auto, or pick another model with /model, then resend."
+    ], reply, status);
   }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
-  ], message, status);
+  ], reply, status);
 }
 
 // The certificate-verification messages, tested with the RegExp method captured when own-fields.ts loaded, so a
@@ -736,6 +799,30 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpTest } from "../own-fields.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
+import { MODEL_REQUEST_REFUSAL_DIAGNOSIS, MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+
+/**
+ * A failed reply without what it only quotes: Groq returns the model's attempt in `failed_generation`, and a validation
+ * error returns what the person sent in `input` (`input_value=` in Python's spelling). "billing" or "401" in there says
+ * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
+ */
+export function withoutQuotedText(reply: string): string {
+  return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
+}
+
+/** Why a request with tools was refused: the `model` has none, or its `server` was started without them (vLLM, llama.cpp). */
+export function toolsRefusal(message: string): "model" | "server" | undefined {
+  if (/--enable-auto-tool-choice|tools param requires --jinja/iu.test(message)) return "server";
+  return /\b(?:does not|doesn't) support (?:tools|tool[ _]?use|tool[ _]?call(?:s|ing)|function calling)\b|\b(?:tool[ _]?call(?:s|ing)|tool use|function calling) (?:is|are) not supported\b/iu.test(withoutQuotedText(message)) ? "model" : undefined;
+}
+
+/** True when a provider refuses the reasoning effort of the request for this model. */
+export function isEffortRefusedError(message: string): boolean {
+  return /(?:\bnot support|\bunsupported|\bunrecognized)[^]{0,60}(?:reasoning[._]?effort|\beffort (?:parameter|level))|\breasoning[._]?effort\W{0,3} is not (?:supported|enabled)\b/iu.test(withoutQuotedText(message));
+}
+
+/** The start options that turn tool calls on, by server. */
+export const TOOL_CALLS_ON_FIX = "start the server again with tool calls on (vLLM: --enable-auto-tool-choice --tool-call-parser <name>; llama.cpp: --jinja)";

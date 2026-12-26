@@ -7,7 +7,7 @@
  * are not sequential: a `/cost` typed while `/delegate` runs, a `!cmd` beside a slash, or the 70%
  * compaction forecast in a turn's settle tail beside a `/setup wizard` question each reset or
  * cross-posted the other's output, or took or dropped the other's pending model turn. An
- * AsyncLocalStorage scope makes every write, every `getSignal()` and every pending turn belong to the
+ * AsyncScope makes every write, every `getSignal()` and every pending turn belong to the
  * command whose async context it runs in.
  *
  * SETTLED IS FINAL. Once a command settles, its dispatcher posts what it printed and the scope is
@@ -19,7 +19,7 @@
  * surface — the approval overlay shows the action — so they are dropped.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../../async-scope.js";
 
 export interface CommandScope {
   /** The command's own cancel (Esc / Ctrl-C / /stop), handed to it through `getSignal()`. */
@@ -39,6 +39,8 @@ export interface CommandScope {
   replaceLatestTurn?: boolean | undefined;
   /** This command rebound the live provider (was one shared flag). */
   providerRebound: boolean;
+  /** How the shell line of `/test`, `/lint` or `/run` ended: `ok`, or as `handleQuickShell` says it. */
+  commandEnd?: string;
 }
 
 export function newCommandScope(signal: AbortSignal, onWrite?: (chunk: string) => void): CommandScope {
@@ -68,7 +70,7 @@ export interface CommandScopes {
 }
 
 export function createCommandScopes(options: { readonly clean: (raw: string) => string }): CommandScopes {
-  const storage = new AsyncLocalStorage<CommandScope>();
+  const storage = new AsyncScope<CommandScope>();
   const live = (): CommandScope | undefined => {
     const scope = storage.getStore();
     return scope === undefined || scope.settled ? undefined : scope;

@@ -280,13 +280,13 @@ describe("withSemanticResponseCache", () => {
     const binding = { kind: "binding" };
     const mapped = vi.fn((map: ModelProviderPhysicalMapper) => map({ id: "inner", generate } as unknown as ModelProvider));
     const provider = {
-      id: "declared", generate, route: "r1", billingSource: "metered", honorsMaxOutputTokens: true,
+      id: "declared", generate, route: "r1", requestModel: "m1", billingSource: "metered", honorsMaxOutputTokens: true,
       [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: binding,
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: mapped,
       get supports() { return { images: true }; }
     } as unknown as ModelProvider;
     const { wrapped } = cached(provider);
-    expect(wrapped).toMatchObject({ id: "declared", route: "r1", billingSource: "metered", honorsMaxOutputTokens: true });
+    expect(wrapped).toMatchObject({ id: "declared", route: "r1", requestModel: "m1", billingSource: "metered", honorsMaxOutputTokens: true });
     expect((wrapped as unknown as Record<symbol, unknown>)[OMEGA_MODEL_PROVIDER_SPEND_BINDING]).toBe(binding);
     expect(Object.getOwnPropertyDescriptor(wrapped, "supports")?.get).toBeTypeOf("function");
     expect(typeof (wrapped as unknown as Record<symbol, unknown>)[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]).toBe("function");

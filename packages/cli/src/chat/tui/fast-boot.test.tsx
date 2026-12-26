@@ -115,7 +115,32 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     let booted = false;
     const renderBoot = async (): Promise<number> => { booted = true; return 0; };
     expect(await tryRunFastChatTui(["--", "--workspace=x"], { env: {}, stdinIsTty: true, renderBoot })).toBe(false);
+    // chatCommand also names the flags a launch passes over.
+    expect(await tryRunFastChatTui(["--demo", "--workspace=x"], { env: {}, stdinIsTty: true, renderBoot })).toBe(false);
     expect(booted).toBe(false);
+  });
+
+  it("reads --backend=<name> and --model=<id> like the two-word form, not as no backend at all", async () => {
+    const home = makeTempDir("omega-fb-equals-");
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: home,
+      OMEGA_HOME: path.join(home, ".omega"),
+    };
+    delete env["OMEGA_MANAGED_SETTINGS_PATH"];
+    delete env["OMEGA_MANAGED_POLICY_CACHE_PATH"];
+    let seen: readonly string[] = [];
+    await tryRunFastChatTui(["--backend=openai", "--model=gpt-4o-mini"], {
+      env,
+      stdinIsTty: true,
+      markOwnsProcess: () => undefined,
+      startUpdateNotice: () => undefined,
+      renderBoot: async (args) => {
+        seen = args;
+        return 0;
+      },
+    });
+    expect(seen).toEqual(["--backend", "openai", "--model", "gpt-4o-mini"]);
   });
 
   it("accounts for every flag in CHAT_TUI_VALUE_FLAGS and CHAT_TUI_BOOL_FLAGS", async () => {
@@ -215,7 +240,7 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
       ["--demo", "--fullscreen", "--plain", "--no-onboarding", "--workspace", workspace],
       ["--backend", "openai", "--model", "gpt-5", "--workspace", workspace],
       ["--model", "openai:gpt-5", "--workspace", workspace],
-      ["--backend=openai", "--model=gpt-5", `--workspace=${workspace}`],
+      ["--backend=openai", "--model=gpt-5", "--workspace", workspace],
     ]) {
       const handled = await tryRunFastChatTui(args, {
         env,

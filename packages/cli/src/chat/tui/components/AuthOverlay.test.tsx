@@ -126,7 +126,8 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
     expect(frame).toContain("connects: via local Claude Code");
-    expect(frame).toContain("works: chat · tools · Claude models");
+    expect(frame).toContain("works: chat · tools: no · images: no");
+    expect(frame).toContain("models: catalog");
     expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
@@ -139,10 +140,11 @@ describe("AuthOverlay (render + keystrokes)", () => {
     );
     const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
     for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("models: Codex catalog"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("connects: direct OAuth");
     expect(frame).not.toContain("best-effort");
+    expect(frame).toContain("works: chat · tools: yes · images: some models");
     expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
 
@@ -316,6 +318,13 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     expect(frame).toContain("y acknowledge and continue · n or esc go back");
   });
 
+  it("names the home of a saved profile, where the acknowledgment is saved then", () => {
+    const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} keyHome="/h/profiles/work" onAccept={() => {}} onDecline={() => {}} />);
+    const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
+    expect(frame).toContain("your acknowledgment is saved in /h/profiles/work/connect.json; later logins for this vendor do not ask again");
+    expect(frame).not.toContain("~/.omega");
+  });
+
   it("answers once: y calls onAccept, a later n is ignored", async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();
@@ -346,9 +355,10 @@ describe("a login menu that opened by itself", () => {
   const open = (props: { readonly openedItself?: boolean; readonly typedBefore?: boolean }) => {
     const onChoose = vi.fn();
     const onStrayInput = vi.fn();
+    const onStrayErase = vi.fn();
     const onKeyText = vi.fn();
-    const view = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} onKeyText={onKeyText} {...props} />);
-    return { ...view, onChoose, onStrayInput, onKeyText };
+    const view = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} onStrayErase={onStrayErase} onKeyText={onKeyText} {...props} />);
+    return { ...view, onChoose, onStrayInput, onStrayErase, onKeyText };
   };
 
   it("keeps a digit pressed for the screen before it as text, and lets that Enter go", async () => {
@@ -368,6 +378,52 @@ describe("a login menu that opened by itself", () => {
     await pause(CONSENT_SHORTCUT_ARM_MS + 200); // the clock starts when the first frame is drawn
     menu.stdin.write(key);
     await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledWith(method));
+  });
+
+  it.each([["after it", ["3", "\x7f"]], ["in one read", ["3\x7f"]]])("Backspace takes a digit back that has not chosen yet: %s", async (_name, reads) => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput).not.toHaveBeenCalled();
+    expect(menu.onStrayErase).not.toHaveBeenCalled();
+    menu.stdin.write("\r"); // Enter takes the highlighted row, not the third
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["apikey"]]));
+  });
+
+  it("a digit that is left after a Backspace starts no sign-in: it is text", async () => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of ["3", "r", "\x7f"]) { menu.stdin.write(read); await pause(20); }
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls).toEqual([["3"]]);
+    menu.stdin.write("\x7f"); // the next one takes that text back too
+    await vi.waitFor(() => expect(menu.onStrayErase).toHaveBeenCalledTimes(1));
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+  });
+
+  it("a key whose first character was corrected still goes to the key field only", async () => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of ["1", "d", "\x7f", "sk-", "fake"]) { menu.stdin.write(read); await pause(20); }
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["apikey"]]));
+    expect(menu.onKeyText.mock.calls.map(([part]) => part as string).join("")).toBe("sk-fake");
+    expect(menu.onStrayInput).not.toHaveBeenCalled();
+  });
+
+  it("Backspace edits only text that was typed at the menu", async () => {
+    const menu = open({});
+    menu.stdin.write("\x7f");
+    await pause(30);
+    expect(menu.onStrayErase).not.toHaveBeenCalled();
+    menu.stdin.write("hi");
+    await vi.waitFor(() => expect(menu.onStrayInput).toHaveBeenCalledWith("hi"));
+    menu.stdin.write("\x7f");
+    await vi.waitFor(() => expect(menu.onStrayErase).toHaveBeenCalledTimes(1));
   });
 
   it("takes a digit at once when the person asked for it", async () => {
@@ -428,6 +484,10 @@ describe("a login menu that opened by itself", () => {
     ["behind the digit of another row", ["3", "sk-fake-0123456789"], false],
     ["without a digit", ["sk-fake-0123456789"], false],
     ["without a digit, in a menu that was asked for", ["sk-fake-0123456789"], true],
+    ["in two short reads", ["sk-fake-0", "123456789"], false],
+    ["in two short reads, in a menu that was asked for", ["sk-fake-0", "123456789"], true],
+    ["with a short end in its own read", ["sk-fake-0123456789", "abcdef"], true],
+    ["marked, in two short reads", ["\u001b[200~sk-fake-0", "123456789\u001b[201~"], true],
   ])("a long word pasted at the menu is not handed to the message box: %s", async (_name, reads, asked) => {
     const menu = open(asked ? {} : { openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
@@ -436,6 +496,31 @@ describe("a login menu that opened by itself", () => {
     expect(menu.onChoose).not.toHaveBeenCalled();
     expect(menu.onStrayInput).not.toHaveBeenCalled();
     expect(menu.onKeyText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["one read", ["fix the tests"], "fix the tests"],
+    ["two reads inside a word", ["fix the te", "sts of the parser"], "fix the tests of the parser"],
+    ["two reads and a letter", ["fix ", "th", "e"], "fix the"],
+  ])("a sentence that comes in pieces is kept whole: %s", async (_name, reads, text) => {
+    const menu = open({});
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
+  });
+
+  it.each([
+    ["text", ["fix the te"], "fix the te"],
+    ["a word that may be a key", ["sk-fake-0", "123456789"], ""],
+  ])("what still waits when the menu goes away is kept only when it is text: %s", async (_name, reads, text) => {
+    const menu = open({});
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    menu.unmount();
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
   });
 
   it("an Enter that text follows chooses nothing", async () => {

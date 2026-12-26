@@ -160,7 +160,7 @@ Each run's metadata carries the key (`durableTaskScheduleRunKey`), the attempt n
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:412-441`, `packages/core/src/durable-task.ts:479-512`, `packages/core/src/durable-task.ts:1141-1182`, `packages/core/src/durable-task.ts:1257-1352`. The scheduler: `packages/core/src/runs.ts:467-501`, `packages/core/src/runs.ts:1705-1775`, `packages/core/src/runs.ts:2186-2213`, `packages/core/src/runs.ts:2232-2234`.
+`packages/core/src/durable-task.ts:412-441`, `packages/core/src/durable-task.ts:479-512`, `packages/core/src/durable-task.ts:1141-1182`, `packages/core/src/durable-task.ts:1257-1352`. The scheduler: `packages/core/src/runs.ts:467-501`, `packages/core/src/runs.ts:1705-1775`, `packages/core/src/runs.ts:2204-2231`, `packages/core/src/runs.ts:2250-2252`.
 
 </details>
 
@@ -381,7 +381,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:446-499`, `packages/core/src/harness-os/process-queue/queue.ts:622-653`.
+`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:629-683`, `packages/core/src/harness-os/process-queue/queue.ts:841-872`.
 
 </details>
 
@@ -397,10 +397,11 @@ export async function main() {
 | --- | --- | --- | --- | --- |
 | `databasePath` | `string` | Yes | — | — |
 | `timeoutMs` | `number` | No | — | — |
+| `streamId` | `string` | No | — | Logical shard stream filtered within the shared event table. |
 
 <!-- /fields -->
 
-`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long, then throws a `WorkQueueError` with the code `lock_timeout`. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
+`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long, then throws a `WorkQueueError` with the code `lock_timeout`. `streamId` (default `default`) names the queue in this file, so several queues can share it; use the same name to open one again. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
 
 <!-- evidence: unit -->
 ### WorkQueuePostgresEventStoreOptions
@@ -416,9 +417,12 @@ export async function main() {
 | `schema` | `string` | No | `public` | Schema for the event table. Defaults to `public`. |
 | `table` | `string` | No | `omega_work_queue_events` | Table name for the event table. Defaults to `omega_work_queue_events`. |
 | `psqlCommand` | `string` | No | `psql` | `psql` binary path/name. Defaults to `psql`. |
+| `streamId` | `string` | No | — | Logical shard stream filtered within the shared event table. |
 | `queryTimeoutMs` | `number` | No | `10000` | How long the default client waits for one statement. The queue's caller waits that long, so a stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`. |
 
 <!-- /fields -->
+
+`streamId` (default `default`) names the queue in the table, so several queues can share it; use the same name to open one again.
 
 <!-- include: examples/docs/orchestration/scheduling-and-queues/options/work-queue-postgres-event-store-options/client.ts#L6-L28 -->
 ```ts
@@ -460,7 +464,7 @@ CI's `postgres` job runs this store through `psql` against PostgreSQL 16 (`packa
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-60`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`, `packages/core/src/harness-os/process-queue/postgres-store.ts:357-363`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-64`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-105`, `packages/core/src/harness-os/process-queue/postgres-store.ts:421-427`.
 
 </details>
 

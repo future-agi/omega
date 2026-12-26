@@ -8,7 +8,7 @@
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:28-58": [{ "text": "const KUZU_URL = process.env.OMEGA_TEST_KUZU_URL ?? \"http://127.0.0.1:58100\";", "sha": "a1227ec1610f" }],
-      "packages/memory/src/backends/memory-kuzu.ts:107-149": [{ "text": "export interface KuzuFetchClientOptions {", "sha": "08394b7eeceb" }],
+      "packages/memory/src/backends/memory-kuzu.ts:107-149": [{ "text": "export interface KuzuFetchClientOptions {", "sha": "9ce2ddf45503" }],
       "packages/memory/src/backends/memory-kuzu.ts:152-168": [{ "text": "export interface KuzuStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "2677554bbdec" }],
       "packages/memory/src/backends/memory-kuzu.ts:180-185": [{ "text": "export function assertKuzuIdentifier(name: string): string {", "sha": "4b3a39c328f4" }],
       "packages/memory/src/backends/memory-kuzu.ts:216-241": [{ "text": "private constructor(client: KuzuHttpClient, private readonly options: KuzuStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "4eb884a5db45" }],
@@ -28,8 +28,8 @@
       "packages/memory/src/backends/memory-kuzu.ts:500-502": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-kuzu.ts:55-61": [{ "text": "* ## Three properties of THIS server, each measured against it before being asserted", "sha": "bc9bcbd94bf6" }],
       "packages/memory/src/backends/memory-kuzu.ts:57-65": [{ "text": "*  - **An empty LIST parameter WEDGES the server, permanently.** `{\"ids\": []}` bound to a", "sha": "753af22dd3ec" }],
-      "packages/memory/src/stores/memory.ts:285-294": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:337-346": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
       "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
     }

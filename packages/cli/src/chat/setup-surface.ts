@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { withControlPrompt, type ControlPromptSession, type WithControlPrompt } from "./terminal-io.js";
-import type { ChatConfig } from "./config.js";
+import { withProjectFileMaxRetries, type ChatConfig } from "./config.js";
 import { CHAT_HOME_SHORTCUTS, type ChatHomeShortcut } from "./home-shortcuts.js";
 import { defaultPackageScriptCommand } from "./package-scripts.js";
 import {
@@ -117,7 +117,7 @@ export interface ChatSetupSlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
-export type ChatSetupRequiredGuidanceCause = "startup-auth-failure" | "startup-unknown-model" | "startup-unknown-backend" | "project-config" | "provider" | "auth" | "post-wizard";
+export type ChatSetupRequiredGuidanceCause = "startup-auth-failure" | "startup-unknown-model" | "startup-unknown-backend" | "startup-missing-model" | "project-config" | "provider" | "auth" | "post-wizard";
 export type ChatSetupRequiredActionId = "provider" | "auth" | "sandbox" | "apps" | "connect";
 export type ChatSetupRequiredActionStatus = "done" | "next" | "available" | "optional";
 export type ChatSetupComponentReceiptId = "memory" | "tools" | "mcp" | "realtime" | "permissions" | "tasks";
@@ -233,12 +233,12 @@ export function buildChatSetupRequiredGuidance(input: ChatSetupRequiredGuidanceI
   const credentialRequired = chatProviderCredentialRequired(input.backend);
   const providerConfigured = input.backend.trim().length > 0;
   const credentialReady = input.providerReady ?? !credentialRequired;
-  // A catalog miss (`Unknown model "x"`) or unknown backend blocks startup like an auth failure, but is labelled as what it is.
-  const startupAuthFailure = input.cause === "startup-auth-failure" || input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend";
-  const providerActionDone = projectConfigured && providerConfigured && input.cause !== "startup-unknown-backend";
+  // A catalog miss (`Unknown model "x"`), an unknown backend or a missing model blocks startup like an auth failure, but is labelled as what it is.
+  const startupAuthFailure = input.cause === "startup-auth-failure" || input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend" || input.cause === "startup-missing-model";
+  const providerActionDone = projectConfigured && providerConfigured && input.cause !== "startup-unknown-backend" && input.cause !== "startup-missing-model";
   // A catalog or backend miss is not the credential's fault: never tell the operator to /login for a typo.
   const authFailure = input.cause === "startup-auth-failure";
-  const authReady = credentialRequired ? (input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend" ? true : credentialReady && !authFailure) : !authFailure;
+  const authReady = credentialRequired ? (input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend" || input.cause === "startup-missing-model" ? true : credentialReady && !authFailure) : !authFailure;
   const needsSetup = !projectConfigured || !providerConfigured || !authReady || startupAuthFailure;
   const setupStatus: ChatSetupNextStatus = !projectConfigured
     ? "needs-project-config"
@@ -545,7 +545,7 @@ export function createSetupSlashCommand<Ctx>(
         const planInput = {
           workspaceRoot: input.workspaceRoot,
           projectId: input.projectId,
-          config: input.config,
+          config: withProjectFileMaxRetries(input.workspaceRoot, input.config),
           backend: setupBackend,
           model,
           maxRetries: input.maxRetries,

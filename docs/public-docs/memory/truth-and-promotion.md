@@ -542,6 +542,7 @@ quorum.minDistinctKinds must be a non-negative finite number.
 | `proofReceiptRefs` | `string[]` | No | — | References to release-evidence receipts. Blanks and duplicates are removed. |
 | `rollbackRef` | `string` | No | — | How to reverse this promotion, when a rollback path is known. Blank is dropped. |
 | `obligations` | `PromotionObligations` | No | — | Rollback and monitoring obligations recorded with the decision. A malformed monitor window or blank signal throws. |
+| `candidateVerdict` | `PromotionCandidateVerdictInput` | No | — | Why a candidate won (or missed the bar) against its baseline and bar, for verdict views. |
 | `metadata` | `JsonObject` | No | — | Your own JSON data, stored with the decision. |
 
 <!-- /fields -->
@@ -553,6 +554,7 @@ quorum.minDistinctKinds must be a non-negative finite number.
 - **`id`**, **`decidedAt`** and **`decidedBy`** default to a new `promo_…` id, the current time and no one.
 - **`proofReceiptRefs`** are references to proof receipts (release evidence), trimmed and de-duplicated. **`rollbackRef`** is trimmed and recorded for your own rollback process, and a blank one is dropped.
 - **`obligations`** records what should follow a promotion: a `rollbackRef`, and a `monitor` with a `signal` to watch for `windowMs` milliseconds, which must be above 0. They are checked and recorded; nothing watches the signal for you.
+- **`candidateVerdict`** records how the candidate compared with its bar and baseline (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Without `summary`, one is written from these values; it says so when the baseline was kept. Malformed ids, non-finite numbers, or a non-boolean `won` throw.
 - **`metadata`** is carried as given, and **`protocol`** is `omega-promotion-decision/v0`.
 
 <!-- include: examples/docs/memory/truth-and-promotion/options/promotion-decision-input/decision.ts#L3-L58 -->
@@ -637,7 +639,7 @@ zero monitor window: obligations.monitor.windowMs must be a positive finite numb
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:839-856`, `packages/memory/src/contracts.ts:863-967`, `packages/memory/src/contracts.ts:1020-1054`, `packages/memory/src/contracts.ts:1071-1120`.
+`packages/memory/src/contracts.ts:839-856`, `packages/memory/src/contracts.ts:863-967`, `packages/memory/src/contracts.ts:1025-1059`, `packages/memory/src/contracts.ts:1076-1125`.
 
 </details>
 
@@ -768,7 +770,7 @@ blank kind: subject.kind is required.
 
 <details><summary>Source</summary>
 
-The input and its checks: `packages/memory/src/contracts.ts:931-957`, `packages/memory/src/contracts.ts:1056-1094`. The blast-radius floors and how the floor is resolved: `packages/core/src/harness-os/promotion/rules.ts:27-37`, `packages/core/src/harness-os/promotion/rules.ts:57-97`, and the rule that applies it: `packages/core/src/harness-os/promotion/rules.ts:259-286`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`.
+The input and its checks: `packages/memory/src/contracts.ts:931-957`, `packages/memory/src/contracts.ts:1061-1099`. The blast-radius floors and how the floor is resolved: `packages/core/src/harness-os/promotion/rules.ts:27-37`, `packages/core/src/harness-os/promotion/rules.ts:57-97`, and the rule that applies it: `packages/core/src/harness-os/promotion/rules.ts:259-286`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`.
 
 </details>
 
@@ -1036,7 +1038,7 @@ acme, resolved too: 4 conflicts (3 contradictions, 1 supersessions), 1 missing e
 
 <details><summary>Source</summary>
 
-The input: `packages/memory/src/stores/memory.ts:1586-1612`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:13669-13755`, `packages/memory/src/stores/memory.ts:13956-13970`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:14111-14153`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:14024-14033`, `packages/memory/src/stores/memory.ts:14084-14089`. The CLI command: `packages/cli/src/memory-command.ts:999-1012`.
+The input: `packages/memory/src/stores/memory.ts:1637-1663`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:12709-12795`, `packages/memory/src/stores/memory.ts:12996-13010`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:13151-13193`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:13064-13073`, `packages/memory/src/stores/memory.ts:13124-13129`. The CLI command: `packages/cli/src/memory-command.ts:1029-1042`.
 
 </details>
 
@@ -1158,7 +1160,7 @@ allowMissingEndpoints: review_required (critical) passed passed pending pending
 
 <details><summary>Source</summary>
 
-The options and their defaults: `packages/memory/src/stores/memory.ts:1653-1699`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13836-13934`, `packages/memory/src/stores/memory.ts:14275-14296`. Cluster ids: `packages/memory/src/stores/memory.ts:14155-14184`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:1014-1033`, `packages/core/src/runtime.ts:11673-11689`.
+The options and their defaults: `packages/memory/src/stores/memory.ts:1704-1750`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:12876-12974`, `packages/memory/src/stores/memory.ts:13315-13336`. Cluster ids: `packages/memory/src/stores/memory.ts:13195-13224`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:1044-1063`, `packages/core/src/runtime.ts:11746-11762`.
 
 </details>
 
@@ -1526,7 +1528,7 @@ still a connector with links: true
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:536-538`.
+`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:563-565`.
 
 </details>
 
@@ -1600,7 +1602,7 @@ first entry dropped: non_contiguous_seq
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-review-authority.ts:147-235`, `packages/memory/src/memory-promotion-queue.ts:459-470`, `packages/memory/src/stores/memory.ts:3819-3846`, `packages/memory/src/event-log/hash-chain.ts:39`, `packages/memory/src/memory-portability.ts:305`.
+`packages/memory/src/memory-review-authority.ts:147-235`, `packages/memory/src/memory-promotion-queue.ts:459-470`, `packages/memory/src/stores/memory.ts:2859-2886`, `packages/memory/src/event-log/hash-chain.ts:39`, `packages/memory/src/memory-portability.ts:305`.
 
 </details>
 

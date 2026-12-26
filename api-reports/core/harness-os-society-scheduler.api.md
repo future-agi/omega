@@ -366,6 +366,7 @@ export interface CollaborationDisposeReceipt {
 interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -1128,13 +1129,31 @@ interface SandboxWorkspace {
 }
 
 // @public
+interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -1455,6 +1474,9 @@ export interface SocietyCollaborationHubOptions {
     // (undocumented)
     readonly topology: HierarchicalSocietyTopology;
 }
+
+// @public
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
 
 // @public
 export interface SocietyEvent extends Required<Pick<SocietyEventInput, "protocol" | "schemaVersion" | "id" | "kind" | "societyId" | "summary" | "at">> {

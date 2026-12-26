@@ -69,7 +69,7 @@ export async function main() {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to staging and to prod.",
@@ -117,9 +117,9 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:11912-11933`
-- `packages/core/src/runtime.ts:9541-9551`
-- `packages/core/src/runtime.ts:8315-8322`
+- `packages/core/src/runtime.ts:11985-12006`
+- `packages/core/src/runtime.ts:9604-9614`
+- `packages/core/src/runtime.ts:8351-8358`
 - `packages/core/src/workflow.ts:3881-3912`
 - `packages/studio/src/interrupts/decision.ts:31-34`
 - `packages/studio/src/interrupts/routes.ts:157-170`
@@ -172,7 +172,7 @@ Annotations you did not write come from importers. OpenAPI POST, PUT, PATCH and 
 
 <details><summary>Source</summary>
 
-`toolApprovalReason` applies the tool policy and risk checks; a tool with no annotations requires no approval by default, but `unannotatedTools: "ask"` requests approval and `approvalRequired` can add a host requirement (`packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:1858-1876`, `packages/core/src/runtime.ts:10917-10919`). The OpenAPI importer requires approval for methods other than GET, HEAD and OPTIONS (`packages/core/src/openapi.ts:2069-2077`).
+`toolApprovalReason` applies the tool policy and risk checks; a tool with no annotations requires no approval by default, but `unannotatedTools: "ask"` requests approval and `approvalRequired` can add a host requirement (`packages/core/src/runtime.ts:11866-11899`, `packages/core/src/runtime.ts:1831-1849`, `packages/core/src/runtime.ts:10990-10992`). The OpenAPI importer requires approval for methods other than GET, HEAD and OPTIONS (`packages/core/src/openapi.ts:2071-2079`).
 
 </details>
 
@@ -212,7 +212,7 @@ export async function main(queue: ReturnType<typeof createReviewQueue>, signal?:
     {
       name: "Payables agent",
       instructions: "Pay suppliers when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [wireMoney]
     },
     "Pay Acme $1,200.",
@@ -258,7 +258,7 @@ If approval pauses again, save the new payload. It carries [the previous offer l
 
 <details><summary>Source</summary>
 
-Runtime options: `packages/core/src/runtime.ts:1431-1434`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4825-4856`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4963-4967`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7756-7761`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7675-7718`.
+Runtime options: `packages/core/src/runtime.ts:1400-1403`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4797-4828`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4937-4941`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7791-7796`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7731-7753`.
 
 </details>
 
@@ -284,7 +284,7 @@ export async function main(approveTool: ToolApprovalHandler = freezeProd) {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to prod.",
@@ -314,7 +314,7 @@ The call ran on staging, and the model reported the edit. See [ToolApprovalDecis
 
 <details><summary>Source</summary>
 
-The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10961`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:11067`; the trace's edit fields are added at `packages/core/src/runtime.ts:11081-11093`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7269-7283`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7819-7821`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8534-8566`), marks its result (`packages/core/src/runtime.ts:8571`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8649-8653`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:11034`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:11140`; the trace's edit fields are added at `packages/core/src/runtime.ts:11154-11166`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7304-7318`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7854-7856`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8570-8602`), marks its result (`packages/core/src/runtime.ts:8607`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8693-8697`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:326`).
 
 </details>
 
@@ -357,16 +357,16 @@ One approval card is not covered: the card for a tool that is not a shell tool (
 
 | Surface | What it shows for a long command |
 | --- | --- |
-| The approval card in `omega chat` (the terminal UI) | The first 11 wrapped rows of the command (1 to 3 in a terminal 20 rows high or less, or 52 columns wide or less), then `… +<rows> more lines · <n> more bytes not shown (the command is <total> bytes) · ctrl-o shows the whole command`. Ctrl-O opens the whole request inside the card, in pages you scroll (`the whole request · lines <from>–<to> of <count>`), and Ctrl-O, `v`, `q` or Esc goes back to the choice. On a card that folds the command, each approving option reads `once · runs full command`, `session · runs full command` or `always · runs full command`, and the highlighted option's line says `runs the full <total>-byte command, the <n> bytes not shown included`. `deny` keeps its label. A background lane's card names the lane on its own line (`from · <lane>`), not in the command text, so the byte counts do not include it |
+| The approval card in `omega chat` (the terminal UI) | The first 11 wrapped rows of the command (1 to 3 in a terminal 20 rows high or less, or 52 columns wide or less), then `… +<rows> more lines · <n> more bytes not shown (the command is <total> bytes) · ctrl-o shows the whole command`. In a very small window (about ten rows) the card drops its frame, that line reads `… +<n> more · v shows all` (`ctrl-o` while `v` is not a key), the options read `once`, `session` and `always` alone, and approving waits until every line was on screen. Ctrl-O opens the whole request inside the card, in pages you scroll (`the whole request · lines <from>–<to> of <count>`), and Ctrl-O, `v`, `q` or Esc goes back to the choice. On a larger card that folds the command, each approving option reads `once · runs full command`, `session · runs full command` or `always · runs full command`, and the highlighted option's line says `runs the full <total>-byte command, the <n> bytes not shown included`. `deny` keeps its label. A background lane's card names the lane on its own line (`from · <lane>`), not in the command text, so the byte counts do not include it |
 | `omega chat` in line mode (the `Safety approval required` card) | The whole command on its `command` row, never cut; masked credentials or stripped characters add a notice |
-| `omega web` | No approval card. A low- or moderate-risk command runs without one (`Risk <level>; auto-approved.`), and a high- or critical-risk command, which would need a person, is refused (`requires interactive approval (web is non-interactive)`): web is non-interactive |
+| `omega web` | No approval card. A low-risk command runs without one (`Risk <level>; auto-approved.`), and a command of higher risk, which would need a person, is refused (`requires interactive approval (web is non-interactive)`): web is non-interactive. On Linux without user namespaces every command is refused, unless you start it with `--confine-shell off`, which switches off the operating system's limits on the shell |
 | A managed workspace's card (a managed agent's approval) | The agent asks its host with the action itself (`requestApproval`): the tool's name and its whole canonical arguments, so the command is there to its last byte, within 65,536 characters of arguments (a longer action is refused before it runs), and `actionHash` binds the approval to that whole action. So the payload hides nothing; the managed product renders its own card from it, outside this repository, and what that card shows is not decided here. When the workspace sends its card to `omega chat`, the terminal card above shows the text the workspace sent (its title, or its proposed action's summary), with the notice and Ctrl-O when it folds that text. The runtime's `tool.approval.requested` event carries only the tool's name and its argument keys, so a card built on that event shows no part of the command |
 | A sandbox `commandApprover` you build | The approval record, which says `commandTruncated`, `commandBytes` and `commandSha256` when it holds only the first 4,000 bytes of what it graded, and, on every path, the whole line that runs as `context.command`. When a rule met only one program of the line, the approval grades that program and `context.program` names it, so show `context.command` with `approval.command`. `omegaWorkerCommandApprovalTruncation(approval)` gives the notice (`<n> more bytes not shown (the command is <total> bytes)`) and the approve label (`approve (runs the full <total>-byte command)`) to show |
 | The approval card for a tool that is not a shell tool (an MCP tool, for one), in the terminal card and in line mode | Not covered by the rule above. The card shows the tool's name and a preview of its arguments: up to 8 of them, each string with its whitespace folded and cut to 80 characters, an array to 4 entries, an object to its key names, a secret-named argument masked, and the whole preview cut to 240 characters with `… +<n> more chars`. It omits the call's length; Ctrl-O shows the full arguments (line mode: a `change` row), and its approve options keep their plain labels. A tool that takes a command under another name than the shell tools' is approved this way |
 
 <details><summary>Source</summary>
 
-The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:951-954`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:797-808`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:420-422`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:91`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2521`, `packages/cli/src/chat/approval-gate.ts:2513-2516`, `packages/cli/src/chat/approval-gate.ts:2537-2538`, `packages/cli/src/chat/approval-gate.ts:2545-2560`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:7328-7331`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:117-122`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1378-1384`, `packages/cli/src/chat/approval-gate.ts:2682-2696`, `packages/cli/src/chat/approval-gate.ts:2523`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:262-265`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:295-323`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:990-1020`, `packages/cli/src/chat/approval-gate.ts:1521-1576`, `packages/cli/src/chat/approval-gate.ts:1591-1601`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:778-789`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11851-11861`). The notice and label (`packages/core/src/worker-command-approval.ts:738-759`).
+The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:1068-1071`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:902-913`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:447-449`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:95`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2587`, `packages/cli/src/chat/approval-gate.ts:2579-2582`, `packages/cli/src/chat/approval-gate.ts:2603-2604`, `packages/cli/src/chat/approval-gate.ts:2611-2626`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:7601-7604`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:240-260`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1395-1402`, `packages/cli/src/chat/approval-gate.ts:2755-2769`, `packages/cli/src/chat/approval-gate.ts:2589`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:291-294`, `packages/cli/src/chat/tui/components/approval-card-layout.ts:390-420`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:1114-1145`, `packages/cli/src/chat/approval-gate.ts:1544-1599`, `packages/cli/src/chat/approval-gate.ts:1614-1624`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:963-976`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:804-815`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11938-11948`). The notice and label (`packages/core/src/worker-command-approval.ts:961-982`).
 
 </details>
 
@@ -414,7 +414,7 @@ The model sees the refused result and can try another way; there is no automatic
 > **Limits.**
 > - An `approveTool` handler can answer in the tool's place: `approved: false` plus reviewer text in `response` (at most 16 KiB), or a structured `result` (JSON, at most 16 KiB, matching the tool's `outputSchema` annotation when it has one).
 > - On the MCP tool server and for a composite's inner calls, a reviewer `response` or `result` is a refusal.
-> - An edit replaces the model's arguments; the model's own tool call stays in the transcript as it made it, and the model learns of the edit from the tool message.
+> - An edit replaces the model's arguments; the model's own tool call stays in the transcript as it made it, and the model learns of the edit from the tool message. The records of the finished call show the arguments as approved: `onToolResult` gets the changed call, and a managed agent's step names the changed command and the file it wrote, with the model's own arguments beside it as `resultMeta.approvalEdit.proposed`, keys hidden in both. The step's `actionHash` stays the hash of the call the approval was asked for. A `wrapToolCall` hook that changes the arguments once more runs after the approval, and what it changed is not in these records.
 > - With a configured `journal`, the journal keeps an edited call's arguments (screened as the model read them) and the approver's reason beside its result, so a run started again answers the call from the journal with the same `"approval": "edited"` message, and the replayed result carries `approval.argumentsEdited` and `changedArgumentKeys`.
 > - Only annotated tools, and calls `approvalRequired` flags, reach the handler. An unannotated tool runs unasked unless `unannotatedTools` is `"ask"` or a pre-action authorizer stops it.
 > - Grant scope is `exact`, `any`, `keys` or `pattern`; old grants lack a scope and cover any arguments. See [Which arguments a grant covers](approvals-and-hitl-options.md#which-arguments-a-grant-covers).

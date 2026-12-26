@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./request.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("the request names the call, carries the validated arguments, the reason, the risk and the annotations", async () => {
   const { result } = await withReplay(

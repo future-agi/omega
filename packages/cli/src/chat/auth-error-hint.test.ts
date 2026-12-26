@@ -16,8 +16,10 @@ import {
   isTemporaryProviderRequestError,
   isUsageLimitError,
   providerTurnDiagnostic,
-  providerUsageStatusFromError
+  providerUsageStatusFromError,
+  withoutQuotedText
 } from "./auth-error-hint.js";
+import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 
 describe("isAuthError", () => {
   it("detects 401 / auth-error / invalid-credential shapes", () => {
@@ -52,6 +54,57 @@ describe("isEntitlementError", () => {
       expect(out).toContain("Provider: 'temperature' is not allowed for this request");
     }
     expect(isEntitlementError("400 blocked by organization policy")).toBe(true);
+  });
+});
+
+// What these vendors answer a wrong key with, as received on 2026-12-23 (request ids changed).
+const REFUSED_KEYS_WITHOUT_401 = [
+  ["Google", '400 [{\n  "error": {\n    "code": 400,\n    "message": "Please pass a valid API key",\n    "status": "INVALID_ARGUMENT"\n  }\n}\n]'],
+  ["xAI", '400 {"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}'],
+  ["Sarvam", '403 {"error":{"message":"Invalid or missing authentication credentials","code":"invalid_api_key_error","request_id":"r1"}}']
+] as const;
+
+describe("a refused key that is not a 401", () => {
+  it.each(REFUSED_KEYS_WITHOUT_401)("%s: says the credential was rejected and how to sign in again", (_vendor, reply) => {
+    const text = decorateTurnError(`Model provider m failed: ${reply}`);
+    expect(text).toContain("the AI provider rejected the current credential");
+    expect(text).toContain("/login");
+  });
+  it("leaves a 400 or 403 about something else alone", () => {
+    expect(isAuthError('Model provider m failed: 400 {"error":{"message":"Unsupported parameter: api_key_hint"}}')).toBe(false);
+    expect(isAuthError('Model provider m failed: 403 {"error":{"message":"You have insufficient permissions for this operation."}}')).toBe(false);
+  });
+});
+
+const GOOGLE_QUOTA = "You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generate_content_free_tier_requests";
+
+describe("a rate limit is not an empty account, and an empty account is not a rate limit", () => {
+  it.each([
+    ["Groq", '429 {"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` on tokens per minute (TPM): Limit 8000, Used 5912, Requested 4676. Please try again in 1.41s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}'],
+    ["Google free tier", '429 [{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generate_content_free_tier_requests, limit: 10 Please retry in 36.2s.","status":"RESOURCE_EXHAUSTED"}}]'],
+    ["Google, just over a minute", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 10 Please retry in 1m2.5s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, under a second", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 10 Please retry in 646.66ms.","status":"RESOURCE_EXHAUSTED"}}]`]
+  ])("%s: a limit that passes after a short wait", (_vendor, reply) => {
+    expect(isQuotaError(reply)).toBe(false);
+    expect(isRateLimitError(reply)).toBe(true);
+    expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("wait a minute and resend");
+  });
+  it.each([
+    ["xAI, new team", '403 {"code":"permission-denied","error":"Your newly created team doesn\'t have any credits or licenses yet. You can purchase those on https://console.x.ai/team/t1."}'],
+    ["xAI, spent", '403 {"code":"permission-denied","error":"Your team has either used all available credits or reached its monthly spending limit."}'],
+    ["Z.ai", '429 {"error":{"code":"1113","message":"Insufficient balance or no resource package. Please recharge."}}'],
+    ["SiliconFlow", '403 {"code":30001,"message":"Sorry, your account balance is insufficient","data":null}'],
+    ["Alibaba Cloud", '400 {"error":{"message":"Access denied, please make sure your account is in good standing.","code":"Arrearage"}}'],
+    ["OpenAI", '429 {"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}'],
+    ["Google, prepaid credits spent", '429 [{"error":{"code":429,"message":"Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}]'],
+    ["Google, a model the free tier does not have", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, the same with a long wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 5h10m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, a daily limit", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 5h10m11.4s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, a daily limit shortly before it starts again", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 45m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, a daily limit that names a short wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}]`]
+  ])("%s: an account without credit", (_vendor, reply) => {
+    expect(isQuotaError(reply)).toBe(true);
+    expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("out of credit");
   });
 });
 
@@ -145,6 +198,28 @@ describe("error classification", () => {
     });
     const error = new TypeError("fetch failed", { cause });
     expect(isTlsCertificateVerificationError(error)).toBe(true);
+  });
+});
+
+describe("a provider that is no longer set up", () => {
+  it("names both ways to go on, in the full screen and in line mode", () => {
+    const reason = "unknown custom provider: claude";
+    for (const text of [decorateTurnError(reason), formatTuiTurnError(new Error(reason))]) {
+      expect(text).toContain("the provider this chat was using is no longer set up");
+      expect(text).toMatch(/^Fix: type \/model .*omega providers add/mu);
+    }
+  });
+
+  it("is not said when its file has a mistake: the file, the mistake and the check are named", () => {
+    for (const start of ["Nothing in /home/me/.omega/models.json", '"claude" is in /home/me/.omega/models.json, but nothing in that file']) {
+      const reason = `${start} applies until it is fixed: it is not JSON. Check it with: omega models validate.`;
+      const shown = reason.replace(/\/home\S+/u, "models.json");
+      for (const [text, fix] of [[decorateTurnError(reason), reason], [formatTuiTurnError(new Error(reason)), shown]] as const) {
+        expect(text).toContain("Omega cannot use the file that sets up the provider of this chat");
+        expect(text).toContain(`Fix: ${fix} Or type /model`);
+        expect(text).not.toContain("no longer set up");
+      }
+    }
   });
 });
 
@@ -246,7 +321,16 @@ describe("decorateTurnError", () => {
   it("gives network failures a check-connection fix", () => {
     const out = decorateTurnError("fetch failed: connect ECONNREFUSED 203.0.113.1:443");
     expect(out).toContain("Message failed: couldn't reach the AI provider.");
-    expect(out).toContain("Fix: check your internet connection and resend.");
+    expect(out).toContain("Fix: check your internet connection, or start your local model server, and resend.");
+  });
+
+  it("names a model or a local server that takes no tools, without the server's own words", () => {
+    const model = decorateTurnError("Model provider gemma3:1b failed: 400 registry.ollama.ai/library/gemma3:1b does not support tools");
+    expect(model.split("\n").slice(0, 2)).toEqual(["Message failed: this model can't use tools, and Omega works with them.", "Fix: type /model to pick one that can, then resend."]);
+    expect(model).not.toContain("registry.ollama.ai");
+    const server = decorateTurnError('400 "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set');
+    expect(server.split("\n")[0]).toBe("Message failed: the model server has tool calls turned off.");
+    expect(server).toContain("--enable-auto-tool-choice");
   });
 
   it("gives certificate failures one redacted trust-store remediation", () => {
@@ -368,5 +452,17 @@ describe("provider text in a turn error", () => {
       expect(out).toContain("Allowance: reset at 2030-01-02T03:04:05.000Z");
       expect(out.split("\n").at(-1)).toBe("Details withheld.");
     }
+  });
+});
+
+describe("withoutQuotedText", () => {
+  it("takes out the model's attempt and the person's words, and keeps the vendor's", () => {
+    expect(withoutQuotedText('400 {"error":{"message":"See \'failed_generation\' for more.","failed_generation":"a \\"401\\" billing","code":"tool_use_failed"}}'))
+      .toBe('400 {"error":{"message":"See \'failed_generation\' for more.",,"code":"tool_use_failed"}}');
+    expect(withoutQuotedText('400 {"error":{"code":"c","failed_generation":"cut in the middle of billing \\')).toBe('400 {"error":{"code":"c",');
+    expect(withoutQuotedText('422 {"detail":[{"msg":"Field required","input":{"messages":[{"content":"billing 401"}]}}]}')).toBe('422 {"detail":[{"msg":"Field required",');
+    expect(withoutQuotedText("400 {\"message\":\"[{'msg': 'Extra inputs', 'input': 'billing 401'}]\"}")).toBe("400 {\"message\":\"[{'msg': 'Extra inputs', ");
+    expect(withoutQuotedText("Input should be a string [type=string_type, input_value='billing 401']")).toBe("Input should be a string [type=string_type, ");
+    expect(withoutQuotedText('400 {"error":{"message":"Too long","param":"input"}}')).toBe('400 {"error":{"message":"Too long","param":"input"}}');
   });
 });

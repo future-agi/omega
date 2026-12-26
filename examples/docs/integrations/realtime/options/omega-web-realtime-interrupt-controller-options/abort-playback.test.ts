@@ -6,7 +6,7 @@ import { createOmegaWebRealtimeProvider } from "@omega/realtime-web-provider";
 import { FakeRoom } from "../../fake-room.ts";
 import { speakerController } from "./abort-playback.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 test("an interrupt aborts the controller before the callback runs, and marks the controller abortable", async () => {
   const playback = new AbortController();

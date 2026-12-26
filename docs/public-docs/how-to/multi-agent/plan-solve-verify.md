@@ -11,7 +11,7 @@ Run a planner, a solver and a verifier in a fixed order with `defineTeam`, when 
 
 <details><summary>Source</summary>
 
-The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/plan-solve-verify.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI: `status: succeeded`, `verdict: VERIFIED. The calculated total is $64.80.`, `accepted: true`. The workflow's agents name `openai:gpt-4o-mini`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
+The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/plan-solve-verify.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI: `status: succeeded`, `verdict: VERIFIED. The calculated total is $64.80.`, `accepted: true`. The workflow's agents name `openai:gpt-6-luna`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
 
 </details>
 
@@ -88,21 +88,21 @@ export const planner = agent({
   id: "planner",
   name: "Planner",
   instructions: "Turn the question into a plan. Restate every item, its quantity and the tax rate.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const solver = agent({
   id: "solver",
   name: "Solver",
   instructions: "Price the plan with price_order. End with: QUOTE: <lines> | tax <n>% | total $<n>",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [priceOrder]
 });
 export const verifier = agent({
   id: "verifier",
   name: "Verifier",
   instructions: "Check the quote with check_quote. Reply VERIFIED or REJECTED, with the totals.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [checkQuote]
 });
 ```
@@ -119,7 +119,7 @@ With `handoff: "previous"`, each agent after the first is shown only the previou
 export async function main(question = "What do a widget and two gadgets cost with 8% sales tax?") {
   const team = defineTeam({ name: "Purchasing team", agents: [planner, solver, verifier], handoff: "previous" }); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [planner, solver, verifier] // (2)
   });
   const run = await app.runWorkflow(team, question);
@@ -147,7 +147,7 @@ export async function main(question = "What do a widget and two gadgets cost wit
 
 <details><summary>Source</summary>
 
-`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3803-3861`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5611-5616`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2423-2425`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
+`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3813-3871`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5611-5616`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2433-2435`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
 
 </details>
 

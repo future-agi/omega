@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { parseJsonText, readTextFile } from "./json-file.js";
 
 const MCP_SERVE_DEFAULT_VERSION: string = (() => {
   for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
@@ -78,10 +78,10 @@ const TRACE_MAX_EVENTS = 10_000;
 const CONTEXT_VERSION_MAX_RECORDS = 1_000;
 
 /** Runs `omega mcp serve` until it is stopped. Returns the exit code: 0, 1 (cannot start) or 2 (bad arguments). */
-export async function mcpServeCommand(args: readonly string[], io: McpServeIo = {}): Promise<number> {
+export async function mcpServeCommand(given: readonly string[], io: McpServeIo = {}): Promise<number> {
   const out = io.stdout ?? ((text: string) => process.stdout.write(text));
   const err = io.stderr ?? ((text: string) => process.stderr.write(text));
-  const env = io.env ?? process.env;
+  const env = io.env ?? process.env, args = (await import("./chat/added-provider-model.js")).addedProviderModelArgs(given, env); // `--model my-proxy/m` alone names its backend
   if (args.includes("--help") || args.includes("-h")) {
     out(MCP_SERVE_USAGE);
     return 0;
@@ -102,7 +102,7 @@ export async function mcpServeCommand(args: readonly string[], io: McpServeIo = 
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   let agent: AgentSpec;
   try {
-    agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+    agent = parseAgentSpec(parseJsonText(await readTextFile(specPath)));
   } catch (error) {
     err(`omega mcp serve: cannot read the agent spec ${maskEchoedSpan(specPath)}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -282,7 +282,7 @@ async function describeCredentialSource(backend: string, env: NodeJS.ProcessEnv)
     const saved = (await profileConnectStore(env).load()).credentials[vendor];
     // A stored Claude subscription token is never used, so it is not the credential source.
     const stored = vendor === "anthropic" && saved?.authMode === "oauth" ? undefined : saved;
-    const envKeyName = VENDOR_PROFILES[vendor].apiKeyEnv;
+    const { vendorEnvApiKey } = await import("./connect/vendor-metadata.js"), fromEnv = vendorEnvApiKey(vendor, env), envKeyName = fromEnv?.shared === true && stored === undefined ? fromEnv.envVar : VENDOR_PROFILES[vendor].apiKeyEnv;
     return credentialSourceNote({
       vendor,
       stored: stored === undefined ? undefined : stored.authMode === "oauth" ? "oauth" : "api-key",

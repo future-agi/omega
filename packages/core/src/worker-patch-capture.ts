@@ -1176,9 +1176,13 @@ function parseRenamePathField(field: string): { path: string; previousPath?: str
   if (!field.includes("=>")) {
     return { path: unquoteGitPath(field) };
   }
-  const braceMatch = field.match(/^(.*)\{(.*) => (.*)\}(.*)$/);
-  if (braceMatch !== null) {
-    const [, prefix, oldMid, newMid, suffix] = braceMatch as unknown as [string, string, string, string, string];
+  // `prefix{old => new}suffix` on one line: the last `}`, the last arrow before it, and the last `{` before that.
+  const close = field.lastIndexOf("}");
+  const arrow = close === -1 ? -1 : field.lastIndexOf(" => ", close);
+  const open = arrow === -1 ? -1 : field.lastIndexOf("{", arrow);
+  if (open !== -1 && !/[\r\n\u2028\u2029]/.test(field)) {
+    const [prefix, oldMid] = [field.slice(0, open), field.slice(open + 1, arrow)];
+    const [newMid, suffix] = [field.slice(arrow + 4, close), field.slice(close + 1)];
     const previousPath = collapseGitPath(`${prefix}${oldMid}${suffix}`);
     const path = collapseGitPath(`${prefix}${newMid}${suffix}`);
     return withRenamePrevious(unquoteGitPath(path), unquoteGitPath(previousPath));

@@ -194,3 +194,32 @@ describe("live region hard cap (F16)", () => {
     expect(height(removed.lastFrame())).toBe(14);
   });
 });
+
+describe("the cap after the region's box was replaced", () => {
+  it("holds the new box, and leaves the old one, whose memory is gone, alone", async () => {
+    const heights: Array<(rows: number) => void> = [];
+    function Replaceable({ version }: { readonly version: number }) {
+      const rootRef = useRef<DOMElement | null>(null);
+      const [rows, setRows] = useState(1);
+      heights[0] = setRows;
+      useLayoutEffect(() => installLiveRegionCap({ root: () => rootRef.current, limit: () => 6 }), []);
+      return (
+        <Box key={version} ref={rootRef} flexDirection="column">
+          {Array.from({ length: rows }, (_, i) => <Text key={i}>{`row ${i + 1}`}</Text>)}
+        </Box>
+      );
+    }
+    const { rerender, lastFrame } = renderer.render(<Replaceable version={0} />);
+    await settle();
+    heights[0]!(12);
+    await settle();
+    expect(height(lastFrame())).toBe(6);
+    for (let version = 1; version <= 20; version += 1) {
+      rerender(<Replaceable version={version} />);
+      heights[0]!(12 + version);
+      await settle(5);
+      expect(height(lastFrame()), `version ${version}`).toBe(6);
+      expect(lastFrame()).toContain(`row ${12 + version}`);
+    }
+  });
+});

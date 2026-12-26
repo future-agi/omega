@@ -46,7 +46,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/67-realtime-room-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/67-realtime-room-agent/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/67-realtime-room-agent/index.mjs
 ```
 
@@ -162,7 +162,7 @@ A realtime session runs each committed turn with `runtime.run(agent, …)`, so t
 
 <details><summary>Source</summary>
 
-The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:10070-10108`); the modality check (`packages/core/src/runtime.ts:10564-10567`).
+The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:10140-10178`); the modality check (`packages/core/src/runtime.ts:10637-10640`).
 
 </details>
 

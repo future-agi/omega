@@ -405,7 +405,7 @@ describe("PostgresWorkflowStore", () => {
     expect(client.calls).toEqual([]);
   });
 
-  it("rejects NUL characters in values before any query", async () => {
+  it("rejects NUL characters in values before any query, and replaces a lone surrogate in a value", async () => {
     const { client, store } = makeStore();
     for (const value of [{ text: "a\0b" }, { "bad\0key": 1 }, { list: [{ deep: ["x\0"] }] }]) {
       const error = await failure(() => store.put(["a"], "k", value));
@@ -415,10 +415,14 @@ describe("PostgresWorkflowStore", () => {
     const filtered = await failure(() => store.search(["a"], { filter: { text: "a\0" } }));
     expect(filtered).toBeInstanceOf(TypeError);
     expect((filtered as Error).message).toMatch(/NUL/);
-    const lone = await failure(() => store.put(["a"], "k", { text: "a\ud800b" }));
-    expect(lone).toBeInstanceOf(TypeError);
-    expect((lone as Error).message).toMatch(/surrogate/);
+    for (const refused of [() => store.put(["a"], "k\ud800", {}), () => store.put(["a\ud800"], "k", {})]) {
+      const lone = await failure(refused);
+      expect(lone).toBeInstanceOf(TypeError);
+      expect((lone as Error).message).toMatch(/surrogate/);
+    }
     expect(client.calls).toEqual([]);
+    await store.put(["a"], "half", { text: "a\ud800b" });
+    expect((await store.get(["a"], "half"))!.value).toEqual({ text: "a\ufffdb" });
     await store.put(["a"], "k", { text: "literal \\u0000 text" });
     expect((await store.get(["a"], "k"))!.value).toEqual({ text: "literal \\u0000 text" });
   });

@@ -64,7 +64,7 @@ const writer = {
   name: "Release-notes writer",
   instructions: "Write the release-notes section for the package: a '## <package>' line, " +
     "then the changes as bullets.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 export async function writeSection(unit: ParallelUnit): Promise<string> {
@@ -184,7 +184,7 @@ When each part needs a team that plans and checks its own work, use `runSocietyT
 
 <details><summary>Source</summary>
 
-`runSocietyTree` (`packages/core/src/society-tree.ts:2434-2443`); child teams before their parent, at the same time (`packages/core/src/society-tree.ts:1780-1815`); `verifyNode` and the helper charter that carries the reason (`packages/core/src/society-tree.ts:908-926`, `packages/core/src/society-tree.ts:2118-2159`).
+`runSocietyTree` (`packages/core/src/society-tree.ts:2550-2559`); child teams before their parent, at the same time (`packages/core/src/society-tree.ts:1875-1910`); `verifyNode` and the helper charter that carries the reason (`packages/core/src/society-tree.ts:991-1009`, `packages/core/src/society-tree.ts:2216-2261`).
 
 </details>
 

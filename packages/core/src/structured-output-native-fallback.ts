@@ -45,7 +45,7 @@ export function nativeFormatFallbackFetch(
     if (isOneKeyResendForbidden(response)) return response;
     const text = await response.text().catch(() => "");
     if (!NAMES_THE_FORMAT.test(text)) {
-      return new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      return carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
     }
     const retried = await fetchImpl(input, { ...init, body: stripped.body });
     if (retried.status !== 400 && retried.status !== 422) remember(refused, stripped.format);
@@ -123,7 +123,7 @@ export function strictToolsFallbackFetch(
     if (isOneKeyResendForbidden(response)) return response;
     const text = await response.text().catch(() => "");
     if (!NAMES_STRICT.test(text)) {
-      return new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      return carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
     }
     const retried = await fetchImpl(input, { ...init, body: stripped });
     if (retried.status !== 400) refused = true;
@@ -196,7 +196,7 @@ export function promptCacheKeyFallbackFetch(
       : await response.text().catch(() => "");
     if (!regExpTest(NAMES_PROMPT_CACHE_KEY, text)) {
       if (canClone) return response;
-      const rebuilt = new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      const rebuilt = carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
       const evidence = oneKeyGatewayEvidenceOf(response);
       return evidence !== undefined ? withOneKeyGatewayEvidence(rebuilt, evidence) : rebuilt;
     }
@@ -220,10 +220,10 @@ const SMALL_OUTPUT_ALLOWANCE = 4_096;
  * The fetch a Chat Completions provider sends a request with whose output limit is Omega's own default, not the
  * caller's: when the vendor refuses the request with a 400 or 422 that names the limit, it is sent once more with
  * the limit the vendor states, and `onLimit` gets that number once it is accepted, so later requests start there.
- * The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
+ * `field` is the body field the provider sends the limit in. The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
  */
-export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, onLimit: (limit: number) => void): typeof fetch {
-  if (!isDefaultModelOutputAllowance(request)) return fetchImpl;
+export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, field: string, onLimit: (limit: number) => void): typeof fetch {
+  if (!isOwnOutputAllowance(request)) return fetchImpl;
   const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
     const response = await fetchImpl(input, init);
     if ((response.status !== 400 && response.status !== 422) || typeof init?.body !== "string") return response;
@@ -236,10 +236,10 @@ export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: M
     } catch {
       return response;
     }
-    const sent = body?.max_tokens;
+    const sent = body?.[field];
     if (body === undefined || typeof sent !== "number" || sent <= SMALL_OUTPUT_ALLOWANCE) return response;
     const limit = /context|window/i.test(text) ? SMALL_OUTPUT_ALLOWANCE : statedOutputLimit(text, sent);
-    const retried = await fetchImpl(input, { ...init, body: JSON.stringify({ ...body, max_tokens: limit }) });
+    const retried = await fetchImpl(input, { ...init, body: JSON.stringify({ ...body, [field]: limit }) });
     if (retried.status !== 400 && retried.status !== 422) onLimit(limit);
     return retried;
   };
@@ -255,5 +255,6 @@ function statedOutputLimit(text: string, sent: number): number {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { isDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import { isOwnOutputAllowance } from "./default-output-allowance.js";
 import type { ModelRequest } from "./types.js";
+import { carrySentHeaders } from "./sent-key-mask.js";

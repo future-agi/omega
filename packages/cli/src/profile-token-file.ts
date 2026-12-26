@@ -1,7 +1,6 @@
 import { constants, realpathSync, statSync, type BigIntStats } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { cutForDisplay } from "./display-cut.js";
 import { hasPrivateFilePermissions } from "./private-file-permissions.js";
 import { ownField } from "./own-fields.js";
 
@@ -14,7 +13,8 @@ export interface ProfileTokenFileOptions { readonly profileHomes: readonly Profi
 
 /** Only fixed, terminal-safe rule sentences cross this boundary; never filesystem errors. */
 export class ProfileTokenFileError extends Error {
-  constructor(message: string) { super(cutForDisplay(message, 240)); }
+  // No cut for the display here: it would bring all of @omega/core into the commands that only read the saved profile.
+  constructor(message: string) { super(message); }
 }
 function refuse(message: string): never { throw new ProfileTokenFileError(message); }
 const DISTINCT_CREDENTIALS = "Profile token rule: tokenFile and controlPlaneTokenFile must identify different credentials.";

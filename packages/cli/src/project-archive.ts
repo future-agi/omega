@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, type DurableRunRecord, type JsonObject } from "@omega/core";
-import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
+import { stringifyForSaving, valuesToMaskWhenSaving } from "./saved-text-masking.js";
 import { projectChatConfigPath } from "./chat/config.js";
 import { peekChatSessions } from "./chat/session-controls.js";
 import { regExpTest } from "./own-fields.js";
@@ -125,7 +125,7 @@ function projectConfig(value: unknown, sourceRoot: string): Record<string, unkno
       selected[key] = sanitizeValue(child, sourceRoot, undefined, false);
     }
   }
-  return JSON.parse(stringifyRedacted(selected, [])) as Record<string, unknown>;
+  return JSON.parse(stringifyForSaving(selected, [])) as Record<string, unknown>;
 }
 
 function archiveMetadata(record: DurableRunRecord, sourceRoot: string): JsonObject {
@@ -176,7 +176,7 @@ function archiveRecord(record: DurableRunRecord, sourceRoot: string): DurableRun
     metadata: archiveMetadata(record, sourceRoot),
     checkpoints: [],
   };
-  return JSON.parse(stringifyRedacted(JSON.parse(JSON.stringify(value)), [])) as DurableRunRecord;
+  return JSON.parse(stringifyForSaving(JSON.parse(JSON.stringify(value)), [])) as DurableRunRecord;
 }
 
 async function exists(file: string): Promise<boolean> {
@@ -243,7 +243,7 @@ export async function exportProjectArchive(
     .slice(0, MAX_SESSIONS)
     .map((record) => archiveRecord(record, root));
   const config = await readProjectConfig(root, root);
-  const values = await knownSecretValues(process.env);
+  const values = await valuesToMaskWhenSaving(process.env);
   const archive: ProjectArchive = {
     protocol: PROJECT_ARCHIVE_PROTOCOL,
     createdAt: new Date().toISOString(),
@@ -251,7 +251,7 @@ export async function exportProjectArchive(
     ...(config === undefined ? {} : { config }),
     sessions,
   };
-  const text = stringifyRedacted(archive, values, 2);
+  const text = stringifyForSaving(archive, values, 2);
   await writeFile(output, `${text}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
   await chmod(output, 0o600).catch(() => undefined);
   return { archive: output, sessions: sessions.length };

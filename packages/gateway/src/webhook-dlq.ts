@@ -20,6 +20,11 @@ export interface WebhookReplayGuard {
    * `false` if this delivery is an active replay within its retention window.
    */
   checkAndRecord(key: string, ttlMs?: number): boolean;
+  /**
+   * Forgets `key`. The registry calls it when it did not accept the delivery (a 4xx or 5xx answer, or a throw), so the
+   * platform's next try runs. Without it, that try is refused as a replay.
+   */
+  forget?(key: string): void;
   /** Number of active (non-expired) entries currently tracked. */
   size(): number;
   clear(): void;
@@ -70,6 +75,9 @@ export function createMemoryReplayGuard(options: MemoryReplayGuardOptions = {}):
       const retention = ttlMs !== undefined && Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : defaultTtlMs;
       entries.set(key, currentMs + retention);
       return true;
+    },
+    forget(key: string): void {
+      entries.delete(key);
     },
     size(): number {
       prune(now());

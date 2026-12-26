@@ -210,7 +210,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const laneHooks = options.getSocietyTaskTreeHooks?.();
     const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: `task-tree:${input.node.id}` });
     const result = await runSocietyChatTurn({
-      text: input.task,
+      text: input.task, ...(options.plainNotes === true ? { plainNotes: true } : {}),
       successCriteria: input.node.successCriteria,
       provider: budgetedProvider,
       getWorkBlockReason,
@@ -251,7 +251,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
             },
           }
         : {}),
-      summary: result.text.slice(0, 500),
+      summary: textStart(result.text, 500),
       tree: {
         ...(result.tree.rootId !== undefined ? { rootId: result.tree.rootId } : {}),
         totalAgents: result.tree.totalAgents,
@@ -293,7 +293,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     };
     const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: "task-tree:elastic" });
     const result = await runElasticSocietyChatTurn({
-      text: input.text,
+      text: input.text, ...(options.plainNotes === true ? { plainNotes: true } : {}),
       provider: budgetedProvider,
       ...(spend !== undefined ? { spend } : {}),
       ...(signal !== undefined ? { signal } : {}),
@@ -522,4 +522,11 @@ export interface CreateChatAutonomyToolsOptions {
    * or off, the turn's options are as without it. `delegate_to_society` does not read it.
    */
   readonly getSocietyMemberCopies?: () => Pick<SocietyChatTurnInput, "memberCopies" | "maxConcurrentSubtasks" | "integratorMode" | "workspaceRoot" | "confirmMemberCopies"> | undefined;
+}
+import { textStart } from "../society/text-start.js";
+
+/** Declared here so the cited lines above keep their numbers. */
+export interface CreateChatAutonomyToolsOptions {
+  /** A person reads this chat at a terminal: the notes under a team's answer are the plain ones. */
+  readonly plainNotes?: boolean;
 }

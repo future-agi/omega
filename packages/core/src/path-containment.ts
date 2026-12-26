@@ -1,20 +1,26 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { isNormalizedInside } from "./containment-lookup.js";
+import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 
 /**
  * Normalize a path for containment comparisons without changing the filesystem path used for I/O.
  * Windows accepts several spellings for the same filesystem path; native realpath calls below are
- * also used when available to resolve aliases such as 8.3 names and junctions.
+ * also used when available to resolve aliases such as 8.3 names and junctions, except for a path on
+ * another computer that is not on the share of an `opened` folder.
  */
 export function normalizePathForContainment(
   value: string,
   platform: NodeJS.Platform = process.platform,
+  opened: readonly string[] = [],
 ): string {
   if (platform !== "win32") return path.normalize(value);
 
-  const withoutPrefix = stripWindowsDevicePrefix(value.replaceAll("/", "\\"));
+  const withoutPrefix = withoutDevicePrefix(value.replaceAll("/", "\\"));
   const canonical =
-    platform === process.platform ? realpathWithNearestExistingAncestor(withoutPrefix) : undefined;
+    platform === process.platform
+      ? realpathWithNearestExistingAncestor(withoutPrefix, opened)
+      : undefined;
   return path.win32.normalize(canonical ?? withoutPrefix).toLowerCase();
 }
 
@@ -27,15 +33,10 @@ export function isPathInsideRoot(
   candidate: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  const normalizedRoot = normalizePathForContainment(root, platform);
-  const normalizedCandidate = normalizePathForContainment(candidate, platform);
-  const pathApi = platform === "win32" ? path.win32 : path;
-  const separator = platform === "win32" ? "\\" : path.sep;
-  const rootName = pathApi.parse(normalizedRoot).root;
-  return normalizedRoot === rootName
-    ? normalizedCandidate.startsWith(normalizedRoot)
-    : normalizedCandidate === normalizedRoot ||
-        normalizedCandidate.startsWith(`${normalizedRoot}${separator}`);
+  const normalizedRoot = normalizePathForContainment(root, platform, [root]);
+  const opened = [root, normalizedRoot];
+  const normalizedCandidate = normalizePathForContainment(candidate, platform, opened);
+  return isNormalizedInside(normalizedRoot, normalizedCandidate, platform);
 }
 
 /** Returns true only for a non-root descendant of root. */
@@ -45,22 +46,16 @@ export function isPathStrictlyInsideRoot(
   platform: NodeJS.Platform = process.platform,
 ): boolean {
   if (!isPathInsideRoot(root, candidate, platform)) return false;
-  return (
-    normalizePathForContainment(root, platform) !== normalizePathForContainment(candidate, platform)
-  );
+  const normalizedRoot = normalizePathForContainment(root, platform, [root]);
+  const opened = [root, normalizedRoot];
+  return normalizedRoot !== normalizePathForContainment(candidate, platform, opened);
 }
 
-function stripWindowsDevicePrefix(value: string): string {
-  if (value.startsWith("\\\\?\\UNC\\")) return `\\\\${value.slice("\\\\?\\UNC\\".length)}`;
-  if (value.startsWith("\\\\?\\")) return value.slice("\\\\?\\".length);
-  if (value.startsWith("\\\\.\\UNC\\")) return `\\\\${value.slice("\\\\.\\UNC\\".length)}`;
-  if (value.startsWith("\\\\.\\") && /^[A-Za-z]:\\/.test(value.slice("\\\\.\\".length))) {
-    return value.slice("\\\\.\\".length);
-  }
-  return value;
-}
-
-function realpathWithNearestExistingAncestor(value: string): string | undefined {
+function realpathWithNearestExistingAncestor(
+  value: string,
+  opened: readonly string[],
+): string | undefined {
+  if (lookupSpelling(value, opened) === undefined) return undefined;
   const suffix: string[] = [];
   let current = value;
   for (;;) {

@@ -11,14 +11,14 @@ import {
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
-import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
+import { DECLINED_WRITE_REFUSAL_PREFIX, LocalOnlyError, ModelRequestTooLargeError } from "@omega/core";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   CLASSIFIED_TURN_FAILURE_HEADLINES,
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
-  isTlsCertificateVerificationError,
+  isTlsCertificateVerificationError, withoutQuotedText,
   providerTurnDiagnostic,
   providerUsageStatusFromError,
 } from "../auth-error-hint.js";
@@ -29,20 +29,18 @@ import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
 import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
+import { type ChatHardBudgetExceededError, findChatHardBudgetExceededError, formatBudgetUsd } from "../hard-budget.js";
+import { SANDBOX_TURN_HEADLINE, SPEND_CAP_TURN_HEADLINES, UNKNOWN_MODEL_TURN_HEADLINE, verificationExhaustedHeadline } from "./turn-headline-texts.js";
 
-export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
-export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
+export {
+  SANDBOX_TURN_HEADLINE,
+  SPEND_CAP_TURN_HEADLINES,
+  UNKNOWN_MODEL_TURN_HEADLINE,
+  VERIFICATION_EXHAUSTED_HEADLINE_RE,
+  verificationExhaustedHeadline,
+  type VerificationExhaustedHeadline,
+} from "./turn-headline-texts.js";
 export const CONTEXT_LENGTH_TURN_HEADLINE = "Message stopped: the model context is full.";
-
-// This template interpolates only the producer's digit-only repair count, never a provider detail.
-export const VERIFICATION_EXHAUSTED_HEADLINE_RE = Object.freeze(
-  /^Message stopped: an independent check rejected the final answer after (\d+) repair attempts?\.$/u,
-);
-export type VerificationExhaustedHeadline =
-  `Message stopped: an independent check rejected the final answer after ${number} repair ${"attempt" | "attempts"}.`;
-export function verificationExhaustedHeadline(retries: string): VerificationExhaustedHeadline {
-  return `Message stopped: an independent check rejected the final answer after ${retries} repair ${retries === "1" ? "attempt" : "attempts"}.` as VerificationExhaustedHeadline;
-}
 
 const TUI_TURN_CODE = "TUI-TURN-001";
 
@@ -79,12 +77,39 @@ function isContextLengthError(error: unknown, message: string): boolean {
     : /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/iu.test(message);
 }
 
+/** What `--max-budget-usd` stopped, and how to go on. The cap lasts as long as this chat is open. */
+function spendCapCopy(cap: ChatHardBudgetExceededError): string {
+  const limit = formatBudgetUsd(cap.budgetUsd);
+  const spent = formatBudgetUsd(cap.spentUsd);
+  const reopen = "close this chat and start it again as you did before, with --continue";
+  const [why, next] = {
+    "used-up": [
+      `Spent ${spent} of the ${limit} set with --max-budget-usd. No more model calls are made in this chat.`,
+      `To go on: ${reopen} and a new --max-budget-usd <amount>. The new cap counts from zero.`,
+    ],
+    "route-unpriced": [
+      `The ${limit} cap set with --max-budget-usd needs a model with a known price. The call was not made.`,
+      `To go on: choose another model with /model, or ${reopen} and without --max-budget-usd.`,
+    ],
+    "cost-unknown": [
+      `The provider's last answer came without a cost that counts toward the ${limit} cap, so no more model calls are made in this chat.`,
+      `To go on: ${reopen} and without --max-budget-usd, or with a model that reports its usage.`,
+    ],
+  }[cap.stop];
+  return [SPEND_CAP_TURN_HEADLINES[cap.stop], why, next, `[${TUI_TURN_CODE}]`].join("\n");
+}
+
 /**
  * Classified turn-failure copy: stable code, plain-words cause, one next step,
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
  * quota, rate-limit, network) plus the TUI code.
  */
 export function formatTuiTurnError(error: unknown): string {
+  if (error instanceof LocalOnlyError) {
+    return ["Message blocked before it was sent.", `Why: ${safeTuiDetailText(error.message)}`, `[${TUI_TURN_CODE}]`].join("\n");
+  }
+  const cap = findChatHardBudgetExceededError(error);
+  if (cap !== undefined) return spendCapCopy(cap);
   if (isGatewayInsufficientCreditsError(error)) {
     return [
       `Insufficient Future AGI Gateway credits (balance: $${error.balanceUsd.toFixed(4)}, required: $${error.requiredUsd.toFixed(4)}).`,
@@ -93,7 +118,7 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   const cause = causeText(error);
-  const diagnostic = providerTurnDiagnostic(error);
+  const diagnostic = providerTurnDiagnostic(error, `${withoutQuotedText(cause)} ${providerReason(error)}`);
   const addDiagnostic = (text: string): string => {
     if (diagnostic === undefined) return text;
     const detailsMarker = "\nDetails withheld.";
@@ -151,7 +176,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${addDiagnostic(decorateTurnError(cause, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`;
+  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -166,7 +191,7 @@ const TUI_CRASH_CODE = "TUI-CRASH-001";
 export function formatTuiRenderCrash(error: unknown): string {
   return [
     "The chat UI hit an internal error and had to exit.",
-    "Fix: start omega again; if it repeats, type /bug to report it.",
+    "Fix: start omega again; if it repeats, run `omega chat --no-tui` and type /bug there to report it.",
     `details: ${causeText(error)}`,
     `[${TUI_CRASH_CODE}]`
   ].join("\n");
@@ -317,7 +342,18 @@ const SKIPPED_RE = /^Tool call skipped:\s/u;
  * messages — `Sandbox byte-read maxBytes must be…`, `Sandbox destination already exists…`,
  * `Sandbox copy source is a directory…` — are genuine failures and keep the failure card.
  */
-const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
+const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy forbids\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
+
+/** A sandbox rule that kept a READ outside the folder: the only refusal a granted read directory can change. */
+const SANDBOX_READ_OUTSIDE_RE = /^Sandbox path escapes root\b/u;
+const WRITING_OR_COMMAND_TOOL_RE = /write|edit|patch|delete|move|copy|shell|exec|bash/iu;
+
+/** `sandboxNetworkRefusedError` (core): the host cannot enforce the network rule, so no command was started. */
+const SANDBOX_NETWORK_REFUSED_RE = /^Sandbox network '(none|egress)' cannot be enforced\b/u;
+
+/** The approval gate's refusals by rule, which no person answered (approval-gate.ts). */
+const PROFILE_REFUSED_RE = /^Blocked by permission profile "([^"]*)"/u;
+const MANAGED_REFUSED_RE = /^(?:Blocked by managed settings: |Tool "[^"]*" denied: managed settings\b)/u;
 
 const TUI_TOOL_DECLINED_CODE = "TUI-TOOL-002";
 const TUI_TOOL_DECLINED_WRITE_CODE = "TUI-TOOL-005";
@@ -327,6 +363,10 @@ const TUI_TOOL_NO_ANSWER_CODE = "TUI-TOOL-006";
 const TUI_TOOL_PLAN_MODE_CODE = "TUI-TOOL-007";
 const TUI_TOOL_TRUST_WITHHELD_CODE = "TUI-TOOL-008";
 const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
+const TUI_TOOL_HOOK_CODE = "TUI-TOOL-011";
+const TUI_TOOL_RULE_CODE = "TUI-TOOL-012";
+const TUI_TOOL_NETWORK_RULE_CODE = "TUI-TOOL-013";
+const TUI_TOOL_RAN_THEN_REFUSED_CODE = "TUI-TOOL-014";
 
 /**
  * The choice that allows a declined tool the next time its card shows. An orchestration-script card offers once or
@@ -334,6 +374,18 @@ const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
  */
 function declinedAllowChoice(toolName: string): string {
   return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose once or session";
+}
+
+/**
+ * The next step on a tool's FAILURE card, by cause. A bad selector, a missing file or an error the MCP server
+ * itself reported has none to add: the reason is the whole answer, and connection advice sent people to the wrong place.
+ */
+export function toolFailureNextStep(error: string): string | undefined {
+  if (/\b(?:EACCES|EPERM)\b/u.test(error)) return "The operating system refused access. Check the permissions of that file or folder.";
+  // A slow local command also says "timed out"; only a timed-out connection is about the network.
+  return isNetworkError(error.replace(/(?<!\bconnect(?:ion)? )\btimed out\b/giu, ""))
+    ? "Check the connection and configuration, then retry."
+    : undefined;
 }
 
 /**
@@ -358,8 +410,17 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // attempt goes back through the approval gate (declined-write-ledger.ts) — a prompt, unless the
   // chosen /mode auto-approves that kind of action. So the card says exactly that, and says how.
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
+    // A test run or a script is refused because its writes are unknown, not because it named the declined path.
+    const unproven = error.includes("can't prove this command avoids");
+    if (error.includes("a rule (a permission profile or managed settings) refused a write to")) {
+      return [
+        `Tool ${toolName} was refused — a rule refused a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+        detail,
+        "Nothing was written. The rule comes from the permission profile or the managed settings and stays in force. After your next message, commands go back through the approval gate."
+      ].join("\n");
+    }
     return [
-      `Tool ${toolName} was refused — you declined a write to this path earlier in this turn. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+      `Tool ${toolName} was refused — you declined a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,
       "Nothing was written. Send a new message asking for it and the write goes back through the approval gate (it asks you, unless your /mode auto-approves it); /mode full-access lifts every gate."
     ].join("\n");
@@ -424,10 +485,47 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // and configuration". Nothing was wrong with the connection; a rule did exactly what it exists to
   // do, and the two commands that can change that rule are the ones worth naming.
   if (SANDBOX_DENIED_RE.test(error)) {
+    const readGrantHelps = SANDBOX_READ_OUTSIDE_RE.test(error) && !WRITING_OR_COMMAND_TOOL_RE.test(toolName);
     return [
-      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
+      // Only the gate's own refusal comes before any card. The sandbox can also refuse after the operator said yes.
+      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it${error.endsWith(SANDBOX_REFUSED_BEFORE_PROMPT) ? " before any approval prompt, so you were not asked and it did not run" : ", which an approval cannot change, and it did not run"}. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
-      "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
+      `Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run${readGrantHelps ? ", or /sandbox-add-read-dir <path> to grant a directory it may read" : ""}.`
+    ].join("\n");
+  }
+  // The rest of the rules that stop a tool before it starts. The fix comes last in the reason, after a long probe
+  // report, so it gets its own line and is not cut.
+  const network = SANDBOX_NETWORK_REFUSED_RE.exec(error);
+  if (network !== null) {
+    const [why = "", ...fix] = error.replace(SANDBOX_REFUSED_BEFORE_PROMPT, "").trimEnd().split(" Fix: ");
+    return [
+      `Tool ${toolName} was not run — ${network[1] === "none" ? "the sandbox network is off" : "the sandbox limits commands to an allowed list of hosts"}, and this computer can't enforce that for a command. [${TUI_TOOL_NETWORK_RULE_CODE}]`,
+      safeTuiDetailText(why),
+      ...(fix.length > 0 ? [`Fix: ${safeTuiDetailText(fix.join(" Fix: "), Number.POSITIVE_INFINITY)}`] : []),
+      "Nothing failed and nothing was changed. Start the chat with --sandbox-network full to run commands without this rule; that does not lift a rule of managed settings or of this project."
+    ].join("\n");
+  }
+  const managedHook = error.startsWith(MANAGED_HOOK_REFUSAL_PREFIX);
+  if (managedHook || error.startsWith(HOOK_REFUSAL_PREFIX)) {
+    return [
+      `Tool ${toolName} was not run — a hook refused it. [${TUI_TOOL_HOOK_CODE}]`,
+      safeTuiDetailText(error, Number.POSITIVE_INFINITY),
+      managedHook ? "Nothing failed. Ask whoever manages these settings if you need it." : "Nothing failed. The rule is in this folder's .omega/hooks.json."
+    ].join("\n");
+  }
+  const profile = PROFILE_REFUSED_RE.exec(error);
+  if (profile !== null) {
+    const name = safeTuiDetailText(profile[1] ?? "");
+    return [
+      `Tool ${toolName} was not run — the permission profile "${name}" does not allow it. [${TUI_TOOL_RULE_CODE}]`,
+      `Nothing failed and nothing was changed. /permission-profile show ${name} lists its rules, and /permission-profile use <name> switches to another one.`
+    ].join("\n");
+  }
+  if (MANAGED_REFUSED_RE.test(error)) {
+    return [
+      `Tool ${toolName} was not run — the managed settings on this computer do not allow it. [${TUI_TOOL_RULE_CODE}]`,
+      detail,
+      "Nothing failed and nothing was changed. Ask whoever manages these settings if you need it."
     ].join("\n");
   }
   // the approval gate refused an orchestration script before or instead of its card (script_too_large,
@@ -441,4 +539,74 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
     ].join("\n");
   }
   return undefined;
+}
+
+/**
+ * The card of a command that ran and that the sandbox objected to afterwards (core `SandboxProtectedPathMutationError`).
+ * It is a failure, and what the command changed is on disk, so it never says "did not run" or "nothing was changed".
+ */
+export function formatTuiToolRanThenRefused(toolName: string, error: string): string {
+  const putBack = error.includes("; reverted to its contents before the command)");
+  return [
+    `Tool ${toolName} ran, and the sandbox then reported a protected path. [${TUI_TOOL_RAN_THEN_REFUSED_CODE}]`,
+    safeTuiDetailText(error),
+    `${putBack ? "That path was put back. Everything else the command changed stays." : "What the command changed stays."} Check its changes before you go on. Type /sandbox to see what this session may read, write and run.`
+  ].join("\n");
+}
+
+/**
+ * What a provider's reply says about the failure, from anywhere in it: its codes, the names of the quotas Google counts,
+ * and its own sentence. Nothing else, because the rest can be the model's or the person's own words. Only for choosing
+ * the copy; it is not masked.
+ */
+function providerReason(error: unknown): string {
+  const body = regExpExec(/\d{3}\s*(\{.*\}|\[.*\])/su, error instanceof Error ? error.message : String(error))?.[1];
+  if (body === undefined) return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return "";
+  }
+  const outer: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const field = (value: unknown, key: string): unknown => (value === null || value === undefined ? undefined : ownField(value, key));
+  const codes = [outer, field(outer, "error")].flatMap((part) => ["code", "type", "status"].map((key) => field(part, key)));
+  const quotas = regExpMatchAll(body, /"quotaId"\s*:\s*"([^"]*)"/gu).map((match) => match[1]);
+  return withoutQuotedText([...codes, ...quotas, vendorReplyMessage(parsed)].filter((part) => typeof part === "string" || typeof part === "number").join(" "));
+}
+
+// Last, so the documented line numbers above stay right.
+import { vendorReplyMessage } from "../../model-network-error.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";
+
+/** Whether the text printed on exit holds the command that opens this chat again. */
+export function namesResumeCommand(exitText: string): boolean {
+  return exitText.includes("resume: ");
+}
+
+/**
+ * The card (and, where the card goes away with the alternate screen, the printed text) of a chat that had to close
+ * because it could not be drawn. The command itself is printed right below by the exit text, on a line of its own, so
+ * no border or line break gets into a copy of it.
+ */
+export function formatChatClosedByCrash(detail: unknown, saved: boolean): string {
+  return [
+    "The chat screen hit an internal error, so Omega had to close this chat.",
+    `${saved ? "The chat is saved. " : ""}An answer that was still running has stopped.`,
+    saved
+      ? "To go on, run the resume command below. If the chat closes again, add --no-tui to that command and type /bug to report it."
+      : "Fix: start omega again. If it closes again, start it with --no-tui and type /bug to report it.",
+    `details: ${causeText(detail)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
+}
+
+/** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
+export function formatTuiBackgroundError(error: unknown): string {
+  return [
+    "An internal error happened in the background. The chat goes on.",
+    "If something no longer works, type /exit and open the chat again with: omega chat --continue. If it repeats, type /bug to report it.",
+    `details: ${causeText(error)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
 }

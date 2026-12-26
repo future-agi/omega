@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadChatConfig } from "../chat/config.js";
-import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
+import { chosenShell, collectDoctorChecks, commandOnPath, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorCheckResult } from "./checks.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
+// A broken config makes doctor load this; from source the first load alone takes seconds, so it is not in a test's time.
+import "../update/update-command.js";
 
 /**
  * Findings 7/26 — the doctor must measure the SAME config shape the chat loader prefers:
@@ -18,8 +20,8 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-home-"));
     mkdirSync(path.join(workspace, ".omega"), { recursive: true });
   });
   afterEach(() => {
@@ -56,6 +58,15 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
     expect(echoTrap.measured).toContain("echo");
   });
 
+  it("reads the web_fetch provider from the environment and from the chat config", () => {
+    const row = (extra: Record<string, string> = {}): string | undefined =>
+      collectDoctorChecks({ ...env(), ...extra }, workspace).results.find((r) => r.id === "web-fetch")?.measured;
+    expect(row()).toBe("active: Native HTTP");
+    expect(row({ OMEGA_FETCH_PROVIDER: "firecrawl", FIRECRAWL_API_KEY: "fixture-key" })).toBe("active: Firecrawl");
+    writeConfig({ chat: { fetchProvider: "firecrawl" } });
+    expect(row()).toBe("active: Native HTTP — set FIRECRAWL_API_KEY for Firecrawl.");
+  });
+
   it("flat top-level shape is still measured (loader parity both ways)", () => {
     writeConfig({ backend: "echo", model: "echo" });
     expect(loadChatConfig(workspace, env()).backend).toBe("echo");
@@ -75,8 +86,8 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
 
 describe("collectDoctorChecks counts API-key env vars as a connection (same fallback as `omega auth status`)", () => {
   it("OPENAI_API_KEY with an empty OMEGA_HOME is connected, not 'none connected'", () => {
-    const home = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-"));
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-ws-"));
+    const home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-envkey-"));
+    const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-envkey-ws-"));
     try {
       const bare = collectDoctorChecks({ OMEGA_HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "credentials");
       expect(bare?.measured).toBe("none connected");
@@ -101,8 +112,8 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-rows-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-rows-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-rows-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-rows-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });
@@ -143,7 +154,7 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     const { code, out } = await run([], { ANTHROPIC_API_KEY: "sk-ant-doctor-fixture-only-0000" });
     expect(code).toBe(0);
     expect(out.split("\n")).toContain(
-      "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live"
+      "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live"
     );
     expect(out).not.toContain("connected: anthropic");
     expect(out).not.toContain("sk-ant-doctor-fixture-only-0000");
@@ -246,8 +257,8 @@ describe("omega doctor --online verifies API keys and plain doctor never says 'a
   let workspace: string;
   let home: string;
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-online-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-online-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });
@@ -317,5 +328,54 @@ describe("omega doctor --online verifies API keys and plain doctor never says 'a
     expect(code).toBe(0);
     expect(out).toContain("could not verify (offline)");
     expect(out).not.toContain("✓ all good");
+  });
+});
+
+describe("commandOnPath", () => {
+  const windows = (env: NodeJS.ProcessEnv, ...files: string[]) => (command: string): boolean =>
+    commandOnPath(command, env, "win32", (file) => files.some((known) => known.toLowerCase() === file.toLowerCase()));
+  const Path = "C:\\Program Files\\Git\\cmd;C:\\nodejs\\";
+
+  it("finds Windows programs by their name without the extension", () => {
+    const found = windows({ Path, PATHEXT: ".COM;.EXE;.BAT;.CMD" }, "C:\\Program Files\\Git\\cmd\\git.exe", "C:\\nodejs\\node.exe", "C:\\nodejs\\npx.cmd");
+    expect(["git", "node", "npx", "npx.cmd", "NODE.EXE"].map(found)).toEqual([true, true, true, true, true]);
+    expect(["bash", "node.cmd", "", "  "].map(found)).toEqual([false, false, false, false]);
+  });
+  it("uses the PATHEXT of the environment, and the Windows default without one", () => {
+    expect(windows({ PATH: Path }, "C:\\nodejs\\node.exe")("node")).toBe(true);
+    expect(windows({ PATH: Path, PATHEXT: ".PS1" }, "C:\\nodejs\\node.exe")("node")).toBe(false);
+    expect(windows({ PATH: Path, PATHEXT: ".PS1" }, "C:\\nodejs\\node.ps1")("node")).toBe(true);
+  });
+  it("does not take a file without an extension for a Windows program", () => {
+    expect(windows({ Path }, "C:\\nodejs\\npx")("npx")).toBe(false);
+  });
+  it("finds a full path with and without its extension", () => {
+    const found = windows({ Path: "" }, "D:\\my tools\\server.cmd");
+    expect(["D:\\my tools\\server.cmd", "D:/my tools/server", "D:\\my tools\\server"].map((command) => found(command.replaceAll("/", "\\")))).toEqual([true, true, true]);
+    expect(found("D:\\my tools\\other")).toBe(false);
+  });
+  it("does not take a program in the current folder for an installed one", () => {
+    const anywhere = (command: string, PATH: string): boolean => commandOnPath(command, { PATH }, "win32", (file) => !/^[A-Z]:/.test(file));
+    for (const list of ["", ";", ".", ".;tools;C:\\nodejs"]) expect(anywhere("git", list), list).toBe(false);
+  });
+  it("looks for the exact name on other systems", () => {
+    const found = (command: string): boolean => commandOnPath(command, { PATH: "/usr/bin", PATHEXT: ".EXE" }, "linux", (file) => file === "/usr/bin/git" || file === "/usr/bin/node.EXE");
+    expect([found("git"), found("node"), found("/usr/bin/git")]).toEqual([true, false, true]);
+  });
+});
+
+describe("chosenShell", () => {
+  it("accepts what chat accepts and names what it refuses", () => {
+    const missing = path.join(tmpdir(), "no-such-folder", "bash");
+    expect(chosenShell({ OMEGA_SHELL: " pwsh ", PATH: "" })).toMatchObject({ error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: expect.stringContaining("OMEGA_SHELL") });
+    expect(chosenShell({ OMEGA_SHELL: missing, PATH: "" })).toMatchObject({ error: `OMEGA_SHELL is ${missing}, which was not found` });
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-doctor-shell-"));
+    try {
+      const executable = path.join(folder, "bash");
+      writeFileSync(executable, "", { mode: 0o755 });
+      expect(chosenShell({ OMEGA_SHELL: executable, PATH: "" })).toEqual({ executable });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

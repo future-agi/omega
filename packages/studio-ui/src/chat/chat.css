@@ -54,6 +54,8 @@
   white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 14px; border-radius: var(--radius-lg); line-height: 1.55;
   background: var(--surface); border: 1px solid var(--border);
 }
+/* A reply keeps the size of the messages around it. */
+.chat-bubble .markdown { font-size: inherit; line-height: inherit; }
 .chat-user .chat-bubble { background: var(--primary-soft); border-color: var(--primary-line); }
 .chat-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 /* An answered ask's answer, one line under its row (the full answer in its title). */
@@ -159,6 +161,12 @@
 .chat-decision .decision-foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); padding-block: 6px; }
 .chat-decision .decision-foot textarea { min-height: 38px; field-sizing: content; max-height: 120px; }
 .chat-decision .decision-foot > .decision-respond-actions { margin-top: 0; }
+/* In a low window (a small phone, a phone with its keyboard up) the head and the foot together are taller than the card's view, so
+   stuck there they hid the call's arguments and Edit arguments whatever the scroll. There the card scrolls as one. */
+@media (max-height: 640px), (max-width: 599px) and (max-height: 760px) {
+  .chat-decision { scroll-padding: 12px 0; }
+  .chat-decision .decision-head, .chat-decision .decision-foot { position: static; }
+}
 
 @media (prefers-reduced-motion: reduce) { .chat-message .chat-action { transition: none; } }
 

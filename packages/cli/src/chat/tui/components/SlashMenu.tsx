@@ -15,6 +15,7 @@ import {
 import { buildSlashCommandPreview, slashCommandArgumentHint, type SlashCommandPreviewRow } from "../slash-command-preview.js";
 import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashCommandPreviewPanel.js";
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
+import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashArgChoices } from "../slash-args.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -25,7 +26,9 @@ import type { ReactNode } from "react";
 export interface SlashMenuEntry {
   readonly name: string;
   readonly summary: string;
-  readonly source?: "builtin" | "project";
+  readonly source?: "builtin" | "project" | "own";
+  /** The row `/omega:pr` is found by `/pr` too. */
+  readonly builtinName?: string;
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -217,13 +220,14 @@ export function filterSlashEntries(
     if (entry.isAlias === true) {
       return; // canonical entries match through their aliases list instead
     }
-    const name = entry.name.toLowerCase();
+    const name = (token.startsWith("/omega") ? entry.name : entry.builtinName ?? entry.name).toLowerCase();
+    const shift = entry.name.length - name.length;
     const recency = recencyOf(options.recency, entry);
     const push = (tier: number, matchKind: SlashMatchKind, matchPositions: readonly number[], fuzzy = 0): void => {
       scored.push({ entry: { ...entry, matchKind, matchPositions }, tier, fuzzy, recency, index });
     };
     if (name.startsWith(token)) {
-      push(name === token ? 0 : 1, name === token ? "exact" : "prefix", prefixPositions(query.length, 1));
+      push(name === token ? 0 : 1, name === token ? "exact" : "prefix", prefixPositions(query.length, 1 + shift));
       return;
     }
     if ((entry.aliases ?? []).some((alias) => alias.toLowerCase().startsWith(token))) {
@@ -232,7 +236,7 @@ export function filterSlashEntries(
     }
     const byName = name.startsWith("/") ? fuzzyMatch(query, name.slice(1)) : undefined;
     if (byName !== undefined) {
-      push(3, "fuzzy", byName.positions.map((position) => position + 1), byName.score);
+      push(3, "fuzzy", byName.positions.map((position) => position + 1 + shift), byName.score);
       return;
     }
     const byAlias = (entry.aliases ?? [])
@@ -255,20 +259,28 @@ export function filterSlashEntries(
   // `/handoff` ("continuation" / "someone else can continue it") — the salvage hint is a first-class verb.
   const hasExactNameMatch = scored.some((item) => item.tier === 0);
   const hasNameMatch = scored.some((item) => item.tier <= 2);
+  const own = scored.some((item) => item.tier === 0 && item.entry.source === "own");
+  const ranBefore = own ? undefined : SLASH_NAMES_THAT_RAN_ANOTHER.get(token);
+  // Letters that fit an older command keep running it: a newer one stands behind, however well it fits.
+  const age = (item: Scored): number =>
+    item.tier === 0
+      ? own && item.entry.source !== "own" ? 1 : 0
+      : (item.tier === 4 ? 3 : 1) + (SLASH_LISTED_AFTER_1_9_0.has(item.entry.builtinName ?? item.entry.name) ? 1 : 0);
   const matches = (hasExactNameMatch
-    ? scored.filter((item) => item.tier === 0)
+    ? scored.filter((item) => item.tier === 0 || item.entry.name === ranBefore)
     : hasNameMatch
       ? scored.filter((item) => item.tier <= 2)
       : scored)
     .sort((a, b) =>
-      a.tier - b.tier
+      age(a) - age(b)
+      || a.tier - b.tier
       || b.fuzzy - a.fuzzy
       || b.recency - a.recency
       || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry)
       || a.index - b.index)
     .map((item) => item.entry);
   const visible = matches.filter((entry) =>
-    slashDiscoveryVisibility(entry) !== "advanced" || entry.name.toLowerCase() === token
+    slashDiscoveryVisibility(entry) !== "advanced" || (entry.builtinName ?? entry.name).toLowerCase() === token
   );
   return visible.length > 0 ? visible : matches;
 }

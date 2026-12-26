@@ -12,7 +12,7 @@ export async function main() {
   const agent = new Agent({
     name: "Assistant",
     instructions: "Reply very concisely.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const session = new MemorySession();
 

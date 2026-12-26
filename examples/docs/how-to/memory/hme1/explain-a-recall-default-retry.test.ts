@@ -29,7 +29,7 @@ test("with the default retry, an agent's recall makes its selection call, then t
   const { result, requests } = await withReplay(
     { exchanges: [select, replyExchange(MODELS.openai, { text: "Page Dana Reyes." })] },
     () => runAgent(
-      { name: "On-call desk", instructions: "Answer from memory.", model: "openai:gpt-4o-mini", memory: policy },
+      { name: "On-call desk", instructions: "Answer from memory.", model: "openai:gpt-6-luna", memory: policy },
       question,
       { memory: store, run: { orgId: "acme", sessionId: "incident-7" } }
     )

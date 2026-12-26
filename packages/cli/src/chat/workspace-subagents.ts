@@ -1,8 +1,8 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, READY_MADE_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { installedPluginRoots } from "../plugin-runtime-roots.js";
 import { regExpTest } from "../own-fields.js";
 
@@ -104,7 +104,7 @@ function workspaceAgentIds(workspaceRoot: string): Set<string> {
     return ids;
   }
   for (const name of names) {
-    const descriptor = readWorkspaceSubagent(path.join(dir, name), (file) => readFileSync(file, "utf8"));
+    const descriptor = readWorkspaceSubagent(path.join(dir, name), readTextFileSync);
     if (descriptor !== undefined) ids.add(descriptor.id);
   }
   return ids;
@@ -113,7 +113,7 @@ function workspaceAgentIds(workspaceRoot: string): Set<string> {
 export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
   const dir = path.join(workspaceRoot, WORKSPACE_AGENTS_DIR);
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   const admitted: ChatSubAgentDescriptor[] = [];
   const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
   let names: readonly string[] = [];
@@ -146,9 +146,10 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
   return admitted;
 }
 
-/** The built-in subagents followed by the workspace's admitted ones. */
+/** The built-in subagents, the ready-made roles, then the workspace's admitted ones; a workspace role replaces the ready-made one with its id. */
 export function chatSubagentsFor(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
-  return [...CHAT_SUBAGENTS, ...loadWorkspaceSubagents(workspaceRoot, io)];
+  const own = loadWorkspaceSubagents(workspaceRoot, io);
+  return [...CHAT_SUBAGENTS, ...READY_MADE_SUBAGENTS.filter((role) => !own.some((agent) => agent.id === role.id)), ...own];
 }
 
 function readPluginMarkdownAgent(file: string, pluginId: string, readFile: (file: string) => string): ChatSubAgentDescriptor | undefined {
@@ -197,3 +198,6 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
     return undefined;
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

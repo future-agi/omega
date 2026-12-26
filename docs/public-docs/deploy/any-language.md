@@ -84,7 +84,7 @@ The deployment checker validates project paths and plans the image stages; it do
 <summary>Source</summary>
 
 - Manifest entries and bridge validation: `packages/studio-protocol/src/manifest.ts:149-214`; `packages/studio-protocol/src/manifest.ts:431-483`.
-- Project checking and relative bridge paths: `packages/agent-server/src/deploy/project-check.ts:78-157`; `packages/agent-server/src/deploy/project-check.ts:213-233`.
+- Project checking and relative bridge paths: `packages/agent-server/src/deploy/project-check.ts:78-157`; `packages/agent-server/src/deploy/project-check.ts:213-235`.
 - Bridge runtime contract: `packages/agent-server/src/deploy/dockerfile.ts:67-87`.
 
 </details>
@@ -140,7 +140,7 @@ Closing the transport is a cancellation signal to the process, not a way to inte
 
 - Loopback HTTP, bearer token, redirects, run stream, cancel and forget requests: `packages/studio-adapter-bridge/src/client.ts:104-577`.
 - Startup timeout and readiness/description sequence: `packages/studio-adapter-bridge/src/kind.ts:18-20`; `packages/studio-adapter-bridge/src/kind.ts:111-182`.
-- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:169-174`; `sdks/python/omega_bridge/bootstrap.py:397-439`.
+- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:170-175`; `sdks/python/omega_bridge/bootstrap.py:409-451`.
 
 </details>
 
@@ -241,7 +241,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
 - Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:671-686`.
-- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1782-1788`.
+- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1781-1787`.
 
 </details>
 
@@ -276,10 +276,10 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 <summary>Source</summary>
 
 - Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
-- Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:114-145`.
-- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:211-256`; `sdks/python/omega_bridge/bootstrap.py:376-481`.
-- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:488-546`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1502-1538`; `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:115-146`.
+- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:212-257`; `sdks/python/omega_bridge/bootstrap.py:387-493`.
+- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:500-559`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1515-1551`; `sdks/python/omega_bridge/registry.py:1391-1414`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 
@@ -324,7 +324,7 @@ Keep full process logs private when diagnosing a load error. The single-line dia
 <summary>Source</summary>
 
 - Entry load-error mapping: `packages/studio-adapter-bridge/src/kind.ts:92-101`; startup failures are bound in the protocol section.
-- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:2060-2148`; `packages/agent-server/src/deploy/local-docker.ts:2972-2991`.
+- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:2059-2147`; `packages/agent-server/src/deploy/local-docker.ts:2971-2990`.
 - Failing import and two-agent command: `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/billing_agent.py:1-6`; `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/omega.studio.json:1-12`.
 - The sample's restoration assertions are included in the acceptance driver bound above; they do not certify other failure cases.
 

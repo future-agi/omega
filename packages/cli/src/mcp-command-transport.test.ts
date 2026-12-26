@@ -50,6 +50,106 @@ describe("omega mcp transport options", () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it.each([
+    ["Authorization: Bearer abc=:=", { Authorization: "Bearer abc=:=" }],
+    ["X-API-Key:key-1", { "X-API-Key": "key-1" }],
+    ["X-API-Key=key:1", { "X-API-Key": "key:1" }],
+    ["X-Region=", { "X-Region": "" }]
+  ])("reads --header %s", async (header, headers) => {
+    for (const verb of [["add", "demo"], ["connect", "--name", "demo"]]) {
+      const { code, output } = await run([...verb, "--url", remoteUrl, "--header", header]);
+      expect(code).toBe(0);
+      expect(output).not.toContain("left out");
+      expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers[0].headers).toEqual(headers);
+    }
+  });
+
+  it.each([
+    ["docs", "https://h.example/mcp"],
+    ["-t", "http", "docs", "https://h.example/mcp"],
+    ["-s", "user", "-t", "http", "docs", "https://h.example/mcp"],
+    ["docs", "https://h.example/mcp", "-t", "http"]
+  ])("adds an address as a remote server: %s %s %s", async (...args) => {
+    const { code, output } = await run(["add", ...args]);
+    expect(code).toBe(0);
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([{ name: "docs", url: "https://h.example/mcp" }]);
+    expect(output).toContain("If the server asks you to sign in: omega mcp login docs\n");
+  });
+
+  it("reads -H after the address, and adds no sign-in line to a server with a key", async () => {
+    const { output } = await run(["add", "docs", "https://h.example/mcp", "-H", "X-API-Key: key-11111111"]);
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([
+      { name: "docs", url: "https://h.example/mcp", headers: { "X-API-Key": "key-11111111" } }
+    ]);
+    expect(output).not.toContain("omega mcp login");
+  });
+
+  it("leaves the flags of a local command alone", async () => {
+    await run(["add", "a", "npx", "-y", "pkg", "-t", "x", "https://h.example/mcp"]);
+    await run(["add", "-e", "K=v", "b", "docker", "run", "-e", "K", "image"]);
+    await run(["add", "--transport", "stdio", "c", "--", "npx", "-s", "https://h.example/mcp"]);
+    await run(["add", "d", "open", "https://h.example/mcp"]);
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([
+      { name: "a", command: "npx", args: ["-y", "pkg", "-t", "x", "https://h.example/mcp"] },
+      { name: "b", command: "docker", args: ["run", "-e", "K", "image"], env: { K: "v" } },
+      { name: "c", command: "npx", args: ["-s", "https://h.example/mcp"] },
+      { name: "d", command: "open", args: ["https://h.example/mcp"] }
+    ]);
+  });
+
+  it("without --transport, an address that ends in /sse also tries the SSE transport", async () => {
+    await run(["add", "old", "--url", remoteUrl]);
+    await run(["connect", "--name", "old2", "--url", `${remoteUrl}/?team=1`]);
+    await run(["add", "new", "--url", "https://h.example/assets"]);
+    await run(["add", "asked", "--url", remoteUrl, "--transport", "http"]);
+    const saved = JSON.parse(await readFile(configPath(), "utf8")).mcpServers as { name: string; transport?: string }[];
+    expect(saved.map(({ name, transport }) => [name, transport])).toEqual([["old", "auto"], ["old2", "auto"], ["new", undefined], ["asked", undefined]]);
+  });
+
+  it("refuses an address without https:// and offers the whole one", async () => {
+    for (const verb of [["add", "docs"], ["connect", "--name", "docs"]]) {
+      const { code, output } = await run([...verb, "--url", "mcp.example.com/mcp"]);
+      expect(code).toBe(2);
+      expect(output).toContain("Did you mean https://mcp.example.com/mcp ?");
+    }
+    expect((await run(["add", "docs", "--url", "docs"])).output).not.toContain("Did you mean");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it.each([" http://127.0.0.1:4401/ok", "http://127.0.0.1:4401/ok ", "http:127.0.0.1:4401/ok", "http:/127.0.0.1:4401/ok", "HTTP://127.0.0.1:4401/ok"])("takes every address the client can call, as typed: '%s'", async (url) => {
+    for (const verb of [["add", "docs"], ["connect", "--name", "docs"]]) {
+      expect((await run([...verb, "--url", url])).code).toBe(0);
+      expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([{ name: "docs", url }]);
+    }
+  });
+
+  it("add-json takes a remote server as vendors print it", async () => {
+    const added = await run(["add-json", "a", '{"type":"http","url":"https://h.example/mcp","headers":{"X-API-Key":"key-11111111","n":1}}']);
+    expect(added.code).toBe(0);
+    await run(["add-json", "-s", "user", "b", '{"type":"sse","url":"https://h.example/events"}']);
+    await run(["add-json", "c", '{"type":"streamable-http","url":"https://h.example/mcp"}']);
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([
+      { name: "a", url: "https://h.example/mcp", headers: { "X-API-Key": "key-11111111", n: "1" } },
+      { name: "b", url: "https://h.example/events", transport: "sse" },
+      { name: "c", url: "https://h.example/mcp" }
+    ]);
+    const refused = await run(["add-json", "d", '{"url":"h.example/mcp"}']);
+    expect(refused.code).toBe(2);
+    expect(refused.output).toContain('Nothing was added: "url" takes an http:// or https:// address. Did you mean https://h.example/mcp ?');
+  });
+
+  it("says that a header it cannot read was left out, and never shows it", async () => {
+    const { code, output } = await run(["add", "demo", "--url", remoteUrl, "--header", "key-without-a-name"]);
+    expect(code).toBe(0);
+    expect(output).toContain('1 --header left out: write it as --header "Name: value"');
+    expect(output).not.toContain("key-without-a-name");
+  });
+
+  it("an environment value keeps its colon and its first equals sign", async () => {
+    await run(["add", "local", "node", "--env", "URL:X=a:b=c"]);
+    expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers[0].env).toEqual({ "URL:X": "a:b=c" });
+  });
+
   it("shows SSE in the text list and reports each transport in the JSON list", async () => {
     for (const transport of ["sse", "auto", "http"]) {
       expect((await run(["add", transport, "--url", remoteUrl, "--transport", transport])).code).toBe(0);

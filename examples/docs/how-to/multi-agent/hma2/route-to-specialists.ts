@@ -17,7 +17,7 @@ const specialist = (id: string, instructions: string) => ({
   id,
   name: id,
   instructions,
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 
@@ -75,7 +75,7 @@ export const TICKETS = [
 ];
 
 export async function main(tickets = TICKETS) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of tickets) {
     const run = await app.runWorkflow(router, ticket);
@@ -120,7 +120,7 @@ export const modelRouter = defineWorkflow({
 });
 
 export async function routeByModel(tickets = TICKETS) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of tickets) {
     const run = await app.runWorkflow(modelRouter, ticket);

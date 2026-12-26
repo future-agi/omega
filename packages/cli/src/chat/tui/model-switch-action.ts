@@ -1,3 +1,4 @@
+import { ownField } from "../../own-fields.js";
 import { setProjectChatModelChoice } from "../config.js";
 import {
   cheaperAlternative,
@@ -15,17 +16,21 @@ import type {
 } from "./types.js";
 
 /**
- * W1-06 — a successful live switch also persists the choice to the project chat config (the same
- * writer the onboarding wizard was built around), so the NEXT launch starts on it. `savedForProject`
- * is set only when that write actually landed — the "(saved for this project)" receipt must be true.
+ * A model switch can be temporary for this TUI session or saved as the next project default.
+ * `savedForProject` remains for the existing receipt contract; `scope` makes the choice explicit.
  */
 export type TuiModelSwitchOutcome = TuiModelSwitchResult & {
   readonly savedForProject?: boolean;
+  readonly scope?: "session" | "project";
+  /** Omega's own backend that the provider's id is also a name of. A saved backend means that one, so nothing is saved. */
+  readonly alsoNameOf?: string;
 };
 
 export interface TuiModelSwitchPersistOptions {
   /** Absent (e.g. bare test mounts) → the switch stays session-only and nothing claims durability. */
   readonly workspaceRoot?: string;
+  /** Skip the project write for an explicit `/model … --session` or picker session-only choice. */
+  readonly sessionOnly?: boolean;
   /** Injectable for tests; defaults to the real project-config writer {@link setProjectChatModelChoice}. */
   readonly persistModelChoice?: (workspaceRoot: string, backend: string, model: string) => void;
 }
@@ -49,31 +54,46 @@ export type TuiModelSwitchAction =
 
 /**
  * The model name typed in `/model <query>` when the switch goes to another id (`fable` in `/model fable`, which
- * switches to claude-fable-5-1); `undefined` for a backend's default or a name that is the id itself.
+ * switches to claude-fable-5-2); `undefined` for a backend's default or a name that is the id itself.
  */
 export function typedModelName(query: string | undefined, modelId: string | undefined): string | undefined {
   const typed = query?.trim().split(/\s+/).pop();
   return modelId !== undefined && typed !== undefined && typed.length > 0 && typed !== modelId ? typed : undefined;
 }
 
+export interface TuiModelPickerQuery {
+  readonly target?: string;
+  readonly sessionOnly: boolean;
+}
+
+/** Parse the TUI-only persistence flag without making it part of a model id. */
+export function parseTuiModelPickerQuery(query: string | undefined): TuiModelPickerQuery {
+  const words = query?.trim().split(/\s+/u).filter(Boolean) ?? [];
+  const sessionOnly = words.includes("--session");
+  const target = words.filter((word) => word !== "--session").join(" ").trim();
+  return { sessionOnly, ...(target.length > 0 ? { target } : {}) };
+}
+
 /**
- * `requestedName` is the model name a person typed (`fable` for `/model fable`, which switches to claude-fable-5-1).
- * The controller keeps it beside the id, so the HUD reads `fable-5-1 (from fable)` as it does after `--model fable`.
+ * `requestedName` is the model name a person typed (`fable` for `/model fable`, which switches to claude-fable-5-2).
+ * The controller keeps it beside the id, so the HUD reads `fable-5-2 (from fable)` as it does after `--model fable`.
  */
 export function startTuiModelSwitch(
-  controller: Pick<ChatTuiController, "switchModel" | "selectModel" | "dispatchSlash">,
+  controller: Pick<ChatTuiController, "switchModel" | "selectModel" | "dispatchSlash" | "hasStartupFailure" | "retryStart">,
   vendor: string,
   modelId?: string,
   persist: TuiModelSwitchPersistOptions = {},
   requestedName?: string,
 ): TuiModelSwitchAction {
   if (controller.switchModel !== undefined) {
-    const switched = requestedName !== undefined
+    const switched = controller.hasStartupFailure?.() === true && controller.retryStart !== undefined
+      ? startRefusedSession(controller.retryStart.bind(controller), vendor, modelId)
+      : requestedName !== undefined
       ? controller.switchModel(vendor, modelId, requestedName)
       : controller.switchModel(vendor, modelId);
     return {
       kind: "controller-switch",
-      result: switched.then((result) => persistSwitchOutcome(result, persist)),
+      result: switched.then((result) => persistSwitchOutcome(result, persist, modelId !== undefined)),
     };
   }
   if (modelId !== undefined && controller.dispatchSlash !== undefined) {
@@ -188,15 +208,86 @@ function buildCheaperSuggestion(cheaper: CheaperAlternative): string {
 function persistSwitchOutcome(
   result: TuiModelSwitchResult,
   persist: TuiModelSwitchPersistOptions,
+  named: boolean,
 ): TuiModelSwitchOutcome {
-  if (!result.ok || persist.workspaceRoot === undefined) {
+  if (!result.ok) {
     return result;
   }
+  if (persist.sessionOnly === true || persist.workspaceRoot === undefined) {
+    return { ...result, scope: "session" };
+  }
+  const alsoNameOf = chatProviderAliasOf(result.vendor);
+  if (alsoNameOf !== undefined) return { ...result, scope: "session", alsoNameOf };
   try {
-    (persist.persistModelChoice ?? setProjectChatModelChoice)(persist.workspaceRoot, result.vendor, result.model);
-    return { ...result, savedForProject: true };
+    if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
+    else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
+    return { ...result, savedForProject: true, scope: "project" };
   } catch {
-    // Fail-soft: the live switch already succeeded; only durability was lost — so no "(saved)" claim.
-    return result;
+    // Fail-soft: the live switch already succeeded; the project default was not changed.
+    return { ...result, scope: "session" };
   }
+}
+
+const savedWhere = (result: TuiModelSwitchOutcome & { readonly ok: true }): string =>
+  result.savedForProject === true
+    ? " (saved for this project)"
+    : result.alsoNameOf !== undefined
+      ? ` (until you close this chat: "${result.vendor}" is also a name of Omega's own backend ${result.alsoNameOf})`
+      : ownField(result, "scope") === "session" ? " (session only; project default unchanged)" : "";
+
+/**
+ * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the
+ * chat moved to another provider that one is always named, also where the model's own id says whose it is.
+ */
+export function modelSwitchedLine(
+  result: TuiModelSwitchOutcome & { readonly ok: true },
+  from: string | undefined,
+): string {
+  const { vendor, model } = result;
+  const shown = modelWithProvider(model, vendor);
+  const moved = vendor !== from && vendor !== "echo" && shown === model && !model.startsWith(`${vendor}/`);
+  return `✓ model → ${moved ? `${vendor}/${model}` : shown}${savedWhere(result)}`;
+}
+
+/**
+ * Save the model in use for the project when it is chosen again: the write of a switch, without one. `true` only when
+ * it was written. A demo, a controller that can not switch and a chat with no model have nothing to save.
+ */
+export function saveKeptModel(
+  controller: Pick<ChatTuiController, "switchModel" | "signInRefusal" | "setAutoModel">,
+  status: Pick<TuiStatus, "vendor" | "providerId" | "keylessFallback" | "autoModel">,
+  vendor: string,
+  model: string,
+  workspaceRoot: string | undefined,
+): boolean {
+  if (workspaceRoot === undefined || controller.switchModel === undefined || controller.signInRefusal !== undefined) return false;
+  if (status.keylessFallback === true || vendor !== (status.vendor ?? status.providerId)) return false;
+  if (status.autoModel === true) controller.setAutoModel?.(false);
+  if (chatProviderAliasOf(vendor) !== undefined) return false; // a saved backend of this name is Omega's own, not the person's
+  try {
+    setProjectChatModelChoice(workspaceRoot, vendor, model);
+    return true;
+  } catch {
+    return false;
+  }
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelWithProvider } from "../session-model-label.js";
+import type { TuiStatus } from "./types.js";
+import { chatProviderAliasOf } from "../provider-catalog-data.js";
+
+/**
+ * A session whose start was refused has no model to switch from: it starts, in place, on the one picked. The result
+ * names the provider and model the session runs on.
+ */
+async function startRefusedSession(
+  retryStart: NonNullable<ChatTuiController["retryStart"]>,
+  vendor: string,
+  model: string | undefined,
+): Promise<TuiModelSwitchResult> {
+  const started = await retryStart(vendor, model);
+  const running = started.vendor ?? vendor;
+  return started.ok
+    ? { ok: true, vendor: running, model: started.model ?? model ?? running, providerId: running }
+    : { ok: false, reason: started.reason ?? "the session did not start on that model." };
 }

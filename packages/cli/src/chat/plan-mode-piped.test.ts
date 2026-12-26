@@ -24,7 +24,7 @@ async function* lines(...values: readonly string[]): AsyncIterable<string> {
 /** Runs line mode; returns the messages of each request of the chat and the plan files it left behind. */
 async function chat(
   args: readonly string[],
-  io: { stdin?: AsyncIterable<string>; stdinIsTty: boolean },
+  io: { stdin?: AsyncIterable<string>; stdinIsTty: boolean; isTty?: boolean },
   userConfig: object = {},
 ) {
   const root = mkdtempSync(path.join(os.tmpdir(), "omega-plan-pipe-"));
@@ -41,9 +41,9 @@ async function chat(
   };
   const provider: ModelProvider = { id: "fixture", supports: ["text"], generate };
   const code = await chatCommand(["--backend", "openai", "--model", "fixture", ...args], {
-    ...io,
     stdout: { write: () => true },
     isTty: false,
+    ...io,
     env: { PATH: process.env.PATH, HOME: root, OMEGA_HOME: home, OMEGA_NO_UPDATE_CHECK: "1" },
     workspace,
     memory: new InMemoryMemoryStore(),
@@ -73,8 +73,14 @@ describe("an answer in plan mode", { timeout: 60_000 }, () => {
     expect(plans).toEqual([]);
   });
   it("is kept as the session's plan when a person types", async () => {
-    const { sent, plans } = await chat([], { stdin: typed(), stdinIsTty: true });
+    const io = { stdin: typed(), stdinIsTty: true, isTty: true };
+    const { sent, plans } = await chat(["--no-tui"], io);
     expect(sent[1]).toContain(CHAT_PLAN_CONTEXT_MARKER);
     expect(plans).toHaveLength(1);
+  });
+  it("is not kept when the output goes to a file", async () => {
+    const { sent, plans } = await chat([], { stdin: typed(), stdinIsTty: true });
+    expect(sent).toHaveLength(2);
+    expect(plans).toEqual([]);
   });
 });

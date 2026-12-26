@@ -148,6 +148,9 @@ const ANTHROPIC_FAST_MODE_MODELS: ReadonlySet<string> = new Set([
   "claude-mythos-5-2",
 ]);
 
+/** Those of them that every account can use, for a person on another Claude model who asks for fast mode. */
+const ANTHROPIC_FAST_MODE_OFFER = "claude-opus-5-5 or claude-fable-5-2";
+
 const ANTHROPIC_FAST: ChatFastTier = {
   kind: "anthropic-fast-mode",
   label: "fast mode",
@@ -206,6 +209,11 @@ function firstPartyRoute(route: ChatEffortRoute, vendor: string): boolean {
   return routeVendor(route) === vendor && route.customBaseUrl !== true;
 }
 
+/** The models with a fast tier that the vendor of `route` has, when the model of the route has none. */
+export function modelsWithFastTier(route: ChatEffortRoute): string | undefined {
+  return firstPartyRoute(route, "anthropic") ? ANTHROPIC_FAST_MODE_OFFER : undefined;
+}
+
 /** Levels a route can actually carry: aggregators and compatible servers stop at xhigh. */
 function forRoute(
   route: ChatEffortRoute,
@@ -254,10 +262,14 @@ function claudeProfile(route: ChatEffortRoute, label: string): ChatModelEffortPr
       `${route.model} takes a thinking budget, not an effort level, so /effort has nothing to set on it`,
     );
   }
+  // api.poe.com/v1/models, read 2026-12-23: `supports_reasoning_effort: false` on each Claude model that has the field.
+  if (routeVendor(route) === "poe") {
+    return noLevels(route.model, family, "Poe lists no effort levels for its Claude models, so /effort has nothing to set on them");
+  }
   const levels = version.major === 4 && version.minor === 6 ? WITH_MAX_NO_XHIGH : FULL;
-  // The vendor's own default: medium on Fable 5.2 and the 5.5 models, high elsewhere.
+  // The vendor's own default: medium on Opus 5.5 and 5.6, Sonnet 5.6 and Haiku 5.5, high elsewhere (models overview, read 2026-12-23).
   const modelDefault: ChatNativeReasoningEffort =
-    /claude-(?:opus|sonnet|haiku)-5-5|claude-fable-5-2/.test(label) ? "medium" : "high";
+    /claude-(?:(?:opus|haiku)-5-[56]|sonnet-5-6)/.test(label) ? "medium" : "high";
   return {
     model: route.model,
     levels: forRoute(route, levels, "anthropic"),
@@ -767,4 +779,9 @@ export function chatEffortStartNotice(
 ): string | undefined {
   if (profile.fast?.defaultOn !== true || settings.fastTier !== undefined) return undefined;
   return `${profile.fast.label} is on by default on this route (${profile.fast.tradeoff}); /fast off uses the standard tier.`;
+}
+
+/** True for a Claude model on Anthropic's own API that refuses an effort level (Claude 4.5 and earlier take a thinking budget). */
+export function claudeTakesNoEffort(route: ChatEffortRoute): boolean {
+  return firstPartyRoute(route, "anthropic") && claudeVersion(routeLabel(route)) !== undefined && chatModelEffortProfile(route).levels.length === 0;
 }

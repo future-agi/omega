@@ -89,6 +89,28 @@ function jsonLines(output: string): unknown[] {
 }
 
 describe("plan slash surface", () => {
+  it("leaves the goal once in the notes, no prompt made from it, and nothing after a memory was erased", async () => {
+    let erasures = 3;
+    const saved: (readonly [string | undefined, boolean | undefined])[] = [];
+    const command = createPlanSlashCommand({
+      io: { stdout: capture().stdout },
+      json: false,
+      getHistory: () => [],
+      getMemoryErasures: () => erasures,
+      runModel: async (prompt, _history, notes) => {
+        if (saved.length === 2) erasures += 1; // while the second step runs
+        saved.push([notes?.typedInput, notes?.saveTurnNotes?.()]);
+        return runOutput({ id: `run-${saved.length}`, content: prompt.includes("Execute ONLY this step") ? "did it" : planText() });
+      },
+      confirmStep: async () => "approved",
+      persistTranscript: async () => undefined
+    });
+    await command.run("/plan wire three lane breakdown", {});
+    expect(saved).toEqual([["wire three lane breakdown", true], ["", true], ["", false]]);
+    await command.run("/plan wire it again --draft", {});
+    expect(saved.at(-1)).toEqual(["wire it again", true]);
+  });
+
   it("threads workflow cockpit evidence through plan prompts, JSON receipts, gated steps, and persistence", async () => {
     const h = createHarness({ workflowReceipt: planWorkflowReceipt() });
 

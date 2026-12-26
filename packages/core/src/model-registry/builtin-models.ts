@@ -164,7 +164,9 @@ function nonOriginalImageDetailModel(id: string): ModelDescriptor {
  * have paid for in production incidents, plus the house default so it is selectable offline.
  */
 export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([
-  ...CODEX_MODEL_ALLOWLIST.map(gpt5Model),
+  ...CODEX_MODEL_ALLOWLIST.filter((id) => id !== "gpt-6.2-sol").map((id) => (id.startsWith("gpt-6.") ? gpt6Model(id) : gpt5Model(id))),
+  // The API-key default. No window here: where nobody named a model, omega connects it with the input its list price covers.
+  { ...gpt5Model("gpt-6.2-sol"), limits: { outputTokens: GPT_5_FAMILY_LIMITS.outputTokens } },
   ...[...OPENAI_ORIGINAL_IMAGE_DETAIL_MODELS]
     .filter((id) => !CODEX_MODEL_ALLOWLIST.includes(id))
     .map(originalImageDetailModel),
@@ -214,3 +216,21 @@ export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([
     source: "builtin"
   }
 ]);
+
+/**
+ * A later GPT-6 model on the ChatGPT sign-in's list. Its limits are the family's (developers.openai.com/api/docs/models/<id>,
+ * read 2026-12-23). What models.dev says otherwise that day is left out, so the catalog decides: GPT-6.1 Terra takes a
+ * temperature on OpenAI's own API (the ChatGPT route takes none: builtin-providers.ts), and GPT-6.3 Astra takes audio.
+ */
+function gpt6Model(id: string): ModelDescriptor {
+  const model = gpt5Model(id);
+  const { temperature, audioInput, ...capabilities } = model.capabilities;
+  return {
+    ...model,
+    capabilities: {
+      ...capabilities,
+      ...(id !== "gpt-6.1-terra" ? { temperature } : {}),
+      ...(id !== "gpt-6.3-astra" ? { audioInput } : {})
+    }
+  };
+}

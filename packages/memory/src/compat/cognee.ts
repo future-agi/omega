@@ -9,7 +9,7 @@
  *   - `memify(options?)` -> runs `runLivingReconciliation()` (Dreaming + Playbook
  *     Distillation + Wilson Outcome Feedback enrichment)
  *   - `search({ queryText, queryType: "GRAPH_COMPLETION" | "CHUNKS" | "SUMMARIES" | "PROCEDURAL" })`
- *   - `prune(options?)` -> cryptographic erasure (`redactContent: true`) + graph reset
+ *   - `prune(options?)` -> erase the dataset's records and their text in the change history + graph reset
  */
 
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
@@ -29,6 +29,7 @@ import {
 import { rankPlaybooksByUtility } from "../living/outcome-feedback.js";
 import { reconcileMemory, type ReconciliationResult } from "../memory-reconciliation.js";
 import { supersededMemoryIds } from "../memory-supersession.js";
+import { CRYPTOGRAPHIC_ERASURE, eraseOwnedMemories, unfinishedErasures, type MemoryErasureUnfinished } from "../memory-owned-erasure.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryRecord } from "../types.js";
@@ -99,8 +100,14 @@ export interface CogneeSearchResultItem {
 export interface CogneePruneResult {
   readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
   readonly datasetName: string;
+  /** How many records were erased, each with its text in the change history. */
   readonly erasedCount: number;
-  readonly cryptographicErasure: true;
+  /** Always `false`: an erase removes the text and destroys no key. Read `erasedCount`, `verified` and `unfinished`. */
+  readonly cryptographicErasure: boolean;
+  /** Every record is erased, and no remote copy and no other record of the tenant is known to hold a text. */
+  readonly verified?: boolean;
+  /** The records whose erase was not confirmed, one by one. Absent when there are none. */
+  readonly unfinished?: readonly MemoryErasureUnfinished[];
 }
 
 function normalizeDatasetName(name?: string): string {
@@ -385,24 +392,20 @@ export class CogneeCompat {
     }));
   }
 
-  /** Cryptographically erase all dataset records (`redactContent: true`) and clear derived graph state. */
+  /** Erase all dataset records with their text in the change history, and clear derived graph state. */
   async prune(options?: { readonly datasetName?: string; readonly tenant?: LivingTenantBinding }): Promise<CogneePruneResult> {
     const ctx = this.resolveContext(options);
-    const records = await this.listDatasetRecords(ctx.scoped, ctx.datasetName);
-    let erasedCount = 0;
-    for (const rec of records) {
-      const ok = await this.store.delete(rec.id, {
-        identity: ctx.resolved.identity,
-        redactContent: true
-      });
-      if (ok) erasedCount += 1;
-    }
+    const tag = datasetTag(ctx.datasetName);
+    const erasures = await eraseOwnedMemories(this.store, ctx.resolved.identity, (record) => record.tags.includes(tag));
     this.graphsByDataset.delete(ctx.graphKey);
+    const unfinished = unfinishedErasures(erasures);
     return {
       protocol: OMEGA_COGNEE_COMPAT_PROTOCOL,
       datasetName: ctx.datasetName,
-      erasedCount,
-      cryptographicErasure: true
+      erasedCount: erasures.length - unfinished.length,
+      cryptographicErasure: CRYPTOGRAPHIC_ERASURE,
+      verified: erasures.every((entry) => entry.verified),
+      ...(unfinished.length > 0 ? { unfinished } : {})
     };
   }
 }

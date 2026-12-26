@@ -8,7 +8,10 @@ import {
   classifyHardenedCommandRisk,
   rateAskedLine,
   rateConfinedLine,
+  rateUnattendedLine,
 } from "./sandbox-command-risk.js";
+import { SHELL_BUILTIN } from "./shell-line-code-variables.js";
+import { writesOutItsPrograms } from "./shell-line-written-out.js";
 
 const unasked = (command: string) => classifyHardenedCommandRisk({ command });
 const risk = (command: string) => rateAskedLine(() => unasked(command));
@@ -54,6 +57,12 @@ describe("PATH before a program that runs none of the folder's code by itself", 
     "export PATH=bin:$PATH; npm test; export PATH=lib:$PATH; git status",
     "export PATH=bin:$PATH; npm test && export PATH=lib:$PATH && git status",
     "export PATH=bin:$PATH; npm test; cd /tmp/x; git status",
+    "export PATH=bin:$PATH; npm test; cd -- /tmp/x; git status",
+    "export PATH=bin:$PATH; npm test; cd -P /tmp/x; git status",
+    "export PATH=bin:$PATH; npm test; cd -; git status",
+    "export PATH=bin:$PATH; npm test; command cd /tmp/x; git status",
+    "export PATH=bin:$PATH; npm test; builtin cd /tmp/x; git status",
+    "export PATH=bin:$PATH; npm test; eval 'cd /tmp/x'; git status",
     "export PATH=/tmp/x:$PATH; npm test && git status",
     "export PATH=../x:$PATH; npm test && git status",
     "export PATH=bin/../../x:$PATH; npm test && git status",
@@ -250,5 +259,119 @@ describe("a line rated as one that runs in a kernel sandbox", () => {
       }),
     ).toThrow("x");
     isRaised("PATH=.:$PATH ls");
+  });
+});
+
+describe("a line that nobody can be asked about", () => {
+  const unattended = (command: string) => rateUnattendedLine(() => unasked(command));
+  const settings = [
+    "PATH=./node_modules/.bin:$PATH",
+    "PATH=$PWD/node_modules/.bin:$PATH",
+    "PATH=./bin:$PATH",
+    'PATH="$PWD/bin:$PATH"',
+    "PATH=/usr/local/sbin:$PATH",
+    "PATH=$PATH:bin",
+    "HOME=.",
+  ];
+  const programs = ["eslint src", "npm test", "tsc --noEmit", "node app.js", "git status", "ls"];
+
+  it.each(settings)("is rated alike with %s before a command and set first", (setting) => {
+    for (const program of programs) {
+      const inline = unattended(`${setting} ${program}`);
+      expect(inline).toEqual(risk(`${setting} ${program}`));
+      expect(unattended(`export ${setting} && ${program}`), program).toEqual(inline);
+      expect(unattended(`export ${setting}; ${program}`), program).toEqual(inline);
+      expect(unattended(`${setting}; ${program}`), program).toEqual(inline);
+    }
+  });
+
+  it("still runs the project's installed tools, and is raised where a name may be another file", () => {
+    for (const line of ["eslint src", "npm test", "tsc --noEmit"])
+      expect(unattended(`export PATH=./node_modules/.bin:$PATH && ${line}`).level).toBe("low");
+    for (const line of ["git status", "npm test", "ls"])
+      expect(unattended(`export PATH=./bin:$PATH && ${line}`).level).toBe("high");
+  });
+
+  const T = "PATH=./node_modules/.bin:$PATH";
+  it.each([
+    // The setting is not written as `export PATH=…`.
+    'KV="PATH=./bin:$PATH"; env "$KV" git status',
+    `KV="${T}"; export "$KV"; eslint src`,
+    `KV="${T}"; declare -x "$KV"; eslint src`,
+    `for s in "${T}"; do export "$s"; done; eslint src`,
+    `c='${T} eslint src'; eval "$c"`,
+    `c='export ${T}'; eval "$c"; eslint src`,
+    `. <(echo 'export ${T}'); eslint src`,
+    `trap '${T} eslint src' EXIT`,
+    `env ${T} eslint src`,
+    'D="./bin:$PATH"; export PATH="$D"; npm test',
+    'read D; export PATH="$D:$PATH"; npm test',
+    'export PATH="${D:-./bin}:$PATH"; npm test',
+    'export PATH="$(echo ./bin):$PATH"; npm test',
+    "set -- ./bin; export PATH=$1:$PATH; npm test",
+    // A program is not written out.
+    `c=git; export ${T}; $c status`,
+    `export ${T}; "\${NOPE:-git}" status`,
+    `export ${T}; for c in "git status"; do $c; done`,
+    `trap 'git status' EXIT; export ${T}`,
+    `f() { "$@"; }; export ${T}; f git status`,
+    `export ${T}; bash <<< 'git status'`,
+    `export ${T}; echo 'git status' | sh`,
+    `export ${T}; echo status | xargs git`,
+    `export ${T}; echo $($c status)`,
+    `export ${T}; timeout 5 $c status`,
+    `alias g=git; export ${T}; g status`,
+    `export ${T}; hash -p ./bin/tsc tsc; tsc`,
+    "hash -p ./bin/git git; git status",
+  ])("is rated as with a question where the line does not show what it starts: %s", (line) => {
+    expect(unattended(line).level).toBe("high");
+    expect(unattended(line)).toEqual(risk(line));
+  });
+
+  it.each([
+    `export ${T} && eslint src`,
+    `export ${T}; npm test 2>&1 | tail -20`,
+    "export PATH=$PWD/node_modules/.bin:$PATH; npm test",
+    'export PATH="$HOME/.cargo/bin:$PATH" && cargo build',
+    'export PATH="$(npm bin):$PATH"; hash -r; eslint "$FILE"',
+    `set -e\nexport CI=1 ${T}\ncd web && timeout 60 npm test`,
+    `bash -c 'export ${T} && eslint src'`,
+    `export ${T}; if [ -f x ]; then tsc --noEmit; fi`,
+    `export ${T}; while true; do npm test && break; done`,
+    "export PATH=./bin:$PATH && ./x.sh",
+    "export PATH=./bin:$PATH && echo done",
+  ])("is not raised by a setting whose programs are written out: %s", (line) => {
+    expect(unattended(line)).toEqual(unasked(line));
+  });
+
+  it.each(["bash build", "source build", "alias g=git"])(
+    "is not read as written out after other code replaced RegExp.prototype.test: %s",
+    (command) => {
+      const line = `export ${T}; ${command}`;
+      expect(writesOutItsPrograms(line)).toBe(false);
+      const { test } = RegExp.prototype;
+      RegExp.prototype.test = function (this: RegExp, value: string) {
+        if (this === SHELL_BUILTIN) return false;
+        return value === "build" || Reflect.apply(test, this, [value]);
+      };
+      let isShown: boolean;
+      try {
+        isShown = writesOutItsPrograms(line);
+      } finally {
+        RegExp.prototype.test = test;
+      }
+      expect(isShown).toBe(false);
+    },
+  );
+
+  it("is rated as before in a kernel sandbox, and only while it is rated", () => {
+    const line = "export PATH=./bin:$PATH && git status";
+    expect(rateUnattendedLine(() => rateConfinedLine(() => unasked(line).level))).toBe("low");
+    expect(() =>
+      rateUnattendedLine(() => {
+        throw new Error("stop");
+      }),
+    ).toThrow("stop");
+    expect(unasked(line).level).toBe("low");
   });
 });

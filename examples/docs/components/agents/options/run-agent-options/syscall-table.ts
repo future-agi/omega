@@ -56,7 +56,7 @@ export async function main(withPrincipal = true) {
   const support = {
     name: "Support desk",
     instructions: "Read the ticket, then notify on-call.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [readTicket, postWebhook]
   };
   const principal = { id: "agent:support-desk", roles: [] };

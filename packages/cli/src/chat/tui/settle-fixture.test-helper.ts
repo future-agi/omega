@@ -247,6 +247,7 @@ export interface PressureControllerOptions {
 export async function createPressureController(options: PressureControllerOptions): Promise<{
   controller: ChatTuiController;
   provider: ContextPressureProvider;
+  workspaceRoot: string;
 }> {
   const workspaceRoot = options.workspaceRoot ?? await createGitTestWorkspace("omega-tui-settle-");
   const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-tui-settle-home-"));
@@ -269,10 +270,11 @@ export async function createPressureController(options: PressureControllerOption
   registerSettleCleanup(async () => {
     provider.release();
     if (controller.shutdown !== undefined) { await controller.shutdown(); } else { controller.stop(); }
-    await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
-    await rm(omegaHome, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+    // Windows keeps a folder until the last short git read in it has ended.
+    await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    await rm(omegaHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
-  return { controller, provider };
+  return { controller, provider, workspaceRoot };
 }
 
 export async function startPressureController(autoFold: boolean, store?: DurableRunStore): Promise<{

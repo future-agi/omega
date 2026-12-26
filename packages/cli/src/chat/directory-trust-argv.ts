@@ -82,8 +82,8 @@ export function argvAssertsReducedTrust(args: readonly string[]): boolean {
  *
  * Returns `{}` when the flag is absent — the ordinary case, which must run the ceremony. Returns
  * `{ error }` when the flag is present but unusable (missing value, unknown value, or two different
- * values); the caller reports it and still runs the ceremony, so a malformed assertion can never be
- * read as consent.
+ * values). The caller reports it and goes on as if the flag were not there, so a malformed assertion is
+ * never read as consent.
  */
 export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustArgvAssertion {
   const values: string[] = [];
@@ -105,11 +105,11 @@ export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustA
   if (values.length === 0) return {};
   const unique = [...new Set(values.map((value) => value.trim().toLowerCase()))];
   if (unique.length > 1) {
-    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} was given two different decisions: ${unique.join(", ")}` };
+    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} was given two different decisions: ${unique.join(", ")}. It was not used, so this directory keeps the trust it has` };
   }
   const value = unique[0]!;
   if (!isDecision(value)) {
-    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} must be ${DECISIONS.join(" or ")}, got "${value}"` };
+    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} must be ${DECISIONS.join(" or ")}, got "${value}". It was not used, so this directory keeps the trust it has` };
   }
   return { decision: value };
 }
@@ -156,15 +156,16 @@ const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
  * re-decision of one already recorded, which comes back with a `notice` naming its receipt.
  *
  * A no-op — reported as such by an empty result — when the flag is absent or the directory already has
- * the asserted decision. A malformed assertion is never a decision: the ceremony runs. Changing `reduced`
+ * the asserted decision. A malformed assertion is never a decision: an undecided directory is asked about (or runs
+ * reduced), and a recorded decision stays in use. Changing `reduced`
  * to `trusted` without a terminal, or under an Omega tool call, is refused with an `error` and changes
  * nothing. A VALID assertion whose write fails is still the operator's answer: it applies to this process
  * (`decisionInHand`) and the failure comes back as `error`, never swallowed.
  */
 export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): ApplyDirectoryTrustArgvResult {
   const assertion = readDirectoryTrustArgv(input.args);
-  if (assertion.error !== undefined) return { error: assertion.error };
   const env = input.env ?? process.env; const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
+  if (assertion.error !== undefined) return { ...kept(), error: assertion.error };
   if (assertion.decision === undefined) return kept();
   const previous = shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env })
     ? undefined

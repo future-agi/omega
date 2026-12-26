@@ -22,7 +22,7 @@ async function rendered(answer: () => Promise<Response>, overlay: boolean, key: 
 const refused = () => Promise.resolve(new Response(JSON.stringify({ error: { code: "unauthorized", message: "no" } }), { status: 401 }));
 const refusedBy = (message: string) => () => Promise.resolve(new Response(JSON.stringify({ error: { code: "unauthorized", message } }), { status: 401 }));
 // The words each server's own 401 carries (studio request-gate.ts; agent-server front-server.ts).
-const DEV_REFUSAL = "This request carries no valid Studio token. Open Studio from the link omega dev printed.";
+const DEV_REFUSAL = "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it.";
 const SERVE_REFUSAL = "This request carries no valid bearer token for this agent server.";
 const nothing = () => Promise.reject(new TypeError("fetch failed"));
 
@@ -67,9 +67,9 @@ describe("the reconnect page", () => {
     for (const key of [undefined, KEY]) {
       const html = await rendered(refused, false, key);
       expect(html).toContain('data-server="dev"');
-      expect(text(html)).toBe(`Studio ${copy.RECONNECT_TITLE} ${facts.KEY_NEEDED} ${facts.KEY_WHERE[0]} ${facts.STUDIO_KEY_FILE} ${facts.KEY_WHERE[1]} ` +
-        `${facts.STUDIO_KEY_ENV} ${facts.KEY_WHERE[2]} ${facts.LINK_COMMAND_LEAD} ${facts.linkCommand("http://127.0.0.1:4190")} ${copy.RECONNECT_BODY} ` +
-        "The link omega dev printed Open Not running? Start it in your project: omega dev");
+      expect(text(html)).toBe(`Studio ${copy.DEV_NO_KEY_TITLE} ${facts.KEY_NEEDED} ${facts.KEY_WHERE[0]} ${facts.STUDIO_KEY_FILE} ${facts.KEY_WHERE[1]} ` +
+        `${facts.STUDIO_KEY_ENV} ${facts.KEY_WHERE[2]} ${facts.LINK_COMMAND_LEAD} ${facts.linkCommand("http://127.0.0.1:4190")} ${copy.DEV_NO_KEY_BODY} ` +
+        "The link omega dev printed Show Open Not running? Start it in your project: omega dev");
       expect(html).toContain('placeholder="Paste the link omega dev printed"');
       expect(text(html)).not.toMatch(/omega serve/i);
     }
@@ -202,5 +202,9 @@ describe("omega dev's key page: a page that never had a key is not a lost connec
     const lost = text(await renderedAfterReady(refusedBy(DEV_REFUSAL)));
     expect(lost).toContain(copy.RECONNECT_TITLE);
     expect(lost).toContain(".omega/studio.key");
+    // The same on the card for a refusal that names no server.
+    const unnamed = text(await renderedAfterReady(refused));
+    expect(unnamed).toContain(copy.RECONNECT_TITLE);
+    expect(unnamed).toContain(copy.RECONNECT_BODY);
   });
 });

@@ -3,6 +3,8 @@
 // deliverable: the id is sha256({kind,spec}), and `render` is a pure function of the spec, so a design is
 // reproducible/verifiable. Images are embedded as data URIs INSIDE the spec (self-contained, no external refs).
 
+import type { DeliverableFacts } from "../facts.js";
+
 export const DESIGN_SPEC_VERSION = "omega-design-spec/v1" as const;
 
 /** One generated image asset, embedded self-contained as a data URI. */
@@ -24,7 +26,7 @@ export interface DesignSwatch {
   readonly hex: string;
 }
 
-export interface DesignSpec {
+export interface DesignSpec extends DeliverableFacts {
   readonly version: typeof DESIGN_SPEC_VERSION;
   readonly title: string;
   /** The user's brief, echoed for provenance. */

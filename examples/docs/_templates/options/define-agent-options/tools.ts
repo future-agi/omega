@@ -13,13 +13,13 @@ export async function main() {
 
   // tools: [add] offers the agent exactly the tools listed.
   const withTools = await runAgent(
-    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] },
+    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] },
     "What is 27 + 15?"
   );
 
   // tools: [] offers the agent no tools at all.
   const withoutTools = await runAgent(
-    { name: "Greeter", instructions: "Answer briefly.", model: "openai:gpt-4o-mini", tools: [] },
+    { name: "Greeter", instructions: "Answer briefly.", model: "openai:gpt-6-luna", tools: [] },
     "Say hello."
   );
 

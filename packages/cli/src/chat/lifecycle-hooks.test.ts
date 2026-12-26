@@ -218,6 +218,20 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     // The hooks themselves ran once per session and once per run.
     expect(readFileSync(counter, "utf8").split("\n").filter(Boolean)).toEqual(["session context", "prompt context", "prompt context"]);
   });
+
+  it("a refused prompt names the prompt hook and its reason, never a tool hook", async () => {
+    const refusal = async (decision: object) => {
+      const workspace = makeTempDir("omega-hooks-prompt-refused-");
+      writeHooksConfig(workspace, {
+        hooks: { UserPromptSubmit: [{ command: [process.execPath, "-e", `process.stdout.write(${JSON.stringify(JSON.stringify(decision))})`] }] }
+      });
+      const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+      const request = { agent: { id: "chat", name: "chat", instructions: "", model: "test" }, messages: [{ role: "user", content: "ship it" }], tools: [], modalities: ["text"] } as never;
+      return await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { output?: string };
+    };
+    expect((await refusal({ decision: "block", reason: "no release on a Friday" })).output).toBe("UserPromptSubmit hook blocked this request: no release on a Friday");
+    expect((await refusal({ decision: "block" })).output).toBe("UserPromptSubmit hook blocked this request: Blocked by UserPromptSubmit hook.");
+  });
 });
 
 describe("lifecycle-hooks security gates", () => {
@@ -378,6 +392,7 @@ describe("lifecycle-hooks security gates", () => {
       PATH: process.env.PATH ?? "",
       HOME: process.env.HOME ?? workspace,
       TMPDIR: tmpdir(),
+      OMEGA_LOCAL_ONLY: "1",
       OPENAI_API_KEY: fakeOpenAi,
       ANTHROPIC_API_KEY: fakeAnthropic,
       FI_API_KEY: fakeFiKey,
@@ -400,6 +415,9 @@ describe("lifecycle-hooks security gates", () => {
     expect(scrubbed.CUSTOM_PRIVATE_VAR).toBeUndefined();
     expect(scrubbed.OMEGA_HOOK_EVENT).toBe("PreToolUse");
     expect(scrubbed.OMEGA_WORKSPACE_ROOT).toBeDefined();
+    // An omega command in the hook keeps local-only mode; without the setting its name does not appear.
+    expect(scrubbed.OMEGA_LOCAL_ONLY).toBe("1");
+    expect(buildScrubbedHookEnv({ PATH: "/usr/bin" }, { event: "PreToolUse", workspaceRoot: workspace })).not.toHaveProperty("OMEGA_LOCAL_ONLY");
 
     // Real subprocess verification: dump observed process.env keys & stdin JSON.
     const hookScript = [
@@ -448,6 +466,7 @@ describe("lifecycle-hooks security gates", () => {
       expect(observed.env[varName]).toBeUndefined();
     }
     expect(observed.env.OMEGA_HOOK_EVENT).toBe("PreToolUse");
+    expect(observed.env.OMEGA_LOCAL_ONLY).toBe("1");
     expect(observed.stdin.event).toBe("PreToolUse");
     expect(observed.stdin.toolName).toBe("write_file");
     expect(observed.stdin.toolInput.apiKey).toBe("[REDACTED]");
@@ -1060,7 +1079,7 @@ describe("chat reads and lifecycle hooks", () => {
     expect(await mostReadsTogether({ Stop: [{ command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(3);
   });
 
-  it.each(["PreToolUse", "PostToolUse"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
+  it.each(["PreToolUse", "PostToolUse", "PostToolUseFailure"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
     expect(await mostReadsTogether({ [event]: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(1);
   });
 });

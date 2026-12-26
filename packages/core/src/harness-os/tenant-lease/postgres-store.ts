@@ -457,7 +457,7 @@ function stripTrailingSemicolon(sql: string): string {
 function serializePayload(payload: unknown): string {
   let json: string | undefined;
   try {
-    json = JSON.stringify(payload);
+    json = wellFormedJson(payload);
   } catch (error) {
     throw new TenantLeaseError(
       "invalid_options",
@@ -532,3 +532,4 @@ function postgresIdent(value: string, field: string): string {
 function quoteIdent(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
+import { wellFormedJson } from "../../well-formed-json.js";

@@ -401,7 +401,7 @@ export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {
             ...parse.dropped,
             ...removed.map((block) => ({
               reason: `cross-page boilerplate: this block also appears on other pages of this site`,
-              sample: block.slice(0, 160)
+              sample: textStart(block, 160)
             }))
           ],
           warnings: [
@@ -539,7 +539,7 @@ export function httpCrawlFetch(
   const timeoutMs = init.timeoutMs ?? 15_000;
   const maxBytes = init.maxBytes ?? 2_000_000;
   const allowPrivateNetwork = Object.hasOwn(init, "allowPrivateNetwork") && init.allowPrivateNetwork === true;
-  const fetchFn = Object.hasOwn(init, "fetchImpl") && typeof init.fetchImpl === "function" ? init.fetchImpl : fetch;
+  const fetchFn = localOnlyFetch(Object.hasOwn(init, "fetchImpl") && typeof init.fetchImpl === "function" ? init.fetchImpl : fetch, "Reading web pages");
   const maxRedirects = 10;
   return async (url: string): Promise<MemoryCrawlResponse> => {
     const controller = new AbortController();
@@ -615,5 +615,7 @@ async function readBodyUpTo(response: Response, limit: number): Promise<string> 
   } finally {
     await reader.cancel().catch(() => undefined);
   }
-  return text.length > limit ? text.slice(0, limit) : text;
+  return text.length > limit ? textStart(text, limit) : text;
 }
+import { localOnlyFetch } from "../local-only.js";
+import { textStart } from "../internal/whole-text.js";

@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
+import { INPUT_HISTORY_CAP, tuiInputHistoryFilePath } from "./input-history-store.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
@@ -43,6 +47,7 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   const controller: ChatTuiController = {
     start(next) {
       handlers = next;
+      next.onSessionId?.("session", "rec-session");
       next.onStatus({ statusLabel: "ready", busy: false });
     },
     submit(text) {
@@ -110,6 +115,32 @@ describe("a line sends the pastes that were put into it", () => {
     expect(chat.sent.at(-1)).toBe(WORDS + A);
     await chat.press(ESC, ESC, "\r");
     expect(chat.sent.at(-1)).toBe(WORDS + A);
+  });
+
+  it("a full history drops its oldest line, and every paste stays with its own line", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-full-history-"));
+    try {
+      const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+      mkdirSync(env.OMEGA_HOME!, { recursive: true });
+      const earlier = Array.from({ length: INPUT_HISTORY_CAP }, (_, n) => `earlier ${n}`);
+      earlier[0] = "the zebra line";
+      writeFileSync(
+        tuiInputHistoryFilePath(env),
+        earlier.map((text) => `${JSON.stringify({ text })}\n`).join(""),
+      );
+      const chat = await open({ workspaceRoot: home, env });
+      await chat.press(CTRL_R, "zebra", "\r");
+      expect(chat.box()).toBe("the zebra line"); // there while nothing newer needs its place
+      await chat.press(CTRL_U);
+      await chat.send(WORDS, A);
+      await chat.send(WORDS, B);
+      await chat.press(UP, UP, "\r");
+      expect(chat.sent.at(-1)).toBe(WORDS + A);
+      await chat.press(CTRL_R, "zebra");
+      expect(chat.lastFrame()).not.toContain("the zebra line");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("a trip through history brings the unsent line back with its own paste", async () => {
@@ -187,7 +218,7 @@ describe("a line sends the pastes that were put into it", () => {
       ],
     };
     const chat = await open({
-      composerDraftStore: memoryComposerDraftStore(new Map([["session", saved]])),
+      composerDraftStore: memoryComposerDraftStore(new Map([["rec-session", saved]])),
     });
     await pause(900);
     await chat.press("\r");

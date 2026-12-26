@@ -320,6 +320,31 @@ describe("round 6: settings set with env set carry forward on a plain deploy", (
     expect(result.carriedSettings).toEqual({ names: ["FEATURE"], fromRevision: 2 });
   });
 
+  it.each([{}, { managed: true }])("settingDefaults come after everything that is given: env, a secret and a setting kept from env set (%j)", async ({ managed = false }: { managed?: boolean }) => {
+    const settingDefaults = { SWITCH: "0" };
+    const next = async (extra: Record<string, unknown> = {}) => {
+      const expectedAdmissionGeneration = readLocalRecord(root, NAME)?.managed?.receipt.committedAdmissionGeneration ?? 0;
+      return (await deploy({ env: { A: "1" }, settingDefaults, ...extra, ...(managed ? { managedRevision: { expectedAdmissionGeneration } } : {}) })).revision;
+    };
+    const settingsOf = (revision: number) => (revisionOf(revision).environment as { env: unknown }).env;
+    let revision = await next();
+    expect(containerEnv(revision)).toMatchObject({ A: "1", SWITCH: "0" });
+    expect(settingsOf(revision)).toEqual({ A: "1", SWITCH: "0" });
+    expect(Object.hasOwn(revisionOf(revision), "envSetSettings")).toBe(false);
+    expect(settingsOf(await next({ env: { SWITCH: "1" } }))).toEqual({ SWITCH: "1" });
+    revision = await next({ secrets: { SWITCH: "synthetic-secret-1" } });
+    expect(settingsOf(revision)).toEqual({ A: "1" });
+    // Not a setting of the deployment: without the default the next deploy has none.
+    expect(settingsOf(await next({ settingDefaults: {} }))).toEqual({ A: "1" });
+    if (managed) return;
+    await changeEnv({ set: { SWITCH: "1" } });
+    revision = await next();
+    expect(settingsOf(revision)).toEqual({ A: "1", SWITCH: "1" });
+    expect(revisionOf(revision).envSetSettings).toEqual(["SWITCH"]);
+    expect(settingsOf(await next({ resetSettings: true }))).toEqual({ A: "1", SWITCH: "0" });
+    await expect(next({ settingDefaults: { OMEGA_DEPLOY_NAME: "x" } })).rejects.toThrow("set by the deployment itself");
+  });
+
   it("env unset removes a name from the record, a scale keeps the names, and a rollback serves its revision's own record", async () => {
     await deploy({ env: { A: "1" } });
     await changeEnv({ set: { FEATURE: "on", LOG_LEVEL: "debug" } });

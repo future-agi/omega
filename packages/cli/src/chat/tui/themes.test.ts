@@ -175,6 +175,15 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     expect(loaded.adjustments).toContain("brand #ffffff→#000000");
     expect(resolveTuiTheme("brand")).toBe(loaded);
     expect(customThemeLoadDiagnostics()).toEqual([]);
+    // As Windows PowerShell 5.1 and Notepad save a file.
+    const plain = readFileSync(path.join(themesDir, "brand.json"), "utf8");
+    for (const encoding of ["utf8", "utf16le"] as const) {
+      writeFileSync(path.join(themesDir, "brand.json"), `\uFEFF${plain}`, encoding);
+      expect(configureCustomThemes(env), encoding).toEqual([]);
+      expect(customThemeList()[0]?.label).toBe("Brand palette");
+    }
+    writeFileSync(path.join(themesDir, "brand.json"), plain);
+    configureCustomThemes(env);
 
     const pluginRoot = mkdtempSync(path.join(os.tmpdir(), "omega-theme-plugin-"));
     dirs.push(pluginRoot);

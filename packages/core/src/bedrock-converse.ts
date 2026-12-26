@@ -24,7 +24,7 @@ import { composeProviderText, providerContentText, providerMessageText, provider
 } from "./types.js";
 import { namedToolChoiceName } from "./named-tool-choice.js";
 import { rejectParallelToolCalls } from "./parallel-tool-calls.js";
-import { promptCacheBreakpoints } from "./prompt-cache.js";
+import { isStandingContextMessage, promptCacheBreakpoints } from "./prompt-cache.js";
 import { ownField } from "./own-fields.js";
 
 /** The model family a Bedrock model id belongs to, read from its id. */
@@ -160,6 +160,7 @@ function cacheBreakpoints(request: ModelRequest, options: BedrockConverseBodyOpt
 function markLastMessage(messages: ConverseMessage[], point: JsonObject, nova: boolean): void {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
+    if ("cachePoint" in (message.content.at(-1) ?? {})) return;
     if (nova && (message.role !== "user" || message.content.some((block) => "toolResult" in block))) continue;
     messages[index] = { ...message, content: [...message.content, point] };
     return;
@@ -175,14 +176,14 @@ export function bedrockConverseBody(request: ModelRequest, options: BedrockConve
   if (request.toolChoice === "required" && declared.length === 0) {
     throw new Error(`Model provider ${options.providerId} cannot honor toolChoice "required" without a declared tool.`);
   }
-  const { system, messages } = converseMessages(request.messages, names.forward, declared.length > 0);
+  const breakpoints = cacheBreakpoints(request, options);
+  const point = cachePoint(options.promptCacheTtl);
+  const { system, messages } = converseMessages(request.messages, names.forward, declared.length > 0, breakpoints.length > 0 ? point : undefined);
   if (!options.traits.systemPrompt && system.length > 0) {
     const first = messages.find((message) => message.role === "user");
     if (first !== undefined) first.content.unshift({ text: composeProviderText(request, system, "\n\n") });
   }
-  const breakpoints = cacheBreakpoints(request, options);
   const nova = options.promptCacheSupport === "nova";
-  const point = cachePoint(options.promptCacheTtl);
   if (breakpoints.includes("lastMessage")) markLastMessage(messages, point, nova);
   const inferenceConfig: JsonObject = {};
   const maxTokens = outputCap(request.maxOutputTokens, options.maxTokens, options.providerId);
@@ -247,10 +248,12 @@ interface ConverseMessage {
   readonly content: JsonObject[];
 }
 
+/** `standingPoint` goes behind a chat's pinned files: all behind them changes from turn to turn, so no other point keeps them cached. */
 function converseMessages(
   messages: readonly Message[],
   forward: ReadonlyMap<string, string>,
-  toolsDeclared: boolean
+  toolsDeclared: boolean,
+  standingPoint: JsonObject | undefined
 ): { system: ReturnType<typeof providerMessageText>[]; messages: ConverseMessage[] } {
   const system: ReturnType<typeof providerMessageText>[] = [];
   const out: ConverseMessage[] = [];
@@ -261,12 +264,13 @@ function converseMessages(
     else out.push({ role, content: blocks });
   };
   let documents = 0;
+  let standing = false;
   const parts = (content: string | ContentPart[]): JsonObject[] =>
     typeof content === "string" ? textBlocks(content) : content.flatMap((part) => contentBlock(part, () => (documents += 1)));
   for (const message of messages) {
     if (message.role === "system" || message.role === "developer") {
       const text = plainText(message.content);
-      if (text.text.length > 0 && !placeKeptTurnHint(message, out, text)) system.push(text);
+      if (text.text.length > 0 && !placeKeptTurnHint(message, out, text, standing)) system.push(text);
     } else if (message.role === "tool") {
       const id = message.toolCallId ?? message.name ?? "tool";
       push("user", toolsDeclared
@@ -283,7 +287,10 @@ function converseMessages(
       }
       push("assistant", blocks);
     } else {
-      push("user", parts(message.content));
+      const blocks = parts(message.content);
+      const files = blocks.length > 0 && isStandingContextMessage(message);
+      if (files) standing = true;
+      push("user", files && standingPoint !== undefined ? [...blocks, standingPoint] : blocks);
     }
   }
   return { system, messages: out };
@@ -348,7 +355,7 @@ function documentName(part: BinaryPart, index: number): string {
   const base = typeof named === "string"
     ? named.replace(/\.[A-Za-z0-9]+$/, "").replace(/[^A-Za-z0-9\s()[\]-]/g, "-").replace(/\s+/g, " ").trim()
     : "";
-  return composeProviderText(part, [`${base.length > 0 ? base.slice(0, 180) : "document"} (${index})`]);
+  return composeProviderText(part, [`${base.length > 0 ? textStart(base, 180) : "document"} (${index})`]);
 }
 
 function sniffImageFormat(data: string | undefined): string | undefined {
@@ -408,11 +415,18 @@ const SYSTEM_REMINDER_CLOSE = "\n</system-reminder>";
  * so the cached prefix holds. Returns `false`, and the caller adds the text to `system` as before, for any other system
  * message, and for a kept hint that no user turn precedes (a text block may not come before a turn's tool results).
  */
-function placeKeptTurnHint(message: Message, out: ConverseMessage[], text: ReturnType<typeof providerMessageText>): boolean {
+function placeKeptTurnHint(message: Message, out: ConverseMessage[], text: ReturnType<typeof providerMessageText>, standing: boolean): boolean {
   const metadata = ownField(message, "metadata");
   if (metadata === undefined || metadata === null || ownField(metadata, "omegaTurnHint") !== true) return false;
   const last = out[out.length - 1];
-  if (last === undefined || last.role !== "user") return false;
-  last.content.push({ text: composeProviderText(message, [SYSTEM_REMINDER_OPEN, text, SYSTEM_REMINDER_CLOSE]) });
+  const reminder = { text: composeProviderText(message, [SYSTEM_REMINDER_OPEN, text, SYSTEM_REMINDER_CLOSE]) };
+  if (last === undefined || last.role !== "user") {
+    // Behind a chat's pinned files it opens the next question's message: in the system prompt it would change what stands in front of them.
+    if (!standing) return false;
+    out.push({ role: "user", content: [reminder] });
+    return true;
+  }
+  last.content.push(reminder);
   return true;
 }
+import { textStart } from "./society-text-cut.js";

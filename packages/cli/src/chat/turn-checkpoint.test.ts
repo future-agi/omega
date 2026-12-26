@@ -61,7 +61,7 @@ describe("turn checkpoint", () => {
       cause: "tool execution failed",
       toolCalls: [{ id: "call-1", name: "terminal_exec", argumentKeys: ["command"] }],
       toolResults: [{
-        id: "result-1",
+        id: "call-1",
         name: "terminal_exec",
         ok: true,
         content: { exitCode: 7, stdout: "partial stdout", stderr: "partial stderr", evidence: { stdoutFile: "/tmp/stdout.log" } }
@@ -69,7 +69,8 @@ describe("turn checkpoint", () => {
     });
 
     expect(history).toHaveLength(2);
-    expect(history[1]?.content).toContain("Turn failed: provider disconnected");
+    expect(history[1]?.content).toContain("this turn failed before it was answered");
+    expect(history[1]?.content).not.toContain("provider disconnected");
     expect(history[1]?.content).toContain("partial answer before the tool failed");
     const failure = chatFailedTurnOf(history[1]!);
     expect(failure).toMatchObject({
@@ -79,8 +80,8 @@ describe("turn checkpoint", () => {
       cause: "tool execution failed",
       partialText: "partial answer before the tool failed",
       toolCalls: [{ id: "call-1", name: "terminal_exec" }],
-      toolResults: [{ id: "result-1", name: "terminal_exec", ok: true }],
-      outputs: [{ id: "result-1", stdout: "partial stdout", stderr: "partial stderr", exitCode: 7, stdoutFile: "/tmp/stdout.log" }]
+      toolResults: [{ id: "call-1", name: "terminal_exec", ok: true }],
+      outputs: [{ id: "call-1", stdout: "partial stdout", stderr: "partial stderr", exitCode: 7, stdoutFile: "/tmp/stdout.log" }]
     });
     const loaded = await loadSessionTranscript(store, "session-failed");
     expect(loaded.ok).toBe(true);

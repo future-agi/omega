@@ -37,7 +37,9 @@ describe.skipIf(process.platform === "win32")("a path that cannot be resolved", 
     `${into} && cat ${far(4)}/l*/value.txt`,
     `${into} && cd ${far(4)} && cat *`,
   ])("is refused (%#)", async (line) => {
-    await expect(run(line)).rejects.toThrow(/protected path: unknown, because/u);
+    await expect(run(line)).rejects.toThrow(
+      /protected path: unknown, because|names more paths or directories than can be checked/u,
+    );
   });
 
   it("does not refuse one that can be, or a long word that names nothing", async () => {

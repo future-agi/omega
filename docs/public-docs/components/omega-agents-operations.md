@@ -26,7 +26,7 @@ import { createOmegaAgent, readOmegaAgentSession } from "@omega/agent-harness/ag
 // Both processes reconstruct the same model, instructions, tools and limits.
 export function openAgent(workspaceRoot: string) {
   return createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     durableApprovals: true,
@@ -83,7 +83,7 @@ import { createOmegaAgent, readOmegaAgentSession } from "@omega/agent-harness/ag
 // Both processes reconstruct the same model, instructions, tools and questions.
 export function openAgent(workspaceRoot: string) {
   return createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     durableApprovals: true,
@@ -129,7 +129,7 @@ export async function answer(workspaceRoot: string) {
 }
 ```
 
-**CLI:** `omega-agents run` and `omega agents run` expose `--approval deny|prompt`; prompt requires a TTY, otherwise denies. Without the flag, the CLI uses `prompt` when stdin and stdout are a terminal and `deny` otherwise. It prints how many actions were denied, and a completed run with a write refused by the default deny policy exits 3 (`--json` adds `denied`). Durable approvals, suspend/resume and reconciliation are library-only. `--session` continues local conversations, not approvals. `--until-approval`/`--approve` belong to the coding example only.
+**CLI:** `omega-agents run` and `omega agents run` expose `--approval deny|prompt`; prompt requires a TTY, otherwise denies, and takes only an answer typed at the question, not a pasted block. Without the flag, the CLI uses `prompt` when stdin and stdout are a terminal and `deny` otherwise. It prints how many actions were denied, and a completed run with a write refused by the default deny policy exits 3 (`--json` adds `denied`). Durable approvals, suspend/resume and reconciliation are library-only. `--session` continues local conversations, not approvals. `--until-approval`/`--approve` belong to the coding example only.
 
 ## Serve over HTTP
 

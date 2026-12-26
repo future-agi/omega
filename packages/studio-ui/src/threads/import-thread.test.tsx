@@ -240,7 +240,7 @@ describe("Open a deployment thread refusals", () => {
     expect(calls(DEPLOY)).toHaveLength(4);
     for (const [, init] of calls(DEPLOY)) expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${DEPLOY_KEY}`);
     expect(controls(host!.tree, "import-thread-preview")).toHaveLength(1);
-    expect((controls(host!.tree, "import-thread-key")[0]!.props as Record<string, unknown>).type).toBe("password");
+    expect(/<input[^>]*data-testid="import-thread-key"[^>]*>/.exec(html())?.[0], "the key is masked until Show").toContain(`type="password"`);
     // A key the browser saved for this Studio's own key field is never offered here, where it would go to the link's server.
     expect((controls(host!.tree, "import-thread-key")[0]!.props as Record<string, unknown>).autoComplete).toBe("new-password");
   });

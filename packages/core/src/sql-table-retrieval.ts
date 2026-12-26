@@ -234,7 +234,7 @@ export async function readSqlTableSchemas(options: ReadSqlTableSchemasOptions): 
         const flag = dialect === "postgres"
           ? (third === "NO" ? " not null" : "")
           : (typeof pk === "number" && pk > 0 ? " primary key" : third === 1 ? " not null" : "");
-        return `${String(columnName)} ${String(dataType)}${flag}`.slice(0, MAX_COLUMN_CHARS);
+        return textStart(`${String(columnName)} ${String(dataType)}${flag}`, MAX_COLUMN_CHARS);
       });
       out.push({ ...table, columns });
     }
@@ -320,7 +320,7 @@ function validateTables(value: unknown): { entries: Entry[]; docs: Doc[] } {
     if (seen.has(key)) throw invalid("table names must be unique", "index");
     seen.add(key);
     entries.push({ name, ...(schema === undefined ? {} : { schema }), qualified });
-    const text = [`Table ${qualified}`, `Columns: ${columns.join("; ")}`, `Context: ${context ?? ""}`].join("\n").slice(0, MAX_DOC_CHARS);
+    const text = textStart([`Table ${qualified}`, `Columns: ${columns.join("; ")}`, `Context: ${context ?? ""}`].join("\n"), MAX_DOC_CHARS);
     docs.push({
       id: key, pageContent: text,
       metadata: { table: name, ...(schema === undefined ? {} : { schema }), qualified }
@@ -625,3 +625,4 @@ export function sqlTableRetrievalTool(index: SqlTableIndex, options: SqlTableRet
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

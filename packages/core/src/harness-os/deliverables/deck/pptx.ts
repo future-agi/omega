@@ -11,6 +11,7 @@
  * the slide→shape mapping + final assembly.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { createZip, type ZipEntry } from "./zip.js";
 import {
   contentTypesXml,
@@ -89,7 +90,8 @@ function slideShapes(slide: DeckSlide, spec: DeckSpec, t: ResolvedPptxTheme, ind
       return join([
         accentRule(ids, th, 900000),
         textBox(ids, "Title", MX, 2300000, CW, 2000000, [para([run(slide.title, 5400, th.ink, th.headingFont, true)])], { anchor: "t" }),
-        slide.subtitle ? textBox(ids, "Subtitle", MX, 4350000, CW, 1200000, [para([run(slide.subtitle, 2400, th.muted, th.bodyFont)])]) : ""
+        slide.subtitle ? textBox(ids, "Subtitle", MX, 4350000, CW, 1200000, [para([run(slide.subtitle, 2400, th.muted, th.bodyFont)])]) : "",
+        index === 0 ? coverNotes(ids, spec, th) : ""
       ]);
     case "section":
       return join([
@@ -119,6 +121,14 @@ function slideShapes(slide: DeckSlide, spec: DeckSpec, t: ResolvedPptxTheme, ind
     default:
       return join([...contentHeader(ids, slide, th, eyebrow), bulletsBody(ids, slide, th)]);
   }
+}
+
+/** What the deck says about its data, below the title. The box is an inch high, so a long list gets a smaller type. */
+function coverNotes(ids: Counter, spec: DeckSpec, t: ResolvedPptxTheme): string {
+  const notes = deliverableNotes(spec);
+  const length = notes.join("").length;
+  const size = length > 900 ? 700 : length > 450 ? 900 : 1200;
+  return textBox(ids, "Notes", MX, 5650000, CW, 900000, notes.map((note) => para([run(note, size, t.muted, t.bodyFont)])));
 }
 
 /** The eyebrow + title block shared by every content-layout slide. */
@@ -175,7 +185,7 @@ function metricsRow(ids: Counter, slide: DeckSlide, t: ResolvedPptxTheme): strin
 }
 
 function roadmapRow(ids: Counter, slide: DeckSlide, t: ResolvedPptxTheme): string {
-  const phases = (slide.roadmap ?? []).slice(0, 5);
+  const phases = (slide.roadmap ?? []).slice(0, 6);
   if (phases.length === 0) return bulletsBody(ids, slide, t);
   const gap = 360000;
   const colW = Math.floor((CW - gap * (phases.length - 1)) / phases.length);

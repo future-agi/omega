@@ -6,6 +6,7 @@
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { register, release } from "./modal-stack.js";
 import { useRunDrawer, type RunDrawerControl } from "./run-drawer.js";
 
 let root: Root, host: HTMLDivElement, pane: HTMLDivElement, opener: HTMLButtonElement;
@@ -40,6 +41,25 @@ describe("focus back to a hidden opener", () => {
     expect(document.activeElement).toBe(opener);
     // Once given back, there is nothing left to give.
     expect(control!.restoreFocus?.()).toBe(false);
+  });
+
+  it("waits while a sheet is open over the page, and gives it back once the sheet is closed", async () => {
+    await act(async () => root.render(<Probe />));
+    opener.focus();
+    await act(async () => control!.openDrawer("audit"));
+    pane.hidden = true;
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => control!.close());
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.getClientRects = () => ({ length: 1 }) as unknown as DOMRectList;
+    register(sheet, null);
+    pane.hidden = false;
+    expect(control!.restoreFocus?.()).toBe(false);
+    expect(document.activeElement).not.toBe(opener);
+    release(sheet);
+    sheet.remove();
+    expect(control!.restoreFocus?.()).toBe(true);
+    expect(document.activeElement).toBe(opener);
   });
 
   it("has nothing to give back when the opener was shown at close", async () => {

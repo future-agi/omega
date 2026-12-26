@@ -148,7 +148,7 @@ The frontmatter fields, and what each compiles to on the managed spec:
 | --- | --- | --- | --- |
 | `name` | string, letters, digits, `-` and `_`, starting with a letter or digit | required | `id` and `name` |
 | `description` | string | required | `purpose`, the text used to route work to the agent |
-| `model` | string, such as `openai:gpt-4o-mini` | none | `metadata.modelRoute` |
+| `model` | string, such as `openai:gpt-6-luna` | none | `metadata.modelRoute` |
 | `tools` | list of tool names | none | `allowedTools` |
 | `skills` | list of skill names | none | `allowedSkills` |
 | `memory` | a scope, or `{ scope, id }` | scope `agent`, id `<name>-scope` | `memoryScope` |
@@ -161,7 +161,7 @@ The frontmatter fields, and what each compiles to on the managed spec:
 
 - **`memory`** takes a scope kind (`global`, `org`, `workspace`, `agent`, `user`, `session`, `process`, `society`, `lineage`, `realtime`, `artifact`), alone or with an `id`.
 - **`sandbox.envPassthrough`** names the host variables the agent's steps may see; nothing else passes. **`sandbox.browserAllowedOrigins`** lists exact `http` or `https` origins a managed browser may open; absent, it may open none.
-- **`budgets`**: bare `maxCostUsd` and `maxTokens` are shorthand for `perTask`. `perTask.maxWallMs` is a deadline for one task; `monthly.maxWallMs` is how long a deployed process may live. Any other key is refused.
+- **`budgets`**: bare `maxCostUsd` and `maxTokens` are shorthand for `perTask`. `perTask.maxWallMs` is how long one task may work, without the time it is paused or waits; `monthly.maxWallMs` is how long a deployed process may live. Any other key is refused.
 - **`channels[].taskInput`** is the command plan or goal a channel event runs when it carries none of its own.
 - **`approvals`** is the floor. `riskyActions` is `require_approval` or `deny`, nothing looser. `unattended: true` records an operator's consent that the agent may run its ordinary tools without a stop for each step. The hosting daemon reads it; nothing in the public packages acts on it. It cannot widen the tool list, and a `deny` agent drops it:
 

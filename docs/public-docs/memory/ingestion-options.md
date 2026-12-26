@@ -271,7 +271,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:131-158`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:172-181`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:452-491`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
+The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:142-169`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:172-181`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:1132-1171`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
 
 </details>
 
@@ -305,7 +305,7 @@ The second argument of `ingestMemoryDocument`, and the base of [MemorySourceInge
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:253-297`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:446-464` and `packages/memory/src/ingest/pipeline.ts:519-543`.
+The declaration is `packages/memory/src/ingest/pipeline.ts:91-106`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:253-297`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:446-464` and `packages/memory/src/ingest/pipeline.ts:519-543`.
 
 </details>
 
@@ -315,7 +315,7 @@ The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inpu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
+`packages/memory/src/ingest/pipeline.ts:87-90`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
 
 </details>
 
@@ -360,7 +360,7 @@ export async function main() {
 
 - **A refused chunk** refuses the whole document with `MEMING_WRITE_BLOCKED`, whose `details` name the `chunkIndex` and the detectors in `blockedBy`. With the defaults, a detected secret pattern is refused.
 - **A refusal changes nothing in the store.** The screen runs before the replace step, so the earlier version of the document stays.
-- **The store screens again on `put`.** With `writeGate: false` here and a store that screens, a chunk the store refuses throws `MemoryWriteBlockedError`. The chunks this ingest already stored are erased and the earlier version stays, because the earlier version is erased only after every new chunk is stored. To store chunks as given, build the store with `writeGate: false` too.
+- **The store screens again on `put`.** With `writeGate: false` here and a store that screens, a chunk the store refuses throws `MemoryWriteBlockedError` and the earlier version stays, because the earlier version is erased only after every new chunk is stored. A `FileMemoryStore` whose `put` is not wrapped writes the whole document at once, so stores none of it. With `atomicRecords`, a store with an `automaticRecordLimit`, or any other store, the chunks this ingest already stored are erased. To store chunks as given, build the store with `writeGate: false` too.
 - **A chunk with a finding that is not refused** is extracted and stored as the redacted copy, with the findings under `metadata.memoryGuard`. Personal data is masked this way by default, and secrets too under `blockOn: { secrets: false }`.
 - **A masked chunk is reported.** The receipt's `masked` names the chunks (`chunk 0`, `chunk 3`), the kinds masked, such as `pii.email`, and the settings that keep personal data, but in no case the values. It covers this screen and the store's.
 - **A clean chunk** is stored exactly as without a gate.
@@ -511,7 +511,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:1257-1270`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
+The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the one write of a `FileMemoryStore` at `packages/memory/src/ingest/pipeline.ts:1509-1549` and `packages/memory/src/stores/memory.ts:18589-18597`, the rollback of a `put` that throws on any other store at `packages/memory/src/ingest/pipeline.ts:1260-1273`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
 
 </details>
 
@@ -537,7 +537,7 @@ The defaults are 220, 400 and 32, counted in estimated tokens.
 
 - `targetTokens`: whole paragraphs are packed into a chunk, and the chunk closes when the next would pass it.
 - `maxTokens`: a paragraph larger than this is split at sentences, and a sentence still larger is cut at this size.
-- `overlapTokens`: the end of one chunk is repeated at the start of the next, so a pronoun or a continued clause can be resolved. Only the prose and Markdown chunker uses it.
+- `overlapTokens`: the end of one chunk is repeated at the start of the next, so a pronoun or a continued clause can be resolved. Only the prose and Markdown chunker uses it. Whole sentences are repeated, and the last one even when it is longer than `overlapTokens`. Text that does not end with a full stop, an exclamation mark or a question mark, such as a list, a table, data on one line or a script without a full stop, repeats at most `overlapTokens`, cut after a space or a comma where there is one and never inside a character. The same holds for text with a word of more than 100 tokens, such as packed code or a link of more than about 250 characters (about 150 when its letters are percent-encoded), because each punctuation mark counts.
 
 All three must be whole numbers, `targetTokens` and `maxTokens` above 0, `maxTokens` at least `targetTokens`, and `overlapTokens` below `targetTokens`, or the call throws `MEMING_INVALID_CHUNK_CONFIG`. The overlap rule means a target of 32 or less needs an explicit `overlapTokens`. Raise the target for long, uniform documents; lower it when recall should return small, precise passages.
 
@@ -689,7 +689,7 @@ Set `filename` whenever the URI does not end in the real extension, as with sign
 
 <details><summary>Source</summary>
 
-The type is declared at `packages/memory/src/ingest/connector-types.ts:115-129`. Decoding and the extension and stem helpers are `sourceText`, `sourceExtensionOf` and `sourceStemOf` (`packages/memory/src/ingest/connector-tabular.ts:211-239`). The connector is the first whose `canHandle` accepts the source, or none (`packages/memory/src/ingest/connector-registry.ts:45-64`); the tabular connector accepts on the extension or the media type (`packages/memory/src/ingest/connector-tabular.ts:146-157`), and the PDF connector refuses a source with no bytes (`packages/memory/src/ingest/connector-pdf.ts:1223-1231`). The blank-URI check is at `packages/memory/src/ingest/connector-registry.ts:119-121`.
+The type is declared at `packages/memory/src/ingest/connector-types.ts:115-129`. Decoding and the extension and stem helpers are `sourceText`, `sourceExtensionOf` and `sourceStemOf` (`packages/memory/src/ingest/connector-tabular.ts:211-239`). The connector is the first whose `canHandle` accepts the source, or none (`packages/memory/src/ingest/connector-registry.ts:47-66`); the tabular connector accepts on the extension or the media type (`packages/memory/src/ingest/connector-tabular.ts:146-157`), and the PDF connector refuses a source with no bytes (`packages/memory/src/ingest/connector-pdf.ts:1223-1231`). The blank-URI check is at `packages/memory/src/ingest/connector-registry.ts:119-121`.
 
 </details>
 
@@ -769,7 +769,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:130-139`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:165-183`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:657-659`).
+The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:132-141`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:176-194`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:1132-1135`).
 
 </details>
 
@@ -804,7 +804,7 @@ The third argument of `ingestMemorySource` and `ingestMemoryFeed`: [MemoryIngest
 
 <details><summary>Source</summary>
 
-The option is inherited at `packages/memory/src/ingest/connector-registry.ts:99-106` from `packages/memory/src/ingest/pipeline.ts:76-91`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:130-153`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:253-297` and `packages/memory/src/ingest/pipeline.ts:446-464`.
+The option is inherited at `packages/memory/src/ingest/connector-registry.ts:101-108` from `packages/memory/src/ingest/pipeline.ts:91-106`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:132-155`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:253-297` and `packages/memory/src/ingest/pipeline.ts:446-464`.
 
 </details>
 
@@ -816,7 +816,7 @@ The recording anchor is the chunk's own instant, then the document's, then inges
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/connector-registry.ts:99-105`, `packages/memory/src/ingest/connector-registry.ts:130-153`, `packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:525-529`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
+`packages/memory/src/ingest/connector-registry.ts:101-107`, `packages/memory/src/ingest/connector-registry.ts:132-155`, `packages/memory/src/ingest/pipeline.ts:87-90`, `packages/memory/src/ingest/pipeline.ts:525-529`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
 
 </details>
 
@@ -862,7 +862,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`MemorySourceIngestOptions` and the resolution are at `packages/memory/src/ingest/connector-registry.ts:100-122`.
+`MemorySourceIngestOptions` and the resolution are at `packages/memory/src/ingest/connector-registry.ts:102-124`.
 
 </details>
 
@@ -1302,7 +1302,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
+The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `packages/memory/src/ingest/connector-crawl.ts:189-194`, `robots.txt` at `packages/memory/src/ingest/connector-crawl.ts:210-236`, scope at `packages/memory/src/ingest/connector-crawl.ts:253-256`, the delay at `packages/memory/src/ingest/connector-crawl.ts:264-266` and the cap at `packages/memory/src/ingest/connector-crawl.ts:244` and `packages/memory/src/ingest/connector-crawl.ts:318-322`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
 
 </details>
 
@@ -1445,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:521-585`.
 
 </details>
 

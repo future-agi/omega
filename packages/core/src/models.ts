@@ -1,8 +1,8 @@
-import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { createHash, randomUUID } from "node:crypto";
+import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultPromptCacheRetention, errorNamesField, SYSTEM_IN_INPUT_INSTRUCTIONS, systemPromptGoesInInput, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -13,16 +13,15 @@ import { openRouterChunkCode, withOpenRouterCreditsHint } from "./open-router-er
 import { openRouterBilledUsage, type OpenRouterBilledUsage } from "./open-router-usage.js";
 import { AUTO_ROUTER_MODEL, openRouterAppAttributionEnvOff, openRouterAppHeaders, openRouterBody, withAutoRequireParameters } from "./open-router-options.js";
 import { chatCompletionsSampling, maskChatCompletionsRequest } from "./chat-completions-sampling.js";
+import { CHAT_COMPLETIONS_PROTOCOL_NOTICE, ChatCompletionsOutputFilter, filterChatCompletionsOutput } from "./chat-completions-output-filter.js";
 import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js";
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, isStandingContextMessage, serializeWithStandingContext, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
-import {
-  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING
-} from "./types.js";
+import { OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING } from "./types.js";
 import type {
   AgentSpec,
   BinaryPart,
@@ -45,12 +44,7 @@ import type {
   ModelUsage,
   ToolCall
 } from "./types.js";
-import {
-  createOmegaEvidenceProofReceipt,
-  type OmegaEvidenceProofReceipt,
-  type OmegaProofReceiptStatus,
-  type OmegaVisualProofReceiptCheck
-} from "./proof-receipts.js";
+import { createOmegaEvidenceProofReceipt, type OmegaEvidenceProofReceipt, type OmegaProofReceiptStatus, type OmegaVisualProofReceiptCheck } from "./proof-receipts.js";
 import type { AgentReleaseEvidence } from "./releases.js";
 import { collectModelStream } from "./streaming.js";
 import { OutputByteCounter } from "./output-byte-cap.js";
@@ -58,11 +52,7 @@ import { adaptTextEditorCall, textEditorReplayInput, textEditorResultText } from
 import { markModelRefusalFailure } from "./model-refusal.js";
 import { markCoreRefusal } from "./refusal-provenance.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
-import {
-  ANTHROPIC_IMAGE_TOKEN_CEILING,
-  anthropicPdfTokenUpperBound,
-  anthropicUrlPdfUnbounded
-} from "./anthropic-media-token-bound.js";
+import { ANTHROPIC_IMAGE_TOKEN_CEILING, anthropicPdfTokenUpperBound, anthropicUrlPdfUnbounded } from "./anthropic-media-token-bound.js";
 import {
   projectModelRequestForProviderToolResultMedia,
   providerSupportsToolResultMedia,
@@ -72,35 +62,27 @@ import { keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
 import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js"; import { withKnownImageInput } from "./model-registry/route-image-input.js";
 import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
-import {
-  OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName,
-  markOpenAIResponsesMcpCallsRan, mcpApprovalResponseItems, openAIResponsesMcpApprovalRequests, openAIResponsesMcpCalls, openAIResponsesMcpForcedAsk, openAIResponsesMcpListings, openAIResponsesMcpToolsWithDeny,
-  readOpenAIResponsesMcpServers, redactOpenAIResponsesMcpSecrets, sumModelUsage, withoutOpenAIResponsesMcpSecrets,
-  type OpenAIResponsesMcpApprovalHandler, type OpenAIResponsesMcpConfig, type OpenAIResponsesMcpServer
-} from "./openai-responses-mcp.js";
+import { OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName, markOpenAIResponsesMcpCallsRan, mcpApprovalResponseItems, openAIResponsesMcpApprovalRequests, openAIResponsesMcpCalls, openAIResponsesMcpForcedAsk, openAIResponsesMcpListings, openAIResponsesMcpToolsWithDeny, readOpenAIResponsesMcpServers, redactOpenAIResponsesMcpSecrets, sumModelUsage, withoutOpenAIResponsesMcpSecrets, type OpenAIResponsesMcpApprovalHandler, type OpenAIResponsesMcpConfig, type OpenAIResponsesMcpServer } from "./openai-responses-mcp.js";
 import { MODELS_DEV_PROVIDERS, MODELS_DEV_RESERVED_PREFIXES, findModelsDevProvider, modelsDevApiKey, modelsDevBaseUrl, modelsDevRoute, openAiApiSupportsOriginalImageDetail, registryBaseUrl, registryVendorRoute, type ModelsDevPrefixRoute, type ModelsDevProvider } from "./model-registry/index.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { routeModelLimits } from "./model-registry/route-limits.js";
 import { vendorChatCompletionsOptions, withPdfFileParts, withVendorToolChoiceNoneRecovery, type ChatCompletionsRouteOptions } from "./chat-completions-vendor-options.js";
-import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
+import { ModelProviderHttpError, isRefusedModelRequest, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { forwardedCountTokens, type ModelTokenCount, type ModelTokenCountOmitted } from "./model-token-count.js";
 import { globalModelFetch } from "./model-http-fetch.js";
-import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
+import { isMarkedNonIdempotentRequest, keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
 import { createAzureOpenAIProviderFromModelSpec } from "./azure-openai-provider.js";
 import { createBedrockProviderFromModel } from "./bedrock-provider.js";
-export {
-  projectModelRequestForProviderToolResultMedia,
-  providerSupportsToolResultMedia
-} from "./model-provider-media.js";
+export { projectModelRequestForProviderToolResultMedia, providerSupportsToolResultMedia } from "./model-provider-media.js";
 import { nativeFramingAllowance } from "./provider-framing.js";
 import { nativeProtocolRoute, nativeProtocolRouteTakesNativeStructuredOutput, nativeProtocolVendors } from "./native-protocol-registry.js";
 export const OMEGA_MODEL_PROVIDER_SMOKE_PROTOCOL = "omega-model-provider-smoke/v0";
@@ -808,7 +790,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   readonly firstByteTimeoutMs?: number;
   /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
-  /** The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. */
+  /** The model name sent as the request's `model` field, such as `"gpt-6-luna"`. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/chat/completions`. */
   readonly baseUrl: string;
@@ -966,7 +948,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
    * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
    * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
-   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
+   * identical request bytes unless opted in (or `omega chat`, which turns it on by default). Two user messages in a row are then sent as one, for servers with strict role rules.
    */
   readonly keepsTurnHints?: boolean;
 }
@@ -1090,7 +1072,7 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 /**
  * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
  * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
- * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`). A tool without arguments gets empty `properties`.
  */
 export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
   const visit = (node: unknown): unknown => {
@@ -1104,8 +1086,8 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
         for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
           props[pk] = visit(pv);
         }
-        out[k] = props;
-      } else if (k === "$defs" || k === "definitions") {
+        out[k] = props; // Anything but a map (null, [] or text from a hand-made schema) is no parameter list, and llama.cpp refuses the request for it.
+      } else if (k === "properties") { out[k] = {}; } else if (k === "$defs" || k === "definitions") {
         if (v !== null && typeof v === "object" && !Array.isArray(v)) {
           const defs: Record<string, unknown> = {};
           for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
@@ -1128,7 +1110,7 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
     }
     return out;
   };
-  return visit(schema) as JsonObject;
+  return withToolProperties(visit(schema) as JsonObject);
 }
 
 /**
@@ -1161,7 +1143,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private readonly thinkingBinding = new ThinkingBinding(false); private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1284,7 +1266,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(refusedThinkingFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), this.thinkingBinding), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1293,7 +1275,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
-    const body = JSON.stringify(this.chatBody(postUrl, providerRequest, false, toolNames));
+    const body = wellFormedJson(this.chatBody(postUrl, providerRequest, false, toolNames));
     const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
@@ -1316,10 +1298,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (gatewayEvidence !== undefined && response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream") {
       return await collectModelStream(this.chatCompletionEvents(response, call.signal, toolNames.reverse, maskDiagnostic, withoutOutputByteLimit(providerRequest)));
     }
-    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence, maskDiagnostic) as JsonObject;
+    const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence) as JsonObject;
     if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {
       // Classify the original typed fields; mask only the diagnostic assembled by the existing guard.
-      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskDiagnostic(text, gatewayEvidence)), gatewayEvidence);
+      throw withOneKeyGatewayEvidence(streamErrorChunk(this.id, parsed, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), gatewayEvidence);
     }
     const raw = maskModelFailureDiagnostics(parsed, (text) => maskDiagnostic(text, gatewayEvidence));
     assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw);
@@ -1328,7 +1310,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const message = choice?.message as JsonObject | undefined;
     const refusal = typeof message?.refusal === "string" ? message.refusal : undefined;
     const text = (typeof message?.content === "string" ? message.content : "") + (refusal ?? "");
-    const content = this.withImageOutput(text, message?.images);
+    const filtered = filterChatCompletionsOutput(text);
+    const content = this.withImageOutput(filtered.content, message?.images);
     const rawToolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
     const usage = this.chatUsage(raw.usage);
     // Only typed provider signals count: never classify the model's answer prose.
@@ -1355,7 +1338,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     });
     // Reasoning with no answer and no tool call: the runtime asks again (thinking-only-reask.ts).
     const thinkingOnly = typeof content === "string" && content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
-      && this.options.thinkingOnlyReask !== false && chatCompletionsHasReasoning(message);
+      && this.options.thinkingOnlyReask !== false && (chatCompletionsHasReasoning(message) || filtered.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(isObject(message) ? extractChatCompletionsReasoningText(
+        ownField(message, "reasoning_content"),
+        ownField(message, "reasoning"),
+        ownField(message, "reasoning_details")
+      ) : ""),
+      ...(filtered.reasoning.length > 0 ? [{ text: filtered.reasoning }] : [])
+    ];
     return {
       content,
       toolCalls: this.replaysReasoning()
@@ -1365,19 +1356,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
         }), this.reasoningOrigin())
         : toolCalls,
-      ...((reasoningText: string) => typedContentFields(
-        reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-        []
-      ))(isObject(message) ? extractChatCompletionsReasoningText(
-        ownField(message, "reasoning_content"),
-        ownField(message, "reasoning"),
-        ownField(message, "reasoning_details")
-      ) : ""),
+      ...typedContentFields(reasoning, []),
       ...(logprobs !== undefined ? { logprobs } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
       ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-      ...this.servedMetadata(raw.id, raw.model, raw.provider, thinkingOnly ? THINKING_ONLY_METADATA : undefined),
+      ...this.servedMetadata(raw.id, raw.model, raw.provider, mergeServedReasoningMetadata({
+        ...(filtered.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+        ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+      }, this.replaysReasoning(), toolCalls.length, { ...(Array.isArray(message?.reasoning_details) ? { details: message.reasoning_details as JsonValue[] } : {}), ...(typeof message?.reasoning === "string" ? { reasoning: message.reasoning } : {}), ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {}) }, this.reasoningOrigin())),
       raw
     };
     } catch (error) {
@@ -1389,7 +1376,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(refusedThinkingFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), this.thinkingBinding), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1398,7 +1385,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
-    const body = JSON.stringify(this.chatBody(postUrl, providerRequest, true, toolNames));
+    const body = wellFormedJson(this.chatBody(postUrl, providerRequest, true, toolNames));
     const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
@@ -1442,18 +1429,18 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence)) {
+    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
       }
 
-      const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
+      const chunk = parseSseJson(data, gatewayEvidence);
       // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
       // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
       // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
       if (isObject(chunk) && isObject(chunk.error)) {
-        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), chunk), gatewayEvidence);
       }
       // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
       assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
@@ -1474,6 +1461,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // A complete answer ends with a finish reason or `[DONE]`; end of file with neither is a cut stream.
     if (!sawDone && !state.finished) {
       throw withOneKeyGatewayEvidence(new ModelStreamInterruptedError(this.id, "chat.completions", "a finish_reason or [DONE]"), gatewayEvidence);
+    }
+    for (const event of state.finish()) {
+      yield event;
     }
 
     // A call the stream never named cannot be run: fail the turn here, before any tool call or completion escapes.
@@ -1505,20 +1495,28 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const usage = this.chatUsage(state.usage);
     const decline = state.decline();
+    const thinkingOnly = state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
+      && this.options.thinkingOnlyReask !== false && (state.sawReasoning || state.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(
+        extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)
+      ),
+      ...(state.protocolReasoning.length > 0 ? [{ text: state.protocolReasoning }] : [])
+    ];
     yield {
       kind: "model.stream.completed",
       response: {
         content: this.withImageOutput(state.content, state.images),
         ...(toolCalls.length ? { toolCalls } : {}),
-        ...((reasoningText: string) => typedContentFields(
-          reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-          []
-        ))(extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)),
+        ...typedContentFields(reasoning, []),
         ...(state.logprobs !== undefined ? { logprobs: state.logprobs } : {}),
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
         ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined && state.sawReasoning && this.options.thinkingOnlyReask !== false ? THINKING_ONLY_METADATA : undefined),
+        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, mergeServedReasoningMetadata({
+          ...(state.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+          ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+        }, this.replaysReasoning(), toolCalls.length, { ...(state.sawReasoningDetails ? { details: state.reasoningDetails } : {}), reasoning: state.reasoningText, reasoningContent: state.reasoning }, this.reasoningOrigin())),
         raw: state.rawSummary()
       },
       metadata: {
@@ -1599,7 +1597,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       }
     }
     const usage = normalizeModelUsage(nativeUsage);
-    return Object.keys(billed).length > 0 ? { ...usage, ...billed } : usage;
+    return Object.keys(billed).length > 0 ? carryCappedCacheReport([usage], { ...usage, ...billed }) : usage;
   }
 
   private chatToolNames(request: ModelRequest, commit = false): ToolWireNameMaps {
@@ -1665,7 +1663,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // body it sends, so a preset or an `extraBody` override cannot bring a marker to a model that does not take it.
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
-      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
+      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => serializeWithStandingContext(messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
         nativeAudio,
@@ -1677,8 +1675,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.replaysReasoning(),
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
-        request.messages
-      ))),
+        request.messages, this.options.keepsTurnHints === true
+      )))),
       ...(hasTools
         ? {
             tools: [...toolList.map((tool) => ({
@@ -1712,9 +1710,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
-        const cap = capDefaultModelOutputAllowance(request, this.outputAllowanceLimit).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
+        const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        const field = this.options.outputTokenParameter ?? "max_tokens";
+        const field = this.outputTokenField;
         return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
@@ -2047,7 +2045,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere. It is `false` too with `conversation`, `prompt`, `responsesChain` or `truncation: "auto"`, for which the API keeps, adds to or cuts the input.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -2469,7 +2467,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (serviceTier !== undefined && serviceTier !== false && !(typeof serviceTier === "string" && RESPONSES_SERVICE_TIERS.has(serviceTier))) {
       throw new TypeError(`Model provider ${options.id} serviceTier must be one of auto, default, flex, priority, fast or scale (or false) when set.`);
     }
-    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation"));
+    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation")); if (this.conversation !== undefined) Object.defineProperty(this, "holdsConversation", { value: true, enumerable: true, configurable: true });
     this.promptTemplate = readResponsesPrompt(options.id, ownField(options, "prompt"));
     if (this.conversation !== undefined && options.store === false) {
       throw new TypeError(`Model provider ${options.id} cannot use a conversation with store: false: the API keeps no conversation to extend.`);
@@ -2598,7 +2596,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       resendForbidden = isOneKeyResendForbidden(response);
       roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(response)) ? false : resendForbidden;
       const parsed = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response), maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await response.text(), oneKeyGatewayEvidenceOf(response)) as JsonObject,
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       if (!this.bodyOptions.background) {
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
@@ -2670,11 +2668,11 @@ export class StructuredResponsesProvider implements ModelProvider {
         await cancel();
         throw new Error(`Model provider ${this.id} background response ${id} timed out after ${deadline} ms and was cancelled.`);
       }
-      const poll = await this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) });
+      const poll = await withAddressMaskedInCopy(url, () => this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) }));
       if (report !== undefined) report.polls += 1;
       if (!poll.ok) throw withKeyErrorMessage(this, await promptCacheHttpError(this.id, poll, maskDiagnostic), maskDiagnostic);
       const raw = maskModelFailureDiagnostics(
-        parseChatCompletionJson(await poll.text(), evidence, maskDiagnostic) as JsonObject,
+        parseChatCompletionJson(await poll.text(), evidence) as JsonObject,
         (text) => maskDiagnostic(text, evidence));
       if (!active(ownField(raw, "status"))) return this.backgroundOutcome(raw);
     }
@@ -2719,7 +2717,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         const response = await call.fetch(`${this.options.baseUrl.replace(/\/$/, "")}/responses`, {
           method: "POST",
           headers,
-          body: JSON.stringify(resolved.body),
+          body: wellFormedJson(resolved.body),
           ...signalInit(call.signal)
         });
         if (response.ok) return { response, chain: body.chain, capture: body.capture };
@@ -2982,8 +2980,8 @@ export class StructuredResponsesProvider implements ModelProvider {
 
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
-    let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" })) {
+    // The answer is whole at `response.completed`, or at the output cap's `response.incomplete`: not when the server closes.
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.ended)) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -2993,14 +2991,14 @@ export class StructuredResponsesProvider implements ModelProvider {
             `Model provider ${this.id} Responses stream terminated at [DONE] before response.completed.`
           );
         }
-        sawDone = true;
-        continue;
-      }
-      if (sawDone) {
-        throw new Error(`Model provider ${this.id} Responses stream emitted data after [DONE].`);
+        // Nothing of the answer follows `[DONE]`: leave the loop, which closes the connection.
+        // A gateway that adds an end of its own (a second `response.completed` and `[DONE]`) only repeats the end of an
+        // answer that is already whole. It cannot hide a failure: a `response.failed` or `error` event has already
+        // thrown.
+        break;
       }
 
-      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response), maskDiagnostic),
+      const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response)),
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event);
       yield {
@@ -3068,7 +3066,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         const resendForbidden = isOneKeyResendForbidden(posted.response);
         roundForbidden = settledGatewaySuccess(oneKeyGatewayEvidenceOf(posted.response)) ? false : resendForbidden;
         const parsed = maskModelFailureDiagnostics(
-          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response), mask) as JsonObject,
+          parseChatCompletionJson(await posted.response.text(), oneKeyGatewayEvidenceOf(posted.response)) as JsonObject,
           (text) => mask(text, oneKeyGatewayEvidenceOf(posted.response)));
         assertNoDeniedProviderSearch(providerRequest.agent, this.id, parsed);
         return parsed;
@@ -3244,16 +3242,16 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation"); const cacheSystemInInput = this.options.cacheSystemInInput ?? systemPromptGoesInInput({ ...this.options, conversation: this.conversation, prompt: this.promptTemplate, truncation, responsesChain: asked }); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
       this.options.supportsOriginalImageDetail === true,
       replay,
-      this.options.keepsTurnHints === true || this.options.cacheSystemInInput === true
+      this.options.keepsTurnHints === true || cacheSystemInInput
         ? {
             preservePrefixOrder: true,
-            cacheSystemInInput: this.options.cacheSystemInInput === true
+            cacheSystemInInput
           }
         : undefined
     );
@@ -3303,7 +3301,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl });
     const hostedToolList = hostedToolsWithoutDenied(this.hostedToolList, deniedToolNameSet(request.agent));
     const parallelToolCalls = request.parallelToolCalls ?? this.options.parallelToolCalls;
-    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation");
+    // `truncation` is read above: it takes part in the choice of the place of the system prompt.
     const maxOutputTokens = resolvedOutputTokenCap(request.maxOutputTokens, this.options.maxOutputTokens, this.id);
     if (maxOutputTokens !== undefined && !this.honorsMaxOutputTokens) {
       throw new Error(
@@ -3489,7 +3487,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * The `max_tokens` sent on each request when the request sets no smaller cap. With thinking on, the
    * provider raises it to leave room for the answer.
    *
-   * @default 4096
+   * @default 4096, or 32000 for a Claude model that thinks by default
    */
   readonly maxTokens?: number;
   /**
@@ -4353,77 +4351,6 @@ function contextThreshold(
   return { type, value: count };
 }
 
-/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
-function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
-  const option: unknown = ownField(options, "contextManagement");
-  if (option === undefined || option === false) return undefined;
-  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
-  for (const key of Object.keys(option)) {
-    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
-  }
-  const edits: unknown = ownField(option, "edits");
-  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
-  const wire: JsonObject[] = [];
-  edits.forEach((edit: unknown, index) => {
-    const where = `edits[${index}]`;
-    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
-    const type: unknown = ownField(edit, "type");
-    const field = (name: string): unknown => ownField(edit, name);
-    const allowed = type === "clear_tool_uses_20250919"
-      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
-      : type === "clear_thinking_20251015" ? ["type", "keep"]
-      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
-    if (allowed === undefined) {
-      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
-    }
-    for (const key of Object.keys(edit)) {
-      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
-    }
-    const out: JsonObject = { type: type as string };
-    if (type === "clear_thinking_20251015") {
-      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
-        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
-      }
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
-    } else if (type === "compact_20260112") {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
-      const pause = field("pause_after_compaction");
-      if (pause !== undefined) {
-        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
-        out.pause_after_compaction = pause;
-      }
-      const instructions = field("instructions");
-      if (instructions !== undefined) {
-        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
-        out.instructions = instructions;
-      }
-    } else {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
-      const atLeast = field("clear_at_least");
-      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
-      const excluded = field("exclude_tools");
-      if (excluded !== undefined) {
-        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
-          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
-        }
-        out.exclude_tools = [...excluded] as string[];
-      }
-      const inputs = field("clear_tool_inputs");
-      if (inputs !== undefined) {
-        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
-        out.clear_tool_inputs = inputs;
-      }
-    }
-    wire.push(out);
-  });
-  return { edits: wire };
-}
-
 /** A non-negative whole number the API reported, else `undefined`. */
 function reportedCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -4501,7 +4428,7 @@ function withAnthropicCompactionUsage(usage: ModelUsage | undefined, rawUsage: u
   if (usage?.totalTokens !== undefined) out.totalTokens = sum("totalTokens")!;
   const written = counted.reduce((total, pass) => total + (pass.outputTokens ?? 0), 0);
   if (written > 0) out.compactionOutputTokens = written;
-  return out;
+  return carryCappedCacheReport([usage, ...counted], out);
 }
 
 /** The validated, de-duplicated `betas` option of an Anthropic Messages provider, read as an own field. */
@@ -4617,7 +4544,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;
   private readonly toolSearch: "regex" | "bm25" | false | undefined;
   /** Whether documents and search results carry `citations: { enabled: true }` unless a part says otherwise. */
-  private readonly citations: boolean;
+  private readonly citations: boolean; /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
+  private readonly thinkingBinding: ThinkingBinding;
 
   /** Whether this route takes a server tool type in `tools` (see {@link OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE}): Anthropic's API, or `toolChoiceControls`. */
   get [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE](): boolean {
@@ -4630,6 +4558,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const explicitContext = ownField(options, "contextManagement") !== undefined;
     this.contextManagement = explicitContext ? readAnthropicContextManagement(options) : onAnthropicApi ? ANTHROPIC_DEFAULT_CONTEXT_MANAGEMENT : undefined;
     this.contextIsDefault = !explicitContext && this.contextManagement !== undefined;
+    this.thinkingBinding = new ThinkingBinding(onAnthropicApi && anthropicBindsThinking(options.model));
     const topK: unknown = ownField(options, "topK");
     if (topK !== undefined && (typeof topK !== "number" || !Number.isSafeInteger(topK) || topK < 0)) {
       throw new TypeError(`Model provider ${options.id} topK must be a whole number of at least 0.`);
@@ -4660,6 +4589,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     this.clientTools = readAnthropicClientTools(options);
     declareToolWireAliasRoute(this, "anthropic", this.toolAliasRules());
+    declareRequestServiceTier(this, (request) => readRequestSpeed(request) === "fast" ? "fast" : undefined);
     const toolSearch: unknown = ownField(options, "toolSearch");
     if (toolSearch !== undefined && toolSearch !== "regex" && toolSearch !== "bm25" && toolSearch !== false) {
       throw new TypeError(`Model provider ${options.id} toolSearch must be "regex", "bm25" or false when set.`);
@@ -4681,7 +4611,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const manualThinking = typeof options.thinkingBudget === "number" && options.thinkingBudget >= 1024
       && (typeof options.thinkingEffort !== "string" || options.thinkingEffort === "")
-      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, ""));
+      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, "")) && !anthropicRefusesSampling(options.model);
     this.interleavedBeta = (interleaved ?? manualThinking) === true;
     this.betas = this.computeBetas();
     const cacheTtl: unknown = options.promptCacheTtl;
@@ -4696,6 +4626,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     this.requestModel = options.model;
     this.fetchImpl = nativeFormatFallbackFetch(strictToolsFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options), options, "output_config");
     this.hardBudget = {
+      // A model that thinks and decides itself how much needs more than the flat allowance of a budget.
+      ...thinkingRoomDeclaration(anthropicThinksByDefault(options.model), (request) => {
+        const { adaptiveThinking, budgetThinking, configuredMaxTokens } = this.thinkingOf(request);
+        return adaptiveThinking || (!budgetThinking && anthropicThinksByDefault(options.model)) ? options.maxTokens ?? configuredMaxTokens : undefined;
+      }),
       // The body counts bytes; images Anthropic fetches and PDF pages it renders are added from
       // `anthropic-media-token-bound.ts`, and a PDF that cannot be bounded is refused.
       estimateInputTokens: (request: ModelRequest) => {
@@ -4846,16 +4781,33 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /** Makes one `/v1/messages` call and returns the whole response. */
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const response = await this.send(
-      providerRequest,
-      false,
-      modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
-    );
-    const raw = (await response.json()) as JsonObject;
-    assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
-    assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
-    return this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response));
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const response = await this.send(
+        providerRequest,
+        false,
+        modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
+      );
+      const mask = anthropicFailureMask(response); const raw = maskModelFailureDiagnostics((await readModelJson(response)) as JsonObject, mask);
+      assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
+      assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
+      const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
+      if (raw.stop_reason !== ANTHROPIC_SCHEMA_FAILURE) {
+        const both = withDiscardedReply(parsed.usage, discarded);
+        return both.metadata === undefined ? parsed : { ...parsed, ...both, metadata: { ...(parsed.metadata ?? {}), ...both.metadata } };
+      }
+      // Nothing of this reply is used. The request goes out once more when the caller's retries allow it.
+      if (resent || !this.mayResendAfterSchemaFailure(providerRequest, response, raw.content)) throw anthropicSchemaFailure(this.id, raw.content);
+      discarded = parsed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  /** A tool that ran at Anthropic (a remote MCP tool, code execution) may have acted: asking again could act twice. */
+  private mayResendAfterSchemaFailure(request: ModelRequest, response: Response, content: unknown): boolean {
+    return request.signal?.aborted !== true && !isMarkedNonIdempotentRequest(request) && !ranAtAnthropic(content) &&
+      !isOneKeyResendForbidden(response) && takeModelResend();
   }
 
   /** Maps one `/v1/messages` answer to a response; `tools` are the request's, for restoring tool names. */
@@ -4880,10 +4832,28 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /**
    * Makes one streaming `/v1/messages` call and yields its events. Throws when the response has no
-   * body.
+   * body. A reply that missed its required format is withdrawn with `model.stream.retracted` before any of its tool calls
+   * is reported, and the request is sent once more when the caller's retries allow it.
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const failed = yield* this.streamReply(providerRequest, discarded);
+      if (failed === undefined) return;
+      const again = !resent && this.mayResendAfterSchemaFailure(providerRequest, failed.response, failed.content);
+      yield {
+        kind: "model.stream.retracted",
+        metadata: { reason: ANTHROPIC_SCHEMA_FAILURE, providerId: this.id, ...(again ? { retry: 1, maxRetries: 1 } : {}) }
+      };
+      if (!again) throw anthropicSchemaFailure(this.id, failed.content);
+      discarded = failed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  /** One streamed reply. Returns its response and usage when it missed its required format, else undefined after `model.stream.completed`. */
+  private async *streamReply(providerRequest: ModelRequest, discarded: ModelUsage | undefined): AsyncGenerator<ModelStreamEvent, { readonly response: Response; readonly usage: ModelUsage | undefined; readonly content: readonly JsonObject[] } | undefined, undefined> {
     const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
@@ -4892,12 +4862,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
+      // Some gateways end the stream with a `[DONE]` of their own.
+      if (data === "[DONE]" && state.stopped) break;
       const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
       if (event.type === "error") {
-        throw anthropicStreamError(this.id, event);
+        throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
       }
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
@@ -4914,6 +4886,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     if (!state.finished) {
       throw new ModelStreamInterruptedError(this.id, "anthropic.messages", "message_stop");
     }
+    const replyUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    if (state.stopReasonValue() === ANTHROPIC_SCHEMA_FAILURE) return { response, usage: replyUsage, content: state.providerTurnContent() };
 
     const toolCalls = state.toolCalls().map((toolCall) => adaptClientToolCall({
       ...toolCall,
@@ -4944,12 +4918,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...anthropicStopSequenceMetadata(state.stopReasonValue(), state.stopSequenceValue()),
       ...(contextReport !== undefined ? { contextManagement: contextReport } : {})
     };
-    const responseMetadata = Object.keys(merged).length > 0 ? merged : undefined;
-    const completedUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    const both = withDiscardedReply(replyUsage, discarded);
+    const withDiscarded = { ...merged, ...both.metadata };
+    const responseMetadata = Object.keys(withDiscarded).length > 0 ? withDiscarded : undefined;
+    const completedUsage = both.usage ?? replyUsage;
     const decline = state.decline();
     yield {
       kind: "model.stream.completed",
-      response: {
+      response: withUnmetToolChoice({
         content: state.content,
         ...(toolCalls.length ? { toolCalls } : {}),
         ...(completedUsage ? { usage: completedUsage } : {}),
@@ -4958,13 +4934,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ...typedContentFields(anthropicReasoning(turnContent), anthropicTypedCitations(turnContent)),
         ...(responseMetadata !== undefined ? { metadata: responseMetadata } : {}),
         raw: state.rawSummary()
-      },
+      }, providerRequest, this.options.model),
       metadata: {
         providerId: this.id,
         api: "anthropic.messages",
         ...(state.usage ? { usage: state.usage } : {})
       }
     };
+    return undefined;
   }
 
   /**
@@ -5036,7 +5013,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     let defaultsRetried = false;
     while (true) {
       if (attempt > 0) request = refreshProviderRequestMask(request);
-      const { response, tokens, token, headers } = await this.sendOnce(request, stream, call, count);
+      const { response, tokens, token, mask, body } = await this.sendOnce(request, stream, call, count);
       if (response.ok) {
         return response;
       }
@@ -5045,29 +5022,35 @@ export class AnthropicMessagesProvider implements ModelProvider {
         await this.refreshAfterUnauthorized(token);
         continue;
       }
-      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      const thinkingRefused = response.status === 400 && this.thinkingBinding.learn(await response.clone().text().catch(() => ""), body);
+      if (thinkingRefused && !isOneKeyResendForbidden(response) && (count !== undefined || takeModelResend())) {
+        request = refreshProviderRequestMask(request);
+        continue;
+      }
+      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), mask);
       // A 400 that names a feature this provider turned on by default is retried once without it; the provider then stops
       // sending it. A feature the caller set is kept, and a second failure is the error as it came.
-      if (response.status === 400 && !defaultsRetried && !isOneKeyResendForbidden(response)) {
+      if (response.status === 400 && !thinkingRefused && !defaultsRetried && !isOneKeyResendForbidden(response)) {
         const undo = this.dropRefusedDefaults(await response.clone().text().catch(() => ""), this.activeServerTools(request).length > 0);
         if (undo !== undefined) {
           defaultsRetried = true;
           const retried = await this.sendOnce(request, stream, call, undefined);
           if (retried.response.ok) return retried.response;
           if (retried.response.status === 400) undo();
-          throw redactAnthropicMcpTokens(await modelProviderHttpError(this.id, retried.response), retried.tokens);
+          throw redactAnthropicMcpTokens(await promptCacheHttpError(this.id, retried.response, retried.mask), retried.tokens);
         }
       }
-      // An error body can echo the request, MCP tokens included: they are replaced before the error leaves. A key error's vendor reply is masked as other routes mask it.
-      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await modelProviderHttpError(this.id, response), tokens), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      // An error body can echo the request, its key and MCP tokens included: they are replaced before the error leaves, as other routes do.
+      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await promptCacheHttpError(this.id, response, mask), tokens), mask);
     }
   }
 
   /** One POST of `/v1/messages`, with the token resolved fresh. */
-  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>> }> {
+  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly mask: (text: string) => string; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
-    const body = JSON.stringify(withTokens);
-    const { headers: baseHeaders, token } = await this.buildHeaders(stream);
+    const body = wellFormedJson(withTokens);
+    const { headers: builtHeaders, token } = await this.buildHeaders(stream);
+    const baseHeaders = this.thinkingBinding.headers(builtHeaders, withTokens);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
     const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.trim().length > 0 ? rawCacheKey.trim() : undefined;
     const resolvedBaseHeaders = mergeProviderDefaultHeaders(baseHeaders, undefined, cacheKey);
@@ -5080,7 +5063,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, headers };
+    return { response, tokens, token, mask: keepAnthropicFailureMask(response, modelFailureDiagnosticMask(request, headers, token), tokens, token), body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -5145,6 +5128,44 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
   }
 
+  /** What a request does about thinking, and the `max_tokens` it carries when it sets no limit of its own. */
+  private thinkingOf(request: ModelRequest) {
+    const { reasoningEffort, thinkingBudget: requestBudget } = readRequestReasoning(request, 1024);
+    const thinkingBudget = requestBudget ?? this.options.thinkingBudget;
+    const requestExplicitlySuppressesThinking = reasoningEffort === "";
+    const requestThinkingEffort = reasoningEffort ?? (requestBudget === undefined ? this.options.thinkingEffort : undefined);
+    const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
+      ? requestThinkingEffort
+      : undefined;
+    const budgetSet = !requestExplicitlySuppressesThinking
+      && thinkingEffort === undefined
+      && typeof thinkingBudget === "number"
+      && thinkingBudget >= 1024;
+    // A model that refuses a budget decides itself how much to think; the room a budget would get is kept.
+    const budgetRefused = budgetSet && anthropicRefusesSampling(this.options.model);
+    const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
+    const budgetThinking = budgetSet && !budgetRefused;
+    const thinkingOn = adaptiveThinking || budgetThinking;
+    const baseMax = this.options.maxTokens ?? 4096;
+    // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
+    // (newer models decide their own thinking depth) can spend the WHOLE budget on the thinking block
+    // and stop at `stop_reason: max_tokens` before emitting a single answer token — the caller then
+    // sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,
+    // no text block, empty content). The budget_tokens path already reserves headroom (+8192); adaptive
+    // thinking got NONE (maxTokens === baseMax), so a small baseMax (default 4096) guaranteed truncation.
+    // Give adaptive thinking a generous floor so the answer is never crowded out (max_tokens is a cap,
+    // not a target — a larger cap costs nothing unless the model actually needs the room). Overridable.
+    const adaptiveFloor = Number(process.env["OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS"]) || 32000;
+    // A model that thinks without being asked needs that room too, unless the caller chose a limit.
+    const thinksUnasked = !thinkingOn && this.options.maxTokens === undefined && anthropicThinksByDefault(this.options.model);
+    const configuredMaxTokens = budgetThinking
+      ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
+      : adaptiveThinking
+        ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
+        : thinksUnasked ? Math.max(baseMax, adaptiveFloor) : baseMax;
+    return { thinkingBudget, thinkingEffort, adaptiveThinking, budgetThinking, thinkingOn, configuredMaxTokens };
+  }
+
   /**
    * Which provider defaults this request carries, read from the body and the beta header this provider builds for it:
    * beta names, context-management edit names, the cache lifetime, server tool names, and the defaults a `false` option
@@ -5159,7 +5180,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const dropped = hint.hardBudget && this.serverTools.length === 0
       ? server.filter((entry) => this.defaultServerTools.some((tool) => tool.name === ownField(entry, "name"))) : [];
     const serverTools = server.filter((entry) => !dropped.includes(entry)).map((entry) => String(ownField(entry, "name")));
-    const headers = this.extraHeaders();
+    const headers = this.thinkingBinding.headers(this.extraHeaders(), body);
     const betaName = Object.keys(headers).find((key) => key.toLowerCase() === "anthropic-beta");
     const betas = betaName === undefined ? [] : String(headers[betaName]).split(",").map((value) => value.trim()).filter((value) => value !== "");
     const managed = ownField(body, "context_management");
@@ -5177,7 +5198,10 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Why the default server tools are not on this request: the agent lists no tools (reporting only; the request is as built).
     const leftOut = this.serverTools.length === 0 && this.defaultServerTools.length > 0 && !hint.hardBudget && !this.hardBudgeted &&
       serverTools.every((name) => !this.defaultServerTools.some((tool) => tool.name === name)) && offersNoServerTools(request.agent);
-    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0) return { appliedDefaults: undefined, ...counts };
+    // Adaptive thinking with no effort is only sent in place of a budget the model refuses.
+    const budgetRefused = isObject(ownField(body, "thinking")) && (ownField(body, "thinking") as JsonObject).type === "adaptive" && ownField(ownField(body, "output_config") ?? {}, "effort") === undefined;
+    const notSent = [...anthropicNotSent(request, this.options.model, { topK: this.topK }), ...(budgetRefused ? ["thinkingBudget"] : [])];
+    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0 && notSent.length === 0) return { appliedDefaults: undefined, ...counts };
     const outputConfig = ownField(body, "output_config");
     const effort = isObject(outputConfig) && typeof ownField(outputConfig, "effort") === "string" ? String(ownField(outputConfig, "effort")) : undefined;
     // The defaults this provider turned on itself; an option that set one explicitly is not a default.
@@ -5191,6 +5215,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       appliedDefaults: {
         provider: "anthropic", betas, contextManagement: edits, ...(ttl !== undefined ? { cacheTtl: ttl } : {}), serverTools,
         ...(leftOut ? { serverToolsLeftOut: "the agent lists no tools (next to other agents, an agent with no tools list gets none)" } : {}),
+        ...(notSent.length > 0 ? { notSent } : {}),
         ...(effort !== undefined ? { effort } : {}), optedOut, optOut: defaultsOptOut(this, defaulted, ["serverTools"]),
         // What each billed default costs (the billed-defaults table); a five-minute cache bills nothing extra.
         ...costsField(defaulted.filter((name) => name !== "promptCacheTtl" || ttl === "1h"), serverTools)
@@ -5345,10 +5370,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
       citations: this.citations,
       clientTools: toolNames.client
     };
-    const { system, messages } = splitAnthropicSystemWithTurnHints(
+    const { system, messages: allMessages } = splitAnthropicSystemWithTurnHints(
       request.messages, toolNames.forward, nativeAudio, nativeVideo,
       this.keepsTurnHints && !agentCachingOff, anthropicMidConversationSystem(this.options.model), replay
     );
+    const messages = this.thinkingBinding.withoutRefused(allMessages);
     const systemBlocks: JsonValue[] = [];
     // The agent's own system prompt is the only system text, in every auth mode (F-L04-03,
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
@@ -5429,37 +5455,10 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     // Extended thinking: newer models (opus-4.8) use ADAPTIVE thinking + output_config.effort; older ones use
     // enabled + budget_tokens. thinkingEffort (adaptive) takes precedence.
-    const { reasoningEffort, thinkingBudget: requestBudget } = readRequestReasoning(request, 1024);
+    const { thinkingBudget, thinkingEffort, adaptiveThinking, budgetThinking, thinkingOn, configuredMaxTokens } = this.thinkingOf(request);
     // Anthropic fast mode: a top-level `speed: "fast"` runs the same model at a faster output rate, at a
     // higher per-token price and on its own rate limit. Only `"fast"` is sent; `"standard"` is the default.
     const fastSpeed = readRequestSpeed(request) === "fast";
-    const thinkingBudget = requestBudget ?? this.options.thinkingBudget;
-    const requestExplicitlySuppressesThinking = reasoningEffort === "";
-    const requestThinkingEffort = reasoningEffort ?? (requestBudget === undefined ? this.options.thinkingEffort : undefined);
-    const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
-      ? requestThinkingEffort
-      : undefined;
-    const adaptiveThinking = thinkingEffort !== undefined;
-    const budgetThinking = !requestExplicitlySuppressesThinking
-      && !adaptiveThinking
-      && typeof thinkingBudget === "number"
-      && thinkingBudget >= 1024;
-    const thinkingOn = adaptiveThinking || budgetThinking;
-    const baseMax = this.options.maxTokens ?? 4096;
-    // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
-    // (newer models decide their own thinking depth) can spend the WHOLE budget on the thinking block
-    // and stop at `stop_reason: max_tokens` before emitting a single answer token — the caller then
-    // sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,
-    // no text block, empty content). The budget_tokens path already reserves headroom (+8192); adaptive
-    // thinking got NONE (maxTokens === baseMax), so a small baseMax (default 4096) guaranteed truncation.
-    // Give adaptive thinking a generous floor so the answer is never crowded out (max_tokens is a cap,
-    // not a target — a larger cap costs nothing unless the model actually needs the room). Overridable.
-    const adaptiveFloor = Number(process.env["OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS"]) || 32000;
-    const configuredMaxTokens = budgetThinking
-      ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
-      : adaptiveThinking
-        ? Math.max(baseMax, adaptiveFloor)
-        : baseMax;
     const maxTokens = resolvedOutputTokenCap(request.maxOutputTokens, configuredMaxTokens, this.id)!;
     // Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap
     // (a caller's maxOutputTokens, or a spend budget's per-call reserve) is refused here, before dispatch,
@@ -5493,8 +5492,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // `tool_choice` object (never top level); with no explicit choice it rides on the default `auto`. `none` offers no
     // tool call, so it carries no flag. `parallelToolCalls: true` or absent leaves the body unchanged.
     const serial = request.parallelToolCalls === false;
+    const forced = namedTool !== undefined || request.toolChoice === "required";
     const baseToolChoice: JsonObject | undefined = anthropicToolList.length === 0
       ? (historyOnlyTools.size > 0 ? { type: "none" } : undefined)
+      // A model that refuses a forced tool is offered it; `withUnmetToolChoice` marks a reply that calls none.
+      : forced && anthropicRefusesForcedTool(this.options.model) ? { type: "auto" }
       : namedTool !== undefined
         ? { type: "tool", name: toolNames.forward.get(namedTool) ?? sanitizeChatToolName(namedTool) }
         : request.toolChoice === "required"
@@ -5517,13 +5519,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
       throw new TypeError("stop must be an array of 1 to 4 non-empty strings.");
     }
     assertMcpBetaFilterable(request.agent, this.id, this.betas); // decided from the beta and the deny list, before any request is built or sent
-    if (thinkingOn && this.topK !== undefined) {
+    const noSampling = anthropicRefusesSampling(this.options.model); // the model takes none of the three: they are left out
+    if (thinkingOn && !noSampling && this.topK !== undefined) {
       throw new Error(
         `Model provider ${this.id} cannot send topK ${this.topK} with Anthropic extended thinking: Anthropic does not allow top_k ` +
         `with thinking. Remove topK, or send reasoningEffort: "" to turn thinking off for this request.`
       );
     }
-    if (thinkingOn && typeof topP === "number" && topP < 0.95) {
+    if (thinkingOn && !noSampling && typeof topP === "number" && topP < 0.95) {
       throw new Error(
         `Model provider ${this.id} cannot send top_p ${topP} with Anthropic extended thinking: Anthropic only accepts top_p ` +
         `from 0.95 to 1 with thinking. Use a value in that range, or send reasoningEffort: "" to turn thinking off for this request.`
@@ -5532,8 +5535,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     return {
       model: this.options.model,
       max_tokens: maxTokens,
-      ...(adaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
-      ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
+      ...(adaptiveThinking ? { thinking: { type: "adaptive", ...(batch ? {} : this.thinkingBinding.setting()) } } : {}),
+      ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget! } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
       ...anthropicOutputConfigField(request, this.options, this.baseUrl, adaptiveThinking ? thinkingEffort : undefined),
@@ -5548,9 +5551,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(container !== undefined ? { container } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       // Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.
-      ...(!thinkingOn && request.temperature !== undefined ? { temperature: request.temperature } : {}),
-      ...(topP !== undefined ? { top_p: topP } : {}),
-      ...(this.topK !== undefined ? { top_k: this.topK } : {}),
+      ...(!thinkingOn && !noSampling && request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(topP !== undefined && !noSampling ? { top_p: topP } : {}),
+      ...(this.topK !== undefined && !noSampling ? { top_k: this.topK } : {}),
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
       ...(() => {
         const rawKey = promptCacheKeyField(request).prompt_cache_key;
@@ -5664,10 +5667,10 @@ function anthropicSupportsToolSearch(model: string): boolean {
 
 /**
  * Models that accept a `role: "system"` entry inside `messages` (mid-conversation system messages): Claude Opus 5.5, Opus
- * 5 and Opus 4.8, the Fable and Mythos 5 models, Sonnet 5.5 and Haiku 5.5. Not Sonnet 5 or earlier models.
+ * 5 and Opus 4.8, the Fable and Mythos 5 models, Sonnet 5.6 and 5.5, and Haiku 5.5. Not Sonnet 5 or earlier models.
  */
 function anthropicMidConversationSystem(model: string): boolean {
-  return /(?:^|[./:])claude-(?:opus-(?:5|4-8)|fable-5|mythos-5|sonnet-5-5|haiku-5-5)(?![0-9])/.test(model);
+  return /(?:^|[./:])claude-(?:opus-(?:5|4-8)|fable-5|mythos-5|sonnet-5-[56]|haiku-5-5)(?![0-9])/.test(model);
 }
 
 /** Whether a message is a turn hint the runtime kept in the transcript (`metadata.omegaTurnHint`, runtime.ts keepTurnHints). */
@@ -6464,7 +6467,8 @@ class AnthropicMessagesStreamState {
   private stopReason: string | undefined;
   private stopSequence: string | undefined;
   private stopDetails: unknown;
-  private stopped = false;
+  stopped = false; // `message_stop` came
+  ended = false; // and no further message has begun since
 
   /** True once the stream sent `message_stop`, or a `message_delta` with its `stop_reason`. */
   get finished(): boolean {
@@ -6475,14 +6479,13 @@ class AnthropicMessagesStreamState {
     const type = typeof event.type === "string" ? event.type : "";
     const events: ModelStreamEvent[] = [];
     if (type === "message_stop") {
-      this.stopped = true;
+      this.stopped = this.ended = true;
       return events;
     }
     if (type === "message_start") {
+      this.ended = false;
       const message = isObject(event.message) ? event.message : undefined;
-      if (typeof message?.id === "string") {
-        this.messageId = message.id;
-      }
+      if (typeof message?.id === "string") this.messageId = message.id;
       if (typeof message?.model === "string") {
         this.model = message.model;
       }
@@ -7202,12 +7205,22 @@ function refuseResponsesOnlyOptions(modelSpec: string, options: CreateProviderFr
   );
 }
 
+function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
+  if (status === "passed") {
+    return `Model provider ${providerId} passed conformance.`;
+  }
+  if (status === "warning") {
+    return `Model provider ${providerId} passed conformance with warnings.`;
+  }
+  return `Model provider ${providerId} failed conformance.`;
+}
+
 /**
- * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,
+ * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-6-luna`,
  * `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's
  * env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider
- * only for a model string with a colon, so `runAgent` with `model: "gpt-4o-mini"` and no `providers`
- * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-4o-mini'.`
+ * only for a model string with a colon, so `runAgent` with `model: "gpt-6-luna"` and no `providers`
+ * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-6-luna'.`
  * The provider id is the FULL spec, so it routes from `agent.spec.model`; the bare model is sent on the wire.
  */
 export function createProviderFromModel(modelSpec: string, options: CreateProviderFromModelOptions = {}): ModelProvider {
@@ -7263,7 +7276,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const vendor = (sep > 0 ? modelSpec.slice(0, sep) : "openai").toLowerCase();
   const model = sep > 0 ? modelSpec.slice(sep + 1) : modelSpec;
   if (model.length === 0) {
-    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').`);
+    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').`);
   }
   const env = options.env ?? (typeof process !== "undefined" ? process.env : {});
   const native = routeNativeDefault(options);
@@ -7276,7 +7289,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
     const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
     const customAnthropicBaseUrl = rawAnthropicBase
-      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      ? withoutTrailingSlashes(rawAnthropicBase).replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,
@@ -7348,6 +7361,77 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
     ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
   }), modelSpec, keyEnv, apiKey !== undefined);
+}
+
+/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
+function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
+  const option: unknown = ownField(options, "contextManagement");
+  if (option === undefined || option === false) return undefined;
+  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
+  for (const key of Object.keys(option)) {
+    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
+  }
+  const edits: unknown = ownField(option, "edits");
+  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
+  const wire: JsonObject[] = [];
+  edits.forEach((edit: unknown, index) => {
+    const where = `edits[${index}]`;
+    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
+    const type: unknown = ownField(edit, "type");
+    const field = (name: string): unknown => ownField(edit, name);
+    const allowed = type === "clear_tool_uses_20250919"
+      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
+      : type === "clear_thinking_20251015" ? ["type", "keep"]
+      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
+    if (allowed === undefined) {
+      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
+    }
+    for (const key of Object.keys(edit)) {
+      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
+    }
+    const out: JsonObject = { type: type as string };
+    if (type === "clear_thinking_20251015") {
+      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
+        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
+      }
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
+    } else if (type === "compact_20260112") {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
+      const pause = field("pause_after_compaction");
+      if (pause !== undefined) {
+        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
+        out.pause_after_compaction = pause;
+      }
+      const instructions = field("instructions");
+      if (instructions !== undefined) {
+        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
+        out.instructions = instructions;
+      }
+    } else {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
+      const atLeast = field("clear_at_least");
+      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
+      const excluded = field("exclude_tools");
+      if (excluded !== undefined) {
+        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
+          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
+        }
+        out.exclude_tools = [...excluded] as string[];
+      }
+      const inputs = field("clear_tool_inputs");
+      if (inputs !== undefined) {
+        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
+        out.clear_tool_inputs = inputs;
+      }
+    }
+    wire.push(out);
+  });
+  return { edits: wire };
 }
 
 /** `{ costs }` for the billed defaults among `names` (server tools by the tools the request carries), else `{}`. */
@@ -7660,16 +7744,6 @@ function modelProviderConformanceStatus(
     return "warning";
   }
   return "passed";
-}
-
-function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
-  if (status === "passed") {
-    return `Model provider ${providerId} passed conformance.`;
-  }
-  if (status === "warning") {
-    return `Model provider ${providerId} passed conformance with warnings.`;
-  }
-  return `Model provider ${providerId} failed conformance.`;
 }
 
 function redactModelProviderConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[]): unknown {
@@ -8033,7 +8107,7 @@ function appendChatCompletionsInlineReminder(
   const last = serialized.length > 0 ? serialized[serialized.length - 1] : undefined;
   const lastObj = isObject(last) ? last : undefined;
   const lastRole = lastObj?.role;
-  if (lastObj !== undefined && lastRole === "user") {
+  if (lastObj !== undefined && (lastRole === "user" || lastRole === "tool")) {
     const content = lastObj.content;
     if (typeof content === "string") {
       serialized[serialized.length - 1] = {
@@ -8050,8 +8124,8 @@ function appendChatCompletionsInlineReminder(
       return;
     }
   }
-  // Never mutate `role: "tool"` payloads (which often carry structured JSON): emit a user turn instead.
-  if (lastRole === "assistant" || lastRole === "tool") {
+  // A tool result took the text above: many servers refuse a user message, or a system message, right behind one.
+  if (lastRole === "assistant") {
     serialized.push({ role: "user", content: reminderText });
     return;
   }
@@ -8077,7 +8151,7 @@ function messagesToChatCompletionsMessages(
   replayReasoningDetails = false,
   reasoningOrigin: string | undefined = undefined,
   replayReasoningRecentTurns: number | undefined = undefined,
-  maskOrigin: object = messages
+  maskOrigin: object = messages, keepsReminders = false
 ): JsonValue[] {
   const recentCap =
     replayReasoningRecentTurns !== undefined && Number.isSafeInteger(replayReasoningRecentTurns) && replayReasoningRecentTurns >= 0
@@ -8096,7 +8170,7 @@ function messagesToChatCompletionsMessages(
     }
   }
 
-  const serialized: JsonValue[] = [];
+  const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];
   // Each pooled image keeps the text part a tool put right before it only when that part is marked as an image
   // label (`metadata.imageLabel === true`, as a screenshot's "which image is this" label is), so images from
   // parallel calls stay identifiable in the one user message. Other tool text stays out of the user role, and a
@@ -8127,21 +8201,24 @@ function messagesToChatCompletionsMessages(
     pendingImages = [];
   };
 
+  let standingAt = -1;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     if (bridgeToolResultImages && message.role !== "tool") flushImages();
-    if (isTurnHint(message) && isInlineTurnHint(message)) {
+    if (isTurnHint(message)) {
       const hints: Message[] = [message];
       while (index + 1 < messages.length) {
         const next = messages[index + 1]!;
-        if (!(isTurnHint(next) && isInlineTurnHint(next))) break;
+        if (!isTurnHint(next)) break;
         hints.push(next);
         index += 1;
       }
       appendChatCompletionsInlineReminder(serialized, hints, maskOrigin);
       continue;
     }
-    serialized.push(messageToChatCompletionsMessage(
+    // A question with parts, such as an image, keeps a message of its own behind the pinned files (serializeWithStandingContext).
+    const joins = inPlace && !(Array.isArray(message.content) && standingAt === serialized.length - 1);
+    if (!inPlace || !askAgainInToolResult(serialized, message, maskOrigin)) pushChatCompletionsMessage(serialized, joins, messageToChatCompletionsMessage(
       message,
       toolNameForward,
       nativeAudio,
@@ -8151,13 +8228,14 @@ function messagesToChatCompletionsMessages(
       bridgeToolResultImages,
       replayReasoningContent && index >= replayCutoff,
       replayReasoningDetails && index >= replayCutoff,
-      reasoningOrigin
+      reasoningOrigin, inPlace
     ));
+    if (isStandingContextMessage(message)) standingAt = serialized.length - 1;
     if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
       message.content.forEach((part, partIndex, parts) => {
         if (part.type !== "image") return;
         const before = partIndex > 1 ? parts[partIndex - 1] : undefined;
-        pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [before.text.slice(0, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
+        pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [textStart(before.text, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
       });
     }
   }
@@ -8182,7 +8260,7 @@ function messageToChatCompletionsMessage(
   bridgeToolResultImages = false,
   replayReasoningContent = false,
   replayReasoningDetails = false,
-  reasoningOrigin: string | undefined = undefined
+  reasoningOrigin: string | undefined = undefined, keepsReminders = false
 ): JsonValue {
   if (message.role === "tool") {
     const toolContent = bridgeToolResultImages && Array.isArray(message.content)
@@ -8199,8 +8277,8 @@ function messageToChatCompletionsMessage(
       // Chat Completions tool-role messages cannot portably carry image parts. Preserve call pairing
       // and keep bytes out of this string; an explicitly enabled bridge emits images only after the
       // entire contiguous tool-result block. toolResultMessageToSafeText already composed and masked
-      // the text through composeProviderText under this message snapshot.
-      content: toolContent
+      // the text through composeProviderText under this message snapshot. With kept reminders, one may follow in it.
+      content: keepsReminders ? toolResultWithoutReminderTags(toolContent) : toolContent
     };
   }
   const role = message.role === "developer" ? "system" : message.role;
@@ -8231,7 +8309,7 @@ function messageToChatCompletionsMessage(
           type: "function",
           function: {
             name: toolNameForward?.get(call.name) ?? sanitizeChatToolName(call.name),
-            arguments: JSON.stringify(call.arguments ?? {})
+            arguments: wellFormedJson(call.arguments ?? {})
           },
           // Replay the captured provider passthrough (Gemini thought_signature lives in extra_content.google) so
           // thinking models can resume their chain-of-thought across tool turns. When a call has NO captured
@@ -8247,7 +8325,7 @@ function messageToChatCompletionsMessage(
       })
     };
   }
-  return {
+  return withAssistantReasoningFields({
     role,
     content: messageToChatCompletionsContent(
       message,
@@ -8255,7 +8333,7 @@ function messageToChatCompletionsMessage(
       nativeVideo,
       imageDetailPolicy
     )
-  };
+  }, message, replayReasoningContent, replayReasoningDetails, reasoningOrigin);
 }
 
 /**
@@ -8417,7 +8495,7 @@ function splitInstructionsAndInput(
             type: "custom_tool_call",
             call_id: call.id,
             name: call.name,
-            input: typeof raw === "string" ? raw : JSON.stringify(call.arguments ?? {})
+            input: typeof raw === "string" ? raw : wellFormedJson(call.arguments ?? {})
           });
           continue;
         }
@@ -8425,7 +8503,7 @@ function splitInstructionsAndInput(
           type: "function_call",
           call_id: call.id,
           name: call.name,
-          arguments: typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {})
+          arguments: typeof call.arguments === "string" ? call.arguments : wellFormedJson(call.arguments ?? {})
         });
       }
       continue;
@@ -8447,7 +8525,7 @@ function splitInstructionsAndInput(
       composedInstructions.length > 0
         ? composedInstructions
         : cacheSystemInInput && sawSystemInInput
-          ? "Follow the developer instructions and complete the user request accurately."
+          ? SYSTEM_IN_INPUT_INSTRUCTIONS
           : "",
     input
   };
@@ -8904,10 +8982,10 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   const separate = pick("prompt_tokens") === undefined &&
     (raw.cache_read_input_tokens !== undefined || raw.cache_creation_input_tokens !== undefined);
   const details = pick("prompt_tokens") !== undefined ? raw.prompt_tokens_details : pick("input_tokens") !== undefined ? raw.input_tokens_details : undefined;
-  const nested = details !== null && typeof details === "object" ? (details as Record<string, unknown>).cached_tokens : undefined;
-  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ??
-    (separate || typeof nested !== "number" || !Number.isSafeInteger(nested) || nested < 0 ? undefined : nested);
-  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens");
+  const detail = (key: string): number | undefined =>
+    !separate && details !== null && typeof details === "object" ? count((details as Record<string, unknown>)[key]) : undefined;
+  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ?? detail("cached_tokens");
+  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens") ?? detail("cache_write_tokens");
   const cacheReadInputTokens = separate || reportedRead === undefined ? reportedRead : Math.min(reportedRead, reportedInput ?? 0);
   const cacheWriteInputTokens = separate || reportedWrite === undefined ? reportedWrite
     : Math.min(reportedWrite, (reportedInput ?? 0) - (cacheReadInputTokens ?? 0));
@@ -8927,7 +9005,7 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   if (cacheReadInputTokens !== undefined && cacheReadInputTokens > 0) usage.cacheReadInputTokens = cacheReadInputTokens;
   if (cacheWriteInputTokens !== undefined && cacheWriteInputTokens > 0) usage.cacheWriteInputTokens = cacheWriteInputTokens;
   if (cacheWrite1hInputTokens !== undefined && cacheWrite1hInputTokens > 0) usage.cacheWrite1hInputTokens = cacheWrite1hInputTokens;
-  return Object.keys(usage).length > 0 ? usage : undefined;
+  return Object.keys(usage).length === 0 ? undefined : separate ? usage : noteCappedCacheReport(usage, (reportedRead ?? 0) + (reportedWrite ?? 0));
 }
 
 function chatCompletionsLogprobOptions(request: ModelRequest): JsonObject {
@@ -9042,6 +9120,10 @@ function openRouterImageParts(images: unknown, providerId: string): ContentPart[
 class ChatCompletionStreamState {
   logprobs: NonNullable<ModelResponse["logprobs"]>[number][] | undefined;
   content = "";
+  private readonly outputFilter = new ChatCompletionsOutputFilter();
+  /** Inline `<think>` text moved out of the answer by the protocol filter. */
+  protocolReasoning = "";
+  protocolResidue = false;
 
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
@@ -9073,7 +9155,7 @@ class ChatCompletionStreamState {
   private model: string | undefined;
   /** OpenRouter's `provider` field: the upstream provider that served the request. */
   servedProvider: string | undefined;
-
+  readonly answerEnd = new ChatAnswerEnd();
   /** The model the response names. */
   get servedModel(): string | undefined {
     return this.model;
@@ -9094,7 +9176,7 @@ class ChatCompletionStreamState {
     }
 
     const events: ModelStreamEvent[] = [];
-    const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+    const choices = this.answerEnd.accept(chunk);
     // Logprobs belong to choice 0 wherever it sits in the chunk; an unindexed first choice is choice 0.
     const first = choices.find((choice) => isObject(choice) && choice.index === 0)
       ?? (isObject(choices[0]) && choices[0].index === undefined ? choices[0] : undefined);
@@ -9128,11 +9210,21 @@ class ChatCompletionStreamState {
       const refusal = typeof delta?.refusal === "string" ? delta.refusal : undefined;
       if (refusal !== undefined) this.refused = true;
       const content = (typeof delta?.content === "string" ? delta.content : "") + (refusal ?? "");
-      if (content) {
-        this.appendContent(content);
+      const filtered = this.outputFilter.accept(content);
+      if (filtered.protocolResidue) this.protocolResidue = true;
+      if (filtered.reasoning.length > 0) {
+        this.protocolReasoning += filtered.reasoning;
+        events.push({
+          kind: "model.stream.reasoning",
+          content: filtered.reasoning,
+          metadata: { source: "chat.completions.inline-think" }
+        });
+      }
+      if (filtered.content.length > 0) {
+        this.appendContent(filtered.content);
         events.push({
           kind: "model.stream.delta",
-          content,
+          content: filtered.content,
           metadata: {
             source: "chat.completions.delta",
             ...(typeof rawChoice.index === "number" ? { choiceIndex: rawChoice.index } : {})
@@ -9149,6 +9241,21 @@ class ChatCompletionStreamState {
           }
         }
       }
+    }
+    return events;
+  }
+
+  finish(): ModelStreamEvent[] {
+    const filtered = this.outputFilter.finish();
+    if (filtered.protocolResidue) this.protocolResidue = true;
+    const events: ModelStreamEvent[] = [];
+    if (filtered.reasoning.length > 0) {
+      this.protocolReasoning += filtered.reasoning;
+      events.push({ kind: "model.stream.reasoning", content: filtered.reasoning, metadata: { source: "chat.completions.inline-think" } });
+    }
+    if (filtered.content.length > 0) {
+      this.appendContent(filtered.content);
+      events.push({ kind: "model.stream.delta", content: filtered.content, metadata: { source: "chat.completions.delta" } });
     }
     return events;
   }
@@ -9292,6 +9399,7 @@ class ResponsesStreamState {
   }
   usage: JsonObject | undefined;
   completed = false;
+  ended = false; // `completed`, and no further response or output item has come since
   private readonly functionCalls = new Map<string, PartialToolCall>();
   private readonly eventTypes = new Set<string>();
   private responseId: string | undefined;
@@ -9322,9 +9430,8 @@ class ResponsesStreamState {
 
   accept(event: JsonObject): ModelStreamEvent[] {
     const type = typeof event.type === "string" ? event.type : "";
-    if (type) {
-      this.eventTypes.add(type);
-    }
+    if (type) this.eventTypes.add(type);
+    if (type === "response.created" || isObject(event.item) || typeof event.item_id === "string") this.ended = false;
 
     const response = isObject(event.response) ? event.response : undefined;
     if (typeof response?.id === "string") {
@@ -9359,7 +9466,7 @@ class ResponsesStreamState {
           }
         ];
       }
-      this.completed = true;
+      this.completed = this.ended = true;
       const events: ModelStreamEvent[] = [];
       const output = Array.isArray(response?.output) ? response.output : [];
       if (output.length > 0) this.completedOutput = output;
@@ -9479,7 +9586,7 @@ class ResponsesStreamState {
       // The output cap cut the answer short. generate() returns the truncated text, so the stream does
       // too: the caller keeps what was written and the usage that was billed, and sees status
       // "incomplete" in the raw summary. Other incomplete reasons (content_filter) stay errors.
-      this.completed = true;
+      this.completed = this.ended = true;
       this.finishReason = "max_output_tokens";
       return [];
     }
@@ -9662,6 +9769,7 @@ class ResponsesStreamState {
 export interface SseStreamContext {
   readonly providerId: string;
   readonly api: string;
+  /** What ends a whole answer. With it, a body that ends with no event in it is an error that says what came instead. */
   readonly expected?: string;
 }
 
@@ -9682,6 +9790,7 @@ export async function* readServerSentEventData(
   let reachedEof = false;
   let bytesReceived = 0;
   let eventsReceived = 0;
+  let opening = "";
 
   try {
     while (true) {
@@ -9693,7 +9802,9 @@ export async function* readServerSentEventData(
       if (value !== undefined) {
         bytesReceived += value.byteLength;
       }
-      buffer += decoder.decode(value, { stream: true });
+      const text = decoder.decode(value, { stream: true });
+      if (eventsReceived === 0 && opening.length < 2_048) opening += text.slice(0, 2_048);
+      buffer += text;
       buffer = buffer.replace(/\r\n/g, "\n");
       for (const data of drainSseData(buffer, (remaining) => {
         buffer = remaining;
@@ -9710,6 +9821,15 @@ export async function* readServerSentEventData(
     })) {
       eventsReceived += 1;
       yield data;
+    }
+    if (context?.expected !== undefined && eventsReceived === 0 && signal?.aborted !== true) {
+      throw new ModelStreamInterruptedError(
+        context.providerId,
+        context.api,
+        context.expected,
+        `Model provider ${context.providerId} stream ended before ${context.expected} (${context.api}): the answer is incomplete. ${sentInsteadOfEvents(opening)}`,
+        { eventsReceived, bytesReceived }
+      );
     }
   } catch (caught) {
     if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
@@ -9820,28 +9940,16 @@ function maskChatCompletionRawDiagnostic(raw: JsonObject, evidence?: OneKeyGatew
   }
 }
 
-function parseChatCompletionJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): unknown {
+function parseChatCompletionJson(data: string, evidence?: OneKeyGatewayEvidence): unknown {
   try {
-    return JSON.parse(data) as unknown;
+    return parseModelJson(data);
   } catch (error) {
-    if (evidence === undefined && maskDiagnostic === undefined) throw error;
-    // Native syntax errors can quote input bytes; never retain the original as a cause.
-    const mask = (text: string) => maskDiagnostic !== undefined ? maskDiagnostic(text, evidence)
-      : evidence !== undefined ? maskOneKeyGatewayDiagnostic(text, evidence) : text;
-    const masked = new SyntaxError(mask(error instanceof Error ? error.message : "Invalid provider JSON."));
-    if (masked.stack !== undefined) masked.stack = mask(masked.stack);
-    throw withOneKeyGatewayEvidence(masked, evidence);
+    throw withOneKeyGatewayEvidence(error as Error, evidence);
   }
 }
 
-function parseSseJson(
-  data: string, evidence?: OneKeyGatewayEvidence,
-  maskDiagnostic?: (text: string, evidence?: OneKeyGatewayEvidence) => string
-): JsonObject {
-  const parsed = parseChatCompletionJson(data, evidence, maskDiagnostic);
+function parseSseJson(data: string, evidence?: OneKeyGatewayEvidence): JsonObject {
+  const parsed = parseChatCompletionJson(data, evidence);
   if (!isObject(parsed)) {
     throw new Error("Expected streamed chat completion chunk to be a JSON object.");
   }
@@ -10016,7 +10124,7 @@ function previewText(value: string, maxLength = 160): string | undefined {
   if (!normalized) {
     return undefined;
   }
-  return normalized.length <= maxLength ? normalized : `${normalized.slice(0, maxLength - 3)}...`;
+  return normalized.length <= maxLength ? normalized : `${textStart(normalized, maxLength - 3)}...`;
 }
 
 function cleanObject(value: { readonly [key: string]: JsonValue | undefined }): JsonObject {
@@ -10060,17 +10168,8 @@ function modelFailureDiagnosticMask(
 ): (text: string, evidence?: OneKeyGatewayEvidence) => string {
   const maskCache = promptCacheDiagnosticMask(request);
   const values: string[] = [];
-  if (apiKey !== undefined) values.push(apiKey);
-  for (const [name, value] of Object.entries(headers)) {
-    // These two framing constants are not route credentials. Explicit route/header values are known,
-    // not guessed from their shape; authorization additionally identifies its sent credential component.
-    if (name.toLowerCase() === "content-type" || name.toLowerCase() === "accept") continue;
-    values.push(value);
-    if (name.toLowerCase() === "authorization" || name.toLowerCase() === "proxy-authorization") {
-      const credential = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
-      if (credential !== undefined) values.push(credential);
-    }
-  }
+  if (apiKey !== undefined) values.push(apiKey, ...sentCredentialParts("authorization", apiKey));
+  values.push(...sentHeaderValues(Object.entries(headers)));
   const spellings = secretValueSpellings(values);
   return (text, evidence) => {
     // Only dispatch entry and retry/recovery refresh collect registered values. Composition reads
@@ -10271,7 +10370,7 @@ import type { AnthropicFilesTransport } from "./anthropic-files.js";
 // The tool history as text, in its own module so tool-choice-none-recovery.ts needs nothing from this file.
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { foldToolHistoryIntoText } from "./tool-history-text.js";
-import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
+import { chatCompletionsReasoningCaptureOf, mergeServedReasoningMetadata, normalizedRequestOrigin, pickChatCompletionsReasoning, withAssistantReasoningFields, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
 export { foldToolHistoryIntoText } from "./tool-history-text.js";
 
 // A tool call's arguments, in their own module so bedrock-converse-answer.ts (which this file reaches through
@@ -10296,7 +10395,8 @@ function declineFromResponsesIncomplete(raw: JsonObject): ModelDecline | undefin
 // Provider masking imports are kept with the other value imports above.
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { carryProviderRequestMask, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
+import { maskSentHeaders, parseModelJson, readModelJson, sentHeaderValues } from "./sent-key-mask.js";
+import { carryProviderRequestMask, maskKnownCredentialValues, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
 
 // One Gateway API key (ONE-KEY, mock-first): a `vendor:model` call with no key of its own, and every
 // `futureagi:<catalogue-id>` call, goes through the Future AGI gateway with the key in AGENTCC_API_KEY (the rule is in
@@ -10344,6 +10444,7 @@ function oneKeyGatewayProviderFromModel(modelSpec: string, options: CreateProvid
     baseUrl: route.baseUrl,
     token: route.token,
     ...(limits !== undefined ? { limits } : {}),
+    ...reasoningOptionsOf(options),
     ...nativeStructuredOutputOption(options),
     ...modelCallDeadlineOptions(options),
     // A model that reads images gets a tool's screenshot through the user-message bridge, as on its own route.
@@ -10383,8 +10484,34 @@ function ownStatus(value: JsonObject | undefined): JsonValue | undefined {
   return value !== undefined && Object.hasOwn(value, "status") ? value.status : undefined;
 }
 
+/**
+ * Adds a message on a route that keeps reminders in place (`joins`), where two user messages in a row are sent as one: a
+ * reminder that stood between them is part of the first, and servers with strict chat templates refuse the pair.
+ */
+function pushChatCompletionsMessage(serialized: JsonValue[], joins: boolean, message: JsonValue): void {
+  const last = serialized.at(-1);
+  if (!joins || !isObject(last) || last.role !== "user" || !isObject(message) || message.role !== "user") {
+    serialized.push(message);
+    return;
+  }
+  const parts = (content: JsonValue | undefined): readonly JsonValue[] =>
+    Array.isArray(content) ? content : content === undefined || content === null || content === "" ? [] : [{ type: "text", text: content }];
+  const [before, after] = [last.content, message.content];
+  const content = typeof before === "string" && typeof after === "string"
+    ? [before, after].filter((text) => text !== "").join("\n\n") : [...parts(before), ...parts(after)];
+  serialized[serialized.length - 1] = { ...last, content };
+}
+
+/** The runtime's request to answer again goes into a tool's result as a reminder: some servers refuse a user message behind one. */
+function askAgainInToolResult(serialized: JsonValue[], message: Message, maskOrigin: object): boolean {
+  const last = serialized.at(-1);
+  if (!isObject(last) || last.role !== "tool" || !asksAgain(message)) return false;
+  appendChatCompletionsInlineReminder(serialized, [message], maskOrigin);
+  return true;
+}
+
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { asksAgain, toolResultWithoutReminderTags } from "./run-turn-context.js";
 import { logprobEntries, responsesDeltaLogprobs, responsesIncludedMetadata, withResponsesIncludedResults, type ModelLogprobEntry } from "./openai-responses-included.js";
 import { isMemoryFilesTool } from "./memory-files-tool.js";
 
@@ -10456,7 +10583,7 @@ function withAnthropicStableBreakpoint(messages: readonly JsonValue[], cachingOn
 // over what is kept. Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
 import { pathSegment } from "./path-segment.js";
-
+import { ChatAnswerEnd, readAnswerEvents, type AnswerEnded } from "./model-stream-end.js";
 /** A function tool's wire definition; with `strict`, the schema is shaped and the tool carries `strict: true` when the API can enforce it. */
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {
   const shaped = strict && tool.inputSchema !== undefined ? anthropicToolInputSchema(tool.inputSchema) : undefined;
@@ -10577,14 +10704,14 @@ async function* readChatCompletionsSseData(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
   providerId: string,
-  gatewayEvidence: OneKeyGatewayEvidence | undefined
+  gatewayEvidence: OneKeyGatewayEvidence | undefined,
+  ended: () => AnswerEnded
 ): AsyncIterable<string> {
   try {
-    yield* readServerSentEventData(body, signal, {
-      providerId,
-      api: "chat.completions",
+    yield* readAnswerEvents(readServerSentEventData, body, signal, {
+      providerId, api: "chat.completions",
       expected: "a finish_reason or [DONE]"
-    });
+    }, ended);
   } catch (caught) {
     if (isModelStreamInterruptedError(caught) && gatewayEvidence !== undefined) {
       throw withOneKeyGatewayEvidence(caught as ModelStreamInterruptedError, gatewayEvidence);
@@ -10609,19 +10736,59 @@ function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatible
     .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
 }
 
-/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`. */
+/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`, which marks an all-`anthropic/*` request by default only for a member. */
 const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatibleProvider>();
 
 /**
  * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
  * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
  * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
- * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
- * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
+ * An all-`anthropic/*` request follows the same decision, so it never gets default markers from a provider that declared no
+ * write lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
  */
 function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
   if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
   openRouterAnthropicCacheDefaults.add(provider);
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
-import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import { withAddressMaskedInCopy } from "./model-address-mask.js";
+import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
+import { ThinkingBinding, anthropicBindsThinking, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
+import { takeModelResend } from "./model-resend-allowance.js";
+import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, anthropicThinksByDefault, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { thinkingRoomDeclaration } from "./model-thinking-room.js";
+import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
+
+/** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
+function withToolProperties(schema: JsonObject): JsonObject {
+  const properties = ownField(schema, "properties"), type = ownField(schema, "type");
+  if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
+  if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
+  return { ...schema, type: "object", properties: {} };
+}
+
+/** The failure mask of each Anthropic Messages answer: the values its request was sent with, the MCP tokens in its body included. */
+const anthropicFailureMasks = new WeakMap<Response, (text: string) => string>();
+
+function keepAnthropicFailureMask(
+  response: Response,
+  mask: (text: string, evidence?: OneKeyGatewayEvidence) => string,
+  tokens: readonly string[],
+  key: string
+): (text: string) => string {
+  // Longest first, so no part of a longer value is left behind: a token that is a part of the key comes after the key.
+  const longestFirst = tokens.filter((token) => token !== "").sort((a, b) => b.length - a.length);
+  const without = (text: string, inKey: boolean): string =>
+    longestFirst.filter((token) => key.includes(token) === inKey).reduce((out, token) => out.split(token).join("[redacted]"), text);
+  const masked = (text: string): string => without(mask(without(text, false), oneKeyGatewayEvidenceOf(response)), true);
+  anthropicFailureMasks.set(response, masked);
+  return masked;
+}
+
+function anthropicFailureMask(response: Response): (text: string) => string {
+  const mask = anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
+  return (text) => maskSentHeaders(response, mask(text));
+}
+import { carryCappedCacheReport, noteCappedCacheReport } from "./spend-usage.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { textStart } from "./society-text-cut.js";

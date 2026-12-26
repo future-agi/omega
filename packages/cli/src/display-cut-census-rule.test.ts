@@ -18,7 +18,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 //   when it holds the property or identifier token of a cut call:
 //   - `.slice(…)`, `.substring(…)`, `.substr(…)`, `.subarray(…)` with at least one argument (head cuts, tail cuts such
 //     as slice(-n), and slice(a, b); `.split(…).slice(…)` is a slice);
-//   - a `capUtf8(…)` call or any call whose name starts with `truncate`;
+//   - a `capUtf8(…)`, `textStart(…)` or `textEnd(…)` call, or any call whose name starts with `truncate`;
 //   - `.toString(enc, start, end)` (a toString call with two or more arguments, the Buffer byte cut);
 //   - a regex cut: `.match`, `.matchAll`, `.replace` or `.replaceAll` whose first argument, or `.exec` whose
 //     receiver, is a regex with a length bound `{m,n}` (a regex literal, `new RegExp(…)` with a literal pattern, or a
@@ -43,7 +43,7 @@ const LINE_CUT = /\.(?:slice|substring|substr)\(\s*0\s*,|\bcapUtf8\(|\.split\([^
 const LINE_DISPLAY = /Error\(|\bthrow\b|[mM]essage|[rR]eason|stderr|stdout|console\.|[sS]ummary|[dD]etail|[pP]review|[dD]isplay|\.write\(|`/;
 const DEFINITION = /^\s*(?:export\s+)?(?:async\s+)?function\s/;
 // Mirrors of display-cut.test.ts's bare-cut census (CANDIDATE and ELLIPSIS there); checked by a test below.
-const BARE_CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,/;
+const BARE_CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,|(?<!function )\btextStart\(/;
 const BARE_ELLIPSIS = /…|\.\.\./;
 const SKIP = /(\.test\.|\.spec\.|\/test\/|\/tests\/|\/__tests__\/|\/fixtures?\/|\.d\.ts$|\/dist\/)/;
 const CLASSES: readonly CensusClass[] = ["cutForDisplay", "masked-before-cut", "not-display"];
@@ -112,6 +112,8 @@ export function cutCallLines(file: string, text: string): Set<number> {
         const cut =
           (isMember && SLICE_NAMES.has(name) && args.length >= 1) ||
           name === "capUtf8" ||
+          name === "textStart" ||
+          name === "textEnd" ||
           name.startsWith("truncate") ||
           (isMember && name === "toString" && args.length >= 2) ||
           (isMember && REGEX_ARG_NAMES.has(name) && isBounded(args[0])) ||
@@ -560,10 +562,10 @@ export const ROWS: readonly Row[] = [
 ["core","weak-task-training-cohort.ts","rowId: `cur-wtd-${fingerprint.slice(0, 16)}`,","not-display",1,"The cut at packages/core/src/weak-task-training-cohort.ts:151 is of a sha256 hex fingerprint from stableFingerprint at packages/core/src/weak-task-training-cohort.ts:477, used as a row id."],
 ["core","weak-task-training-cohort.ts","cohortId: input.cohortId ?? `weak-task-cohort-${fingerprint.slice(0, 16)}`,","not-display",1,"The cut at packages/core/src/weak-task-training-cohort.ts:299 is of a sha256 hex fingerprint from stableFingerprint at packages/core/src/weak-task-training-cohort.ts:477, used as a cohort id."],
 ["core","worker-command-approval.ts","approvalId: ownField(input, \"approvalId\") ?? `worker-command-approval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-command-approval.ts:253 cuts a sha256 hex digest from stableFingerprint (packages/core/src/worker-command-approval.ts:450) to build a generated approval id."],
-["core","worker-patch-capture.ts","captureId: input.captureId ?? `worker-patch-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:433 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated capture id."],
-["core","worker-patch-capture.ts","comparisonId: options.comparisonId ?? `worker-patch-comparison-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:595 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated comparison id."],
-["core","worker-patch-capture.ts","evalId: options.evalId ?? `worker-patch-policy-eval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:664 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated eval id."],
-["core","worker-patch-capture.ts","findingId: `worker-patch-policy-finding-${fingerprint.slice(0, 12)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:997 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1394) into a generated finding id."],
+["core","worker-patch-capture.ts","captureId: input.captureId ?? `worker-patch-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:433 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated capture id."],
+["core","worker-patch-capture.ts","comparisonId: options.comparisonId ?? `worker-patch-comparison-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:595 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated comparison id."],
+["core","worker-patch-capture.ts","evalId: options.evalId ?? `worker-patch-policy-eval-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:664 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated eval id."],
+["core","worker-patch-capture.ts","findingId: `worker-patch-policy-finding-${fingerprint.slice(0, 12)}`,","not-display",1,"packages/core/src/worker-patch-capture.ts:997 cuts a sha256 hex fingerprint (packages/core/src/worker-patch-capture.ts:1398) into a generated finding id."],
 ["core","worker-recovery-execution.ts","executionId: optionalText(options.executionId) ?? `worker-recovery-exec-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-recovery-execution.ts:358 slices a sha256 hex fingerprint (stableFingerprint at packages/core/src/worker-recovery-execution.ts:473) into an execution id."],
 ["core","worker-recovery-execution.ts","return `ambd-rcv-${digest.slice(0, 24)}`;","not-display",1,"packages/core/src/worker-recovery-execution.ts:397 slices a sha256 hex digest (stableFingerprint at packages/core/src/worker-recovery-execution.ts:473) into a redelivery id."],
 ["core","worker-recovery-plan.ts","planId: input.planId ?? `worker-recovery-${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/worker-recovery-plan.ts:186 cuts a sha256 hex digest from stableFingerprint (packages/core/src/worker-recovery-plan.ts:282) to build a generated plan id."],
@@ -613,6 +615,7 @@ export const ROWS: readonly Row[] = [
 ["core","display-normalise.ts","return drop === 0 ? text : text.slice(0, text.length - drop); // display-normalise.ts withoutStartAcrossKeptBreaks: drops a registered start from the end","cutForDisplay",1,"withoutStartAcrossKeptBreaks at packages/core/src/display-normalise.ts:172 drops a trailing registered start of DISPLAY_CUT_PREFIX_MIN or more characters (kept tabs and newlines ignored), the core twin of cutForDisplay's start drop (r5)."],
 ["cli","deploy-env.ts","|| args.slice(1).find((arg) => ENV_ACTIONS.includes(arg)) === \"pull\";","not-display",1,"packages/cli/src/deploy-env.ts:104 slices the args ARRAY (whole items) to find the env verb, which is only compared with \"pull\" to pick a help page; no text is cut (r11 group C, 84077485)."],
 ["cli","deploy-pasteable.ts","return at === -1 ? [...args, ...added] : [...args.slice(0, at + 1), ...added, ...args.slice(at + 1)];","not-display",1,"withSecretFlags at packages/cli/src/deploy-pasteable.ts:26 slices the args ARRAY at a --secret position and splices whole `--secret NAME` items in; no text is cut (r11 group A, ad4d3890)."],
+["cli","edge-runs.ts","return text.slice(start, end);","not-display",1,"withoutEdgeRuns at packages/cli/src/edge-runs.ts:25 takes the runs of one character (\"_\") off both ends of a sanitized id; nothing else is dropped."],
 ["cli","event-stream.ts","const word = text.slice(from, gap.index);","not-display",1,"The word cut at packages/cli/src/event-stream.ts:147 is only tested by credentialName and contextContinuation (packages/cli/src/event-stream.ts:148) to place the safe boundary; the word itself is not written (aefa2dcd)."],
 ["cli","init-wording.ts","const value = equals === -1 ? args[index + 1] : item.slice(equals + 1);","not-display",1,"initRerunArgs at packages/cli/src/init-wording.ts:83 splits an `--opt=value` argument at its first \"=\" into the option name and the whole value; the value is dropped (packages/cli/src/init-wording.ts:85) or re-joined byte for byte as `${option}=${value}` (packages/cli/src/init-wording.ts:86), so no cut piece of the argument is written alone; the terminal line that carries the re-run is masked whole by display() in initSandboxShownLine (packages/cli/src/init-wording.ts:45, called at packages/cli/src/init-command.ts:1409) (0311828c)."],
 ["cli","init-wording.ts","rest = rest.slice(cut + 1);","not-display",2,"packages/cli/src/init-wording.ts:398 and :420 wrap init --help text at a space; the text is only the compile-time constants INIT_HELP_OPTIONS (packages/cli/src/init-wording.ts:360) and INIT_HELP_REQUIREMENT (packages/cli/src/init-wording.ts:406), which hold no runtime value (1942ed28 and de2843ff)."],
@@ -851,12 +854,7 @@ export const ROWS: readonly Row[] = [
 ["cli","memory-dream-command.ts","if (arg?.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-dream-command.ts:32 census sync (bounded/non-display slice)"],
 ["cli","memory-dream-command.ts","const rest = args.slice(1);","not-display",1,"memory-dream-command.ts:125 census sync (bounded/non-display slice)"],
 ["cli","memory-living-command.ts","if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-living-command.ts:97 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = cursor.slice(headerEnd + 4);","not-display",1,"memory-living-command.ts:240 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","if (Buffer.byteLength(cursor.slice(bodyStart), \"utf8\") < contentLength) break;","not-display",1,"memory-living-command.ts:245 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","const bodyBuf = Buffer.from(cursor.slice(bodyStart), \"utf8\");","not-display",1,"memory-living-command.ts:246 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","messages.push(bodyBuf.subarray(0, contentLength).toString(\"utf8\"));","not-display",1,"memory-living-command.ts:247 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = bodyBuf.subarray(contentLength).toString(\"utf8\");","not-display",1,"memory-living-command.ts:248 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = cursor.slice(newlineIdx + 1);","not-display",1,"memory-living-command.ts:253 census sync (bounded/non-display slice)"],
+["cli","memory-living-command.ts","return { frames, remainder: buffer.subarray(at) };","not-display",1,"memory-living-command.ts:259 census sync (bounded/non-display slice)"],
 ["cli","memory-multimodal.ts","if (arg?.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-multimodal.ts:57 census sync (bounded/non-display slice)"],
 ["cli","memory-multimodal.ts","const rest = args.slice(1);","not-display",1,"memory-multimodal.ts:198 census sync (bounded/non-display slice)"],
 ["cli","migrate/apply.ts","const after = existing.slice(endIdx + MIGRATED_BLOCK_END.length).trimStart();","not-display",1,"migrate/apply.ts:175 census sync (bounded/non-display slice)"],
@@ -938,6 +936,10 @@ export const ROWS: readonly Row[] = [
 ["core","openai-responses-adapter.ts","normalized = normalized.slice(0, -\"/responses\".length);","not-display",1,"openai-responses-adapter.ts:74 census sync (bounded/non-display slice)"],
 ["core","openai-responses-adapter.ts","return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);","not-display",1,"openai-responses-adapter.ts:95 census sync (bounded/non-display slice)"],
 ["core","openai-responses-adapter.ts","return `${DEFAULT_STICKY_CACHE_KEY_PREFIX}${core}`.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);","not-display",1,"openai-responses-adapter.ts:97 census sync (bounded/non-display slice)"],
+["core","chat-completions-reasoning.ts","origin = withoutTrailingSlashes(withoutQueryOrFragment(baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\\/\\/)[^/?#@]*@/i, \"$1\")).replace(/\\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === \":\" ? run : \"/\")));","not-display",1,"packages/core/src/chat-completions-reasoning.ts:173 cuts the one character before a run of slashes in the base URL, only to compare it with \":\" (a scheme separator keeps its run); the character is never shown, and the stored origin is the URL with the userinfo, query and fragment cut out."],
+["core","chat-completions-reasoning.ts","return text.slice(0, cut);","not-display",1,"withoutQueryOrFragment at packages/core/src/chat-completions-reasoning.ts:213 cuts the query or fragment off an unparsable base URL before it becomes a reasoning-capture key (:173); the part cut off is dropped, not shown."],
+["core","path-segment.ts","return text.slice(0, end);","not-display",1,"withoutTrailingSlashes at packages/core/src/path-segment.ts:41 takes the slashes off the end of a URL or path; nothing else is dropped."],
+["core","path-segment.ts","return text.slice(start, end);","not-display",1,"withoutEdgeRuns at packages/core/src/path-segment.ts:55 takes the runs of one character (\"_\" or \"-\") off both ends of a sanitized id; nothing else is dropped."],
 ["core","pcae-kernel.ts","while ((match = CARD_CANDIDATE_RE.exec(text)) !== null) {","not-display",1,"pcae-kernel.ts:393 census sync (bounded/non-display slice)"],
 ["core","pid-budget-controller.ts","return cleaned.length > 0 ? cleaned.slice(0, 140) : undefined;","not-display",1,"pid-budget-controller.ts:223 census sync (bounded/non-display slice)"],
 ["core","pre-write-verify.ts","lines.push(`[TOOL ${m.name ?? \"tool\"}]: ${content.slice(0, 4000)}`);","not-display",1,"pre-write-verify.ts:109 census sync (bounded/non-display slice)"],
@@ -1310,11 +1312,13 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * eval and permissions dispatch, mongodb-thread-store.ts and thread-memory.ts's message window, prebuilt-middleware.ts's
  * summary message, runtime-adversarial-evidence.ts's recent messages, runtime.ts's providerError, which masks whole before
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
- * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
+ * thread-memory.ts's torn-tail truncate) move to ROWS with count 2. Lowered from 2651 to 2650: the sidecar line of
+ * chat-completions-reasoning.ts's normalizedRequestOrigin fallback left when its query cut and trailing-slash trim became
+ * linear scans; its one cut, the character before a run of slashes compared with ":", is a not-display ROW.
  */
-const OPEN_SITES_COUNT = 2652;
+const OPEN_SITES_COUNT = 2650;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "aa614c888d9a28980c4dda562cbc59517ab3c53f367489c8329e1c56bb2d7fb8";
+const OPEN_SITES_SHA256 = "5f0b3c6b3d45a6f1269c82e7c3b0cf4a3095cb0bf2a73ec3318af01876ba511c";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;
@@ -1406,8 +1410,9 @@ describe("the display-cut census rule (cli + core)", () => {
   it("control (scanner): the sites fi-security C2/F3 named are found at head", () => {
     // The named sites in files no other r4 lane edits; deploy-remote.ts:243 and token-endpoint-error-body.ts:53
     // and :385 are OPEN_SITES entries, so the first test covers them until those lanes move them to ROWS.
+    // The cut in society/run-society.ts is gone (textStart keeps whole characters); auth-command.ts stands for the cli.
     const named: readonly (readonly [Pkg, string, string])[] = [
-      ["cli", "society/run-society.ts", "successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],"],
+      ["cli", "auth-command.ts", "return arg.slice(flag.length + 1);"],
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],
@@ -1415,7 +1420,7 @@ describe("the display-cut census rule (cli + core)", () => {
       ["core", "model-key-hint.ts", "vendorReply = capUtf8(redactKeyShapes(masked), KEY_ERROR_CAUSE_LIMIT_BYTES);"],
       ["core", "model-key-hint.ts", "return text.slice(0, end);"],
       ["core", "model-key-hint.ts", "const kept = text.slice(0, end).replace(/[\\s,;:]+$/, \"\");"],
-      ["core", "proof-gate.ts", "const out = `${r.stdout}\\n${r.stderr}`.slice(-maxChars);"]
+      ["core", "proof-gate.ts", "const out = textEnd(`${r.stdout}\\n${r.stderr}`, maxChars || Infinity);"]
     ];
     const sites = found();
     expect(named.filter(([pkg, file, code]) => !sites.has(`${pkg}\t${file}\t${code}`))).toEqual([]);

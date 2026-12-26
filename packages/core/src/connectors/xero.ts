@@ -646,7 +646,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cap(value: string, limit: number): string {
-  return value.length > limit ? value.slice(0, limit) : value;
+  return value.length > limit ? textStart(value, limit) : value;
 }
 
 /** A string (capped), finite number or boolean field, or nothing. */
@@ -732,3 +732,4 @@ function projectAccount(value: unknown): JsonObject {
   put(out, "status", scalar(value, "Status"));
   return out;
 }
+import { textStart } from "../society-text-cut.js";

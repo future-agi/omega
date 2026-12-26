@@ -2,7 +2,7 @@
 // and an image given by URL (or as base64 `data` with its `mimeType`).
 import { runAgent } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Receipt reader", instructions: "Answer from the image only.", model },
     [

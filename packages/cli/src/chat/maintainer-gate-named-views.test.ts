@@ -33,6 +33,7 @@ import {
   type ToolCall
 } from "@omega/core";
 import { chatCommand, type ChatConfirmRequest } from "../chat-command.js";
+import { defaultModelForVendor } from "../connect/backend.js";
 import { renderCommandPalette } from "./command-palette.js";
 import { answerSetupWizard, manualChatInput } from "./control-input.test-helper.js";
 import { formatRecentEditDiffs } from "./diff-surface.js";
@@ -237,6 +238,11 @@ function digest(text: string): string {
   return `${createHash("sha256").update(text).digest("hex")} ${text.length}`;
 }
 
+/** The home record with the count of commands that it was pinned with. */
+function withPinnedCount(text: string): string {
+  return text.replace(/"inventory":\{"total":\d+,/, '"inventory":{"total":154,');
+}
+
 /**
  * A pinned view: its text carries the new wording {@link REWORDED_VIEWS} names for `key` and none of the old, and its
  * digest equals `pins[key]`.
@@ -245,7 +251,7 @@ function expectPinned(pins: Readonly<Record<string, string>>, key: string, text:
   const reworded = Object.hasOwn(REWORDED_VIEWS, key) ? REWORDED_VIEWS[key] : undefined;
   for (const wording of reworded?.now ?? []) expect(text, key).toContain(wording);
   for (const wording of reworded?.gone ?? []) expect(text, key).not.toContain(wording);
-  expect(digest(text), key).toBe(pins[key]);
+  expect(digest(withPinnedCount(text)), key).toBe(pins[key]);
 }
 
 /**
@@ -480,11 +486,12 @@ const MEMORY_ORGAN_PURPOSE: RewordedView = {
  * the command palette gained /continue-task and /workflow-approve, so the home record counts 152 commands
  * instead of 150. inventory.visible (50), the sections and every other field are unchanged.
  * (Agents step 3, "Unknown slash command: /trust" in line mode): line mode answers /trust, so the palette lists
- * it. SUB-5: the palette gained /scripts (orchestration-script runs). The home record counts 154. inventory.visible
- * (50) and every other field stay as pinned.
+ * it. SUB-5: the palette gained /scripts (orchestration-script runs). The home record counted 154 then. Each new command
+ * adds one, so the pin takes the count out ({@link withPinnedCount}). inventory.visible (50) and every other field stay
+ * as pinned.
  */
 const PALETTE_INVENTORY_OME74: RewordedView = {
-  now: ['"inventory":{"total":154,"visible":50}'],
+  now: ['"visible":50}', '"/rules","/guidance"'], // `/guidance` is another name of `/rules`
   gone: ['"inventory":{"total":150,', '"inventory":{"total":152,', '"inventory":{"total":153,']
 };
 
@@ -498,9 +505,10 @@ const WORKFLOWS_HELP_OME74: RewordedView = {
   now: [
     "  Saved workflows: save, run and fix",
     "$OMEGA_HOME/workflows/<name>.workflow.json (default ~/.omega),",
-    "  Setup guides: /recipe list; full receipt (JSON): /workflows --json"
+    "  Setup guides: /recipe list; full receipt (JSON): /workflows --json",
+    "https://docs.futureagi.com/docs/omega/chat/background-tasks#save-and-fix-a-workflow"
   ],
-  gone: ["receipt        omega-chat-workflows/v0", "review loop    /diff --json -> omega-chat-diff-review/v0"]
+  gone: ["receipt        omega-chat-workflows/v0", "review loop    /diff --json -> omega-chat-diff-review/v0", "https://docs.futureagi.com/chat/"]
 };
 /**
  * the /workflows inventory footer names what /workflows help covers instead of "Setup help" and a second docs
@@ -522,8 +530,8 @@ const STARTUP_COMMANDS_WITH_MODEL: RewordedView = {
 /**
  * The pinned views whose wording was changed on purpose after they were first pinned, by pin key (the same keys as
  * {@link PINNED_WITH_MAINTAINER} and {@link PINNED_JSON_RECORDS}). Each is re-pinned, and the rest of its text stays
- * pinned. On the startup screen's /home, the welcome line no longer shows a "sandbox on" chip, `/init` scans the
- * project instead of learning it, and the memory organ lists stored conventions instead of learned ones.
+ * pinned. On the startup screen's /home, the welcome line no longer shows a "sandbox on" chip, the first steps are
+ * those for a folder of documents, and the memory organ lists stored conventions instead of learned ones.
  */
 const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "line after-turn /recap": RECAP_SAFETY,
@@ -531,8 +539,13 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "tui fresh /recap": RECAP_SAFETY,
   "line fresh /workflow m1": M1_SETUP_SAFETY,
   "line fresh /acceptance": M1_SETUP_SAFETY,
+  // The first question lists nine more providers.
   "line fresh /setup wizard": {
-    now: ["Setup · foreground"],
+    now: [
+      "Setup · foreground",
+      "(echo|gateway|vertex|claude-code|anthropic|openai|openai-chatgpt|google|groq|openrouter|poe|",
+      "|github-copilot|snowflake-cortex|opencode|azure|gitlab|digitalocean)"
+    ],
     gone: ["kept default for Terminal theme;"]
   },
   "tui fresh /workflow m1": M1_SETUP_SAFETY,
@@ -540,12 +553,19 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "line fresh /workflows help": WORKFLOWS_HELP_OME74,
   "tui fresh /workflows help": WORKFLOWS_HELP_OME74,
   "line fresh /workflows": WORKFLOWS_INVENTORY_OME74,
+  // `/verify target` says that the word is no mode of the verify tree and that this is the general plan.
+  "line fresh /verify target": { now: ['  note: "target" is not a verify-tree mode (off|fast|deep|status)'], gone: [] },
   "tui fresh /workflows": WORKFLOWS_INVENTORY_OME74,
   "startup fresh /commands --all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /help all": STARTUP_COMMANDS_WITH_MODEL,
+  // A script gets the welcome of 1.9.0 in a folder of documents too. With its model name put back, this is its text byte for byte.
   "startup fresh /home": {
-    now: ["/init           scan this project", "inspect scoped memory, stored conventions, provenance"],
-    gone: ["· sandbox on", "learn this project", "learned conventions"]
+    now: [
+      "What do you want to build?",
+      "/init           scan this project",
+      "inspect scoped memory, stored conventions, provenance"
+    ],
+    gone: ["What do you want done?", "· sandbox on", "learn this project", "learned conventions"]
   },
   "fresh /now --debug --json": MEMORY_ORGAN_PURPOSE,
   "ready /now --debug --json": MEMORY_ORGAN_PURPOSE,
@@ -596,17 +616,17 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "line fresh /workflow": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
   "line fresh /workflow context-diff": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
   "line fresh /recipe": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
-  "line fresh /workflows help": "65f8fe3e16a5a6f03c80bb8eaaafc91226df66ac10907f6d9900536300c31855 1196",
+  "line fresh /workflows help": "ccd9868a2cab5dcf1285f94b1fa236b2be392206de0e8b3637fa2e1d17937e83 1216",
   "line fresh /workflows": "24ba4704969fb264c00d8654f918fd7f729e1fe08aa49e6ac20512a1a24118f3 190",
   "line fresh /verify": "ea129d23057a02053d608707cadcf73d5962bd540fcab26cb73f297498a99037 262",
-  "line fresh /verify target": "5c8f825abb795788f4f73e773d8beaf9587e8b2c8be2e542d1a096ccd844071c 261",
+  "line fresh /verify target": "cea80b4fa6418a4ddbc128e6ff039f192ed9e0231e23ca5524751dc05c5998aa 370",
   "line fresh /verify m1 release": "8649abb5770bcff1ed1dbd5c4497005c0406862a1fe8ef3679b064a521ffdc94 283",
   "line fresh /workflow m1": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /acceptance": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /first-task": "53f09bf5ff488974cf14711663d2c260f5a03d08947e97b6d0c066c8184ae66b 1922",
   // + the "Focus a file with: /diff <path>" hint line (34 bytes).
   "line edited /diff": "745b051486120ee51716ff580781b7e5da2aa1132a8fa4e37085dee288f9d591 600",
-  "line fresh /setup wizard": "c6136c46588cb468726859ab198f81f14d6bc851f2cce92e3e809fa00ca260a6 5569",
+  "line fresh /setup wizard": "1cbc228e0a09154b284a0cacf50d0f2039954e57117dcf902c1b6b8bb8fd886c 5667",
   "tui fresh /help release": "2818c53b91d5885c5fc9112872188be662c55365b702d4422a6526b009c5109a 4976",
   "tui fresh /now --debug": "34d11aa56e091ab64b541b65954c6934712ab89461e58efd36efc2ae80b654d8 4848",
   "tui fresh /mcp list": "caa8c790f902158d7e41dc71b16cfaafa7df4a1041a2fed381bca45723d9db75 355",
@@ -618,7 +638,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "tui fresh /handoff next": "035a6b6a325ace724941c01efac95304583cd65b2ba4a9bef2fd8c8dbdc4c750 1695",
   "tui fresh /recap": "526bdfb6f089b31c3f2b1ebdcce151dd1b058a92e8b153c7de75484826a90525 858",
   "tui fresh /workflow context-diff": "1195de685fca2e8a1fd9c63bd24233e42bcaf5b5da4a44fad4d2bf6f886a61a7 3197",
-  "tui fresh /workflows help": "55b04036d5bfc5f503de40fed22555c8612b29eeb7d12dbb71df5d91b151ee2c 1194",
+  "tui fresh /workflows help": "5dfaec7f91ce82b2563a5ebc25b1e7102564dfb8196f239d061a104ba1e113c2 1214",
   "tui fresh /workflows": "eb794c27154cb44bb0c49de0fadf33124582c0f97ad1760378a3b14c8ddb4da4 188",
   "tui fresh /verify": "b2081b9909b4e0887d283f924e6a7e93c352d4863b4d8814304f60e1f03bc97a 260",
   "tui fresh /workflow m1": "16fbfe1f17ad5f3bd0066fca3c6cbf0e7ab23d51fa072cb71afb5a99912cd3e7 11562",
@@ -632,7 +652,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "startup fresh /commands --all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /help all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /actions": "24196d296119ca95489ba109db99ebb9dfade8af78a20d2955d0c3a98e9a136a 2544",
-  "startup fresh /home": "bc41f5734300455ad8663c81265934dc31269f4700b48288336e780f065c2379 8614"
+  "startup fresh /home": "7e130617d64f707fb7aea3907a78ed383680055ac4cce8091ac1e81b92ef8d97 8608"
 };
 
 /** The guide: every human spelling of it. */
@@ -799,7 +819,8 @@ describe("(a) the startup screen: its command list names no maintainer command w
     expect(maintainerNamed(unset), unset).toEqual([]);
 
     setMaintainer("1");
-    const listed = await startupView(line);
+    // The default model changes with the releases.
+    const listed = (await startupView(line)).replaceAll(defaultModelForVendor("anthropic").replace("claude-", ""), "<model>");
     expectPinned(PINNED_WITH_MAINTAINER, `startup fresh ${line}`, listed);
   }, 60_000);
 });
@@ -881,9 +902,9 @@ const PINNED_GUIDE_JSON = "97ac0662feef373acec68f44b4a20f032e3613acc76e052d5faa2
  * names were re-pinned after their wording changed.
  */
 const PINNED_JSON_RECORDS: Readonly<Record<string, string>> = {
-  "fresh /help release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help --release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help runbook --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
+  "fresh /help release --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
+  "fresh /help --release --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
+  "fresh /help runbook --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
   "fresh /now --debug --json": "088042238e3b76fb3f0b1a4f7ef666cbd4378f3bcc0b0a81c9cfb06f073cb1ad 33099",
   "ready /now --debug --json": "606a8bf8cd5c656d7ea2aa8b6cd8a54827e01af6303d0f3c5faa2f98e31c92bb 33118",
   "fresh /today --debug --json": "7e645906c4ab7af8b3c40fcf4d1e7bd8ae5499fed24206af4dcb4d9b8f4c3436 33103",

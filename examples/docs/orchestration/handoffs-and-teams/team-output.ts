@@ -3,7 +3,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./team.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const RECORDED = [
   replyExchange(MODEL, { id: "01", text: "version: 2.4.0\nfix: retry loop in upload()" }),

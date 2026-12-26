@@ -22,7 +22,7 @@ export function withDefaultTemperature(inner: ModelProvider, temperature: number
 }
 
 export async function main() {
-  const model = withDefaultTemperature(createProviderFromModel("openai:gpt-4o-mini"), 0.2);
+  const model = withDefaultTemperature(createProviderFromModel("anthropic:claude-sonnet-4-6"), 0.2);
   const result = await runAgent(
     { name: "Namer", instructions: "Answer with one name.", model: model.id },
     "Name a bakery.",

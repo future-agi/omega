@@ -193,7 +193,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-chroma.ts:288-290`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-chroma.ts:288-290`.
 
 </details>
 
@@ -405,7 +405,7 @@ A non-2xx answer throws `chroma <METHOD> <path> -> <status>: <body>`, with the f
 
 <details><summary>Source</summary>
 
-The fetch client, its defaults and its header are `packages/memory/src/backends/memory-chroma.ts:91-117`, and the option types are `packages/memory/src/backends/memory-chroma.ts:62-85` and `packages/memory/src/backends/memory-chroma.ts:120-151`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-chroma.ts:183-207`). The `ann` query is `packages/memory/src/backends/memory-chroma.ts:446-455`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The fetch client, its defaults and its header are `packages/memory/src/backends/memory-chroma.ts:91-117`, and the option types are `packages/memory/src/backends/memory-chroma.ts:62-85` and `packages/memory/src/backends/memory-chroma.ts:120-151`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-chroma.ts:183-207`). The `ann` query is `packages/memory/src/backends/memory-chroma.ts:446-455`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

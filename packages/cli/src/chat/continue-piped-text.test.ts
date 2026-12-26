@@ -25,12 +25,14 @@ describe("omega chat --continue <word> in a real process with no terminal", () =
       stdio: [pipe === "none" ? "ignore" : "pipe", "pipe", "pipe"],
     });
     let out = "";
+    let err = "";
     child.stdout!.on("data", (chunk) => (out += chunk));
+    child.stderr!.on("data", (chunk) => (err += chunk));
     child.stdin?.on("error", () => undefined); // chat may exit before it reads
     if (text !== undefined) child.stdin!.write(text);
     if (pipe === "closed") child.stdin!.end();
     const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
-    return { code, out };
+    return { code, out, err };
   };
   beforeAll(async () => {
     dir = mkdtempSync(path.join(tmpdir(), "omega-continue-pipe-"));
@@ -48,18 +50,18 @@ describe("omega chat --continue <word> in a real process with no terminal", () =
   ])(
     "exits 1 and runs no turn when no title matches: $pipe $text",
     async (input) => {
-      const { code, out } = await launch(["--continue", "old title"], input);
+      const { code, out, err } = await launch(["--continue", "old title"], input);
       expect(code, out).toBe(1);
-      expect(out).toContain('Send it as a prompt: omega chat --continue -- "old title"');
-      expect(out).not.toContain("resumed session");
+      expect(err).toContain('Send it as a prompt: omega chat --continue -p "old title"');
+      expect(out + err).not.toContain("resumed session");
     },
     60_000,
   );
 
   it("runs the command it prints, and keeps the old JSON keys", async () => {
-    const sent = await launch(["--continue", "--", "old title"], { pipe: "left open" });
+    const sent = await launch(["--continue", "-p", "old title"], { pipe: "left open" });
     expect(sent.code, sent.out).toBe(0);
-    expect(sent.out).toContain("resumed session s-last");
+    expect(sent.out + sent.err).toContain("resumed session s-last");
     const { code, out } = await launch(["--json", "--continue", "old title"], { pipe: "none" });
     expect(code).toBe(1);
     expect(JSON.parse(out)).toMatchObject({

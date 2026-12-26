@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { render as renderToTest } from "ink-testing-library";
@@ -15,7 +15,7 @@ interface AppProps {
 const seen = vi.hoisted(() => ({
   screen: undefined as unknown,
   app: undefined as unknown,
-  load: () => {},
+  load: undefined as (() => void) | undefined,
   atSessionReady: () => {},
   aboveScreen: [] as string[],
   writeAboveScreen: (text: string) => void seen.aboveScreen.push(text),
@@ -68,14 +68,16 @@ vi.mock("./load-app.js", async (original) => ({
 }));
 
 const { tryRunFastChatTui } = await import("./fast-boot.js");
+const { FORM_TEXT_WAITS, SECRET_TEXT_WAITS } = await import("./form-command.js");
 
-const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-fb-swap-"));
 const exitCode = process.exitCode;
 
 afterEach(() => {
   process.exitCode = exitCode;
   seen.app = undefined;
+  seen.load = undefined;
   seen.atSessionReady = () => {};
   seen.aboveScreen.length = 0;
 });
@@ -95,7 +97,7 @@ async function firstScreen() {
     markOwnsProcess: () => {},
   });
   const screen = renderToTest(seen.screen as ReactElement);
-  await settle();
+  await vi.waitFor(() => expect(seen.load).toBeDefined()); // the screen is up and loads the app
   return screen;
 }
 
@@ -104,11 +106,11 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     const { stdin, unmount } = await firstScreen();
     for (const keys of ["first", "\r", "second", "\r", "not sent yet"]) {
       stdin.write(keys);
-      await settle(300); // a key right behind an Enter would make it a line break of a paste
+      await pause(300); // a key right behind an Enter would make it a line break of a paste
     }
     expect(seen.app).toBeUndefined();
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     const app = seen.app as AppProps;
     expect(app.initialSubmits?.map(({ text }) => text)).toEqual(["first", "second"]);
     expect(app.initialDraft).toBe("not sent yet");
@@ -121,9 +123,59 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     stdin.write("hell");
     // Two rounds of the event loop later, as a key press that waited behind the start is.
     seen.atSessionReady = () => void setImmediate(() => setImmediate(() => stdin.write("o")));
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     expect((seen.app as AppProps).initialDraft).toBe("hello");
+    unmount();
+  });
+});
+
+it.each([
+  ["/theme", FORM_TEXT_WAITS],
+  ["/login", SECRET_TEXT_WAITS],
+  ["/setup", SECRET_TEXT_WAITS],
+  ["/connect openai", SECRET_TEXT_WAITS],
+  ["/model groq", SECRET_TEXT_WAITS],
+])("text behind %s at the first chat screen: a line says where it goes", async (command, line) => {
+  const { stdin, frames, unmount } = await firstScreen();
+  for (const read of [command, "\r", "do not"]) {
+    stdin.write(read);
+    await pause(300);
+  }
+  const shown = frames.at(-1)?.replace(/\s+/gu, " ");
+  expect(shown).toContain(line);
+  expect(shown).not.toContain("do not");
+  unmount();
+});
+
+describe("a key typed at the first chat screen behind a command that can open a form", () => {
+  // The first screen has no rules of @omega/core, and the second key is one that only those can see.
+  const keys = ["sk-" + "live-abcdefghijklmnopqrst", "AKIA" + "ABCDEFGHIJKLMNOP"];
+  it.each(
+    keys.flatMap((key) => [
+      { key, reads: ["/setup", "\r", key] },
+      { key, reads: ["/setup", "\r", ...key] },
+      { key, reads: [`/setup\r${key}`] },
+    ]),
+  )("is in no box, draft or file: $reads", async ({ key, reads }) => {
+    const { stdin, frames, unmount } = await firstScreen();
+    for (const read of reads) {
+      stdin.write(read);
+      await pause(read.length === 1 && read !== "\r" ? 10 : 300);
+    }
+    await pause(200);
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
+    expect(frames.join("\n")).not.toContain(key.slice(0, 8));
+    expect((seen.app as AppProps).initialDraft ?? "").not.toContain(key.slice(0, 4));
+    const files = readdirSync(home, { recursive: true, withFileTypes: true }).filter((entry) =>
+      entry.isFile(),
+    );
+    for (const file of files) {
+      expect(readFileSync(path.join(file.parentPath, file.name), "utf8")).not.toContain(
+        key.slice(0, 8),
+      );
+    }
     unmount();
   });
 });
@@ -131,8 +183,8 @@ describe("what was typed at the first chat screen when the app replaces it", () 
 describe("the update notice at the first chat screen", () => {
   it("is written by the screen itself, above what it shows", async () => {
     const { unmount } = await firstScreen();
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     expect(seen.aboveScreen).toEqual(["A new version is out.\n"]);
     unmount();
   });

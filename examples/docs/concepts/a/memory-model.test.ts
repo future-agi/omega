@@ -61,9 +61,9 @@ test("a query holding one long identifier is matched exactly", async (t) => {
   const memory = new InMemoryMemoryStore();
   await memory.put({ scope: "global", content: "Invoice INV-20260042 was paid in full.", tags: [], importance: 0.5 });
   await memory.put({ scope: "global", content: "Invoices are paid on the first of the month.", tags: [], importance: 0.9 });
-  const desk = { name: "Billing", instructions: "Answer.", model: "openai:gpt-4o-mini", memory: { enabled: true, scopes: ["global" as const] } };
+  const desk = { name: "Billing", instructions: "Answer.", model: "openai:gpt-6-luna", memory: { enabled: true, scopes: ["global" as const] } };
   const ask = (question: string) =>
-    withReplay({ exchanges: [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Yes." })] }, () =>
+    withReplay({ exchanges: [replyExchange("openai:gpt-6-luna", { id: "01", text: "Yes." })] }, () =>
       runAgent(desk, question, { memory })
     );
   const exact = await ask("Was INV-20260042 paid?");
@@ -80,11 +80,11 @@ test("short-term meets long-term in the session scope: a later run in the same s
   const desk = {
     name: "Travel desk",
     instructions: "Answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["session" as const], writeUserMessages: true }
   };
   const ask = (input: string, sessionId: string) =>
-    withReplay({ exchanges: [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Noted." })] }, () =>
+    withReplay({ exchanges: [replyExchange("openai:gpt-6-luna", { id: "01", text: "Noted." })] }, () =>
       runAgent(desk, { input, sessionId }, { memory })
     );
   const question = "Which booking reference did I give for the Oslo trip?";

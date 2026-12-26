@@ -245,7 +245,7 @@ function build(provider: Provider, options: unknown, settings: (model: string) =
       response = await sendEmbeddingRequest(send, call, resolved.url, {
         method: "POST",
         headers: { ...resolved.headers, "content-type": "application/json" },
-        body: JSON.stringify({
+        body: wellFormedJson({
           inputs: texts,
           normalize,
           truncate,
@@ -335,3 +335,4 @@ export function createHuggingFaceInferenceEmbedder(options: HuggingFaceInference
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isEmbeddingSendRefusal, sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";

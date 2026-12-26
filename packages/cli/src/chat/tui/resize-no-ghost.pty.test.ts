@@ -2,10 +2,26 @@ import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-const savedCiEnv = vi.hoisted(() => {
-  const saved = { CI: process.env.CI, CONTINUOUS_INTEGRATION: process.env.CONTINUOUS_INTEGRATION };
-  process.env.CI = "false";
-  process.env.CONTINUOUS_INTEGRATION = "false";
+const savedEnv = vi.hoisted(() => {
+  const saved: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries({
+    CI: "false",
+    CONTINUOUS_INTEGRATION: "false",
+    XTERM_VERSION: undefined,
+    TMUX: undefined,
+    STY: undefined,
+    VTE_VERSION: undefined,
+    WT_SESSION: undefined,
+    KONSOLE_VERSION: undefined,
+    // The terminal buffer used here is VS Code's. Nothing in this test answers the chat when it asks what the terminal
+    // is, so the environment has to say it.
+    TERM: "xterm-256color",
+    TERM_PROGRAM: "vscode",
+  })) {
+    saved[name] = process.env[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   return saved;
 });
 
@@ -21,7 +37,7 @@ import { ChatApp } from "./App.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
 afterAll(() => {
-  for (const [key, value] of Object.entries(savedCiEnv)) {
+  for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
@@ -54,7 +70,16 @@ class KeyStdin extends EventEmitter {
   unref(): void {}
   resume(): void {}
   pause(): void {}
-  read(): string | null { return null; }
+  private pending: string | null = null;
+  read(): string | null {
+    const chunk = this.pending;
+    this.pending = null;
+    return chunk;
+  }
+  type(chunk: string): void {
+    this.pending = chunk;
+    this.emit("readable");
+  }
 }
 
 const STATUS: TuiStatus = {
@@ -92,6 +117,13 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
 
     try {
       await vi.waitFor(() => expect(viewportText(terminal)).toContain("type a task, or /help"), { timeout: 5_000 });
+      // With the terminal's cursor in the input, xterm.js keeps an old input row above the new box, and the chat does not
+      // go up for it (see narrow-window.test.tsx). So this one runs with the cursor below the frame.
+      for (const keys of ["/ime off", "\r"]) {
+        stdin.type(keys);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(viewportText(terminal)).toMatch(/IME cursor off/i);
       handlers?.onMessage({ id: "u1", role: "user", text: "hello resize check" });
       handlers?.onMessage({ id: "a1", role: "assistant", text: "Echo: hello resize check" });
       await vi.waitFor(() => expect(viewportText(terminal)).toContain("Echo: hello resize check"), { timeout: 5_000 });

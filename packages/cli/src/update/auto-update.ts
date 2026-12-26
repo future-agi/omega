@@ -4,9 +4,9 @@
  * Opt-out precedence (any disables automatic swap):
  *   - `OMEGA_NO_UPDATE_CHECK` non-empty (disables both check and auto-update)
  *   - `OMEGA_NO_AUTO_UPDATE=1` (or any truthy value: 1 / true / yes / on)
- *   - `OMEGA_AUTO_UPDATE=0` (or false / no / off)
+ *   - `OMEGA_AUTO_UPDATE=0` (or false / no / off), or any value that is not a known "on" one
  *   - `OMEGA_OFFLINE=1` (or true)
- *   - `autoUpdate: false` in `~/.omega/config.json`
+ *   - `autoUpdate: false` in `~/.omega/config.json`, or any value there that is not `true`
  *
  * No process spawning or dynamic imports live here (keeps bundle load-site checks clean).
  */
@@ -29,6 +29,8 @@ const TRUTHY_VALUES = new Set(["1", "true", "yes", "on"]);
 
 export interface AutoUpdateConfig {
   readonly autoUpdate?: boolean;
+  /** True when config.json holds an `autoUpdate` that is neither true nor false; `autoUpdate` is then false. */
+  readonly autoUpdateUnknown?: true;
 }
 
 /** Fail-soft read of `autoUpdate` from `~/.omega/config.json`. Never throws. */
@@ -40,7 +42,9 @@ export function readAutoUpdateConfig(env: NodeJS.ProcessEnv = process.env): Auto
       return {};
     }
     const record = parsed as Record<string, unknown>;
-    return typeof record["autoUpdate"] === "boolean" ? { autoUpdate: record["autoUpdate"] } : {};
+    const value = record["autoUpdate"];
+    if (value === undefined || value === null) return {};
+    return typeof value === "boolean" ? { autoUpdate: value } : { autoUpdate: false, autoUpdateUnknown: true };
   } catch {
     return {};
   }
@@ -57,24 +61,46 @@ export function isOfflineMode(env: NodeJS.ProcessEnv = process.env): boolean {
  * or `OMEGA_AUTO_UPDATE=0` disables automatic swaps while still allowing read-only update notices.
  */
 export function isAutoUpdateDisabled(env: NodeJS.ProcessEnv = process.env, config: AutoUpdateConfig = {}): boolean {
+  return autoUpdateOffReason(env, config) !== undefined;
+}
+
+/**
+ * The setting that turns automatic updates off, in words for the user; undefined when they are on. A value of an
+ * on/off setting that Omega does not know counts as off: the user touched the switch, and a guess of "on" would
+ * replace their install. Pure.
+ */
+export function autoUpdateOffReason(env: NodeJS.ProcessEnv = process.env, config: AutoUpdateConfig = {}): string | undefined {
   if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").trim().length > 0) {
-    return true;
+    return "OMEGA_NO_UPDATE_CHECK is set";
   }
   if (isOfflineMode(env)) {
-    return true;
+    return "offline mode is on (OMEGA_OFFLINE)";
   }
   const noAuto = (env[NO_AUTO_UPDATE_ENV] ?? "").trim().toLowerCase();
   if (noAuto.length > 0 && !FALSY_VALUES.has(noAuto)) {
-    return true;
+    return `${NO_AUTO_UPDATE_ENV} is set`;
   }
   const autoEnv = (env[AUTO_UPDATE_ENV] ?? "").trim().toLowerCase();
-  if (autoEnv.length > 0 && FALSY_VALUES.has(autoEnv)) {
-    return true;
+  if (TRUTHY_VALUES.has(autoEnv)) {
+    return undefined;
   }
-  if (autoEnv.length > 0 && TRUTHY_VALUES.has(autoEnv)) {
-    return false;
+  if (autoEnv.length > 0) {
+    return FALSY_VALUES.has(autoEnv) ? `${AUTO_UPDATE_ENV} turns them off` : unknownAutoUpdateSetting(env, config);
   }
-  return config.autoUpdate === false;
+  return config.autoUpdate === false ? (unknownAutoUpdateSetting(env, config) ?? '"autoUpdate" is false in config.json') : undefined;
+}
+
+/** Names the automatic-update switch that holds a value Omega does not know, with what to use instead; else undefined. Pure. */
+export function unknownAutoUpdateSetting(env: NodeJS.ProcessEnv = process.env, config: AutoUpdateConfig = {}): string | undefined {
+  const autoEnv = (env[AUTO_UPDATE_ENV] ?? "").trim().toLowerCase();
+  if (autoEnv.length > 0) {
+    return FALSY_VALUES.has(autoEnv) || TRUTHY_VALUES.has(autoEnv)
+      ? undefined
+      : `${AUTO_UPDATE_ENV} has a value Omega does not know, which counts as off; use 1 to turn them on, or 0 to turn them off`;
+  }
+  return config.autoUpdateUnknown === true
+    ? '"autoUpdate" in config.json has a value Omega does not know, which counts as off; use true to turn them on, or false to turn them off'
+    : undefined;
 }
 
 /** True when the user explicitly opted into automatic background updates via env or config. Pure. */
@@ -101,9 +127,17 @@ export function isPidAlive(pid: number): boolean {
   }
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+  // A process that ended keeps its id until its parent collects it. A chat that restarted itself (/restart) never
+  // collects what it started before, so on Linux such a process is recognized by its state.
+  if (process.platform !== "linux") return true;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+  } catch {
+    return true;
   }
 }
 
@@ -221,8 +255,16 @@ export async function withAutoUpdateLock<T>(
   env: NodeJS.ProcessEnv,
   action: () => Promise<T>,
   now: number = Date.now()
-): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly writeError?: string }> {
-  const lockDir = autoUpdateLockPath(env);
+): Promise<LockOutcome<T>> {
+  return withLock(autoUpdateLockPath(env), action, now);
+}
+
+export type LockOutcome<T> =
+  | { readonly acquired: true; readonly value: T }
+  | { readonly acquired: false; readonly writeError?: string };
+
+/** {@link withAutoUpdateLock} for any lock directory. */
+export async function withLock<T>(lockDir: string, action: () => Promise<T>, now: number = Date.now()): Promise<LockOutcome<T>> {
   const problem = lockProblem(lockDir, now);
   if (problem !== undefined) return problem === "held" ? { acquired: false } : { acquired: false, writeError: problem };
   try {

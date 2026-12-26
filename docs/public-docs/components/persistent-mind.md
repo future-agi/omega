@@ -180,7 +180,7 @@ When your data outgrows a file, move to Postgres, Redis or another store in that
 
 <details><summary>Source</summary>
 
-`packages/core/src/unified-mind.ts:136-158`, `packages/memory/src/stores/memory.ts:265-288`, `packages/memory/src/memory-backend.ts:119-146`, `packages/core/src/brain-memory.ts:397`, `packages/core/src/sqlite-brain-memory.ts:408`.
+`packages/core/src/unified-mind.ts:136-158`, `packages/memory/src/stores/memory.ts:317-340`, `packages/memory/src/memory-backend.ts:119-146`, `packages/core/src/brain-memory.ts:397`, `packages/core/src/sqlite-brain-memory.ts:408`.
 
 </details>
 
@@ -234,7 +234,7 @@ A missing file is read as empty; a file that is not a JSON list is refused with 
 
 Three backends rank memories the way the `MemoryLifecycleOptions` page describes:
 
-- `SqliteBrainMemoryBackend` keeps memories, their uses and their links in a SQLite database file. `retrieve` and `reinforce` each record a use.
+- `SqliteBrainMemoryBackend` keeps memories, their uses and their links in a SQLite database file. `retrieve` and `reinforce` each record a use. `forget` and `decay` overwrite the bytes of a removed memory and empty the write-ahead log; `physicalErasureResidual()` is `true` while another connection prevents that.
 - `LayeredMemory` gives an agent private, society and shared layers. It reads only the layers the agent may see, and moves a memory up a layer only through your gate, with a rollback.
 - `MemoryLifecycle` runs one in-process backend through write, recall, reinforcement, forgetting and consolidation. Consolidation writes a summary of related episodes, and the snapshot it takes can undo it.
 
@@ -393,7 +393,7 @@ const lookupOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-4o-mini") {
+export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-6-luna") {
   const mind = createLocalUnifiedMind(dir, { writerAgentId: "support-bot" }); // (1)
   const spec: AgentSpec = {
     id: "support-bot",
@@ -470,7 +470,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:266-273`, `packages/core/src/unified-mind.ts:55-77`, `packages/core/src/memory-layers.ts:280-409`, `packages/core/src/memory-lifecycle.ts:499-520`.
+`packages/memory/src/stores/memory.ts:318-325`, `packages/core/src/unified-mind.ts:55-77`, `packages/core/src/memory-layers.ts:280-409`, `packages/core/src/memory-lifecycle.ts:499-520`.
 
 </details>
 
@@ -487,7 +487,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4981-5073`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
+`packages/memory/src/stores/memory.ts:4021-4113`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
 
 </details>
 

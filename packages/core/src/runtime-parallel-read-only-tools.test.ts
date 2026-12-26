@@ -82,6 +82,9 @@ function harness(
     .register(
       tool("cursor_read", { readOnly: true, risk: "low", metadata: { executionOrder: "serial" } }),
     )
+    .register(
+      tool("server_read", { readOnly: true, risk: "low", metadata: { executionOrder: "in-turn" } }),
+    )
     .register(tool("unknown", undefined));
   const run = async (calls: readonly ToolCall[], expectedWindows: readonly number[]) => {
     windows = [...expectedWindows];
@@ -112,7 +115,15 @@ function harness(
         name: "Probe",
         instructions: "Probe.",
         model: provider.id,
-        tools: ["read", "write", "gated_read", "risky_read", "cursor_read", "unknown"],
+        tools: [
+          "read",
+          "write",
+          "gated_read",
+          "risky_read",
+          "cursor_read",
+          "server_read",
+          "unknown",
+        ],
         sandbox: { mode: "none" },
       },
       { input: "go" },
@@ -218,21 +229,27 @@ describe("toolConcurrency 4", () => {
     expect(toolMessageOrder).toEqual(ids);
   });
 
-  it("runs a read-only tool marked executionOrder serial alone, between the reads", async () => {
-    const probe = harness({ toolConcurrency: 4 });
-    const ids = ["r0", "r1", "s2", "s3", "r4"];
-    const { output } = await probe.run(
-      ids.map((id) => call(id.startsWith("s") ? "cursor_read" : "read", id)),
-      [2, 1, 1, 1],
-    );
-    expect(probe.peak).toBe(2);
-    expect(probe.span("s2").start).toBeGreaterThan(
-      Math.max(probe.span("r0").end, probe.span("r1").end),
-    );
-    expect(probe.span("s3").start).toBeGreaterThan(probe.span("s2").end);
-    expect(probe.span("r4").start).toBeGreaterThan(probe.span("s3").end);
-    expect(output.toolResults.map((result) => result.id)).toEqual(ids);
-  });
+  it.each([
+    ["serial", "cursor_read"],
+    ["in-turn", "server_read"],
+  ])(
+    "runs a read-only tool marked executionOrder %s alone, between the reads",
+    async (_order, marked) => {
+      const probe = harness({ toolConcurrency: 4 });
+      const ids = ["r0", "r1", "s2", "s3", "r4"];
+      const { output } = await probe.run(
+        ids.map((id) => call(id.startsWith("s") ? marked : "read", id)),
+        [2, 1, 1, 1],
+      );
+      expect(probe.peak).toBe(2);
+      expect(probe.span("s2").start).toBeGreaterThan(
+        Math.max(probe.span("r0").end, probe.span("r1").end),
+      );
+      expect(probe.span("s3").start).toBeGreaterThan(probe.span("s2").end);
+      expect(probe.span("r4").start).toBeGreaterThan(probe.span("s3").end);
+      expect(output.toolResults.map((result) => result.id)).toEqual(ids);
+    },
+  );
 
   it("runs read-only calls that need approval one at a time", async () => {
     const probe = harness({ toolConcurrency: 4, approveTool: true });

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
@@ -10,6 +10,7 @@ import { chatCommandPaletteTokens } from "../chat/command-palette.js";
 import { chatProviderCatalog } from "../chat/provider-catalog-data.js";
 import { CHAT_CORE_TOOL_NAMES, CHAT_ORGANISM_FAMILY_TOOL_NAMES } from "../chat/tool-surface.js";
 import { TUI_NATIVE_COMMANDS } from "../chat/tui/slash.js";
+import { MODELS_DEV_SNAPSHOT } from "../connect/models-dev-snapshot.js";
 import {
   appendToTelemetryQueue,
   COMMON_TELEMETRY_PROPERTIES,
@@ -50,6 +51,15 @@ afterEach(async () => {
   resetTelemetryClientForTests();
   while (cleanupDirs.length > 0) await rm(cleanupDirs.pop()!, { recursive: true, force: true });
 });
+
+/** The text of every queue file. */
+function queueText(env: NodeJS.ProcessEnv): string {
+  const folder = env["OMEGA_HOME"]!;
+  return readdirSync(folder)
+    .filter((name) => name.startsWith("telemetry-queue.json"))
+    .map((name) => readFileSync(path.join(folder, name), "utf8"))
+    .join("\n");
+}
 
 async function startStandIn(status = 200) {
   const bodies: string[] = [];
@@ -212,16 +222,22 @@ describe("the lists of Omega's own names", () => {
       .map((entry) => entry.defaultModel)
       .filter((model) => !isPublicModelId(model));
     expect(refused).toEqual([]);
+    const catalog = Object.values(MODELS_DEV_SNAPSHOT).flatMap((vendor) => vendor.models);
+    expect(catalog.length).toBeGreaterThan(100);
+    expect(catalog.filter((model) => model.length <= 100 && !isPublicModelId(model))).toEqual([]);
     for (const model of [
       "claude-opus-4-5-20251101",
       "anthropic/claude-sonnet-4.5",
       "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "deepseek-ai/DeepSeek-V4-Flash-0731",
       "gemini-3.1-flash-lite-preview",
       "o3",
       "o4-mini",
       "qwen3-coder-480b-a35b",
       "accounts/fireworks/models/glm-5p3-flash",
       "llama3.1:8b-instruct-q4_K_M",
+      "gpt-4o-2024-07-18",
+      "gpt-4-1106-preview",
     ]) {
       expect(isPublicModelId(model), model).toBe(true);
     }
@@ -235,6 +251,9 @@ describe("the lists of Omega's own names", () => {
       "2024-07-18",
       "",
       `gpt-${"4-".repeat(60)}`,
+      "gpt-4111-1111-1111-1111",
+      "gpt-555-123-4567",
+      "gpt-90210543",
     ]) {
       expect(isPublicModelId(model), model).toBe(false);
     }
@@ -294,7 +313,7 @@ describe("no text of a chat leaves the machine or waits in the queue file", () =
         expect(code).toBe(0);
         expect(printed).toContain(MARKER); // the chat did hold it
 
-        const queued = readFileSync(telemetryQueuePath(env), "utf8");
+        const queued = queueText(env);
         expect(queued).toContain("tui_turn_completed");
         expect(queued).not.toContain(MARKER);
 
@@ -358,7 +377,7 @@ describe("events an older version left in the queue file", () => {
         $process_person_profile: false,
       });
       expect(second).toMatchObject({ uuid: INSTALL_ID });
-      expect(existsSync(telemetryQueuePath(env))).toBe(false);
+      expect(queueText(env)).toBe("");
     } finally {
       await standIn.close();
     }
@@ -370,8 +389,8 @@ describe("events an older version left in the queue file", () => {
       const failed = await withQueue(standIn.host, [old()]);
       expect(await runTelemetryFlushChild({ env: failed, allowInTest: true })).toBe(0);
       expect(standIn.bodies.join("\n")).not.toContain(MARKER);
-      expect(readFileSync(telemetryQueuePath(failed), "utf8")).toContain("tui_turn_completed");
-      expect(readFileSync(telemetryQueuePath(failed), "utf8")).not.toContain(MARKER);
+      expect(queueText(failed)).toContain("tui_turn_completed");
+      expect(queueText(failed)).not.toContain(MARKER);
 
       const joined = await withQueue(standIn.host, [old()]);
       appendToTelemetryQueue(
@@ -386,7 +405,7 @@ describe("events an older version left in the queue file", () => {
         joined,
       );
       expect(loadTelemetryQueue(joined)).toHaveLength(2);
-      expect(readFileSync(telemetryQueuePath(joined), "utf8")).not.toContain(MARKER);
+      expect(queueText(joined)).not.toContain(MARKER);
     } finally {
       await standIn.close();
     }

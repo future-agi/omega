@@ -52,7 +52,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs
 ```
 
@@ -61,7 +61,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls and three
 
 <details><summary>Source</summary>
 
-The live run sets `maxTurns: 1` at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:142`, and the model is capped at three calls at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:91`. The answer-turn retry is at `packages/core/src/runtime.ts:6194-6258`.
+The live run sets `maxTurns: 1` at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:142`, and the model is capped at three calls at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:91`. The answer-turn retry is at `packages/core/src/runtime.ts:6185-6272`.
 
 </details>
 
@@ -119,7 +119,7 @@ A bi-temporal envelope has two windows:
 
 <details><summary>Source</summary>
 
-`createBitemporalEnvelope` is at `packages/memory/src/temporal/envelope.ts:86`, and `FileMemoryStore.applyTemporalEnvelope` at `packages/memory/src/stores/memory.ts:3321`.
+`createBitemporalEnvelope` is at `packages/memory/src/temporal/envelope.ts:86`, and `FileMemoryStore.applyTemporalEnvelope` at `packages/memory/src/stores/memory.ts:3355`.
 
 </details>
 
@@ -201,7 +201,7 @@ export async function lessonsFor(store) {
 
 <details><summary>Source</summary>
 
-`failureMemoryFromToolResult` is at `packages/core/src/embodied-failure-memory.ts:266-288`, with the importance at `packages/core/src/embodied-failure-memory.ts:62`. `recordOperationalLesson` is at `packages/memory/src/memory-operational-lessons.ts:162`, the importance band at `packages/memory/src/memory-operational-lessons.ts:50-53`, and the TTL at `packages/memory/src/memory-operational-lessons.ts:56`. Recall withholds an expired record at `packages/memory/src/stores/memory.ts:12912-12914`. The instructions block is built at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:97`.
+`failureMemoryFromToolResult` is at `packages/core/src/embodied-failure-memory.ts:266-288`, with the importance at `packages/core/src/embodied-failure-memory.ts:62`. `recordOperationalLesson` is at `packages/memory/src/memory-operational-lessons.ts:162`, the importance band at `packages/memory/src/memory-operational-lessons.ts:50-53`, and the TTL at `packages/memory/src/memory-operational-lessons.ts:56`. Recall withholds an expired record at `packages/memory/src/stores/memory.ts:11981-11983`. The instructions block is built at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:97`.
 
 </details>
 
@@ -259,7 +259,7 @@ Recall no longer returns it, but `store.list()` does: expiry makes a lesson invi
 
 <details><summary>Source</summary>
 
-The expiry check uses the system clock by default at `packages/memory/src/stores/memory-store-guards.ts:87-95`; it uses the query time instead when an override or a run clock is present (`packages/memory/src/stores/memory.ts:12908-12914`). `MemoryStore.list` applies no tenant filter without an `identity`; a `"multi-tenant"` store requires an identity for a non-administrative list (`packages/memory/src/stores/memory-tenant-gate.ts:209-224`). Only one process's writes are serialized (`packages/memory/src/memory-operational-lessons.ts:128-131`).
+The expiry check uses the system clock by default at `packages/memory/src/stores/memory-store-guards.ts:87-95`; it uses the query time instead when an override or a run clock is present (`packages/memory/src/stores/memory.ts:11948-11954`). `MemoryStore.list` applies no tenant filter without an `identity`; a `"multi-tenant"` store requires an identity for a non-administrative list (`packages/memory/src/stores/memory-tenant-gate.ts:209-224`). Only one process's writes are serialized (`packages/memory/src/memory-operational-lessons.ts:128-131`).
 
 </details>
 

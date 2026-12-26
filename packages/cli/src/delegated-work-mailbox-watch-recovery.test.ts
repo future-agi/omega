@@ -191,7 +191,8 @@ describe("delegated-work mailbox-run watch recovery", { timeout: 30_000 }, () =>
       processed: number;
       results: Array<{ workerEventsUndelivered?: number }>;
     };
-    expect(result.code).toBe(1);
+    // The worker delivered its work; only an event of it is missing, and stderr and the JSON output say so.
+    expect(result.code, result.err).toBe(0);
     expect(json).toMatchObject({ stoppedReason: "max-idle-polls", processed: 1 });
     expect(json.results[0]).toMatchObject({ workerEventsUndelivered: 1 });
     expect(claims).toBeGreaterThan(1);

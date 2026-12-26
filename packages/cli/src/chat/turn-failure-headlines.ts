@@ -1,13 +1,15 @@
 import { CLASSIFIED_TURN_FAILURE_HEADLINES } from "./auth-error-hint.js";
-import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "./tui/turn-failure-disposition.js";
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./tui/provider-recovery-copy.js";
 import {
+  HOST_REJECTED_ANSWER_HEADLINE,
   SANDBOX_TURN_HEADLINE,
+  SCRIPT_DECLINED_ANSWER_HEADLINE,
+  SPEND_CAP_TURN_HEADLINES,
   UNKNOWN_MODEL_TURN_HEADLINE,
   VERIFICATION_EXHAUSTED_HEADLINE_RE,
   verificationExhaustedHeadline,
   type VerificationExhaustedHeadline,
-} from "./tui/turn-error-copy.js";
+} from "./tui/turn-headline-texts.js";
 
 /**
  * Closed set of turn-failure first lines with no raw provider/tool text. The only template is
@@ -20,6 +22,9 @@ export const TURN_FAILURE_HEADLINES = Object.freeze({
   scriptDeclined: SCRIPT_DECLINED_ANSWER_HEADLINE,
   unknownModel: UNKNOWN_MODEL_TURN_HEADLINE,
   sandbox: SANDBOX_TURN_HEADLINE,
+  spendCapUsedUp: SPEND_CAP_TURN_HEADLINES["used-up"],
+  spendCapRouteUnpriced: SPEND_CAP_TURN_HEADLINES["route-unpriced"],
+  spendCapCostUnknown: SPEND_CAP_TURN_HEADLINES["cost-unknown"],
   providerRecovery: PROVIDER_RECOVERY_FAILURE_HEADLINE,
   verificationExhausted: VERIFICATION_EXHAUSTED_HEADLINE_RE,
 } as const);

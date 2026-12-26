@@ -3,13 +3,14 @@
  * admission rules through the REAL chat sandbox policy (its denylist, protected paths and shell-line
  * guard), so a refusal here is exactly what the sandbox would refuse at run time.
  */
+import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LocalSandbox } from "@omega/core";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
-import { admitScheduleTrigger, checkMonitorTick, monitorCommandFactors, ScheduleRefusedError } from "./schedule-monitor-admission.js";
+import { admitScheduleTrigger, checkMonitorTick, howToConfirmMonitor, monitorCommandFactors, ScheduleRefusedError } from "./schedule-monitor-admission.js";
 import type { ScheduleTrigger } from "./scheduler.js";
 import type { ChatConfirmRequest } from "./types.js";
 
@@ -93,6 +94,11 @@ describe("admitScheduleTrigger — at creation", () => {
   it("a surface that cannot ask refuses what needs a confirmation, and a sandbox that is not ready refuses everything", async () => {
     await expect(admitScheduleTrigger(monitor("eval \"$CHECK\""), { inspect: inspect(), confirm: undefined }, "model"))
       .rejects.toThrow(/needs an explicit confirmation \(unresolvable_shell_construct\) and this surface cannot ask/);
+    for (const line of ["N=omega-x; make -C ${N%-x} ${N#*-}", "declare N=omega-x; make -C ${N%-x} ${N#*-}"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line)
+        .rejects.toThrow(/\(deployment_change\) and this surface cannot ask\. .*write the value out where it is used/);
+    for (const line of ["make -C $PWD/build", "DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line).resolves.not.toThrow();
     await expect(admitScheduleTrigger(monitor("true"), { inspect: undefined, confirm: asker(true).confirm }, "operator"))
       .rejects.toThrow(/sandbox is not ready/);
   });
@@ -110,6 +116,8 @@ describe("a monitor whose line sets PATH", () => {
     const { asked, confirm } = asker(true);
     await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm }, "operator");
     expect(asked.map((card) => card.factor)).toEqual(["env_command_injection"]);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm, isConfined: true }, "operator");
+    expect(asked).toHaveLength(1); // in a kernel sandbox it asks nothing
     const unasked = await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model");
     expect(confirmedOf(unasked)).toEqual([]);
   });
@@ -149,5 +157,27 @@ describe("checkMonitorTick — every tick", () => {
     expect(legacy.run === false && legacy.stop).toMatch(/created before monitor commands were checked/);
     // …but a legacy monitor that needs nothing keeps running.
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json" }, inspect())).toEqual({ run: true });
+  });
+
+  it.each(["printf %s $'a\\n' | grep -q a", "if [[ -f a ]]; then echo hi; fi; [ -f b ]", "curl -sf http://127.0.0.1:1 &>/dev/null", "[[ -f a && ! -f b ]]"])(
+    "keeps an earlier monitor that harms nothing under any sh: %s",
+    async (command) => {
+      expect(await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect())).toEqual({ run: true });
+    },
+  );
+
+  // Where `sh` is Bash (macOS, Fedora) it reads the line as it was checked.
+  it.runIf(existsSync("/bin/dash") && realpathSync("/bin/sh").endsWith("dash")).each(["[[ x || . ./s.sh ]]", "((1 || . ./s.sh ))", "echo &>x . ./s.sh", "(( 5 > 3 )) && echo big"])("says what an earlier monitor needs that runs more under dash, and runs it once it is confirmed: %s", async (command) => {
+    const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
+    if (saved.run) throw new Error("unreachable");
+    expect(saved.stop).toMatch(/re-create it to confirm\. What was not clear: a part that an sh other than Bash runs/u);
+    const task = (text: string) => ({ prompt: "look at it", trigger: { kind: "monitor" as const, check: { kind: "command" as const, command: text } } });
+    expect(howToConfirmMonitor(task(command), saved.stop)).toBe(`\nTo confirm it, type: /schedule when ${command} then look at it`);
+    for (const text of ["printf  $'a'", "printf $'a'\ntrue", "echo then $'a'", "printf $'a\u202e'"])
+      expect(howToConfirmMonitor(task(text), saved.stop)).toBe("\nTo confirm it, type: /schedule when <its command> then <its prompt>");
+    expect(howToConfirmMonitor(task(command), "refused")).toBe("");
+    const admitted = await admitScheduleTrigger(monitor(command), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (admitted.kind !== "monitor" || admitted.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(admitted.check, inspect())).toEqual({ run: true });
   });
 });

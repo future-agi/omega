@@ -31,6 +31,9 @@ import { CHAT_SETUP_FIRST_RUN_LOCAL_COMMANDS } from "./chat/setup-command-paths.
 import { answerSetupWizard, manualChatInput } from "./chat/control-input.test-helper.js";
 import { readStoreFileSync } from "../../../scripts/lib/store-text.mjs";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const RELEASE_V1_HELP_ORGAN_COMMANDS = [
   "/memory --json",
@@ -344,6 +347,17 @@ async function* scriptedLines(lines: readonly string[]): AsyncIterable<string> {
   for (const line of lines) {
     yield line;
   }
+}
+
+/** The script `before`, then `after` once the background lane bg-1 that `before` started is saved as done. */
+async function* scriptedLinesAroundLane(before: readonly string[], after: readonly string[], store: InMemoryDurableRunStore, sessionId: string): AsyncIterable<string> {
+  yield* before;
+  await vi.waitFor(async () => {
+    const record = (await store.list()).find((item) => item.metadata?.chatSessionId === sessionId);
+    const lanes = record?.metadata?.backgroundTasks as Array<{ id: string; status: string }> | undefined;
+    expect(lanes?.find((lane) => lane.id === "bg-1")?.status).toBe("done");
+  }, { timeout: 20_000 });
+  yield* after;
 }
 
 function replayableLines(lines: readonly string[]): AsyncIterable<string> {
@@ -889,6 +903,8 @@ class InputCapturingProvider implements ModelProvider {
   readonly id = "fixture-capture";
   readonly supports = ["text"] as const;
   lastUserInput = "";
+  /** The first user message of the last request. Pinned files stand there. */
+  firstUserInput = "";
   lastSystemInput = "";
   lastReasoningEffort: string | undefined;
   readonly userInputs: string[] = [];
@@ -908,6 +924,7 @@ class InputCapturingProvider implements ModelProvider {
     const users = request.messages.filter((m) => m.role === "user");
     const last = users.at(-1);
     this.lastUserInput = typeof last?.content === "string" ? last.content : "";
+    this.firstUserInput = typeof users[0]?.content === "string" ? users[0].content : "";
     this.userInputs.push(this.lastUserInput);
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -1157,7 +1174,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     });
     expect(out.text()).toContain("1000 tok in · 500 out");
     expect(out.text()).not.toContain("~$");
-    expect(out.text()).toMatch(/price unknown for this model/);
+    expect(out.text()).toMatch(/no list price known for some-unknown-model-x/);
   });
 
   it("--json includes a sentinel alert when the configured token budget is exceeded", async () => {
@@ -1430,6 +1447,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     await toolsStartedPromise;
     expect(out.text()).toContain("starting omega chat");
     expect(out.text()).toContain("loading chat tools");
+    expect(out.text()).toMatch(/loading chat tools \S+ \| waiting for MCP server slow/u);
     expect(out.text()).not.toContain("▌ omega");
 
     releaseTools();
@@ -1450,6 +1468,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     });
     expect(jsonOut.text()).not.toContain("starting omega chat");
     expect(jsonOut.text()).not.toContain("loading chat tools");
+    expect(jsonOut.text()).not.toContain("waiting for MCP server");
 
     const pipeOut = capture();
     await chatCommand(["--plain", "--session", "startup-pipe"], {
@@ -1465,6 +1484,7 @@ describe("chatCommand (X9 MCP/tool extension seam)", () => {
     });
     expect(pipeOut.text()).not.toContain("starting omega chat");
     expect(pipeOut.text()).not.toContain("loading chat tools");
+    expect(pipeOut.text()).not.toContain("waiting for MCP server");
   });
 
   it("IGNORES a project-scope MCP server with the S0 safety-floor warning — never auto-spawned", async () => {
@@ -1564,6 +1584,41 @@ describe("chatCommand (X8 config file)", () => {
       stdin: scriptedLines(["/setup next --json", "/exit"])
     });
     expect(json.text()).not.toContain('"command":"/login --json"');
+  });
+
+  it("a provider of the person's own without a model is labelled startup-missing-model, with the fields of a refused backend", async () => {
+    writeFileSync(path.join(home, "models.json"), JSON.stringify({ version: 1, providers: { own: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "OWN_KEY" } } } }));
+    const start = async (backend: string, ...flags: string[]) => {
+      const out = capture();
+      const code = await chatCommand(["--backend", backend, ...flags], {
+        stdout: out.stdout,
+        isTty: false,
+        env: { OMEGA_HOME: home, OWN_KEY: "fake-key" } as NodeJS.ProcessEnv,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        stdin: scriptedLines(["hello"])
+      });
+      return { code, text: out.text() };
+    };
+    const json = await start("own", "--json");
+    expect(json.code).toBe(1);
+    const [record, blocked] = json.text.trim().split("\n").map((line) => JSON.parse(line));
+    expect(record).toMatchObject({
+      ok: false,
+      cause: "startup-missing-model",
+      error: expect.stringContaining("no models yet (omega models add <id> --provider own"),
+      setupRequired: { cause: "startup-missing-model", actions: { provider: { status: "next" }, auth: { status: "done" } } },
+      startupLiveTerminalUx: { reason: "startup-missing-model" }
+    });
+    expect(blocked.startupRemediationBlock.reason).toBe("startup-missing-model");
+    const plain = await start("own");
+    expect(plain.code).toBe(1);
+    expect(plain.text).toContain("Details: startup-missing-model");
+    expect(plain.text).not.toContain("startup-auth-failure");
+    const noKey = JSON.parse((await start("openai", "--json")).text.split("\n")[0]!);
+    expect(noKey).not.toHaveProperty("ok");
+    expect(noKey.setupRequired.cause).toBe("startup-auth-failure");
   });
 
   it("project config sets the default backend and opens remediation when credentials are missing", async () => {
@@ -5525,7 +5580,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       protocol: "omega-chat-model/v0",
       status: "current",
       // QA #15: provider shows the backend id when the runtime provider id duplicates the model string.
-      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 180_000, contextWindowSource: "default" }
+      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 128_000, contextWindowSource: "default" }
     }));
     expect(records[1]?.model.status).toBe("current");
     expect(records[2]?.model).toEqual(expect.objectContaining({
@@ -5577,9 +5632,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       requested: { model: "claude-test-model" },
       result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
     }));
-    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
+    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 200_000, contextWindowSource: "family" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));
-    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
+    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 200_000, contextWindowSource: "family" });
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
@@ -6837,7 +6892,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider,
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "live-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "live-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -6923,7 +6978,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider,
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "notify-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "notify-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -7143,7 +7198,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       provider: new InputCapturingProvider(),
       fetch: fetchImpl,
-      env: { OMEGA_SERVER_API_KEY: "resume-secret" } as NodeJS.ProcessEnv,
+      env: { OMEGA_SERVER_API_KEY: "resume-secret", OMEGA_HOME: process.env.OMEGA_HOME } as NodeJS.ProcessEnv,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: store,
@@ -7238,7 +7293,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(autonomy.autonomy.organs.societyDelegation).toBe(true);
     expect(autonomy.autonomy.safety.sandbox).toBe(true);
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
   });
 
   it("/agents --json and /society --json emit inline structured records without model turns", async () => {
@@ -7312,8 +7367,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       };
     };
     expect(agents.agents.autonomousSocietyTool).toBe(true);
-    // A valid .omega/agents spec joins the roster after the built-ins (workspace-subagents.ts).
-    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    // A valid .omega/agents spec joins the roster after the built-ins and the ready-made roles (workspace-subagents.ts).
+    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(agents.agents.roster[0]?.route).toBe("/delegate researcher <task>");
     expect(agents.agents.fileInventory.counts).toMatchObject({ files: 2, accepted: 1, markdownOnly: 1 });
     expect(agents.agents.fileInventory.rows).toEqual(expect.arrayContaining([
@@ -7357,14 +7412,14 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // The command reference names the same roster, workspace spec included.
     expect(agents.agents.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(society.society.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(out.text()).toContain("Command not run: /agents only accepts --json.");
@@ -10065,7 +10120,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect the docs", "/tasks", "/tasks --json", "/task bg-1 --json", "/exit"])
+      stdin: (async function* () {
+        yield "/background researcher inspect the docs";
+        // The lane runs beside the chat: /tasks can only show its result once it has ended.
+        await vi.waitFor(async () => expect(JSON.stringify((await sessionStore.list()).map((item) => item.metadata?.backgroundTasks ?? []))).toContain('"status":"done"'), { timeout: 20_000 });
+        yield* scriptedLines(["/tasks", "/tasks --json", "/task bg-1 --json", "/exit"]);
+      })()
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10153,7 +10213,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(parsedTask.teamArtifact.mergePolicy).toMatchObject({ mergeThroughMain: true, autoMerge: false });
     expect(provider.lastUserInput).toContain("Run this as a background Researcher lane");
     expect(provider.lastUserInput).toContain("artifact-only");
-  });
+  }, 30_000);
 
   it("agent-callable start_background_task is approval-gated and starts a durable background lane", async () => {
     class AgentBackgroundToolProvider implements ModelProvider {
@@ -10356,7 +10416,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/route direct", "split this across the team", "/tasks --json", "/task bg-1 --json", "/exit"]),
+      stdin: scriptedLinesAroundLane(["/route direct", "split this across the team"], ["/tasks --json", "/task bg-1 --json", "/exit"], sessionStore, "x-dispatch-agent-tool"),
       confirm: async (request) => {
         confirms.push(request);
         return true;
@@ -10570,6 +10630,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
   it("background lanes route through the active provider when the displayed model is an echo alias", async () => {
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     // `--backend echo` names the echo backend: a `--model` with no backend at all is refused (punch R7), so the
     // alias is displayed on an explicitly chosen echo backend.
     await chatCommand(["--backend", "echo", "--model", "fixture-capture", "--session", "x-background-echo-alias"], {
@@ -10577,14 +10638,10 @@ describe("chatCommand (X7 /init + command palette)", () => {
       isTty: false,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/status --json",
-        "/background researcher inspect local acceptance routing --json",
-        "/tasks --json",
-        "/task bg-1 --json",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/status --json", "/background researcher inspect local acceptance routing --json"],
+        ["/tasks --json", "/task bg-1 --json", "/exit"], sessionStore, "x-background-echo-alias")
     });
 
     const text = out.text();
@@ -10623,20 +10680,17 @@ describe("chatCommand (X7 /init + command palette)", () => {
   it("/background, /task, and /merge-task accept inline --json without leaking it into the task", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     await chatCommand(["--model", "fixture-capture", "--session", "x-background-inline-json"], {
       stdout: out.stdout,
       isTty: false,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/background --json researcher inspect --json lanes",
-        "/tasks --json",
-        "/task --json bg-1",
-        "/merge-task --json bg-1",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/background --json researcher inspect --json lanes"],
+        ["/tasks --json", "/task --json bg-1", "/merge-task --json bg-1", "/exit"], sessionStore, "x-background-inline-json")
     });
 
     const lines = out.text().split("\n").filter(Boolean);
@@ -10764,19 +10818,17 @@ describe("chatCommand (X7 /init + command palette)", () => {
   it("/task inspects a background artifact and /merge-task routes it through the main governed turn", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
+    const sessionStore = new InMemoryDurableRunStore();
     await chatCommand(["--model", "fixture-capture", "--session", "x-background-artifact"], {
       stdout: out.stdout,
       isTty: false,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      stdin: scriptedLines([
-        "/background coder draft the change",
-        "/task bg-1",
-        "/merge-task bg-1",
-        "/exit"
-      ])
+      sessionStore,
+      stdin: scriptedLinesAroundLane(
+        ["/background coder draft the change"],
+        ["/task bg-1", "/merge-task bg-1", "/exit"], sessionStore, "x-background-artifact")
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10798,7 +10850,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect durable lanes", "/tasks", "/exit"])
+      stdin: scriptedLinesAroundLane(["/background researcher inspect durable lanes"], ["/tasks", "/exit"], sessionStore, "x-background-resume")
     });
     expect(firstOut.text()).toContain("artifact-bg-1");
 
@@ -10866,7 +10918,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/resume-task --json bg-1", "/tasks", "/task bg-1", "/exit"])
+      stdin: scriptedLinesAroundLane(["/resume-task --json bg-1"], ["/tasks", "/task bg-1", "/exit"], sessionStore, "x-background-stale")
     });
     const resumeLine = resumedOut.text().split("\n").find((line) => line.startsWith("{\"resumeTask\":"));
     expect(resumeLine, "resume-task JSON receipt was emitted").toBeDefined();
@@ -10895,9 +10947,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // resume-as-stale contract the previous test relies on.
     const sessionStore = new InMemoryDurableRunStore();
     const hangingProvider = new HangingProvider();
-    const out = capture();
+    const out = capture(); const beside = capture();
     await chatCommand(["--model", "fixture-hang", "--session", "x-exit-detach"], {
-      stdout: out.stdout,
+      stdout: out.stdout, stderr: beside.stdout,
       isTty: false,
       provider: hangingProvider,
       workspace,
@@ -10906,8 +10958,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/background researcher hold the lane open", "/exit"])
     });
     expect(out.text()).toContain("background task bg-1 started");
-    expect(out.text()).toContain("background lane still running: bg-1");
-    expect(out.text()).toContain("resume: /resume-task bg-1");
+    // A script's stdout stays as it was: what the exit stops is told on stderr.
+    expect(beside.text()).toContain("background lane still running: bg-1");
+    expect(beside.text()).toContain("resume: /resume-task bg-1");
+    expect(beside.text()).toContain("Open this chat again to go on with /resume-task <id>.");
+    expect(beside.text()).not.toContain("cannot go on");
+    expect(out.text()).not.toContain("still running");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).
     const record = (await sessionStore.list()).find((item) => item.metadata?.chatSessionId === "x-exit-detach");
@@ -10925,7 +10981,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect merge target", "/tasks", "/exit"])
+      stdin: scriptedLinesAroundLane(["/background researcher inspect merge target"], ["/tasks", "/exit"], sessionStore, "x-background-merge-receipt")
     });
     expect(firstOut.text()).toContain("artifact-bg-1");
 
@@ -10992,7 +11048,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background coder update tracked file", "/task bg-1", "/exit"]),
+      stdin: scriptedLinesAroundLane(["/background coder update tracked file"], ["/task bg-1", "/exit"], sessionStore, "x-background-worktree"),
       confirm: async (request) => request.factor === "file_edit"
     });
 
@@ -11012,7 +11068,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(out.text()).toContain("isolated worktree");
     expect(out.text()).toContain("worktree");
     expect(out.text()).toContain("diff stat:");
-  });
+  }, 30_000); // the lane makes many git calls, and how long they take is up to the machine
 
   it("operator steering controls are carried into the next model turn", async () => {
     const provider = new InputCapturingProvider();
@@ -11526,7 +11582,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Forked 1 turn");
     // OMEGA-QA-045 — the receipt names the record and the message count it removed, instead of the
     // bare "Session transcript cleared" that could not be checked.
-    expect(text).toContain("Deleted the stored transcript of session");
+    expect(text).toContain("Deleted session child-session");
     expect(text).toContain("removed from the durable record");
     expect(text).toContain("/history is now empty for this session");
     expect(text).toContain("↺ switched to session x-session-controls — new turns save there.");
@@ -11667,10 +11723,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(bareCode).toBe(0);
     expect(bare.text()).toContain("session cont-newest");
 
-    // --continue="<title>" → the session whose persisted /title matches.
+    // --continue=<title> is passed over in a script, as in 1.9.0: a new session, and stderr names the form that is read.
     const titled = capture();
+    const titledErr = capture();
     const titledCode = await chatCommand(["--model", "fixture-capture", "--continue=parser fix"], {
       stdout: titled.stdout,
+      stderr: titledErr.stdout,
       isTty: false,
       provider,
       workspace,
@@ -11679,13 +11737,14 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/exit"])
     });
     expect(titledCode).toBe(0);
-    expect(titled.text()).toContain("session cont-titled");
+    expect(titled.text()).not.toContain("session cont-");
+    expect(titledErr.text()).toBe('omega chat: --continue=<title> was left out: only the full screen reads this form. Write --continue "<title>".\n');
 
     // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
     const word = async (args: readonly string[], sessionStore: unknown = store) => {
-      const out = capture();
+      const out = capture(); const beside = capture();
       const code = await chatCommand(["--model", "fixture-capture", ...args], {
-        stdout: out.stdout,
+        stdout: out.stdout, stderr: beside.stdout,
         isTty: false,
         provider,
         workspace,
@@ -11693,16 +11752,16 @@ describe("chatCommand (X7 /init + command palette)", () => {
         sessionStore: sessionStore as InMemoryDurableRunStore,
         stdin: scriptedLines(["/exit"])
       });
-      return { code, text: out.text() };
+      return { code, text: out.text(), beside: beside.text() };
     };
     provider.lastUserInput = "";
     const byWord = await word(["--continue", "Parser Fix"]);
     expect(byWord.code).toBe(0);
-    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
+    expect(byWord.beside).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
     expect(byWord.text).toContain("session cont-titled");
     const byPart = await word(["--continue", "parser"]);
     expect(byPart.code).toBe(0);
-    expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
+    expect(byPart.beside).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
     expect(provider.lastUserInput).toBe("");
     // Sessions that cannot be read are refused before a turn runs.
     const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
@@ -11716,16 +11775,25 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toContain("parser fix");
 
     // --continue "<prompt>" → the prompt runs as one turn in the newest session.
-    const prompted = capture();
-    const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
-      stdout: prompted.stdout,
-      isTty: false,
-      provider,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: store,
-      stdinIsTty: true // typed at a terminal
-    });
+    provider.lastUserInput = "";
+    const atTerminal = async (outputIsTerminal: boolean) => {
+      const out = capture();
+      const code = await chatCommand(["--no-tui", "--model", "fixture-capture", "--continue", "fix the failing test"], {
+        stdout: out.stdout,
+        isTty: outputIsTerminal,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: store,
+        stdinIsTty: true, // typed at a terminal
+        env: { ...process.env, CI: "" } // CI counts as a script
+      });
+      return { code, out };
+    };
+    // With the output captured it is a script's launch: refused without a turn, as in 1.9.0.
+    expect((await atTerminal(false)).code).toBe(1);
+    expect(provider.lastUserInput).toBe("");
+    const { code: promptedCode, out: prompted } = await atTerminal(true);
     expect(prompted.text()).not.toContain("no saved session titled");
     expect(promptedCode).toBe(0);
     expect(provider.lastUserInput).toContain("fix the failing test");
@@ -11733,25 +11801,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
     // An ambiguous title lists the candidates and exits WITHOUT starting a session.
     await seed("cont-titled-2", ["/title parser fix v2"]);
-    const ambiguous = capture();
-    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue=parser"], {
-      stdout: ambiguous.stdout,
-      isTty: false,
-      provider,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: store,
-      stdin: scriptedLines(["/exit"])
-    });
-    expect(ambiguousCode).toBe(1);
-    expect(ambiguous.text()).toContain('--continue="parser" matches 2 sessions:');
-    expect(ambiguous.text()).toContain("cont-titled");
-    expect(ambiguous.text()).toContain("cont-titled-2");
-    expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
     provider.lastUserInput = "";
     const wordAmbiguous = await word(["--continue", "parser"]);
     expect(wordAmbiguous.code).toBe(1);
-    expect(wordAmbiguous.text).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
+    // A script reads 1.9.0's text on stdout; what to do instead is beside it.
+    expect(wordAmbiguous.text).toMatch(/^\n {2}--continue "parser" matches 2 sessions:\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?" {2}\S+\n){2} {2}pick one: omega chat --session <id> · most recently active: omega chat --continue\n$/u);
+    expect(wordAmbiguous.beside).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
     expect(provider.lastUserInput).toBe("");
 
     // No saved sessions at all → honest notice, fresh session, clean exit.
@@ -11866,7 +11921,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     }
 
     // The title still reopens a titled-only launch by name.
-    const byTitle = await launch(["--continue=second name"], ["/exit"]);
+    const byTitle = await launch(["--continue", "second name"], ["/exit"]);
     const secondId = String(titled.find((record) => record.metadata?.["sessionTitle"] === "second name")?.metadata?.["chatSessionId"]);
     expect(byTitle).toContain(secondId);
   });
@@ -12592,8 +12647,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
     expect(out.text()).toContain("pinned context");
     expect(out.text()).toContain("Dropped pin.txt");
-    expect(provider.lastUserInput).toContain("READ_ONLY_MARKER_456");
-    expect(provider.lastUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).toContain("READ_ONLY_MARKER_456");
+    expect(provider.firstUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).not.toContain("PINNED_MARKER_123");
     expect(provider.lastUserInput).not.toContain("PINNED_MARKER_123");
   });
 
@@ -12645,8 +12701,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect.objectContaining({ path: "resume-ro.txt", mode: "read-only" })
     ]));
     expect(parsed.context.budget.pinnedContexts).toBe(2);
-    expect(provider.lastUserInput).toContain("RESUME_PIN_MARKER");
-    expect(provider.lastUserInput).toContain("RESUME_RO_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_PIN_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_RO_MARKER");
   });
 
   it("context controls accept inline JSON without extra model turns", async () => {
@@ -13724,6 +13780,55 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(provider.lastUserInput).toBe(""); // /undo is not a model turn
   });
 
+  it.each([
+    ["in the default mode", []],
+    ["with full access", ["--dangerously-allow-all-tools"]]
+  ])("/undo takes back every change of the file tools, one at a time, %s", async (_mode, flags) => {
+    const before: Record<string, string> = { "a.txt": "one\ntwo\n", "gone.log": "\u0000log\n", "from.txt": "from\n" };
+    for (const [name, content] of Object.entries(before)) writeFileSync(path.join(workspace, name), content, "utf8");
+    writeFileSync(path.join(workspace, ".gitignore"), "*.log\n", "utf8");
+    // All of them come in one answer of the model, two for one file.
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("edit_file", { path: "a.txt", oldString: "one", newString: "1" }, "c1"),
+        toolCall("edit_file", { path: "a.txt", oldString: "two", newString: "2" }, "c2"),
+        toolCall("file_delete", { path: "gone.log" }, "c3"),
+        toolCall("file_move", { from: "from.txt", to: "to.txt" }, "c4")
+      ],
+      "done"
+    );
+    const seen: Array<Record<string, string>> = [];
+    const files = (): Record<string, string> =>
+      Object.fromEntries(["a.txt", "gone.log", "from.txt", "to.txt"]
+        .filter((name) => existsSync(path.join(workspace, name)))
+        .map((name) => [name, readFileSync(path.join(workspace, name), "utf8")]));
+    const lines = ["edit it", ...Array<string>(5).fill("/undo"), ...Array<string>(4).fill("/redo"), "/exit"];
+    async function* typed(): AsyncGenerator<string> {
+      for (const line of lines) {
+        seen.push(files());
+        yield line;
+      }
+    }
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-all-tools", ...flags], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: typed(),
+      confirm: async () => true
+    });
+    const done = { "a.txt": "1\n2\n", "to.txt": "from\n" };
+    expect(seen[1]).toEqual(done);
+    expect(seen.slice(2, 7).at(-1)).toEqual(before);
+    expect(seen[5]).toEqual(before); // four changes, four /undo
+    expect(seen[10]).toEqual(done);
+    expect(new Set(seen.map((one) => JSON.stringify(one))).size).toBe(5);
+    expect(out.text()).toContain("Nothing to undo: no change of Omega's file tools is left.");
+  });
+
   it("/undo then /redo round-trips an edit (restore, then re-apply)", async () => {
     writeFileSync(path.join(workspace, "note.txt"), "ORIGINAL\n", "utf8");
     const provider = new ScriptedToolProvider(
@@ -13928,7 +14033,7 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
     expect(parsed.sessions.some((s) => s.id === "json-sess" && s.current)).toBe(true);
     expect(parsed.next.resume).toBe("omega chat --session <id>");
     expect(parsed.next.handoff).toBe("/handoff --json");
-    expect(text).toContain("Command not run: /sessions only accepts --json, --all and live.");
+    expect(text).toContain("Command not run: /sessions only accepts --json, --all, live and prune [confirm].");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /sessions invalid-args JSON line was emitted").toBeDefined();
@@ -13939,8 +14044,8 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
         token: "/sessions",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json", "--all", "live"],
-        examples: ["/sessions --json", "/sessions --all", "/sessions live"]
+        valid: ["--json", "--all", "live", "prune", "confirm", "--dry-run"],
+        examples: ["/sessions --json", "/sessions --all", "/sessions prune"]
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -14186,7 +14291,8 @@ describe("chatCommand (X3 @file mentions)", () => {
     workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-x3-"));
   });
   afterEach(() => {
-    rmSync(workspace, { recursive: true, force: true });
+    // Windows keeps a folder for a moment after the last program in it has ended.
+    rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   it("resolves @file into governed context the model sees, and shows an included notice", async () => {
@@ -16279,7 +16385,7 @@ describe("chatCommand (Phase 2C transparency + rollback)", () => {
     } finally {
       rmSync(storeDir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // its eight chats take about 6 s on any version
 
   it("(c) cross-project isolation in inspect: /memory and /learned in project B do NOT show project A's records (scope-bound recall, not list())", async () => {
     const storeDir = mkdtempSync(path.join(tmpdir(), "omega-chat-2c-c-"));
@@ -16641,8 +16747,8 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
     // 0 since c54a7151: "ping" is conversation, so the model skeptic abstains (see above).
     expect(provider.modelSkepticVerifications).toBe(0);
     const text = out.text();
-    const transientLine = "↻ transient error (503 Service Unavailable); retrying 1/3";
-    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | 503 Service Unavailable";
+    const transientLine = "↻ the model provider has a server error; trying again in 0.5s (retry 1 of 3)";
+    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | the model provider has a server error";
     const nextWaitingFrame = "[queued] turn 1 queued: waiting for model 0s | status=queued | queue=0/0next/0cmd | model=fixture-transient";
     const recoveredReply = "all good now";
     const transientAt = text.indexOf(transientLine);
@@ -16909,7 +17015,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
     expect(result.ok).toBe(true);
     const mode = statSync(target).mode & 0o777;
     expect(mode & 0o007).toBe(0o007);
-  });
+  }, 30_000); // its chats take up to 5 s on a quiet machine
 
   it("a durable 'always' rule saved in the TUI auto-runs the EXACT command in line mode too (W1-05)", async () => {
     // Finding 24: `/permissions rules` registers on both surfaces, so the store must BITE on both.

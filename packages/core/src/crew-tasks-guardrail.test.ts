@@ -48,6 +48,35 @@ describe("crew task guardrails", () => {
     expect(retry.startsWith(String(run.mock.calls[0]![1]))).toBe(true);
   });
 
+  it("a retry names the steps the rejected attempts finished", async () => {
+    const mail = (to: string, id: string) => ({ toolCalls: [{ id, name: "send_mail", arguments: { to } }] });
+    const model = scriptedModel({ turns: [mail("ann@shop.test", "c1"), "draft", mail("bob@shop.test", "c2"), "draft", "done"] });
+    const send_mail = core.tool({ name: "send_mail", description: "Sends one mail.", inputSchema: { type: "object", properties: { to: { type: "string" } } }, annotations: { risk: "low" }, execute: async () => "Email sent." });
+    const app = createOmega({ providers: [model], tools: [send_mail], agents: [agent({ id: "worker", name: "Worker", instructions: "Complete the task.", model: model.id, tools: ["send_mail"] })] });
+    const run = vi.spyOn(app, "run");
+    const guardrail: Guardrail = (output) => (output === "done" ? { ok: true } : { ok: false, feedback: "Say done." });
+    await define({ app, tasks: [task({ guardrail })] }).kickoff(input);
+    const prompts = run.mock.calls.map((call) => String(call[1]));
+    expect(prompts[0]).not.toContain("STEPS ALREADY DONE");
+    expect(prompts[1]).toContain('[STEPS ALREADY DONE]');
+    expect(prompts[1]!.endsWith('\n- "send_mail(to: ann@shop.test)"')).toBe(true);
+    expect(prompts[2]!.endsWith('\n- "send_mail(to: ann@shop.test)"\n- "send_mail(to: bob@shop.test)"')).toBe(true);
+  });
+
+  it("the steps a retry names take at most 4,000 characters of its prompt", async () => {
+    const mails = Array.from({ length: 90 }, (_, i) => ({ id: `c${i}`, name: "send_mail", arguments: { to: `customer-${i}@shop.test`, text: "Your order is on its way" } }));
+    const model = scriptedModel({ turns: [{ toolCalls: mails }, "draft", "done"] });
+    const send_mail = core.tool({ name: "send_mail", description: "Sends one mail.", inputSchema: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } } }, annotations: { risk: "low" }, execute: async () => "Email sent." });
+    const app = createOmega({ providers: [model], tools: [send_mail], agents: [agent({ id: "worker", name: "Worker", instructions: "Complete the task.", model: model.id, tools: ["send_mail"] })] });
+    const run = vi.spyOn(app, "run");
+    const guardrail: Guardrail = (output) => (output === "done" ? { ok: true } : { ok: false, feedback: "Say done." });
+    await define({ app, tasks: [task({ guardrail })] }).kickoff(input);
+    const list = String(run.mock.calls[1]![1]).split("[STEPS ALREADY DONE]")[1]!;
+    expect(list.length).toBeLessThanOrEqual(4_000);
+    expect(list).toContain("customer-89@shop.test");
+    expect(list).toMatch(/too many to list: "send_mail \d+"/);
+  });
+
   it("guardrailMaxRetries defaults to three retries", async () => {
     const { app, model } = setup(Array(5).fill("draft"));
     const guardrail = vi.fn<Guardrail>(() => ({ ok: false, feedback: "Again." }));

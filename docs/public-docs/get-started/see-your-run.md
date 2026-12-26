@@ -70,7 +70,7 @@ model.responded           answers
 run.finished              1 tool result(s)
 ```
 
-`openai:gpt-4o-mini` carries no provider defaults, so nothing stands under its model calls. For a model that does, a `Provider defaults` line under the call names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
+`openai:gpt-6-luna` carries no provider defaults, so nothing stands under its model calls. For a model that does, a `Provider defaults` line under the call names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
 
 The file appends: each run adds its events, and `show-trace.ts` prints only the newest. The sink keeps every event of the file in memory and writes each new one to the end of the file, so keep it for debugging, not as a feed.
 
@@ -111,7 +111,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -167,15 +167,18 @@ node packages/cli/dist/index.js web --port 8919 --workspace .omega/web-demo
 
 ```text title="Example output"
 Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>  (Ctrl-C to stop)
+  It opens once. Press Enter here for a new address.
 ```
 
-Open the address it printed, with its token (yours differs each start), send a message, and open the traces view: it lists each run the console served, newest first. Stop the server with Ctrl-C. A second browser that opens the same address gets `403` with `this address was already used or has expired; restart omega web for a new one`. In a window 900 pixels wide or narrower, such as a 390-pixel phone, the tabs sit on their own row under the title, and that row scrolls sideways to reach Traces. [Cookbook 72](../../../examples/cookbook/72-local-web-gui/README.md) drives the same console from a test, including its traces view.
+Open the address it printed, with its token (yours differs each start), send a message, and open the traces view: it lists each run the console served, newest first. Stop the server with Ctrl-C. A second browser that opens the same address gets `403` with `this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2`. The new address opens in that browser, and the server keeps its chats.
 
-The console runs its own built-in agent and keeps its state in memory. It does not open trace files written by other processes, so it cannot show the run from step 1. It signs in once, with the one-time token in the address it prints, and it refuses requests without that session, whose host is not local, or that come from another site.
+In a window 900 pixels wide or narrower, such as a 390-pixel phone, the tabs sit on their own row under the title, and that row scrolls sideways to reach Traces. [Cookbook 72](../../../examples/cookbook/72-local-web-gui/README.md) drives the same console from a test, including its traces view.
+
+The console runs its own built-in agent and keeps its state in memory. It does not open trace files written by other processes, so it cannot show the run from step 1. Each address it prints holds a one-time token that signs in one browser, and it refuses requests without that session, whose host is not local, or that come from another site.
 
 <details><summary>Source</summary>
 
-The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:569-573`).
+The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:596-600`).
 
 </details>
 

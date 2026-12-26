@@ -81,7 +81,7 @@ const CALLS = [
   { toolName: "browser_snapshot", arguments: {}, annotations: { readOnly: true } },
 ];
 const sandbox = {
-  root: home,
+  root: path.join(home, "project"),
   readFile: () => Promise.resolve("before"),
 } as unknown as LocalSandbox;
 const answers = new Map<string, Promise<readonly string[]>>();

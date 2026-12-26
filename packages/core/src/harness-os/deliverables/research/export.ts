@@ -9,10 +9,12 @@
  * print-optimized, so the interim path is the report's own Print → Save as PDF.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { ResearchError } from "./errors.js";
 import { buildCitationIndex, sourceKey } from "./normalize.js";
 import { renderResearchHtml } from "./render.js";
 import type { ResearchFinding, ResearchSource, ResearchSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** The result of an {@link exportResearch} call: raw bytes, a MIME type, and a suggested download filename. */
 export interface ResearchExport {
@@ -76,6 +78,9 @@ export function normalizeFormat(format: string): ResearchExportFormat | "unknown
 export function researchSpecToMarkdown(spec: ResearchSpec): string {
   const citationIndex = buildCitationIndex(spec.sources);
   const out: string[] = [`# ${spec.title}`, "", `> ${spec.question}`];
+  for (const note of deliverableNotes(spec)) {
+    out.push("", `> ${note}`);
+  }
   out.push("", "## Executive summary", "", spec.summary);
 
   spec.sections.forEach((section, i) => {
@@ -129,14 +134,7 @@ function sourceToMarkdown(source: ResearchSource, n: number): string {
   return `${n}. ${title}${note}`;
 }
 
-/** A filesystem-safe slug from a title (lowercase, hyphenated, trimmed, bounded). */
+/** The file name of a title, without its extension. */
 export function slugify(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/['"]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/g, "");
-  return slug.length > 0 ? slug : "research-report";
+  return fileSlug(title.replace(/['"]/g, ""), "research-report");
 }

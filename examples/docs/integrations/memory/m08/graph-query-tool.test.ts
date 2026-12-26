@@ -8,7 +8,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, projectsLedBy } from "./graph-query-tool.ts";
 import { withGlobalFetch } from "./stand-ins-graph.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const LED_BY = "MATCH (:Person {name: $name})-[:LEADS]->(p:Project) RETURN p.name AS project";
 
 test("the tool runs the fixed statement with the model's input as a parameter", async () => {

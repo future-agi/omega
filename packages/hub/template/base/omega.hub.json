@@ -14,7 +14,7 @@
   "models": {
     "keyless": "scripted",
     "live": [
-      { "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] },
+      { "model": "openai:gpt-6-luna", "keys": ["OPENAI_API_KEY"] },
       { "model": "anthropic:claude-sonnet-4-6", "keys": ["ANTHROPIC_API_KEY"] },
       { "model": "vertex:gemini-3.5-flash", "keys": ["OMEGA_VERTEX_CREDS"] }
     ],

@@ -11,7 +11,8 @@
  * embeds script beyond the fixed router/toggle in `./render-chrome.ts`.
  */
 
-import { sectionDomId } from "./normalize.js";
+import { notesHtml } from "../facts.js";
+import { siteLinks, type SiteLinks, type SitePlace } from "./links.js";
 import { SITE_STYLESHEET, siteScript, siteThemeVars } from "./render-chrome.js";
 import type {
   SiteFeaturesSection,
@@ -35,11 +36,13 @@ export interface RenderSiteOptions {
 /** Render a site spec to a complete, standalone HTML document. Pure + deterministic. */
 export function renderSiteHtml(spec: SiteSpec, options: RenderSiteOptions = {}): string {
   const mode: SiteThemeMode = options.theme ?? spec.theme.mode;
+  const links = siteLinks(spec);
   const nav = spec.nav
-    .map((item) => `<a href="${escapeAttr(item.href)}">${escapeHtml(item.label)}</a>`)
+    .map((item) => `<a href="${escapeAttr(links.href(item))}">${escapeHtml(item.label)}</a>`)
     .join("");
   const toggleIcon = mode === "dark" ? "☀" : "☽"; // sun (→ light) / moon (→ dark)
-  const pages = spec.pages.map((page, index) => renderPage(page, index)).join("\n");
+  const notes = notesHtml(spec);
+  const pages = spec.pages.map((page, index) => renderPage(page, index, links)).join("\n");
 
   return `<!doctype html>
 <html lang="en" data-theme="${mode}">
@@ -57,7 +60,7 @@ ${SITE_STYLESHEET}</style>
 <a class="brand" href="#/">${escapeHtml(spec.name)}</a>
 <nav class="nav">${nav}<button class="theme-toggle" type="button" aria-label="Toggle light or dark theme" aria-pressed="${mode === "dark"}">${toggleIcon}</button></nav>
 </div></header>
-<main>
+<main>${notes !== "" ? `<div class="wrap">${notes}</div>` : ""}
 ${pages}
 </main>
 <script>${siteScript()}</script>
@@ -66,38 +69,42 @@ ${pages}
 }
 
 /** Render one page: a routed container whose sections render by kind. The home page starts active. */
-function renderPage(page: SitePage, pageIndex: number): string {
+function renderPage(page: SitePage, pageIndex: number, links: SiteLinks): string {
   const active = page.path === "/" ? " is-active" : "";
-  const sections = page.sections.map((section, i) => renderSection(section, pageIndex, i)).join("\n");
+  const sections = page.sections.map((section, i) => renderSection(section, { page: pageIndex, index: i }, links)).join("\n");
   return `<div class="page${active}" data-path="${escapeAttr(page.path)}">
 ${sections}
 </div>`;
 }
 
-function renderSection(section: SiteSection, pageIndex: number, sectionIndex: number): string {
-  const id = sectionDomId(pageIndex, sectionIndex);
+function renderSection(section: SiteSection, place: SitePlace, links: SiteLinks): string {
+  const id = escapeAttr(links.id(place));
+  const href: Href = (link) => escapeAttr(links.href(link, place));
   switch (section.kind) {
     case "hero":
-      return renderHero(section, id);
+      return renderHero(section, id, href);
     case "features":
       return renderFeatures(section, id);
     case "gallery":
       return renderGallery(section, id);
     case "cta":
-      return renderCta(section, id);
+      return renderCta(section, id, href);
     case "text":
       return renderText(section, id);
     case "footer":
-      return renderFooter(section, id);
+      return renderFooter(section, id, href);
     default:
       return "";
   }
 }
 
-function renderHero(hero: SiteHeroSection, id: string): string {
+/** Where a link of one section leads, ready for an attribute. */
+type Href = (link: SiteLink) => string;
+
+function renderHero(hero: SiteHeroSection, id: string, href: Href): string {
   const ctas = [
-    hero.primaryCta ? button(hero.primaryCta, "btn-primary") : "",
-    hero.secondaryCta ? button(hero.secondaryCta, "btn-secondary") : ""
+    hero.primaryCta ? button(hero.primaryCta, href, "btn-primary") : "",
+    hero.secondaryCta ? button(hero.secondaryCta, href, "btn-secondary") : ""
   ].join("");
   const highlights = hero.highlights?.length
     ? `<div class="highlights">${hero.highlights.map((h) => `<span class="chip">${escapeHtml(h)}</span>`).join("")}</div>`
@@ -142,11 +149,11 @@ ${sectionHead(section.eyebrow, section.title, section.subtitle)}
 </div></section>`;
 }
 
-function renderCta(section: Extract<SiteSection, { kind: "cta" }>, id: string): string {
+function renderCta(section: Extract<SiteSection, { kind: "cta" }>, id: string, href: Href): string {
   return `<section class="section" id="${id}"><div class="wrap"><div class="cta-band">
 <h2>${escapeHtml(section.title)}</h2>
 ${section.subtitle ? `<p>${escapeHtml(section.subtitle)}</p>` : ""}
-${section.cta ? button(section.cta, "btn") : ""}
+${section.cta ? button(section.cta, href, "btn") : ""}
 </div></div></section>`;
 }
 
@@ -166,12 +173,12 @@ ${blocks}
 </div></section>`;
 }
 
-function renderFooter(footer: SiteFooterSection, id: string): string {
+function renderFooter(footer: SiteFooterSection, id: string, href: Href): string {
   const columns = (footer.columns ?? [])
     .map(
       (col) => `<div class="footer-col">
 ${col.heading ? `<h4>${escapeHtml(col.heading)}</h4>` : ""}
-${col.links.map((l) => `<a href="${escapeAttr(l.href ?? "#")}">${escapeHtml(l.label)}</a>`).join("")}
+${col.links.map((l) => `<a href="${href(l)}">${escapeHtml(l.label)}</a>`).join("")}
 </div>`
     )
     .join("");
@@ -201,8 +208,8 @@ ${subtitle ? `<p class="subtitle">${escapeHtml(subtitle)}</p>` : ""}
 </div>`;
 }
 
-function button(link: SiteLink, className: string): string {
-  return `<a class="btn ${className}" href="${escapeAttr(link.href ?? "#")}">${escapeHtml(link.label)}</a>`;
+function button(link: SiteLink, href: Href, className: string): string {
+  return `<a class="btn ${className}" href="${href(link)}">${escapeHtml(link.label)}</a>`;
 }
 
 /** Split a body string into one or more escaped `<p>` paragraphs on blank lines / newlines. */

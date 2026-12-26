@@ -12,7 +12,7 @@
  * - `--route elastic`: the runner omega chat's elastic route uses (`createToolCapableElasticMemberRunner`), so each
  *   member can read and search the workspace. It gets only the read-only tools (`memberSafeTools`): no write, no shell.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   LocalSandbox,
   OmegaRuntime,
@@ -65,8 +65,8 @@ const SOCIETY_RUN_ELASTIC_INSTRUCTIONS =
   "You are one member of a team working in parallel on the user's workspace. Read and search the files your part " +
   "needs with your tools, and base your result on what you read.";
 
-/** The chat tools an elastic member of `omega society run` reads and searches the workspace with. */
-export const SOCIETY_RUN_ELASTIC_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "file_search", "grep", "find_files"]);
+/** The chat tools an elastic member of `omega society run` reads and searches the workspace with (`grep` does what `file_search` does). */
+export const SOCIETY_RUN_ELASTIC_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "grep", "find_files"]);
 
 /** The member tools whose only purpose is to change files; a command's own failure is not a failed write. */
 const FILE_WRITE_TOOL_NAMES: readonly string[] = ["file_write", "edit_file", "file_delete", "file_move"];
@@ -203,18 +203,19 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     const declinedWritePaths = declinedWrites.get(root) ?? [];
     declinedWrites.set(root, declinedWritePaths);
     const approveTool = chatGate(input, sessionId, root, { ...ioFor(root), getControlPromptSignal: () => signal });
-    const gate = enforceDeclinedWrites({
+    // With nobody to ask, no one declined anything: the gate's own refusal and its reason stand.
+    const gate = isTty || input.io.confirm !== undefined ? enforceDeclinedWrites({
       approveTool,
       declinedWritePaths,
       workspaceRoot: root,
-    });
+    }) : approveTool;
     return async (request, context) => {
       const decision = await gate(request, context);
       if (!decision.approved) refused += 1;
       return decision;
     };
   };
-  const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
+  const memberGate = new AsyncScope<ToolApprovalHandler>();
   const workspaceGate = gateFor(workspaceRoot);
   const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId,
     (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context));
@@ -260,9 +261,8 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
 export function createSocietyRunElasticMembers(input: SocietyRunToolRuntimeInput): ElasticMemberRunner {
   const sessionId = createPrefixedIdentifier("society-run");
   const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS, sessionId);
-  const runnerFor = (model: ModelProvider) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent, tools, sessionId, workspaceId: input.workspaceRoot });
-  const fallback = runnerFor(input.provider);
+  const runnerFor = (model: ModelProvider, needsFiles = true) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent: needsFiles ? baseAgent : { ...baseAgent, instructions: "" }, tools, sessionId, workspaceId: input.workspaceRoot });
   // A member given its own provider calls the model through it, and the turn's ledger counts every call there, the
   // one a stop abandons included; so the run reports no usage of its own (no onUsage), which would count it twice.
-  return async ({ onUsage, ...member }) => member.provider !== undefined ? await runnerFor(member.provider)(member) : await fallback({ ...member, ...(onUsage !== undefined ? { onUsage } : {}) });
+  return async ({ onUsage, ...member }) => member.provider !== undefined ? await runnerFor(member.provider, member.needsFiles)(member) : await runnerFor(input.provider, member.needsFiles)({ ...member, ...(onUsage !== undefined ? { onUsage } : {}) });
 }

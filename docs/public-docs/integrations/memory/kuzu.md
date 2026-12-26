@@ -136,7 +136,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -218,7 +218,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu.ts:308-310`, and `putExact` is `packages/memory/src/backends/memory-kuzu.ts:314-323`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu.ts:308-310`, and `putExact` is `packages/memory/src/backends/memory-kuzu.ts:314-323`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:337-346`).
 
 </details>
 
@@ -261,7 +261,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-kuzu.ts:308-310`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-kuzu.ts:308-310`.
 
 </details>
 

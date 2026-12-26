@@ -182,7 +182,7 @@ export function answer(provider: ModelProvider): Turn {
   };
 }
 
-export async function main(provider = createProviderFromModel("openai:gpt-4o-mini"), port = 3000) {
+export async function main(provider = createProviderFromModel("openai:gpt-6-luna"), port = 3000) {
   const server = createAppServer({ "POST /chat": chatRoute(answer(provider)) });
   console.log(`POST ${await listen(server, port)}/chat`);
   return server;
@@ -215,7 +215,7 @@ export function pageRoutes(): Routes {
   return { "GET /": file(new URL("./public/index.html", import.meta.url), "text/html; charset=utf-8") };
 }
 
-export async function main(provider = createProviderFromModel("openai:gpt-4o-mini"), port = 3000) {
+export async function main(provider = createProviderFromModel("openai:gpt-6-luna"), port = 3000) {
   const server = createAppServer({
     ...pageRoutes(), // (1)
     "POST /chat": chatRoute(answer(provider))
@@ -751,7 +751,7 @@ export function createChatServer(provider: ModelProvider, threads: Threads, appr
 
 export async function main(
   env: NodeJS.ProcessEnv = process.env,
-  provider = createProviderFromModel("openai:gpt-4o-mini")
+  provider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const threads = openThreads(env.THREADS_DB ?? "threads.db");
   const approvals = createApprovals();

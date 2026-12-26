@@ -16,6 +16,8 @@
  *    discard work or stop a turn are the exception: from a partial query Enter only fills their name.
  */
 
+import { SLASH_NAMES_THAT_RAN_ANOTHER } from "./slash-newer-commands.js";
+
 /** The menu row Enter landed on (structural — avoids importing the TUI's command info type). */
 export interface SlashMenuCandidate {
   readonly name: string;
@@ -30,6 +32,9 @@ export interface SlashMenuCandidate {
    * only an instant command; one that asks the AI or starts a workflow is filled in and waits.
    */
   readonly turnEffect?: string;
+  /** `own`: a command of the person's, which runs under its name as it always did. */
+  readonly source?: string;
+  readonly builtinName?: string;
 }
 
 export type SlashMenuEnterOutcome =
@@ -52,7 +57,7 @@ export interface SlashMenuEnterInput {
    * menu never lists. A token the user typed in full is a command in its own right even when the menu
    * highlights a longer one it happens to prefix.
    */
-  readonly knownTokens?: ReadonlySet<string>;
+  readonly knownTokens?: Pick<ReadonlySet<string>, "has">;
   /**
    * The picked command needs something after it before it can do its job: a required argument
    * (`/background <agent> <task>`), or a value list the composer offers next (`/effort`). Enter then
@@ -63,14 +68,14 @@ export interface SlashMenuEnterInput {
 
 /**
  * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite work,
- * memory or the session, stop or restart a turn, or run a shell command. `/e` must not quit, `/t` must not
+ * memory or the session, stop or restart a turn, run a shell command, or push a branch. `/e` must not quit, `/t` must not
  * run the tests, `/co` must not re-run a cancelled turn (`/continue`). Typed in full, or reached with the
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
+  "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/restart", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
 ]);
 
 /**
@@ -78,6 +83,7 @@ export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
  *
  *  - Tab and 1-9 put the highlighted command in the composer and wait (they never run anything);
  *  - Enter on a command typed in full runs it — the name, one of its aliases, or (F15) any known token;
+ *    a new name that used to run another command ({@link SLASH_NAMES_THAT_RAN_ANOTHER}) is filled in first;
  *  - Enter on a row the user reached — by typing a prefix of it, by its letters (`/mdl` → `/model`), or
  *    by moving the highlight — runs THAT row, which the hint line names (`⏎ run /model`). It fills the
  *    name instead when the command needs an argument first, and, from a partial query only, when the
@@ -92,6 +98,9 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   const typed = input.typed.trim();
   const complete: SlashMenuEnterOutcome = { kind: "complete", name: input.picked.name };
   if (!input.fromEnter || typed.length === 0) {
+    return complete;
+  }
+  if (!input.navigated && input.picked.source !== "own" && equalsCommand(typed, input.picked.name) && SLASH_NAMES_THAT_RAN_ANOTHER.has(typed.toLowerCase())) {
     return complete;
   }
   if (equalsCommand(typed, input.picked.name)) {
@@ -119,7 +128,7 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
     return complete;
   }
   const instant = input.picked.turnEffect === undefined || input.picked.turnEffect === "command-only";
-  if (!input.navigated && (!instant || SLASH_ENTER_GUARDED.has(input.picked.name.toLowerCase()))) {
+  if (!input.navigated && (!instant || SLASH_ENTER_GUARDED.has((input.picked.builtinName ?? input.picked.name).toLowerCase()))) {
     return complete;
   }
   return { kind: "run", text: input.picked.name };

@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from "react";
+import { joinedLines } from "./joined-lines.js";
 import type { CollapsedPaste } from "./paste-collapse.js";
 
 export interface ComposerDraft {
@@ -15,6 +16,7 @@ export interface UseComposerDraftOptions {
    */
   readonly subscribeToPaint?: boolean;
   readonly initialText?: string;
+  /** The unsent draft of an earlier run. `initialText`, typed in this run, goes on its own line after it. */
   readonly initialDraft?: ComposerDraft;
   readonly onDraftChange?: (draft: ComposerDraft) => void;
 }
@@ -34,16 +36,30 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     fullText: string;
     /** What `giveBack` put at the start of the draft, so the next text goes after it. */
     returned: string;
+    /** The draft holds text of an earlier run that the message box has not shown for long enough to be read. */
+    unseen: boolean;
+    /** Text typed in this run already stands on its own line after it. */
+    early: boolean;
+    /** Nothing was typed at it in this run yet. */
+    untouched: boolean;
   }>(undefined);
   if (storeRef.current === undefined) {
-    const initial = options.initialDraft ?? { text: options.initialText ?? "", pastes: [] };
+    const { initialDraft: saved, initialText: typed = "" } = options;
+    const unseen = saved !== undefined && joined(saved.held, saved.text).trim().length > 0;
+    const early = unseen && typed.length > 0;
+    const initial = !unseen ? { text: typed, pastes: [] } : early ? { ...saved, text: `${saved.text}\n${typed}` } : saved;
     storeRef.current = {
       draft: initial,
       listeners: new Set(),
       paintedText: initial.text,
       fullText: joined(initial.held, initial.text),
       returned: "",
+      unseen,
+      early,
+      untouched: unseen && !early,
     };
+    joinedLines.follow(storeRef.current.fullText);
+    if (early) joinedLines.add(typed.length + 1, 1);
   }
   const store = storeRef.current;
 
@@ -61,6 +77,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     store.draft = next;
     store.paintedText = next.text;
     store.fullText = joined(next.held, next.text);
+    joinedLines.follow(store.fullText);
     options.onDraftChange?.(next);
     if (prevText !== store.paintedText || prevFull !== store.fullText || next.held !== undefined) {
       for (const listener of store.listeners) {
@@ -99,6 +116,13 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     write({ text: merged, pastes: value.pastes });
   };
 
+  /** What parts the first text typed at an unseen draft from it: a line break, once. */
+  const beforeEarlyText = (): string => {
+    if (!store.unseen || store.early) return "";
+    store.early = true;
+    return read().endsWith("\n") ? "" : "\n";
+  };
+
   const apiRef = useRef<{
     subscribe: (listener: () => void) => () => void;
     getPaintedText: () => string;
@@ -109,6 +133,12 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     edit: (next: string) => void;
     replace: (next: string | ((previous: string) => string)) => void;
     clear: () => void;
+    append: (chunk: string) => void;
+    unseen: () => boolean;
+    seen: () => void;
+    beforeEarlyText: () => string;
+    /** Whether this is the first text typed at a draft of an earlier run. */
+    firstTouch: () => boolean;
     capture: (chunk: string) => void;
     giveBack: (text: string) => void;
     stageCommand: (line: string) => void;
@@ -117,6 +147,8 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     setPastes: (pastes: readonly CollapsedPaste[]) => void;
     retainCurrentPastes: () => void;
     restore: (draft: ComposerDraft) => void;
+    /** Put back the unsent draft of another session: see `unseen`. */
+    restoreUnseen: (draft: ComposerDraft) => void;
   }>(undefined);
   if (apiRef.current === undefined) {
     apiRef.current = {
@@ -129,8 +161,20 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       edit,
       replace,
       clear: (): void => write({ text: "", pastes: [] }),
+      /** Text typed while something else has the keys. */
+      append: (chunk: string): void => replace(read() + beforeEarlyText() + chunk),
+      unseen: (): boolean => store.unseen,
+      seen: (): void => {
+        store.unseen = false;
+      },
+      beforeEarlyText,
+      firstTouch: (): boolean => {
+        const first = store.untouched;
+        store.untouched = false;
+        return first;
+      },
       capture: (chunk: string): void => {
-        const next = read() + chunk;
+        const next = read() + beforeEarlyText() + chunk;
         write({ text: next, boundary: next, pastes: store.draft.pastes });
       },
       /**
@@ -168,6 +212,12 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
         });
       },
       restore: (draft: ComposerDraft): void => write({ ...draft, pastes: [...draft.pastes] }),
+      restoreUnseen: (draft: ComposerDraft): void => {
+        store.unseen = joined(draft.held, draft.text).trim().length > 0;
+        store.early = false;
+        store.untouched = store.unseen;
+        write({ ...draft, pastes: [...draft.pastes] });
+      },
     };
   }
 

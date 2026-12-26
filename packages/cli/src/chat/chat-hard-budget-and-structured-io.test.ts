@@ -16,7 +16,9 @@ import {
   CHAT_HARD_BUDGET_EXIT_CODE,
   ChatHardBudgetExceededError,
   createChatHardBudgetController,
+  hardBudgetSpentUsd,
 } from "./hard-budget.js";
+import { CHAT_RESTART_ENV, restartedChat, restartValue, writeRestartNote } from "./restart-note.js";
 
 const tempDirs: string[] = [];
 
@@ -30,6 +32,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
+  restartedChat({ [CHAT_RESTART_ENV]: "" }); // the next chat is no restarted one
 });
 
 function captureOutput() {
@@ -98,6 +101,69 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(out.text()).toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
     expect(out.text()).toContain("--max-budget-usd");
   }, 15_000);
+
+  it("a chat that /restart started goes on with the money it had left, and in the same mode", async () => {
+    const dir = makeTempDir();
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "gpt-4o",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        calls += 1;
+        return { content: "reply", usage: { inputTokens: 200, outputTokens: 200, totalTokens: 400 } };
+      },
+    };
+    const start = async (spentUsd: number, lines: string): Promise<{ code: number; text: string }> => {
+      const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: dir };
+      const name = writeRestartNote(env, { sessionId: "s", fromVersion: "1.0.0" });
+      const out = captureOutput();
+      const code = await chatCommand(
+        ["--model", "gpt-4o", "--max-budget-usd", "1", "--no-tui", "--lean", "--workspace", dir, "--no-learning"],
+        {
+          stdin: makeStdin(lines),
+          stdout: out.stdout,
+          provider,
+          env: { ...env, [CHAT_RESTART_ENV]: restartValue(name, "plan", spentUsd) },
+        },
+      );
+      return { code, text: out.text() };
+    };
+    expect((await start(1, "hello\n")).code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
+    expect(calls).toBe(0);
+    const roomy = await start(0.5, "/mode\nhello\n");
+    expect(roomy.code).toBe(0);
+    expect(calls).toBeGreaterThan(0);
+    expect(roomy.text).toMatch(/mode: plan/u);
+  }, 30_000);
+
+  it("tells a restart what was spent, and that a cap which stopped the chat is used up", () => {
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    expect(hardBudgetSpentUsd(undefined)).toBeUndefined();
+    expect(hardBudgetSpentUsd(budget)).toBe(0.25);
+    budget.recordUsage({ inputTokens: 1_000_000, outputTokens: 0 });
+    expect(hardBudgetSpentUsd(budget)).toBeGreaterThan(1);
+  });
+
+  it("tells a restart that a cap is used up when a call it cannot count stopped the chat", async () => {
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    const silent = budget.wrapProvider({
+      id: "gpt-4o",
+      supports: ["text"],
+      generate: async (): Promise<ModelResponse> => ({ content: "no usage reported" }),
+    });
+    await silent.generate({ messages: [] } as never).catch(() => undefined);
+    expect(budget.isExceeded()).toBe(true);
+    expect(budget.spentUsd()).toBe(0.25);
+    expect(hardBudgetSpentUsd(budget)).toBe(1);
+  });
 
   it("counts lead, delegates, verifiers and retries toward --max-budget-usd and never retries a budget refusal", async () => {
     let physicalCalls = 0;
@@ -559,6 +625,104 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(seenPrompts).toHaveLength(0);
     expect(badOut.text()).toContain("OMEGA_INPUT_JSONL_INVALID");
   }, 15_000);
+
+  const keeper = JSON.stringify({ title: "The keeper", items: ["one", "two"] });
+  const cutKeeper = '{"title":"The keeper of the light","items":["one","tw';
+  const keeperSchema = {
+    type: "object",
+    required: ["title", "items"],
+    additionalProperties: false,
+    properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } },
+  };
+  const silent = { content: "" };
+  const thought = { content: "", reasoning: "Hm.", metadata: { thinkingOnly: true } };
+  it.each([
+    ["goes on with it", ['{"title":"The keeper","items":["one","tw'], ['o"]}']],
+    ["writes it again in other words", [cutKeeper], [keeper]],
+    [
+      "writes it again after a cut between two items",
+      ['{"title":"The keeper","items":["one",'],
+      [keeper],
+    ],
+    [
+      "writes it after a sentence that was cut",
+      ["First I look at what the keeper of the light wr"],
+      [keeper],
+    ],
+    ["writes it after a cut right behind an opening code fence", ["```json\n"], [keeper]],
+    ["sends an empty reply and then writes it again", [cutKeeper], [silent, keeper]],
+    [
+      "sends an empty reply and then goes on with it",
+      ['{"title":"The keeper","items":["one","tw'],
+      [silent, 'o"]}'],
+    ],
+    [
+      "sends an empty reply after two cuts",
+      ['{"title":"The keeper of the li', 'ght","items":["o'],
+      [silent, keeper],
+    ],
+    [
+      "only thinks three times before it writes it again",
+      [cutKeeper],
+      [thought, thought, thought, keeper],
+    ],
+    [
+      "answers true after a sentence that was cut",
+      ["I think that the"],
+      ["true"],
+      { type: "boolean" },
+    ],
+    [
+      "answers a number after a sentence that was cut",
+      ["Let me count them: one, two"],
+      ["42"],
+      { type: "integer" },
+    ],
+  ] as [string, string[], (string | ModelResponse)[], object?][])(
+    "accepts an --output-schema answer cut at the output limit when the model %s",
+    async (_how, cuts, rest, schema = keeperSchema) => {
+      const dir = makeTempDir();
+      const schemaPath = path.join(dir, "answer.schema.json");
+      writeFileSync(schemaPath, JSON.stringify(schema), "utf8");
+      const replies = [...cuts, ...rest].map(
+        (reply, index): ModelResponse => ({
+          ...(typeof reply === "string" ? { content: reply } : reply),
+          raw: { finish_reason: index < cuts.length ? "length" : "stop" },
+        }),
+      );
+      let calls = 0;
+      const provider: ModelProvider = {
+        id: "schema-mock",
+        supports: ["text"],
+        async generate(): Promise<ModelResponse> {
+          return replies[calls++]!;
+        },
+      };
+      const out = captureOutput();
+      const code = await chatCommand(
+        [
+          "--model",
+          "schema-mock",
+          "--output-schema",
+          schemaPath,
+          "--no-tui",
+          "--json",
+          "--workspace",
+          dir,
+          "--no-learning",
+          "return the title",
+        ],
+        { stdout: out.stdout, provider, env: { ...process.env, OMEGA_HOME: dir } },
+      );
+      expect(out.text()).not.toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
+      expect(code).toBe(0);
+      expect(calls).toBe(replies.length);
+      expect(JSON.parse(out.text().trim().split("\n").at(-1)!).content).toBe(
+        schema === keeperSchema ? keeper : rest.at(-1),
+      );
+    },
+    15_000,
+  );
 
   it("validates final answers against --output-schema and fails closed (exit 2) on mismatch", async () => {
     const dir = makeTempDir();

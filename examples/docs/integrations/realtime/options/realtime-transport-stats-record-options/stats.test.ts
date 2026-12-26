@@ -11,7 +11,7 @@ import { FakeRoom } from "../../fake-room.ts";
 import { settle, withHangingModel } from "../../hanging-model.ts";
 import { main } from "./stats.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
 
 test("source defaults to transport; source and metadata are recorded with the batch, which joins the window", async () => {
   const { polled, reported, window } = await main();

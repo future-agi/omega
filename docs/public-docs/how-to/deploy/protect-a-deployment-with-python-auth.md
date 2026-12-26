@@ -70,7 +70,7 @@ Verify what the caller presents; do not trust a name a header claims.
 
 <details><summary>Source</summary>
 
-The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1507-1518`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:519-522`.
+The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1533-1544`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:527-530`.
 
 </details>
 
@@ -109,7 +109,7 @@ The most specific key decides; a request with no matching handler is allowed. Re
 
 <details><summary>Source</summary>
 
-Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:594-599`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:596-600`.
+Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:594-599`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:604-608`.
 
 </details>
 
@@ -160,7 +160,7 @@ node scripts/docs/run-snippets.mjs --only python-auth
 
 <details><summary>Source</summary>
 
-Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:258-267`, `packages/agent-server/src/serve/auth/python-auth.ts:311-319`, `packages/agent-server/src/serve/auth/python-auth.ts:328-341`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:256-263`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
+Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:258-267`, `packages/agent-server/src/serve/auth/python-auth.ts:311-319`, `packages/agent-server/src/serve/auth/python-auth.ts:328-341`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:257-264`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
 
 </details>
 

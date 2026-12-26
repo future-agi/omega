@@ -67,7 +67,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -128,7 +128,7 @@ A sink is a `TraceSink`: `record(event)` returns nothing or a promise, and the r
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2626-2637`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
+`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2634-2645`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
 
 </details>
 
@@ -159,11 +159,11 @@ Every hook except `onSelectedToolPlan` and `onBeforeCompact` gets the run's cont
 
 `onToolExecutionStarted` does not fire for a call that was refused, blocked or replayed from a journal: it marks the moment the tool's own code starts. `onModelResponse` fires once per completed response, including each call a `dualProcess` executor makes. Which hooks may throw without failing the run is under [How it behaves under failure](#how-it-behaves-under-failure).
 
-When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edits a call's arguments, `onToolExecutionStarted` and `onToolExecutionSettled` get the edited call, while `onToolPlan`, `onToolResult` and the transcript keep the call the model made. When an `afterTool` middleware replaces a result, `onToolExecutionSettled` gets the tool's own result, while `onToolResult` and the run's `toolResults` get the replacement.
+When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edits a call's arguments, `onToolExecutionStarted` and `onToolExecutionSettled` get the edited call, while `onToolPlan`, `onToolResult` and the transcript keep the call the model made. When a person [changes the arguments while approving](approvals-and-hitl.md#edit-a-call-before-it-runs), `onToolResult` gets the call that ran too, also when a journal answers it later; `onToolPlan` and the transcript keep the model's. When an `afterTool` middleware replaces a result, `onToolExecutionSettled` gets the tool's own result, while `onToolResult` and the run's `toolResults` get the replacement.
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1064-1321`) and hook options (`packages/core/src/runtime.ts:1343-1385`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:12745-12757`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:6039-6040`, `packages/core/src/runtime.ts:6110-6113`, `packages/core/src/runtime.ts:6039-6113`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7378-7390`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
+The existing handler types (`packages/core/src/runtime.ts:1033-1290`) and hook options (`packages/core/src/runtime.ts:1312-1354`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:12829-12841`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:6030-6031`, `packages/core/src/runtime.ts:6101-6104`, `packages/core/src/runtime.ts:6030-6104`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7413-7425`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
 
 </details>
 
@@ -173,7 +173,7 @@ One tool call and an answer, with every hook but `onSelectedToolPlan`, the strea
 
 <!-- include: examples/docs/components/events-and-hooks/run-hooks.ts#L18-L56 -->
 ```ts
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(lookupOrder)
@@ -236,7 +236,7 @@ With several calls in one turn, each call's started and settled hooks fire as it
 
 <details><summary>Source</summary>
 
-The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7760-7854`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7868-7871`).
+The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7795-7889`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7903-7906`).
 
 </details>
 
@@ -259,7 +259,7 @@ The turn's calls are dispatched, then their results applied in call order with `
 
 <details><summary>Source</summary>
 
-The directive and the handler's output type (`packages/core/src/runtime.ts:1218-1245`); how the runtime applies it (`packages/core/src/runtime.ts:7821-7838`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4403-4407`).
+The directive and the handler's output type (`packages/core/src/runtime.ts:1187-1214`); how the runtime applies it (`packages/core/src/runtime.ts:7856-7873`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4372-4376`).
 
 </details>
 
@@ -284,7 +284,7 @@ export async function main() {
   };
   const trace = new CompositeTraceSink([new InMemoryTraceSink(), meter]); // (2)
 
-  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-6-luna" };
   const first = await runAgent(agent, "What is 2 + 2?", { trace });
   const second = await runAgent(agent, "What is 3 + 3?", { trace });
 
@@ -323,7 +323,7 @@ Without `trace`, the runtime keeps events in memory. With `OMEGA_TRACE_EXPORT_MO
 
 <details><summary>Source</summary>
 
-The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:47-59`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2260-2263`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-416`).
+The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:47-59`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2233-2236`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-416`).
 
 </details>
 
@@ -428,7 +428,7 @@ The paused run made one request and ran nothing. The resumed run ran the refund 
 
 <details><summary>Source</summary>
 
-The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6924-6955`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5129-5142`).
+The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6959-6990`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5103-5116`).
 
 </details>
 
@@ -469,7 +469,7 @@ Provider-stream traces summarize text length and argument names before the hold.
 
 <details><summary>Source</summary>
 
-Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:9488-9497`, `packages/core/src/runtime.ts:5085-5093`, `packages/core/src/runtime.ts:12607-12614`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
+Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:9551-9560`, `packages/core/src/runtime.ts:5059-5067`, `packages/core/src/runtime.ts:12680-12687`, `packages/core/src/streaming.ts:395-450`, `packages/core/src/streaming.ts:493-506`).
 
 </details>
 
@@ -480,7 +480,7 @@ A workflow run reports its progress through `onEvent`. The runner waits for the 
 <!-- include: examples/docs/components/events-and-hooks/workflow-events.ts#L12-L37 -->
 ```ts
 export async function main(failOn?: string) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const writer = { id: "writer", name: "Writer", instructions: "Reply in one sentence.", model };
   const flow = defineWorkflow({
     name: "Reply to a ticket",
@@ -564,7 +564,7 @@ The smallest example sets a budget:
 export async function main(ctx: ManagedTaskExecutionContext) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: {
       sink: { record: (observation) => observed.push(observation) }, // (1)
@@ -611,7 +611,7 @@ type LaneOptions = Omit<ManagedRuntimeObservationOptions, "sink">;
 async function drive(ctx: ManagedTaskExecutionContext, options: LaneOptions) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: { sink: { record: (o) => observed.push(o) }, ...options }
   });
@@ -664,7 +664,7 @@ So the lane does not carry the answer's text; use `onModelStreamEvent` for that.
 
 <details><summary>Source</summary>
 
-The options and defaults (`packages/core/src/harness-os/managed/agent-loop/observations.ts:58-73`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:195-213`); caps, `seq`, queue shedding and the warning, whose counts are read before it enters the queue (`packages/core/src/harness-os/managed/agent-loop/observations.ts:277-333`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-392`); the fallback for a value that is not positive (`packages/core/src/harness-os/managed/agent-loop/observations.ts:472-474`); the payload summary (`packages/core/src/harness-os/managed/agent-loop/observations.ts:480-524`); the token-stream kinds (`packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:138-143`); the envelope (`packages/core/src/harness-os/managed/agent-loop/observations.ts:83-168`); the classes (`packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:38`, `packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:155-160`); the executor option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:419`). `textChars` counts only a string or a list of text parts (`packages/core/src/harness-os/managed/agent-loop/observations.ts:458-470`), and the runtime traces stream content as a summary (`packages/core/src/streaming.ts:488-494`). The redactor runs before the cap (`packages/core/src/harness-os/managed/agent-loop/observations.ts:477-497`): the key patterns (`packages/core/src/harness-os/managed/agent-loop/activity.ts:7-14`), the dropped `callId`, the replaced values and the string scan (`packages/core/src/harness-os/managed/agent-loop/activity.ts:132-165`), and the URL reduction (`packages/core/src/harness-os/managed/agent-loop/activity.ts:184-199`). The unit tests are `packages/core/src/harness-os/managed/agent-loop/observations.test.ts` and `observation-spine.test.ts` beside it.
+The options and defaults (`packages/core/src/harness-os/managed/agent-loop/observations.ts:59-74`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:196-214`); caps, `seq`, queue shedding and the warning, whose counts are read before it enters the queue (`packages/core/src/harness-os/managed/agent-loop/observations.ts:278-336`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:365-395`); the fallback for a value that is not positive (`packages/core/src/harness-os/managed/agent-loop/observations.ts:475-477`); the payload summary (`packages/core/src/harness-os/managed/agent-loop/observations.ts:483-527`); the token-stream kinds (`packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:138-143`); the envelope (`packages/core/src/harness-os/managed/agent-loop/observations.ts:84-169`); the classes (`packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:38`, `packages/core/src/harness-os/managed/agent-loop/observation-kinds.ts:155-160`); the executor option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:422`). `textChars` counts only a string or a list of text parts (`packages/core/src/harness-os/managed/agent-loop/observations.ts:461-473`), and the runtime traces stream content as a summary (`packages/core/src/streaming.ts:493-499`). The redactor runs before the cap (`packages/core/src/harness-os/managed/agent-loop/observations.ts:480-500`): the key patterns (`packages/core/src/harness-os/managed/agent-loop/activity.ts:7-14`), the dropped `callId`, the replaced values and the string scan (`packages/core/src/harness-os/managed/agent-loop/activity.ts:132-165`), and the URL reduction (`packages/core/src/harness-os/managed/agent-loop/activity.ts:184-199`). The unit tests are `packages/core/src/harness-os/managed/agent-loop/observations.test.ts` and `observation-spine.test.ts` beside it.
 
 </details>
 
@@ -705,7 +705,7 @@ export function attribute(observed: readonly ManagedRuntimeObservation[]) {
 export async function main(ctx: ManagedTaskExecutionContext) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _task, nested) => [
       tool({
         name: "ask_shipping",
@@ -753,7 +753,7 @@ The public package defines `TaskEvent` records with a per-task `seq`. Whether a 
 
 <details><summary>Source</summary>
 
-Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:82-106`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:347-353`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-381`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2181-2223`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2518-2525`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2251-2261`). `run.started` carries the session id (`packages/core/src/runtime.ts:2869`). The task log's types (`packages/core/src/harness-os/managed/types.ts:982-1036`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
+Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:83-107`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:350-356`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:365-384`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2198-2240`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2550-2557`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2268-2278`). `run.started` carries the session id (`packages/core/src/runtime.ts:2869`). The task log's types (`packages/core/src/harness-os/managed/types.ts:983-1037`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
 
 </details>
 
@@ -768,7 +768,7 @@ One more surface reports events, on its own page:
 
 <details><summary>Source</summary>
 
-The gateway's events and its fail-soft `emit` (`packages/gateway/src/types.ts:230-236`, `packages/gateway/src/runner.ts:150-154`).
+The gateway's events and its fail-soft `emit` (`packages/gateway/src/types.ts:230-237`, `packages/gateway/src/runner.ts:154-158`).
 
 </details>
 
@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2459-2624`); `run.failed` (`packages/core/src/runtime.ts:9155-9159`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1703-1767`).
+The trace kinds (`packages/core/src/types.ts:2467-2632`); `run.failed` (`packages/core/src/runtime.ts:10473-10475`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1703-1767`).
 
 </details>
 
@@ -841,7 +841,7 @@ Tool calls of earlier turns have run whichever hook throws. Nothing is retried. 
 
 <details><summary>Source</summary>
 
-The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6135-6167`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:6039-6040`, `packages/core/src/runtime.ts:6110-6113`, `packages/core/src/runtime.ts:6039-6113`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7821-7823`, `packages/core/src/runtime.ts:7868-7871`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9102-9115`, `packages/core/src/runtime.ts:9155-9159`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
+The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6126-6158`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:6030-6031`, `packages/core/src/runtime.ts:6101-6104`, `packages/core/src/runtime.ts:6030-6104`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7856-7858`, `packages/core/src/runtime.ts:7903-7906`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9164-9177`, `packages/core/src/runtime.ts:10473-10482`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
 
 </details>
 

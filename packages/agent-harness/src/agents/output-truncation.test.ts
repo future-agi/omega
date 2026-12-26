@@ -52,7 +52,7 @@ it("includes truncation in the observation terminal event without fabricating an
   try {
     const events = [];
     for await (const event of observeOmegaAgent(app, "Explain")) events.push(event);
-    expect(events.at(-1)).toMatchObject({ kind: "run.finished", data: { output: "partial answer", outputTruncation: expected } });
+    expect(events.at(-1)).toMatchObject({ kind: "run.finished", data: { output: "partial answer".repeat(3), outputTruncation: expected } });
   } finally { await app.close(); }
 });
 
@@ -67,7 +67,7 @@ for (const entry of entries) {
         if (req.url === "/api/show") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ capabilities: ["completion", "tools"] }));
         else if (req.url === "/api/chat") {
           chats++;
-          res.writeHead(200, { "content-type": "application/x-ndjson" }).end(JSON.stringify({ model: "cap-fixture", message: { role: "assistant", content: "partial answer" }, done: true, done_reason: "length", prompt_eval_count: 10, eval_count: 20 }) + "\n");
+          res.writeHead(200, { "content-type": "application/x-ndjson" }).end(JSON.stringify({ model: "cap-fixture", message: { role: "assistant", content: `partial answer ${chats}, ` }, done: true, done_reason: "length", prompt_eval_count: 10, eval_count: 20 }) + "\n");
         } else res.writeHead(404).end();
       });
     });
@@ -79,8 +79,8 @@ for (const entry of entries) {
       env: { PATH: path.dirname(process.execPath), HOME: home, XDG_CONFIG_HOME: home, OLLAMA_HOST: `http://127.0.0.1:${address.port}`, OMEGA_NO_UPDATE_CHECK: "1" }, timeout: 25_000
     });
     expect(chats).toBe(3);
-    expect(stderr).toContain("truncated: output limit");
-    if (mode === "plain") expect(stdout).toBe("partial answer\n");
+    expect(stderr).toContain("truncated: output limit (length). This answer is not complete");
+    if (mode === "plain") expect(stdout).toBe("partial answer 1, partial answer 2, partial answer 3, \n");
     if (mode === "--json") expect(JSON.parse(stdout)).toMatchObject({ outputTruncation: expected });
     if (mode === "--stream") expect(stdout.trim().split("\n").map((line) => JSON.parse(line)).at(-1)).toMatchObject({ type: "finish", result: { outputTruncation: expected } });
   }, 40_000);

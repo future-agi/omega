@@ -28,7 +28,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:280-288`, `packages/core/src/harness-os/process/kernel.ts:121-127`, `packages/core/src/harness-os/process/budget.ts:80-90`, `packages/core/src/harness-os/process/budget.ts:111-114`.
+`packages/core/src/harness-os/process/types.ts:280-288`, `packages/core/src/harness-os/process/kernel.ts:129-135`, `packages/core/src/harness-os/process/budget.ts:80-90`, `packages/core/src/harness-os/process/budget.ts:111-114`.
 
 </details>
 
@@ -113,7 +113,7 @@ after 90 s: killed, wallMs 90000 (budget)
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:192-245`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:345-358`, `packages/core/src/harness-os/process/tree.ts:13-18`.
+`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:202-255`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:355-368`, `packages/core/src/harness-os/process/tree.ts:13-18`.
 
 </details>
 
@@ -217,7 +217,7 @@ Every call moves a process only along this table. Any other move throws `illegal
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:255-274`, `packages/core/src/harness-os/process/kernel.ts:300-343`, `packages/core/src/harness-os/process/kernel.ts:401-482`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
+`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:265-284`, `packages/core/src/harness-os/process/kernel.ts:310-353`, `packages/core/src/harness-os/process/kernel.ts:412-493`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
 
 </details>
 
@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:437-439`, `packages/core/src/harness-os/process/kernel.ts:498-505`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:54-84`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:126-185`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:193-222`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -407,8 +407,10 @@ The process table is in memory. A snapshot store keeps it: `createDurableProcess
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `snapshotStore` | `AgentProcessKernelSnapshotStore` | none | Where snapshots are loaded from and saved to. |
-| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically. Ignored when `snapshotStore` is set. |
+| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically, with the version before it kept as `<snapshotPath>.bak`. Ignored when `snapshotStore` is set. |
 | `now` | `() => number` | `Date.now` | The kernel's clock. |
+
+With a damaged file at `snapshotPath`, `loadProcessKernel` starts from the `.bak` copy, keeps the damaged file as `<snapshotPath>.corrupt-<time>-<id>` and writes one line to the console with the time of the copy. Changes made after that time, recorded spending among them, may be missing. With no good copy it throws an error that names the file and says what to do. A file from a newer version is not damaged: it is refused with `unsupported_snapshot_version` as before, and the error names the file. A `snapshotStore` you pass is read as it is.
 
 With neither store, `loadProcessKernel` returns an in-memory kernel. The two built-in stores:
 
@@ -425,11 +427,19 @@ With neither store, `loadProcessKernel` returns an in-memory kernel. The two bui
 
 A Postgres snapshot row holds the snapshot's header and its process ids; each process record is a row of the processes table, written only when it changed, and a load rebuilds the snapshot from both. A row an earlier version wrote, with every process in it, still loads. An earlier version cannot read a row this version wrote: it refuses it rather than booting an empty kernel. [Throughput on PostgreSQL](../orchestration/scheduling-and-queues.md#throughput-on-postgresql) gives the measured figures.
 
+A save makes only the text of the new events and of free-form `metadata`: each store keeps the text of the rest. That takes about as much memory as the saved table takes on disk, and up to twice that with notes in the `metadata` of events. When events hold characters outside Latin-1, such as a long dash or an emoji, it takes up to four times that. The SQLite and Postgres stores write only the rows of processes that changed.
+
+Three things still take longer as the table grows. Each save looks at every event, to see whether its `metadata` was edited; that takes a few milliseconds for 10,000 events. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file.
+
+A store of your own gets copies of the records, made at each save, which it can keep, edit or freeze. Making them takes time for every event in the table, also when your store passes them on to a built-in one.
+
+An edit made in place to the free-form `metadata` of a process or of one of its events is saved with the next save of any process, as in 1.9.0. The `sourceId` and `delta` of a recorded charge are the exception: a changed value there is not saved.
+
 [A process tree under budget](harness-os-kernels.md#a-process-tree-under-budget) opens two SQLite stores on one file. The first boot writes; the second restores. `restoreAgentProcessKernel(snapshot)` rebuilds a kernel from a snapshot object directly, such as one `kernel.snapshotKernel()` returned; it refuses a snapshot with no version, or one this build does not know, with `unsupported_snapshot_version`. The Postgres store runs against a real PostgreSQL 16 server in `packages/core/src/harness-os/runtime/durable-stores.test.ts` (Docker) and `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` (`OMEGA_TEST_POSTGRES_URL`).
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-215`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:47-52`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:86-108`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:121-348`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:379-402`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 
@@ -772,7 +782,7 @@ export async function main() {
 
 - `id`, required. An id in use, or destroyed, throws `duplicate_id`.
 - `label`, which label-scoped secret grants match.
-- `spec` for the new workspace: `files`, `prefix`, `baseDir`, `label` and `ownershipScope`.
+- `spec` for the new workspace: the fields of [SandboxWorkspaceSpec](sandbox-options.md#sandboxworkspacespec), such as `files`, `fileModes`, `directoryModes` and `prefix`.
 
 `exec(id, input)` takes the sandbox command fields in [SandboxExecInput](sandbox-options.md) plus `secretKeys`, the names of the secrets this command needs.
 
@@ -829,9 +839,14 @@ export async function main() {
 
 - **`tenantId`** is the isolation line between tenants that share a directory or a state store: a runtime for `globex` does not see `acme`'s sandbox.
 - **`rootDir` or `stateStore`** configures where registry and meter records are written. A sandbox is carried across a restart by hibernation: its files are in the artifact store, and `resume` rebuilds a fresh workspace from them.
+- **What a snapshot keeps.** With the local and the container provider: every file and every folder, an empty one too, with its permissions and the time of its last change, and every symbolic link that stays inside the workspace. Only the ordinary read, write and run permissions are kept, never the set-user, set-group or sticky bit. With `workspaceIo`, files and their permissions. A snapshot saved by an older Omega restores what it holds.
+- **What it does not keep.** A link that leaves the workspace, also through another link, is not restored. Neither is a pipe or a socket, a file or folder whose name is not valid UTF-8 (a program on Linux can write one), or a link whose target is not. A folder that cannot be read is not in the snapshot either; with the container provider, one that its owner cannot read or enter, such as after `chmod 000`, also makes `hibernate` fail with `cleanup_failed`, and the sandbox does not wake up again, unless your [`workspaceRemovalPreparation`](sandbox-options.md#containersandboxoptions) opens it first. A read-only folder is kept; the rights of the workspace folder itself are not. All of this is gone after `hibernate`. In a container, a link to the Python interpreter of the image is kept, so a Python environment still runs after a sleep. A local sandbox has no image: an environment made with `python3 -m venv` has to be made again. What was left out is named in the metadata of the snapshot, which `snapshot` returns and the record of `hibernate` has as `snapshotRef.metadata`: `leftOutCount` says how many, and `leftOut` names the first 20, such as `data -> /mnt/data`. Control characters and backslashes are escaped there, and U+FFFD stands for bytes that are no text. A folder is named once, without what is in it. The snapshot itself names all of them. On Windows a local sandbox with a link does not sleep, and says which link it is.
+- **A copy from a snapshot.** `restoreSnapshotWorkspace(artifacts, snapshotRef, { tenantId, sandboxId })` checks a whole snapshot and returns all it holds as fields of a workspace spec: `allocate({ id: "copy", spec: { ...contents } })` makes the same workspace again under another name. `restoreSnapshotFiles` returns the files alone, and their permissions when you pass it an object for them.
 - **`secretBroker`** is required for any `secretKeys`. [SecretBrokerOptions](#secretbrokeroptions) covers the grants.
 - **The meter.** Without a `stateStore`, the sandbox keeps its meter with `createManagedSandboxMeterStore({ rootDir, tenantId })`. It appends one line per charge to `meter.jsonl` under `rootDir`, or keeps it in memory without one, and adds the lines back up on the next start. A malformed line other than a torn last one stops it from opening with `corrupt_state`. `report(id)` returns `execCount`, `wallMs`, `outputBytes`, `serviceWallMs` and `serviceCount`.
 - **Host readings.** Once a reading has been charged with `meterResources(id, { cpuSeconds, memoryGiBSeconds, eventId })`, `report(id)` also returns `cpuSeconds`, `memoryGiBSeconds`, `resourceSampleCount` and `resourceUpdatedAt`. Whoever owns the container takes the reading from the host (the cgroup's `cpu.stat` and memory). An `eventId` is scoped to its sandbox: a repeated one is charged once, even across a restart, and other sandboxes may reuse it. A reading that would overflow the meter throws `invalid_options`. A reading is not activity, so it does not keep a sandbox from going idle in any case.
+- **File names.** A snapshot takes a file whose name is valid UTF-8 and stays inside the workspace, also one with a line break, another control character or a backslash. On a Windows host a backslash separates folders, so a name with one is refused there with `snapshot_corrupt`. A path that leaves the workspace is always refused, and the message shows its control characters escaped.
+- **Providers that list line by line.** A hosted sandbox (`@omega/sandbox-hosted-provider`) and the machine provider do not take a file whose name has a line break or is not valid UTF-8, and do not tell that it is missing.
 - **Freeze.** With a provider that has the freeze capability (`supportsWorkspaceFreeze`), `freeze(id)` keeps the sandbox's memory and processes and stops its CPU, and `unfreeze(id)` resumes the same workspace. While it is frozen, `exec` and the service verbs throw `frozen` without reaching the provider; `snapshot`, `hibernate` and `destroy` still work. `ensureActive` unfreezes it. The idle sweep skips a frozen sandbox with the reason `frozen`, so a frozen sandbox is only hibernated by an explicit `hibernate`. Without the capability, `freeze` throws `freeze_unsupported`.
 - **Pause.** With a provider that has the pause capability (it sets `supportsPause: true` and implements `pause` and `resumePaused`; `supportsWorkspacePause(provider)` checks it; the local and container providers have it), `pause(id)` stops the sandbox's services and keeps its workspace: the same workspace id, the same directory and every file on it. Nothing is snapshotted and process memory is not kept (that is `freeze`). While it is paused, `exec` and the service verbs throw `paused` without reaching the provider; `listServices` still answers, `snapshot`, `hibernate` and `destroy` still work, and `destroy` removes the workspace as it would for an active sandbox. `resume(id)` and `ensureActive` make the same workspace usable again with the same `generation`, and restart the services that were running. The idle sweep leaves a paused sandbox alone, as it does a hibernated one. `supportsPause` on the runtime says whether the provider can pause; without the capability, `pause` throws `pause_unsupported`, so call `hibernate` instead. A paused sandbox is fenced on restart like an active one, and `recover` returns it to `paused`.
 - **Adopting a pooled workspace.** With a provider that hands over pre-created workspaces (`supportsPooledWorkspaceClaim`), `adopt({ id, label, workspace })` binds one to a new active sandbox instead of creating a workspace. A workspace the provider refuses to hand over throws `adoption_failed` and is not destroyed; one that is already bound in the tenant is refused before the provider is asked. If the provider hands back a workspace that another sandbox already holds, `adopt` throws `adoption_failed` and leaves that workspace alone.

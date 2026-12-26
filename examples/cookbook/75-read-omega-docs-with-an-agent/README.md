@@ -48,7 +48,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
 ```
 
@@ -127,7 +127,7 @@ export async function mountDocs({ site, feedbackFile, registry = new ToolRegistr
 
 <details><summary>Source</summary>
 
-The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3663-3665`, `packages/core/src/mcp.ts:3691-3699`).
+The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3701-3703`, `packages/core/src/mcp.ts:3729-3737`).
 
 </details>
 
@@ -154,7 +154,7 @@ A denied call never reaches the server. It comes back to the model as a failed t
 
 <details><summary>Source</summary>
 
-Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:11810-11826`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10929-10966`, `packages/core/src/runtime.ts:11035-11051`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
+Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:11880-11896`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:11002-11039`, `packages/core/src/runtime.ts:11108-11124`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
 
 </details>
 
@@ -255,7 +255,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 
 <details><summary>Source</summary>
 
-The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:52-56`, `scripts/docs/mcp/site.mjs:190-222`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:138-150`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:207-212`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1647-1671`).
+The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:52-56`, `scripts/docs/mcp/site.mjs:190-222`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:138-150`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:207-212`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1657-1682`).
 
 </details>
 

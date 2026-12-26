@@ -21,6 +21,9 @@ import {
   OMEGA_MODEL_LIST_PRICES
 } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 interface RecordedUsage {
   readonly promptTokenCount: number;

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
+import { readdirSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { loadWorkspaceSubagents } from "./workspace-subagents.js";
 
@@ -380,12 +380,12 @@ function rootStatus(workspaceRoot: string, root: string, io: InventoryIo): ChatI
 
 function readBoundedJson(file: string, workspaceRoot: string, io: InventoryIo): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly reason: string } {
   const stat = io.stat ?? ((f: string) => statSync(f));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   try {
     if (stat(file).size > MAX_JSON_BYTES) {
       return { ok: false, reason: `JSON file exceeds ${MAX_JSON_BYTES} byte inventory cap` };
     }
-    return { ok: true, value: JSON.parse(readFile(file)) as unknown };
+    return { ok: true, value: parseJsonText(readFile(file)) };
   } catch (error) {
     return { ok: false, reason: `invalid JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -608,3 +608,6 @@ function shellQuoteCommandArg(value: string): string {
   }
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "../json-file.js";

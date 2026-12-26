@@ -8,15 +8,22 @@
  * is approved. A file that no longer parses runs nothing and says why.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanCheckpoint, type ChatPlanRisk, type ChatPlanStep, type ChatPlanStepResult } from "../chat-plan.js";
 import { withFileStoreLock, type Message } from "@omega/core";
-import { splitEditorCommand } from "./input-source.js";
+import { splitEditorCommand } from "./split-editor-command.js";
 import { ownField } from "../own-fields.js";
 import { createIdentifierSuffix } from "../identifiers.js";
 
 export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading, "- risk:" line, and optional "- depends on:" line, save and close. -->`;
+
+/**
+ * Start of the comment block that holds the progress of the last run. It is a comment because versions before
+ * 1.10.0 run every "## " heading of the file as a step, and skip comments.
+ */
+const CHAT_PLAN_PROGRESS_MARKER = "<!-- omega-plan-progress/v0:";
 
 /** Marker used for the model-facing, persisted reference to the current plan file. */
 export const CHAT_PLAN_CONTEXT_MARKER = "[Saved Omega plan context]";
@@ -52,12 +59,14 @@ export function renderChatPlanMarkdown(plan: ChatPlan): string {
     lines.push("");
   }
   if (plan.checkpoint !== undefined) {
-    lines.push("## Run checkpoint");
+    lines.push(`${CHAT_PLAN_PROGRESS_MARKER} Omega wrote this block after the last run. /plan run goes on from it, and a step you change runs again.`);
     lines.push(`- aborted: ${plan.checkpoint.aborted ? "yes" : "no"}`);
     for (const result of plan.checkpoint.steps) {
-      lines.push(`- step ${result.id}: ${result.status}${result.wave === undefined ? "" : ` (wave ${result.wave})`}${result.detail === undefined ? "" : ` — ${oneLine(result.detail)}`}`);
+      const step = plan.steps.find((candidate) => candidate.id === result.id);
+      if (step === undefined) continue;
+      lines.push(`- step ${result.id} [${stepFingerprint(step)}]: ${result.status}${result.wave === undefined ? "" : ` (wave ${result.wave})`}${result.detail === undefined ? "" : ` — ${escapeCommentText(oneLine(result.detail))}`}`);
     }
-    lines.push("");
+    lines.push("-->", "");
   }
   return lines.join("\n");
 }
@@ -70,20 +79,43 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let goal: string | undefined;
   let summary: string | undefined;
-  let checkpoint: ChatPlanCheckpoint | undefined;
+  let runAborted = false;
   type Draft = { title: string; intent: string[]; stepRisk?: ChatPlanRisk; reversible?: boolean; reversibility?: string; preview?: string; dependsOn?: number[] };
   const drafts: Draft[] = [];
-  const checkpointResults: ChatPlanStepResult[] = [];
-  let inCheckpoint = false;
+  const progress: { readonly fingerprint: string; readonly result: ChatPlanStepResult }[] = [];
   let inComment = false;
+  let inProgress = false;
   for (const raw of lines) {
     const line = raw.trim();
     if (inComment) {
-      if (line.includes("-->")) inComment = false;
+      if (line.includes("-->")) {
+        inComment = false;
+        continue;
+      }
+      if (!inProgress) continue;
+      const aborted = /^[-*]\s*aborted\s*:\s*(yes|true|no|false)\s*$/i.exec(line);
+      if (aborted !== null) {
+        runAborted = /^(yes|true)$/i.test(aborted[1]!);
+        continue;
+      }
+      const result = /^[-*]\s*step\s+(\d+)\s*\[([0-9a-f]{12})\]\s*:\s*(verified|unverified|failed|skipped|denied|aborted|blocked)(?:\s*\(wave\s+(\d+)\))?(?:\s*—\s*(.*))?$/i.exec(line);
+      if (result !== null) {
+        progress.push({
+          fingerprint: result[2]!.toLowerCase(),
+          result: {
+            id: Number(result[1]),
+            title: `step ${result[1]}`,
+            status: result[3]!.toLowerCase() as ChatPlanStepResult["status"],
+            ...(result[4] === undefined ? {} : { wave: Number(result[4]) }),
+            ...(result[5] === undefined ? {} : { detail: unescapeCommentText(result[5]) })
+          }
+        });
+      }
       continue;
     }
     if (line.startsWith("<!--")) {
       inComment = !line.includes("-->");
+      inProgress = line.startsWith(CHAT_PLAN_PROGRESS_MARKER);
       continue;
     }
     if (line.length === 0) continue;
@@ -94,30 +126,7 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
     }
     const stepHeading = /^##\s+(?:\d+[.)]\s*)?(.+)$/i.exec(line);
     if (stepHeading !== null) {
-      if (stepHeading[1]!.trim().toLowerCase() === "run checkpoint") {
-        inCheckpoint = true;
-      } else {
-        inCheckpoint = false;
-        drafts.push({ title: stepHeading[1]!.trim(), intent: [] });
-      }
-      continue;
-    }
-    if (inCheckpoint) {
-      const aborted = /^[-*]\s*aborted\s*:\s*(yes|true|no|false)\s*$/i.exec(line);
-      if (aborted !== null) {
-        checkpoint = { aborted: /^(yes|true)$/i.test(aborted[1]!), steps: checkpointResults };
-        continue;
-      }
-      const result = /^[-*]\s*step\s+(\d+)\s*:\s*(verified|unverified|failed|skipped|denied|aborted|blocked)(?:\s*\(wave\s+(\d+)\))?(?:\s*—\s*(.*))?$/i.exec(line);
-      if (result !== null) {
-        checkpointResults.push({
-          id: Number(result[1]),
-          title: `step ${result[1]}`,
-          status: result[2]!.toLowerCase() as ChatPlanStepResult["status"],
-          ...(result[3] === undefined ? {} : { wave: Number(result[3]) }),
-          ...(result[4] === undefined ? {} : { detail: result[4] })
-        });
-      }
+      drafts.push({ title: stepHeading[1]!.trim(), intent: [] });
       continue;
     }
     const current = drafts.at(-1);
@@ -188,21 +197,49 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   if (hasDependencyCycle(steps)) {
     throw new ChatPlanParseError("the plan's depends on list contains a dependency cycle");
   }
+  const checkpoint = progressOfUnchangedSteps(steps, progress, runAborted);
   return {
     kind: CHAT_PLAN_KIND,
     goal,
     steps,
     ...(summary !== undefined ? { summary } : {}),
-    ...(checkpoint !== undefined ? {
-      checkpoint: {
-        ...checkpoint,
-        steps: checkpointResults.map((result) => ({
-          ...result,
-          title: steps.find((step) => step.id === result.id)?.title ?? result.title
-        }))
-      }
-    } : {})
+    ...(checkpoint !== undefined ? { checkpoint } : {})
   };
+}
+
+/** A short mark of what a step says in the file. Blanks do not count. Each part is one line, so no two steps read the same. */
+function stepFingerprint(step: ChatPlanStep): string {
+  const title = oneLine(step.title);
+  const after = step.dependsOn === undefined ? "" : `after ${step.dependsOn.join(",")}`;
+  const written = [title, oneLine(step.intent) || title, oneLine(step.preview ?? ""), step.risk, after].join("\n");
+  return createHash("sha256").update(written).digest("hex").slice(0, 12);
+}
+
+/**
+ * The saved results that still count. A person may edit the file after a run, and a result says nothing about a step
+ * that reads differently now: it is kept only if the step with its number is the one that ran, and so is every step
+ * that step depends on. A step without a dependency list depends on all steps before it.
+ */
+function progressOfUnchangedSteps(
+  steps: readonly ChatPlanStep[],
+  progress: readonly { readonly fingerprint: string; readonly result: ChatPlanStepResult }[],
+  aborted: boolean
+): ChatPlanCheckpoint | undefined {
+  const saved = new Map(progress.map(({ fingerprint, result }) => [result.id, fingerprint]));
+  const unchanged = new Map(steps.filter((step) => saved.get(step.id) === stepFingerprint(step)).map((step) => [step.id, step]));
+  let before: number;
+  do {
+    before = unchanged.size;
+    for (const step of steps) {
+      const needed = step.dependsOn ?? steps.slice(0, step.id - 1).map((earlier) => earlier.id);
+      if (needed.some((id) => !unchanged.has(id))) unchanged.delete(step.id);
+    }
+  } while (unchanged.size < before);
+  const kept = progress.flatMap(({ fingerprint, result }) => {
+    const step = unchanged.get(result.id);
+    return step !== undefined && saved.get(step.id) === fingerprint ? [{ ...result, title: step.title }] : [];
+  });
+  return kept.length > 0 ? { aborted, steps: kept } : undefined;
 }
 
 /** Save the plan as the session's current plan file under the shared cross-process file lock. */
@@ -400,6 +437,15 @@ function hasDependencyCycle(steps: readonly ChatPlanStep[]): boolean {
     return cyclic;
   };
   return steps.some((step) => visit(step.id));
+}
+
+/** Write `-->` and `<!--` so that text inside a comment neither ends it nor starts one. {@link unescapeCommentText} undoes it. */
+function escapeCommentText(text: string): string {
+  return text.replace(/&(?=(?:amp|lt|gt);)/g, "&amp;").replace(/<(?=!--)/g, "&lt;").replace(/(--!?)>/g, "$1&gt;");
+}
+
+function unescapeCommentText(text: string): string {
+  return text.replace(/&(amp|lt|gt);/g, (_match, name: string) => (name === "amp" ? "&" : name === "lt" ? "<" : ">"));
 }
 
 function oneLine(text: string): string {

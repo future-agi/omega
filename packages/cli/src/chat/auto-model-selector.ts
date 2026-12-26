@@ -1,9 +1,10 @@
-import { VENDOR_PROFILES, isCodexBackend, vendorForBackend } from "../connect/backend.js";
+import { VENDOR_PROFILES, isCodexBackend, vendorEnvApiKey, vendorForBackend } from "../connect/backend.js";
 import { rememberedLocalServerModels } from "../connect/local-server-probe.js";
-import { codexSupportedModels } from "../connect/codex-models.js";
+import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import type { ConnectVendor } from "../connect/store.js";
+import type { PersonAutoChoice } from "./unnamed-model.js";
 
 export type AutoModelTier = "fast" | "balanced" | "frontier" | "multimodal";
 
@@ -216,6 +217,8 @@ export function createAutoModelOutcomeTracker(maxRecent = 100): AutoModelOutcome
     },
   };
 }
+/** Models that make pictures, video, speech or embeddings, by their names: they do not answer a chat. */
+const NOT_FOR_CHAT_RE = /(?:^|[/-])(?:image|imagine|video|tts|whisper|embed|embedding)(?:$|[/-])/iu;
 
 function isConnectVendorName(vendor: string): vendor is ConnectVendor {
   return Object.hasOwn(VENDOR_PROFILES, vendor);
@@ -319,7 +322,7 @@ function candidateModels(candidate: AutoModelCandidate): readonly string[] {
     const vendor = candidate.vendor as ConnectVendor;
     if (isCodexBackend(vendor, candidate.authMode)) {
       return [
-        ...new Set([candidate.defaultModel, ...codexSupportedModels()].filter((m) => m.length > 0)),
+        ...new Set([candidate.defaultModel, ...codexOfferedModels()].filter((m) => m.length > 0)),
       ];
     }
     const aliasIds = modelAliasNames(vendor).map((alias) => canonicalizeModelAlias(vendor, alias));
@@ -458,6 +461,7 @@ export function selectAutoModelForTurn(input: {
       candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
     for (const modelId of models) {
       if (input.excludeModel !== undefined && modelId === input.excludeModel) continue;
+      if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
       const score = scoreModelForTier(
         candidate.vendor,
         modelId,
@@ -494,6 +498,8 @@ export function buildLineModeAutoModelCandidates(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly activeVendor?: string;
   readonly pinnedVendor?: string;
+  /** What the person at this terminal saved and refused (`personAutoChoice`); absent for a script. */
+  readonly own?: PersonAutoChoice;
   readonly isUnusedClaudeToken: (vendor: ConnectVendor, authMode?: "oauth" | "apiKey") => boolean;
   readonly catalogModelsForVendor: (
     vendor: string,
@@ -513,8 +519,13 @@ export function buildLineModeAutoModelCandidates(input: {
   return (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
     const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
-    const hasCred = cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode);
-    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim());
+    const authMode = cred?.authMode ?? input.own?.saved.get(vendor);
+    const hasCred =
+      (cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode)) ||
+      input.own?.saved.has(vendor) === true;
+    const hasEnv =
+      (Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined)) &&
+      input.own?.refused.has(vendor) !== true;
     const probedLocalModels =
       profile.keyless === true
         ? rememberedLocalServerModels(vendor, profile.defaultModel)
@@ -528,10 +539,10 @@ export function buildLineModeAutoModelCandidates(input: {
       (profile.keyless === true && (isCurrentOrPinnedKeyless || probedLocalModels !== undefined));
     return {
       vendor,
-      configured,
+      configured: configured && !localOnlyRefusesRoute(vendor, authMode === undefined ? {} : { authMode }, input.env),
       defaultModel: probedLocalModels?.[0] ?? profile.defaultModel,
-      ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
-      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, cred?.authMode),
+      ...(authMode !== undefined ? { authMode } : {}),
+      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, authMode),
     };
   });
 }
@@ -539,3 +550,6 @@ export function buildLineModeAutoModelCandidates(input: {
 export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): string {
   return `auto model: ${selection.model} (${selection.vendor}) — ${selection.reason}`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { localOnlyRefusesRoute } from "./route-address.js";

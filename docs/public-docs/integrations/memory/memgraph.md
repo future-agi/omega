@@ -134,7 +134,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -164,7 +164,7 @@ Filters such as `tags` and `kinds` run in your process, as on every store ([How 
 
 <details><summary>Source</summary>
 
-`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-memgraph.ts:262-280`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:916-920`.
+`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-memgraph.ts:262-280`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:1098-1101`.
 
 </details>
 
@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:214-216`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:221-233`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:214-216`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:221-233`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -257,7 +257,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-memgraph.ts:214-216`, `packages/memory/src/backends/memory-memgraph.ts:262-280`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-memgraph.ts:214-216`, `packages/memory/src/backends/memory-memgraph.ts:262-280`.
 
 </details>
 
@@ -443,7 +443,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10511-10519`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
+The store options are `packages/memory/src/backends/memory-memgraph.ts:84-100`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:145-147`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:214-216`, `packages/memory/src/stores/memory.ts:10197-10205`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:364-367`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:423-427`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:429-431`.
 
 </details>
 
@@ -475,7 +475,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 
 <details><summary>Source</summary>
 
-Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
+Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:310-312`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
 
 </details>
 

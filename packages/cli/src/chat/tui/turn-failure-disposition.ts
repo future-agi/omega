@@ -21,13 +21,11 @@ import { formatTuiTurnError } from "./turn-error-copy.js";
 import { isTurnRetryWindowExpiredError } from "./turn-retry.js";
 import { safeTuiDetailText } from "./error-safety.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, isAnswerCutError } from "../cut-answer.js";
+import { signedOutErrorIn } from "./signed-out.js";
+import { type AskedModel, refusedModelAdvice } from "../refused-model-advice.js";
+import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "./turn-headline-texts.js";
 
-export const HOST_REJECTED_ANSWER_HEADLINE =
-  "Message failed: omega did not accept the draft answer, so it was withheld.";
-
-/** the headline of the same withheld exact answer when the operator chose deny on this turn's script card. */
-export const SCRIPT_DECLINED_ANSWER_HEADLINE =
-  "Message stopped: you declined the script, so it did not run and no computed answer was given.";
+export { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE };
 
 const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settle without successful local-executor evidence.";
 
@@ -99,8 +97,11 @@ export function turnFailureDisposition(input: {
  * The error card for a failed turn. A host refusal says the draft was withheld and why, in the
  * card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a
  * compact transcript learns the reason. `partKept` is true when part of the answer stays on screen and in the history.
+ * With `asked`, a provider that refuses the model is answered with the model, the provider and the way out.
  */
-export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, partKept = false): string {
+export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, partKept = false, asked?: AskedModel): string {
+  const signedOut = signedOutErrorIn(error);
+  if (signedOut !== undefined) return `${signedOut.message}\n[${TUI_TURN_CODE}]`;
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
@@ -135,6 +136,10 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
   }
   if (partKept ? isAnswerCutError(error) : isModelStreamInterruptedError(error)) {
     return [`Message failed: ${CUT_ANSWER_HEADLINE.replace(/^The/u, "the")}`, partKept ? CUT_ANSWER_KEPT : "Use /retry to ask again.", `[${TUI_TURN_CODE}]`].join("\n");
+  }
+  const refused = refusedModelAdvice(error instanceof Error ? error.message : typeof error === "string" ? error : "", asked);
+  if (refused !== undefined) {
+    return [CLASSIFIED_TURN_FAILURE_HEADLINES.model, refused.what, `Fix: ${refused.inChat}`, `[${TUI_TURN_CODE}]`].join("\n");
   }
   return formatTuiTurnError(error);
 }

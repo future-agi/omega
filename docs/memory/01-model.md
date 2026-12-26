@@ -34,7 +34,7 @@ log's equivalent where they differ.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:232-273`, `packages/memory/src/stores/memory.ts:12677-12728`, `packages/memory/src/stores/memory.ts:3560-3579`.
+`packages/memory/src/types.ts:232-273`, `packages/memory/src/stores/memory.ts:11717-11768`, `packages/memory/src/stores/memory.ts:2600-2619`.
 
 </details>
 
@@ -92,7 +92,7 @@ the same behaviour from one codec.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:134-168`, `packages/memory/src/stores/memory.ts:14768-14770`, `packages/memory/src/stores/memory.ts:10967-10984`, `packages/memory/src/types.ts:281`, `packages/memory/src/types.ts:817`.
+`packages/memory/src/ingest/pipeline.ts:134-168`, `packages/memory/src/stores/memory.ts:13808-13810`, `packages/memory/src/stores/memory.ts:10007-10024`, `packages/memory/src/types.ts:281`, `packages/memory/src/types.ts:817`.
 
 </details>
 
@@ -155,9 +155,9 @@ deliberately shared and is the only scope ingestion refuses to *default* to.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:230`; the recall gate: `packages/memory/src/stores/memory.ts:12945-12997`.
+`packages/memory/src/types.ts:230`; the recall gate: `packages/memory/src/stores/memory.ts:11985-12037`.
 
-Ingestion's binding check is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:134-168`), and the
+Ingestion's binding check is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:135-169`), and the
 comment above it states the `global` rule.
 
 </details>
@@ -177,7 +177,7 @@ omission.
 
 <details><summary>Source</summary>
 
-The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:13172-13177`; the moved lessons: `packages/memory/src/stores/memory.ts:12968-12976`.
+The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12264-12269`; the moved lessons: `packages/memory/src/stores/memory.ts:12271-12277`.
 
 </details>
 
@@ -374,7 +374,7 @@ believe.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12677-12709`.
+`packages/memory/src/stores/memory.ts:11717-11749`.
 
 </details>
 
@@ -453,7 +453,8 @@ The module documents its own limits in its header (`packages/memory/src/guards/c
 misses paraphrased conflicts with low lexical overlap, it can falsely flag wordy
 elaborations near the threshold, and it cannot distinguish temporal succession
 from same-time contradiction — both are reported, and the resolution workflow
-adjudicates.
+adjudicates. Two step notes of a managed agent run (`data.taskId`, `data.stepIndex`, and
+a text that names the step) about different steps are not compared.
 
 **The governing rule** (`packages/memory/src/guards/contradiction.ts:4-8`): a detected conflict must never
 resolve silently. No last-write-wins, no averaged mush. The caller annotates the

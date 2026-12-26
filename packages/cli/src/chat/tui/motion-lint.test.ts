@@ -47,6 +47,12 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
   "cache-expiry-clock.ts",
   "entry.tsx",
+  // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
+  // they show only when the next words come.
+  "error-safety.ts",
+  // Non-animation: how long nothing may be typed after a command that can open a form before the message box takes text
+  // again. It must fire with motion off, or the box takes no text after such a command.
+  "form-command.ts",
   "live-controller.ts",
   // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
   // It must run with motion off too, or typed text shows late.
@@ -60,6 +66,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the Ctrl-Z suspend restores the TUI when the stop was dropped (an orphaned process
   // group), so the screen and raw mode come back with motion off too.
   "suspend-to-shell.ts",
+  // Non-animation: how long the first part of the terminal's answer waits for the rest. An Esc that could be that first
+  // part must still become the Esc key with motion off.
+  "split-answer.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
@@ -72,10 +81,16 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
+  // Non-animation: how long a client that sends a prompt to an open chat has to prove that it is the user's own
+  // (OPERATOR_PROOF_MS). The connection must also close with motion off.
+  "operator-channel.ts",
   // Non-animation: counts the time in which the app was reading keys, for the prompts and for the trust card's
   // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
   "reading-clock.ts",
   "turn-retry.ts",
+  // Non-animation: looks for a ready update and for the moment `/restart` waits for. It must run with motion off, or
+  // the chat never says that a new version is ready and `/restart` never happens.
+  "use-update-line.ts",
   // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
   "use-shown-at.ts",
   // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
@@ -104,8 +119,14 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // motion is off (the same class as useApprovalAutoDeny), or a reduced-motion session would never
   // paint the streamed answer.
   "stream-event-batcher.ts",
+  // Test-only helper (never ships): the tests wait between two keys.
+  "form-command-view.test-helper.ts",
+  // Non-animation: terminal mode codes wait for the end of a frame, also with motion off.
+  "between-frames.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
+  // Test-only (never ships): the waits of the chat tests that run in a pseudo-terminal.
+  "chat-pty.test-helper.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

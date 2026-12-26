@@ -52,6 +52,7 @@ interface Row {
   readonly says?: string;
   readonly stdin?: AsyncIterable<string>;
   readonly tty?: boolean;
+  readonly ci?: string;
   readonly name?: string;
 }
 
@@ -66,6 +67,7 @@ describe("omega chat --continue with a title and a prompt", () => {
     args: readonly string[],
     stdin: AsyncIterable<string>,
     stdinIsTty = false,
+    ci = "",
   ) => {
     let text = "";
     const stdout = {
@@ -76,9 +78,11 @@ describe("omega chat --continue with a title and a prompt", () => {
     };
     const code = await chatCommand(["--model", "fixture-capture", ...args], {
       stdout,
-      isTty: false,
+      stderr: stdout,
+      isTty: stdinIsTty,
       provider,
       workspace,
+      env: { ...process.env, CI: ci },
       memory: new InMemoryMemoryStore(),
       stdin,
       stdinIsTty,
@@ -178,7 +182,7 @@ describe("omega chat --continue with a title and a prompt", () => {
     {
       args: ["--continue", "repair", "the", "bug"],
       exit: 1,
-      says: 'omega chat --continue -- "repair the bug"',
+      says: 'omega chat --continue -p "repair the bug"',
     },
     { args: ["--continue", "parser fix", ""], exit: 2 },
     { args: ["--continue", ""], exit: 0, session: "s-last" },
@@ -188,7 +192,7 @@ describe("omega chat --continue with a title and a prompt", () => {
       exit: 0,
       session: "s-last",
       sent: "repair the bug",
-    }, // the command the refusal prints; new
+    }, // new
     {
       args: ["--continue", "parser fix"],
       name: "piped text",
@@ -201,14 +205,14 @@ describe("omega chat --continue with a title and a prompt", () => {
       args: ["--continue", "repair the bug"],
       name: "piped text",
       exit: 1,
-      says: 'Send it as a prompt: omega chat --continue -- "repair the bug"',
+      says: 'Send it as a prompt: omega chat --continue -p "repair the bug"',
       stdin: lines("msg"),
     },
     {
       args: ["--continue", "repair the bug"],
       name: "empty pipe",
       exit: 1,
-      says: "without a terminal a prompt needs `--` before it. No turn ran.",
+      says: "a message needs `-p` before it. No turn ran.",
       stdin: lines(),
     },
     {
@@ -287,24 +291,64 @@ describe("omega chat --continue with a title and a prompt", () => {
       sent: "repair the bug",
     },
     // drops the word after the second --continue here,
-    { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-parser" },
+    {
+      args: ["--continue", "--continue", "parser fix"],
+      tty: true,
+      exit: 0,
+      session: "s-parser",
+    },
+    // which a script still gets,
+    { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-last" },
+    {
+      args: ["--continue", "--continue", "repair the bug"],
+      name: "piped text",
+      exit: 0,
+      session: "s-last",
+      sent: "msg",
+      stdin: lines("msg"),
+    },
+    {
+      args: ["--continue", "--continue", "repair the bug", "do it"],
+      exit: 0,
+      session: "s-last",
+      sent: "do it",
+    },
     {
       args: ["--continue", "parser fix", "--continue", "do it"],
       exit: 0,
       session: "s-parser",
-      sent: "do it",
     },
-    // and answers in a new session here.
-    { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    {
-      args: ["--continue=zzz", "do it"],
+    // refuses an unknown title in a CI job with a terminal and with --json, as a script,
+    ...["true", "1"].map((ci) => ({
+      args: ["--continue", "repair the bug"],
+      name: `CI=${ci}`,
+      tty: true,
+      ci,
       exit: 1,
-      says: 'no saved session titled "zzz" in this project.',
+      says: 'Send it as a prompt: omega chat --continue -p "repair the bug"',
+    })),
+    {
+      args: ["--json", "--continue", "repair the bug"],
+      tty: true,
+      exit: 1,
+      says: '"reason":"title_not_found"',
     },
+    // and passes over this form, whose prompt a new session answers. That stays, also at a terminal.
+    { args: ["--continue=parser fix", "do it"], exit: 0, sent: "do it" },
+    { args: ["--continue=zzz", "do it"], exit: 0, sent: "do it" },
+    { args: ["--continue=parser fix", "do it"], tty: true, exit: 0, sent: "do it" },
+    { args: ["--continue", "--continue=zzz", "do it"], exit: 0, session: "s-last", sent: "do it" },
+    // --resume <words> names a saved chat: an unknown one is never a prompt for another chat, not even at a terminal.
+    { args: ["--resume", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--resume", "zzz"], exit: 1 },
+    { args: ["--resume=zzz"], exit: 1 },
+    { args: ["--resume", "zzz", "do", "it"], exit: 1 },
+    { args: ["--resume", "zzz"], tty: true, exit: 1 },
+    { args: ["--resume=zzz", "do it"], tty: true, exit: 1 },
   ])(
     "$args $name",
-    async ({ args, exit, session, sent, says, stdin, tty = false }) => {
-      const result = await launch(args, stdin ?? lines("/exit"), tty);
+    async ({ args, exit, session, sent, says, stdin, tty = false, ci }) => {
+      const result = await launch(args, stdin ?? lines("/exit"), tty, ci);
       expect(result.code, result.text).toBe(exit);
       expect(provider.inputs).toEqual(sent === undefined ? [] : [sent]);
       if (session !== undefined) expect(result.text).toContain(`resumed session ${session}`);

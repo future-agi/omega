@@ -80,7 +80,25 @@ describe("an account without credit or quota", () => {
     expect(isTransientChatError(refused(429, body))).toBe(true);
   });
 
-  it("is asked again inside --retry-window, which waits for the account on request", () => {
-    expect(isTransientChatErrorForRetryWindow(refused(429, error("No quota", "insufficient_quota")))).toBe(true);
+  it("is told from a limit that passes by a wait of up to five minutes, unless the text is clear", () => {
+    const said = "You exceeded your current quota, please check your plan and billing details.";
+    const asked = (text: string, wait?: number, status = 429) =>
+      isTransientChatError(new ModelProviderHttpError(`Model provider x failed: ${status} ${text}`, status, wait));
+    for (const wait of [0, 2_000, 300_000]) expect(asked(said, wait), String(wait)).toBe(true);
+    for (const wait of [undefined, 300_001]) expect(asked(said, wait), String(wait)).toBe(false);
+    for (const clear of [
+      "insufficient_quota",
+      "billing_hard_limit_reached",
+      "Your credit balance is too low",
+      "Insufficient balance",
+      DAY
+    ])
+      expect(asked(`${said} ${clear}`, 2_000), clear).toBe(false);
+    expect(asked(said, 2_000, 402)).toBe(false);
+  });
+
+  it("is not asked again inside --retry-window either", () => {
+    expect(isTransientChatErrorForRetryWindow(refused(429, error("No quota", "insufficient_quota")))).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(refused(429, error("Rate limit reached", "rate_limit_exceeded")))).toBe(true);
   });
 });

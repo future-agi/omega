@@ -29,7 +29,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <!-- /fields -->
 
-- **`anchor`** is the part of every request that is not dropped in any case. `systemPrompt` becomes the first message. `goal`, and `constraints` when there are any, become one `developer` message: `[ANCHOR:GOAL]` and the goal, then `[ANCHOR:CONSTRAINTS]` and a numbered list. The goal is also the query `recall` is asked with. A run passes the agent's system prompt, the run's input as the goal, and no constraints.
+- **`anchor`** is the part of every request that is not dropped in any case. `systemPrompt` becomes the first message. `goal`, and `constraints` when there are any, become one `developer` message: `[ANCHOR:GOAL]` and the goal, then `[ANCHOR:CONSTRAINTS]` and a numbered list. A goal over 2,000 characters is shown by its start and end while a user message of the same request still holds it whole. The goal is also the query `recall` is asked with. A run passes the agent's system prompt, the run's input as the goal, and no constraints.
 - **`messages`** is the transcript so far. Among its leading system and developer messages, one that repeats `anchor.systemPrompt` is dropped and rebuilt, and so are the blocks an earlier call wrote (`[ANCHOR:GOAL]`, `[RECALLED]`, `[GOAL STACK]` and the like). Passing a previous result back in therefore does not double them. The other leading messages are kept, in order, before the working set. The rest is the working set: the last `keepRecent` messages are sent on every call, and older ones up to the budget ([The working set](context-engineering.md#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 - **`promptOverheadTokens`** is the size of what the model reads besides the transcript, such as the tool schemas. It is taken off the window (`windowMax`, or the window of `model`) before the working set's share is worked out, leaving at least a quarter of the window, and it counts toward `engageMinTokens`. It is 0 when omitted. Leave it out on an agent with many tools, and the manager sends more transcript than fits. A run passes the size of the tools and of that turn's one-turn notices.
 
@@ -70,7 +70,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/runtime-context-manager.ts:310-327`. The result is declared in `packages/core/src/runtime-context-manager.ts:329-354`, and an engaged call sets `budgetTokens` and `droppedFromView` at `packages/core/src/runtime-context-manager.ts:1071-1074`. `assemble` counts the overhead and applies `engageMinTokens` (`packages/core/src/runtime-context-manager.ts:954-997`), separates the leading messages (`packages/core/src/runtime-context-manager.ts:534-582`), sizes the working set (`packages/core/src/runtime-context-manager.ts:1001-1021`) and prefers the input's `recall` (`packages/core/src/runtime-context-manager.ts:1045`). The anchor and the recalled block are rendered in `packages/core/src/working-memory.ts:198-246`, and recall is asked with the goal and 4 (`packages/core/src/working-memory.ts:706`). `turn` reaches only the goal stack's `render`, which does not read it (`packages/core/src/runtime-context-manager.ts:923-934`, `packages/core/src/goal-stack.ts:275-293`). The runtime counts the tools, not the instructions, which its transcript already holds (`packages/core/src/runtime.ts:5049-5059`), and calls `assemble` at `packages/core/src/runtime.ts:5061-5066`.
+The input is declared in `packages/core/src/runtime-context-manager.ts:310-327`. The result is declared in `packages/core/src/runtime-context-manager.ts:329-354`, and an engaged call sets `budgetTokens` and `droppedFromView` at `packages/core/src/runtime-context-manager.ts:1073-1076`. `assemble` counts the overhead and applies `engageMinTokens` (`packages/core/src/runtime-context-manager.ts:954-997`), separates the leading messages (`packages/core/src/runtime-context-manager.ts:534-582`), sizes the working set (`packages/core/src/runtime-context-manager.ts:1001-1021`) and prefers the input's `recall` (`packages/core/src/runtime-context-manager.ts:1046`). The anchor and the recalled block are rendered in `packages/core/src/working-memory.ts:198-246`, and recall is asked with the goal and 4 (`packages/core/src/working-memory.ts:708`). `turn` reaches only the goal stack's `render`, which does not read it (`packages/core/src/runtime-context-manager.ts:923-934`, `packages/core/src/goal-stack.ts:275-293`). The runtime counts the tools, not the instructions, which its transcript already holds (`packages/core/src/runtime.ts:5023-5033`), and calls `assemble` at `packages/core/src/runtime.ts:5035-5040`.
 
 </details>
 
@@ -79,7 +79,9 @@ The input is declared in `packages/core/src/runtime-context-manager.ts:310-327`.
 Without a relevance judge, a transcript over the budget loses its oldest messages from the request; they stay in the transcript. When they hold tool calls or the user's messages, an `[EARLIER IN THIS TASK]` user message after the anchor says what they held. For tool calls, it gives:
 
 - each call with its main argument and outcome, consecutive reads of one file by line range, with the same outcome, as one line. Past 40 lines, 40 are listed and the rest counted;
-- the files written or edited. Past 30, the rest are counted.
+- the files written or edited. Past 30, the rest are counted;
+- up to 40 calls, and where the budget has room: the other arguments, shortened, of a call that is not a read, a file change or a command;
+- past 40 calls, or without that room: the list of [finished steps](context-engineering.md#finished-steps) at its end.
 
 When the user's messages are among them, it gives:
 
@@ -155,7 +157,7 @@ How a row reads its page:
 | `deepseek-coder` | 180,000, the default: DeepSeek's docs state no window for the API's 2024 id | [DeepSeek change log](https://api-docs.deepseek.com/updates/) |
 | `deepseek-llm-7b-base`, `deepseek-llm-7b-chat`, `deepseek-llm-67b-base`, `deepseek-llm-67b-chat` | 4,096: "Sequence Length" 4096 | [DeepSeek LLM](https://github.com/deepseek-ai/DeepSeek-LLM) |
 | `DeepSeek-V2-Lite`, `DeepSeek-V2-Lite-Chat` | 32,000: "Context Length" 32k | [DeepSeek-V2-Lite](https://huggingface.co/deepseek-ai/DeepSeek-V2-Lite) |
-| `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
+| `claude-fable-5-2`, `global.anthropic.claude-fable-5-2`; `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
 | `claude-fable-5`, `anthropic.claude-fable-5` | 1,000,000: "Context window 1M tokens" | [Claude Fable 5](https://platform.claude.com/docs/en/models/fable-5/overview), which gives the Bedrock id |
 | `sarvam-105b` | 128,000: "128K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
 | `sarvam-105b-conversations` | 32,000: "32K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
@@ -182,7 +184,7 @@ export async function main() {
   });
   const families = [
     "anthropic:claude-sonnet-4-6",
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     "xai:grok-4.3",
     "deepseek:deepseek-flash"
   ].map((spec) => modelContextWindow(spec)); // (4)
@@ -194,11 +196,11 @@ export async function main() {
 1. From the catalog: `{ tokens: 1048576, source: "catalog" }`.
 2. `windowMax` wins: `{ tokens: 100000, source: "option" }`.
 3. A model Omega does not know: `{ tokens: 180000, source: "default" }`.
-4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 1,000,000 tokens.
+4. The lookup on its own: 200,000 tokens from the family, 922,000 from the catalog, then 131,072 and 1,000,000 from their families.
 
 <details><summary>Source</summary>
 
-The lookup, the table of models and families with the vendor pages behind it, and the default are in `packages/core/src/model-context-window.ts:39-245`. The manager's `model` option is declared in `packages/core/src/runtime-context-manager.ts:147-156`, its constructor resolves the window (`packages/core/src/runtime-context-manager.ts:838-841`) and `window` returns it (`packages/core/src/runtime-context-manager.ts:867-876`). The catalog's entries are listed in `packages/core/src/model-registry/builtin-models.ts:166-173` and `packages/core/src/model-registry/builtin-models.ts:175-215`: GPT-5.5 and the GPT-5.6 and GPT-6 entries take the limits in `packages/core/src/model-registry/builtin-models.ts:64-68`, GPT-5 declares its own (`packages/core/src/model-registry/builtin-models.ts:187-191`), and GPT-5.4 with its mini, nano and pro, and GPT-5.5 pro, are built with none (`packages/core/src/model-registry/builtin-models.ts:127-160`). The native Vertex Gemini provider declares the catalog's limits (`packages/core/src/vertex-gemini-stream.ts:252-255`, `packages/core/src/vertex-gemini-stream.ts:886-888`).
+The lookup, the table of models and families with the vendor pages behind it, and the default are in `packages/core/src/model-context-window.ts:39-248`. The manager's `model` option is declared in `packages/core/src/runtime-context-manager.ts:147-156`, its constructor resolves the window (`packages/core/src/runtime-context-manager.ts:838-841`) and `window` returns it (`packages/core/src/runtime-context-manager.ts:867-876`). The catalog's entries are listed in `packages/core/src/model-registry/builtin-models.ts:166-175` and `packages/core/src/model-registry/builtin-models.ts:177-217`: GPT-5.5 and the GPT-5.6 and GPT-6 entries take the limits in `packages/core/src/model-registry/builtin-models.ts:64-68`, GPT-5 declares its own (`packages/core/src/model-registry/builtin-models.ts:189-193`), and GPT-5.4 with its mini, nano and pro, and GPT-5.5 pro, are built with none (`packages/core/src/model-registry/builtin-models.ts:127-160`). The native Vertex Gemini provider declares the catalog's limits (`packages/core/src/vertex-gemini-stream.ts:252-255`, `packages/core/src/vertex-gemini-stream.ts:886-888`).
 
 </details>
 
@@ -219,7 +221,7 @@ The lookup, the table of models and families with the vendor pages behind it, an
 | `rotSignals` | `OmegaContextRotSignal[]` | Yes | — | The context-rot signals raised during the turn. |
 | `repeatedToolKey` | `string` | No | — | The key (tool and arguments) of a tool call the agent keeps repeating, when there is one. |
 | `repeatCount` | `number` | Yes | — | How many turns in a row made that same call (the first counts as 1). |
-| `turnsSinceCoreProgress` | `number` | Yes | — | How many turns have passed since the last new successful tool result. |
+| `turnsSinceCoreProgress` | `number` | Yes | — | How many turns have passed since the last successful tool call with new arguments or new tool result. |
 | `episodicPressure` | `number` | No | — | How many episodes are waiting to be consolidated. |
 | `dualProcessAgreement` | `number` | No | — | How far the fast and slow paths agreed, from 0 to 1, when dual-process routing ran. |
 | `sandboxId` | `string` | Yes | — | The id of the run's sandbox, recorded in a fresh-start brief. |
@@ -384,7 +386,7 @@ export async function main() {
 ### Stuck and stalled: repeatedToolKey, repeatCount and turnsSinceCoreProgress
 
 - **`repeatCount`** is how many turns in a row made the same calls, the first counting as 1. The stuck rule fires at `stuckRepeatCount`, but only when **`repeatedToolKey`** names the repeated calls; without a key, no count is a repeat. A run keys a turn by each call's tool name and arguments.
-- **`turnsSinceCoreProgress`** is how many turns have passed since the last new successful result. The stall rule fires at `stallTurns`.
+- **`turnsSinceCoreProgress`** is how many turns have passed since the last successful call with new arguments or new result. The stall rule fires at `stallTurns`.
 
 Both also make the trigger ask the confidence judge: by default, a repeat of 2 with a key, or 3 turns without progress ([`MetacognitionTriggerPolicy`](context-engineering.md#metacognitiontriggerpolicy)).
 
@@ -495,7 +497,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1118-1119`, `packages/core/src/runtime-context-manager.ts:1197-1199`, `packages/core/src/runtime-context-manager.ts:1356-1363`), sums the size (`packages/core/src/runtime-context-manager.ts:1135`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1149-1198`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1202-1233`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1276-1278`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1302-1306`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1308-1337`, `packages/core/src/runtime-context-manager.ts:699-717`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1400-1454`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9296-9320`.
+The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1120-1121`, `packages/core/src/runtime-context-manager.ts:1199-1201`, `packages/core/src/runtime-context-manager.ts:1359-1366`), sums the size (`packages/core/src/runtime-context-manager.ts:1137`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1151-1200`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1204-1235`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1278-1280`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1304-1308`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1310-1340`, `packages/core/src/runtime-context-manager.ts:699-717`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1403-1474`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9359-9383`.
 
 </details>
 
@@ -550,7 +552,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8650`).
+The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8694`).
 
 </details>
 
@@ -856,7 +858,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9885-9906`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2265-2266`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1983-2025`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2065-2237`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9948-9969`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2238-2239`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1983-2025`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2065-2237`).
 
 </details>
 

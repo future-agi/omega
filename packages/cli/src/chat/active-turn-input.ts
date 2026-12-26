@@ -1,4 +1,5 @@
 import { slashToken } from "../chat-slash-registry.js";
+import { builtinSlashLine } from "./tui/slash-newer-commands.js";
 import type {
   ChatCommandPaletteRecord,
   ChatCommandTurnEffect
@@ -69,7 +70,9 @@ export function resolveActiveTurnInputLine(
       notice: `queued next-turn prompt after active turn: ${preview(trimmed, options.maxPreviewChars)}`
     };
   }
-  const record = records.find((entry) => [entry.name, ...entry.aliases].some((candidate) => candidate.toLowerCase() === token));
+  const named = (name: string) => records.find((entry) => [entry.name, ...entry.aliases].some((candidate) => candidate.toLowerCase() === name));
+  const builtin = builtinSlashLine(trimmed);
+  const record = named(token) ?? (builtin === undefined ? undefined : named(slashToken(builtin)));
   if (record === undefined) {
     return {
       disposition: "queue",

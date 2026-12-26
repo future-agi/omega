@@ -5564,9 +5564,9 @@ function interactiveWorkerSessionEvalFinding(
 
 function interactiveWorkerContentSummary(content: AgentMessage["content"]): string {
   if (typeof content === "string") {
-    return content.length > 160 ? `${content.slice(0, 157)}...` : content;
+    return content.length > 160 ? `${textStart(content, 157)}...` : content;
   }
-  return JSON.stringify(content).slice(0, 160);
+  return textStart(JSON.stringify(content), 160);
 }
 
 function dispatchRunEvalMetrics(
@@ -6524,7 +6524,7 @@ function capabilityRuntimeMeshPlanSummary(
   objective: string,
   metrics: OmegaCapabilityRuntimeMeshPlanMetrics
 ): string {
-  const clippedObjective = objective.length > 80 ? `${objective.slice(0, 77)}...` : objective;
+  const clippedObjective = objective.length > 80 ? `${textStart(objective, 77)}...` : objective;
   return `${status}: ${metrics.lanes} runtime lane${metrics.lanes === 1 ? "" : "s"} for ${clippedObjective}; admitted ${metrics.admittedLanes}, control-ready ${metrics.controlReadyLanes}, auto-selected ${metrics.autoSelectedLanes}.`;
 }
 
@@ -6979,11 +6979,11 @@ function subagentIntegratorEndpoint(record: SubagentSessionRecord): AgentEndpoin
 }
 
 function sanitizeId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "item";
+  return withoutEdgeRuns(value.replace(/[^a-zA-Z0-9_-]+/g, "_"), "_") || "item";
 }
 
 function sanitizeDispatchId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "item";
+  return withoutEdgeRuns(value.replace(/[^a-zA-Z0-9_]+/g, "_"), "_") || "item";
 }
 
 function stableFingerprint(value: JsonValue): string {
@@ -7025,3 +7025,6 @@ import { ownField } from "./own-fields.js";
 import { restrictingField } from "./declared-field.js";
 /** The owner or workspace id the materialization options name, by rule R. */
 function materializedScopeId(options: object, key: "ownerId" | "workspaceId"): string | undefined { return restrictingField(options, key, "The memory materialization options") as string | undefined; }
+// Imported last (hoisted) so the lines above keep their numbers (docs cite them).
+import { withoutEdgeRuns } from "./path-segment.js";
+import { textStart } from "./society-text-cut.js";

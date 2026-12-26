@@ -3,6 +3,7 @@ import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { bindLiveChatSession } from "../session-switch.js";
 import type { ChatPermissionMode } from "../operator-state.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -140,6 +141,29 @@ describe("session-mutating commands never run under live work", () => {
     await pause();
     expect(controller.dispatched).toEqual([]);
     expect(lastFrame() ?? "").not.toContain("old question");
+  });
+});
+
+describe("deleting a session in the picker", () => {
+  it("says what the delete left on disk", async () => {
+    const sessions = [
+      { id: "s-now", turns: 1, createdAt: "2026-09-23T10:00:00Z", current: true },
+      { id: "s-old", turns: 2, createdAt: "2026-09-22T10:00:00Z", current: false }
+    ];
+    const deleteSession = vi.fn(async (sessionId: string) => ({ ok: true as const, sessionId, stillThere: ["the recorded turns", "the saved plans"] }));
+    const controller = { ...scriptedController({ sessions }), deleteSession };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitLine(stdin, lastFrame, "/sessions");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ctrl+d delete"));
+    stdin.write(String.fromCharCode(27) + "[B");
+    await pause();
+    stdin.write(String.fromCharCode(4));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter permanently deletes"));
+    await pause(CONSENT_SHORTCUT_ARM_MS + 50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session deleted. Still there: the recorded turns, and the saved plans."));
+    expect(deleteSession).toHaveBeenCalledOnce();
   });
 });
 
@@ -327,6 +351,27 @@ describe("native command arguments do what their usage line says", () => {
     expect(lastFrame() ?? "").not.toContain("vim mode ON");
     await submitLine(stdin, lastFrame, "/vim status");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim mode off — /vim on · /vim off"));
+  });
+
+  it("/restart waits for a running answer, takes no answer for itself, and keeps the text behind it", async () => {
+    const controller = scriptedController();
+    const saved = new Map<string, string>();
+    const drafts = { load: () => undefined, save: (id: string, draft: { text: string }) => { saved.set(id, draft.text); }, clear: () => undefined };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} composerDraftStore={drafts} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    controller.fire((h) => { h.onStatus({ statusLabel: "working", busy: true }); });
+    await submitLine(stdin, lastFrame, "/restart");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will restart when this is done: the answer or command that is running"));
+    expect(controller.dispatched).toEqual([]);
+    expect(controller.interrupted.count).toBe(0);
+    await submitLine(stdin, lastFrame, "/restart cancel");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will not restart."));
+    controller.fire((h) => { h.onStatus({ statusLabel: "ready", busy: false }); });
+    await pause();
+    await submitLine(stdin, lastFrame, "/restart my half message");
+    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/restart"]));
+    await vi.waitFor(() => expect((lastFrame() ?? "").split("\n").slice(-8).join("\n")).toContain("my half message"));
+    expect([...saved.values()]).toEqual(["my half message"]); // what the new chat finds when it opens this session
   });
 
   it("bare /mode shows the permission mode and does not cycle it", async () => {

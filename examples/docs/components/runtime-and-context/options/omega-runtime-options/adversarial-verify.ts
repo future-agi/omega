@@ -6,14 +6,14 @@ export async function main() {
   const verifier = createModelAdversarialVerifier({ // (1)
     generate: async (prompt) => {
       const skeptic = await runAgent(
-        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-4o-mini" },
+        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-6-luna" },
         prompt
       );
       return String(skeptic.content);
     }
   });
   const result = await runAgent(
-    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-4o-mini" },
+    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-6-luna" },
     "What is 17 * 23?",
     { adversarialVerify: { verifier, maxRetries: 1 } } // (2)
   );

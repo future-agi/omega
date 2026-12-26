@@ -41,7 +41,7 @@ Its instructions state the return window and where refunds go, and its `model` i
   "id": "returns-desk",
   "name": "Returns desk",
   "instructions": "You answer questions about returns. Returns are accepted within 30 days of delivery. Refunds go back to the original payment method within 5 business days.",
-  "model": "openai:gpt-4o-mini"
+  "model": "openai:gpt-6-luna"
 }
 ```
 
@@ -100,7 +100,7 @@ Set `OMEGA_MODEL_BASE_URL` (for example `https://api.openai.com/v1`), `OMEGA_MOD
 <!-- include: examples/docs/how-to/production/hp2/write-an-eval-suite/project/ci-eval.sh#L6-L7 -->
 ```bash
 omega eval --spec omega.agent.json --suite omega.eval.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna
 ```
 
 Each case is a fresh run of the spec: its instructions become the system prompt and the case's `input` the user message. `--provider-id` registers the endpoint under the spec's `model`, so the two must be equal.
@@ -112,7 +112,7 @@ Each case is a fresh run of the spec: its instructions become the system prompt 
 <!-- verified-by: examples/docs/how-to/production/hp2/write-an-eval-suite/check.test.ts -->
 ```bash
 omega eval --spec omega.agent.json --suite omega.eval.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini --json > result.json
+  --provider chat-completions --provider-id openai:gpt-6-luna --json > result.json
 ```
 
 In `result.json`, `cases[].output` is the answer and `cases[].judges[]` holds each judge's `passed`, `score` and `reason`.
@@ -130,13 +130,13 @@ If any case fails, keep changing the instructions, not the suite. Give the comma
 # fails, so the CI job fails too.
 set -euo pipefail
 omega eval --spec omega.agent.json --suite omega.eval.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna
 ```
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6181-6243`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7790-7813`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
+The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6147-6337`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7884-7907`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
 
 </details>
 
@@ -153,7 +153,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 $ bash ci-eval.sh
 Eval suite: returns-desk
-Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)
+Provider: chat-completions (model gpt-6-luna, provider id openai:gpt-6-luna)
 Spec: omega.agent.json
 Suite: omega.eval.json
 Result: failed (2/3 cases, score 0.889)
@@ -168,7 +168,7 @@ answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days
 why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".
 $ bash ci-eval.sh   # after adding the photo rule to the instructions
 Eval suite: returns-desk
-Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)
+Provider: chat-completions (model gpt-6-luna, provider id openai:gpt-6-luna)
 Spec: omega.agent.json
 Suite: omega.eval.json
 Result: passed (3/3 cases, score 1.000)
@@ -196,7 +196,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:7783-7788`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:611-620`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7815-7841`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7877-7882`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:593-602`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7909-7935`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
 
 </details>
 
@@ -216,7 +216,7 @@ Each case runs once, in order, unless `repeats` is set: `packages/core/src/evals
 
 ## If something goes wrong
 
-- **`No provider is registered for model 'openai:gpt-4o-mini'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
+- **`No provider is registered for model 'openai:gpt-6-luna'.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
 - **`Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`** Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url`.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a suite that does not load, or a judge that fails.
 

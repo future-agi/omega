@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./router.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("the router's answer picks the branch", async (t) => {
   const log = t.mock.method(console, "log", () => {});

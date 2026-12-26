@@ -186,7 +186,7 @@ async function stopReply(args: readonly string[], io: TeamCommandIo | StudioRead
   const client: OmegaClient = new managed.OmegaClient({
     baseUrl: session.serverUrl,
     bearer: session.token.reveal(),
-    ...(tio.fetch !== undefined ? { fetch: tio.fetch } : {})
+    fetch: localOnlyFetch((tio.fetch ?? globalThis.fetch) as typeof fetch, "A remote Omega server")
   });
   let answer: OmegaTeamStopReplyResult;
   try {
@@ -247,4 +247,4 @@ function writeErr(io: TeamCommandIo | StudioReadIo, text: string): void {
   if (typeof io.stderr === "function") io.stderr(text);
   else (io.stderr ?? process.stderr).write(text);
 }
-
+import { localOnlyFetch } from "@omega/core";

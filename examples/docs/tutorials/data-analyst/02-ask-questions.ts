@@ -77,7 +77,7 @@ export function printRun(result: RunOutput) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   sales = loadSales()
 ) {
   const result = await runAgent(

@@ -38,6 +38,8 @@ export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly unfinishedAnswers: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /** Whether `close` stopped waiting because nothing made progress within the limit. */
   readonly gaveUp: boolean;
+  /** The entries of `undelivered` for events that the server refused because of the sign-in (401 or 403). */
+  readonly signInRefused: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /**
    * Reads the chunk at once and queues the events in it. The promise settles when they are delivered. Do not return it to a
    * sandbox: a sandbox keeps only part of the output that arrives while its observer is busy, and drops it soon after the exit.
@@ -131,6 +133,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const undelivered: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const undeliveredAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const unfinishedAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
+  const signInRefused: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const giveUp = new AbortController();
   let limitMs = settleMs;
   let restart = (): void => {};
@@ -169,6 +172,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         };
         errors.push(failed);
         if (step === "sent") undelivered.push(failed);
+        if (step === "sent" && isSignInRefusal(error)) signInRefused.push(failed);
         if (step === "answering") undeliveredAnswers.push(failed);
         if (step === "stored") {
           unfinishedAnswers.push(failed);
@@ -237,6 +241,9 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
     get gaveUp() {
       return giveUp.signal.aborted;
     },
+    get signInRefused() {
+      return signInRefused;
+    },
     onChunk(source, chunk) {
       const lines = `${buffers[source]}${chunk}`.split("\n");
       buffers[source] = lines.pop()!;
@@ -286,6 +293,12 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
       giveUp.abort(new Error(`The worker events made no progress for ${seconds} s after the worker ended; gave up.`));
     }
   };
+}
+
+/** The Omega server's answer to a request whose credentials it does not take (its client puts the HTTP status on the error). */
+function isSignInRefusal(error: unknown): boolean {
+  const status: unknown = error instanceof Error && Object.hasOwn(error, "status") ? (error as { readonly status?: unknown }).status : undefined;
+  return status === 401 || status === 403;
 }
 
 export function delegatedWorkMailboxWorkerEventPrefixes(args: string[]): readonly string[] {
@@ -452,7 +465,7 @@ function valuesAfter(args: string[], flag: string): string[] {
 }
 
 function cliPreview(value: string, max = 160): string {
-  return value.length <= max ? value : `${value.slice(0, max)}...`;
+  return value.length <= max ? value : `${textStart(value, max)}...`;
 }
 
 function stringField(value: JsonObject, key: string): string | undefined {
@@ -517,3 +530,4 @@ function uniqueStrings(values: readonly string[]): string[] {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+import { textStart } from "./society/text-start.js";

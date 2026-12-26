@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Drive `omega chat --classic` (the readline line source) under a real PTY.
 
-Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
+Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json> [<chat-args-json>]
+The chat arguments default to line mode on the echo backend.
 Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded), ["wait", needle, seconds],
-["sleep", seconds] or, as the last step, ["hangup", seconds]: close the terminal, wait for the child to exit and record its
-exit status, minus the signal number when a signal ended it.
-Prints a JSON object { "ok": bool, "exitStatus": int|null, "transcript": str, "pasteMode": "on"|"off"|null }. Exits 0 when every wait was met.
+["sleep", seconds], ["exit", seconds] (wait for the child to exit and record its exit status; minus the signal number
+when a signal ended it) or ["hangup", seconds] (close the terminal, then the same; only as the last step).
+Prints a JSON object { "ok": bool, "failedWait": str|null, "exitStatus": int|null, "transcript": str,
+"pasteMode": "on"|"off"|null }. Exits 0 when every wait was met.
 pasteMode is the last bracketed-paste switch the child wrote, read after SIGTERM ended it.
 LINE_PTY_BACKEND names another backend than echo; its model comes from the environment.
+LINE_PTY_ARGS (JSON list) replaces the backend and model arguments.
 """
 import fcntl, json, os, pty, re, select, struct, sys, termios, time
 
@@ -18,17 +21,20 @@ env.update(HOME=home, TERM="xterm-256color", OMEGA_PRODUCT_ROOT="/nonexistent-no
 env.update(json.loads(os.environ.get("LINE_PTY_ENV", "{}")))
 name = os.environ.get("LINE_PTY_BACKEND", "echo")
 backend = ["--backend", name] + (["--model", "echo"] if name == "echo" else [])
+chat_args = json.loads(sys.argv[5]) if len(sys.argv) > 5 else ["--classic", "--no-onboarding", *backend]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(workspace)
-    os.execvpe("node", ["node", cli, "chat", "--classic", "--no-onboarding", *backend], env)
+    extra = json.loads(os.environ.get("LINE_PTY_ARGS", "null"))
+    chat = chat_args if extra is None else ["--classic", "--no-onboarding", *extra]
+    os.execvpe("node", ["node", cli, "chat", *chat], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 buf = b""
 
 ok = True
 failed = None
-exit_status = None
 mark = 0
+exit_status = None
 for step in steps:
     if step[0] == "sleep":
         time.sleep(step[1])
@@ -47,6 +53,23 @@ for step in steps:
             ok = False
             failed = "<hangup>"
         break
+    if step[0] == "exit":
+        end = time.time() + step[1]
+        while time.time() < end and exit_status is None:
+            ready, _, _ = select.select([fd], [], [], 0.05)
+            if ready:
+                try:
+                    buf += os.read(fd, 65536)
+                except OSError:
+                    pass
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done == pid:
+                exit_status = os.waitstatus_to_exitcode(status)
+        if exit_status is None:
+            ok = False
+            failed = "<exit>"
+            break
+        continue
     if step[0] == "send":
         mark = len(buf)
         os.write(fd, step[1].encode().decode("unicode_escape").encode("latin1"))

@@ -5,7 +5,8 @@
 //   - a team the tree grows after its parent's turn (a helper) settles before the run ends, and its work reaches the
 //     card instead of being dropped;
 //   - the card names a staged symbolic link with its target and an executable file as executable;
-//   - an apply never overwrites a path the user changed during the run.
+//   - an apply never overwrites a path the user changed during the run;
+//   - work that was not merged (a stopped team's, one file's) stays on disk, and the status line and the card name it.
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -279,5 +280,80 @@ describe("member copies: fan-out route keeps workspace-change turns on fixed soc
     const readOnly = societyFanOutPlan({ text: readOnlyPrompt, requestText: readOnlyPrompt, memberCopies: true });
     expect(readOnly.engage).toBe(true);
     expect(readOnly.route).toBe("elastic");
+  });
+});
+
+describe("member copies: work that was not merged stays on disk", () => {
+  const helper = { runId: "t", nodeId: "helper", parentId: "root", goal: "h", depth: 1 } as const;
+  const startWithHelper = async (runId: string) => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "base.txt"), "base\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId });
+    await run.nodeStarted({ runId: "t", nodeId: "root", goal: "g", depth: 0 });
+    await run.nodeWorkDirectory({ runId: "t", nodeId: "root", goal: "g", depth: 0 });
+    await run.nodeStarted(helper);
+    return { workspace, run, folder: run.folderOf("helper")! };
+  };
+
+  it("a stopped team's copy that holds work is kept and named, and the run's folder with it", async () => {
+    const { workspace, run, folder } = await startWithHelper("run-stopped");
+    writeFileSync(join(folder, "half.txt"), "half done\n");
+    run.nodeSettled({ ...helper, outcome: "canceled", evidenceSummary: "" });
+    const outcome = await run.settle({ reports: [], confirm: async () => true });
+    expect(outcome.kept).toBe(run.runDirectory);
+    expect(outcome.stagingRoot).toBeUndefined(); // Nothing was staged.
+    expect(existsSync(run.stagingRoot)).toBe(false);
+    expect(outcome.status).toContain(`Not merged, and kept for you to look at: ${folder}.`);
+    expect(readFileSync(join(folder, "half.txt"), "utf8")).toBe("half done\n");
+    expect(existsSync(join(workspace, "half.txt"))).toBe(false);
+  });
+
+  it("it is kept too when other work is applied, and the card names it", async () => {
+    const { workspace, run, folder } = await startWithHelper("run-stopped-applied");
+    writeFileSync(join(folder, "half.txt"), "half done\n");
+    writeFileSync(join(run.stagingRoot, "done.txt"), "done\n");
+    run.nodeSettled({ ...helper, outcome: "canceled", evidenceSummary: "" });
+    const requests: ChatConfirmRequest[] = [];
+    const outcome = await run.settle({ reports: [], confirm: async (request) => { requests.push(request); return true; } });
+    expect(requests[0]!.detail).toContain(folder);
+    expect(outcome.applied).toEqual(["done.txt"]);
+    expect(readFileSync(join(workspace, "done.txt"), "utf8")).toBe("done\n");
+    expect(readFileSync(join(folder, "half.txt"), "utf8")).toBe("half done\n");
+  });
+
+  it("a stopped team that changed nothing leaves nothing behind", async () => {
+    const { run } = await startWithHelper("run-stopped-empty");
+    run.nodeSettled({ ...helper, outcome: "canceled", evidenceSummary: "" });
+    const outcome = await run.settle({ reports: [], confirm: async () => true });
+    expect(outcome.kept).toBeUndefined();
+    expect(existsSync(run.runDirectory)).toBe(false);
+  });
+
+  it("a run that breaks off keeps the copy of a team that had not finished", async () => {
+    const { run, folder } = await startWithHelper("run-broken-off");
+    writeFileSync(join(folder, "half.txt"), "half done\n");
+    const outcome = await run.abandon(new Error("the run broke off"));
+    expect(outcome.status).toContain(`Not merged, and kept for you to look at: ${folder}.`);
+    expect(readFileSync(join(folder, "half.txt"), "utf8")).toBe("half done\n");
+  });
+
+  it("a copy and a saved version of a step that gave no report are kept and named", async () => {
+    const { run } = await startWithHelper("run-no-report");
+    const copy = mkdtempSync(join(run.membersDirectory, "omega-society-copy-"));
+    const saved = mkdtempSync(join(run.membersDirectory, "omega-society-conflicts-"));
+    writeFileSync(join(copy, "half.txt"), "half done\n");
+    const outcome = await run.settle({ reports: [], confirm: async () => true });
+    expect(outcome.kept).toBe(run.runDirectory);
+    expect(outcome.status).toContain(copy);
+    expect(outcome.status).toContain(saved);
+    expect(readFileSync(join(copy, "half.txt"), "utf8")).toBe("half done\n");
+  });
+
+  it("the saved versions of a report whose conflicts are resolved keep nothing", async () => {
+    const { run } = await startWithHelper("run-resolved");
+    const saved = mkdtempSync(join(run.membersDirectory, "omega-society-conflicts-"));
+    const outcome = await run.settle({ reports: [{ merges: [], conflicts: [], conflictsDirectory: saved } as never], confirm: async () => true });
+    expect(outcome.kept).toBeUndefined();
+    expect(existsSync(run.runDirectory)).toBe(false);
   });
 });

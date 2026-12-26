@@ -80,7 +80,7 @@ Every turn is a separate run of the agent, in one session, and the model receive
   "id": "order-desk",
   "name": "Order desk",
   "instructions": "Answer questions about orders in one sentence. Name the order you are talking about.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "memory": {
     "enabled": true,
     "scopes": ["session"],
@@ -100,7 +100,7 @@ Set `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY`, then play t
 <!-- include: examples/docs/how-to/production/hp2/simulate-conversations/project/simulate.sh#L6-L7 -->
 ```bash
 omega simulate --spec omega.agent.json --scenario omega.simulation.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna
 ```
 
 The command exits 1 when any turn fails, so a CI job that runs `bash simulate.sh` fails with it. `--provider-id` must equal the spec's `model`.
@@ -112,13 +112,13 @@ The command exits 1 when any turn fails, so a CI job that runs `bash simulate.sh
 <!-- verified-by: examples/docs/how-to/production/hp2/simulate-conversations/check.test.ts -->
 ```bash
 omega simulate --spec omega.agent.json --scenario omega.simulation.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini --json > simulation.json
+  --provider chat-completions --provider-id openai:gpt-6-luna --json > simulation.json
 ```
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6245-6282`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
+One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:282-318`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6339-6376`. The JSON fields: `packages/core/src/simulation.ts:460-490`.
 
 </details>
 
@@ -135,7 +135,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 $ bash simulate.sh   # with the memory block removed from the spec
 Simulation: late-order
-Provider: openai:gpt-4o-mini
+Provider: openai:gpt-6-luna
 Spec: omega.agent.json
 Scenario: omega.simulation.json
 Result: failed (1/2 turns, score 0.833)
@@ -145,7 +145,7 @@ Result: failed (1/2 turns, score 0.833)
 (exit 1)
 $ bash simulate.sh
 Simulation: late-order
-Provider: openai:gpt-4o-mini
+Provider: openai:gpt-6-luna
 Spec: omega.agent.json
 Scenario: omega.simulation.json
 Result: passed (2/2 turns, score 1.000)
@@ -170,7 +170,7 @@ With no provider flags, `omega simulate` runs on the built-in `echo` model, and 
 
 <details><summary>Source</summary>
 
-`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6370-6372`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7783-7787`.
+`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6464-6466`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7877-7881`.
 
 </details>
 
@@ -184,14 +184,14 @@ With no provider flags, `omega simulate` runs on the built-in `echo` model, and 
 
 <details><summary>Source</summary>
 
-The turns run in order from the scenario, and a run that throws is not caught: `packages/core/src/simulation.ts:139-141`, `packages/core/src/simulation.ts:270-286`.
+The turns run in order from the scenario, and a run that throws is not caught: `packages/core/src/simulation.ts:140-142`, `packages/core/src/simulation.ts:290-306`.
 
 </details>
 
 ## If something goes wrong
 
 - **`SimulationScenario requires at least one turn.`** The scenario's `turns` is empty or missing. The command stops before any model call.
-- **`No provider is registered for model '…'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`.
+- **`No provider is registered for model '…'.`** `--provider-id` is missing or differs from the spec's `model`.
 - **`The model returned no user-visible content during turn 1.`** The model's reply was empty, so the simulation stopped there, printed no result, and exited 1. Small local models such as `qwen2.5:3b` do this on some runs; run it again, or use a larger model.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a scenario or judge that does not load.
 

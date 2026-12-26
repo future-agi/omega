@@ -119,14 +119,14 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let streamSink: ((event: SocietyTreeStreamEvent) => void) | undefined;
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
-  let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
+  let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined; let sessionBudget: (() => SocietySpendSession | undefined) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
     attachSocietyStreamSink(next) { streamSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
     attachSignal(next) { signal = next; },
-    attachTaskTreeHooks(next) { taskTreeHooks = next; },
+    attachTaskTreeHooks(next) { taskTreeHooks = next; }, attachSessionBudget(next) { sessionBudget = next; }, sessionBudget: () => sessionBudget?.(),
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
     societyStreamSink: () => streamSink,
@@ -269,7 +269,7 @@ function buildEngineTool(
 ): ToolDefinition {
   return createDelegateSocietyTool({
     workerProvider: options.provider,
-    emergenceProvider: options.emergenceProvider ?? options.provider,
+    ...(options.emergenceProvider !== undefined ? { emergenceProvider: options.emergenceProvider } : {}), // unset: each role takes the member made for it; asking a model cost a call per role and member
     decompositionProvider: options.decompositionProvider ?? options.provider,
     defaultDepth: 2,
     assignmentPolicy: "contract-net",
@@ -280,10 +280,10 @@ function buildEngineTool(
     askMember: true,
     maxPeerRounds: 0,
     mesh: { enabled: true },
-    maxConcurrentSubtasks: resolveDelegateSocietyMaxConcurrentSubtasks(),
+    maxConcurrentSubtasks: resolveDelegateSocietyMaxConcurrentSubtasks(), ...NO_MEMBER_LIMITS,
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run (the answer's diagnostics say why).
     ...(options.requireChainReason !== undefined ? { requireChainReason: options.requireChainReason } : {}),
-    ...(options.termination !== undefined ? { termination: options.termination } : {}),
+    termination: { ...NO_RUN_LIMITS, ...options.termination },
     ...(options.clock !== undefined ? { clock: options.clock } : {}),
     ...(options.idGen !== undefined ? { idGen: options.idGen } : {}),
     ...extra,
@@ -334,12 +334,14 @@ export function createCooperativeDelegateSocietyTool(
         };
       }
       const rootTitle = typeof rawTask === "string" && rawTask.trim().length > 0
-        ? rawTask.trim().slice(0, 80)
+        ? textStart(rawTask.trim(), 80)
         : "delegated task";
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
       const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
       const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
+      const lanes = new Map<string, string>(); // each member's answer, and the part it is for
+      const budget = delegationBudget(wiring?.sessionBudget()); const spent = budget.reason(); if (spent !== undefined) return notStarted(spent);
       const runner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
@@ -367,13 +369,13 @@ export function createCooperativeDelegateSocietyTool(
       // boundaries the managed adapter uses, but the local implementation fails open, so attaching them
       // cannot change whether a delegation succeeds — only whether the TUI can describe its lanes.
       const laneHooks = wiring?.taskTreeHooks();
-      const engineTool = buildEngineTool(options, {
-        ...(runner !== undefined ? { workerExecutor: runner } : {}),
+      const engineTool = buildEngineTool({ ...options, termination: delegationTermination(options.termination) }, {
+        ...(runner !== undefined ? { workerExecutor: async (input: Parameters<typeof runner>[0]) => { const output = await runner(input); lanes.set((typeof output === "string" ? output : String((output as { readonly text?: unknown }).text ?? "")).trim(), input.subtaskId); return output; } } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
         ...(bridge !== undefined || streamSink !== undefined
           ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
           : {}),
-        ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
+        ...(turnSignal !== undefined ? { signal: turnSignal } : {}), getWorkBlockReason: budget.reason, onNodeDiagnostic: budget.plan.observe,
         ...(laneHooks !== undefined
           ? {
               beforeNode: laneHooks.beforeNode,
@@ -384,9 +386,9 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => runTurnTeam(async () => withSocietyModelRetry(() => engineTool.execute(input, context), budget.limited), turnSignal), budget.limited));
       bridge?.finish(result);
-      return result;
+      return await fitDelegationAnswer(budget.named(result), context, lanes);
     },
   };
   return tool;
@@ -419,18 +421,100 @@ const delegationLevel = new AsyncLocalStorage<number>();
  * A delegation whose members may delegate in turn (`nestingDepth`) runs on one run-wide member limit, the chat's
  * delegate width: started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
  * the turn back while its members work), so every society nested under it shares that width. A delegation started by a
- * member already runs inside that limit. Without nesting, each society keeps its own width, as before.
+ * member already runs inside that limit. Without nesting, and with no width set (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`),
+ * the teams of one delegation share four times the width: four teams have a width each, and more teams take turns.
  */
 function nestedDelegationRun<T>(
   binding: DelegateSocietyMemberBinding | undefined,
   level: number,
   run: () => T | Promise<T>,
+  startedTeamsFirst: boolean,
 ): T | Promise<T> {
-  if (binding?.nestingDepth === undefined || level > 0) return run();
-  return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
+  if (level > 0) return run();
+  const width = resolveDelegateSocietyMaxConcurrentSubtasks();
+  const shared = binding?.nestingDepth !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
+  return createSocietyRunLimiter(shared ? width : 4 * width, { startedTeamsFirst }).run(async () => run());
 }
 
 // Imports for the run-wide member limit, here so the lines above do not move.
-import { createSocietyRunLimiter } from "@omega/core";
+import { createSocietyRunLimiter, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV } from "@omega/core";
+
+/**
+ * A delegation in chat has no limit on roles, members, lanes or depth: how many work at once
+ * (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`), the time limit and the budgets bound it.
+ */
+const NO_MEMBER_LIMITS = {
+  maxDepth: Number.POSITIVE_INFINITY,
+  maxRoles: Number.POSITIVE_INFINITY,
+  maxAgents: Number.POSITIVE_INFINITY,
+  admissionMaxChildren: Number.POSITIVE_INFINITY,
+} as const;
+/** With no limit on members there is none on their subtask runs, rounds and messages either. */
+const NO_RUN_LIMITS = {
+  maxSubtaskRuns: Number.MAX_SAFE_INTEGER,
+  maxRounds: Number.MAX_SAFE_INTEGER,
+  maxMessages: Number.MAX_SAFE_INTEGER,
+} as const;
+
+/**
+ * A delegation's limits as it starts. Its total time is the user's `OMEGA_SOCIETY_MAX_WALL_CLOCK_MS`; unset, core's
+ * default: at least 30 minutes, and more when the plan needs it, so that members waiting for their turn are not cut off.
+ */
+function delegationTermination(termination: DelegateSocietyOptions["termination"]): DelegateSocietyOptions["termination"] {
+  const maxWallClockMs = termination?.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs();
+  return { ...termination, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}) };
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "../society/society-model-retry.js";
+import { withSocietyModelRetry } from "../society/society-model-retry.js"; import { runTurnTeam } from "./turn-pause.js";
+import { resolveSocietyTurnMaxWallClockMs } from "../society/society-turn.js";
+import { fitDelegationAnswer } from "./delegate-society-answer.js";
+import { textStart } from "../society/text-start.js";
+import type { SocietySpendSession } from "../society/society-usage-ledger.js";
+import { createSocietyPlanLog } from "../society/unfinished-parts.js";
+
+/** The session's budgets, merged into the `ChatDelegateSocietyWiring` declared above (declared here so the cited lines keep their numbers). */
+export interface ChatDelegateSocietyWiring {
+  /**
+   * Attach the session a delegation spends in as a LAZY GETTER (the chat makes it after its tools). Past
+   * `--token-budget` or `--cost-budget-usd` a delegation, at any depth, starts no further member. Its calls are
+   * counted where the chat meters them, so its `add` is not called.
+   */
+  attachSessionBudget(session: () => SocietySpendSession | undefined): void;
+  sessionBudget(): SocietySpendSession | undefined;
+}
+
+/** What one delegation asks the session's budgets, and what it left undone when one stopped it. */
+function delegationBudget(session: SocietySpendSession | undefined) {
+  const plan = createSocietyPlanLog();
+  let stop: string | undefined;
+  return {
+    limited: session?.limited === true,
+    plan,
+    /** Asked before each piece of work; undefined while the session is within its budgets, and always without one. */
+    reason: (): string | undefined => (stop ??= session?.blockReason({ inputTokens: 0, outputTokens: 0 })),
+    /** `result` with the budget that stopped the delegation and the parts it did not do, when one did. */
+    named: (result: JsonValue): JsonValue => {
+      if (stop === undefined || typeof result !== "object" || result === null || Array.isArray(result)) return result;
+      const notDone = plan.unfinished().map(({ part }) => part);
+      // The budget can also be reached by the last part itself: then nothing was stopped.
+      if (notDone.length === 0 && (result as Record<string, JsonValue>)["ok"] === true) return result;
+      session?.stopped?.(stop);
+      return {
+        ...result,
+        stoppedBy: stop,
+        budgetNote: notDone.length > 0 ? `This delegation stopped at the ${stop}. What its members finished is in this result; ${notDone.length} part${notDone.length === 1 ? " is" : "s are"} not done (notDone). Tell the user so.` : `The ${stop} is used up, and no further member starts. What its members finished is in this result. Tell the user so.`,
+        ...(notDone.length > 0 ? { notDone } : {}),
+      };
+    },
+  };
+}
+
+/** The answer of a delegation that the session has no budget left for. */
+function notStarted(reason: string): JsonValue {
+  return {
+    ok: false,
+    stoppedBy: reason,
+    error: `No member was started: the ${reason} is used up. Answer from what you have, and tell the user that the work was not delegated.`,
+  };
+}

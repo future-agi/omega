@@ -226,8 +226,12 @@ function splitOversizedBlock(block: Block, targetTokens: number, maxTokens: numb
         buffer = "";
       }
       const width = maxTokens * CHARS_PER_TOKEN;
-      for (let cut = 0; cut < sentence.length; cut += width) {
-        const slice = sentence.slice(cut, cut + width);
+      const characters = CHARACTERS.segment(sentence);
+      for (let cut = 0, next = 0; cut < sentence.length; cut = next) {
+        next = cut + width;
+        const character = characters.containing(next)?.index ?? next; // an emoji or an accented letter is not cut in two
+        if (character > cut) next = character;
+        const slice = sentence.slice(cut, next);
         units.push({
           text: slice.trim(),
           start: sentenceStart + cut,
@@ -255,7 +259,12 @@ function splitOversizedBlock(block: Block, targetTokens: number, maxTokens: numb
   return units.filter((unit) => unit.text.length > 0);
 }
 
-/** The trailing text of a chunk worth roughly `tokens` tokens, cut on a sentence boundary if possible. */
+/**
+ * The trailing text of a chunk worth roughly `tokens` tokens: whole sentences from its end, and the last sentence even when it
+ * alone is longer, so that ordinary text keeps the chunks earlier versions gave it. Text that is no sentence (a list, a table,
+ * data on one line, a script without a full stop) gives its last `tokens` tokens at most: carried whole, it would come back in
+ * every chunk after it.
+ */
 function tailWithin(text: string, tokens: number): string {
   const sentences = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g);
   if (sentences === null || sentences.length === 0) {
@@ -271,6 +280,9 @@ function tailWithin(text: string, tokens: number): string {
     const cost = estimateTokens(sentence);
     if (total + cost > tokens && kept.length > 0) {
       break;
+    }
+    if (cost > tokens && !isSentence(sentence)) {
+      return endWithin(sentence.trimEnd(), tokens);
     }
     kept.unshift(sentence.trim());
     total += cost;
@@ -297,4 +309,37 @@ function requireNonNegativeInt(value: number, field: string): number {
     memIngFail("MEMING_INVALID_CHUNK_CONFIG", `${field} must be an integer >= 0.`, { value });
   }
   return value;
+}
+
+/** What a reader sees as one character: an emoji of several code points or a letter with its accents counts once. */
+const CHARACTERS = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** The longest word of a sentence, in tokens. A long link to a heading of a page has about 80; packed code or an embedded picture has more. */
+const LONGEST_WORD = 100;
+
+/** Whether a piece `tailWithin` found ends with a sentence mark and is made of words. */
+function isSentence(piece: string): boolean {
+  return /[.!?]/.test(piece) && piece.split(/\s+/).every((word) => estimateTokens(word) <= LONGEST_WORD);
+}
+
+/**
+ * The end of `text` worth at most `tokens` tokens. It starts after a space or a comma when one is near, and never inside a character.
+ * An earlier start never costs less, so the first one that fits is found by halving: stepping back and counting again each time
+ * takes minutes in a wide gap, because spaces cost nothing.
+ */
+function endWithin(text: string, tokens: number): string {
+  let start = 0;
+  for (let fits = text.length; start < fits; ) {
+    const middle = (start + fits) >> 1;
+    if (estimateTokens(text.slice(middle)) <= tokens) fits = middle;
+    else start = middle + 1;
+  }
+  const cut = CHARACTERS.segment(text).containing(start);
+  if (cut !== undefined && cut.index < start) start = cut.index + cut.segment.length;
+  const end = text.slice(start);
+  for (const { index } of CHARACTERS.segment(end)) {
+    if (index >= end.length / 2) break;
+    if (start + index === 0 || /[\s,;，、；。！？]/.test(text.charAt(start + index - 1))) return end.slice(index).trim();
+  }
+  return end.trim();
 }

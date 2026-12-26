@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10179-10196": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "fc89b8241dba" }],
-      "packages/core/src/runtime.ts:11163": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:10249-10267": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "063f1ed31a32" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
-      "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "1bbce85fd397" }],
+      "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "0878d76d9263" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],
       "packages/memory/src/backends/memory-elastic.ts:194-202": [{ "text": "export function elasticIndexPrefix(prefix: string): string {", "sha": "fa4d09964f45" }],
       "packages/memory/src/backends/memory-elastic.ts:213-215": [{ "text": "export function elasticVectorDocId(space: string, recordId: string): string {", "sha": "f3d2e649d69e" }],
@@ -21,13 +21,14 @@
       "packages/memory/src/backends/memory-elastic.ts:429-447": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
       "packages/memory/src/backends/memory-elastic.ts:481-528": [{ "text": "async indexVectors(): Promise<number> {", "sha": "cd88a9170b20" }],
       "packages/memory/src/backends/memory-elastic.ts:534-593": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "1ef5f5c2a9ac" }],
-      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5786-5788": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
-      "packages/memory/src/stores/memory.ts:6304-6305": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
-      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
-      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:4826-4828": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
+      "packages/memory/src/stores/memory.ts:5344-5345": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
+      "packages/memory/src/types.ts:1057-1060": [{ "text": "* Admit only records of these kinds (a record with no kind is then excluded). When omitted or", "sha": "7f7af2e3ae1c" }],
+      "packages/memory/src/types.ts:1098-1101": [{ "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }
   }
 }

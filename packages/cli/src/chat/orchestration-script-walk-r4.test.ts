@@ -17,6 +17,7 @@ import { FakeLaneLauncher, RUN_A, RUN_B, TEST_ROSTER } from "./orchestration-scr
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { renderToolResultCard } from "./stream-records.js";
 import { chatNetworkNoneNotice, chatSandboxReceipt } from "./sandbox-policy.js";
+import { stoppedBy } from "./tui/stopped-call.test-helper.js";
 import { previewToolResult } from "./tui/tool-output-preview.js";
 import { failingHostResult, SANDBOX_UNAVAILABLE_REASON } from "./orchestration-script-walk-r4.test-helper.js";
 
@@ -165,7 +166,7 @@ describe("G5: the decline text matches the choices the script card shows", () =>
     expect(asked).toHaveLength(1);
     expect(asked[0]!.grants).toEqual([]);
     expect(decision.approved).toBe(false);
-    const { output } = previewToolResult({ id: "call-g5", name: tool.name, ok: false, content: null, error: decision.reason ?? "" });
+    const { output } = previewToolResult({ id: "call-g5", name: tool.name, ...stoppedBy("gate", decision.reason ?? "") });
     expect(output).toContain("you chose deny");
     // The script card offers once or deny; no session choice exists on it.
     expect(output).not.toMatch(/\bsession\b/u);

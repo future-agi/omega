@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
@@ -23,10 +23,11 @@ import { loadPersistedThemeFromConfig } from "./themes.js"; import { savePersist
  * session working and only durability is lost.
  *
  * `save` is a read-MERGE-write, per key: it re-reads the file at write time and only the keys the
- * caller passes (with currently-valid values) overwrite what is on disk. Two concurrent TUIs
- * therefore never revert each other's "(saved)" changes with a stale mount snapshot, and keys a
- * NEWER binary wrote (unknown to this one) round-trip untouched — sanitizing to the known
- * whitelist happens at the READ boundary (`load`), never destructively at the write boundary.
+ * caller passes (with currently-valid values) overwrite what is on disk; an own property set to
+ * `undefined` removes that key. Two concurrent TUIs therefore never revert each other's "(saved)"
+ * changes with a stale mount snapshot, and keys a NEWER binary wrote (unknown to this one)
+ * round-trip untouched — sanitizing to the known whitelist happens at the READ boundary (`load`),
+ * never destructively at the write boundary.
  */
 
 export interface TuiPreferences {
@@ -63,6 +64,31 @@ export interface TuiPreferences {
   readonly backgrounds?: Readonly<Record<string, "light" | "dark">>;
 }
 
+/** A partial preference update; an own property set to `undefined` removes that key. */
+export type TuiPreferencesPatch = {
+  readonly [Key in keyof TuiPreferences]?: TuiPreferences[Key] | undefined;
+};
+
+const TUI_PREFERENCE_KEYS = [
+  "theme",
+  "skin",
+  "indicator",
+  "vim",
+  "verbose",
+  "motion",
+  "progressGrouping",
+  "tips",
+  "hardwareCursor",
+  "backgrounds",
+] as const;
+type TuiPreferenceKey = typeof TUI_PREFERENCE_KEYS[number];
+
+function explicitlyClearedPreferences(prefs: TuiPreferencesPatch): readonly TuiPreferenceKey[] {
+  return TUI_PREFERENCE_KEYS.filter((key) =>
+    Object.prototype.hasOwnProperty.call(prefs, key) && prefs[key] === undefined,
+  );
+}
+
 export interface TuiPreferencesStore {
   /**
    * True when saves outlive this process (the file store). Receipts append "(saved)" ONLY when
@@ -72,11 +98,12 @@ export interface TuiPreferencesStore {
   readonly load: () => TuiPreferences;
   /**
    * Merge the given keys into the stored set (per-key last-writer-wins; see the module doc).
-   * Returns whether the save actually LANDED — the file store reports `false` when the write
-   * failed (unwritable home, disk full), so receipts key "(saved)" on the real outcome instead
-   * of the store type (finding 22: a swallowed write must never print "(saved)").
+   * An own property set to `undefined` explicitly removes that key instead of leaving its old
+   * value behind. Returns whether the save actually LANDED — the file store reports `false` when
+   * the write failed (unwritable home, disk full), so receipts key "(saved)" on the real outcome
+   * instead of the store type (finding 22: a swallowed write must never print "(saved)").
    */
-  readonly save: (prefs: TuiPreferences) => boolean;
+  readonly save: (prefs: TuiPreferencesPatch) => boolean;
 }
 
 /** The durable preferences file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -157,7 +184,7 @@ export function fileTuiPreferencesStore(
   const readRaw = (): Record<string, unknown> => {
     try {
       if (!existsSync(filePath)) return {};
-      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+      const parsed = readJsonFileSync(filePath);
       return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)
         : {};
@@ -187,12 +214,20 @@ export function fileTuiPreferencesStore(
         // Read-merge-write: re-read the CURRENT file so another session's save between this
         // session's mount and now is kept — only the keys being saved are overwritten.
         const sanitized = sanitizeTuiPreferences(prefs);
+        const cleared = explicitlyClearedPreferences(prefs);
+        if (cleared.includes("theme")) {
+          // The theme has a second persisted source. Clear it before writing preferences so a
+          // restart cannot immediately resurrect the value from ~/.omega/config.json.
+          const clearedTheme = savePersistedThemeToConfig(undefined, omegaDirEnv);
+          if (!clearedTheme.ok) return false;
+        }
         // App persistence passes the complete in-memory preference set. Do not turn a launch-only
         // OMEGA_THEME value into a durable choice when another preference is saved.
         const persisted = launchThemeOverride !== undefined && sanitized.theme === launchThemeOverride
           ? Object.fromEntries(Object.entries(sanitized).filter(([key]) => key !== "theme")) as TuiPreferences
           : sanitized;
         const next = { ...readRaw(), ...persisted };
+        for (const key of cleared) delete next[key];
         ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
         if (persisted.theme !== undefined) {
@@ -216,7 +251,9 @@ export function memoryTuiPreferencesStore(initial: TuiPreferences = {}): TuiPref
     load: () => prefs,
     save: (next) => {
       // Same merge contract as the file store, so tests exercise the real semantics.
-      prefs = { ...prefs, ...sanitizeTuiPreferences(next) };
+      const merged = { ...prefs, ...sanitizeTuiPreferences(next) };
+      for (const key of explicitlyClearedPreferences(next)) delete merged[key];
+      prefs = merged;
       return true;
     },
   };
@@ -290,3 +327,6 @@ export function noColorThemeNotice(name: string): string {
 
 /** The chat config's vim preference, for {@link seedTuiAppearance}'s `configVim` (OT-FIX-TUI-2). */
 export { readChatConfigVimPreference } from "./display-preferences.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";

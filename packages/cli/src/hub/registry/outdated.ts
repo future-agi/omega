@@ -15,7 +15,7 @@
  * registry named only in the lock is asked anonymously unless you logged in to that very registry.
  * A lock is a file anyone can commit to a repository you clone, so it never chooses where a token goes.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { matchBlocked, refreshBlocklist, type Blocklist } from "./blocklist.js";
 import { NOT_ADMITTED, RegistryClient, RegistryError, RegistryMoved, entryPath, versionPath, type RegistryEntry, type RegistryVersion } from "./client.js";
@@ -78,7 +78,7 @@ async function currentEntry(client: RegistryClient, report: Report, list: Blockl
   let ref: HubRef = report.ref;
   for (let hop = 0; hop < 2; hop += 1) {
     try {
-      return { ref, entry: await client.json<RegistryEntry>(entryPath(ref.publisher, ref.name)) };
+      return { ref, entry: await client.json<RegistryEntry>(entryPath(ref.publisher, ref.name), isEntry) };
     } catch (error) {
       if (error instanceof RegistryMoved && hop === 0) {
         const moved = parseHubRef(`hub:${error.movedTo}`);
@@ -97,7 +97,7 @@ async function currentEntry(client: RegistryClient, report: Report, list: Blockl
       if (error instanceof RegistryError && (error.status === 410 || (error.status === 404 && error.code !== NOT_ADMITTED))) {
         report.bad = true;
         const stone = (error.body.tombstone ?? {}) as { category?: string; at?: string };
-        report.notes.push(error.status === 410 ? `removed from the Omega Hub (${stone.category ?? "removed"}${stone.at ? `, ${cutShaped(stone.at, 10, DATE_SHAPE)}` : ""})` : "no longer on the registry");
+        report.notes.push(error.status === 410 ? `removed from the Omega Hub (${stone.category ?? "removed"}${typeof stone.at === "string" ? `, ${cutShaped(stone.at, 10, DATE_SHAPE)}` : ""})` : "no longer on the registry");
         return null;
       }
       throw error;
@@ -118,7 +118,7 @@ async function checkOne(client: RegistryClient, report: Report, list: Blocklist,
   const latest = current.entry.latestVersion;
   if (latest && compareVersions(latest, report.ref.version) > 0) report.notes.push(`newer version ${latest} (not installed; omega hub add ${formatRef(current.ref, latest)})`);
   try {
-    const meta = await client.json<RegistryVersion>(versionPath(current.ref.publisher, current.ref.name, report.ref.version));
+    const meta = await client.json<RegistryVersion>(versionPath(current.ref.publisher, current.ref.name, report.ref.version), isVersion);
     if (meta.status === "yanked") {
       report.bad = true;
       report.notes.push(`yanked: ${meta.yankedReason ?? "no reason given"}`);
@@ -213,7 +213,7 @@ export async function outdatedCommand(options: { fix: boolean }, io: OutdatedIo)
     }
     const temp = `${lockPath}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(lock, null, 2)}\n`);
-    renameSync(temp, lockPath);
+    replaceFileSync(temp, lockPath);
   } else if (moved.length > 0) out("Run omega hub outdated --fix to point the lock at the moved references (it never upgrades).\n");
   const bad = reports.filter((report) => report.bad).length;
   if (bad > 0) out(`${bad} of ${reports.length} hub: entr${reports.length === 1 ? "y needs" : "ies need"} attention: a yanked or removed version stays on disk until you replace it; omega hub run refuses a removed one.\n`);
@@ -226,3 +226,8 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
 import { outsideLines } from "../../consent-text.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../../replace-file.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isEntry, isVersion } from "./answers.js";

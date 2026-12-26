@@ -87,7 +87,7 @@ describe("ModelPicker model-list filter", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toMatch(/pick a model · \d+ models/);
-      expect(f).toContain("/ filter");
+      expect(f).toContain("type to filter");
     });
     stdin.write("/");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
@@ -180,7 +180,7 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
       />
     );
     stdin.write("\r"); // open Google's model list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Google — pick a model"));
     const paint = stdout.write;
     let typed = false;
     stdout.write = (frame: string) => {
@@ -211,7 +211,7 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
       <ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} onCancel={onCancel} />
     );
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Google — pick a model"));
     return { ...view, onSelectModel, onCancel };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));

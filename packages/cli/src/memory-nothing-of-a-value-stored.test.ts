@@ -137,10 +137,14 @@ function expectNothingOfAValue(label: string, text: string, json: unknown = pars
   if (json !== undefined) expect(findingKeysOutsideKindAndLocation(json), label).toEqual([]);
 }
 
+const TRAJECTORIES = /(?:^|\/)trajectories\.jsonl$/;
+
 /** The conversation as typed: where a value may appear as the message itself, and only there. */
 const CONVERSATION_AS_TYPED: readonly { readonly file: RegExp; readonly isMessage: (at: readonly (string | number)[]) => boolean }[] = [
   { file: /^\.omega\/chat-sessions\.v2\/records\/[^/]+\.json$/, isMessage: (at) => at.length === 4 && at[0] === "metadata" && at[1] === "transcript" && typeof at[2] === "number" && at[3] === "content" },
   { file: /^\.omega\/chat-input-history\.jsonl$/, isMessage: (at) => at.length === 2 && typeof at[0] === "number" && at[1] === "text" },
+  // The record of a past turn: what was asked, and the lessons made from it. Keys are masked there; other text stays as typed.
+  { file: TRAJECTORIES, isMessage: (at) => typeof at[0] === "number" && (at.length === 2 && at[1] === "goal" || at.length === 3 && at[1] === "lessons") },
   // The session picker's label: the first message as typed, one bounded line (erasure drops the row with the record).
   { file: /^\.omega\/chat-sessions\.v2\/index\.json$/, isMessage: (at) => at.length === 3 && at[0] === "entries" && typeof at[1] === "number" && at[2] === "firstMessage" }
 ];
@@ -164,7 +168,7 @@ function expectNoFileHoldsAValue(roots: readonly string[]): string[] {
       const relative = path.relative(root, file);
       seen.push(relative);
       const text = readFileSync(file).toString("latin1");
-      const json = parsed(readFileSync(file, "utf8"), file.endsWith("chat-input-history.jsonl"));
+      const json = parsed(readFileSync(file, "utf8"), file.endsWith("chat-input-history.jsonl") || TRAJECTORIES.test(relative));
       const exception = CONVERSATION_AS_TYPED.find((entry) => entry.file.test(relative));
       if (exception === undefined) {
         expectNothingOfAValue(relative, text, json);
@@ -490,6 +494,11 @@ describe("every file omega chat leaves, after its writes, holds nothing of a val
     const files = expectNoFileHoldsAValue([place.workspace, place.home]);
     expect(files).toContain(path.join(".omega", "chat-memory.json"));
     expect(files).toContain(path.join(".omega", "chat-input-history.jsonl"));
+    // The record of the turn is as private as the chat itself.
+    const turns = filesUnder(place.workspace).concat(filesUnder(place.home)).filter((file) => TRAJECTORIES.test(file));
+    expect(turns).toHaveLength(1);
+    expect(statSync(turns[0]!).mode & 0o777).toBe(0o600);
+    expect(readFileSync(turns[0]!, "utf8")).toContain(BILL);
     expect(files.some((file) => CONVERSATION_AS_TYPED[0]!.file.test(file))).toBe(true);
   }, 90_000);
 });

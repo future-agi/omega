@@ -14,12 +14,14 @@ import {
   overlayBackendUnavailable,
   overlayProviderKey,
 } from "../../connect/model-registry-providers.js";
+import { currentRegistryFileProblem } from "../../connect/model-registry-problem.js";
 import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
 import { resolveOAuthProviderConfig } from "../../connect/providers.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { loadCustomProviders } from "../custom-providers/with-overlay.js";
+import { toolServerVariable } from "../taken-env-keys.js";
 import {
   isTuiClaudeCodeBackend,
   isTuiConnectVendor,
@@ -93,6 +95,50 @@ function resolveOneKeyGatewaySnapshot(env: NodeJS.ProcessEnv): LiveCredentialSna
 }
 
 /**
+ * Snapshot of the custom provider `id` (defined in ~/.omega/models.json, .omega/models.json, or providers.json).
+ * Undefined when there is none, and for a `bedrock` entry that leaves the built-in Bedrock in use.
+ */
+async function customProviderSnapshot(
+  id: string,
+  env: NodeJS.ProcessEnv,
+  read: ((path: string) => string) | undefined,
+): Promise<LiveCredentialSnapshot | undefined> {
+  const definition = loadCustomProviders(env, read).find(
+    (provider) => provider.id.toLowerCase() === id,
+  );
+  if (definition === undefined) return undefined;
+  const overlayKey =
+    definition.source === "models.json" &&
+    (definition.keyless === true || definition.credentialRef !== undefined)
+      ? await overlayProviderKey(definition, env)
+      : undefined;
+  const key =
+    overlayKey !== undefined && overlayKey.ok
+      ? overlayKey.key
+      : overlayKey === undefined
+        ? toolServerVariable(env, definition.apiKeyEnv)?.trim()
+        : undefined;
+  if ((overlayKey === undefined || overlayKey.ok) && (key || definition.keyless === true)) {
+    if (key !== undefined && key.length > 0) {
+      registerSafeSecrets([key]);
+    }
+    return {
+      present: true,
+      fingerprint: hashFingerprint([
+        "custom",
+        definition.id,
+        definition.baseUrl ?? "",
+        definition.keyless === true ? "keyless" : "keyed",
+        key ?? "",
+      ]),
+      source: "custom",
+    };
+  }
+  if (id === "bedrock" && overlayBackendUnavailable("bedrock", env) !== undefined) return undefined;
+  return { present: false, fingerprint: "none", source: "none" };
+}
+
+/**
  * Inspect current disk and environment credentials for `vendor` and return a secret-free
  * fingerprint representing the active credential material, following the exact source
  * precedence of `resolveConnectBackend`. Raw secrets are never returned.
@@ -100,7 +146,11 @@ function resolveOneKeyGatewaySnapshot(env: NodeJS.ProcessEnv): LiveCredentialSna
 export async function resolveLiveCredentialSnapshot(
   vendor: string,
   env: NodeJS.ProcessEnv = process.env,
-  options: { readonly readCustomProviders?: (path: string) => string } = {},
+  options: {
+    readonly readCustomProviders?: (path: string) => string;
+    /** The home of the vendor's saved key (key-homes.ts), when it is not the one that `env` names. */
+    readonly keyHome?: string;
+  } = {},
 ): Promise<LiveCredentialSnapshot> {
   const rawNormalized = vendor.trim().toLowerCase();
   if (!isCredentialCheckedVendor(rawNormalized)) {
@@ -110,6 +160,13 @@ export async function resolveLiveCredentialSnapshot(
     rawNormalized === "gateway" || rawNormalized === "future-agi" || rawNormalized === "bedrock"
       ? rawNormalized
       : (vendorForBackend(rawNormalized) ?? rawNormalized);
+
+  // `/model claude` runs on the provider the person added as `claude` (resolveTuiProviderRebind), so that provider's
+  // credential counts there, not Anthropic's. A session on Omega's own backend holds its main name, never `claude`.
+  if (normalized !== rawNormalized || rawNormalized === "future-agi") {
+    const added = await customProviderSnapshot(rawNormalized, env, options.readCustomProviders);
+    if (added !== undefined) return added;
+  }
 
   if (normalized === "gateway" || normalized === "future-agi") {
     const envBaseUrl = env["OMEGA_MODEL_BASE_URL"]?.trim();
@@ -141,7 +198,9 @@ export async function resolveLiveCredentialSnapshot(
   }
 
   if (isTuiConnectVendor(normalized)) {
-    const connectStore = new OmegaConnectStore({ env });
+    const connectStore = new OmegaConnectStore(
+      options.keyHome !== undefined ? { dir: options.keyHome } : { env },
+    );
     const loaded = await connectStore.load().catch(() => undefined);
     const connectCred = loaded?.credentials[normalized];
     const storedUsable =
@@ -172,16 +231,20 @@ export async function resolveLiveCredentialSnapshot(
       }
     }
 
-    // Tier 2: bare API key in environment variables (including vendor env aliases).
+    // Tier 2: bare API key in environment variables (including vendor env aliases). One under a name that other
+    // services use too (GOOGLE_API_KEY) comes after everything saved, as in `resolveConnectBackend`.
     const envKey = vendorEnvApiKey(normalized, env);
-    if (envKey !== undefined && envKey.value.trim().length > 0) {
+    const envSnapshot = (): LiveCredentialSnapshot | undefined => {
+      if (envKey === undefined || envKey.value.trim().length === 0) return undefined;
       registerSafeSecrets([envKey.value]);
       return {
         present: true,
         fingerprint: hashFingerprint(["connect-env", normalized, envKey.envVar, envKey.value]),
         source: "env",
       };
-    }
+    };
+    const ownEnvKey = envKey?.shared === true ? undefined : envSnapshot();
+    if (ownEnvKey !== undefined) return ownEnvKey;
 
     // Tier 3: zero-setup key file (`<store dir>/<vendor>.key` or alias key files).
     const fileKey = await readProviderKeyFile(
@@ -290,6 +353,9 @@ export async function resolveLiveCredentialSnapshot(
       // Best-effort fallback.
     }
 
+    const sharedEnvKey = envSnapshot(); // only a shared name is left here
+    if (sharedEnvKey !== undefined) return sharedEnvKey;
+
     // Tier 5: local keyless model servers (e.g. Ollama, LM Studio) — no API key required.
     const profile = VENDOR_PROFILES[normalized];
     if (profile?.keyless === true) {
@@ -313,7 +379,9 @@ export async function resolveLiveCredentialSnapshot(
 
   // Config-declared OAuth providers outside CONNECT_VENDORS (matches resolveConnectBackend).
   if (!(CONNECT_VENDORS as readonly string[]).includes(normalized)) {
-    const connectStore = new OmegaConnectStore({ env });
+    const connectStore = new OmegaConnectStore(
+      options.keyHome !== undefined ? { dir: options.keyHome } : { env },
+    );
     const loaded = await connectStore.load().catch(() => undefined);
     const configuredVendor = normalized as ConnectVendor;
     const stored = loaded?.credentials[configuredVendor];
@@ -356,43 +424,9 @@ export async function resolveLiveCredentialSnapshot(
     }
   }
 
-  // Custom provider (defined in ~/.omega/models.json, .omega/models.json, or providers.json).
   // Checked before built-in Bedrock so a custom provider named "bedrock" keeps custom invalidation semantics.
-  const definition = loadCustomProviders(env, options.readCustomProviders).find(
-    (provider) => provider.id.toLowerCase() === normalized,
-  );
-  if (definition !== undefined) {
-    const overlayKey =
-      definition.source === "models.json" &&
-      (definition.keyless === true || definition.credentialRef !== undefined)
-        ? await overlayProviderKey(definition, env)
-        : undefined;
-    const key =
-      overlayKey !== undefined && overlayKey.ok
-        ? overlayKey.key
-        : overlayKey === undefined
-          ? env[definition.apiKeyEnv]?.trim()
-          : undefined;
-    if ((overlayKey === undefined || overlayKey.ok) && (key || definition.keyless === true)) {
-      if (key !== undefined && key.length > 0) {
-        registerSafeSecrets([key]);
-      }
-      return {
-        present: true,
-        fingerprint: hashFingerprint([
-          "custom",
-          definition.id,
-          definition.baseUrl ?? "",
-          definition.keyless === true ? "keyless" : "keyed",
-          key ?? "",
-        ]),
-        source: "custom",
-      };
-    }
-    if (normalized !== "bedrock" || overlayBackendUnavailable("bedrock", env) === undefined) {
-      return { present: false, fingerprint: "none", source: "none" };
-    }
-  }
+  const custom = await customProviderSnapshot(normalized, env, options.readCustomProviders);
+  if (custom !== undefined) return custom;
 
   // Built-in AWS Bedrock route (`coreRouteProvider("bedrock", ...)` in backend-resolution.ts):
   // authenticates via AWS_BEARER_TOKEN_BEDROCK, AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, or ambient AWS profile/IAM.
@@ -430,6 +464,19 @@ export async function resolveLiveCredentialSnapshot(
   return { present: false, fingerprint: "none", source: "none" };
 }
 
+/** Whether a provider the person added has this id now. */
+function isAdded(
+  vendor: string,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly readCustomProviders?: (path: string) => string;
+  },
+): boolean {
+  return loadCustomProviders(options.env ?? process.env, options.readCustomProviders).some(
+    (provider) => provider.id.toLowerCase() === vendor.trim().toLowerCase(),
+  );
+}
+
 /**
  * Re-check stored/environment credentials before dispatching a live model turn so a removed,
  * signed-out, or replaced key is never reused silently from in-memory provider state.
@@ -438,14 +485,23 @@ export async function checkLiveCredentialBeforeTurn(options: {
   readonly vendor: string;
   readonly previousSnapshot: LiveCredentialSnapshot | undefined;
   readonly env?: NodeJS.ProcessEnv;
+  readonly keyHome?: string;
   readonly readCustomProviders?: (path: string) => string;
 }): Promise<LiveCredentialCheckResult> {
   const current = await resolveLiveCredentialSnapshot(options.vendor, options.env, {
+    ...(options.keyHome !== undefined ? { keyHome: options.keyHome } : {}),
     ...(options.readCustomProviders !== undefined
       ? { readCustomProviders: options.readCustomProviders }
       : {}),
   });
   if (!current.present) {
+    if (options.previousSnapshot?.source === "custom" && !isAdded(options.vendor, options)) {
+      // The resolver's own words; the message on screen names the way to go on. A models.json with a mistake may still list it.
+      const problem = currentRegistryFileProblem(options.vendor, {
+        env: options.env ?? process.env,
+      });
+      return { status: "removed", reason: problem ?? `unknown custom provider: ${options.vendor}` };
+    }
     return {
       status: "removed",
       reason: `Credentials for "${options.vendor}" were signed out or removed. Run /login ${options.vendor} or /model to choose another configured provider.`,

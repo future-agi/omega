@@ -22,7 +22,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about this SQLite database with SQL. " +
         `Revenue counts pending and shipped orders only.\n\n${schemaOf(db)}`,
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [runQuery(db)]
     },
     "Which product earns the most?"

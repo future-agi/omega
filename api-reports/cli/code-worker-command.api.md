@@ -38,6 +38,8 @@ export interface CodeWorkerCommandIo {
     // (undocumented)
     readonly signal?: AbortSignal;
     // (undocumented)
+    readonly stderr?: Pick<NodeJS.WriteStream, "write">;
+    // (undocumented)
     readonly stdin?: Pick<NodeJS.ReadStream, "on" | "once" | "resume" | "setEncoding">;
     // (undocumented)
     readonly stdout?: Pick<NodeJS.WriteStream, "write">;

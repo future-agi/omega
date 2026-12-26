@@ -106,9 +106,9 @@ Option and constructor validation: `packages/browser-tools-provider/src/index.ts
 
 <details><summary>Source</summary>
 
-Download size limit (`packages/browser-tools-provider/src/browser-downloads.ts:32`), tool availability (`packages/browser-tools-provider/src/index.ts:7477-7493`), delivery and cleanup (`packages/browser-tools-provider/src/index.ts:3510-3562`).
+Download size limit (`packages/browser-tools-provider/src/browser-downloads.ts:32`), tool availability (`packages/browser-tools-provider/src/index.ts:7504-7520`), delivery and cleanup (`packages/browser-tools-provider/src/index.ts:3510-3562`).
 
-Workspace validation: `packages/browser-tools-provider/src/workspace-binding.ts:4-28`; CDP scope: `packages/browser-tools-provider/src/index.ts:3203-3217`. Option types and constructor checks: `packages/browser-tools-provider/src/index.ts:380-386`, `packages/browser-tools-provider/src/index.ts:537-541`, `packages/browser-tools-provider/src/index.ts:1520-1560`. Attachment contract and validation: `packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61`; admission and failure handling: `packages/browser-tools-provider/src/index.ts:5665-5721`. Upload validation and final binding check: `packages/browser-tools-provider/src/index.ts:3383-3432`. The CLI's default resolver and its opt-out: `packages/cli/src/agent-platform-tools.ts:219-223`, `packages/cli/src/agent-platform-tools.ts:363-368`; its session store: `packages/cli/src/chat/browser-upload-attachments.ts:77-120`; the clear at the start of each turn: `packages/cli/src/chat/browser-upload-attachments.ts:180-199`.
+Workspace validation: `packages/browser-tools-provider/src/workspace-binding.ts:4-28`; CDP scope: `packages/browser-tools-provider/src/index.ts:3203-3217`. Option types and constructor checks: `packages/browser-tools-provider/src/index.ts:380-386`, `packages/browser-tools-provider/src/index.ts:537-541`, `packages/browser-tools-provider/src/index.ts:1520-1560`. Attachment contract and validation: `packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61`; admission and failure handling: `packages/browser-tools-provider/src/index.ts:5665-5721`. Upload validation and final binding check: `packages/browser-tools-provider/src/index.ts:3383-3432`. The CLI's default resolver and its opt-out: `packages/cli/src/agent-platform-tools.ts:219-230`, `packages/cli/src/agent-platform-tools.ts:374-379`; its session store: `packages/cli/src/chat/browser-upload-attachments.ts:180-389`; the clear at the start of each turn: `packages/cli/src/chat/browser-upload-attachments.ts:450-470`.
 
 The consequential-approval gate: the option types (`packages/browser-tools-provider/src/consequential-action.ts:102-115`), the word list (`packages/browser-tools-provider/src/consequential-action.ts:12-14`), `consequentialReason` (`packages/browser-tools-provider/src/consequential-action.ts:88-100`), the facts the page reports (`packages/browser-tools-provider/src/consequential-action.ts:147-199`), the focus read and the focus-moving chord rule (`packages/browser-tools-provider/src/consequential-action.ts:201-282`), and the checks and the one question (`packages/browser-tools-provider/src/index.ts:9935-10244`).
 
@@ -241,7 +241,7 @@ a browser without it: Signed out
 
 <details><summary>Source</summary>
 
-`storageState()` (`packages/browser-tools-provider/src/index.ts:5088-5108`); your context options reach the launched browser's new context, after the defaults (`packages/browser-tools-provider/src/index.ts:1586-1590`, `packages/browser-tools-provider/src/index.ts:5974-5988`); an attached browser's first context is adopted (`packages/browser-tools-provider/src/index.ts:5768-5784`, `packages/browser-tools-provider/src/index.ts:5775-5776`); a session's injected state replaces yours (`packages/browser-tools-provider/src/index.ts:5974-5977`).
+`storageState()` (`packages/browser-tools-provider/src/index.ts:5113-5133`); your context options reach the launched browser's new context, after the defaults (`packages/browser-tools-provider/src/index.ts:1586-1590`, `packages/browser-tools-provider/src/index.ts:5974-5988`); an attached browser's first context is adopted (`packages/browser-tools-provider/src/index.ts:5768-5784`, `packages/browser-tools-provider/src/index.ts:5775-5776`); a session's injected state replaces yours (`packages/browser-tools-provider/src/index.ts:5974-5977`).
 
 </details>
 
@@ -370,7 +370,7 @@ screenshotFullPage false: viewport 800x600, no context image
 
 <details><summary>Source</summary>
 
-The caps and their bounds (`packages/browser-tools-provider/src/index.ts:316-322`, `packages/browser-tools-provider/src/index.ts:1591-1626`, `packages/browser-tools-provider/src/index.ts:8670-8689`); the text cut (`packages/browser-tools-provider/src/index.ts:9707-9712`); how a cell is cut and the tables are counted (`packages/browser-tools-provider/src/index.ts:9034-9066`, `packages/browser-tools-provider/src/index.ts:9247-9265`); the screenshot and why a large one is not sent (`packages/browser-tools-provider/src/index.ts:6144-6185`, `packages/browser-tools-provider/src/index.ts:4529-4536`); the image sent to the model (`packages/browser-tools-provider/src/index.ts:6695-6798`). HTML only when a snapshot asks for it, and the per-call caps (`packages/browser-tools-provider/src/index.ts:4385`, `packages/browser-tools-provider/src/index.ts:4417-4438`, `packages/browser-tools-provider/src/index.ts:4494-4508`, `packages/browser-tools-provider/src/index.ts:7060-7074`).
+The caps and their bounds (`packages/browser-tools-provider/src/index.ts:316-322`, `packages/browser-tools-provider/src/index.ts:1591-1626`, `packages/browser-tools-provider/src/index.ts:8670-8689`); the text cut (`packages/browser-tools-provider/src/index.ts:9707-9712`); how a cell is cut and the tables are counted (`packages/browser-tools-provider/src/index.ts:9034-9066`, `packages/browser-tools-provider/src/index.ts:9247-9265`); the screenshot and why a large one is not sent (`packages/browser-tools-provider/src/index.ts:6144-6185`, `packages/browser-tools-provider/src/index.ts:4529-4536`); the image sent to the model (`packages/browser-tools-provider/src/index.ts:6722-6825`). HTML only when a snapshot asks for it, and the per-call caps (`packages/browser-tools-provider/src/index.ts:4385`, `packages/browser-tools-provider/src/index.ts:4417-4438`, `packages/browser-tools-provider/src/index.ts:4494-4508`, `packages/browser-tools-provider/src/index.ts:7060-7074`).
 
 </details>
 
@@ -479,7 +479,7 @@ https://example.com/pricing: Browser allowed origins must be exact credential-fr
 
 Egress network overrides and defaults (`packages/browser-tools-provider/src/index.ts:3144-3150`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:202-217`, `packages/browser-tools-provider/src/egress-proxy-upstream.ts:132-136`).
 
-The boundary and its error (`packages/browser-tools-provider/src/index.ts:417-444`, `packages/browser-tools-provider/src/index.ts:1081-1116`); canonicalisation (`packages/browser-tools-provider/src/index.ts:7616-7647`); `open` checks before it navigates (`packages/browser-tools-provider/src/index.ts:1682-1687`). Every request of a launched browser goes through the egress proxies, its own requests through the second (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/index.ts:3138-3201`), which refuse a request or a tunnel to another origin before connecting (`packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:437-441`) and forward allowed traffic through your proxy, read from your options or refused (`packages/browser-tools-provider/src/browser-caller-proxy.ts:99-163`, `packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`), minus its bypass list (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:261-302`); your proxy switches are taken off Chromium's command line (`packages/browser-tools-provider/src/browser-caller-proxy.ts:174-199`); an attached Chromium is checked browser-wide over CDP (`packages/browser-tools-provider/src/index.ts:2119-2146`). The launch options also keep WebRTC on proxied connections, under both switch names in Chromium (`packages/browser-tools-provider/src/browser-caller-proxy.ts:174-199`, `packages/browser-tools-provider/src/webrtc-boundary.ts:23-32`), and an `ignoreDefaultArgs` that would drop them is refused (`packages/browser-tools-provider/src/browser-caller-proxy.ts:45-74`, `packages/browser-tools-provider/src/index.ts:5952-5954`); an attached Chromium's command line, or else the launch arguments its embedder vouches for, is read and checked first: the WebRTC switches, then one proxy for every host (`packages/browser-tools-provider/src/index.ts:2128-2136`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:74-83`, `packages/browser-tools-provider/src/webrtc-boundary.ts:46-64`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:34-54`); only a function passed to the constructor is an attestation (`packages/browser-tools-provider/src/index.ts:1544-1546`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:89-99`), and WebKit is refused before anything starts (`packages/browser-tools-provider/src/index.ts:5949`). One secret per launch (`packages/browser-tools-provider/src/index.ts:3156-3159`), which a page's interceptor answers the proxy's challenge with (`packages/browser-tools-provider/src/index.ts:2067-2112`), gets a request through the proxies, and anything else gets `407` (`packages/browser-tools-provider/src/origin-policy-proxy.ts:267-277`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:235-244`). The proxy variables and `NO_PROXY` (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:47-94`, `packages/browser-tools-provider/src/egress-proxy-upstream.ts:196-201`); one scope per attached browser, named by the address Playwright connects to and quoted without its credentials, path or query (`packages/browser-tools-provider/src/cdp-endpoint-scope.ts:51-176`, `packages/browser-tools-provider/src/index.ts:3203-3217`), also across the processes that share the state directory, through one lock file per browser whose entries of a process that is gone are dropped (`packages/browser-tools-provider/src/cdp-endpoint-lockfile.ts:218-267`, `packages/browser-tools-provider/src/cdp-endpoint-lockfile.ts:197-201`).
+The boundary and its error (`packages/browser-tools-provider/src/index.ts:417-444`, `packages/browser-tools-provider/src/index.ts:1081-1116`); canonicalisation (`packages/browser-tools-provider/src/index.ts:7643-7674`); `open` checks before it navigates (`packages/browser-tools-provider/src/index.ts:1682-1687`). Every request of a launched browser goes through the egress proxies, its own requests through the second (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/index.ts:3138-3201`), which refuse a request or a tunnel to another origin before connecting (`packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:437-441`) and forward allowed traffic through your proxy, read from your options or refused (`packages/browser-tools-provider/src/browser-caller-proxy.ts:99-163`, `packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`), minus its bypass list (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:261-302`); your proxy switches are taken off Chromium's command line (`packages/browser-tools-provider/src/browser-caller-proxy.ts:174-199`); an attached Chromium is checked browser-wide over CDP (`packages/browser-tools-provider/src/index.ts:2119-2146`). The launch options also keep WebRTC on proxied connections, under both switch names in Chromium (`packages/browser-tools-provider/src/browser-caller-proxy.ts:174-199`, `packages/browser-tools-provider/src/webrtc-boundary.ts:23-32`), and an `ignoreDefaultArgs` that would drop them is refused (`packages/browser-tools-provider/src/browser-caller-proxy.ts:45-74`, `packages/browser-tools-provider/src/index.ts:5952-5954`); an attached Chromium's command line, or else the launch arguments its embedder vouches for, is read and checked first: the WebRTC switches, then one proxy for every host (`packages/browser-tools-provider/src/index.ts:2128-2136`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:74-83`, `packages/browser-tools-provider/src/webrtc-boundary.ts:46-64`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:34-54`); only a function passed to the constructor is an attestation (`packages/browser-tools-provider/src/index.ts:1544-1546`, `packages/browser-tools-provider/src/attached-chromium-boundary.ts:89-99`), and WebKit is refused before anything starts (`packages/browser-tools-provider/src/index.ts:5949`). One secret per launch (`packages/browser-tools-provider/src/index.ts:3156-3159`), which a page's interceptor answers the proxy's challenge with (`packages/browser-tools-provider/src/index.ts:2067-2112`), gets a request through the proxies, and anything else gets `407` (`packages/browser-tools-provider/src/origin-policy-proxy.ts:267-277`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:235-244`). The proxy variables and `NO_PROXY` (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:47-94`, `packages/browser-tools-provider/src/egress-proxy-upstream.ts:196-201`); one scope per attached browser, named by the address Playwright connects to and quoted without its credentials, path or query (`packages/browser-tools-provider/src/cdp-endpoint-scope.ts:51-176`, `packages/browser-tools-provider/src/index.ts:3203-3217`), also across the processes that share the state directory, through one lock file per browser whose entries of a process that is gone are dropped (`packages/browser-tools-provider/src/cdp-endpoint-lockfile.ts:218-267`, `packages/browser-tools-provider/src/cdp-endpoint-lockfile.ts:197-201`).
 
 </details>
 
@@ -551,7 +551,7 @@ task-b opens https://example.com/: refused, Browser egress is unavailable until 
 
 <details><summary>Source</summary>
 
-The session's list, bound once (`packages/browser-tools-provider/src/index.ts:4678-4694`); it replaces the provider's list for that session (`packages/browser-tools-provider/src/index.ts:2262-2276`); the check before any page is used, which `open` makes after its URL check (`packages/browser-tools-provider/src/index.ts:2282-2290`, `packages/browser-tools-provider/src/index.ts:5751-5753`, `packages/browser-tools-provider/src/index.ts:1682-1687`); the session's own browser (`packages/browser-tools-provider/src/index.ts:5837-5881`).
+The session's list, bound once (`packages/browser-tools-provider/src/index.ts:4678-4694`); it replaces the provider's list for that session (`packages/browser-tools-provider/src/index.ts:2262-2276`); the check before any page is used, which `open` makes after its URL check (`packages/browser-tools-provider/src/index.ts:2282-2290`, `packages/browser-tools-provider/src/index.ts:5751-5753`, `packages/browser-tools-provider/src/index.ts:1682-1687`); the session's own browser (`packages/browser-tools-provider/src/index.ts:5862-5906`).
 
 </details>
 
@@ -583,7 +583,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
       id: "reader",
       name: "Reader",
       instructions: "Open the page and summarise it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     `Summarise ${site}`,
@@ -616,7 +616,7 @@ pending requests: browser_open (Browser use needs a grant.)
 
 <details><summary>Source</summary>
 
-How the tools are wrapped (`packages/browser-tools-provider/src/index.ts:7556-7566`); the grant check (`packages/core/src/permissions.ts:865-911`). Only the tool builders read the two options (`packages/browser-tools-provider/src/index.ts:6617-6626`); the governed agent builds its tools without them (`packages/browser-tools-provider/src/governed-agent.ts:286-290`).
+How the tools are wrapped (`packages/browser-tools-provider/src/index.ts:7556-7566`); the grant check (`packages/core/src/permissions.ts:865-911`). Only the tool builders read the two options (`packages/browser-tools-provider/src/index.ts:6644-6653`); the governed agent builds its tools without them (`packages/browser-tools-provider/src/governed-agent.ts:286-290`).
 
 </details>
 
@@ -660,7 +660,7 @@ browser still running after close(): true
 
 <details><summary>Source</summary>
 
-The attach options and the check at construction (`packages/browser-tools-provider/src/index.ts:577-592`, `packages/browser-tools-provider/src/index.ts:1532-1543`); attaching adopts the browser's first context and page (`packages/browser-tools-provider/src/index.ts:5768-5784`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4610-4618`).
+The attach options and the check at construction (`packages/browser-tools-provider/src/index.ts:577-592`, `packages/browser-tools-provider/src/index.ts:1532-1543`); attaching adopts the browser's first context and page (`packages/browser-tools-provider/src/index.ts:5768-5784`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4635-4643`).
 
 </details>
 
@@ -749,7 +749,7 @@ The test also restores each of the two tabs as the active one, and checks that a
 
 <details><summary>Source</summary>
 
-The option and the check at construction (`packages/browser-tools-provider/src/index.ts:593-602`, `packages/browser-tools-provider/src/index.ts:1548-1553`); `bindSession` (`packages/browser-tools-provider/src/index.ts:4646-4649`); the attachment, which never launches a browser (`packages/browser-tools-provider/src/index.ts:5788-5829`); tab ids, the callbacks and the restore (`packages/browser-tools-provider/src/index.ts:6005-6082`); a closed client (`packages/browser-tools-provider/src/index.ts:4587-4594`, `packages/browser-tools-provider/src/index.ts:5791-5793`).
+The option and the check at construction (`packages/browser-tools-provider/src/index.ts:593-602`, `packages/browser-tools-provider/src/index.ts:1548-1553`); `bindSession` (`packages/browser-tools-provider/src/index.ts:4671-4674`); the attachment, which never launches a browser (`packages/browser-tools-provider/src/index.ts:5788-5829`); tab ids, the callbacks and the restore (`packages/browser-tools-provider/src/index.ts:6030-6107`); a closed client (`packages/browser-tools-provider/src/index.ts:4587-4594`, `packages/browser-tools-provider/src/index.ts:5791-5793`).
 
 </details>
 
@@ -796,7 +796,7 @@ with vncEndpoint: canVnc true, vncEndpoint {"host":"127.0.0.1","novncPort":6080,
 
 <details><summary>Source</summary>
 
-`canVnc` and `vncEndpoint` (`packages/browser-tools-provider/src/index.ts:4696-4732`).
+`canVnc` and `vncEndpoint` (`packages/browser-tools-provider/src/index.ts:4721-4757`).
 
 </details>
 
@@ -877,7 +877,7 @@ pages open in alice's container: http://127.0.0.1:<port>/
 
 <details><summary>Source</summary>
 
-The resolver's contract (`packages/browser-tools-provider/src/index.ts:351-378`); a resolver or a bound storage state makes the page per session (`packages/browser-tools-provider/src/index.ts:5755-5764`); attaching, and the fallback (`packages/browser-tools-provider/src/index.ts:5831-5928`); `canVnc` and `vncEndpoint` read `peek` (`packages/browser-tools-provider/src/index.ts:4696-4723`); `close()` (`packages/browser-tools-provider/src/index.ts:4610-4618`).
+The resolver's contract (`packages/browser-tools-provider/src/index.ts:351-378`); a resolver or a bound storage state makes the page per session (`packages/browser-tools-provider/src/index.ts:5755-5764`); attaching, and the fallback (`packages/browser-tools-provider/src/index.ts:5831-5928`); `canVnc` and `vncEndpoint` read `peek` (`packages/browser-tools-provider/src/index.ts:4721-4748`); `close()` (`packages/browser-tools-provider/src/index.ts:4635-4643`).
 
 </details>
 
@@ -943,7 +943,7 @@ alice: Signed in as alice
 
 <details><summary>Source</summary>
 
-When the option applies (`packages/browser-tools-provider/src/index.ts:5755-5764`); a fresh browser per session and the state it starts with (`packages/browser-tools-provider/src/index.ts:5871-5880`, `packages/browser-tools-provider/src/index.ts:5974-5977`); the state added to a container (`packages/browser-tools-provider/src/index.ts:5918-5920`, `packages/browser-tools-provider/src/index.ts:6084-6106`).
+When the option applies (`packages/browser-tools-provider/src/index.ts:5755-5764`); a fresh browser per session and the state it starts with (`packages/browser-tools-provider/src/index.ts:5871-5880`, `packages/browser-tools-provider/src/index.ts:5974-5977`); the state added to a container (`packages/browser-tools-provider/src/index.ts:5943-5945`, `packages/browser-tools-provider/src/index.ts:6084-6106`).
 
 </details>
 
@@ -1154,7 +1154,7 @@ text kept: 500 by the provider's cap, 2000 with maxTextChars 2000
 
 <details><summary>Source</summary>
 
-Each tool and the method it calls (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6617-6626`, `packages/browser-tools-provider/src/index.ts:6800-6900`, `packages/browser-tools-provider/src/index.ts:6901-6934`, `packages/browser-tools-provider/src/index.ts:7043-7098`, `packages/browser-tools-provider/src/index.ts:7163`, `packages/browser-tools-provider/src/index.ts:7242`, `packages/browser-tools-provider/src/index.ts:7285`, `packages/browser-tools-provider/src/index.ts:7314`, `packages/browser-tools-provider/src/index.ts:7317-7467`); the input types (`packages/browser-tools-provider/src/index.ts:705-883`); `open`, its `waitUntil` default and its timeout (`packages/browser-tools-provider/src/index.ts:1682-1716`); `click` and `waitFor` pass `timeoutMs` to Playwright (`packages/browser-tools-provider/src/index.ts:3301-3335`, `packages/browser-tools-provider/src/index.ts:3831-3872`); each action's result takes its `includeScreenshot` (`packages/browser-tools-provider/src/index.ts:4347-4350`, `packages/browser-tools-provider/src/index.ts:4471`); the snapshot's own caps and the accessibility tree (`packages/browser-tools-provider/src/index.ts:4410-4438`); the requested detail (`packages/browser-tools-provider/src/index.ts:6695-6798`); the query tools' results (`packages/browser-tools-provider/src/dom-query.ts:96-110`, `packages/browser-tools-provider/src/site-links.ts:43-52`, `packages/browser-tools-provider/src/record-read.ts:30-39`, `packages/browser-tools-provider/src/table-aggregate.ts:9`, `packages/browser-tools-provider/src/table-aggregate.ts:136-152`); the tab methods, `currentUrl`, `bindSession` and `close` (`packages/browser-tools-provider/src/index.ts:5299-5502`, `packages/browser-tools-provider/src/index.ts:4855-4863`, `packages/browser-tools-provider/src/index.ts:4646-4676`, `packages/browser-tools-provider/src/index.ts:4573-4583`); `storageState` and `dispatchInput` (`packages/browser-tools-provider/src/index.ts:5088-5108`, `packages/browser-tools-provider/src/index.ts:5278-5290`, `packages/browser-tools-provider/src/cdp-takeover.ts:87-105`); the tab descriptor (`packages/browser-tools-provider/src/browser-tab-manager.ts:29-33`); stopping a stream (`packages/browser-tools-provider/src/index.ts:4846-4853`, `packages/browser-tools-provider/src/index.ts:5268-5276`); `beginTaskEvidence` (`packages/browser-tools-provider/src/index.ts:5520-5529`); the address bar and history buttons, which take no lock, and their error (`packages/browser-tools-provider/src/index.ts:5504-5507`, `packages/browser-tools-provider/src/index.ts:5458-5502`, `packages/browser-tools-provider/src/browser-tab-manager.ts:143-146`, `packages/browser-tools-provider/src/browser-tab-manager.ts:201-242`); the page reads (`packages/browser-tools-provider/src/index.ts:4931-4956`, `packages/browser-tools-provider/src/index.ts:5071-5086`, `packages/browser-tools-provider/src/index.ts:5112-5122`, `packages/browser-tools-provider/src/index.ts:6144-6185`); the recovery sentence and its 12 controls (`packages/browser-tools-provider/src/index.ts:329`, `packages/browser-tools-provider/src/index.ts:4320-4344`).
+Each tool and the method it calls (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6644-6653`, `packages/browser-tools-provider/src/index.ts:6800-6900`, `packages/browser-tools-provider/src/index.ts:6901-6934`, `packages/browser-tools-provider/src/index.ts:7043-7098`, `packages/browser-tools-provider/src/index.ts:7163`, `packages/browser-tools-provider/src/index.ts:7242`, `packages/browser-tools-provider/src/index.ts:7285`, `packages/browser-tools-provider/src/index.ts:7314`, `packages/browser-tools-provider/src/index.ts:7317-7467`); the input types (`packages/browser-tools-provider/src/index.ts:705-883`); `open`, its `waitUntil` default and its timeout (`packages/browser-tools-provider/src/index.ts:1707-1741`); `click` and `waitFor` pass `timeoutMs` to Playwright (`packages/browser-tools-provider/src/index.ts:3301-3335`, `packages/browser-tools-provider/src/index.ts:3856-3897`); each action's result takes its `includeScreenshot` (`packages/browser-tools-provider/src/index.ts:4372-4375`, `packages/browser-tools-provider/src/index.ts:4496`); the snapshot's own caps and the accessibility tree (`packages/browser-tools-provider/src/index.ts:4410-4438`); the requested detail (`packages/browser-tools-provider/src/index.ts:6722-6825`); the query tools' results (`packages/browser-tools-provider/src/dom-query.ts:96-110`, `packages/browser-tools-provider/src/site-links.ts:43-52`, `packages/browser-tools-provider/src/record-read.ts:30-39`, `packages/browser-tools-provider/src/table-aggregate.ts:9`, `packages/browser-tools-provider/src/table-aggregate.ts:136-152`); the tab methods, `currentUrl`, `bindSession` and `close` (`packages/browser-tools-provider/src/index.ts:5299-5502`, `packages/browser-tools-provider/src/index.ts:4855-4863`, `packages/browser-tools-provider/src/index.ts:4646-4676`, `packages/browser-tools-provider/src/index.ts:4598-4608`); `storageState` and `dispatchInput` (`packages/browser-tools-provider/src/index.ts:5113-5133`, `packages/browser-tools-provider/src/index.ts:5303-5315`, `packages/browser-tools-provider/src/cdp-takeover.ts:87-105`); the tab descriptor (`packages/browser-tools-provider/src/browser-tab-manager.ts:29-33`); stopping a stream (`packages/browser-tools-provider/src/index.ts:4871-4878`, `packages/browser-tools-provider/src/index.ts:5268-5276`); `beginTaskEvidence` (`packages/browser-tools-provider/src/index.ts:5545-5554`); the address bar and history buttons, which take no lock, and their error (`packages/browser-tools-provider/src/index.ts:5504-5507`, `packages/browser-tools-provider/src/index.ts:5458-5502`, `packages/browser-tools-provider/src/browser-tab-manager.ts:143-146`, `packages/browser-tools-provider/src/browser-tab-manager.ts:201-242`); the page reads (`packages/browser-tools-provider/src/index.ts:4931-4956`, `packages/browser-tools-provider/src/index.ts:5071-5086`, `packages/browser-tools-provider/src/index.ts:5137-5147`, `packages/browser-tools-provider/src/index.ts:6144-6185`); the recovery sentence and its 12 controls (`packages/browser-tools-provider/src/index.ts:329`, `packages/browser-tools-provider/src/index.ts:4345-4369`).
 
 </details>
 
@@ -1235,7 +1235,7 @@ click Save after unlockAgentInput(): clicked Save
 
 <details><summary>Source</summary>
 
-The lock and the check each tool method makes first (`packages/browser-tools-provider/src/index.ts:4734-4792`, `packages/browser-tools-provider/src/index.ts:1682-1684`, `packages/browser-tools-provider/src/index.ts:3301-3303`); `snapshot` checks the lock before it reads the page (`packages/browser-tools-provider/src/index.ts:4356-4360`, `packages/browser-tools-provider/src/index.ts:4375-4383`); `handleDialog` and the list and activate tab tools check it first too (`packages/browser-tools-provider/src/index.ts:2716-2718`, `packages/browser-tools-provider/src/index.ts:6835-6876`); evidence is refused while locked (`packages/browser-tools-provider/src/index.ts:4963-4966`); the error `snapshot` and evidence capture throw while locked, and its exported code (`packages/browser-tools-provider/src/browser-error-codes.ts:35`, `packages/browser-tools-provider/src/browser-error-codes.ts:45-55`, `packages/browser-tools-provider/src/index.ts:4-6`); the stale-ref error (`packages/browser-tools-provider/src/index.ts:306`, `packages/browser-tools-provider/src/index.ts:4811-4828`); `close()` and a disconnect release the lock (`packages/browser-tools-provider/src/index.ts:4629`, `packages/browser-tools-provider/src/index.ts:5186`); the methods a person drives make no such check (`packages/browser-tools-provider/src/index.ts:5285-5290`, `packages/browser-tools-provider/src/index.ts:5458-5465`, `packages/browser-tools-provider/src/index.ts:5467-5490`); the session layer takes the lock for a take-over (`packages/browser-tools-provider/src/session-provider.ts:1375-1379`).
+The lock and the check each tool method makes first (`packages/browser-tools-provider/src/index.ts:4734-4792`, `packages/browser-tools-provider/src/index.ts:1682-1684`, `packages/browser-tools-provider/src/index.ts:3301-3303`); `snapshot` checks the lock before it reads the page (`packages/browser-tools-provider/src/index.ts:4356-4360`, `packages/browser-tools-provider/src/index.ts:4375-4383`); `handleDialog` and the list and activate tab tools check it first too (`packages/browser-tools-provider/src/index.ts:2716-2718`, `packages/browser-tools-provider/src/index.ts:6835-6876`); evidence is refused while locked (`packages/browser-tools-provider/src/index.ts:4963-4966`); the error `snapshot` and evidence capture throw while locked, and its exported code (`packages/browser-tools-provider/src/browser-error-codes.ts:35`, `packages/browser-tools-provider/src/browser-error-codes.ts:45-55`, `packages/browser-tools-provider/src/index.ts:4-6`); the stale-ref error (`packages/browser-tools-provider/src/index.ts:306`, `packages/browser-tools-provider/src/index.ts:4811-4828`); `close()` and a disconnect release the lock (`packages/browser-tools-provider/src/index.ts:4629`, `packages/browser-tools-provider/src/index.ts:5186`); the methods a person drives make no such check (`packages/browser-tools-provider/src/index.ts:5285-5290`, `packages/browser-tools-provider/src/index.ts:5483-5490`, `packages/browser-tools-provider/src/index.ts:5467-5490`); the session layer takes the lock for a take-over (`packages/browser-tools-provider/src/session-provider.ts:1375-1379`).
 
 </details>
 
@@ -1346,7 +1346,7 @@ screenshot: image/png, requested detail high
 
 <details><summary>Source</summary>
 
-The options (`packages/browser-tools-provider/src/index.ts:1137-1150`); how `snapshot` applies them (`packages/browser-tools-provider/src/index.ts:4356-4571`); the row limit (`packages/browser-tools-provider/src/index.ts:8677`, `packages/browser-tools-provider/src/index.ts:8686-8689`); `aggregateTable` raises it (`packages/browser-tools-provider/src/index.ts:4276-4283`); the loop guard (`packages/browser-tools-provider/src/semantic-progress.ts:25-42`); `open` refuses the current URL while it is set (`packages/browser-tools-provider/src/index.ts:1687-1693`).
+The options (`packages/browser-tools-provider/src/index.ts:1137-1150`); how `snapshot` applies them (`packages/browser-tools-provider/src/index.ts:4356-4571`); the row limit (`packages/browser-tools-provider/src/index.ts:8677`, `packages/browser-tools-provider/src/index.ts:8686-8689`); `aggregateTable` raises it (`packages/browser-tools-provider/src/index.ts:4301-4308`); the loop guard (`packages/browser-tools-provider/src/semantic-progress.ts:25-42`); `open` refuses the current URL while it is set (`packages/browser-tools-provider/src/index.ts:1687-1693`).
 
 </details>
 
@@ -1660,7 +1660,7 @@ onDownload: begin orders.csv, last completed
 
 <details><summary>Source</summary>
 
-The options and the handlers (`packages/browser-tools-provider/src/cdp-takeover.ts:116-168`); their defaults and bounds (`packages/browser-tools-provider/src/cdp-takeover.ts:311-335`, `packages/browser-tools-provider/src/cdp-takeover.ts:503-512`); the heartbeat (`packages/browser-tools-provider/src/cdp-takeover.ts:591-625`); the frame (`packages/browser-tools-provider/src/cdp-takeover.ts:29-51`, `packages/browser-tools-provider/src/cdp-takeover.ts:484-501`); the tab state stamped on each frame, and the security keywords (`packages/browser-tools-provider/src/cdp-takeover.ts:417-442`, `packages/browser-tools-provider/src/cdp-takeover.ts:519-528`, `packages/browser-tools-provider/src/cdp-takeover.ts:823-832`); the cursor, read after a pointer move (`packages/browser-tools-provider/src/cdp-takeover.ts:688-702`); what the in-page reporter sends, and the navigation and download events (`packages/browser-tools-provider/src/cdp-takeover.ts:185-211`, `packages/browser-tools-provider/src/cdp-takeover.ts:444-454`, `packages/browser-tools-provider/src/cdp-takeover.ts:467-482`, `packages/browser-tools-provider/src/cdp-takeover.ts:779-808`); downloads come from Playwright's download event, and the stream changes no download setting (`packages/browser-tools-provider/src/takeover-downloads.ts:1-63`); the two methods and the watchdog (`packages/browser-tools-provider/src/index.ts:4836-4853`, `packages/browser-tools-provider/src/index.ts:5228-5276`).
+The options and the handlers (`packages/browser-tools-provider/src/cdp-takeover.ts:116-168`); their defaults and bounds (`packages/browser-tools-provider/src/cdp-takeover.ts:332-356`, `packages/browser-tools-provider/src/cdp-takeover.ts:524-533`); the heartbeat (`packages/browser-tools-provider/src/cdp-takeover.ts:612-646`); the frame (`packages/browser-tools-provider/src/cdp-takeover.ts:29-51`, `packages/browser-tools-provider/src/cdp-takeover.ts:505-522`); the tab state stamped on each frame, and the security keywords (`packages/browser-tools-provider/src/cdp-takeover.ts:438-463`, `packages/browser-tools-provider/src/cdp-takeover.ts:540-549`, `packages/browser-tools-provider/src/cdp-takeover.ts:873-882`); the cursor, read after a pointer move (`packages/browser-tools-provider/src/cdp-takeover.ts:709-723`); what the in-page reporter sends, and the navigation and download events (`packages/browser-tools-provider/src/cdp-takeover.ts:185-211`, `packages/browser-tools-provider/src/cdp-takeover.ts:465-475`, `packages/browser-tools-provider/src/cdp-takeover.ts:488-503`, `packages/browser-tools-provider/src/cdp-takeover.ts:829-858`); downloads come from Playwright's download event, and the stream changes no download setting (`packages/browser-tools-provider/src/takeover-downloads.ts:1-63`); the two methods and the watchdog (`packages/browser-tools-provider/src/index.ts:4836-4853`, `packages/browser-tools-provider/src/index.ts:5228-5276`).
 
 </details>
 
@@ -1676,7 +1676,7 @@ Each browser tool takes one input object and passes it to the provider method na
 
 <details><summary>Source</summary>
 
-The tool schemas, each with `additionalProperties: false` (`packages/browser-tools-provider/src/index.ts:6799-7468`); what the runtime's schema check covers (`packages/core/src/tool-contract.ts:50-66`, `packages/core/src/tool-contract.ts:215-240`); the lock during a take-over (`packages/browser-tools-provider/src/index.ts:4785-4792`).
+The tool schemas, each with `additionalProperties: false` (`packages/browser-tools-provider/src/index.ts:6826-7495`); what the runtime's schema check covers (`packages/core/src/tool-contract.ts:50-66`, `packages/core/src/tool-contract.ts:215-240`); the lock during a take-over (`packages/browser-tools-provider/src/index.ts:4810-4817`).
 
 </details>
 
@@ -1918,7 +1918,7 @@ label Search, pressEnter: Search results at /search
 
 <details><summary>Source</summary>
 
-`type` (`packages/browser-tools-provider/src/index.ts:3341-3380`).
+`type` (`packages/browser-tools-provider/src/index.ts:3366-3405`).
 
 </details>
 
@@ -2038,7 +2038,7 @@ approver asked 1 time: browser_fill_form: submit control; name matches "order"
 
 <details><summary>Source</summary>
 
-The field type (`packages/browser-tools-provider/src/index.ts:784-802`); `fillForm` (`packages/browser-tools-provider/src/index.ts:3649-3727`); how each field is read back (`packages/browser-tools-provider/src/index.ts:8534-8563`); the schema's `submit` (`packages/browser-tools-provider/src/index.ts:7018-7028`).
+The field type (`packages/browser-tools-provider/src/index.ts:784-802`); `fillForm` (`packages/browser-tools-provider/src/index.ts:3674-3752`); how each field is read back (`packages/browser-tools-provider/src/index.ts:8534-8563`); the schema's `submit` (`packages/browser-tools-provider/src/index.ts:7018-7028`).
 
 </details>
 
@@ -2114,7 +2114,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
 
 <details><summary>Source</summary>
 
-`selectOption` (`packages/browser-tools-provider/src/index.ts:3810-3825`).
+`selectOption` (`packages/browser-tools-provider/src/index.ts:3835-3850`).
 
 </details>
 
@@ -2247,7 +2247,7 @@ key Esc: refused: keyboard.press: Unknown key: "Esc"
 
 <details><summary>Source</summary>
 
-`pressKey` (`packages/browser-tools-provider/src/index.ts:3752-3759`).
+`pressKey` (`packages/browser-tools-provider/src/index.ts:3777-3784`).
 
 </details>
 
@@ -2938,7 +2938,7 @@ Redirects are judged hop by hop when `allowedOrigins` is set. The egress proxy a
 
 <details><summary>Source</summary>
 
-The pending-download limit and the fixed failure texts (`packages/browser-tools-provider/src/browser-downloads.ts:38-65`); the disk watch, which fails closed on a local browser (`packages/browser-tools-provider/src/browser-downloads.ts:400-470`); the name reduction (`packages/browser-tools-provider/src/browser-downloads.ts:520-535`); the tool, offered only with the option, its `browser.control` permission class, and its call through `deliver` (`packages/browser-tools-provider/src/index.ts:7477-7493`).
+The pending-download limit and the fixed failure texts (`packages/browser-tools-provider/src/browser-downloads.ts:38-65`); the disk watch, which fails closed on a local browser (`packages/browser-tools-provider/src/browser-downloads.ts:400-470`); the name reduction (`packages/browser-tools-provider/src/browser-downloads.ts:520-535`); the tool, offered only with the option, its `browser.control` permission class, and its call through `deliver` (`packages/browser-tools-provider/src/index.ts:7504-7520`).
 
 </details>
 

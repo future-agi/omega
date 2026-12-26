@@ -12,7 +12,7 @@
  *     node examples/cookbook/run-all.mjs --verbose               # show each child's output
  *     node examples/cookbook/run-all.mjs --results results.json  # also write one result per test file
  *     OMEGA_VERTEX_CREDS=/path/to/key OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
- *     OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
+ *     OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
  *
  * Each child runs with cwd = the repo root, so `@omega/core` resolves the way it does for a reader,
  * and is killed after 240 s.

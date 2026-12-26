@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/31-verified-claims/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/31-verified-claims/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/31-verified-claims/index.mjs
 ```
 
@@ -66,7 +66,7 @@ The auditor usually makes two model calls: one turn to record claims and one to 
 
 <details><summary>Source</summary>
 
-The answer-turn retry is at `packages/core/src/runtime.ts:6194-6206`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
+The answer-turn retry is at `packages/core/src/runtime.ts:6185-6197`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
 
 </details>
 

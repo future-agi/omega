@@ -394,3 +394,39 @@ describe("set-off opening name with a pronoun stays an anchor", () => {
     expect(gate.hasAnswerSubjectSupport("Priya, where does she work?", ["Priya works at the bakery."])).toBe(true);
   });
 });
+
+describe("long texts", () => {
+  const ms = (text: string): number => {
+    const start = performance.now();
+    gate.hasJointAnswerSubjectSupport(text, ["Priya likes tea"]);
+    return performance.now() - start;
+  };
+
+  it.each([["Chinese", "你好世界"], ["Thai", "สวัสดีชาวโลก"], ["a token", "Ab3_x-"]])("reads 40,000 characters of %s without a break in one pass", (_name, unit) => {
+    expect(ms(unit.repeat(Math.ceil(40_000 / unit.length)))).toBeLessThan(2_000);
+  });
+
+  it("reads 200,000 characters with a name in each sentence", () => {
+    expect(ms("we met Anna and Peter in Berlin. ".repeat(6_000))).toBeLessThan(2_000);
+  });
+
+  it.each(["“", "‘a"])("reads 40,000 characters with %s that nothing closes in one pass", (unit) => {
+    expect(ms(unit.repeat(40_000 / unit.length))).toBeLessThan(2_000);
+  });
+
+  it("still finds a quotation before and after marks that nothing closes", () => {
+    const text = "she read “war and peace” und „faust“ und \"emil\"";
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war and peace", "emil"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war peace", "emil"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport(text, ["war and peace"])).toBe(false);
+  });
+
+  it("still finds each possessive, also one that follows another without a break", () => {
+    const both = "what is a's你's plan";
+    expect(gate.hasJointAnswerSubjectSupport(both, ["a", "你"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport(both, ["a"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport(both, ["你"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport("what is jean-luc’s plan", ["jean-luc has a plan"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport("what is jean-luc’s plan", ["luc has a plan"])).toBe(false);
+  });
+});

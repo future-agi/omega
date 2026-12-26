@@ -5,11 +5,16 @@ import {
   type MemoryStore
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { ownField } from "../own-fields.js";
+import { unfilteredChatMemory } from "./chat-user-memory.js";
+import { dreamChangedAnotherUsersMemory, dreamReceiptsForChatUser } from "./dream-receipt-texts.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js"; import { dreamState, leftAsTheyAre, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice } from "../memory-dream-usage.js";
 
 export interface DreamSlashCommandInput {
   readonly memory: MemoryStore;
+  /** The chat's `--user`. */
+  readonly userId?: string | undefined;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly stateDir?: string;
@@ -51,7 +56,17 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
     store: input.memory,
     ...(input.stateDir !== undefined ? { stateDir: input.stateDir } : {})
   });
-  const scheduler = new DreamScheduler({ engine });
+  // A dream reads only what this chat may use. What dreams there were, and an undo, are about the store as a whole: one that does not see another user's
+  // memories takes them for removed, leaves them as they are and then drops the notes that could bring them back.
+  const whole = unfilteredChatMemory(input.memory), userId = ownField(input, "userId");
+  const dreams = whole === input.memory ? engine : new DreamingEngine({
+    store: whole,
+    receiptStore: engine.receiptStore,
+    ...(input.stateDir !== undefined ? { stateDir: input.stateDir } : {})
+  });
+  const forThisUser = (receipts: readonly DreamReceipt[]) =>
+    dreamReceiptsForChatUser(receipts, { memory: input.memory, userId }, () => dreams.history({ limit: 50, includeUndo: true }));
+  const scheduler = new DreamScheduler({ engine: dreams });
 
   // A dream and its rollback write files of their own beside the store, so a file that is not used is refused before either starts.
   const requireMemory = (use: "read" | "write"): void => { const refusal = memoryFileRefusal(input.memory, use); if (refusal !== undefined) throw refusal; };
@@ -77,9 +92,11 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           return;
         }
         requireMemory("read"); await scheduler.loadConfig();
-        const status = await scheduler.status();
+        const active = engine.activeDreamId(), known = await scheduler.status();
+        const status = active === undefined ? known : { ...known, running: true, activeDreamId: active };
         if (inlineJson) {
-          writeOut(input.io, `${JSON.stringify(status, null, 2)}\n`);
+          const [lastReceipt] = status.lastReceipt === undefined ? [] : await forThisUser([status.lastReceipt]);
+          writeOut(input.io, `${JSON.stringify({ ...status, ...(lastReceipt !== undefined ? { lastReceipt } : {}) }, null, 2)}\n`);
         } else {
           const s = status.schedule;
           writeOut(
@@ -100,9 +117,9 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           );
           return;
         }
-        requireMemory("read"); const items = await engine.history({ limit: 10, includeUndo: false });
+        requireMemory("read"); const items = await dreams.history({ limit: 10, includeUndo: false });
         if (inlineJson) {
-          writeOut(input.io, `${JSON.stringify({ items, total: items.length }, null, 2)}\n`);
+          writeOut(input.io, `${JSON.stringify({ items: await forThisUser(items), total: items.length }, null, 2)}\n`);
         } else if (items.length === 0) {
           writeOut(input.io, "No dream cycles yet. Run `/dream --dry-run` to preview.\n");
         } else {
@@ -128,7 +145,15 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           );
           return;
         }
-        requireMemory("write"); const result = await engine.rollbackDreamCycle(dreamId);
+        requireMemory("write");
+        const undone = (await dreams.receiptStore.get(dreamId)) ?? (await dreams.history({ limit: 1000, includeUndo: true })).find((receipt) => receipt.dreamId === dreamId);
+        if (undone !== undefined && await dreamChangedAnotherUsersMemory(undone, { memory: input.memory, userId })) {
+          const command = `omega memory dream rollback ${dreamId}${dreams.storeFilePath !== undefined ? ` --store ${JSON.stringify(dreams.storeFilePath)}` : ""}`;
+          const detail = `This dream changed memories of another user, so it is not undone from this chat. To undo it for every user, run: ${command}`;
+          writeOut(input.io, inlineJson ? `${JSON.stringify({ commandError: { token: "/dream", reason: "another-user", args: cleanTokens.join(" "), detail } })}\n` : `Command not run. ${detail}\n`);
+          return;
+        }
+        const result = await dreams.rollbackDreamCycle(dreamId);
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify(result, null, 2)}\n`);
         } else {

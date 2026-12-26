@@ -14,12 +14,12 @@ export async function main() {
     })
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Look the order up with lookup_order before you answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupOrder]
       })
     ]

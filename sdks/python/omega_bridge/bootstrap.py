@@ -81,6 +81,7 @@ DATA_OWNER = acquire_data_owner()
 PROJECT_ROOT = Path.cwd().resolve()
 from omega_bridge import persistence
 from omega_bridge import store_filter
+from omega_bridge._error_text import error_text, one_line, run_strings
 persistence.configure(os.environ, DATA_ROOT)  # the database URI is the process's own: read once, then hidden
 # `omega dev --debug-port <n> [--wait-for-client]`: read before the scrub below deletes every OMEGA_* name.
 DEBUG_PORT = os.environ.get("OMEGA_BRIDGE_DEBUG_PORT") or None  # "" is no debug port
@@ -300,66 +301,76 @@ def raw_json_field_size(text, name):
 SEED_BODY_MAX = 64 * 1048576
 
 
-_ENV_CRED_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
-_REDACTED_PATTERNS = (
-    re.compile(r"\b(?:sk-(?:ant-|proj-|or-|agentcc-)?[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"),
-    re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"),
-    re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"),
-)
 _BRIDGE_ERROR_FRAME_MAX = 300
 
 
-_DECLARED_ENV_NAMES = frozenset(
-    name.strip()
-    for name in os.environ.get("OMEGA_BRIDGE_DEPLOY_DECLARED_ENV", "").split(",")
-    if name.strip()
-)
-
-
-def _sanitize_error_text(text):
-    cleaned = " ".join(str(text).splitlines()).strip()
-    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
-    for env_name, env_val in os.environ.items():
-        if not env_val:
-            continue
-        if (len(env_val) >= 6 and _ENV_CRED_NAME_RE.search(env_name)) or (
-            len(env_val) >= 8 and env_name in _DECLARED_ENV_NAMES
-        ):
-            cleaned = cleaned.replace(env_val, "[REDACTED]")
-    cleaned = _REDACTED_PATTERNS[0].sub("[REDACTED]", cleaned)
-    cleaned = _REDACTED_PATTERNS[1].sub(r"\1 [REDACTED]", cleaned)
-    cleaned = _REDACTED_PATTERNS[2].sub(r"\1\2[REDACTED]", cleaned)
-    return cleaned
-
-
-def _format_exception_detail(exc, max_len=500):
+def _format_exception_detail(exc, max_len=500, caller_values=()):
     cls = type(exc).__name__
-    body = _sanitize_error_text(str(exc))
+    body = one_line(error_text(exc, caller_values))
     detail = f"{cls}: {body}" if body else cls
     if len(detail) > max_len:
         detail = detail[: max_len - 3] + "..."
     return detail
 
 
-def _format_failure_message(prefix, exc):
-    detail = _format_exception_detail(exc, max_len=_BRIDGE_ERROR_FRAME_MAX)
+def _format_failure_message(prefix, exc, caller_values=()):
+    detail = _format_exception_detail(exc, _BRIDGE_ERROR_FRAME_MAX, caller_values)
     full = f"{prefix}: {detail}" if detail else prefix
     if len(full) > _BRIDGE_ERROR_FRAME_MAX:
         return full[: _BRIDGE_ERROR_FRAME_MAX - 3] + "..."
     return full
 
 
-def _log_execution_error(entry_id, run_id, exc):
+def _log_execution_error(entry_id, run_id, exc, caller_values=()):
     try:
-        detail = _format_exception_detail(exc, max_len=500)
+        detail = _format_exception_detail(exc, 500, caller_values)
         sys.stderr.write(f"omega-bridge: {entry_id} ({run_id}) failed: {detail}\n")
         sys.stderr.flush()
     except Exception:
         pass
 
+class Body:
+    """The body of a request as its handler reads it, and how many bytes of it were read."""
+
+    def __init__(self, source):
+        self.source, self.taken = source, 0
+
+    def read(self, size):
+        data = self.source.read(size)
+        self.taken += len(data)
+        return data
+
+    def read1(self, size):
+        data = self.source.read1(size)
+        self.taken += len(data)
+        return data
+
+    def close(self):
+        self.source.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def finish(self):
+        # A body refused unread is read and dropped before the connection closes. Closing with bytes unread resets it, and a
+        # caller that is still sending gets a broken pipe in place of the answer. Ten seconds are enough for a whole body;
+        # `read1` gives back what has come, so the time also ends for a caller that sends a byte now and then.
+        if isinstance(self.rfile, Body):
+            try:
+                left = min(int(self.headers.get("Content-Length", "0")) - self.rfile.taken, SEED_BODY_MAX)
+                deadline = monotonic() + 10
+                if left > 0:
+                    self.connection.settimeout(2)
+                while left > 0 and monotonic() < deadline:
+                    dropped = self.rfile.read1(min(left, 65536))
+                    if not dropped:
+                        break
+                    left -= len(dropped)
+            except (OSError, ValueError):
+                pass  # The caller is gone, or sends nothing more.
+        super().finish()
 
     def reply(self, status, body, content_type="application/json"):
         data = body.encode() if isinstance(body, str) else json.dumps(body, allow_nan=False).encode()
@@ -382,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         # Retain G11's start/cancel handshake; replay never enters checkpoint capture.
         # Rollback restores the run-local checkpoint frontier, not these handshake IDs.
         native_thread = checkpoint_id is None and record["rollbackSupported"]
+        sent = run_strings(body)  # An error repeats none of these to the caller or to the log.
         kept = body.get("keptTemporaryThread") is True
 
         def started(checkpoint, static_interrupt=None):
@@ -440,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             terminal = None
         except Exception as exc:
-            _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
+            _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc, sent)
             with CONTROL:
                 was_cancelled = bool(record["requested"])
             prefix = "Callable execution failed" if explicit else "Adapter execution failed"
@@ -453,7 +465,7 @@ class Handler(BaseHTTPRequestHandler):
                 })
             else:
                 terminal = ("error", {
-                    "message": _format_failure_message(prefix, exc),
+                    "message": _format_failure_message(prefix, exc, sent),
                     "code": "callable_failed" if explicit else "adapter_failed",
                 })
         finally:
@@ -466,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
                     await stream.aclose()
                 except (Exception, asyncio.CancelledError) as exc:
                     if isinstance(exc, Exception):
-                        _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
+                        _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc, sent)
                     terminal = failure
         if (terminal is not None and terminal[0] == "interrupt" and terminal[1].get("kept") == "paused"
                 and body["threadId"] is None and not explicit):
@@ -491,6 +503,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode()):
             self.reply(401, {"error": "Unauthorized"})
             return False
+        self.rfile = Body(self.rfile)
         return True
 
     def do_GET(self):

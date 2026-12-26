@@ -481,9 +481,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       inputSchema: {
         type: "object",
         properties: {
-          path: { type: "string", description: "Directory relative to the workspace root. Empty or omitted lists the root." },
-          maxEntries: { type: "number", description: "Maximum entries to return, capped by the tool." },
-          offset: { type: "number", description: "Zero-based entry offset for paging large directories." }
+          path: { type: "string", description: "Directory relative to the workspace root (default the root)." },
+          maxEntries: { type: "number", description: "Maximum entries to return." },
+          offset: { type: "number", description: "Entries to skip, to page a large directory." }
         },
         additionalProperties: false
       },
@@ -565,7 +565,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       }
     }),
     defineTool({
-      name: "file_read",
+      name: "file_read", isConcurrencySafe: fileReadsRunTogether,
       // evidence.contentPreview is the head of `content`, already in the result.
       projectResultForModel: withoutEvidenceFields(["contentPreview"]),
       // The description says what one call returns, so the model reads a file whole. It used to lead with paging,
@@ -574,25 +574,25 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       description:
         "Read text or images inside the active sandbox; a .docx, .pptx, .xlsx or .pdf file comes back as its " +
         `extracted text. PNG, JPEG, static GIF and WebP images up to ${VIEW_IMAGE_MAX_BYTES} bytes are attached ` +
-        "when the model supports image tool results; otherwise they keep their binary-file label. " +
-        `With no offset or limit, one call returns the whole file ` +
+        "when the model supports image tool results. " +
+        `Without offset or limit, one call returns the whole file ` +
         `up to ${FILE_READ_DEFAULT_LINE_LIMIT} lines and ${maxContentChars} characters, so read a file whole unless it ` +
-        "is larger. A larger source file comes back as its outline (top-level lines with their line numbers): read the part you need with offset and limit. " +
-        "Any other cut read gives totalLines and nextOffset: continue from nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
+        "is larger. A larger source file comes back as its outline (top-level lines with line numbers): read the part you need with offset and limit. " +
+        "Any other cut read gives totalLines and nextOffset: continue from nextOffset (nextCharOffset as charOffset inside a long line). Refuses other binary files.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
-          offset: { type: "number", description: "1-based first line to return (default 1)." },
+          offset: { type: "number", description: "1-based first line (default 1)." },
           charOffset: {
             type: "integer", minimum: 0,
-            description: "Text files: 0-based character offset within the first rendered line (default 0). Pass nextCharOffset with nextOffset; keep lineNumbers unchanged."
+            description: "0-based, in the first line. Pass it with nextOffset; keep lineNumbers unchanged."
           },
-          limit: { type: "number", description: `Maximum lines to return (default ${FILE_READ_DEFAULT_LINE_LIMIT}). Omit it to read the whole file.` },
-          maxChars: { type: "number", description: `Character budget for this window, clamped to ${FILE_READ_HARD_CHAR_CAP}.` },
+          limit: { type: "number", description: `Maximum lines (default ${FILE_READ_DEFAULT_LINE_LIMIT}). Omit it to read the whole file.` },
+          maxChars: { type: "number", description: `Character budget, at most ${FILE_READ_HARD_CHAR_CAP}.` },
           lineNumbers: {
             type: "boolean",
-            description: "Prefix each content line with its 1-based source line number so findings can be cited as path:line. Disabled by default."
+            description: "Prefix each line with its line number, to cite path:line (default false)."
           }
         },
         required: ["path"],
@@ -1078,11 +1078,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       projectResultForModel: withoutEvidenceFields(["contentPreview", "diff", "previousSha256", "previousNotUtf8"]),
       description:
         "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change " +
-        "or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file " +
-        "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
+        "or add part of a file, edit it in place instead. For a binary file, " +
+        "set encoding to \"base64\" and send standard " +
         `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded). ` +
-        "For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) " +
-        "for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+        "Send a large text file in chunks: the first call without `mode`, " +
+        "each later one with `mode: \"append\"` (UTF-8 only).",
       inputSchema: {
         type: "object",
         properties: {
@@ -1091,16 +1091,16 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           encoding: {
             type: "string",
             enum: ["utf8", "base64"],
-            description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+            description: "Default utf8."
           },
           overwrite: {
             type: "boolean",
-            description: "Set true to replace an existing file with content less than half its size; without it, that write is refused."
+            description: "Set true to replace an existing file with content less than half its size; else refused."
           },
           mode: {
             type: "string",
             enum: ["overwrite", "append"],
-            description: "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
+            description: "Default overwrite."
           }
         },
         required: ["path", "content"],
@@ -1203,12 +1203,12 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       name: "file_delete", mutating: true,
       description:
         "Delete a file or directory inside the active sandbox. A non-empty directory needs recursive:true. " +
-        "Irreversible; governed by the sandbox anti-leak.",
+        "Irreversible.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
-          recursive: { type: "boolean", description: "Required to delete a directory and everything under it." }
+          recursive: { type: "boolean" }
         },
         required: ["path"],
         additionalProperties: false
@@ -1263,13 +1263,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
     defineTool({
       name: "file_move", mutating: true,
       description:
-        "Move/rename or copy a file inside the active sandbox, preserving its bytes (so it is safe for " +
-        "images and other binaries, which a read-then-write is not). Creates missing parent directories.",
+        "Move/rename or copy a file inside the active sandbox, preserving its bytes (safe for " +
+        "binaries, unlike a read-then-write). Creates missing parent directories.",
       inputSchema: {
         type: "object",
         properties: {
-          from: { type: "string", description: "Existing path." },
-          to: { type: "string", description: "Destination path." },
+          from: { type: "string" },
+          to: { type: "string" },
           copy: { type: "boolean", description: "Copy instead of moving (default false)." },
           overwrite: { type: "boolean", description: "Replace an existing destination (default false)." }
         },
@@ -2088,7 +2088,7 @@ function truncate(value: string, maxChars: number): string {
   if (value.length <= maxChars) {
     return value;
   }
-  return `${value.slice(0, maxChars)}\n[omega truncated ${value.length - maxChars} chars]`;
+  return `${textStart(value, maxChars)}\n[omega truncated ${value.length - maxChars} chars]`;
 }
 
 // The own-options copy (P-POLL). At the end so that no line above it moves (the docs cite this file by line number).
@@ -2096,3 +2096,13 @@ import { ownOptions } from "./own-options.js";
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `file_read`'s `isConcurrencySafe`: always. A read changes nothing another read sees, so a turn's reads run together;
+ * a write between them is still a barrier by its own annotations.
+ */
+function fileReadsRunTogether(): boolean {
+  return true;
+}
+import { textStart } from "./society-text-cut.js";

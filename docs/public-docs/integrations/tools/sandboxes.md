@@ -55,7 +55,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 <details><summary>Source</summary>
 
-`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6667-6697`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
+`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6692-6722`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
 
 </details>
 
@@ -445,7 +445,7 @@ The provider leaves `supportsHostWorkspaceFilesystem` unset, as it must when wor
 
 <details><summary>Source</summary>
 
-The provider contract (`packages/core/src/harness-os/sandbox/types.ts:390-417`) and the cases it must pass (`packages/core/src/harness-os/sandbox-conformance/cases.ts:83-230`).
+The provider contract (`packages/core/src/harness-os/sandbox/types.ts:424-451`) and the cases it must pass (`packages/core/src/harness-os/sandbox-conformance/cases.ts:83-230`).
 
 </details>
 
@@ -540,7 +540,7 @@ wrapped (forwarding-everything): 8 passed, 2 failed
 
 <details><summary>Source</summary>
 
-The provider contract (`packages/core/src/harness-os/sandbox/types.ts:389-417`) and the two environment cases (`packages/core/src/harness-os/sandbox-conformance/cases.ts:119-164`).
+The provider contract (`packages/core/src/harness-os/sandbox/types.ts:423-451`) and the two environment cases (`packages/core/src/harness-os/sandbox-conformance/cases.ts:119-164`).
 
 </details>
 

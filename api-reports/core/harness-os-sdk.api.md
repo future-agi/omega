@@ -35,6 +35,7 @@ import { MemoryTruthTier } from '@omega/memory/event-log';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import { MemoryWriteGateOptions } from '@omega/memory/guards';
 import { OmegaMemoryScopeRef } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -1190,6 +1191,7 @@ interface CloseRealtimeRoomSessionOptions {
 interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -1393,6 +1395,7 @@ function createRealtimeSessionRef(input: RealtimeSessionRefInput): RealtimeSessi
 
 // @public
 interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -3170,13 +3173,31 @@ interface SandboxWorkspace {
 }
 
 // @public
+interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -4062,6 +4083,7 @@ interface WorkQueueEvent {
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
     readonly reason?: string;
     readonly seq: number;
+    readonly streamId?: string;
     // (undocumented)
     readonly type: WorkQueueEventType;
     readonly workerId?: string;

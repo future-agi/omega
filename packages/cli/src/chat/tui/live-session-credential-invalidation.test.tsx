@@ -28,6 +28,7 @@ import {
   registerHeldSecretValues,
   stringifyRedacted,
 } from "../../connect/known-secret-values.js";
+import { setOwnProviderInUse } from "../../connect/own-provider-in-use.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { getProviderCredential, saveProviderCredential } from "../../auth/keyring.js";
@@ -47,6 +48,7 @@ import {
   resolveLiveCredentialSnapshot,
 } from "./live-credential-guard.js";
 import { resolveTuiSlash, TUI_NATIVE_COMMANDS } from "./slash.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { SLASH_ENTER_GUARDED } from "./slash-menu-enter.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
@@ -60,9 +62,10 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   setManagedSettingsSystemPathForTests(undefined);
+  setOwnProviderInUse(undefined);
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });
 
@@ -154,7 +157,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const tail = sanitizer.flush();
     const combined = `${part1}${part2}${tail}`;
     expect(combined).not.toContain(unusualKey);
-    expect(combined).toContain("[redacted-key]");
+    expect(combined).toContain("[redacted]");
     expect(combined).toContain("ok.");
 
     // Pasted key registered mid-session stays masked in live output even before disk reload.
@@ -412,10 +415,67 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
+    await promptTakesEnter();
     inst.stdin.write("y");
     await flushAsync(80);
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
+    inst.unmount();
+  });
+
+  it.each<[string, (press: (keys: string) => void) => Promise<void>]>([
+    ["typed as the question opens", async (press) => press("y")],
+    [
+      "held down since the question opened",
+      async (press) => {
+        for (let repeat = 0; repeat < 40; repeat += 1) {
+          press("y");
+          await flushAsync(30);
+        }
+      },
+    ],
+    [
+      "in a paste",
+      async (press) => {
+        await promptTakesEnter();
+        press("\u001b[200~y\u001b[201~");
+      },
+    ],
+    [
+      "in one read with a Backspace",
+      async (press) => {
+        await promptTakesEnter();
+        press("y\u007f");
+      },
+    ],
+  ])("a y %s does not confirm sign-out, and a y of its own does", async (_what, early) => {
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: makeTempDir("omega-logout-early-y-") };
+    const connectStore = new OmegaConnectStore({ env });
+    const secret = new RedactedSecret(["sk", "early", "y", "1234567890abcdef"].join("-"));
+    await connectStore.setCredential({ vendor: "openai", authMode: "apiKey", secret });
+    const invalidate = vi.fn(async () => ({ invalidatedActive: true }));
+    const inst = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(invalidate),
+        initialStatus: makeInitialStatus(),
+        workspaceRoot: makeTempDir("omega-logout-early-y-ws-"),
+        env,
+        initialSubmits: [{ text: "/logout openai" }],
+      }),
+    );
+    await vi.waitFor(() => expect(inst.lastFrame()).toContain("Confirm sign-out"), {
+      timeout: 5_000,
+    });
+    await early((keys) => inst.stdin.write(keys));
+    await flushAsync(150);
+    expect(inst.lastFrame()).toContain("Press y to confirm");
+    expect((await connectStore.load()).credentials.openai).toBeDefined();
+    expect(invalidate).not.toHaveBeenCalled();
+
+    await promptTakesEnter();
+    inst.stdin.write("y");
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith(["openai"]), { timeout: 5_000 });
+    expect((await connectStore.load()).credentials.openai).toBeUndefined();
     inst.unmount();
   });
 
@@ -454,6 +514,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
       },
       { timeout: 5_000 },
     );
+    await promptTakesEnter();
     inst.stdin.write("y");
     await vi.waitFor(
       async () => {
@@ -1568,6 +1629,303 @@ describe("live session credential invalidation, redaction, and logout hardening"
     expect(vllmSnap.source).toBe("custom");
   });
 
+  /** A live chat in a home of its own: which hosts it asks, and what it shows. */
+  async function liveChat(args: readonly string[], env: NodeJS.ProcessEnv) {
+    const asked: string[] = [];
+    const messages: string[] = [];
+    const answering = (async (input: RequestInfo | URL) => {
+      asked.push(new URL(String(input instanceof Request ? input.url : input)).host);
+      const text = "the answer";
+      const message = { role: "assistant", content: text };
+      return new Response(
+        JSON.stringify(
+          asked.at(-1) === "api.anthropic.com"
+            ? {
+                id: "1",
+                type: "message",
+                role: "assistant",
+                model: "m1",
+                content: [{ type: "text", text }],
+                stop_reason: "end_turn",
+                usage: { input_tokens: 1, output_tokens: 1 },
+              }
+            : { id: "1", model: "m1", choices: [{ index: 0, message, finish_reason: "stop" }] },
+        ),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    vi.stubGlobal("fetch", answering); // a route that takes no fetch of its own does not reach the network either
+    const controller = createLiveTuiController({
+      args: ["--no-society-auto", ...args],
+      workspaceRoot: makeTempDir("omega-shared-name-ws-"),
+      io: { env, fetch: answering },
+    });
+    await controller.start({
+      onMessage: (m) => {
+        messages.push(m.text);
+      },
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+    return { controller, asked, messages, env };
+  }
+
+  /** A home with a provider the person added as `id`, and no key of any vendor. */
+  function homeWithProvider(id: string, auth: unknown): NodeJS.ProcessEnv {
+    const home = makeTempDir("omega-shared-name-");
+    writeFileSync(
+      path.join(home, "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: { [id]: { baseUrl: "https://own.example.test/v1", auth, defaultModel: "m1" } },
+      }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    return {
+      HOME: home,
+      OMEGA_HOME: home,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+  }
+
+  it.each(["claude", "gemini", "github", "future-agi"])(
+    "after /model a provider the person added as %s answers, with no vendor key set",
+    async (id) => {
+      const chat = await liveChat(["--backend", "echo"], homeWithProvider(id, "none"));
+      try {
+        expect(await chat.controller.switchModel?.(id, "m1")).toMatchObject({
+          ok: true,
+          vendor: id,
+        });
+        chat.controller.submit("hello");
+        await vi.waitFor(() => expect(chat.messages.join("\n")).toContain("the answer"), {
+          timeout: 10_000,
+        });
+        expect(new Set(chat.asked)).toEqual(new Set(["own.example.test"]));
+      } finally {
+        await chat.controller.stop?.();
+        vi.unstubAllGlobals();
+      }
+    },
+    30_000,
+  );
+
+  const VENDOR_KEYS = [
+    ["no vendor key", {}],
+    [
+      "the vendor's keys set",
+      { ANTHROPIC_API_KEY: "placeholder-a", GEMINI_API_KEY: "placeholder-g" },
+    ],
+  ] as const;
+
+  describe.each(VENDOR_KEYS)(
+    "company rules for a provider the person added, with %s",
+    (_name, keys) => {
+      /** The company's rules in the settings file of the machine; a rule can come while the chat runs. */
+      function companyRules(): (models: unknown) => void {
+        const file = path.join(makeTempDir("omega-shared-name-rules-"), "managed-settings.json");
+        setManagedSettingsSystemPathForTests(file);
+        return (models) => {
+          writeFileSync(file, JSON.stringify({ models }), { encoding: "utf8", mode: 0o600 });
+        };
+      }
+
+      it.each([
+        ["claude", "anthropic"],
+        ["gemini", "google"],
+      ])(
+        "/model %s is permitted by a rule for it, not by one for %s",
+        async (id, vendor) => {
+          const rules = companyRules();
+          const chat = await liveChat(["--backend", "echo"], {
+            ...homeWithProvider(id, "none"),
+            ...keys,
+          });
+          try {
+            rules({ allowlist: [`${vendor}/*`, `${vendor}:*`] });
+            expect(await chat.controller.switchModel?.(id, "m1")).toEqual({
+              ok: false,
+              reason: expect.stringContaining('Model "m1" is not permitted by managed policy'),
+            });
+            rules({ allowlist: [`${id}/*`] });
+            expect(await chat.controller.switchModel?.(id, "m1")).toMatchObject({
+              ok: true,
+              vendor: id,
+            });
+            // The rule for it is taken away and its address changes: the next question goes nowhere.
+            rules({ allowlist: [`${vendor}/*`] });
+            const file = path.join(chat.env.OMEGA_HOME!, "models.json");
+            writeFileSync(file, readFileSync(file, "utf8").replace("own.example", "moved.example"));
+            chat.controller.submit("hello");
+            await vi.waitFor(() => expect(chat.messages.join("\n")).toMatch(/managed policy/u), {
+              timeout: 10_000,
+            });
+            expect(chat.asked).toEqual([]);
+          } finally {
+            setManagedSettingsSystemPathForTests(undefined);
+            await chat.controller.stop?.();
+            vi.unstubAllGlobals();
+          }
+        },
+        30_000,
+      );
+
+      it("a provider whose key is missing is refused by the rule first, for /model and for setup", async () => {
+        const rules = companyRules();
+        const chat = await liveChat(["--backend", "echo"], {
+          ...homeWithProvider("claude", { env: "OWN_SERVER_KEY" }),
+          ...keys,
+        });
+        try {
+          for (const [rule, reason] of [
+            ["anthropic/*", 'Model "m1" is not permitted by managed policy'],
+            ["claude/*", "claude is not configured"],
+          ]) {
+            rules({ allowlist: [rule] });
+            const refused = { ok: false, reason: expect.stringContaining(reason!) };
+            expect(await chat.controller.switchModel?.("claude", "m1")).toMatchObject(refused);
+            expect(await chat.controller.completeOnboarding?.("claude", "m1")).toMatchObject(
+              refused,
+            );
+          }
+        } finally {
+          setManagedSettingsSystemPathForTests(undefined);
+          await chat.controller.stop?.();
+          vi.unstubAllGlobals();
+        }
+      }, 30_000);
+    },
+  );
+
+  it.each(
+    ["claude", "github"].flatMap((id) =>
+      VENDOR_KEYS.map(([name, keys]) => [id, name, keys] as const),
+    ),
+  )(
+    "a chat whose provider %s is removed says how to go on, and asks nobody, with %s",
+    async (id, _name, keys) => {
+      const chat = await liveChat(["--backend", "echo"], {
+        ...homeWithProvider(id, "none"),
+        ...keys,
+      });
+      try {
+        expect(await chat.controller.switchModel?.(id, "m1")).toMatchObject({ ok: true });
+        writeFileSync(path.join(chat.env.OMEGA_HOME!, "models.json"), '{"version":1}');
+        for (const question of ["hello", "hello again"]) {
+          chat.messages.length = 0;
+          chat.controller.submit(question);
+          await vi.waitFor(
+            () =>
+              expect(chat.messages.join("\n")).toMatch(/^Fix: type \/model .* or add it again/mu),
+            { timeout: 10_000 },
+          );
+        }
+        expect(chat.asked).toEqual([]);
+      } finally {
+        await chat.controller.stop?.();
+        vi.unstubAllGlobals();
+      }
+    },
+    30_000,
+  );
+
+  it("reads the credential of a provider added as claude from its own variable, never from Anthropic's", async () => {
+    const env = homeWithProvider("claude", { env: "OWN_CLAUDE_KEY" });
+    const own = { ...env, OWN_CLAUDE_KEY: ["sk", "own", "claude", "12345678"].join("-") };
+    const snapshot = await resolveLiveCredentialSnapshot("claude", own);
+    expect(snapshot).toMatchObject({ present: true, source: "custom" });
+    const vendorOnly = { ...env, ANTHROPIC_API_KEY: ["sk", "ant", "vendor", "12345678"].join("-") };
+    expect(
+      await checkLiveCredentialBeforeTurn({
+        vendor: "claude",
+        previousSnapshot: snapshot,
+        env: vendorOnly,
+      }),
+    ).toMatchObject({ status: "removed" });
+  });
+
+  it.each([
+    ["--backend", "claude"],
+    ["--model", "claude/claude-opus-5-5"],
+  ])(
+    "a chat started with %s %s stays on Anthropic's key beside a provider added as claude",
+    async (...args) => {
+      const env = homeWithProvider("claude", "none");
+      const store = new OmegaConnectStore({ env });
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "apiKey",
+        secret: new RedactedSecret(["sk", "ant", "shared", "name", "12345678"].join("-")),
+      });
+      const chat = await liveChat(args, env);
+      try {
+        chat.controller.submit("hello");
+        await vi.waitFor(() => expect(chat.messages.join("\n")).toContain("the answer"), {
+          timeout: 10_000,
+        });
+        expect(new Set(chat.asked)).toEqual(new Set(["api.anthropic.com"]));
+        const before = chat.asked.length;
+        await store.clearCredential("anthropic");
+        chat.controller.submit("hello again");
+        await vi.waitFor(
+          () => expect(chat.messages.join("\n")).toMatch(/rejected the current credential/iu),
+          { timeout: 10_000 },
+        );
+        expect(chat.asked.length).toBe(before);
+      } finally {
+        await chat.controller.stop?.();
+        vi.unstubAllGlobals();
+      }
+    },
+    30_000,
+  );
+
+  it("the chat that /cd started on a provider added as claude asks that one, and nobody once it is gone", async () => {
+    const env = homeWithProvider("claude", "none");
+    Object.assign(env, { ANTHROPIC_API_KEY: ["sk", "ant", "vendor", "12345678"].join("-") });
+    const file = path.join(env.OMEGA_HOME!, "models.json");
+    const listed = readFileSync(file, "utf8");
+    setOwnProviderInUse("claude");
+    const chat = await liveChat(["--backend", "claude", "--model", "m1"], env);
+    try {
+      chat.controller.submit("hello");
+      await vi.waitFor(() => expect(chat.messages.join("\n")).toContain("the answer"), {
+        timeout: 10_000,
+      });
+      expect(new Set(chat.asked)).toEqual(new Set(["own.example.test"]));
+      const before = chat.asked.length;
+      writeFileSync(file, "{ not json", { mode: 0o600 });
+      chat.controller.submit("with a mistake in the file");
+      await vi.waitFor(
+        () => expect(chat.messages.join("\n")).toMatch(/cannot use the file that sets up/iu),
+        { timeout: 10_000 },
+      );
+      expect(chat.asked.length).toBe(before);
+      expect(chat.messages.join("\n")).not.toContain("no longer set up");
+    } finally {
+      await chat.controller.stop?.();
+    }
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(listed), providers: {} }), { mode: 0o600 });
+    const gone = await liveChat(["--backend", "claude", "--model", "m1"], env);
+    try {
+      gone.controller.submit("hello");
+      await vi.waitFor(() => expect(gone.messages.length).toBeGreaterThan(0), { timeout: 10_000 });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(gone.asked).toEqual([]);
+      expect(gone.messages.join("\n")).toContain("claude");
+    } finally {
+      await gone.controller.stop?.();
+      vi.unstubAllGlobals();
+    }
+  }, 60_000);
+
   it("fingerprints every usable account in a providers.json quota chain so removing or rotating a secondary account triggers rebind", async () => {
     const home = makeTempDir("omega-pr-c-quota-chain-");
     const env: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
@@ -1671,6 +2029,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
+    await promptTakesEnter();
     inst.stdin.write("y");
     await new Promise((r) => setTimeout(r, 150));
 

@@ -172,6 +172,56 @@ it("schedules controller submit after Ink's pending ESC flush", async () => {
   expect(events).toEqual(["esc flushed", "submit"]);
 });
 
+it("names a sent message to the controller from the moment it is on the screen until its submit", async () => {
+  const events: string[] = [];
+  const controller = createController(createTuiTurnQueue(), { onSubmit: (text) => events.push(`submit ${text}`) });
+  controller.willSubmit = (text) => events.push(`will submit ${text}`);
+  const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  burst(stdin, "first job");
+  await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+  stdin.write("\r");
+  await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
+  expect(events).toEqual(["will submit first job", "will submit undefined", "submit first job"]);
+});
+
+describe("Ctrl-C and other keys in one read", () => {
+  async function open(typed: string) {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, typed);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(typed));
+    return { controller, stdin, draft: () => composerDraft(lastFrame() ?? "") };
+  }
+
+  it.each([
+    ["\u0003zebra", "zebra"],
+    ["\u0003zebra\r", "zebra"],
+    ["\u0003\u001b[Dzebra", "zebra"],
+    ["\u0003\r", ""],
+    ["\r\u0003", ""],
+  ])("clears the draft for good and sends nothing (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("quokka");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
+
+  it.each([
+    ["x\u007fabc\u0003def", "def"],
+    ["abc\u0003def\u0003ghi", "ghi"],
+    ["abc\u007f\u007f\u007fabc\u0003", ""],
+  ])("clears a draft typed in the same read, also when the box was empty before (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
+});
+
 describe("busy Esc — the Composer's Esc never also stops the turn", () => {
   it("closing a `/` menu while a turn runs leaves the turn running", async () => {
     const controller = createController(createTuiTurnQueue());

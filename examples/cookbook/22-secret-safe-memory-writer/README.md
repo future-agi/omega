@@ -56,7 +56,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/22-secret-safe-memory-writer/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/22-secret-safe-memory-writer/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/22-secret-safe-memory-writer/index.mjs
 ```
 
@@ -247,7 +247,7 @@ The harness wraps its log, with the gate options from `memory.writeGate`: `packa
 
 <details><summary>Source</summary>
 
-`omega memory put` stores the record it builds: `packages/cli/src/memory-command.ts:497`. Automatic writes run the runtime's `memoryWriteGate` (on by default) and the optional conflict policy before `put()`: `packages/core/src/runtime.ts:9759-9776`, `packages/core/src/runtime.ts:12140-12167`; the default is `packages/core/src/runtime-memory-write-screen.ts:23-30`. A store's `put` screens with its `writeGate`: `packages/memory/src/stores/memory-store-write-gate.ts:111-134`. The harness builds its gate from `memory.writeGate`: `packages/core/src/harness-os/runtime/create-harness-os.ts:478-481`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-26`.
+`omega memory put` stores the record it builds: `packages/cli/src/memory-command.ts:524`. Automatic writes run the runtime's `memoryWriteGate` (on by default) and the optional conflict policy before `put()`: `packages/core/src/runtime.ts:9822-9839`, `packages/core/src/runtime.ts:12213-12240`; the default is `packages/core/src/runtime-memory-write-screen.ts:23-30`. A store's `put` screens with its `writeGate`: `packages/memory/src/stores/memory-store-write-gate.ts:111-134`. The harness builds its gate from `memory.writeGate`: `packages/core/src/harness-os/runtime/create-harness-os.ts:478-481`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-26`.
 
 </details>
 

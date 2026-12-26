@@ -55,6 +55,38 @@ describe("public Omega Agents handle bridge", () => {
     expect(JSON.stringify(providers[2]!.requests[0]!.messages)).not.toContain("remember violet");
   });
 
+  it("ends the run failed with the host's words, and starts no harness, when the host refuses the handle's model", async () => {
+    const root = await workspace();
+    const provider = scriptedModel({ turns: ["Answered."] });
+    const { workflow, fixture } = omegaAgentEntryKind.load(omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, provider }) }));
+    const app = fixture.app as unknown as { modelRefusal?: (modelId: string) => Promise<string | undefined>; runWorkflow: typeof fixture.app.runWorkflow };
+    const asked: string[] = [];
+    app.modelRefusal = async (modelId) => { asked.push(modelId); return `${modelId} is refused`; };
+    const refused = await app.runWorkflow(workflow, "hi", { sessionId: "one" });
+    expect(refused).toMatchObject({ status: "failed", output: { error: `${provider.id} is refused` } });
+    expect(provider.requests).toHaveLength(0);
+    app.modelRefusal = async () => undefined;
+    expect((await app.runWorkflow(workflow, "hi", { sessionId: "one" })).status).toBe("succeeded");
+    expect(asked).toEqual([provider.id]);
+  });
+
+  it("asks the host again before it resumes an approved call", async () => {
+    const root = await workspace();
+    const provider = scriptedModel({ turns: [{ toolCalls: [call("w", "file_write", { path: "z.txt", content: "z" })] }, "Done."] });
+    const { workflow, fixture } = omegaAgentEntryKind.load(omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, durableApprovals: true, provider }) }));
+    const run = await fixture.app.runWorkflow(workflow, "Write z", { sessionId: "one" });
+    expect(run.status).toBe("waiting");
+    const checkpoint = run.checkpoints.at(-1)!;
+    const [gate] = checkpointApprovalBindings(run.id, checkpoint);
+    const app = fixture.app as unknown as { modelRefusal?: (modelId: string) => Promise<string | undefined> };
+    app.modelRefusal = async (modelId) => `${modelId} is refused`;
+    const refused = await fixture.app.resumeWorkflow(workflow, "Write z", { checkpoint, runId: run.id, previousSteps: run.steps, previousCheckpoints: run.checkpoints,
+      metadata: { workflowApprovals: { [gate!.id]: true } } });
+    expect(refused).toMatchObject({ status: "failed", output: { error: `${provider.id} is refused` } });
+    expect(provider.requests).toHaveLength(1); // the turn before the approval
+    expect(await readFile(path.join(root, "z.txt"), "utf8").catch(() => undefined)).toBeUndefined();
+  });
+
   it("purgeOmegaAgentSessions erases the named threads' harness transcripts and leaves other threads", async () => {
     const root = await workspace();
     const entry = omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, provider: scriptedModel({ turns: ["Remembered."] }) }) });

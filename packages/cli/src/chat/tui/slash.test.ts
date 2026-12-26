@@ -35,6 +35,9 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/quit").kind).toBe("exit");
     expect(resolveTuiSlash(":q").kind).toBe("exit");
     expect(resolveTuiSlash("/stop").kind).toBe("interrupt");
+    expect(resolveTuiSlash("/pause ")).toEqual({ kind: "pauseTurn" });
+    expect(resolveTuiSlash("/pause now")).toMatchObject({ kind: "usage", command: "/pause" });
+    expect(TUI_NATIVE_COMMANDS.map((command) => command.name)).toContain("/pause");
     expect(resolveTuiSlash("/cancel").kind).toBe("interrupt");
     expect(resolveTuiSlash("/manage")).toEqual({ kind: "manage" });
     expect(resolveTuiSlash("/manage schedules").kind).toBe("usage");
@@ -286,7 +289,7 @@ describe("resolveTuiSlash", () => {
     expect(nine.kind === "usage" ? nine.text : "").toContain('"nine"');
     const verb = resolveTuiSlash("/society-config width 3");
     expect(verb.kind).toBe("usage");
-    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <0-4>|agents <n>]");
+    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <n|unlimited>|agents <n|unlimited>]");
     const h = spyHandlers();
     expect(routeChatSubmit("/society-config depth nine", h)).toBe("usage");
     expect(h.calls.societyConfig).toBeUndefined();
@@ -326,6 +329,7 @@ describe("resolveTuiSlash", () => {
     expect(help).toContain("/model");
     expect(help).toContain("choose which AI model to use");
     expect(help).toContain("/stop");
+    expect(help).toMatch(/\/stop +stop the current response \(\/pause holds it until \/resume\)/);
     expect(help).toContain("More: /help all shows every command · /help <word> searches");
     // The jargon walls are gone from the default help surface.
     expect(help).not.toMatch(/society|organism|task-tree|elastic|catalog|lanes|receipt/i);
@@ -577,6 +581,12 @@ describe("routeChatSubmit", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/sessions", h)).toBe("sessions");
     expect(routeChatSubmit("/resume", h)).toBe("sessions");
+  });
+  it.each(["/sessions prune", "/sessions prune confirm", "/sessions prune --dry-run", "/sessions live"])("routes %s to the backend command", (line) => {
+    const h = spyHandlers();
+    expect(routeChatSubmit(line, h)).toBe("passthrough");
+    expect(h.calls.backendSlash).toEqual([line]);
+    expect(h.calls.sessions).toBeUndefined();
   });
   it("routes /resume <n|session-id> to the backend lifecycle resolver instead of dropping the target (finding 25)", () => {
     // The advertised argument form must really switch — the picker is only for the bare command.

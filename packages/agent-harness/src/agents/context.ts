@@ -295,7 +295,7 @@ export function unfencedSummaryForm(content: string): string | undefined {
 }
 
 // Below the cited lines so that none of them moves. Imports are hoisted.
-import { isOneKeyFailoverForbidden } from "@omega/core";
+import { isOneKeyFailoverForbidden, mayRefuseOutputCap } from "@omega/core";
 import { refusesOutputCap, summaryFailureOf } from "./summary-failure.js";
 
 /** Providers whose route refused the summary's output cap in this process; their later summaries are sent without it. */
@@ -313,7 +313,7 @@ type SummaryResponse = Awaited<ReturnType<ModelProvider["generate"]>>;
  * body) for the refusal.
  */
 async function sendSummary(deps: SummarizerDeps, request: SummaryRequest, send: (sent: SummaryRequest) => Promise<SummaryResponse>): Promise<SummaryResponse> {
-  const capped = !OUTPUT_CAP_REFUSED.has(deps.provider);
+  const capped = !OUTPUT_CAP_REFUSED.has(deps.provider) && !mayRefuseOutputCap(deps.provider);
   const { maxOutputTokens: _cap, ...uncapped } = request;
   try {
     return await send(capped ? request : uncapped);

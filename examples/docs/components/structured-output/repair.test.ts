@@ -20,10 +20,10 @@ test("a refused reply gets one repair turn, whose reply is returned", async () =
 
 test("the page's block shows the conversation of the repair turn", async () => {
   assert.equal((await modelView()).join("\n"), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "user: The export button does nothing.",
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     "user: The export button does nothing.",
     'assistant: {"category":"feature"}',
     `user: Your last reply was rejected: Structured output failed validation: ${ENUM_ERROR}`,

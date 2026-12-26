@@ -228,6 +228,13 @@ describe("societyProviderRefusal", () => {
     expect(societyProviderRefusal(new Error("finish_reason content_filter"))).toBeDefined();
     expect(
       societyProviderRefusal(
+        new Error(
+          "Model provider p failed: 403 Your chosen model requires moderation and your input was flagged",
+        ),
+      ),
+    ).toBeDefined();
+    expect(
+      societyProviderRefusal(
         Object.assign(new Error("Model m from provider p refused the response (refusal)."), {
           code: "OMEGA_MODEL_REFUSAL",
         }),

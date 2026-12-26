@@ -63,14 +63,14 @@ function locate(context: ClaudeRouteContext): ClaudeCodeBinaryLookup {
 
 /**
  * Sign in to the Anthropic Console for an API key: print and open the API-keys page, then read the
- * pasted key from a hidden prompt. Returns the key, or `undefined` after explaining why there is none.
+ * pasted key from a hidden prompt. Returns what was typed, or `undefined` after explaining that nobody can be asked.
  * Nothing is sent anywhere: the sign-in happens in the browser, on Anthropic's site.
  */
 export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {
   if (context.prompt === undefined) {
     context.err(
       `Signing in to the Anthropic Console needs a terminal. Open ${ANTHROPIC_CONSOLE_API_KEYS_URL}, create an API key, ` +
-        "then run `omega login claude --key <value>` (or set ANTHROPIC_API_KEY).\n"
+        "then pipe it in to `omega login claude --key-stdin` (or set ANTHROPIC_API_KEY).\n"
     );
     return undefined;
   }
@@ -86,12 +86,7 @@ export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Prom
   } catch {
     // The printed address is the fallback.
   }
-  const key = (await context.prompt("Paste the API key (input hidden): ", { masked: true })).trim();
-  if (key.length === 0) {
-    context.err("No key entered; nothing stored.\n");
-    return undefined;
-  }
-  return key;
+  return await context.prompt("Paste the API key (input hidden): ", { masked: true });
 }
 
 function formatClaudeAccountSummary(status: Pick<ClaudeCodeAuthStatus, "subscriptionType" | "email">): string {

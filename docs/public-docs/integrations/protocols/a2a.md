@@ -142,7 +142,7 @@ export async function main(fxDesk: A2AHttpClient) {
     {
       name: "Travel desk",
       instructions: "For any currency conversion, call ask_fx_desk and answer from its reply.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [askFxDesk(fxDesk)] // (3)
     },
     "I have 250 US dollars. How many euros is that?"
@@ -306,7 +306,7 @@ A delivery is accepted when the payload holds exactly one of `task`, `message`, 
 
 <details><summary>Source</summary>
 
-Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1638-1694`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:3580-3584`); push verification (`packages/core/src/a2a-client.ts:2819-2904`, `packages/core/src/a2a-client.ts:3308-3412`).
+Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1638-1694`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:692`); push verification (`packages/core/src/a2a-client.ts:2819-2904`, `packages/core/src/a2a-client.ts:3308-3412`).
 
 </details>
 

@@ -61,19 +61,20 @@ describe("runSocietyTree hierarchical token budget (F-TREE-02)", () => {
       initialSubSocietyCharters: ["Acme", "Bolt"].map((n) => charter(`Quote supplier ${n}`, 1)),
       idGen: ids(), runtimeOptions: runtime(model),
     });
-    // Both teams plan (50 tokens) and start their first subtask together (100): then nothing new starts anywhere.
-    expect(model.calls).toBe(4);
-    expect(tree.usage).toMatchObject({ subtreeModelCalls: 4, subtreeTokens: 100, tokenLimit: 60 });
-    for (const id of ["node-2", "node-3"]) {
+    // The first team plans and does its two subtasks (75 tokens) before the second one plans: a finished answer, and not
+    // two plans without work. The overspend is one running call, not one for every team.
+    expect(model.calls).toBe(3);
+    expect(tree.usage).toMatchObject({ subtreeModelCalls: 3, subtreeTokens: 75, tokenLimit: 60 });
+    for (const [id, calls] of [["node-2", 3], ["node-3", 0]] as const) {
       const team = tree.rootResult.subResults.get(id)!;
-      expect(team.succeeded).toBe(false);
-      expect(team.runResult.terminatedBy).toBe("tokens:60");
-      expect(team.usage).toMatchObject({ modelCalls: 2, tokens: 50, subtreeTokens: 50 });
+      expect(team.succeeded).toBe(calls === 3);
+      expect(team.runResult.terminatedBy).toBe(calls === 3 ? undefined : "tokens:60");
+      expect(team.usage).toMatchObject({ modelCalls: calls, tokens: 25 * calls, subtreeTokens: 25 * calls });
       expect(team.usage.tokenLimit).toBeUndefined();
     }
     expect(tree.rootResult.succeeded).toBe(false);
     expect(tree.rootResult.terminationReason).toBe("terminated: tokens:60");
-    expect(tree.rootResult.usage).toMatchObject({ modelCalls: 0, tokens: 0, subtreeModelCalls: 4, subtreeTokens: 100 });
+    expect(tree.rootResult.usage).toMatchObject({ modelCalls: 0, tokens: 0, subtreeModelCalls: 3, subtreeTokens: 75 });
   });
 
   it("a seed's own token budget is a sub-limit inside the root's", async () => {

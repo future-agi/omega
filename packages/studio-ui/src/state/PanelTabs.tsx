@@ -3,6 +3,7 @@
 // Shortcuts stay off while typing. The chosen tab is the page's selection, so it lives in the URL.
 
 import { useEffect, useRef, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { PanelTab } from "../router/routes.js";
 
 export interface PanelTabItem {
@@ -25,9 +26,10 @@ export interface PanelTabsProps {
 export function PanelTabs({ name, label, tabs, current, select, toggleKey, children }: PanelTabsProps): ReactElement {
   const latest = useRef({ tabs, current, select, toggleKey });
   latest.current = { tabs, current, select, toggleKey };
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !keysReach(list.current)) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable=true]") != null) return;
       const { tabs: items, current: at, select: choose, toggleKey: flip } = latest.current;
@@ -51,7 +53,7 @@ export function PanelTabs({ name, label, tabs, current, select, toggleKey, child
   };
   return (
     <>
-      <div className="tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown} data-testid={`${name}-tabs`}>
+      <div className="tabs" ref={list} role="tablist" aria-label={label} onKeyDown={onKeyDown} data-testid={`${name}-tabs`}>
         {tabs.map((tab) => (
           <button
             key={tab.id} id={`${name}-tab-${tab.id}`} type="button" role="tab" className="tab" aria-selected={tab.id === current}

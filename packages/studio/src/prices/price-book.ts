@@ -5,9 +5,9 @@
 // valid JSON is never overwritten: the table says why, uses the built-in rows only, and a write is refused until the
 // file is fixed or removed. A dev store in memory keeps your rows in memory.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES, withFileLock } from "@omega/core";
+import { knownModelPrice, modelCallPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES, withFileLock } from "@omega/core";
 import {
   parseStudioPriceModel, parseStudioPriceRates, StudioProtocolError, type StudioModelPrice, type StudioPriceRates, type StudioPriceTable
 } from "@omega/studio-protocol";
@@ -36,9 +36,15 @@ export const BUILT_IN_PRICE_SOURCES: Readonly<Record<string, { readonly asOf: st
   )
 );
 
+/** What a call says about itself that changes its built-in rates: the service tier that served it and its input tokens. */
+export interface StudioPricedCall {
+  readonly serviceTier?: string | undefined;
+  readonly inputTokens?: number | undefined;
+}
+
 /** What pricing a call needs: the rates for a model id, or undefined when there are none. */
 export interface StudioPriceLookup {
-  priceOf(model: string): StudioPriceRates | undefined;
+  priceOf(model: string, call?: StudioPricedCall): StudioPriceRates | undefined;
 }
 
 interface YourRow extends StudioPriceRates { readonly setAt: string }
@@ -57,11 +63,15 @@ export class StudioPriceBook implements StudioPriceLookup {
     return new StudioPriceBook(location === ":memory:" ? undefined : path.join(path.dirname(path.resolve(location)), FILE), root);
   }
 
-  /** Your row for the model, else the built-in price (regional Vertex ids included), else undefined. */
-  priceOf(model: string): StudioPriceRates | undefined {
+  /**
+   * Your row for the model, else the built-in price (regional Vertex ids included), else undefined. Your row is used as you
+   * wrote it; a built-in price is the vendor's for the `call`: OpenAI's priority tier and long prompts, Claude's fast mode.
+   */
+  priceOf(model: string, call: StudioPricedCall = {}): StudioPriceRates | undefined {
     const yours = this.rows().rows.get(model);
     if (yours !== undefined) return { inputPerMillionUsd: yours.inputPerMillionUsd, outputPerMillionUsd: yours.outputPerMillionUsd };
-    const built = knownModelPrice(model);
+    const listed = knownModelPrice(model);
+    const built = listed === undefined ? undefined : modelCallPrice(listed, call);
     return built === undefined ? undefined : { inputPerMillionUsd: built.inputPerMillionUsd, outputPerMillionUsd: built.outputPerMillionUsd };
   }
 
@@ -181,7 +191,7 @@ function stampOf(file: string): string {
 
 function readRows(file: string, shown: string): Omit<Loaded, "stamp"> {
   let parsed: unknown;
-  try { parsed = JSON.parse(readFileSync(file, "utf8")); }
+  try { parsed = readProjectJson(file); }
   catch { return { rows: new Map(), problem: `${shown} is not valid JSON.` }; }
   const prices = (parsed as { prices?: unknown } | null)?.prices;
   if (typeof prices !== "object" || prices === null || Array.isArray(prices)) {
@@ -198,3 +208,6 @@ function readRows(file: string, shown: string): Omit<Loaded, "stamp"> {
   }
   return { rows, problem: null };
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { readProjectJson } from "../project/project-text.js";

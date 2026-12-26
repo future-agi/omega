@@ -79,7 +79,7 @@ const getWeather = tool({
 export const weatherHelper = agent({
   name: "Weather helper",
   instructions: "Call get_weather, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getWeather]
 });
 
@@ -205,7 +205,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9706-9738`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5652-5655`, `packages/core/src/runtime.ts:9823-9825`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:488-501`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9769-9801`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5627-5630`, `packages/core/src/runtime.ts:9886-9888`. Request cancellation: `packages/core/src/runtime.ts:1411`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:493-506`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 
@@ -241,7 +241,7 @@ const writer = {
   id: "writer",
   name: "Writer",
   instructions: "Reply to the customer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 
@@ -255,7 +255,7 @@ export const orderReply = defineWorkflow({
 });
 
 export async function streamWorkflow(orderId: string, send: Send) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(orderReply, { orderId }, {
     onEvent: (event) => {
       if (event.kind === "workflow.model.stream") return; // (1)
@@ -275,7 +275,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited: `packages/core/src/framework.ts:769-773`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3391-3428`.
+`onEvent` is awaited: `packages/core/src/framework.ts:775-779`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3391-3428`.
 
 </details>
 
@@ -289,7 +289,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1468-1498`, `packages/core/src/models.ts:2939-2979`, `packages/core/src/models.ts:4833-4848`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:735-759`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:412-422`.
+The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1455-1488`, `packages/core/src/models.ts:2937-2977`, `packages/core/src/models.ts:4768-4783`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:735-759`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:417-427`.
 
 </details>
 

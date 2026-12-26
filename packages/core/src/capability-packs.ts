@@ -1748,7 +1748,7 @@ function normalizeSkillMarkdown(input: {
   const mutating = booleanValue(frontmatter.mutating) || booleanValue(frontmatter.writes_pages) || booleanValue(frontmatter["writes-pages"]);
   const writesPages = booleanValue(frontmatter.writes_pages) || booleanValue(frontmatter["writes-pages"]);
   const writesTo = uniqueStrings([...stringArray(frontmatter.writes_to), ...stringArray(frontmatter["writes-to"])]);
-  const instructions = body.slice(0, input.maxInstructionBytes);
+  const instructions = textStart(body, input.maxInstructionBytes);
   const truncated = body.length > input.maxInstructionBytes;
 
   return {
@@ -2028,7 +2028,7 @@ function parseFrontmatterLines(lines: readonly string[]): JsonObject {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const match = /^([A-Za-z0-9_-]+):(?:\s*(.*))?$/.exec(line);
+    const match = /^([A-Za-z0-9_-]+):(?:\s*(?!\s)(.*))?$/.exec(line); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
     if (!match) continue;
     const key = match[1]!;
     const raw = match[2] ?? "";
@@ -2294,3 +2294,4 @@ async function readInsidePackRoot(rootReal: string, filePath: string): Promise<s
     await handle.close();
   }
 }
+import { textStart } from "./society-text-cut.js";

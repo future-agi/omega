@@ -45,6 +45,14 @@ afterAll(async () => {
 });
 
 describe("detectImageRefs", () => {
+  it("reads no attachment from pasted text, and gives it back unchanged", () => {
+    const pasted = "GET https://h.test/a.png  200\n    open /var/log/shot.png :  failed\nlast line";
+    expect(detectImageRefs(`why? ${pasted}`, [pasted])).toEqual({ refs: [], cleanedText: `why? ${pasted}` });
+    const typed = detectImageRefs(`look at @mine.png ${pasted}`, [pasted]);
+    expect(typed.refs).toEqual([{ kind: "file", value: "mine.png" }]);
+    expect(typed.cleanedText).toBe(`look at ${pasted}`);
+  });
+
   it("finds an @-mention, a rooted bare path, and an http url, stripping them from cleanedText", () => {
     const text = "look at @assets/logo.png and ./shots/diagram.jpeg plus https://cdn.example.com/pic.webp please";
     const { refs, cleanedText } = detectImageRefs(text);
@@ -158,6 +166,14 @@ describe("detectImageRefs", () => {
 });
 
 describe("detectAttachmentRefs", () => {
+  it("reads no attachment from pasted text, and still finds the ones that were typed", () => {
+    const pasted = "wrote /tmp/out/report.pdf\n    and /tmp/out/voice.mp3 :  ok";
+    expect(detectAttachmentRefs(`why? ${pasted}`, [pasted])).toEqual({ refs: [], cleanedText: `why? ${pasted}` });
+    const typed = detectAttachmentRefs(`compare @brief.pdf ${pasted}`, [pasted]);
+    expect(typed.refs).toEqual([{ kind: "file", value: "brief.pdf", modality: "file" }]);
+    expect(typed.cleanedText).toBe(`compare ${pasted}`);
+  });
+
   it("detects audio, video, and files alongside images", () => {
     const result = detectAttachmentRefs("review @recording.mp3, @clip.mp4 and @brief.pdf");
     expect(result.refs).toEqual([

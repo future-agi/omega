@@ -179,7 +179,7 @@ concept-v1:
 
 <details><summary>Source</summary>
 
-The store adds `max(0, cosine) x weight` to the lexical score (`packages/memory/src/embedding.ts:286-297`), with `DEFAULT_EMBEDDING_WEIGHT` at 120 (`packages/memory/src/embedding.ts:245`).
+The store adds `max(0, cosine) x weight` to the lexical score (`packages/memory/src/embedding.ts:317-328`), with `DEFAULT_EMBEDDING_WEIGHT` at 120 (`packages/memory/src/embedding.ts:276`).
 
 </details>
 
@@ -464,7 +464,7 @@ Every provider's line, Vertex AI's included, ends with the same two ways to keep
 
 <details><summary>Source</summary>
 
-The order and the names `OMEGA_EMBEDDER` takes: `packages/cli/src/memory-embedder-selection.ts:60-66`. The choice, the base URL rule, and the line for a setting that cannot be used: `packages/cli/src/memory-embedder-selection.ts:141-182`. The Vertex AI length check: `packages/cli/src/memory-embedder-selection.ts:192-213`, with the lengths from `packages/core/src/vertex-embedder.ts:435-451`. Each provider's variables, defaults, first-request line and fallback line: `packages/cli/src/memory-embedder-selection.ts:185-360`. The opt-in, and the stores, the society brain and the tool forge resolving the same choice under it: `packages/cli/src/model-resolver.ts:140-142`, `packages/cli/src/model-resolver.ts:170-187`. The tool forges' check of the opt-in, and their line when no provider is usable: `packages/cli/src/forge-embedder-consent.ts:25-28`, `packages/cli/src/forge-embedder-consent.ts:53-66`, called from `packages/cli/src/code-worker-tool-forge.ts:91-94` and `packages/cli/src/chat/omega-runtime.ts:1068-1072`. The Vertex AI line: `packages/cli/src/model-resolver.ts:199-209`. Each line once per process: `packages/cli/src/model-resolver.ts:216-252`. Asserted by `packages/cli/src/memory-embedder-selection.test.ts:1-453`, `packages/cli/src/model-resolver.test.ts:300-319`, `packages/cli/src/model-resolver.test.ts:329-463`, `examples/docs/memory/embeddings/cli-recall.test.ts:1-23`, and, for the tool forge, `packages/cli/src/forge-embedder-consent.test.ts:224-316` and `packages/cli/src/forge-embedder-consent.test.ts:364-479`.
+The order and the names `OMEGA_EMBEDDER` takes: `packages/cli/src/memory-embedder-selection.ts:60-66`. The choice, the base URL rule, and the line for a setting that cannot be used: `packages/cli/src/memory-embedder-selection.ts:141-182`. The Vertex AI length check: `packages/cli/src/memory-embedder-selection.ts:192-213`, with the lengths from `packages/core/src/vertex-embedder.ts:435-451`. Each provider's variables, defaults, first-request line and fallback line: `packages/cli/src/memory-embedder-selection.ts:185-360`. The opt-in, and the stores, the society brain and the tool forge resolving the same choice under it: `packages/cli/src/model-resolver.ts:140-142`, `packages/cli/src/model-resolver.ts:170-187`. The tool forges' check of the opt-in, and their line when no provider is usable: `packages/cli/src/forge-embedder-consent.ts:25-28`, `packages/cli/src/forge-embedder-consent.ts:53-66`, called from `packages/cli/src/code-worker-tool-forge.ts:91-94` and `packages/cli/src/chat/omega-runtime.ts:1072-1076`. The Vertex AI line: `packages/cli/src/model-resolver.ts:199-209`. Each line once per process: `packages/cli/src/model-resolver.ts:216-252`. Asserted by `packages/cli/src/memory-embedder-selection.test.ts:1-453`, `packages/cli/src/model-resolver.test.ts:300-319`, `packages/cli/src/model-resolver.test.ts:329-463`, `examples/docs/memory/embeddings/cli-recall.test.ts:1-23`, and, for the tool forge, `packages/cli/src/forge-embedder-consent.test.ts:224-316` and `packages/cli/src/forge-embedder-consent.test.ts:364-479`.
 
 </details>
 
@@ -485,7 +485,7 @@ The store embeds each record as its content followed by its tags.
 
 <details><summary>Source</summary>
 
-The interface is `MemoryEmbedder` and the result type `MemoryEmbedding` (`packages/memory/src/embedding.ts:23-35`, `packages/memory/src/embedding.ts:71-110`). The record text is `memoryRecordEmbeddingText` (`packages/memory/src/embedding.ts:277-279`).
+The interface is `MemoryEmbedder` and the result type `MemoryEmbedding` (`packages/memory/src/embedding.ts:23-35`, `packages/memory/src/embedding.ts:71-110`). The record text is `memoryRecordEmbeddingText` (`packages/memory/src/embedding.ts:308-310`).
 
 </details>
 
@@ -554,7 +554,7 @@ Its test runs it against an injected `fetch` that answers out of order. Three re
 
 <details><summary>Source</summary>
 
-The obligations are stated on the interface (`packages/memory/src/embedding.ts:71-110`) and enforced where they can be: a batch of the wrong length is discarded (`packages/memory/src/embedding.ts:367-392`) and a degraded vector is not indexed (`packages/memory/src/embedding.ts:415-440`).
+The obligations are stated on the interface (`packages/memory/src/embedding.ts:71-110`) and enforced where they can be: a batch of the wrong length is discarded (`packages/memory/src/embedding.ts:398-423`) and a degraded vector is not indexed (`packages/memory/src/embedding.ts:415-440`).
 
 </details>
 
@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3376-3386`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:444-492`). The side index is a private map (`packages/memory/src/stores/memory.ts:3169`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:2581-2586`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:496-544`). The side index is a private map (`packages/memory/src/stores/memory.ts:2359`).
 
 </details>
 
@@ -643,7 +643,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The preference order and the length checks are in `embedTextsBatched` (`packages/memory/src/embedding.ts:367-392`).
+The preference order and the length checks are in `embedTextsBatched` (`packages/memory/src/embedding.ts:398-423`).
 
 </details>
 
@@ -683,7 +683,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`buildMemoryEmbeddingIndex` skips degraded results (`packages/memory/src/embedding.ts:415-440`). `cosineSimilarity` returns 0 for empty, mismatched or zero vectors (`packages/memory/src/embedding.ts:252-274`).
+`buildMemoryEmbeddingIndex` skips degraded results (`packages/memory/src/embedding.ts:446-471`). `cosineSimilarity` returns 0 for empty, mismatched or zero vectors (`packages/memory/src/embedding.ts:283-305`).
 
 </details>
 
@@ -700,7 +700,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
+An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:552-567`).
 
 </details>
 
@@ -758,7 +758,7 @@ The `omega` CLI installs a default when it starts, and the default is off unless
 
 <details><summary>Source</summary>
 
-The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:853`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
+The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:810`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
 
 </details>
 
@@ -906,7 +906,7 @@ Each test skips, and prints how to run it, when its server or key is missing.
 
 <details><summary>Source</summary>
 
-`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-249`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
+`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-250`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
 
 </details>
 
@@ -943,7 +943,7 @@ The full signatures are on [Memory API](../reference/memory-api.md).
 
 <details><summary>Source</summary>
 
-`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
+`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:552-567`).
 
 </details>
 

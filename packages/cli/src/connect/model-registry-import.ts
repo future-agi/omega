@@ -23,6 +23,7 @@
  */
 import { readFile, stat } from "node:fs/promises";
 import { isIP } from "node:net";
+import { cutForDisplay } from "../display-cut.js";
 import { regExpTest } from "../own-fields.js";
 import {
   REASONING_EFFORTS,
@@ -129,7 +130,7 @@ function finish(
   const models: OverlayModel[] = [];
   for (const model of candidates) {
     if (!regExpTest(MODEL_ID_OK, model.id)) {
-      skipped.push({ id: model.id.slice(0, 60), reason: "not a usable model id" });
+      skipped.push({ id: cutForDisplay(model.id, 60), reason: "not a usable model id" });
       continue;
     }
     if (only.length > 0 && !only.some((pattern) => globMatch(pattern, model.id))) continue;
@@ -245,7 +246,7 @@ export function mapOpenRouterModels(body: unknown, options: ImportOptions): Impo
     models.push({
       id,
       provider,
-      ...(name !== undefined ? { name: name.slice(0, 120) } : {}),
+      ...(name !== undefined ? { name: textStart(name, 120) } : {}),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       // OpenRouter marks a routed price (openrouter/auto) with "-1": unknown, not free.
@@ -292,7 +293,7 @@ export function mapModelsDev(body: unknown, options: ImportOptions): ImportResul
         error:
           wanted === undefined
             ? `models.dev lists ${ids.length} providers; pick one with --source-provider <id> (for example ${ids.slice(0, 6).join(", ")})`
-            : `models.dev has no provider "${wanted.slice(0, 60)}"; pick one with --source-provider (for example ${ids.slice(0, 6).join(", ")})`,
+            : `models.dev has no provider "${cutForDisplay(wanted, 60)}"; pick one with --source-provider (for example ${ids.slice(0, 6).join(", ")})`,
       };
     }
     providerObject = body[wanted];
@@ -349,7 +350,7 @@ export function mapModelsDev(body: unknown, options: ImportOptions): ImportResul
     models.push({
       id,
       provider,
-      ...(name !== undefined ? { name: name.slice(0, 120) } : {}),
+      ...(name !== undefined ? { name: textStart(name, 120) } : {}),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       ...(input !== undefined && output !== undefined ? { pricing: { input, output } } : {}),
@@ -414,7 +415,7 @@ export function mapLiteLLM(body: unknown, options: ImportOptions): ImportResult 
     });
   }
   if (models.length === 0 && skipped.length === 0)
-    return { ok: false, error: `LiteLLM has no models for provider "${source.slice(0, 60)}"` };
+    return { ok: false, error: `LiteLLM has no models for provider "${cutForDisplay(source, 60)}"` };
   return finish("litellm", provider, models, skipped, options);
 }
 
@@ -637,3 +638,4 @@ export async function readImportSource(
     return { ok: false, error: "the source is not JSON" };
   }
 }
+import { textStart } from "../society/text-start.js";

@@ -516,6 +516,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -1092,6 +1093,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -1398,6 +1404,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 type ToolErrorPolicy = "return" | "raise" | ((error: unknown, call: ToolCall) => "return" | "raise");
 
 // @public (undocumented)
@@ -1580,10 +1591,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -1591,6 +1604,7 @@ interface ToolRegistryExecutionOptions {
 // @public
 interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }

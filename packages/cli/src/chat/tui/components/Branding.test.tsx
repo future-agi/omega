@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { Branding, prettyPath } from "./Branding.js";
@@ -34,15 +37,45 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     expect(noTip.lastFrame() ?? "").not.toContain("/help commands");
   });
 
+  it("uses document starters in a no-git document folder", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-branding-documents-"));
+    try {
+      for (const name of ["report.pdf", "budget.xlsx", "notes.md", "brief.docx"]) {
+        writeFileSync(path.join(root, name), "fixture");
+      }
+      const frame = render(
+        <Branding theme={defaultTuiTheme} model="m" sandbox={false} cwd={root} columns={80} />
+      ).lastFrame() ?? "";
+      expect(frame).toContain("What do you want done?");
+      expect(frame).toContain("1 PDF");
+      expect(frame).toContain("1 spreadsheet");
+      expect(frame).not.toContain("explain this repo");
+      expect(frame).not.toContain("@api.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("shows the 'try' quick-start (2-3 typable example prompts) by default, hideable via quickStart=false (R9)", () => {
     const withQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} columns={72} />).lastFrame() ?? "";
     expect(withQs).toContain("try");
     expect(withQs).toContain("explain this repo"); // a plain ask anyone can imitate
-    expect(withQs).toContain("@api.ts");           // a file-scoped edit example
+    expect(withQs).toContain("find a small bug and fix it"); // an edit, in any project
+    expect(withQs).not.toMatch(/@\w/);             // no file: the project may not have it
     expect(withQs).toContain("! npm test");        // a shell run
     const noQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} quickStart={false} columns={72} />).lastFrame() ?? "";
     expect(noQs).not.toContain("explain this repo"); // compact mode (e.g. fullscreen w/ a conversation) omits it
     expect(noQs).toContain("/help commands");        // ...but keeps the tip line
+  });
+
+  it.each([80, 110])("with no model connected, says so and how to connect one in place of the examples (%i columns)", (columns) => {
+    const { lastFrame } = render(<Branding theme={defaultTuiTheme} model="echo" sandbox={true} columns={columns} noModel />);
+    const lines = (lastFrame() ?? "").split("\n");
+    expect(lines.filter((line) => line.includes("no AI model connected yet — /login connects one (about a minute)"))).toHaveLength(1);
+    expect(lines.join("\n")).not.toContain("explain this repo");
+    // The rows of an 80x24 screen are spoken for by the folder trust card: the box is no taller than with the examples.
+    const usual = render(<Branding theme={defaultTuiTheme} model="m" sandbox={true} columns={columns} />).lastFrame() ?? "";
+    expect(lines.length).toBeLessThanOrEqual(usual.split("\n").length);
   });
 
   it("renders a skin's rebranded mark + wordmark instead of the canonical Ω OMEGA (T2)", () => {
@@ -59,5 +92,6 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     expect(prettyPath("/home/me", "/home/me")).toBe("~");
     expect(prettyPath("/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/end", "/none")).toBe("…/z/end");
     expect(prettyPath("/short/path", "/none")).toBe("/short/path");
+    expect(prettyPath("C:\\Users\\me\\proj", "C:\\Users\\me", "win32")).toBe("~/proj");
   });
 });

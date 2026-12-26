@@ -4,10 +4,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MEMORY_RETENTION_CLASS_METADATA_KEY, recordOperationalLesson } from "../index.js";
 import { FileMemoryStore, InMemoryMemoryStore } from "../stores/memory.js";
 import type { MemoryRecord } from "../types.js";
+import { dreamOfThisWrite } from "./dream-write.js";
 import { DreamingEngine } from "./engine.js";
 import { DreamScheduler } from "./scheduler.js";
 
@@ -237,6 +238,18 @@ describe("a rollback of a finished dream", () => {
     expect(after).toEqual(before);
   });
 
+  it("leaves every memory the dream made, also one it wrote only once, when somebody has changed it", async () => {
+    const { store, before, engine, receipt } = await finished();
+    const { addedRecordIds: made, updatedRecordIds: again } = receipt.undo!;
+    expect(made.some((id) => !again.includes(id))).toBe(true);
+    for (const id of made) await store.update(id, { content: `Somebody wrote this in ${id}` });
+    const back = await engine.rollbackDreamCycle(receipt.dreamId);
+    expect([...(back.skippedRecordIds ?? [])].sort()).toEqual([...made].sort());
+    const after = new Map(await byId(store));
+    for (const id of made) expect(after.get(id)).toContain(`Somebody wrote this in ${id}`);
+    for (const id of made) after.delete(id);
+    expect(after).toEqual(before);
+  });
   it("keeps the notes and links that were written since", async () => {
     const { store, ids, before, engine, receipt } = await finished();
     const block = await store.createBlock({
@@ -638,4 +651,84 @@ it("runs over a store of one's own whose members cannot be replaced", async () =
     expiredPurged: 1,
   });
   expect(receipt.metrics.conflictsResolved + receipt.metrics.conflictsFlagged).toBeGreaterThan(0);
+});
+it.each(ENDS.flatMap((end) => ["the dream", "the person"].map((first) => [first, end] as const)))(
+  "a memory saved at the same moment as one of a dream is not the dream's (%s first, the dream %s)",
+  async (first, end) => {
+    const file = await memoryFile();
+    const store = open(file);
+    await seed(store);
+    const before = await byId(store);
+    const person = new AsyncResource("person");
+    const writes = onWrite(store, 0);
+    const put = store.put.bind(store);
+    const theirs: MemoryRecord[] = [];
+    const made: string[] = [];
+    const writesOfBoth: number[] = [];
+    store.put = async (...given) => {
+      if (dreamOfThisWrite() === undefined || writesOfBoth.length > 0) return put(...given);
+      const at = writes.count;
+      writesOfBoth.push(0);
+      const dreams = () => put(...given);
+      const persons = () =>
+        person.runInAsyncScope(() =>
+          put({
+            scope: "workspace",
+            workspaceId: "w",
+            content: "What the person saved",
+            tags: ["by hand"],
+            importance: 0.5,
+          }),
+        );
+      const both = (first === "the dream" ? [dreams, persons] : [persons, dreams]).map((save) =>
+        save(),
+      );
+      if (first === "the person") both.reverse();
+      const [ofDream, ofPerson] = await Promise.all(both);
+      writesOfBoth[0] = writes.count - at;
+      theirs.push(ofPerson!);
+      made.push(ofDream!.id);
+      if (end === "is stopped") throw kill(store);
+      if (end === "fails") {
+        const inside = store as unknown as Writes;
+        const { flush } = inside;
+        inside.flush = () => {
+          inside.flush = flush;
+          return Promise.reject(new Error("the disk is full"));
+        };
+      }
+      return ofDream!;
+    };
+    const ended = await new DreamingEngine({ store }).runDreamCycle(dream).catch(() => undefined);
+    expect(writesOfBoth).toEqual([1]);
+    expect(ended !== undefined).toBe(end === "is finished and rolled back");
+    const next = open(file);
+    const engine = new DreamingEngine({ store: next });
+    const [last] = await engine.history();
+    expect(last !== undefined).toBe(end !== "fails"); // a dream that fails has taken its changes back
+    if (last !== undefined) {
+      expect((await byId(next)).has(made[0]!)).toBe(true);
+      const back = await engine.rollbackDreamCycle(last.dreamId);
+      expect(back.skippedRecordIds ?? []).toEqual([]);
+    }
+    const after = new Map(await byId(next));
+    expect(after.get(theirs[0]!.id)).toBe(JSON.stringify(theirs[0]));
+    after.delete(theirs[0]!.id);
+    expect(after).toEqual(before);
+  },
+);
+it("of two memories saved in the same millisecond the later one is right for a dream", async () => {
+  for (let turn = 0; turn < 12; turn += 1) {
+    const store = open(await memoryFile());
+    const say = (content: string) =>
+      store.put({ scope: "workspace", workspaceId: "w", content, tags: [], importance: 0.5 });
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    const [question, answer] = await Promise.all([
+      say("The API port is 8080"),
+      say("The API port is 9090"),
+    ]).finally(() => vi.useRealTimers());
+    await new DreamingEngine({ store }).runDreamCycle({ now: dream.now });
+    const older = await store.get(question.id);
+    expect(older?.metadata?.["resolved_in_favor_of"]).toBe(answer.id);
+  }
 });

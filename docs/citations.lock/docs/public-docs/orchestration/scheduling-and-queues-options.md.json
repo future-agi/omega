@@ -7,15 +7,15 @@
       "packages/core/src/durable-task.ts:1257-1352": [{ "text": "export async function runDueOmegaDurableTaskSchedules(", "sha": "4f0613c9eb3c" }],
       "packages/core/src/durable-task.ts:412-441": [{ "text": "export interface PlanOmegaDurableTaskScheduleInput {", "sha": "d9889954068e" }],
       "packages/core/src/durable-task.ts:479-512": [{ "text": "/** Where `runDueOmegaDurableTaskSchedules` sends each due plan. */", "sha": "a4e873147fba" }],
-      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
-      "packages/core/src/harness-os/process-queue/postgres-store.ts:357-363": [{ "text": "function postgresIdent(value: string, field: string): string {", "sha": "452d92f4dcf0" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:446-499": [{ "text": "return { item: existing, deduped: true }; // a read: no event, no second effect", "sha": "3fd7a788a7b4" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:622-653": [{ "text": "const liveId = liveByKey.get(dedupScopeKey(idempotencyKey, tenantId));", "sha": "067a58821491" }],
-      "packages/core/src/harness-os/process-queue/sqlite-store.ts:16-60": [{ "text": "export interface WorkQueueSqliteEventStoreOptions {", "sha": "4c8e3ccf2df5" }],
+      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-105": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "0f99b505af98" }],
+      "packages/core/src/harness-os/process-queue/postgres-store.ts:421-427": [{ "text": "function postgresIdent(value: string, field: string): string {", "sha": "452d92f4dcf0" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:629-683": [{ "text": "return { item: existing, deduped: true }; // a read: no event, no second effect", "sha": "d91acb1a88fc" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:841-872": [{ "text": "const liveId = liveByKey.get(dedupScopeKey(idempotencyKey, tenantId));", "sha": "6757017664e7" }],
+      "packages/core/src/harness-os/process-queue/sqlite-store.ts:16-64": [{ "text": "export interface WorkQueueSqliteEventStoreOptions {", "sha": "53fa36b4ad93" }],
       "packages/core/src/harness-os/process-queue/types.ts:84-217": [{ "text": "/** Input to {@link WorkQueue.enqueue}. `idempotencyKey`, `kind`, and `payload` are required. */", "sha": "e04004abc5bd" }],
       "packages/core/src/runs.ts:1705-1775": [{ "text": "* The schedule run key is stored in durable run metadata, making repeated drain", "sha": "8af466d8eb45" }],
-      "packages/core/src/runs.ts:2186-2213": [{ "text": "durableTaskRecoveryAction: action.action,", "sha": "1d3c5241eb42" }],
-      "packages/core/src/runs.ts:2232-2234": [{ "text": "", "sha": "47d54965b4b6" }],
+      "packages/core/src/runs.ts:2204-2231": [{ "text": "function durableRunDueTaskMetadata(", "sha": "3162d6a63ece" }],
+      "packages/core/src/runs.ts:2250-2252": [{ "text": "function durableRunDueTaskDefaultReason(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "2852482a9b43" }],
       "packages/core/src/runs.ts:467-501": [{ "text": "export interface DurableRunDueTaskResolverContext {", "sha": "e985616c670e" }]
     }
   }

@@ -1,14 +1,19 @@
 // `omega serve --memory-store <path>` serves the memory an `omega chat --memory-store <path>` wrote, over
 // GET /studio/v1/memory/records, GET /studio/v1/memory/blocks and POST /studio/v1/memory/erase (a set erase with
 // receipts). Deterministic fixture: synthetic chat-shaped records written to a sealed FileMemoryStore, real HTTP.
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { serveCommand } from "./serve-command.js";
 
+// The server notes its first start in the Omega home, so the tests have their own.
+const omegaHome = mkdtempSync(path.join(tmpdir(), "omega-serve-memory-store-"));
+beforeAll(() => { vi.stubEnv("OMEGA_HOME", omegaHome); });
+afterAll(() => { vi.unstubAllEnvs(); rmSync(omegaHome, { recursive: true, force: true }); });
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
 
 function freePort(): Promise<number> {

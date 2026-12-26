@@ -18,13 +18,25 @@ import {
 import { scripted } from "./approval-sanitize-test-support.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { createReadRootSandbox, type ReadRootSandbox } from "./read-root-sandbox.js";
-import { admitScheduleTrigger, ScheduleRefusedError } from "./schedule-monitor-admission.js";
+import {
+  admitScheduleTrigger,
+  monitorCommandFactors,
+  ScheduleRefusedError,
+} from "./schedule-monitor-admission.js";
 import { unfinishedLine } from "./unfinished-line.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 /** What opens one more level in a line: groups and expansions, then the words an unread option leaves open. */
 const LEVELS = ["(", "${a:-", "@(", ">(", '"${a:-', "-c ", "-e ", "time -f ", "xargs "];
+/** The levels that are parts in parts. Past a depth such a line is not read further, and the refusal says so. */
+const PARTS_IN_PARTS = new Set(["${a:-", ">(", '"${a:-']);
+const REFUSAL = (level: string): string => {
+  if (PARTS_IN_PARTS.has(level)) return "nested too deeply to check";
+  if (level === "@(") return "has a file name pattern";
+  // Parentheses that nothing closes are a part without an end, and the refusal says that.
+  return level === "(" ? "end is not certain" : "explicit confirmation";
+};
 const nested = (level: string): string => `touch made-by-the-line; ${level.repeat(20_000)}`;
 
 let root: string;
@@ -46,13 +58,14 @@ function shell(command: string): ToolApprovalRequest {
 }
 
 /** The chat's gate in a trusted folder, whose person answers `answer` to every card. */
-function chatGate(answer: boolean) {
+function chatGate(answer: boolean, signal?: AbortSignal) {
   const cards: string[] = [];
   const io = {
     confirm: async (card: { readonly command: string }) => {
       cards.push(card.command);
       return answer;
     },
+    getControlPromptSignal: () => signal,
   };
   const none = (): readonly never[] => [];
   const approve = makeChatApproveTool(
@@ -70,14 +83,53 @@ function chatGate(answer: boolean) {
   return { approve, cards };
 }
 
-describe("a command line with very many levels", () => {
-  it.each(LEVELS)("the chat asks about it, and the answer decides, case %#", async (level) => {
-    for (const answer of [false, true]) {
-      const { approve, cards } = chatGate(answer);
-      expect((await approve(shell(nested(level)))).approved).toBe(answer);
-      expect(cards).toHaveLength(1);
-    }
+describe("a line that uses the number or the text it just read", () => {
+  const LINES = [
+    "f=a.txt; git log --oneline -3 -- $f",
+    "CC=gcc; for f in *.c; do $CC $f; done",
+    'f=x; ./run "$f"',
+  ];
+
+  it.each(LINES)("is run by the chat in a trusted folder without a card: %s", async (line) => {
+    const { approve, cards } = chatGate(false);
+    expect((await approve(shell(line))).approved).toBe(true);
+    expect(cards).toEqual([]);
   });
+
+  it.each(LINES)("is run by the web, which cannot ask: %s", async (line) => {
+    const approve = createWebApprovalHandler({
+      trustAllowsAutoApprovals: () => true,
+      inspect: (request) => inspectBeforeApproval(sandbox, request),
+    });
+    expect((await approve(shell(line))).approved).toBe(true);
+  });
+
+  it.each(LINES)("is no deployment for a monitor: %s", (line) => {
+    const clean = { unresolved: [] };
+    expect(monitorCommandFactors(line, clean, "operator")).toEqual([]);
+    expect(monitorCommandFactors("omega deploy", clean, "operator")).toEqual(["deployment_change"]);
+  });
+
+  it("is asked about for its sum alone when it counts", () => {
+    const line = "i=0; while [ $i -lt 3 ]; do echo $i; i=$((i+1)); done";
+    expect(monitorCommandFactors(line, { unresolved: [] }, "operator")).toEqual([
+      "command_substitution_shape",
+    ]);
+  });
+});
+
+describe("a command line with very many levels", () => {
+  it.each(LEVELS)(
+    "the chat asks about it, and the answer decides, case %#",
+    async (level) => {
+      for (const answer of [false, true]) {
+        const { approve, cards } = chatGate(answer);
+        expect((await approve(shell(nested(level)))).approved).toBe(answer);
+        expect(cards).toHaveLength(1);
+      }
+    },
+    180_000,
+  ); // reads each line to its end twice, about half a minute for the slowest
 
   it.each(LEVELS)(
     "the turn goes on after a no, and the line has not run, case %#",
@@ -115,6 +167,16 @@ describe("a command line with very many levels", () => {
     },
   );
 
+  it("hands the end of the turn to the check", async () => {
+    const turn = new AbortController();
+    const given = vi.spyOn(sandbox, "inspectCommand");
+    await chatGate(true, turn.signal).approve(shell("node build.js"));
+    expect(given.mock.calls.length).toBeGreaterThan(0);
+    expect(given.mock.calls.map(([command]) => command.signal)).toEqual(
+      given.mock.calls.map(() => turn.signal),
+    );
+  });
+
   it.each(LEVELS)("the web, which cannot ask, denies it, case %#", async (level) => {
     const approve = createWebApprovalHandler({
       trustAllowsAutoApprovals: () => true,
@@ -141,7 +203,7 @@ describe("a command line with very many levels", () => {
       "model",
     );
     await expect(refused).rejects.toThrow(ScheduleRefusedError);
-    await expect(refused).rejects.toThrow("explicit confirmation");
+    await expect(refused).rejects.toThrow(REFUSAL(level));
   });
 
   it.each(LEVELS)("it can be read as a line typed after `!`, case %#", (level) => {
@@ -186,20 +248,20 @@ describe("a command line with very many levels", () => {
     expect(inspection.refusal).toBeUndefined();
   });
 
-  it.each([
-    ["many words in braces", `echo ${"{a,b}".repeat(13_000)}`, "brace expansion too large"],
-    ["a value cut by a pattern", `value=${"a".repeat(30_000)}; echo \${value%*a*a*b}`, undefined],
-  ])("%s is read in one pass", async (_name, line, detail) => {
+  it.each<[string, string, string, boolean]>([
+    ["many words in braces", `echo ${"{a,b}".repeat(13_000)}`, "brace expansion too large", true],
+    ["a value cut by a pattern", `value=${"a".repeat(30_000)}; echo \${value%*a*a*b}`, "", false],
+  ])("%s is read in one pass", async (_name, line, detail, left) => {
     const start = performance.now();
     const inspection = await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] });
-    expect(unfinishedLine(inspection)).toBeUndefined();
+    expect(unfinishedLine(inspection) !== undefined).toBe(left);
     expect(inspection.refusal).toBeUndefined();
-    expect(inspection.unresolved.map((entry) => entry.detail).join()).toContain(detail ?? "");
+    expect(inspection.unresolved.map((entry) => entry.detail).join()).toContain(detail);
     expect(performance.now() - start).toBeLessThan(20_000);
   });
 
   it("cutting many values by a long pattern counts too", async () => {
-    const line = `value=${"a".repeat(30_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(15_000)}b}; done`;
+    const line = `value=${"a".repeat(50_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(25_000)}b}; done`;
     const inspection = await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] });
     expect(unfinishedLine(inspection)).toContain("too long to check");
   });

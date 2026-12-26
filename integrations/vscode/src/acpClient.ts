@@ -184,8 +184,8 @@ export class AcpClient extends EventEmitter {
           this.emit("error", wrapped);
         }
       });
-      child.stderr.on("data", (chunk: Buffer) => {
-        this.emit("stderr", chunk.toString("utf8"));
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+        this.emit("stderr", chunk);
       });
       const handleDisconnect = (code: number | null) => {
         if (this.child !== child) return;
@@ -203,8 +203,11 @@ export class AcpClient extends EventEmitter {
       child.once("close", handleDisconnect);
     }
 
-    this.input.on("data", (chunk: Buffer | string) => {
-      this.buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    const input = this.input;
+    input.setEncoding("utf8").on("data", (chunk: string) => {
+      // What a server that ended still had in its pipe is not part of the next server's first line.
+      if (this.input !== input) return;
+      this.buffer += chunk;
       this.drainBuffer();
     });
 

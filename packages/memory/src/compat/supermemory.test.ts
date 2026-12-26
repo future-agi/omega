@@ -49,10 +49,10 @@ describe("SupermemoryCompat (Drop-in Supermemory API)", () => {
     expect(crossForget.erased).toBe(false);
     expect(crossForget.erasedCount).toBe(0);
 
-    // Same-container forget cryptographically erases the record
+    // Same-container forget erases the record
     const ownForget = await sm.forget({ id: r2.id, containerTag: "team-alpha" });
     expect(ownForget.erased).toBe(true);
-    expect(ownForget.cryptographicErasure).toBe(true);
+    expect(ownForget).toMatchObject({ verified: true, cryptographicErasure: false });
 
     const afterForget = await sm.search({ q: "CobaltWorker", containerTag: "team-alpha" });
     expect(afterForget.results.some((hit) => hit.id === r2.id)).toBe(false);

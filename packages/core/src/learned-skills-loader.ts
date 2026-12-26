@@ -86,7 +86,7 @@ export interface ApplyLearnedSkillsOptions extends LoadLearnedSkillsOptions {
 function oneLine(text: string, maxChars = DESCRIPTION_MAX_CHARS): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
   if (collapsed.length <= maxChars) return collapsed;
-  return `${collapsed.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
+  return `${textStart(collapsed, Math.max(0, maxChars - 1)).trimEnd()}…`;
 }
 
 function truncateBody(
@@ -95,7 +95,7 @@ function truncateBody(
 ): { readonly text: string; readonly truncated: boolean } {
   if (body.length <= maxChars) return { text: body, truncated: false };
   return {
-    text: `${body.slice(0, maxChars)}\n\n[Truncated at ${maxChars} characters.]`,
+    text: `${textStart(body, maxChars)}\n\n[Truncated at ${maxChars} characters.]`,
     truncated: true,
   };
 }
@@ -147,7 +147,7 @@ function parseSkillMarkdown(raw: string): {
   let description: string | undefined;
   const ignoredPermissionKeys: string[] = [];
   for (const line of frontmatter.split(/\r?\n/)) {
-    const match = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
+    const match = /^([A-Za-z0-9_-]+)\s*:\s*(?!\s)(.*)$/.exec(line.trim()); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
     if (match === null) continue;
     const key = match[1]!;
     const value = match[2]!.trim().replace(/^["']|["']$/g, "");
@@ -493,3 +493,4 @@ export async function applyLearnedSkillsToAgentSpec(
     skillSet: { ...skillSet, tools: [tool] },
   };
 }
+import { textStart } from "./society-text-cut.js";

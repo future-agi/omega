@@ -62,7 +62,7 @@ describe("flow6: omega deploy bundle never nests an earlier bundle", () => {
     const second = await run(b2);
     expect(second.err).toEqual([]);
     expect(second.code).toBe(0);
-    expect(second.out.join("\n")).toContain("out/b1.tgz (earlier bundle)");
+    expect(second.out.join("\n")).toContain("out/b1.tgz (earlier bundle; to send it: --allow-secret-file out/b1.tgz)");
     const one = await readFile(b1);
     const two = await readFile(b2);
     expect(readTar(gunzipSync(two)).map((entry) => entry.path)).toEqual(sourceFiles);
@@ -106,6 +106,18 @@ describe("flow6: omega deploy bundle never nests an earlier bundle", () => {
     expect(second.result.files).toEqual(sourceFiles);
     expect(second.result.excluded).toEqual([{ path: "releases/v1.tgz", reason: "earlier-bundle" }]);
     expect(second.bytes).toEqual(first.bytes);
+  });
+
+  it("sends an earlier bundle that --allow-secret-file names", async () => {
+    const outside = path.join(directory, "agent.tgz");
+    const first = await bundleJson(outside);
+    await writeFile(path.join(project, "v1.tgz"), first.bytes);
+    const out: string[] = [];
+    const args = ["bundle", "--project", project, "--out", outside, "--json", "--allow-secret-file", "./v1.tgz"];
+    expect(await deployCommand(args, { print: (line) => { out.push(line); }, printError: () => undefined, env: {} })).toBe(0);
+    const sent = JSON.parse(out.join("\n")) as BundleResult;
+    expect(sent.files).toEqual([...sourceFiles, "v1.tgz"]);
+    expect(sent.excluded).toEqual([]);
   });
 
   it("keeps a user's own archives, even gzip files and ones with a bundle's name", async () => {

@@ -1521,7 +1521,7 @@ function boundedModelErrorText(value: string, maxChars: number): string {
   const redacted =
     regExpReplace(value, /(authorization|bearer|api[-_ ]?key|access[-_ ]?token)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]")
     .trim();
-  return redacted.length <= maxChars ? redacted : `${redacted.slice(0, maxChars)}...`;
+  return redacted.length <= maxChars ? redacted : `${textStart(redacted, maxChars)}...`;
 }
 
 function agentWithAlphaParityProfile(
@@ -1599,7 +1599,7 @@ export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntime
     inheritEnv: hasFlag(input.args, "--inherit-env"), env: { ...omegaToolCallEnv("omega code-worker") },
     ...(hasFlag(input.args, "--no-command-approval")
       ? {}
-      : { commandApproval: operatorCommandApprovalPolicy(input.profile?.commandApprovalPolicy), commandApprover: refuseUnattendedCommand })
+      : { commandApproval: operatorCommandApprovalPolicy(input.profile?.commandApprovalPolicy), commandApprover: codeWorkerCommandApprover(operatorCommandApprovalPolicy(input.profile?.commandApprovalPolicy)) })
   };
 }
 
@@ -1813,14 +1813,7 @@ import { resolveSurfaceShellConfinement } from "./shell-confinement-flag.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpReplace, splitLiteral } from "./own-fields.js";
 
-/**
- * The code worker's `commandApprover`: no. Without one, the sandbox would put a `requires_approval` command to the
- * run's `approveTool`, which a worker profile's `auto-approve` governance answers yes; the worker has no way to ask a
- * person, and it attests its `requireApprovalFor` patterns as refusals (`codeWorkerSandboxRestrictions`).
- */
-function refuseUnattendedCommand(): boolean {
-  return false;
-}
+import { codeWorkerCommandApprover } from "./code-worker-refused-command.js";
 
 /**
  * The worker profile is a file a project can ship, so its policy never opts in to the run's approval gate: `ask` is
@@ -1850,3 +1843,4 @@ function codeWorkerCommandEscalation(request: ToolApprovalRequest) {
     ...(cwd !== undefined ? { cwd } : {})
   });
 }
+import { textStart } from "./society/text-start.js";

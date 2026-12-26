@@ -29,7 +29,7 @@ import {
 export interface SlashMenuInputs {
   readonly value: string;
   readonly commandEntries: readonly SlashMenuEntry[];
-  readonly knownCommandTokens: ReadonlySet<string>;
+  readonly knownCommandTokens: Pick<ReadonlySet<string>, "has">;
   readonly recency?: ReadonlyMap<string, number>;
   readonly argumentChoices?: SlashArgSources;
   readonly menuDismissed: boolean;

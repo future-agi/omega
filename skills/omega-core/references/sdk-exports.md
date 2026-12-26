@@ -8,32 +8,52 @@ Every value `@future-agi/omega-sdk` exports. Import these names from `@future-ag
 | --- | --- | --- | --- |
 | `agent` | function | `@future-agi/omega-core/framework` | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. |
 | `asTool` | function | `@future-agi/omega-sdk` | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. |
+| `CapabilityAcquisitionEngine` | class | `@future-agi/omega-core/framework` | Universal 5-tier demand-driven capability acquisition & self-evolving toolbelt engine. |
 | `Client` | class | `@future-agi/omega-sdk` | A LangGraph-style constructor over one existing connect client; construction sends no request. |
 | `compilePrompt` | function | `@future-agi/omega-sdk` | Fills the `{{variables}}` of a version's template. |
 | `connect` | function | `@future-agi/omega-sdk` | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. |
+| `createAcquireCapabilityTool` | function | `@future-agi/omega-core/framework` | Produces a standard `ToolDefinition` (`name: "acquire_capability"`) that lets any Omega agent request missing capabilities mid-task and hot-mount tools live into the active `ToolRegistry`. |
+| `createCapabilityAcquisitionEngine` | function | `@future-agi/omega-core/framework` | Creates a `CapabilityAcquisitionEngine` instance. |
+| `createCognitiveAutoRouter` | function | `@future-agi/omega-core/framework` | Create a reusable `CognitiveAutoRouter` with optional default weights and workspace signals. |
+| `createDualFamilyTribunalOrchestrator` | function | `@future-agi/omega-core/framework` | Creates a DualFamilyTribunalOrchestrator instance. |
 | `createFleetClient` | function | `@future-agi/omega-sdk` | Factory helper for creating a FleetClient. |
 | `createOmega` | function | `@future-agi/omega-core/framework` | Create an Omega app: a registry of agents, model providers and tools over one runtime. |
+| `createPolicyPreMutationVerifier` | function | `@future-agi/omega-core/framework` | Creates a PolicyPreMutationVerifier instance. |
+| `createResilientProviderRouter` | function | `@future-agi/omega-core/framework` | Create a self-healing `ModelProvider` router over an ordered list of providers. |
 | `createRunStreamStore` | function | `@future-agi/omega-sdk` | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. |
+| `createShadowUndoManager` | function | `@future-agi/omega-core/framework` | Create a `ShadowUndoManager` bound to a git repository root. |
+| `createSocietyDeliberationOrchestrator` | function | `@future-agi/omega-core/framework` | Creates a `SocietyDeliberationOrchestrator` instance. |
 | `defineHarness` | function | `@future-agi/omega-core/harness-os-sdk` | Validate a harness config and return a not-yet-started definition. |
 | `DeploymentClient` | class | `@future-agi/omega-sdk` | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. |
 | `DeploymentClientError` | class | `@future-agi/omega-sdk` | An error carrying a deployment-client failure code and optional control-plane refusal details. |
+| `detectReasoningEffortDrop` | function | `@future-agi/omega-core/framework` | Detects silent reasoning effort drops where a high/xhigh/max reasoning request returned zero reasoning tokens. |
+| `DualFamilyTribunalOrchestrator` | class | `@future-agi/omega-core/framework` | Runs two or three independent model-family solvers in parallel with consensus fast-path, abstention guard, cross-family refusal fallback, and fresh-context adversarial adjudication. |
+| `ensurePendingExecutionFraming` | function | `@future-agi/omega-core/framework` | Appends pending-execution confirmation framing if not already present. |
 | `evaluate` | function | `@future-agi/omega-sdk` | Runs `target` on each example and scores each output with `evaluators`, up to `concurrency` examples at once. |
+| `FileRegionLeaseCoordinator` | class | `@future-agi/omega-core/framework` | Deterministic, atomic coordinator for multi-agent file-region leases. |
 | `FleetClient` | class | `@future-agi/omega-sdk` | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). |
 | `FleetClientError` | class | `@future-agi/omega-sdk` | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. |
 | `HarnessSdkError` | class | `@future-agi/omega-core/harness-os-sdk` | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). |
+| `isAbstentionOrRefusalAnswer` | function | `@future-agi/omega-core/framework` | Returns true when a candidate answer is an empty string, abstention, or refusal phrase that must never short-circuit into fast-path consensus. |
 | `isFleetClientError` | function | `@future-agi/omega-sdk` | Type guard for FleetClientError, optionally narrowing by error code. |
 | `isHarnessSdkError` | function | `@future-agi/omega-core/harness-os-sdk` | Type guard: is `value` a `HarnessSdkError` (optionally of a specific code)? |
+| `isProviderRefusalError` | function | `@future-agi/omega-core/framework` | Returns true when an error or message indicates an upstream provider safety or policy refusal. |
 | `isRealtimeRoomError` | function | `@future-agi/omega-core/harness-os-realtime-rooms` | Type guard for `RealtimeRoomError`. |
 | `isRemoteAgentError` | function | `@future-agi/omega-sdk` | Whether `value` is a RemoteAgentError, and, when `code` is given, one with that code. |
+| `PolicyPreMutationVerifier` | class | `@future-agi/omega-core/framework` | Composable verifier enforcing pre-mutation invariants, escalation guards, confirmation framing, completion gating, and grounded reply audits. |
 | `PromptCompileError` | class | `@future-agi/omega-sdk` | `compile` was given values that do not fit the template: `missing` names each required variable with no value. |
 | `RealtimeRoomError` | class | `@future-agi/omega-core/harness-os-realtime-rooms` | Error thrown by every guard; carries a stable `RealtimeRoomErrorCode`. |
 | `regionalBaseUrl` | function | `@future-agi/omega-sdk` | The control-plane endpoint for `region`, from the OMEGA_DEPLOY_REGION_ENDPOINTS map in `env` (default: this process's environment), checked as `omega deploy --region` checks it: the whole map, before an endpoint is chosen. |
+| `RegionLeaseProtocol` | class | `@future-agi/omega-core/framework` | High-level 3-phase File-Region Lease Protocol orchestrator pairing a `FileRegionLeaseCoordinator` with any `RegionLeaseTransport` (in-memory, `SocietyMeshBus`, Redis, or Swarm Board). |
 | `RemoteAgentError` | class | `@future-agi/omega-sdk` | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. |
 | `RemoteDefaultSetError` | class | `@future-agi/omega-sdk` | The default preset of an entry is set, and the read of the catalog that follows was refused or failed. |
 | `remoteGraph` | function | `@future-agi/omega-sdk` | A graph-shaped facade over connect(); no new transport, and state is written only as a new run on the thread. |
+| `routeTaskCognitively` | function | `@future-agi/omega-core/framework` | Compute the Expected Value of Computation across all 5 tiers and select the optimal zero-flag execution tier in <50 ms. |
 | `runAgent` | function | `@future-agi/omega-core/framework` | Run a single agent once, without hand-building an app. |
 | `SandboxError` | class | `@future-agi/omega-core/harness-os-sandbox` | A typed error from a `SandboxProvider`. The `code` is stable for programmatic handling. |
 | `setTraceSink` | function | `@future-agi/omega-sdk` | Sets the sink every traced call records to, or clears it with undefined. |
+| `shouldAutoEnableDeliberation` | function | `@future-agi/omega-core/framework` | Returns true when multi-model society deliberation should auto-activate. |
+| `SocietyDeliberationOrchestrator` | class | `@future-agi/omega-core/framework` | Generalized N-agent society deliberation orchestrator supporting both `answer` mode (quality-gated quorum, anonymized peer cross-exam, orthogonal adjudication) and `patch` mode (parallel build proposals, N x N adversarial cross-testing matrix, policy pre-mutation verification, and patch synthesis). |
 | `toManagedAgentSpec` | function | `@future-agi/omega-core/harness-os-sdk` | Map a one-file agent definition + graduation options into a `ManagedAgentSpecInput`. |
 | `tool` | function | `@future-agi/omega-core/framework` | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. |
 | `traced` | function | `@future-agi/omega-sdk` | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. |

@@ -1,16 +1,17 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ChatRequestMetric } from "./request-metrics.js";
 import type { ConfigKeyProvenance } from "./config-forensics.js";
 import type { ChatSessionUsageBreakdown, ChatUsageBucket } from "./turn-cost.js";
 import type { ChatProfileSelection } from "./types.js";
@@ -71,10 +72,11 @@ import { displayChatCommandForHuman } from "./command-center.js";
 import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import type { ChatMemoryMode } from "./memory-mode.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
-import { confinementReportUnconfined } from "./shell-confinement-posture.js";
+import { confinementReportRefusesCommands, confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
@@ -87,6 +89,7 @@ export interface ChatStatusBackgroundTask {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -153,8 +156,13 @@ export interface ChatSubAgentStatusDescriptor {
 
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
 
-export function formatMcpToolOutage({ server, state, withheldTools }: ChatMcpToolOutage): string {
-  return `MCP ${server}: ${state} — withheld tools: ${withheldTools.join(", ") || "none"}. /mcp reconnect ${server} retries the connection in full-screen chat.`;
+export function formatMcpToolOutage({ server, state, withheldTools, pluginId, refusal }: ChatMcpToolOutage): string {
+  const next = pluginId === undefined
+    ? `/mcp reconnect ${server} retries the connection in full-screen chat.`
+    : state === "dead"
+      ? `Start a new chat to start the server of plugin ${pluginId} again.`
+      : refusal ?? `The chat starts the server of plugin ${pluginId} again with your next messages.`;
+  return `MCP ${server}: ${state === "dead" || refusal === undefined ? state : "stopped"} — withheld tools: ${withheldTools.join(", ") || "none"}. ${next}`;
 }
 
 export function formatToolsInventory(
@@ -764,7 +772,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
   if (inventory.servers.length === 0) {
     const workflow = inventory.workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(inventory.workflow)}\n` : "";
     // REVIEW-20 — dual-surface truth: only the interactive TUI can bridge live; line mode loads at start.
-    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
+    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem " + (process.platform === "win32" ? "." : "/tmp") + "\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
   }
   const s = chatStyle(input.color === true);
   const width = Math.min(input.width ?? 60, 60);
@@ -1143,7 +1151,7 @@ export function formatAutonomyStatus(input: ChatAutonomyStatusInput): string {
     `    workspace      : ${input.workspaceRoot}`,
     `    tools          : ${input.toolCount} available (${input.mcpToolCount} via MCP) · tool_search enabled`,
     `    memory/learn   : governed project memory ${input.learningEnabled ? "on" : "off"} · recall strip on`,
-    "    society        : delegate_to_society tool on · /delegate researcher|coder available",
+    "    society        : delegate_to_society tool on · /delegate <role> available",
     `    organs         : flagship=${input.flagshipOrgans ? "on" : "off"} · rsi=${input.rsiEnabled ? "on" : "off"} · forge=${input.forgeEnabled ? "on" : "off"}`,
     ...(input.workflow !== undefined ? [`    workflow       : ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
     `    safety         : sandbox on · gate on · preaction-deny=${input.preactionDeny ? "on" : "off"}`,
@@ -1935,7 +1943,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
       }
     })}\n`;
   }
-  const roster = manual.map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name}`).join("\n");
+  const roster = manual.map((agent) => `    ${agent.id.padEnd(15)} ${agent.scope.padEnd(9)} ${agent.name}`).join("\n");
   return [
     "",
     "  society:",
@@ -1957,11 +1965,13 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
 export interface ChatSessionStatus {
   readonly sessionId: string;
   readonly agentId: string;
-  /** The id the session runs (`claude-fable-5-1`). */
+  /** The id the session runs (`claude-fable-5-2`). */
   readonly model: string;
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly provider: string;
+  /** A redacted notice when an environment key or key file displaced the saved default account. */
+  readonly credentialNotice?: string;
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly profile?: ChatProfileSelection;
@@ -2085,6 +2095,7 @@ export function formatSessionStatus(
         model: status.model,
         ...(requestedModel !== undefined ? { requestedModel } : {}),
         provider: status.provider,
+        ...(status.credentialNotice !== undefined ? { credentialNotice: status.credentialNotice } : {}),
         project: status.projectId,
         workspace: status.workspaceRoot,
         ...(status.profile !== undefined ? { profile: status.profile } : {}),
@@ -2114,6 +2125,7 @@ export function formatSessionStatus(
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
+    ...(status.credentialNotice !== undefined ? [`  auth source: ${status.credentialNotice}`] : []),
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
     ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
@@ -2354,6 +2366,8 @@ export interface ChatPermissionsStatusInput {
   readonly mcpToolNames: ReadonlySet<string>;
   readonly operator: ChatOperatorSnapshot;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  /** The options the session's sandbox was made with. Unset, the receipt shows the defaults of a chat. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
   /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (AC3). */
@@ -2380,6 +2394,9 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
 
 /** the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
 export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
+
+/** The shell gate where the session's sandbox starts no command: this host cannot keep its network rule or `required` confinement. */
+export const REFUSED_SHELL_GATE = "every command is refused: this host cannot keep the confinement or the network rule of this session (/sandbox says which)";
 
 function permissionGatesForMode(mode: ChatPermissionMode): {
   readonly shell: string;
@@ -2431,10 +2448,13 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
+    { ...input.sandboxPolicyOptions, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
   );
+  const network = ownField(confinement, "network");
   // without the mount namespace the approval gate holds back even a low-risk command, so say so.
-  const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
+  const shellGate = confinementReportRefusesCommands(confinement)
+    ? REFUSED_SHELL_GATE
+    : (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
   const mergedEgress = new Map<string, Set<EgressHostSource>>();
   const addEgressSource = (host: string, source: EgressHostSource): void => {
@@ -2524,13 +2544,14 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     "",
     "  permissions:",
     `    ${permissionModeHeadline(mode)}`,
-    ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
+    ...(shellGate === gates.shell ? [] : [`    Shell commands: ${shellGate}`]),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
-        ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+        ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
+        : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+    ...(network === undefined || network.enforcement === "unrestricted" ? [] : [`    Network: ${network.summary.replace(/^network: /u, "")}`]),
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -2945,7 +2966,16 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
+  readonly cost: {
+    readonly outcomes?: TurnOutcomes;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly usd: number;
+    readonly priced: boolean;
+    readonly unpricedReasons?: readonly string[];
+    readonly requestMetrics?: readonly ChatRequestMetric[];
+    readonly usage?: ChatSessionUsageBreakdown | undefined;
+  };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly providerUsage?: {
@@ -2978,6 +3008,7 @@ function usageCallLine(ledger: ChatSessionUsageBreakdown): string {
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
   const background = backgroundTaskCounts(input.backgroundTasks);
+  const requestMetrics = input.cost.requestMetrics ?? [];
   const usage = {
     turns: input.cost.outcomes?.submitted ?? input.turn,
     ...(input.cost.outcomes ? { outcomes: input.cost.outcomes } : {}),
@@ -2985,6 +3016,10 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
     ...(input.cost.priced ? { usd: Number(input.cost.usd.toFixed(4)) } : {}),
+    requestMetrics: {
+      count: requestMetrics.length,
+      rows: requestMetrics
+    },
     ...(input.cost.usage !== undefined ? { calls: input.cost.usage } : {}),
     sentinel: {
       level: input.sentinel.level,
@@ -3004,12 +3039,21 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
   }
   const cost = `${input.cost.inputTokens} tok in · ${input.cost.outputTokens} out` +
     (input.cost.priced ? ` · ~$${input.cost.usd.toFixed(2)}` : ` · ${unpricedCostReason(input.cost) ?? "price unknown"}`);
+  const metricRows = requestMetrics.length === 0
+    ? ["    request metrics  : none yet"]
+    : [
+        "    request metrics  :",
+        "      turn  ttft     latency  out tok/s",
+        ...requestMetrics.map((metric) => `      ${String(metric.turn).padStart(4)}  ${formatRequestDuration(metric.timeToFirstTokenMs).padStart(7)}  ${formatRequestDuration(metric.latencyMs).padStart(7)}  ${formatRequestRate(metric.outputTokensPerSecond).padStart(8)}`)
+      ];
   return [
     "",
     "  usage:",
     input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
     ...(input.cost.usage !== undefined ? [`    model calls       : ${usageCallLine(input.cost.usage)}`] : []),
+    `    requests          : ${requestMetrics.length}`,
+    ...metricRows,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
     ...(input.providerUsage !== undefined ? [
@@ -3023,6 +3067,15 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");
+}
+
+function formatRequestDuration(milliseconds: number | undefined): string {
+  if (milliseconds === undefined) return "—";
+  return milliseconds < 1000 ? `${milliseconds}ms` : `${(milliseconds / 1000).toFixed(2)}s`;
+}
+
+function formatRequestRate(rate: number | undefined): string {
+  return rate === undefined ? "—" : rate.toFixed(2);
 }
 
 export interface ChatModelsStatusInput {
@@ -3055,7 +3108,7 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     `    provider  : ${input.providerId}`,
     `    backend   : ${input.backend}`,
     `    switch    : ${input.switchable ? "/model <name>" : "needs a Connect backend"}`,
-    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${input.contextWindowSource})` : ""}`] : []),
+    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${contextWindowSourceLabel(input.contextWindowSource)})` : ""}`] : []),
     ""
   ].join("\n");
 }
@@ -3066,7 +3119,7 @@ export interface ChatContextSnapshotInput {
   readonly workspaceRoot: string;
   readonly model: string;
   readonly providerId: string;
-  readonly contextWindow?: ModelContextWindow;
+  readonly contextWindow?: ChatContextWindow;
   readonly history: readonly Message[];
   readonly pinnedContexts: readonly ChatPinnedContextStatus[];
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
@@ -3088,7 +3141,7 @@ export interface ChatContextSnapshot {
   readonly workspace: string;
   readonly model: string;
   readonly provider: string;
-  readonly contextWindow?: ModelContextWindow;
+  readonly contextWindow?: ChatContextWindow;
   readonly historyMessages: number;
   readonly userTurns: number;
   readonly assistantTurns: number;
@@ -3353,7 +3406,7 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    workspace        : ${snapshot.workspace}`,
     `    model/provider   : ${snapshot.model} / ${snapshot.provider}`,
     ...(snapshot.contextWindow !== undefined
-      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${snapshot.contextWindow.source})`]
+      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${contextWindowSourceLabel(snapshot.contextWindow.source)})`]
       : []),
     contextHistoryLine(snapshot),
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
@@ -3630,11 +3683,11 @@ export function formatAgentControlStatus(input: {
   if (input.json) {
     return `${JSON.stringify({ agent: status })}\n`;
   }
-  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(10)} ${lane.scope.padEnd(9)} ${lane.name}`).join("\n");
+  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(15)} ${lane.scope.padEnd(9)} ${lane.name}`).join("\n");
   const workflow = input.workflow !== undefined
-    ? `    workflow   ${formatWorkflowCockpitSummary(input.workflow)}\n`
+    ? `    workflow        ${formatWorkflowCockpitSummary(input.workflow)}\n`
     : "";
-  return `\n  agent:\n    main       ${status.main} · ${input.model}\n    preferred  ${status.preferred}\n${workflow}${lanes}\n`;
+  return `\n  agent:\n    main            ${status.main} · ${input.model}\n    preferred       ${status.preferred}\n${workflow}${lanes}\n`;
 }
 
 export interface ChatCapabilityPosture {
@@ -3862,6 +3915,8 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   readonly mcpServerCount: number;
   readonly mcpToolCount: number;
   readonly notes: readonly string[];
+  /** `/plugins` only: the installed plugins, as receipt rows and as the lines a person reads. */
+  readonly installed?: { readonly rows: readonly object[]; readonly lines: readonly string[]; readonly damage?: string };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3872,6 +3927,7 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
     workspace: input.workspaceRoot,
     mcpServers: input.mcpServerCount,
     mcpTools: input.mcpToolCount,
+    ...(input.installed !== undefined ? { installed: input.installed.rows, ...(input.installed.damage !== undefined ? { installedDamage: input.installed.damage } : {}) } : {}),
     posture,
     surfaces,
     notes: input.notes,
@@ -3892,12 +3948,13 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   const width = Math.min(input.width ?? 60, 60);
   return [
     "",
-    `  ${sectionRule(`${kind} · ${surfaces.length} surface(s)`, width, s)}`,
+    `  ${sectionRule(`${kind}${input.installed !== undefined ? ` · ${input.installed.damage !== undefined && input.installed.rows.length === 0 ? "damaged list" : `${input.installed.rows.length} installed`}` : ""} · ${surfaces.length} surface(s)`, width, s)}`,
     styledKv(s, "receipt", s.muted(status.protocol), 11),
     styledKv(s, "posture", formatPostureOneLine(posture), 11),
     styledKv(s, "workspace", s.muted(input.workspaceRoot), 11),
     styledKv(s, "mcp", `${input.mcpServerCount} server(s) · ${input.mcpToolCount} bridged tool(s)`, 11),
     "",
+    ...(input.installed !== undefined ? [...input.installed.lines.map((line) => `    ${line}`), ""] : []),
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ...input.notes.map((note) => `    ${s.muted(`• ${note}`)}`),
     "",
@@ -4074,7 +4131,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => `    ${agent.id.padEnd(15)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
     .join("\n");
   return [
     "",
@@ -4226,7 +4283,8 @@ export interface ChatDebugStatusInput {
 
 /** One redacted failure `/debug` replays: when it happened, which stage, and the cause. */
 export interface ChatDebugFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session. */
+  readonly atMs?: number;
   readonly stage: string;
   readonly detail: string;
 }
@@ -4288,7 +4346,7 @@ function formatDebugRecentFailures(failures: readonly ChatDebugFailure[] | undef
   return [
     `    failures         : ${failures.length} this session (newest first, redacted)`,
     ...[...failures].reverse().map((failure) =>
-      `      ${new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
+      `      ${failure.atMs === undefined ? "before this resume" : new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
   ];
 }
 
@@ -4377,6 +4435,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -4479,5 +4538,12 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
-import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
+import { contextWindowSourceLabel, type ChatContextWindow, type ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+
+/** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
+function protectedPathWords(confinement: SandboxConfinementReport): string {
+  return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
+    : "protected paths are checked by the text guard only";
+}

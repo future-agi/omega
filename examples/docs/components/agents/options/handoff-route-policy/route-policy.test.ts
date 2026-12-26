@@ -75,7 +75,7 @@ test("with requireApproval, the workflow parks the target step for an approval; 
 });
 
 test("without a policy the lease is scoped to the workflow, lends read and cite, and has no expiry", async () => {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const triage = agent({ id: "triage", name: "Triage", instructions: "Summarise the request.", model });
   const security = agent({ id: "security", name: "Security", instructions: "Handle account security.", model });
   const trace = new InMemoryTraceSink();

@@ -66,6 +66,8 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
   readonly provider?: ModelProvider;
   readonly signal?: AbortSignal;
   readonly selectorTimeoutMs?: number;
+  /** A spend budget counts this run: an attempt that fails is charged its whole output limit, so the small limit goes first. */
+  readonly budgeted?: boolean;
   readonly onEvent?: (event: MemorySelectionFailureEvent) => void;
   /** The run's model policy, reapplied to every attempt; a refusal is never retried unfiltered. */
   readonly beforeModel?: (request: ModelRequest) => Promise<ModelRequest>;
@@ -120,12 +122,14 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
           checkReplay();
           // A registry id is not a resolved physical route. Send candidates to one physical provider only (a retry
           // wrapper's single wrapped provider counts), never through a router or a fallback chain; never unwrap a host layer.
-          const physical = selectionPhysicalRoute(provider); if (physical === undefined) throw new Error("MEMORY_SELECTOR_ROUTE_UNRESOLVED");
+          const physical = selectionPhysicalRoute(provider); if (physical === undefined) throw new Error("MEMORY_SELECTOR_ROUTE_UNRESOLVED"); if (physical.honorsMaxOutputTokens === false) throw new Error("MEMORY_SELECTOR_NO_OUTPUT_LIMIT"); // the call is always limited; this route refuses that
           modelRequest = withMemorySelectionReasoning(modelRequest, reasoning.effort);
           // The fast cap is the default for every route except a reasoning route, which needs the producer's generic
           // output headroom (the allowlist is exempt from the request check: its thinking-off control is pinned).
           // A capped call that stopped on the output limit is retried once uncapped (the selector's own second attempt).
-          const capped = reasoning.fastCap && !capStopped && !gatewayCutProviders.has(provider) && (reasoning.allowlisted || !memorySelectionRequestThinks(modelRequest));
+          // A model that thinks unasked would often be cut there and paid for twice, so it gets the headroom at once.
+          const headroom = reasoning.thinksUnasked && options.budgeted !== true;
+          const capped = reasoning.fastCap && !headroom && !capStopped && !gatewayCutProviders.has(provider) && (reasoning.allowlisted || !memorySelectionRequestThinks(modelRequest));
           if (capped) modelRequest = { ...modelRequest, maxOutputTokens: Math.min(256, modelRequest.maxOutputTokens!) };
           // A hook may edit in place. Give it attempt-private objects so neither a retry's original
           // prompt nor the selector's agent/signal/output bounds can be rewritten through aliases.
@@ -262,10 +266,10 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
         signal: request.signal === undefined ? signal : AbortSignal.any([signal, request.signal]) }));
     }
   };
-  const bind = (budgetFirst: boolean): AgentMemoryRecall => (store, query) => {
+  const facts = factSelector(selector); const bind = (budgetFirst: boolean): AgentMemoryRecall => (store, query) => {
     // A host-owned data capability, never query/retrieval input. Do not enable an unrelated constructor
     // selector on a backend that ignores the second argument; inherited/accessor markers do not count.
-    if (!supportsAgentMemoryRecall(store)) return store.search(query);
+    if (!supportsAgentMemoryRecall(store)) return store.search(query); const picker = factSearch.getStore() === true ? facts : selector;
     // Exact, upstream and tool searches plan their own query. Carry only the run's no-pad opt-in.
     const retrieval = withMemoryAnswerTimeSelection(forwardRecallRetrieval(query.retrieval), true);
     const selectedQuery = { ...query, retrieval: noPad ? { ...retrieval, selectionNoPad: true } : retrieval };
@@ -276,11 +280,11 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
       const pickLimit = budgetFirstPickLimit(ownField(selectedQuery.retrieval, "selectionPool"));
       if (pickLimit < selectedQuery.limit) {
         // Only a store that declares it honors pickLimit keeps the widened limit; any other gets the r4 cut.
-        return supportsSelectionPickLimit(store) ? store.search(selectedQuery, { selector, pickLimit })
-          : store.search({ ...selectedQuery, limit: pickLimit }, { selector });
+        return supportsSelectionPickLimit(store) ? store.search(selectedQuery, { selector: picker, pickLimit })
+          : store.search({ ...selectedQuery, limit: pickLimit }, { selector: picker });
       }
     }
-    return store.search(selectedQuery, { selector });
+    return store.search(selectedQuery, { selector: picker });
   };
   const recall = bind(false);
   budgetFirstRecalls.set(recall, bind(true));
@@ -306,6 +310,7 @@ function forwardRecallRetrieval(policy: MemoryQuery["retrieval"]): NonNullable<M
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isDerivedRecallText } from "./recall-fact-slots.js";
 import { modelResponseCutAtOutputCap } from "./model-finish-reason-output-cap.js";
 import { MEMORY_SELECTOR_BUDGET_CAP_REACHED, MEMORY_SELECTOR_BUDGET_UNCHECKABLE } from "./spend-budget.js";
 
@@ -328,7 +333,7 @@ function transientSelectorMarker(error: unknown): { readonly retryable: true } |
 
 /** Why an agent recall returned the ranked list instead of the model's selection. */
 export type AgentMemorySelectionSkipCode =
-  | "route_unresolved"
+  | "route_unresolved" | "output_limit_unsupported"
   | "budget_refused"
   | "policy_refused"
   | "selector_error"
@@ -358,7 +363,7 @@ export interface AgentMemorySelectionRecordOptions {
 }
 
 const SELECTION_SKIP_REASONS: Readonly<Record<AgentMemorySelectionSkipCode, string>> = {
-  route_unresolved: "The run's model provider has no single physical route the selection call can use (a router or fallback chain, or a layer that overrides generate above one), so no selection call was sent.",
+  route_unresolved: "The run's model provider has no single physical route the selection call can use (a router or fallback chain, or a layer that overrides generate above one), so no selection call was sent.", output_limit_unsupported: "The run's model route takes no output limit (a ChatGPT sign-in, for example), and the selection call needs one, so no selection call was sent.",
   budget_refused: "The run's spend budget refused the selection call or could not check it.",
   policy_refused: "A beforeModel hook refused the selection call.",
   selector_error: "The model provider failed the selection call.",
@@ -382,7 +387,7 @@ function agentMemorySelectionSkip(reason: MemorySelectionFailureEvent["reason"],
 function refusalCode(failure: unknown): AgentMemorySelectionSkipCode {
   try {
     const message = failure instanceof Error ? failure.message : undefined;
-    if (message === "MEMORY_SELECTOR_ROUTE_UNRESOLVED") return "route_unresolved";
+    if (message === "MEMORY_SELECTOR_ROUTE_UNRESOLVED") return "route_unresolved"; if (message === "MEMORY_SELECTOR_NO_OUTPUT_LIMIT") return "output_limit_unsupported";
     if (message === "MEMORY_SELECTOR_POLICY_REFUSED") return "policy_refused";
     if (message === MEMORY_SELECTOR_BUDGET_ERROR || message === MEMORY_SELECTOR_BUDGET_CAP_REACHED || message === MEMORY_SELECTOR_BUDGET_UNCHECKABLE) {
       return "budget_refused";
@@ -476,6 +481,28 @@ export function pinRecallNow(recall: AgentMemoryRecall | undefined, now: string)
     if (budgetFirst !== recall) budgetFirstRecalls.set(pinned, pin(budgetFirst));
   }
   return pinned;
+}
+
+const factSearch = new AsyncLocalStorage<true>();
+
+/**
+ * Run the extra searches of recall-fact-slots.ts. They drop every episode, task and playbook they find, so the
+ * selection model is not shown one: it would pay to read them and could spend its picks on them. The search itself,
+ * its ranking and its live checks are the same. A scope and not a second recall, because the runtime wraps the recall.
+ */
+export function searchForFacts<T>(search: () => T): T {
+  return factSearch.run(true, search);
+}
+
+function factSelector(inner: MemorySelector): MemorySelector {
+  return {
+    ...inner,
+    select(request) {
+      const candidates = request.candidates.filter((candidate) => candidate.supportIds !== undefined || !isDerivedRecallText(candidate.content));
+      // Nothing to choose from: no call, and the search keeps its ranked rows.
+      return candidates.length === 0 ? Promise.resolve({ text: "" }) : inner.select({ ...request, candidates });
+    }
+  };
 }
 
 /** The budget-first pick for a selection pool: one below the clamped pool, at least 1. Declared last so cited lines keep their numbers. */

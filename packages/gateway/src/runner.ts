@@ -46,8 +46,8 @@ export interface GatewayDedupeStore {
    * happened too often. Without `begin`, `claim` is used.
    */
   begin?(key: string): GatewayDedupeState;
-  /** Records a message as answered. */
-  finish?(key: string): void;
+  /** Records a message as answered, or, with `gaveUp`, as one whose reply could not be delivered. Neither runs again. */
+  finish?(key: string, gaveUp?: boolean): void;
 }
 
 /**
@@ -98,8 +98,12 @@ export interface GatewayRunner {
    * its record. Pass the same event object that `handle` got.
    */
   release?(event: MessageEvent): void;
-  /** Records a message that `handle` got with `confirms` as answered. Call it as soon as the platform accepted the reply, with the same event object. */
-  finish?(event: MessageEvent): void;
+  /**
+   * Records a message that `handle` got with `confirms` as answered, and emits its `replied` event. Call it as soon as the
+   * platform accepted the reply, with the same event object. When the reply could not be delivered, say why in `failure`:
+   * the message is recorded as given up and an `error` event is emitted instead.
+   */
+  finish?(event: MessageEvent, failure?: string): void;
 }
 
 /** Per-message hooks for `GatewayRunner.handle`. */
@@ -167,6 +171,9 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   // The claims this runner made, by event. Another process's claim is never in here.
   const claimed = new WeakMap<MessageEvent, string>();
 
+  // The replies whose delivery the caller confirms: their length, until `finish` or `release` says how it went.
+  const undelivered = new WeakMap<MessageEvent, number>();
+
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
   const tails = new Map<string, Promise<TurnResult>>();
 
@@ -216,7 +223,8 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
     if (state === "given-up") reply = GIVEN_UP_REPLY;
     // Answered without a turn, such as a "you have several requests waiting" reply: `finish` records that too.
     if (state === undefined && confirms && dedupeId !== undefined) claimed.set(event, dedupeId);
-    emit({ kind: "replied", source: event.source, chars: reply.length });
+    if (confirms) undelivered.set(event, reply.length);
+    else emit({ kind: "replied", source: event.source, chars: reply.length });
     return { status: "ok", sessionKey, reply };
   };
 
@@ -233,8 +241,18 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   };
 
   return {
-    release: (event: MessageEvent): void => settle(event, (id) => { seen.delete(id); dedupeStore?.release?.(id); }),
-    finish: (event: MessageEvent): void => settle(event, (id) => dedupeStore?.finish?.(id)),
+    release(event: MessageEvent): void {
+      undelivered.delete(event);
+      settle(event, (id) => { seen.delete(id); dedupeStore?.release?.(id); });
+    },
+    finish(event: MessageEvent, failure?: string): void {
+      const id = claimed.get(event) ?? event.messageId, chars = undelivered.get(event);
+      undelivered.delete(event);
+      settle(event, (key) => dedupeStore?.finish?.(key, failure !== undefined));
+      if (chars === undefined) return;
+      if (failure === undefined) emit({ kind: "replied", source: event.source, chars });
+      else emit({ kind: "error", source: event.source, error: `gave up on ${id === undefined ? "a message" : `message ${id}`}: its reply could not be delivered: ${failure}` });
+    },
     async handle(event: MessageEvent, opts?: GatewayHandleOptions): Promise<TurnResult> {
       emit({ kind: "received", source: event.source });
       const sessionKey = keyOf(event);

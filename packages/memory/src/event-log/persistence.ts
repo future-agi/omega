@@ -582,7 +582,7 @@ function readEventLogFileValueFree(filePath: string, own?: StoreDirectoryPin): R
   let held: HeldStoreDirectory | undefined;
   try {
     if (pin === undefined) return readStoreFileNoFollowSync(filePath);
-    held = holdLogDirectory(filePath, pin); // the log of the pinned directory: a log that took its place is refused, not served
+    held = holdLinkedLogDirectory(filePath, pin) ?? holdLogDirectory(filePath, pin); // the log of the pinned directory: a log that took its place is refused, not served
     const text = readStoreFileNoFollowSync(held.entry(path.basename(filePath)));
     held.refuseMovedReadSync();
     return text;
@@ -591,6 +591,17 @@ function readEventLogFileValueFree(filePath: string, own?: StoreDirectoryPin): R
     // r10 item 7: ENOENT (the log removed after the build saw it) is value-free too
     throw valueFreeEventLogError(error);
   } finally { held?.closeSync(); }
+}
+
+/**
+ * The directory of `filePath`, held for a read, when it was a link already when it was pinned and still leads to the same directory; undefined when it was
+ * not a link then (a link there now took its place, and is refused by the caller's own hold). A write never comes here: it refuses a linked directory.
+ */
+function holdLinkedLogDirectory(filePath: string, pin: StoreDirectoryPin): HeldStoreDirectory | undefined {
+  const identity = pin.linkedIdentitySync();
+  if (identity === undefined) return undefined;
+  const held = HeldStoreDirectory.openSync(`${path.resolve(path.dirname(filePath))}/.`, null);
+  try { held.refuseOtherThan(identity); return held; } catch (error) { held.closeSync(); throw error; }
 }
 
 // ---- r10 item 7: the replace's pinned steps and the directory flush after it rethrow an errno value-free ----

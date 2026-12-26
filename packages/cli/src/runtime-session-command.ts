@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { JsonObject, JsonValue } from "@omega/core";
 import {
@@ -277,7 +277,7 @@ function serverAuthFromArgs(args: readonly string[]): ServerAuth {
 }
 
 function fetchForIo(io: RuntimeSessionCommandIo): typeof fetch {
-  return io.fetch ?? fetch;
+  return localOnlyFetch(io.fetch ?? fetch, "A remote Omega server");
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -333,7 +333,7 @@ async function jsonObjectFileArg(args: readonly string[], flag: string): Promise
   if (file === undefined) {
     return undefined;
   }
-  const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+  const parsed = await readJsonInput(file, "omega runtime-session");
   if (!isJsonObject(parsed)) {
     throw new Error(`${flag} must point to a JSON object.`);
   }
@@ -347,7 +347,7 @@ function jsonValueArg(args: readonly string[], flag: string): JsonValue | undefi
 
 async function jsonValueFileArg(args: readonly string[], flag: string): Promise<JsonValue | undefined> {
   const file = valueAfter(args, flag);
-  return file === undefined ? undefined : JSON.parse(await readFile(file, "utf8")) as JsonValue;
+  return file === undefined ? undefined : await readJsonInput(file, "omega runtime-session") as JsonValue;
 }
 
 function cleanJsonObject(value: Record<string, unknown>): JsonObject {
@@ -383,3 +383,7 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 // it records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
 import { pathSegment } from "./path-segment.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";
+import { localOnlyFetch } from "@omega/core";

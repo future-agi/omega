@@ -12,13 +12,21 @@
  *   path or anything under it (case-insensitively, which only over-matches).
  */
 import { readdir } from "node:fs/promises";
-import path from "node:path";
+import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
+import { ownField } from "./own-fields.js";
 import type { ShellPiece } from "./shell-line-expand.js";
+
+/** The names of a group such as `@(a|b)`, by their length, and which text it finds: one of them, any number of them, or none of them. */
+interface PlainNames {
+  readonly names: ReadonlyMap<number, readonly (readonly string[])[]>;
+  readonly how: "one" | "any number" | "none";
+}
 
 type GlobToken =
   | { readonly kind: "char"; readonly ch: string }
-  | { readonly kind: "star" }
+  /** `dots`: it stands for a group such as `@(a|.b)`, which finds a name with a leading `.`. `only`: for one of plain names, and which text that finds. */
+  | { readonly kind: "star"; readonly dots?: boolean; readonly only?: PlainNames }
   | { readonly kind: "one" }
   | { readonly kind: "class"; readonly test: (ch: string) => boolean }
   | { readonly kind: "digits" };
@@ -29,134 +37,306 @@ type CharAtom = { readonly ch: string; readonly active: boolean } | { readonly d
 
 const POSIX_CLASSES: Record<string, RegExp> = {
   alpha: /[A-Za-z]/, digit: /[0-9]/, alnum: /[A-Za-z0-9]/, upper: /[A-Z]/, lower: /[a-z]/, space: /\s/,
-  blank: /[ \t]/, punct: /[!-/:-@[-`{-~]/, xdigit: /[0-9A-Fa-f]/, word: /\w/
+  blank: /[ \t]/, punct: /[!-/:-@[-`{-~]/, xdigit: /[0-9A-Fa-f]/, word: /\w/,
+  cntrl: /[^ -~]/, graph: /[^ ]/, print: /./s, ascii: /[\0-\x7F]/
 };
+
+/** So many names of a group are compared; one with more counts as a `*`. */
+const MAX_NAMES = 64;
+
+/** A pattern by its path segments. `widened`: a bracket expression that shells may read in different ways counts as a `*` in it. */
+export interface FieldGlob {
+  readonly absolute: boolean;
+  readonly segments: GlobSegment[];
+  readonly widened?: boolean;
+  /** It has groups such as `@(a|b)`. One of plain names finds just these, any other counts as a `*`. "unclear": one with a `/` in it, or whose end shells may see in different places. */
+  readonly groups?: "read" | "unclear";
+}
 
 /**
  * Split a field (no `unknown` pieces) into path segments of glob tokens. Returns undefined when the
  * field has no active wildcard: it is then an ordinary literal path.
  */
-export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly absolute: boolean; readonly segments: GlobSegment[] } | undefined {
-  if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]/.test(piece.text)))) return undefined;
+export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | undefined {
+  if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]|[+@!]\(/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
+  let escaped = false;
   for (const piece of pieces) {
-    if (piece.kind === "digits") atoms.push({ digits: true });
-    else if (piece.kind === "lit") for (const ch of piece.text) atoms.push({ ch, active: piece.glob });
+    if (piece.kind === "digits") { atoms.push({ digits: true }); escaped = false; }
+    else if (piece.kind === "lit") for (const ch of piece.text) {
+      // A `\` that is left comes from the value of a variable: in a pattern it makes the next sign a plain one.
+      if (piece.glob && !escaped && ch === "\\") { escaped = true; continue; }
+      atoms.push({ ch, active: piece.glob && !escaped });
+      escaped = false;
+    }
   }
   const segments: GlobToken[][] = [[]];
   let wildcard = false;
+  let widened = false;
+  let ends: ReturnType<typeof classEnds> | undefined;
+  let groups: FieldGlob["groups"];
   for (let i = 0; i < atoms.length; i += 1) {
     const atom = atoms[i]!;
     const segment = segments[segments.length - 1]!;
     if ("digits" in atom) { segment.push({ kind: "digits" }); wildcard = true; continue; }
     if (atom.ch === "/") { segments.push([]); continue; }
-    if (atom.active && atom.ch === "*") { if (segment[segment.length - 1]?.kind !== "star") segment.push({ kind: "star" }); wildcard = true; continue; }
+    const group = atom.active && "?*+@!".includes(atom.ch) && isActive(atoms[i + 1], "(") ? readGroup(atoms, i + 1, (ends ??= classEnds(atoms))) : undefined;
+    if (group !== undefined) {
+      const first = segment[0];
+      if (group.dots && first?.kind === "star" && segment.every((token) => token.kind === "star")) segment[0] = { ...first, dots: true };
+      const { dots } = group;
+      const names = group.unclear ? undefined : plainNames(atoms, i + 2, group.end);
+      if (names === undefined) { if (!endsInStar(segment)) segment.push({ kind: "star", dots }); }
+      else {
+        if (atom.ch === "+" || atom.ch === "@" || atom.ch === "?") segment.push({ kind: "star", dots, only: { names: atom.ch === "?" ? new Map([...names, [0, [[]]]]) : names, how: "one" } });
+        if (atom.ch === "+" || atom.ch === "*") segment.push({ kind: "star", dots, only: { names, how: "any number" } });
+        if (atom.ch === "!") segment.push({ kind: "star", dots, only: { names, how: "none" } });
+      }
+      wildcard = true;
+      if (groups !== "unclear") groups = group.unclear ? "unclear" : "read";
+      i = group.end;
+      continue;
+    }
+    if (atom.active && atom.ch === "*") { if (!endsInStar(segment)) segment.push({ kind: "star" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "?") { segment.push({ kind: "one" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "[") {
-      const parsed = parseClass(atoms, i + 1);
-      if (parsed !== undefined) { segment.push({ kind: "class", test: parsed.test }); i = parsed.end; wildcard = true; continue; }
+      const parsed = parseClass(atoms, i + 1, (ends ??= classEnds(atoms)));
+      if (parsed !== undefined) { segment.push(parsed.token); i = parsed.end; wildcard = true; widened ||= parsed.token.kind === "star"; continue; }
     }
     segment.push({ kind: "char", ch: atom.ch });
   }
   if (!wildcard) return undefined;
   const absolute = segments[0]!.length === 0 && segments.length > 1;
-  return { absolute, segments: segments.filter((segment) => segment.length > 0) };
+  return { absolute, segments: segments.filter((segment) => segment.length > 0), ...(widened ? { widened } : {}), ...(groups !== undefined ? { groups } : {}) };
 }
 
-/** A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. */
-function parseClass(atoms: readonly CharAtom[], from: number): { readonly end: number; readonly test: (ch: string) => boolean } | undefined {
-  let i = from;
-  let negate = false;
-  const first = atoms[i];
-  if (first !== undefined && "ch" in first && first.active && (first.ch === "!" || first.ch === "^")) { negate = true; i += 1; }
-  const tests: Array<(ch: string) => boolean> = [];
-  let firstMember = true;
-  for (; i < atoms.length; i += 1) {
-    const atom = atoms[i]!;
-    if ("digits" in atom) return { end: skipToClose(atoms, i), test: () => true };
-    if (atom.ch === "/") return undefined;
-    if (atom.active && atom.ch === "]" && !firstMember) {
-      return { end: i, test: (ch) => negate !== tests.some((test) => test(ch)) };
-    }
-    firstMember = false;
-    if (atom.active && atom.ch === "[" && atoms[i + 1] !== undefined && "ch" in atoms[i + 1]! && (atoms[i + 1] as { ch: string }).ch === ":") {
-      const rest = atoms.slice(i + 2).map((a) => ("ch" in a ? a.ch : "\u0000")).join("");
-      const name = /^([a-z]+):\]/.exec(rest)?.[1];
-      if (name !== undefined) {
-        const regex = POSIX_CLASSES[name];
-        tests.push(regex !== undefined ? (ch) => regex.test(ch) : () => true);
-        i += name.length + 3;
-        continue;
+function endsInStar(segment: GlobSegment): boolean {
+  const last = segment[segment.length - 1];
+  return last?.kind === "star" && last.only === undefined;
+}
+
+/** The names between the bars of a group by their length, when all of them are plain text and they are not too many. */
+function plainNames(atoms: readonly CharAtom[], from: number, end: number): PlainNames["names"] | undefined {
+  const names: string[][] = [[]];
+  for (let i = from; i < end; i += 1) {
+    const ch = charAt(atoms, i);
+    if (ch === undefined || "*?[(".includes(ch) && isActive(atoms[i], ch)) return undefined;
+    if (isActive(atoms[i], "|")) names.push([]);
+    else names[names.length - 1]!.push(ch);
+    if (names.length > MAX_NAMES) return undefined;
+  }
+  const byLength = new Map<number, string[][]>();
+  for (const name of names) byLength.set(name.length, [...(byLength.get(name.length) ?? []), name]);
+  return byLength;
+}
+
+/** The group whose `(` stands at `open`: its `)`, and whether a `.` can be the first sign it finds, or the first one after it. */
+function readGroup(atoms: readonly CharAtom[], open: number, ends: ClassEnds): { readonly end: number; readonly dots: boolean; readonly unclear: boolean } {
+  let depth = 0;
+  let first = false;
+  let dots = false;
+  let unclear = false;
+  for (let i = open; i < atoms.length; i += 1) {
+    const ch = charAt(atoms, i);
+    dots ||= first && ch === ".";
+    if (depth === 0 && i > open && ch !== undefined) return { end: i - 1, dots, unclear };
+    unclear ||= ch === "/";
+    if (isActive(atoms[i], "(")) depth += 1;
+    else if (isActive(atoms[i], ")")) depth -= 1;
+    else if (isActive(atoms[i], "[")) {
+      const parsed = parseClass(atoms, i + 1, ends);
+      if (parsed !== undefined) {
+        unclear ||= parsed.token.kind === "star" || atoms.slice(i, parsed.end).some((_, at) => charAt(atoms, i + at) === ")");
+        i = parsed.end;
       }
     }
-    const next = atoms[i + 1];
-    const after = atoms[i + 2];
-    if (next !== undefined && "ch" in next && next.active && next.ch === "-" && after !== undefined && "ch" in after && !(after.active && after.ch === "]")) {
-      const low = atom.ch;
-      const high = after.ch;
-      tests.push((ch) => ch >= low && ch <= high);
-      i += 2;
-      continue;
-    }
-    const member = atom.ch;
-    tests.push((ch) => ch === member);
+    if (ch !== undefined) first = "(|)".includes(ch);
   }
-  return undefined;
+  return { end: atoms.length - 1, dots, unclear: unclear || depth > 0 };
 }
 
-function skipToClose(atoms: readonly CharAtom[], from: number): number {
-  for (let i = from; i < atoms.length; i += 1) {
-    const atom = atoms[i]!;
-    if ("ch" in atom && atom.active && atom.ch === "]") return i;
+/** Where the bracket expression ends that has a member at a place: "open" where shells may differ, undefined where it does not end. */
+type ClassEnds = readonly (number | "open" | undefined)[];
+
+/**
+ * A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. Where shells may read its end
+ * or its members in different ways, everything up to the last `]` of the name counts as a `*`. Which letters outside ASCII a class
+ * or a range has depends on the locale, so it may have any of them.
+ */
+function parseClass(atoms: readonly CharAtom[], from: number, ends: ClassEnds): { readonly end: number; readonly token: GlobToken } | undefined {
+  const negate = isActive(atoms[from], "!") || isActive(atoms[from], "^");
+  const start = negate ? from + 1 : from;
+  // A `]` that comes first is a member.
+  const first = isActive(atoms[start], "]") ? classMember(atoms, start) : { next: start };
+  const end = first === undefined ? "open" : ends[first.next];
+  if (end === undefined) return undefined;
+  if (end === "open") {
+    let last = start;
+    for (let i = start; i < atoms.length && charAt(atoms, i) !== "/"; i += 1) if (isActive(atoms[i], "]")) last = i;
+    return { end: last, token: { kind: "star" } };
   }
-  return atoms.length - 1;
+  const tests: Array<(ch: string) => boolean> = [];
+  let byLocale = false;
+  for (let i = start; i !== end; ) {
+    const member = classMember(atoms, i);
+    if (member === undefined) return { end, token: { kind: "class", test: () => true } }; // a number not known here
+    tests.push(member.test);
+    byLocale ||= member.next > i + 1;
+    i = member.next;
+  }
+  return { end, token: { kind: "class", test: (ch) => (byLocale && ch > "\x7F") || negate !== tests.some((test) => test(ch)) } };
 }
+
+function classEnds(atoms: readonly CharAtom[]): ClassEnds {
+  const ends = new Array<number | "open" | undefined>(atoms.length).fill(undefined);
+  let last: number | undefined;
+  let closes = 0;
+  for (let i = atoms.length - 1; i >= 0; i -= 1) {
+    const atom = atoms[i]!;
+    if (isActive(atom, "]")) {
+      ends[i] = i;
+      last ??= i;
+      closes += 1;
+    } else if (charAt(atoms, i) === "/") {
+      last = undefined;
+      closes = 0;
+    } else {
+      const member = classMember(atoms, i);
+      if (member !== undefined) ends[i] = ends[member.next];
+      else if (last !== undefined) ends[i] = "digits" in atom && closes === 1 ? last : "open";
+    }
+  }
+  return ends;
+}
+
+/** The member of a bracket expression that starts at `i`, and where the next one starts; undefined for one that is not known, or not read alike by every shell. */
+function classMember(atoms: readonly CharAtom[], i: number): { readonly next: number; readonly test: (ch: string) => boolean } | undefined {
+  const low = charAt(atoms, i);
+  if (low === undefined) return undefined;
+  if (startsNamed(atoms, i)) {
+    let name = "";
+    for (let at = i + 2; charAt(atoms, at) !== undefined && /^[a-z]$/.test(charAt(atoms, at)!) && isActive(atoms[at], charAt(atoms, at)!); at += 1) name += charAt(atoms, at)!;
+    const after = i + 2 + name.length;
+    const known = isActive(atoms[i + 1], ":") && isActive(atoms[after], ":") && isActive(atoms[after + 1], "]") ? ownField(POSIX_CLASSES, name) : undefined;
+    return known === undefined ? undefined : { next: after + 2, test: (ch) => known.test(ch) };
+  }
+  if (isActive(atoms[i + 1], "-") && atoms[i + 2] !== undefined && !isActive(atoms[i + 2], "]") && charAt(atoms, i + 2) !== "/") {
+    const high = charAt(atoms, i + 2);
+    return high === undefined || startsNamed(atoms, i + 2) ? undefined : { next: i + 3, test: (ch) => ch >= low && ch <= high };
+  }
+  return { next: i + 1, test: (ch) => ch === low };
+}
+
+/** Whether `[:`, `[=` or `[.` stands at `i`. */
+const startsNamed = (atoms: readonly CharAtom[], i: number): boolean => isActive(atoms[i], "[") && [":", "=", "."].includes(charAt(atoms, i + 1) ?? "");
+const charAt = (atoms: readonly CharAtom[], i: number): string | undefined => {
+  const atom = atoms[i];
+  return atom !== undefined && "ch" in atom ? atom.ch : undefined;
+};
+const isActive = (atom: CharAtom | undefined, ch: string): boolean => atom !== undefined && "ch" in atom && atom.active && atom.ch === ch;
 
 export function segmentHasWildcard(segment: GlobSegment): boolean {
   return segment.some((token) => token.kind !== "char");
 }
 
+/** How many places of a name are read at the price of one name ({@link GlobBudget.listed}). */
+const READ_FOR_ONE = 128;
+const SURROGATE = /[\ud800-\udfff]/;
+
+/** Whether `token`, which is no star, stands for the character. */
+function isOne(token: GlobToken, ch: string, foldCase: boolean): boolean {
+  if (token.kind === "char") return ch === token.ch || (foldCase && ch.toLowerCase() === token.ch.toLowerCase());
+  if (token.kind === "digits") return /[0-9-]/.test(ch);
+  return token.kind !== "class" || token.test(ch) || (foldCase && (token.test(ch.toLowerCase()) || token.test(ch.toUpperCase())));
+}
+
+/** So many signs are compared with the groups of plain names for one pattern and one name; past it the pattern may match. */
+const MAX_READ_FOR_ONE = 2_000_000;
+
+/**
+ * Where a group of plain names that starts at one of the places `from` can end in the name, in order. `work` is charged for
+ * each sign that is compared.
+ */
+function placesAfterNames(only: PlainNames, from: readonly number[], chars: string | readonly string[], foldCase: boolean, work: { read: number }): number[] {
+  const isAt = (each: readonly string[], start: number, fold: boolean): boolean => {
+    let k = 0;
+    while (k < each.length && (chars[start + k] === each[k] || (fold && chars[start + k]!.toLowerCase() === each[k]!.toLowerCase()))) k += 1;
+    work.read += k + 1;
+    return k === each.length;
+  };
+  const ends = new Set<number>();
+  if (only.how === "none") {
+    // `!(a)` leaves out `a` just as it is written: in other letters it may be another file. For one end, the names of one length leave out one start.
+    for (let end = from[0]!; end <= chars.length; end += 1) {
+      for (let k = 0; k < from.length && from[k]! <= end; k += 1) {
+        work.read += 1;
+        if (k < only.names.size && only.names.get(end - from[k]!)?.some((each) => isAt(each, from[k]!, false)) === true) continue;
+        ends.add(end);
+        break;
+      }
+    }
+    return [...ends];
+  }
+  const many = only.how === "any number";
+  if (many) for (const start of from) ends.add(start);
+  for (const start of many ? ends : from) { // a set also gives what is added on the way
+    for (const [length, names] of only.names) {
+      work.read += 1;
+      if (start + length <= chars.length && !ends.has(start + length) && names.some((each) => isAt(each, start, foldCase))) ends.add(start + length);
+    }
+  }
+  return [...ends].sort((a, b) => a - b);
+}
+
 /**
  * Does `name` match the segment? `leadingDot`: bash's default that a name starting with `.` is only
- * matched by a pattern starting with a literal `.`.
+ * matched by a pattern starting with a literal `.`. `work` is charged for a long name or pattern.
  */
-export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean): boolean {
+export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean, work?: { cost: number }): boolean {
   if (leadingDot && name.startsWith(".")) {
-    const first = segment[0];
-    if (first?.kind !== "char" || first.ch !== ".") return false;
+    const first = segment.find((token) => token.kind !== "digits"); // a number that is not set is empty
+    if (!(first?.kind === "star" ? first.dots === true : first?.kind === "char" && first.ch === ".")) return false;
   }
-  const norm = (ch: string): string => (foldCase ? ch.toLowerCase() : ch);
-  const chars = [...name];
-  const failed = new Set<number>(); // each place in the pattern and the name is tried once
-  const walk = (ti: number, ni: number): boolean => {
-    const at = ti * (chars.length + 1) + ni;
-    if (failed.has(at)) return false;
-    if (step(ti, ni)) return true;
-    failed.add(at);
-    return false;
-  };
-  const step = (ti: number, ni: number): boolean => {
-    if (ti === segment.length) return ni === chars.length;
-    const token = segment[ti]!;
-    switch (token.kind) {
-      case "star":
-        for (let k = ni; k <= chars.length; k += 1) if (walk(ti + 1, k)) return true;
-        return false;
-      case "digits":
-        for (let k = ni; k <= chars.length; k += 1) {
-          if (walk(ti + 1, k)) return true;
-          if (k < chars.length && !/[0-9-]/.test(chars[k]!)) return false;
-        }
-        return false;
-      case "one":
-        return ni < chars.length && walk(ti + 1, ni + 1);
-      case "class":
-        return ni < chars.length && (token.test(chars[ni]!) || (foldCase && (token.test(chars[ni]!.toLowerCase()) || token.test(chars[ni]!.toUpperCase())))) && walk(ti + 1, ni + 1);
-      case "char":
-        return ni < chars.length && norm(chars[ni]!) === norm(token.ch) && walk(ti + 1, ni + 1);
+  const chars = SURROGATE.test(name) ? [...name] : name;
+  // Where the part of the pattern read so far can end in the name, in order. After a star also everywhere behind the first one.
+  let places = [0];
+  let star = false;
+  let read = chars.length;
+  for (const token of segment) {
+    if (token.kind === "star" && token.only === undefined) {
+      star = true;
+      continue;
     }
-  };
-  return walk(0, 0);
+    const first = places[0]!;
+    const count = star ? chars.length + 1 - first : places.length;
+    if (token.kind === "star") {
+      const from = star ? Array.from({ length: count }, (_, k) => first + k) : places;
+      const compared = { read: 0 };
+      places = placesAfterNames(token.only!, from, chars, foldCase, compared);
+      read += compared.read + count + 8;
+      star = read > MAX_READ_FOR_ONE;
+      if (star) places = [0];
+      if (star || places.length === 0) break;
+      continue;
+    }
+    const after: number[] = [];
+    let next = 0;
+    for (let k = 0; k < count; k += 1) {
+      let place = star ? first + k : places[k]!;
+      if (token.kind !== "digits") {
+        if (place < chars.length && isOne(token, chars[place]!, foldCase)) after.push(place + 1);
+      } else if (place >= next) { // not in the number that was read from an earlier place
+        for (after.push(place); place < chars.length && isOne(token, chars[place]!, foldCase); after.push(place)) place += 1;
+        next = place + 1;
+      }
+    }
+    read += count + 1;
+    places = after;
+    star = false;
+    if (places.length === 0) break;
+  }
+  if (work !== undefined) work.cost += Math.floor(read / READ_FOR_ONE);
+  return places.length > 0 && (star || places.at(-1) === chars.length);
 }
 
 /** Normalise `.` / `..` segments of an absolute pattern (`..` removes the segment before it). */
@@ -178,9 +358,19 @@ export function patternCouldReference(pattern: readonly GlobSegment[], target: s
   return parts.every((part, index) => matchGlobSegment(pattern[index]!, part, leadingDot, true));
 }
 
+/** What listing folders for the patterns of one line may cost ({@link GlobBudget.listed}): about half a second. */
+const MAX_LISTED = 500_000;
+/** Reading a folder, however few names it has. */
+const FOLDER_COST = 50;
+
 export interface GlobBudget {
+  /** How many paths were looked up. */
   entries: number;
   readonly maxEntries: number;
+  /** What the names in the listed folders have cost, for the whole line: a name one, and more for a long name or pattern. */
+  readonly listed: { cost: number };
+  /** How many names matched so far, without those of a pattern past a limit; at most {@link maxEntries}. */
+  named: number;
   /** Real paths, as the rest of the check reads them. */
   readonly realPath: PathLookup<string>;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
@@ -192,11 +382,12 @@ export interface GlobBudget {
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
  * would. Literal segments (`..` too, never normalised: `wb/..` is the link's real parent) are joined without checking
- * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directories and their entries is
- * spent.
+ * they exist. Returns the matching paths (unnormalised), `overflow` once the budget is spent, or `unread` for a folder whose
+ * path is too long to be looked up.
  */
-export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
+export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow" | "unread"> {
   let current = [base];
+  let named = 0;
   for (const segment of segments) {
     if (!segmentHasWildcard(segment)) {
       const text = segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
@@ -205,22 +396,28 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
     }
     const next: string[] = [];
     for (const dir of current) {
-      if (budget.signal?.aborted === true) return "overflow";
-      budget.entries += 1; // a directory that cannot be read costs a step too
+      if (budget.signal?.aborted === true || budget.listed.cost > MAX_LISTED) return "overflow";
+      budget.listed.cost += FOLDER_COST; // a folder that cannot be read costs as much
       let names: string[];
       try {
-        names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
+        names = await askDisk((await budget.directoryOnHost?.(dir)) ?? dir, (each) => readdir(each));
       } catch {
-        if (await cannotBeResolved(dir, budget.realPath)) return "overflow";
+        if (await cannotBeResolved(dir, budget.realPath)) return "unread";
         names = [];
       }
-      budget.entries += names.length;
-      if (budget.entries > budget.maxEntries) return "overflow";
-      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(joinKept(dir, name));
+      budget.listed.cost += names.length;
+      if (budget.listed.cost > MAX_LISTED) return "overflow";
+      for (const name of names) {
+        if (matchGlobSegment(segment, name, leadingDot, false, budget.listed)) next.push(joinKept(dir, name));
+        if (budget.listed.cost > MAX_LISTED) return "overflow";
+      }
+      if (budget.named + named + next.length > budget.maxEntries) return "overflow"; // its matches are not looked up, so not counted
     }
+    named += next.length;
     current = next;
-    if (current.length === 0) return [];
+    if (current.length === 0) break;
   }
+  budget.named += named;
   return current;
 }
 

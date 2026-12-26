@@ -15,6 +15,12 @@ import { Worker as Worker_2 } from 'node:worker_threads';
 import { WorkerOptions as WorkerOptions_2 } from 'node:worker_threads';
 
 // @public
+export function becomeInstalledCommand(command: string, args: readonly string[], options: {
+    readonly env: NodeJS.ProcessEnv;
+    readonly cwd: string;
+}): number;
+
+// @public
 interface BootstrapCapability {
     // (undocumented)
     readonly [capabilityBrand]: true;
@@ -35,6 +41,12 @@ export function checkoutCommand(anchor: string | URL, command: (typeof CHECKOUT_
 export function checkoutNodeCommand(anchor: string | URL, args: readonly string[]): ProcessCommand & {
     readonly root: string;
 };
+
+// @public
+export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand;
 
 // @public
 export function currentProcessCommand(args: readonly string[]): ProcessCommand;
@@ -67,6 +79,9 @@ export function importProjectDependencyWithAuthority(capability: BootstrapCapabi
 
 // @public
 export function importUserModule(reference: string, cwd: string): Promise<Readonly<Record<string, unknown>>>;
+
+// @public
+export function installedCommandProblem(command: string): string | undefined;
 
 // @public
 export function keptPackageCommand(anchor: string | URL, dir: string, args: readonly string[]): ProcessCommand;

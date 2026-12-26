@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/11-byo-provider-adapter/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/11-byo-provider-adapter/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/11-byo-provider-adapter/index.mjs
 ```
 
@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5327-5356`, with the run's abort signal from `packages/core/src/runtime.ts:5331`.
+The request the runtime builds: `packages/core/src/runtime.ts:5301-5330`, with the run's abort signal from `packages/core/src/runtime.ts:5305`.
 
 </details>
 
@@ -247,7 +247,7 @@ A spend budget is hard by default (`mode: "block"`), and it refuses a call befor
 
 <details><summary>Source</summary>
 
-The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:41-51`, `packages/model-provider-adapter/src/index.ts:91-136`. `block` is the default mode: `packages/core/src/spend-budget.ts:172-174`. The refusals before dispatch: `packages/core/src/spend-budget.ts:784-797`, and the missing price at `packages/core/src/spend-budget.ts:1018`. The estimator: `packages/core/src/spend-budget.ts:272`.
+The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:41-51`, `packages/model-provider-adapter/src/index.ts:91-136`. `block` is the default mode: `packages/core/src/spend-budget.ts:175-177`. The refusals before dispatch: `packages/core/src/spend-budget.ts:794-807`, and the missing price at `packages/core/src/spend-budget.ts:1075`. The estimator: `packages/core/src/spend-budget.ts:275`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6857-6959`. The single smoke call: `packages/core/src/models.ts:6603`. The challenge: `packages/core/src/models.ts:9847-9877`. The exact match: `packages/core/src/models.ts:9839-9845`. The status rule: `packages/core/src/models.ts:7573-7583`. The redaction: `packages/core/src/models.ts:7595-7612`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6860-6962`. The single smoke call: `packages/core/src/models.ts:6606`. The challenge: `packages/core/src/models.ts:9955-9985`. The exact match: `packages/core/src/models.ts:9950-9953`. The status rule: `packages/core/src/models.ts:7657-7667`. The redaction: `packages/core/src/models.ts:7679-7696`.
 
 </details>
 

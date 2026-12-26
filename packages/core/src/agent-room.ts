@@ -525,7 +525,7 @@ function makeSemanticFrame(
     timestampMs: clock(),
     turnSignal: "start",
     fidelity: "semantic",
-    intent: typeof payload === "string" ? payload.slice(0, 80) : "agent-room-message",
+    intent: typeof payload === "string" ? textStart(payload, 80) : "agent-room-message",
     metadata: {
       payload: typeof payload === "object" && payload !== null ? payload : { value: payload },
     },
@@ -810,3 +810,4 @@ export function createAgentRoom(options: AgentRoomOptions = {}): AgentRoom {
 
   return room;
 }
+import { textStart } from "./society-text-cut.js";

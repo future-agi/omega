@@ -6,7 +6,7 @@ export async function main(fallbackOnError: boolean) {
   const router = modelRouter({
     id: "support-model",
     providers: [
-      createProviderFromModel("openai:gpt-4o-mini"),
+      createProviderFromModel("openai:gpt-6-luna"),
       createProviderFromModel("anthropic:claude-sonnet-4-6")
     ],
     fallbackOnError // (1)

@@ -16,6 +16,7 @@ import { EMPTY_BRAIN_RECALL, type BrainContribution, type SocietyBrain } from ".
 import type { SocietyTree } from "../society/contract.js";
 import { SOCIETY_ELASTIC_WHOLE_TASK_NOTE, type ElasticMemberRunnerInput } from "../society/elastic-turn.js";
 import type { ElasticMemberToolEvent, SocietyMemberToolEvent } from "../society/tool-member-runner.js";
+import { PLAIN_PLAN_SUBSTITUTED_NOTE } from "../society/plain-team-notes.js";
 import { SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP, SOCIETY_PLAN_SUBSTITUTED_NOTE } from "../society/society-turn.js";
 
 function fakeModel(responseText: string): ModelProvider {
@@ -621,7 +622,6 @@ describe("chat autonomy tools", () => {
     const autonomy = createChatAutonomyTools({
       provider: fakeModel(TREE_RESPONSE),
       mergeCoordinator: {
-        getEditStackSize: () => 3,
         setPendingBackgroundMerge: (merge) => {
           pending.push(merge);
         },
@@ -658,7 +658,7 @@ describe("chat autonomy tools", () => {
       {
         taskId: "bg-merge",
         artifactId: "artifact-bg-merge",
-        editStackStart: 3,
+        edits: [],
       },
     ]);
   });
@@ -706,7 +706,10 @@ describe("chat autonomy tools", () => {
     expect(laneTree.rows().some((row) => row.lane.kind === "member" && row.indent > 0)).toBe(true);
   });
 
-  it("says planSubstituted when the society's planner gave no usable plan (the fallback lanes ran), and teaches the brain nothing", async () => {
+  it.each([
+    ["a script's chat: the fixed words", {}, SOCIETY_PLAN_SUBSTITUTED_NOTE],
+    ["a chat at a terminal: the plain words", { plainNotes: true }, PLAIN_PLAN_SUBSTITUTED_NOTE],
+  ])("says planSubstituted when the society's planner gave no usable plan (the fallback lanes ran), and teaches the brain nothing; %s", async (_name, notes, note) => {
     // The chat model answers the planner with prose, so the team runs the runtime's own fallback lanes.
     const contributions: BrainContribution[] = [];
     const brain: SocietyBrain = {
@@ -719,7 +722,7 @@ describe("chat autonomy tools", () => {
       provider: fakeModel("society answer"),
       getSocietyBrain: () => brain,
       getSocietySessionId: () => "task-tree-substituted-session",
-      createSocietyMemberRunner: () => async () => "fallback lane artifact",
+      ...notes, createSocietyMemberRunner: () => async () => "fallback lane artifact",
     });
     const tools = new Map(autonomy.tools.map((tool) => [tool.name, tool]));
     autonomy.attachBackgroundRuntime({
@@ -742,7 +745,7 @@ describe("chat autonomy tools", () => {
     }, {} as never) as JsonObject | undefined;
     // The society's own result is the node's delegateResult: it carries planSubstituted, and its text the note.
     expect(result).toMatchObject({ mode: "society", delegateResult: { protocol: "omega-chat-task-society-run/v0", planSubstituted: true } });
-    expect(String((result?.["delegateResult"] as JsonObject)["text"])).toContain(SOCIETY_PLAN_SUBSTITUTED_NOTE);
+    expect(String((result?.["delegateResult"] as JsonObject)["text"]).endsWith(note)).toBe(true);
     // Lead ruling 213 (b): the fallback lanes' answer is never offered to the brain, and the skip says why.
     expect(contributions).toEqual([]);
     expect((result?.["delegateResult"] as JsonObject)["brainContribution"]).toEqual({

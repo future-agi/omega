@@ -4,7 +4,8 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { looksUnclassifiedDestructive } from "./approval-gate.js";
 import {
   APPROVAL_RULES_STORE_RELATIVE_PATH,
-  loadApprovalRules,
+  earlierRulesNotCounted,
+  loadApprovalRules, otherFoldersRules, rulesNotSavedThere,
   revokeApprovalRule,
   type ApprovalRule
 } from "./approval-rules.js";
@@ -16,9 +17,9 @@ import {
 } from "./operator-state.js";
 import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.js";
 import { getTelemetryClient } from "../telemetry/index.js";
-import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
+import { profileCheckTexts } from "./permission-profile-check.js"; import { printableLine } from "./terminal-text-sanitizer.js"; import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { writeOut } from "./utils.js"; import { printableName } from "./directory-trust-preview.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -142,6 +143,7 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     return;
   }
   const snapshot = loadApprovalRules(input.workspaceRoot);
+  const askedAgain = snapshot.askedAgain?.rules ?? [];
   if (parsed.json) {
     writeOut(input.io, `${JSON.stringify({
       permissionsRules: {
@@ -152,31 +154,40 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
         applied: snapshot.chainOk,
         note: APPROVAL_RULES_SCOPE_NOTE,
         rules: snapshot.rules,
-        ...(snapshot.quarantined !== undefined ? { quarantined: snapshot.quarantined } : {})
+        ...(snapshot.quarantined !== undefined ? { quarantined: snapshot.quarantined } : {}),
+        ...(askedAgain.length > 0 ? { askedAgain } : {})
       }
     })}\n`);
     return;
   }
+  const askedAgainNote = askedAgain.length === 0 ? [] : [
+    `  ${earlierRulesNotCounted(snapshot)}`,
+    ...askedAgain.map((rule) => `    #${rule.id}  ${JSON.stringify(rule.pattern)}`),
+    ...(snapshot.askedAgain?.shared === true ? [] : ["  remove one for good: /permissions revoke <id>"])
+  ];
   const quarantineWarnings = (snapshot.quarantined ?? []).map((notice) =>
     `  ⚠ quarantined: ${notice.file} — a store that failed verification was moved aside; review it, then delete the file to clear this warning`);
   if (snapshot.rules.length === 0) {
+    const notHere = snapshot.chainOk ? rulesNotSavedThere(input.workspaceRoot, snapshot) : undefined;
     const corruptNote = snapshot.chainOk ? "" : "  (the store file failed verification and was ignored)\n";
     const quarantineNote = quarantineWarnings.length > 0 ? `${quarantineWarnings.join("\n")}\n` : "";
-    writeOut(input.io, `\n  approval rules: none saved — pick "always" on an approval to add one.\n${corruptNote}${quarantineNote}`);
+    writeOut(input.io, `\n  approval rules: ${askedAgain.length > 0 ? "none count now." : notHere !== undefined ? `none saved for this folder · ${notHere}; to save answers for this folder, replace the link with a folder of its own.` : 'none saved — pick "always" on an approval to add one.'}\n${corruptNote}${askedAgainNote.map((text) => `${text}\n`).join("")}${quarantineNote}`);
     return;
   }
-  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗";
+  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗", elsewhere = snapshot.chainOk && snapshot.askedAgain?.shared !== true ? undefined : otherFoldersRules(input.workspaceRoot, false);
   const header = snapshot.chainOk
     ? `  approval rules: ${snapshot.rules.length} saved · ${chainMark} · store ${APPROVAL_RULES_STORE_RELATIVE_PATH}`
+    : elsewhere !== undefined ? `  approval rules: ${snapshot.rules.length} listed · not used in this folder: ${elsewhere}. They are left as they are; "always" here covers this session only`
     : `  approval rules: ${snapshot.rules.length} listed · ${chainMark} — hash-chain verification FAILED; none of these auto-run, and revoke is blocked (the next "always" quarantines this store and starts fresh)`;
   const rows = snapshot.rules.map((rule) => `    ${formatApprovalRuleRow(rule, chainMark)}`);
   writeOut(input.io, [
     "",
     header,
     ...rows,
+    ...askedAgainNote,
     ...quarantineWarnings,
     `  note: ${APPROVAL_RULES_SCOPE_NOTE}`,
-    "  revoke: /permissions revoke <id>",
+    elsewhere === undefined ? "  revoke: /permissions revoke <id>" : `  revoke: in the folder they belong to; ${elsewhere}`,
     ""
   ].join("\n"));
 }
@@ -218,7 +229,7 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
         ...(result.removed !== undefined ? { pattern: result.removed.pattern } : {}),
         remaining: result.remaining,
         chainOk: result.chainOk,
-        ...(result.chainOk ? {} : { blocked: "chain-verification-failed" })
+        ...(!result.chainOk ? { blocked: "chain-verification-failed" } : result.elsewhere !== undefined ? { blocked: "rules-of-another-folder" } : {})
       }
     })}\n`);
     return;
@@ -226,6 +237,7 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
   if (!result.chainOk) {
     // Fail-closed: revoking from an unverified store must never re-seal its survivors into a
     // chain the gate would honor. Nothing was rewritten; nothing auto-runs while the chain is broken.
+    const elsewhere = otherFoldersRules(input.workspaceRoot, false); if (elsewhere !== undefined) { writeOut(input.io, `\n  ✗ nothing was revoked: ${elsewhere}. The rules there are not used in this folder; revoke them in the folder they belong to.\n`); return; }
     writeOut(input.io, [
       "",
       `  ✗ revoke blocked — the rules store failed hash-chain verification, so nothing was rewritten.`,
@@ -233,6 +245,10 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
       `  answering "always" on a future approval quarantines the broken store and starts a fresh one.`,
       ""
     ].join("\n"));
+    return;
+  }
+  if (result.elsewhere !== undefined) {
+    writeOut(input.io, `\n  ✗ nothing was revoked: ${result.elsewhere}; revoke them in the folder they belong to.\n`);
     return;
   }
   if (result.removed === undefined) {
@@ -318,13 +334,13 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   const workflow = safetyWorkflowCockpit(input).workflow;
   if (value.length === 0 || /^list$/i.test(value)) {
     input.preview?.("read");
-    writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, parsed.json, workflow));
+    writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, input.state.approvedToolCalls.tools, parsed.json, workflow));
     return;
   }
 
   if (/^clear$/i.test(value)) {
-    const cleared = input.state.approvedCommandPrefixes.length;
-    input.state.approvedCommandPrefixes.length = 0;
+    const cleared = input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.tools.length;
+    input.state.approvedCommandPrefixes.length = 0; input.state.approvedToolCalls.clear();
     writeOut(input.io, formatSafetyControlReceipt("approve", {
       action: "clear",
       cleared,
@@ -375,23 +391,26 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
 
 function formatApprovalList(
   prefixes: readonly string[],
+  tools: readonly string[],
   json: boolean,
   workflow: ChatWorkflowCockpitSummary | undefined
 ): string {
   const payload = {
     action: "list",
-    approvals: prefixes.length,
+    approvals: prefixes.length + tools.length,
     approvedCommands: [...prefixes],
+    ...(tools.length > 0 ? { approvedTools: [...tools] } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   };
   if (json) {
     return formatSafetyControlReceipt("approve", payload, true, false, undefined);
   }
   const workflowLine = workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n` : "";
-  if (prefixes.length === 0) {
+  const entries = [...prefixes, ...tools.map((tool) => `${printableName(tool)} (this exact tool call)`)];
+  if (entries.length === 0) {
     return `\n  approve: no session command approvals.\n${workflowLine}`;
   }
-  return `\n  approve: ${prefixes.length} session approval${prefixes.length === 1 ? "" : "s"}\n${workflowLine}${prefixes.map((prefix) => `    - ${prefix}`).join("\n")}\n`;
+  return `\n  approve: ${entries.length} session approval${entries.length === 1 ? "" : "s"}\n${workflowLine}${entries.map((entry) => `    - ${entry}`).join("\n")}\n`;
 }
 
 function formatSafetyControlReceipt(
@@ -685,7 +704,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
       lines.push(`  ${marker} ${profile.name} (${profile.source}, mode=${profile.mode})${lock}${desc}`);
     }
     lines.push("Use `/permission-profile use <name>` to switch or `/permission-profile show <name>` to inspect rules.");
-    writeOut(input.io, `${lines.join("\n")}\n`);
+    writeOut(input.io, `${lines.map(printableLine).join("\n")}\n`);
     return;
   }
 
@@ -723,7 +742,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
       ...(p.tools?.ask?.length ? [`  toolAsk: ${p.tools?.ask.join(", ")}`] : []),
       ...(p.tools?.deny?.length ? [`  toolDeny: ${p.tools?.deny.join(", ")}`] : [])
     ];
-    writeOut(input.io, `${lines.join("\n")}\n`);
+    writeOut(input.io, `${lines.map(printableLine).join("\n")}\n`);
     return;
   }
 
@@ -737,7 +756,9 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
     }));
     return;
   }
-  const resolved = resolvePermissionProfile(targetName, input.workspaceRoot, env);
+  const found = resolvePermissionProfile(targetName, input.workspaceRoot, env);
+  const check = profileCheckTexts(targetName, found, input.workspaceRoot, env);
+  const resolved = found.ok && check.refusal !== undefined ? { ok: false as const, reason: check.refusal } : found;
   if (!resolved.ok) {
     input.preview?.("refused");
     if (parsed.json) {
@@ -765,5 +786,5 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
     })}\n`);
     return;
   }
-  writeOut(input.io, `Active permission profile set to "${resolved.profile.name}" (mode=${resolved.profile.mode}, source=${resolved.profile.source}).\n`);
+  writeOut(input.io, `Active permission profile set to "${resolved.profile.name}" (mode=${resolved.profile.mode}, source=${resolved.profile.source}).\n${check.note === undefined ? "" : `${check.note}\n`}`);
 }

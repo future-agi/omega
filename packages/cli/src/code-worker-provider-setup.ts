@@ -3,21 +3,22 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
   EchoModelProvider, LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, codexResponsesTransportFlags,
-  openAiApiSupportsOriginalImageDetail,
+  openAiApiSupportsOriginalImageDetail, openAiApiRefusesTemperature, OPENAI_DEFAULT_MODELS, previousSmallOpenAiModel,
   type ModelProvider,
   type ModelRequest
 } from "@omega/core";
 import { loadEnvFile } from "./cli-env.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { createCodexHttpSessionFallbackFetch } from "./connect/backend.js";
+import { createCodexHttpSessionFallbackFetch, defaultModelLimits } from "./connect/backend.js";
 import { refreshTokens, type OAuthTokenResult } from "./connect/oauth-flow.js";
 import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
-import { OmegaConnectStore } from "./connect/store.js";
+import type { OmegaConnectStore } from "./connect/store.js";
 import { resolveTerminalBenchReleasePolicy } from "./terminal-bench-release-policy.js";
 import { codeWorkerMissingKeyEnvMessage } from "./code-worker-refusal-names.js";
 import { codeWorkerKnownProvider } from "./code-worker-provider-names.js";
+import { isVendorAddress, isWithheldDefault, resolveSmallDefault } from "./chat/previous-default-model.js";
 export interface VerifiedCodeWorkerReleaseProviderRoute {
   readonly backend: "openai";
   readonly provider: "openai";
@@ -107,7 +108,10 @@ export async function codeWorkerProviderFromArgs(
     throw new Error("Terminal-Bench release mode prohibits --llm-call-timeout-ms; its provider deadline is disabled by the validated gate.");
   }
   const providerFlag = codeWorkerKnownProvider(args); // an unknown or missing name never runs as OpenAI
-  const selectedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL ?? "gpt-4o-mini";
+  const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1";
+  const namedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL;
+  // An address of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
+  const selectedModel = namedModel ?? (isVendorAddress(baseUrl) ? undefined : previousSmallOpenAiModel(new Date(0))) ?? OPENAI_DEFAULT_MODELS.small;
   const openAiAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
   const reasoningEffort = valueAfter(args, "--reasoning-effort") ?? env.OMEGA_CODE_WORKER_REASONING_EFFORT;
   if (releasePolicy.releaseGate) {
@@ -163,12 +167,12 @@ export async function codeWorkerProviderFromArgs(
     // Native Anthropic Messages API — Anthropic's /v1/messages is not OpenAI-compatible, so the
     // code-worker (and the Terminal-Bench bridge that drives it) needs the dedicated provider.
     const anthropicId = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
-    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6"; requirePermittedModel(env, anthropicModel, "anthropic");
+    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6";
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
     const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
     const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
-      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
-      : undefined;
+      ? withoutTrailingSlashes(rawAnthropicBaseUrl.trim()).replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined; requirePermittedModel(env, anthropicModel, "anthropic", withOwnKey(anthropicBaseUrl));
     // No Claude subscription token is ever sent: Anthropic does not permit third-party tools to
     // route requests through consumer Claude plan credentials. A Claude subscription runs through
     // the unmodified local Claude Code CLI (`--provider claude-code` or `omega chat --backend claude-code`).
@@ -208,8 +212,9 @@ export async function codeWorkerProviderFromArgs(
     });
   }
   const id = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
-  const model = selectedModel; requirePermittedModel(env, model, "openai");
-  const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1";
+  const start = { key: "openai-small", vendor: "openai", label: "OpenAI", env, notice: (line: string) => void process.stderr.write(`${line}\n`), choose: "--model" };
+  const older = namedModel === undefined ? previousSmallOpenAiModel() : undefined;
+  const model = older !== undefined && isWithheldDefault(selectedModel, older, start) ? older : selectedModel; requirePermittedModel(env, model, "openai", openAiAuthMode === "oauth" ? { address: baseUrl, method: "oauth-browser" } : withOwnKey(baseUrl));
   const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "OPENAI_API_KEY";
   const apiKey = valueAfter(args, "--api-key") ?? env[apiKeyEnv];
   const openAiOAuthToken = env.OMEGA_CODE_WORKER_OAUTH_TOKEN ?? env.OMEGA_TB_OAUTH_TOKEN;
@@ -246,7 +251,7 @@ export async function codeWorkerProviderFromArgs(
     const oauthProvider = CONNECT_OAUTH_PROVIDERS.openai!;
     const oauthFetch = io.fetch ?? fetch;
     const forceCodexHttp1 = shouldForceCodexHttp1ForCodeWorker(env, releasePolicy.releaseGate);
-    const connectStore = io.connectStore ?? new OmegaConnectStore({ env });
+    const connectStore = io.connectStore ?? keyStoreFor("openai", env);
     let refreshInFlight: {
       readonly promise: Promise<boolean>;
       readonly controller: AbortController;
@@ -406,31 +411,40 @@ export async function codeWorkerProviderFromArgs(
       return false;
     }
   })();
-  const requiresResponsesApi = /^gpt-5\.(?:5|6)(?:[-.]|$)/i.test(model);
+  const chatCompletions = (asked: string): ModelProvider => withOutputTokenCeiling(new ChatCompletionsCompatibleProvider({
+    id,
+    model: asked,
+    baseUrl,
+    // Prefer the refreshed token-file (re-read per request); fall back to a static apiKey.
+    ...(tokenFile ? { token: () => readFileSync(tokenFile, "utf8").trim() } : (apiKey !== undefined ? { apiKey } : {})),
+    // OpenAI takes tools for this model on Chat Completions only with reasoning off: developers.openai.com/api/docs/models/gpt-6-luna.
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : asked === OPENAI_DEFAULT_MODELS.small && namedModel === undefined ? { reasoningEffort: "none" } : {}),
+    ...(llmCallTimeoutMs !== undefined ? { timeoutMs: llmCallTimeoutMs } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env, llmCallTimeoutMs),
+    ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+  }), maxOutputTokens);
+  const requiresResponsesApi = /^gpt-(?:5\.[56]|6)(?:[-.]|$)/i.test(model);
   if (hasFlag(args, "--responses-api") || providerFlag === "openai-responses" || (directOpenAi && requiresResponsesApi)) {
-    return new StructuredResponsesProvider({
+    const responses = (): ModelProvider => new StructuredResponsesProvider({
       id,
       model,
       baseUrl,
       supportsOriginalImageDetail:
         publicOpenAiResponses && openAiApiSupportsOriginalImageDetail(model),
+      ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
+      ...(namedModel === undefined ? { limits: defaultModelLimits("openai", model) } : {}),
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       ...(llmCallTimeoutMs !== undefined ? { timeoutMs: llmCallTimeoutMs } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env, llmCallTimeoutMs),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
+    if (namedModel !== undefined || model === older || !isVendorAddress(baseUrl)) return responses();
+    return resolveSmallDefault(
+      { ...start, address: baseUrl, model, prefix: "" },
+      (asked) => (asked === model ? responses() : chatCompletions(asked))
+    ).provider;
   }
-  return withOutputTokenCeiling(new ChatCompletionsCompatibleProvider({
-    id,
-    model,
-    baseUrl,
-    // Prefer the refreshed token-file (re-read per request); fall back to a static apiKey.
-    ...(tokenFile ? { token: () => readFileSync(tokenFile, "utf8").trim() } : (apiKey !== undefined ? { apiKey } : {})),
-    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
-    ...(llmCallTimeoutMs !== undefined ? { timeoutMs: llmCallTimeoutMs } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env, llmCallTimeoutMs),
-    ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
-  }), maxOutputTokens);
+  return chatCompletions(model);
 }
 
 /**
@@ -520,4 +534,6 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
-import { requirePermittedModel } from "./model-policy.js";
+import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
+import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves
+import { withoutTrailingSlashes } from "./edge-runs.js";

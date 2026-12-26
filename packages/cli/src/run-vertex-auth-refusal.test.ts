@@ -186,11 +186,11 @@ describe("omega run --backend vertex: Vertex AI refuses the access token", () =>
     expect(run.err).not.toContain(TOKEN);
   }, 120_000);
 
-  it("AUTH-8: a 400 that names no credential keeps the provider's own line", async () => {
+  it("AUTH-8: a 400 that names no credential is a refused request, in the vendor's words", async () => {
     answer = { form: "refused", status: 400, message: () => "Invalid JSON payload received. Unknown name \"foo\".", reason: "" };
     const run = await runVertex([]);
     expect(run.code, run.err).toBe(1);
-    expect(run.err).toContain("Model provider vertex:gemini-3.5-flash failed: 400");
+    expect(run.err).toContain('did not accept the request (400: Invalid JSON payload received. Unknown name "foo").');
     expect(run.err).not.toContain("VERTEX_AUTH_REFUSED");
     expect(run.err).not.toContain("Next: ");
   }, 120_000);

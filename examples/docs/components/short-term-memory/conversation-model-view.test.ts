@@ -5,12 +5,12 @@ import { main } from "./conversation-model-view.ts";
 
 test("the second request carries the first turn between the system prompt and the new question", async () => {
   assert.deepEqual(await main(), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system: Answer in one sentence.",
     "tools: (none)",
     "user: My flight to Lisbon leaves at 07:40.",
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     "system: Answer in one sentence.",
     "tools: (none)",
     "user: My flight to Lisbon leaves at 07:40.",

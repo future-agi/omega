@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { main } from "./orchestration-script.ts";
+import { withoutReminders } from "./scripted-model.ts";
 
 function orchestrationResult(requests: readonly { messages: readonly { role: string; content?: unknown }[] }[]): Record<string, unknown> {
   for (const request of [...requests].reverse()) {
     for (const message of [...request.messages].reverse()) {
       if (message.role !== "tool" || typeof message.content !== "string") continue;
-      const parsed: unknown = JSON.parse(message.content);
+      const parsed: unknown = JSON.parse(withoutReminders(message.content));
       if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && "status" in parsed) {
         return parsed as Record<string, unknown>;
       }

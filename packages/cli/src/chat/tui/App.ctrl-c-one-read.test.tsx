@@ -6,7 +6,12 @@ import { buildTrustCeremony, directoryTrustStorePath } from "../directory-trust.
 import { ChatApp } from "./App.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
-import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
+import type {
+  ChatTuiController,
+  TuiApprovalRequest,
+  TuiEventHandlers,
+  TuiStatus,
+} from "./types.js";
 
 // When the chat is busy for a moment, a Ctrl-C and the key next to it arrive in one read.
 const CTRL_C = "\u0003";
@@ -49,12 +54,13 @@ async function openApp(options: { readonly busy?: boolean; readonly askTrust?: b
     submit: vi.fn(),
     stop: vi.fn(),
   };
+  const interrupt = vi.fn();
   const controller = {
     start(started: TuiEventHandlers) {
       handlers = started;
       started.onStatus(status);
     },
-    interrupt: vi.fn(),
+    interrupt,
     stop: spies.stop,
     listModelOptions: () => [
       { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: true, via: "env" },
@@ -84,7 +90,15 @@ async function openApp(options: { readonly busy?: boolean; readonly askTrust?: b
     await wait(60);
   };
   await wait(100);
-  return { env, handlers: () => handlers, spies, shows, press, frame: () => lastFrame() ?? "" };
+  return {
+    env,
+    handlers: () => handlers,
+    spies,
+    interrupt,
+    shows,
+    press,
+    frame: () => lastFrame() ?? "",
+  };
 }
 
 const typeLine = async (app: Awaited<ReturnType<typeof openApp>>, line: string) => {
@@ -172,5 +186,70 @@ describe("a key read together with a Ctrl-C", () => {
     expect(app.spies.stop).not.toHaveBeenCalled();
     await app.press(CTRL_C);
     await vi.waitFor(() => expect(app.spies.stop).toHaveBeenCalled());
+  });
+});
+
+describe("several keys in one read at an approval card", () => {
+  const EDIT: TuiApprovalRequest = {
+    id: "ap-edit",
+    command: "edit dedupe.js",
+    risk: "high",
+    factor: "file_edit",
+    kind: "file_edit",
+    detail: "@@ -1,1 +1,1 @@\n-return [...arr];\n+return [...new Set(arr)];",
+    allowedDecisions: ["deny", "once"],
+    workspaceContained: true,
+    fromLocalGate: true,
+  };
+  const ask = async (busy = false) => {
+    const app = await openApp({ busy });
+    app.handlers().onApproval({ ...EDIT, requestedAt: new Date().toISOString() });
+    await app.shows("dedupe.js");
+    return app;
+  };
+
+  it.each(["yes\r", "1\r", "ab\u007f\r", "\u007f\r", "\u007f1", "\u0015\r"])(
+    "typed text and its Enter answer nothing (%j)",
+    async (read) => {
+      const app = await ask();
+      await wait(CONSENT_SHORTCUT_ARM_MS + 100);
+      await app.press(read);
+      await app.press("\r"); // the Enter behind it belongs to the text too
+      expect(app.spies.resolveApproval).not.toHaveBeenCalled();
+      expect(app.frame()).toContain("dedupe.js");
+    },
+  );
+
+  it("an Enter that was held down before the card came answers nothing; the next press does", async () => {
+    const app = await openApp();
+    await app.press("\r");
+    app.handlers().onApproval({ ...EDIT, requestedAt: new Date().toISOString() });
+    // A held key repeats, and a busy moment hands over several presses in one read.
+    for (let at = 0; at < CONSENT_SHORTCUT_ARM_MS + 600; at += 60) {
+      await app.press(at % 180 === 0 ? "\r\r" : "\r");
+    }
+    expect(app.spies.resolveApproval).not.toHaveBeenCalled();
+    await wait(1_100);
+    await app.press("\r");
+    await vi.waitFor(() =>
+      expect(app.spies.resolveApproval).toHaveBeenCalledWith("ap-edit", "once"),
+    );
+  });
+
+  it("a Ctrl-C between typed keys still stops the turn, and approves nothing", async () => {
+    const app = await ask(true);
+    await wait(CONSENT_SHORTCUT_ARM_MS + 100);
+    await app.press(`ab\u007f${CTRL_C}1\r`);
+    await vi.waitFor(() => expect(app.spies.resolveApproval).toHaveBeenCalled());
+    const decisions = app.spies.resolveApproval.mock.calls.map((call: unknown[]) => call[1]);
+    expect(decisions).toEqual(["deny"]);
+    expect(app.interrupt).toHaveBeenCalled();
+  });
+
+  it("two Ctrl-C between typed keys in one read leave the chat", async () => {
+    const app = await openApp({ busy: true });
+    await app.press(`x${CTRL_C}y${CTRL_C}`);
+    await vi.waitFor(() => expect(app.spies.stop).toHaveBeenCalled());
+    expect(app.spies.submit).not.toHaveBeenCalled();
   });
 });

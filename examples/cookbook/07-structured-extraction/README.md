@@ -44,7 +44,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/07-structured-extraction/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/07-structured-extraction/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/07-structured-extraction/index.mjs
 ```
 
@@ -99,7 +99,7 @@ export const invoiceOutput = jsonObjectOutput(
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` builds its schema with `jsonObjectSchema` (`packages/core/src/framework.ts:3536-3549`), which marks every key required and sets `additionalProperties: false` (`packages/core/src/framework.ts:3480-3507`). `parse` runs after validation and its result is `value` (`packages/core/src/framework.ts:5272-5293`).
+`jsonObjectOutput` builds its schema with `jsonObjectSchema` (`packages/core/src/framework.ts:3536-3549`), which marks every key required and sets `additionalProperties: false` (`packages/core/src/framework.ts:3490-3517`). `parse` runs after validation and its result is `value` (`packages/core/src/framework.ts:5272-5293`).
 
 </details>
 
@@ -131,7 +131,7 @@ That is the whole mechanism: the contract is text in the prompt. Omega sends the
 
 <details><summary>Source</summary>
 
-`agent()` passes the instructions through `appendOutputContract` (`packages/core/src/framework.ts:3294`), which writes the heading, the description, the instruction line and the schema (`packages/core/src/framework.ts:5435-5466`).
+`agent()` passes the instructions through `appendOutputContract` (`packages/core/src/framework.ts:3304`), which writes the heading, the description, the instruction line and the schema (`packages/core/src/framework.ts:5473-5495`).
 
 </details>
 
@@ -171,7 +171,7 @@ With `maxRepairs: 0` there is no repair turn inside `runJson`: a bad reply costs
 
 <details><summary>Source</summary>
 
-`runJson` and what it returns: `packages/core/src/framework.ts:2210-2215`, `packages/core/src/framework.ts:2325-2340`. Parsing and the extraction order: `packages/core/src/framework.ts:5295-5306`, `packages/core/src/json-reply.ts:33-70`. The validation error: `packages/core/src/framework.ts:5285-5290`, `packages/core/src/framework.ts:7925-7937`. `maxRepairs`: `packages/core/src/framework.ts:7799-7808`.
+`runJson` and what it returns: `packages/core/src/framework.ts:2210-2215`, `packages/core/src/framework.ts:2325-2340`. Parsing and the extraction order: `packages/core/src/framework.ts:5295-5306`, `packages/core/src/json-reply.ts:33-70`. The validation error: `packages/core/src/framework.ts:5285-5290`, `packages/core/src/framework.ts:7925-7937`. `maxRepairs`: `packages/core/src/framework.ts:7828-7837`.
 
 </details>
 
@@ -224,7 +224,7 @@ A contract block written earlier is replaced, not appended to (`packages/core/sr
 
 <details><summary>Source</summary>
 
-The bounds, `pattern`, `format` and the combinators are checked by the tool-input validator, and other keywords are not (`packages/core/src/framework.ts:4511-4521`, `packages/core/src/framework.ts:4563-4565`). `runJson` routes through the loop `app.run` uses (`packages/core/src/framework.ts:2297`) and forwards the run options, such as the stream callback and `maxToolCalls` (`packages/core/src/framework.ts:4765-4772`).
+The bounds, `pattern`, `format` and the combinators are checked by the tool-input validator, and other keywords are not (`packages/core/src/framework.ts:4511-4521`, `packages/core/src/framework.ts:4563-4565`). `runJson` routes through the loop `app.run` uses (`packages/core/src/framework.ts:2297`) and forwards the run options, such as the stream callback and `maxToolCalls` (`packages/core/src/framework.ts:1899-1903`).
 
 </details>
 

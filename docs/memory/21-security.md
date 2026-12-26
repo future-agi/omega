@@ -28,7 +28,7 @@ covers six attack classes, each with a named mechanism:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11110-11162`.
+`packages/memory/src/stores/memory.ts:10150-10202`.
 
 </details>
 
@@ -75,7 +75,7 @@ widens access. The write path drawn above is the event log's (§21.4).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11110-11162`, `packages/memory/src/stores/memory.ts:11074-11093`.
+`packages/memory/src/stores/memory.ts:12247-12299`, `packages/memory/src/stores/memory.ts:12013-12023`, `packages/memory/src/stores/memory.ts:12211-12230`.
 
 </details>
 
@@ -166,7 +166,7 @@ a user types into a conversation with `writeUserMessages` on is refused, and the
 | `secret.basic-auth-url` | secret | Credentials embedded in URLs (`scheme://user:pass@host`) |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | E.164 phone numbers |
-| `pii.credit-card` | pii | 13–19 digit runs passing the Luhn checksum, unless they start inside a UUID. Right after `<uuid>-`, only a 15 or 16 digit run that starts like a card number |
+| `pii.credit-card` | pii | 13–19 digit runs passing the Luhn checksum, unless they start inside a UUID. Right after `<uuid>-`, only a 15 or 16 digit run that starts like a card number. A `data` field that is one whole digest or program-made id is not checked, unless the digits of the id hold no letter (`packages/memory/src/guards/program-ids.ts`) |
 
 ### Behaviour on detection
 
@@ -372,7 +372,7 @@ audit log.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3053-3055`, `packages/memory/src/stores/memory.ts:3716-3727`, `packages/memory/src/stores/memory.ts:2684-2697`.
+`packages/memory/src/stores/memory.ts:2093-2095`, `packages/memory/src/stores/memory.ts:2756-2767`, `packages/memory/src/stores/memory-consolidation-types.ts:762-775`.
 
 </details>
 

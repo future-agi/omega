@@ -303,13 +303,17 @@ export function approvalAction(
     return { kind: "handover" };
   }
   // Rule 10 — an Enter that would GRANT waits; on the untouched opening highlight it needs an armed card.
-  // (Deny never waits: a stray Enter that denies is the recoverable outcome, as ever.)
+  // (Deny never waits: a stray Enter that denies is the recoverable outcome, as ever. One from before the card was
+  // drawn denies nothing either.)
   const grantsByEnter = key.return === true
     && (action.kind === "decide" || action.kind === "confirm")
     && action.decision !== SAFE_DECISION;
   const wait = grantsByEnter && arm !== undefined ? consentEnterWait(arm) : undefined;
   if (grantsByEnter && (wait !== undefined || (!highlightChosen && !(arm !== undefined && consentShortcutsArmed(arm))))) {
     return { kind: "refuse", reason: approvalUnarmedEnterNotice(action.decision, wait) };
+  }
+  if (key.return === true && arm !== undefined && isSafeDecision(action) && consentEnterWait(arm, true) !== undefined) {
+    return { kind: "refuse", reason: approvalUnarmedEnterNotice(SAFE_DECISION) };
   }
   return action;
 }

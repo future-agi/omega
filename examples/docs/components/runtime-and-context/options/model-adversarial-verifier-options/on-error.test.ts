@@ -1,7 +1,7 @@
-// ModelAdversarialVerifierOptions: a reply is accepted only on `VERDICT: CORRECT`; any other reply is
-// a refutation, with its FLAW line or a stock one. A model call that throws accepts the answer by
-// default, and refuses it with `onError: "block"`. The prompt carries the task, the claim, the
-// evidence and the approval rejections; toolCalls is for a verifier of your own and is not in it.
+// ModelAdversarialVerifierOptions: a reply is accepted only on `VERDICT: CORRECT`; any other verdict refutes
+// the answer, with its FLAW line or a stock one, and a reply without a verdict is no judgement. A model call
+// that throws accepts the answer by default, and refuses it with `onError: "block"`. The prompt carries the
+// task, the claim, the evidence and the approval rejections; toolCalls is for a verifier of your own and is not in it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { INPUT, main } from "./on-error.ts";

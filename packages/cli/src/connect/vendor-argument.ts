@@ -48,7 +48,7 @@ const AUTH_SUBCOMMAND_HINTS: Readonly<Record<string, string>> = {
 export function looksLikePastedCredential(input: string): boolean {
   const value = input.trim();
   if (value.length < 16) return false;
-  if (/^(?:sk-|pk-|rk_|sk_(?:live|test)_|whsec_|gh[pousr]_|glpat-|hf_|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-|eyJ[A-Za-z0-9_-]{8,}\.)/i.test(value)) {
+  if (/^hf_/i.test(value) || regExpTest(PASTED_KEY_START, value)) {
     return true;
   }
   if (/^(?:Bearer|Basic)\s+\S{10,}/i.test(value)) return true;
@@ -126,8 +126,8 @@ export function resolveVendorArgument(
 }
 
 /**
- * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token only
- * when it is a word within a typo of a vendor (lead ruling 337 (3); else `the <flag> name given (not shown)`, `flag` being
+ * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token
+ * unless it may be a key (`shownProviderName`; then `the <flag> name given (not shown)`, `flag` being
  * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports, `more` included.
  */
 export function unknownVendorMessage(token: string, command: string, flag = "vendor", more: readonly string[] = []): string {
@@ -140,15 +140,46 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
   const shown = shownProviderName(token, known);
   const subcommandHint = command === "login" ? AUTH_SUBCOMMAND_HINTS[token.trim().toLowerCase()] : undefined;
   const exampleLine = command === "auth logout"
-    ? "Example: omega auth logout openai  (or omega auth logout --all; for custom providers, run omega providers remove <id>)\n"
+    ? "Example: omega auth logout openai  (or omega auth logout --all; for custom providers, run omega providers remove <id>)\nTo sign out of the Future AGI Gateway run: omega logout\n"
     : `Example: omega ${command} anthropic --api-key  (prompts for the key without putting it on the command line; for a custom endpoint, run omega providers add --openai-compatible <url> --key-stdin)\n`;
   return (
     `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
     (subcommandHint !== undefined ? `Did you mean \`${subcommandHint}\`?\n` : "") +
     (closest.length > 0 ? `Closest: ${closest.join(", ")}.\n` : "") +
+    (closest.length === 0 && subcommandHint === undefined && command === "login" ? loginNameHint(token) : "") +
     `Supported vendors: ${ids.join(" · ")}\n` +
     exampleLine
   );
+}
+
+/** The first letters of a model's name and the vendor whose key it needs. */
+const MODEL_NAME_VENDORS: readonly (readonly [RegExp, ConnectVendor])[] = [
+  [/^(?:gpt-|chatgpt-|o[1-9](?:-|$))/u, "openai"],
+  [/^(?:claude-|sonnet|opus|haiku)/u, "anthropic"],
+  [/^gemini-/u, "google"],
+  [/^grok-/u, "xai"],
+  [/^deepseek-/u, "deepseek"],
+  [/^(?:mistral-|codestral)/u, "mistral"]
+];
+
+/** The first letters of a key that only one vendor hands out. */
+const KEY_VENDORS: readonly (readonly [string, ConnectVendor])[] = [
+  ["sk-ant-", "anthropic"], ["sk-proj-", "openai"], ["sk-or-", "openrouter"], ["AIza", "google"], ["gsk_", "groq"], ["xai-", "xai"]
+];
+
+/** One line with the command that was meant, for what people type after `omega login` that is no vendor; else "". */
+function loginNameHint(token: string): string {
+  const word = token.trim().toLowerCase();
+  if (word === "chatgpt" || word === "chat-gpt") {
+    return "For a ChatGPT plan run: omega login openai-chatgpt. For an OpenAI API key run: omega login openai\n";
+  }
+  if (["list", "ls", "status", "show"].includes(word)) return "To see what is connected run: omega auth status\n";
+  if (looksLikeSecretValue(token)) {
+    const owner = KEY_VENDORS.find(([start]) => token.startsWith(start))?.[1];
+    return `That looks like an API key. Name its vendor and paste the key when asked${owner === undefined ? ", for example" : ""}: omega login ${owner ?? "openai"}\n`;
+  }
+  const vendor = MODEL_NAME_VENDORS.find(([start]) => regExpTest(start, word))?.[1];
+  return vendor === undefined ? "" : `That is the name of a model. Connect its vendor: omega login ${vendor}\n`;
 }
 
 /** How a refusal names where `args`' vendor came from: `--provider` / `--vendor` when given, else `vendor`. */
@@ -197,3 +228,7 @@ export function localServerNote(): string {
 export function localServerLine(): string {
   return `Local model servers, no key needed: ${LOCAL_SERVER_VENDORS.join(", ")} (run \`omega chat --backend ${LOCAL_SERVER_VENDORS[0] ?? "ollama"}\`).`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { looksLikeSecretValue, PASTED_KEY_START } from "../chat/credential-value.js";
+import { regExpTest } from "../own-fields.js";

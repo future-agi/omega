@@ -12,8 +12,8 @@ const fixture = vi.hoisted(() => ({
   foreignOwner: undefined as string | undefined
 }));
 
-vi.mock("@omega/studio", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@omega/studio")>()),
+vi.mock("@omega/studio/module-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@omega/studio/module-scope")>()),
   ownCliCommand: () => ({ command: fixture.node, args: [] })
 }));
 

@@ -228,7 +228,7 @@ test("--backend vertex without a service-account key exits 1 before it binds; an
   assert.doesNotMatch(run.stderr, /Unsupported omega web backend|running at/);
   const unknown = spawnSync(process.execPath, [OMEGA_BIN, "web", "--backend", "nosuch", "--port", "0"], { env: webEnv(), encoding: "utf8", timeout: 60_000 });
   assert.equal(unknown.status, 2);
-  assert.match(unknown.stderr, /Unsupported omega web backend: the --backend name given \(not shown\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
+  assert.match(unknown.stderr, /Unsupported omega web backend "nosuch" \(--backend\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
 });
 
 const runWeb = (args, extraEnv = {}) =>
@@ -279,7 +279,7 @@ test("a bad --port exits 1, a non-loopback --host needs --allow-remote and warns
 test("web --help lists every flag and says when OMEGA_CHAT_LIVE applies (W-058)", () => {
   const help = runWeb(["--help"]);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /^omega web \[--backend echo\|gateway\|vertex\|<vendor> \[--model <id>\]\] \[--spec <file>\] \[--tools all\|core\|none\|<names>\] \[--port <n>\] \[--host <h> \[--allow-remote\]\]\n {4}\[--tls-cert <file> --tls-key <file>\] \[--workspace <dir>\] \[--confine-shell auto\|required\|off\] \[--mind-dir <dir>\]$/m);
+  assert.match(help.stdout, /^omega web \[--backend echo\|gateway\|vertex\|<vendor> \[--model <id>\]\] \[--spec <file>\] \[--tools all\|core\|none\|<names>\] \[--port <n>\] \[--host <h> \[--allow-remote\]\]\n {4}\[--tls-cert <file> --tls-key <file>\] \[--workspace <dir>\] \[--confine-shell auto\|required\|off\] \[--mind-dir <dir>\] \[--max-output-tokens <n>\]\n {4}\[--token-file <file>\]$/m);
   // Every help line fits 160 characters: the bin folds a longer usage line onto an indented continuation.
   assert.ok(help.stdout.split("\n").every((line) => line.length <= 160), "no help line is longer than 160 characters");
   assert.match(help.stdout, /^OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given\.$/m);

@@ -19,6 +19,7 @@ import type { StudioWorkerChildStoreCall } from "./child-store-channel.js";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import type { StudioAskHandleBinding } from "../runs/ask-handle-scope.js";
 import type { StudioCarriedAgent } from "../team/carried.js";
+import type { StudioServedModel } from "./model-policy.js";
 
 /** What the worker loads: a project (a directory or omega.studio.json), or one `--workflow` module. */
 export type StudioWorkerTarget =
@@ -173,6 +174,8 @@ export interface StudioParentCalls {
   maskingHistory: [StudioWorkerSecrets, null];
   /** Try this call: one model call through the entry's own providers; no tool runs (call-try/try-model.ts). */
   tryCall: [StudioTryModelRequest, StudioTryModelReply];
+  /** Why the host refuses models the loaded project registers (worker/model-policy.ts). */
+  registeredModelRefusals: [Record<string, never>, readonly string[]];
   /** Steer a run executing in the worker (core steerRun): resolves when the message is folded in at the run's next tool boundary or the run settles first. */
   steer: [{ readonly runId: string; readonly message: string; readonly from?: string }, RunSteerOutcome];
   /** Apply a society control to the society registry in the worker process. */
@@ -222,6 +225,8 @@ export interface StudioWorkerCalls {
   toolApproval: [StudioWorkerToolAsk, StudioToolAnswer];
   /** The attempt's ownership check before a tool call is dispatched in the worker; an error means the attempt no longer owns its run. */
   attemptFence: [{ readonly attempt: string }, null];
+  /** Which of these models the host refuses: its words for each, or null; null for all when it has no policy (worker/model-policy.ts). */
+  modelRefusals: [{ readonly models: readonly StudioServedModel[] }, readonly (string | null)[] | null];
 }
 
 /** One-way notices the parent sends. */

@@ -602,7 +602,7 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
       if (!skillsWithheld() || typeof input["name"] !== "string") return undefined;
       const text = refusal(input["name"].trim());
       // The registry keeps its own message for one over LOAD_SKILL_INPUT_ERROR_MAX_CHARS: a long "Loaded:" list is cut so the trust line stays.
-      return text === undefined || text.length <= LOAD_SKILL_INPUT_ERROR_MAX_CHARS ? text : `${text.slice(0, LOAD_SKILL_INPUT_ERROR_MAX_CHARS - LOAD_SKILL_TRUST_HINT.length - 2)}… ${LOAD_SKILL_TRUST_HINT}`;
+      return text === undefined || text.length <= LOAD_SKILL_INPUT_ERROR_MAX_CHARS ? text : `${textStart(text, LOAD_SKILL_INPUT_ERROR_MAX_CHARS - LOAD_SKILL_TRUST_HINT.length - 2)}… ${LOAD_SKILL_TRUST_HINT}`;
     },
     execute: (input) => {
       const requested = typeof input["name"] === "string" ? input["name"].trim() : "";
@@ -632,7 +632,7 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
         source: entry.source,
         admission: entry.admission,
         grants: "nothing: this text is guidance; it adds no tool and changes no approval, mode or tool list",
-        text: cut ? `${entry.body.slice(0, LEARNED_SKILL_BODY_MAX_CHARS)}\n[cut at ${LEARNED_SKILL_BODY_MAX_CHARS} characters]` : entry.body
+        text: cut ? `${textStart(entry.body, LEARNED_SKILL_BODY_MAX_CHARS)}\n[cut at ${LEARNED_SKILL_BODY_MAX_CHARS} characters]` : entry.body
       };
     }
   };
@@ -734,3 +734,4 @@ function resolvedPath(file: string): string {
 function slug(text: string): string {
   return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "entry";
 }
+import { textStart } from "../society/text-start.js";

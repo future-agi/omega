@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, signOff } from "./guarded-tool.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const recorded = (id: string) => [
   replyExchange(MODEL, { id: `${id}a`, toolCalls: [{ id: "call_01", name: "export_data", arguments: { table: "customers" } }] }),
   replyExchange(MODEL, { id: `${id}b`, text: "Done." })

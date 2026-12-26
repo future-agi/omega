@@ -1,7 +1,9 @@
+import { LocalOnlyError, OmegaFinalResponseRequiredError } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { decorateTurnError } from "./auth-error-hint.js";
+import { formatCompactReceipt } from "./compact-surface.js";
 import { compactSummaryFailure } from "./compact-summary-failure.js";
-import { isContextWindowFullError } from "./context-window-full.js";
+import { COMPACT_CHAT_TOO_LONG, isContextWindowFullError } from "./context-window-full.js";
 import { buildOneShotTurnFailure } from "./one-shot-turn-failure.js";
 import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 import { knownTurnFailureHeadline } from "./turn-failure-headlines.js";
@@ -21,6 +23,7 @@ const FULL = [
 const OTHER = [
   "401 unauthorized",
   "429 Rate limit reached: request too large on tokens per min (TPM): Limit 30000, Requested 41000",
+  "429 Too many requests: the input is too long for your tokens per minute",
   "model returned an empty response",
   '400 {"error":{"message":"invalid request shape"}}',
   "fetch failed",
@@ -28,6 +31,7 @@ const OTHER = [
 const screen = (message: string): string => {
   let out = "";
   const io = {
+    isTty: true,
     stdout: { write: (text: string) => ((out += text), true) },
     stderr: { write: () => true },
   };
@@ -57,14 +61,15 @@ describe("a chat longer than the model can read", () => {
 
   it.each(OTHER)("is not claimed for another failure: %s", (message) => {
     expect(isContextWindowFullError(message)).toBe(false);
-    expect(screen(message)).toContain("Details withheld.");
+    expect(screen(message)).toContain("Turn failed.");
+    expect(screen(message)).not.toContain("longer than the model can read");
   });
 
   it("says so in the plain chat, with what to do and without the provider's text", () => {
     const shown = screen(OWN);
     expect(shown).toContain("This chat is longer than the model can read at once.");
     expect(shown.replace(/\s+/gu, " ")).toContain(
-      "Type /compact to shorten the chat, send a shorter message, or type /new to start a fresh chat.",
+      "Type /compact to shorten a long chat, /rewind to take back a message that is too long, or /new to start a fresh chat.",
     );
     expect(shown).not.toContain("Details withheld.");
     expect(shown).not.toContain("/retry");
@@ -77,7 +82,9 @@ describe("a chat longer than the model can read", () => {
     expect(shown.split("\n")[0]).toBe(
       "Message failed: this chat is longer than the model can read at once.",
     );
-    expect(shown).toContain("Type /compact to shorten the chat");
+    expect(shown).toContain(
+      "Type /compact to shorten a long chat, /rewind to take back a message that is too long",
+    );
   });
 
   it("gives a one-message launch a fix that works from the shell", () => {
@@ -86,7 +93,9 @@ describe("a chat longer than the model can read", () => {
       model: "gpt-5.6-terra",
       sessionId: "chat-1",
     });
-    expect(failure.fix).toContain("Send a shorter message, or reopen the chat and type /compact.");
+    expect(failure.fix).toContain(
+      "Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.",
+    );
     expect(
       buildOneShotTurnFailure({ message: "model returned an empty response", model: "m" }).fix,
     ).toContain("Fix the cause above");
@@ -99,11 +108,39 @@ describe("a /compact whose summary call fails", () => {
       "the chat is too long for the model to summarize in one request — /new starts a fresh chat",
     );
     expect(compactSummaryFailure(new Error("401 unauthorized: sk-XYZ"), undefined).failed).toBe(
-      "the AI provider rejected the current credential — try /compact again or switch model with /model",
+      "the AI provider rejected the current credential — type /login to sign in again or choose an API key",
+    );
+    expect(compactSummaryFailure(new Error("fetch failed"), undefined).failed).toBe(
+      "couldn't reach the AI provider — try /compact again or switch model with /model",
+    );
+    const revoked = "401 token_revoked: OAuth token has been revoked";
+    expect(compactSummaryFailure(new Error(revoked), undefined).failed).toMatch(
+      / — type \/login to sign in again, then type \/compact again$/u,
     );
     expect(compactSummaryFailure(new Error("weird sk-XYZ"), undefined).failed).toBe(
       "the model call for the summary failed — try /compact again or switch model with /model",
     );
+  });
+
+  it("names local-only mode, where trying again does not help", () => {
+    const { failed } = compactSummaryFailure(new LocalOnlyError(), undefined);
+    expect(failed).toContain("OMEGA_LOCAL_ONLY=1");
+    expect(failed).not.toContain("try /compact again");
+  });
+
+  it("says when the summary was cut off", () => {
+    const cut = new OmegaFinalResponseRequiredError("output_truncated", 1);
+    expect(compactSummaryFailure(cut, undefined).failed).toBe(
+      "the summary was cut off at the model's output limit — try /compact again or switch model with /model",
+    );
+  });
+
+  it("does not send the person back to /compact when only a new chat helps", () => {
+    const card = (reason: string) =>
+      formatCompactReceipt({ status: "refused", reason, runtime: {}, request: {} } as never, false);
+    expect(card(COMPACT_CHAT_TOO_LONG)).toContain("Next: /new starts a fresh chat");
+    expect(card(COMPACT_CHAT_TOO_LONG)).not.toContain("/compact tries again");
+    expect(card("the summary came back empty")).toContain("Next: /compact tries again");
   });
 
   it("throws a stop on", () => {

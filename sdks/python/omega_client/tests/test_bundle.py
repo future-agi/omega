@@ -15,10 +15,12 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 
 
 HERE = Path(__file__).resolve().parent
@@ -86,6 +88,7 @@ class BundleTests(unittest.TestCase):
         vectors = recorded["vectors"]
         # A rule added on one side only would pass every recorded case, so the tables themselves are compared.
         self.assertEqual(self.module._DIRECTORIES, recorded["rules"]["directories"])
+        self.assertEqual(self.module._EXCLUDED_FILES, recorded["rules"]["files"])
         self.assertEqual([list(rule) for rule in self.module._CONTENT_RULES], recorded["rules"]["content"])
         self.assertTrue(cases, "Bundle cases must not be empty")
         self.assertTrue(vectors, "Placeholder vectors must be generated from the built JS client on the rig")
@@ -103,7 +106,9 @@ class BundleTests(unittest.TestCase):
                 if "error" in vector:
                     with self.assertRaises(self.error_type) as caught:
                         self.module.bundle_project(root, **limits)
-                    self.assertEqual(str(caught.exception).replace(str(root), "<root>"), vector["error"])
+                    # Which file and which rule; the way out is each client's own.
+                    said = re.sub(r"(?s)( appears to contain [^.]*\.) .*$", r"\1", str(caught.exception).replace(str(root), "<root>"))
+                    self.assertEqual(said, vector["error"])
                     continue
                 result = self.module.bundle_project(root, **limits)
                 match = result.sha256 == vector["sha256"]
@@ -127,6 +132,17 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(tar, base64.b64decode(vector["tarBase64"]))
                 if ARCHIVE_PARITY["required"]:
                     self.assertTrue(match, "Archive SHA differs from the built JS client")
+
+    def test_a_refused_secret_names_the_python_way_out(self):
+        root = self.root()
+        (root / "docs").mkdir()
+        (root / "docs" / "db \"x\".txt").write_text("postgres://svc:" + "made-up@db.example/app\n")
+        self.error(lambda: self.module.bundle_project(root),
+                   'Refusing to bundle docs/db "x".txt: it appears to contain a connection URI with an embedded password. '
+                   "Remove the secret from the project files and name it in secret_refs. "
+                   'If it is no secret, pass allow_secret_files=["docs/db \\"x\\".txt"].')
+        self.assertEqual([row[0] for row in self.module.bundle_project(root, allow_secret_files=["docs/db \"x\".txt"]).files],
+                         ['docs/db "x".txt'])
 
     def test_allow_secret_files_takes_a_list(self):
         root = self.root()
@@ -192,6 +208,35 @@ class BundleTests(unittest.TestCase):
         os.mkfifo(root / ".env")
         self.error(lambda: self.module.bundle_project(root),
                    "The project has .env, which is neither a file nor a directory.")
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "needs O_NOFOLLOW")
+    def test_file_replaced_after_its_check_is_not_bundled(self):
+        real_open = os.open
+        for kind in ("file", "link", "pipe"):
+            with self.subTest(kind=kind):
+                root = self.root()
+                outside = root.parent / f"{root.name}-other"
+                outside.write_text("other\n")
+                self.addCleanup(outside.unlink, missing_ok=True)
+                target = root / "main.py"
+                target.write_text("fixture\n")
+
+                def replace_then_open(path, *args, **kwargs):
+                    if path == str(target):
+                        if kind == "file":
+                            os.replace(outside, target)
+                        else:
+                            target.unlink()
+                            target.symlink_to(outside) if kind == "link" else os.mkfifo(target)
+                    return real_open(path, *args, **kwargs)
+
+                with unittest.mock.patch.object(os, "open", replace_then_open):
+                    if kind == "link":
+                        with self.assertRaises(OSError):
+                            self.module.bundle_project(root)
+                    else:
+                        self.error(lambda: self.module.bundle_project(root),
+                                   "A project file changed while bundling. Retry the deploy.")
 
     def test_size_limit_uses_js_half_up_rounding(self):
         root = self.root()

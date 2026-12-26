@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   FileAgentMailboxStore,
@@ -301,7 +301,7 @@ async function loadRecoveryPlan(args: readonly string[]): Promise<OmegaWorkerRec
     valueAfter(args, "--recovery-plan") ??
     firstExistingJsonPositional(args);
   if (planPath !== undefined) {
-    return parseOmegaWorkerRecoveryPlan(JSON.parse(await readFile(planPath, "utf8")) as unknown);
+    return parseOmegaWorkerRecoveryPlan(await readJsonInput(planPath, "omega workers"));
   }
 
   const sessionsStorePath = valueAfter(args, "--sessions") ?? valueAfter(args, "--sessions-store");
@@ -686,3 +686,6 @@ function isMissingFileError(error: unknown): boolean {
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

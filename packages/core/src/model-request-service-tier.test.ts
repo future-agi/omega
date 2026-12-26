@@ -5,6 +5,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   modelRequestServiceTier,
+  modelResponseServiceTier,
   OpenAIResponsesAdaptiveProvider,
 } from "./index.js";
 
@@ -108,6 +109,29 @@ describe("the service tier a provider says it will ask for", () => {
       apiKey: "test-key",
       env: {},
     });
-    expect(modelRequestServiceTier(claude, fast)).toBeUndefined();
+    expect(modelRequestServiceTier(claude, request)).toBeUndefined();
+    expect(modelRequestServiceTier(claude, { ...request, speed: "standard" })).toBeUndefined();
+    expect(modelRequestServiceTier(claude, { ...request, speed: "fast" })).toBe("fast");
+  });
+});
+
+describe("the service tier an answer says served it", () => {
+  it.each([
+    ["OpenAI's tier", { service_tier: "priority" }, "priority"],
+    ["Anthropic's speed", { usage: { speed: "fast", service_tier: "standard" } }, "fast"],
+    ["Anthropic's standard speed", { usage: { speed: "standard" } }, "standard"],
+    ["a tier inside a router's answer", { providerRaw: { service_tier: "default" } }, "default"],
+    ["a speed that is no tier", { usage: { speed: "310 tokens per second" } }, undefined],
+    ["none", { usage: {} }, undefined],
+    ["a tier that is not text", { service_tier: 1 }, undefined],
+  ] as const)("%s", (_name, raw, tier) => {
+    expect(modelResponseServiceTier({ raw })).toBe(tier);
+  });
+
+  it("is read from no answer, and from none that contains itself, without an error", () => {
+    const loop: { providerRaw?: unknown } = {};
+    loop.providerRaw = loop;
+    for (const raw of [undefined, null, "text", loop])
+      expect(modelResponseServiceTier({ raw })).toBeUndefined();
   });
 });

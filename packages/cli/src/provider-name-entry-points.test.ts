@@ -220,8 +220,7 @@ describe("lead ruling 309 (1): omega login, auth login/logout and connect refuse
   it("a name with no close vendor lists them all, with no Closest line, and still exits 2", async () => {
     const ran = await omega(["login", "nosuch", "--api-key", "--key", "placeholder"]);
     expect(ran.exit).toBe(2);
-    // "nosuch" is near no vendor, so it is not shown either.
-    expect(ran.stderr).toMatch(/^Unsupported vendor: the vendor name given \(not shown\)\. Nothing was written; your stored credentials are unchanged\.\nSupported vendors: /);
+    expect(ran.stderr).toMatch(/^Unsupported vendor 'nosuch'\. Nothing was written; your stored credentials are unchanged\.\nSupported vendors: /);
   }, 60_000);
 
   it.each([["connect"], ["setup"]])("omega %s --provider opneai (and --provider=opneai): exit 2, the closest vendor, before anything runs (at 92d9de5ac: --provider ignored, exit 0)", async (command) => {
@@ -237,7 +236,7 @@ describe("lead ruling 309 (1): omega login, auth login/logout and connect refuse
     // At acb935224 a vendor --provider was accepted and ignored (exit 0, the generic setup); lead ruling 410 Q1.
     const connect = await omega(["connect", "--provider", "openai"]);
     expect([connect.exit, connect.stdout, connect.network]).toEqual([2, "", []]);
-    expect(connect.stderr).toContain("Store it with: omega login openai --api-key --key <key>");
+    expect(connect.stderr).toContain("Pipe it in to: omega login openai --api-key --key-stdin");
     const login = await omega(["login", "--provider", "openai", "--api-key", "--key", STAND_IN_KEY]);
     expect(login.exit).toBe(0);
     expect(login.stdout).toContain("Stored openai API key");
@@ -266,9 +265,9 @@ describe("lead ruling 309 (1): omega models --provider <unknown> exits 2 with th
 });
 
 describe("lead ruling 309 (1): an interactive or piped omega chat with an unknown backend exits 2 before any session starts", () => {
-  const refusal = (source: string): string =>
+  const refusal = (source: string, fix = ""): string =>
     `omega chat did not start: it has no backend "opneai" ${source}, so nothing was run. Closest: openai. ${BACKENDS()} ` +
-    "Declare any other name in OMEGA_PROVIDERS_FILE.\n";
+    `${fix}Add your own with \`omega providers add --openai-compatible <url> --id <name>\`.\n`;
 
   it("interactive (a terminal) and piped: exit 2, the closest backend, no setup card, nothing sent (at 92d9de5ac: the setup card, then exit 1)", async () => {
     const interactive = await chat(["--backend", "opneai"], { isTty: true });
@@ -281,7 +280,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     mkdirSync(path.join(home, ".omega"), { recursive: true });
     writeFileSync(path.join(home, ".omega", "chat.config.json"), JSON.stringify({ backend: "opneai" }));
     const ran = await chat([], { isTty: false, lines: ["say hi"] });
-    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in the chat config)"), stderr: "", network: [] });
+    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in .omega/chat.config.json)", 'Pass --backend <name> for this launch, or change "backend" in .omega/chat.config.json. '), stderr: "", network: [] });
   }, 60_000);
 
   it("controls: a known backend and a declared custom provider start a session, and a one-shot keeps its own card (exit 2)", async () => {
@@ -391,8 +390,14 @@ describe("lead ruling 309 (4): omega code-worker --provider <made-up> --base-url
 // names. omega code-worker names only its own provider names, so it shows none. (5) The --provider= form
 // of omega code-worker and a --backend with no name after it exit 2. Every value below is built here, at run time.
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
-/** Lowercase words joined by `-`: it passes the word test, and no known name is within a typo of it. */
-const FAR_WORDS = [7, 6, 8].map((length, word) => Array.from({ length }, (_, index) => LETTERS[(index * (word + 5) + word * 3 + 2) % 26]).join("")).join("-");
+/** What a key looks like, built here so that no key is written in this file: the first letters of one and 23 letters. */
+const KEY_LIKE = ["sk", ...[7, 6, 8].map((length, word) => Array.from({ length }, (_, index) => LETTERS[(index * (word + 5) + word * 3 + 2) % 26]).join(""))].join("-");
+/** Capitals and small letters mixed as a random value mixes them, no digit. In lower case it reads as a word. */
+const MIXED_LETTERS = ["OAHkquXV", "SSMHVhGh", "xrCpjyUv"].join("");
+/** The shapes of real keys, built here: a GitLab token, a Google key, and a key of letters only. */
+const REAL_KEY_SHAPES = [["glpat", MIXED_LETTERS.slice(0, 20)].join("-"), `${["AI", "za"].join("")}HZkR-${MIXED_LETTERS}-syCIqDQ`, MIXED_LETTERS];
+/** A provider's name that is far from every known one. */
+const FAR_NAME = "my-gateway-2";
 /** Within a typo of `openai`, but `!` fails the word test. */
 const CLOSE_NOT_A_WORD = ["open", "ai", "!"].join("");
 
@@ -430,19 +435,21 @@ function showsAnyPiece(text: string, value: string): boolean {
   return false;
 }
 
-describe("lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name", () => {
-  it("the word test: lowercase letters, digits, . _ and -, at most 32 characters, no 6-digit run, no secret shape", async () => {
+describe("a refused name is shown, unless it may be a key", () => {
+  it("the word test: letters, digits, . _ and -, at most 64 characters, and nothing that may be a key", async () => {
     const { providerNamePassesWordTest, shownProviderName } = await import("./provider-name-refusal.js");
     const keyShaped = ["sk", Array.from({ length: 24 }, (_, index) => LETTERS[(index * 7) % 26]).join("")].join("-");
     const hex = Array.from({ length: 32 }, (_, index) => "0123456789abcdef"[(index * 5) % 16]).join("");
     const rows: [string, boolean][] = [
-      ["opneai", true], ["gpt-4.1_mini", true], ["abc12345", true], [FAR_WORDS, true], ["z".repeat(32), true], ["a".repeat(32), false],
-      ["z".repeat(33), false], ["OpenAI", false], ["open ai", false], [CLOSE_NOT_A_WORD, false], ["abc123456", false],
+      ["opneai", true], ["gpt-4.1_mini", true], ["abc12345", true], [FAR_NAME, true], ["CliProxy", true], ["corporate-openai-gateway.eu-west-1", true], ["OpenAI", true],
+      ["k3yCanary7xQ9", false], ["a".repeat(32), false], ["z-".repeat(32), true], [`${"z-".repeat(32)}z`, false], ["hf_shortCANARY77", false], ["open ai", false], [CLOSE_NOT_A_WORD, false], ["abc123456", false],
       [keyShaped, false], [hex, false], ["", false]
     ];
     expect(rows.map(([name]) => [name, providerNamePassesWordTest(name)])).toEqual(rows);
     const known = [{ name: "openai" }, { name: "anthropic" }];
-    expect([shownProviderName("opneai", known), shownProviderName(FAR_WORDS, known), shownProviderName(CLOSE_NOT_A_WORD, known)]).toEqual(["opneai", undefined, undefined]);
+    expect([shownProviderName("opneai", known), shownProviderName(FAR_NAME, known), shownProviderName(KEY_LIKE, known), shownProviderName(CLOSE_NOT_A_WORD, known)]).toEqual(["opneai", FAR_NAME, undefined, undefined]);
+    vi.stubEnv("OPENAI_API_KEY", "plain-pass-phrase"); // a key with no key shape, known from the environment
+    expect(shownProviderName("plain-pass-phrase", known)).toBeUndefined();
     // omega code-worker's rule: only a name from its own list, which a refused name never is.
     expect(shownProviderName("opneai", known, "closed-list")).toBeUndefined();
   });
@@ -462,12 +469,25 @@ describe("lead ruling 337 (3): a name is shown only when it is a word within a t
     }
   }, 60_000);
 
-  it.each(SURFACES)("$label: a far value of lowercase words is not shown, and the refusal still lists the known names", async ({ argv, notShown }) => {
-    const ran = await omega(argv(FAR_WORDS));
+  it.each(SURFACES)("$label: a name far from every known one is shown too (omega code-worker shows none)", async ({ argv, notShown, codeWorker }) => {
+    const ran = await omega(argv(FAR_NAME));
+    const text = ran.stdout + ran.stderr;
+    expect([ran.exit, ran.network]).toEqual([2, []]);
+    if (codeWorker === true) {
+      expect(text).toContain(notShown);
+      expect(text).not.toContain(FAR_NAME);
+    } else {
+      expect(text).toMatch(new RegExp(`["']${FAR_NAME}["']`));
+      expect(text).not.toContain("(not shown)");
+    }
+  }, 60_000);
+
+  it.each(SURFACES)("$label: a value that looks like a key is not shown, and the refusal still lists the known names", async ({ argv, notShown }) => {
+    const ran = await omega(argv(KEY_LIKE));
     const text = ran.stdout + ran.stderr;
     expect([ran.exit, ran.network]).toEqual([2, []]);
     expect(text).toContain(notShown);
-    expect(showsAnyPiece(text, FAR_WORDS)).toBe(false);
+    expect(showsAnyPiece(text, KEY_LIKE)).toBe(false);
     expect(text).toMatch(/Known: |Supported vendors: |start again with --backend <name>, one of:/);
   }, 60_000);
 
@@ -482,17 +502,42 @@ describe("lead ruling 337 (3): a name is shown only when it is a word within a t
     expect(text).toMatch(new RegExp(`Closest: ${closest}[.,]|start again with --backend ${closest} {3}\\(closest match\\)`));
   }, 60_000);
 
-  it("an interactive or piped chat, and a one-shot --json record, show a far backend name nowhere", async () => {
+  it.each(SURFACES)("$label: a key without `sk-` in front is not shown either, in capitals or small letters", async ({ argv, notShown }) => {
+    for (const key of REAL_KEY_SHAPES) {
+      const ran = await omega(argv(key));
+      expect([ran.exit, ran.network]).toEqual([2, []]);
+      expect(ran.stdout + ran.stderr).toContain(notShown);
+      expect(showsAnyPiece((ran.stdout + ran.stderr).toLowerCase(), key.toLowerCase())).toBe(false);
+    }
+  }, 60_000);
+
+  it("a saved key of words is not shown by a command that reads names in lower case, whatever its variable is called", async () => {
+    mkdirSync(path.join(home, ".omega"), { recursive: true });
+    writeFileSync(path.join(home, ".omega", "models.yaml"), "version: 1\nproviders:\n  other:\n    baseUrl: http://127.0.0.1:9/v1\n    auth:\n      env: TEAM_ACCESS\n");
+    writeFileSync(path.join(home, ".omega", "models.json"), JSON.stringify({ version: 1, providers: { own: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "LLM_ACCESS" }, defaultModel: "m1" } } }));
+    const words = "PlainWordsOnlyPhrase";
+    for (const variable of ["ACME_KEY", "LLM_ACCESS", "TEAM_ACCESS"]) {
+      vi.stubEnv(variable, words);
+      for (const argv of [["models", "--provider", words], ["chat", "--backend", words, "say hi"], ["chat", "--backend", words, "--json", "say hi"], ["login", words]]) {
+        const ran = await omega(argv);
+        expect([variable, argv[0], ran.exit, (ran.stdout + ran.stderr).toLowerCase().includes(words.toLowerCase())]).toEqual([variable, argv[0], 2, false]);
+      }
+      vi.stubEnv(variable, undefined);
+    }
+    expect((await omega(["models", "--provider", words])).stdout).toContain(`No provider "${words.toLowerCase()}"`);
+  }, 60_000);
+
+  it("an interactive or piped chat, and a one-shot --json record, show a backend name that looks like a key nowhere", async () => {
     for (const isTty of [true, false]) {
-      const ran = await chat(["--backend", FAR_WORDS, ...(isTty ? [] : ["--no-tui"])], { isTty, lines: ["say hi"] });
+      const ran = await chat(["--backend", KEY_LIKE, ...(isTty ? [] : ["--no-tui"])], { isTty, lines: ["say hi"] });
       expect([ran.exit, ran.network], `tty ${isTty}`).toEqual([2, []]);
       expect(ran.stdout).toContain("omega chat did not start: it has no backend: the --backend name given (not shown), so nothing was run. None of the known names is close. ");
-      expect(showsAnyPiece(ran.stdout + ran.stderr, FAR_WORDS)).toBe(false);
+      expect(showsAnyPiece(ran.stdout + ran.stderr, KEY_LIKE)).toBe(false);
     }
-    const json = await omega(["chat", "--backend", FAR_WORDS, "--json", "say hi"]);
+    const json = await omega(["chat", "--backend", KEY_LIKE, "--json", "say hi"]);
     expect([json.exit, json.network]).toEqual([2, []]);
     expect(json.stdout).toContain('"backend":"the backend name given (not shown)"');
-    expect(showsAnyPiece(json.stdout + json.stderr, FAR_WORDS)).toBe(false);
+    expect(showsAnyPiece(json.stdout + json.stderr, KEY_LIKE)).toBe(false);
   }, 60_000);
 });
 
@@ -588,7 +633,7 @@ const NAMES_AND_LIST = "names the closest known names when one is close and list
 describe("the exit-code reference, the release notes and the upgrade guide say what these refusals print", () => {
   it.each(FAR_NAME_ROWS)("$label: a far name gets no closest name, so the command's exit-code row names the closest only when one is close, and lists what is listed", async ({ command, argv, lists, says }) => {
     writeFileSync(path.join(home, "suite.json"), JSON.stringify({ id: "s", cases: [{ id: "c1", input: "hi" }] }));
-    const ran = await omega(argv(FAR_WORDS));
+    const ran = await omega(argv(KEY_LIKE));
     const text = ran.stdout + ran.stderr;
     expect([ran.exit, ran.network]).toEqual([2, []]);
     expect(text).not.toMatch(/Closest: |\(closest match\)/);
@@ -630,7 +675,7 @@ describe("the exit-code reference, the release notes and the upgrade guide say w
     for (const command of ["connect", "setup"]) {
       const ran = await omega([command, "--provider", "openai"]);
       expect([ran.exit, ran.stdout, ran.network], command).toEqual([2, "", []]);
-      expect(ran.stderr, command).toBe("omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Store it with: omega login openai --api-key --key <key>\n");
+      expect(ran.stderr, command).toBe("omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Pipe it in to: omega login openai --api-key --key-stdin\n");
     }
     const login = await omega(["login", "openai", "--api-key", "--key", STAND_IN_KEY]);
     expect([login.exit, login.network]).toEqual([0, []]);
@@ -641,15 +686,15 @@ describe("the exit-code reference, the release notes and the upgrade guide say w
     expect(ready.stdout).toContain("Credentials ready for: openai (apiKey, stored).");
     const guide = readFileSync(path.join(REPO, "docs", "public-docs", "help", "upgrading.md"), "utf8");
     const row = guide.split("\n").find((line) => line.startsWith("| `omega connect --provider <name>` and `omega setup --provider <name>` |"));
-    expect(row).toContain("A vendor it knows is set up: reported ready when its key is stored or set, and otherwise its key asked for in a terminal. With no terminal: exit 0 for a ready vendor, and for `ollama` and `lmstudio`, which need no key, with nothing stored; exit 2 naming `omega login <vendor> --api-key --key <key>` for any other vendor, and for every vendor that needs a key with `--add` or `--force`; exit 2 naming how to start the server for `ollama` and `lmstudio` with either.");
+    expect(row).toContain("A vendor it knows is set up: reported ready when its key is stored or set, and otherwise its key asked for in a terminal. With no terminal: exit 0 for a ready vendor, and for `ollama` and `lmstudio`, which need no key, with nothing stored; exit 2 naming `omega login <vendor> --api-key --key-stdin` for any other vendor, and for every vendor that needs a key with `--add` or `--force`; exit 2 naming how to start the server for `ollama` and `lmstudio` with either.");
     expect(row).not.toContain("a vendor name there is ignored");
   }, 60_000);
 
   it("every refusal of a name lists the known names, omega models too, and the general sentences say so", async () => {
-    const models = await omega(["models", "--provider", FAR_WORDS]);
+    const models = await omega(["models", "--provider", KEY_LIKE]);
     expect([models.exit, models.network]).toEqual([2, []]);
     expect(models.stdout).toMatch(/^No provider: the --provider name given \(not shown\)\. None of the known names is close\. Known: anthropic, openai, /);
-    const web = await omega(["web", "--backend", FAR_WORDS, "--port", "0"]);
+    const web = await omega(["web", "--backend", KEY_LIKE, "--port", "0"]);
     expect([web.exit, web.network]).toEqual([2, []]);
     expect(web.stdout + web.stderr).toContain("Unsupported omega web backend: the --backend name given (not shown), so nothing was run. None of the known names is close. Known: echo, ");
     const said: [string, string][] = [

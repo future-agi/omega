@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7218`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:307-326`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10564-10567`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7231`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:310-329`. The request body: `packages/core/src/bedrock-converse.ts:172-244`. Images and documents: `packages/core/src/bedrock-converse.ts:308-350`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10637-10640`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -90,7 +90,7 @@ Any other id, such as an application inference profile ARN, streams its tool tur
 
 <details><summary>Source</summary>
 
-Where credentials come from: `packages/core/src/bedrock-provider.ts:383-396`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:352-369`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:213-225`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:243-247`, `packages/core/src/bedrock-provider.ts:283-290`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:191-194`.
+Where credentials come from: `packages/core/src/bedrock-provider.ts:396-409`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:365-382`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:215-227`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:245-249`, `packages/core/src/bedrock-provider.ts:285-292`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:192-195`.
 
 </details>
 
@@ -249,7 +249,7 @@ Three options are for unusual setups:
 
 ### Prompt caching
 
-With `promptCaching` on, the provider adds a `cachePoint` block after the system prompt, after the last tool and at the end of the newest message, so Bedrock can reuse that prefix on the next call. It does this for the Claude models from 3.5 Haiku, 3.5 Sonnet v2 and 3.7 Sonnet on, and for Amazon Nova Micro, Lite, Pro and 2 Lite. A model with no Bedrock prompt caching (Llama, Mistral, Claude 3 and 2, other vendors) is sent no point, whatever the option or the request's breakpoints say.
+With `promptCaching` on, the provider adds a `cachePoint` block after the system prompt, after the last tool and at the end of the newest message, so Bedrock can reuse that prefix on the next call. In `omega chat`, the files you pin get one more point behind them. It does this for the Claude models from 3.5 Haiku, 3.5 Sonnet v2 and 3.7 Sonnet on, and for Amazon Nova Micro, Lite, Pro and 2 Lite. A model with no Bedrock prompt caching (Llama, Mistral, Claude 3 and 2, other vendors) is sent no point, whatever the option or the request's breakpoints say.
 
 - **Default.** When `promptCaching` is absent, a request that already holds an assistant turn or offers tools is marked, so a single tool-less call does not pay for a cache write. `true` marks every request and `false` sends no default point; a request's own breakpoints are still sent. An agent opts out with `promptCaching: false` on its spec, which also drops its requests' breakpoints.
 - **Breakpoints.** `request.promptCache.breakpoints` (`"system"`, `"tools"`, `"lastMessage"`) replaces the default for that request, on a provider with `promptCaching: false` too; `[]` sends none. On a model with no Bedrock prompt caching the points are not sent, and the response says so in `metadata.promptCacheSkipped` (`"model-without-prompt-caching"`). On Nova, a named `"tools"` point, or a named `"lastMessage"` point when the newest message is an assistant turn or holds tool results, is not placed there, and `metadata.promptCacheSkipped` is `{ points, reason: "unsupported_on_model" }`.
@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7218`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7231`, `packages/core/src/bedrock-provider.ts:421-438`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:401`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:486-495`.
 
 </details>
 
@@ -344,7 +344,7 @@ The test runs the example against a stand-in that checks each signature: four si
 
 <details><summary>Source</summary>
 
-The embedder: `packages/core/src/bedrock-embedder.ts:133-249`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:212-238`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
+The embedder: `packages/core/src/bedrock-embedder.ts:133-250`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:213-239`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
 
 </details>
 
@@ -365,7 +365,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:356-360`, `packages/core/src/bedrock-provider.ts:393-395`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:329-333`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:337-349`, `packages/core/src/bedrock-provider.ts:427-438`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:227`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373`, `packages/core/src/bedrock-provider.ts:406-408`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:440-451`. Images: `packages/core/src/bedrock-converse.ts:323-350`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-330`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 
@@ -384,7 +384,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:356-360
 
 <details><summary>Source</summary>
 
-What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:372-381`, `packages/core/src/bedrock-provider.ts:330`. Tool choice: `packages/core/src/bedrock-converse.ts:214-219`, `packages/core/src/bedrock-converse.ts:195`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:228-242`.
+What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:385-394`, `packages/core/src/bedrock-provider.ts:333`. Tool choice: `packages/core/src/bedrock-converse.ts:215-220`, `packages/core/src/bedrock-converse.ts:196`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:229-243`.
 
 </details>
 

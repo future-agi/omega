@@ -219,6 +219,24 @@ describe("runNamedTeam", () => {
     expect(Object.values(failedResult.memberResults)).toContainEqual(expect.objectContaining({ kind: "subtask", error: "member unavailable" }));
   });
 
+  it("asks only the team's own members after one of them failed", async () => {
+    const { runNamedTeam } = await api();
+    const f = fixture();
+    const team = { ...f.team, members: f.team.members.slice(0, 2) };
+    f.executeMember.mockImplementation(async (memberId, input) => {
+      if (memberId === "implementer-1") throw new Error("member unavailable");
+      return input.kind === "integration" ? "One integrated answer" : `artifact-${input.subtaskId}`;
+    });
+    const { integrator: _integrator, ...options } = f.options;
+    const result = await runNamedTeam(team.id, TASK, { ...options, loadTeam: async () => team });
+    expect(f.executeMember.mock.calls.map(([memberId, input]) => [memberId, input.kind])).toEqual([
+      ["researcher-1", "subtask"], ["implementer-1", "subtask"], ["researcher-1", "integration"],
+    ]);
+    expect(result.status).toBe("partial");
+    expect(result.output).toMatch(/^One integrated answer/);
+    expect(JSON.stringify(result.trace)).not.toContain("offspring");
+  });
+
   it("propagates cancellation and keeps the partial trace", async () => {
     const { runNamedTeam } = await api();
     const f = fixture();
@@ -375,7 +393,7 @@ describe("runNamedTeam member outcomes and abort recording", () => {
 
 
 describe("runNamedTeam runtime integration identity and spend ledger", () => {
-  it("the integration runs the runtime's chosen integrator and memberResults agrees with the trace", async () => {
+  it("the integration runs the team's lead, here the first of the roster, and memberResults agrees with the trace", async () => {
     const { runNamedTeam } = await api();
     const f = fixture(PLAN.map((part) => ({ ...part, role: "explore" })));
     const { integrator: _integrator, ...options } = f.options;
@@ -384,7 +402,7 @@ describe("runNamedTeam runtime integration identity and spend ledger", () => {
     expect(result.output).toBe("One integrated answer");
     const decision = result.trace.events.find((event) =>
       event.kind === "agent.society.decision" && event.metadata?.["type"] === "society-integrator");
-    expect(decision?.metadata).toMatchObject({ memberId: "implementer-1", independent: true });
+    expect(decision?.metadata).toMatchObject({ memberId: "researcher-1", independent: false });
     const calls = f.executeMember.mock.calls.filter(([, input]) => input.kind === "integration");
     expect(calls).toHaveLength(1);
     const [memberId, input] = calls[0]!;
@@ -397,24 +415,15 @@ describe("runNamedTeam runtime integration identity and spend ledger", () => {
     expect(result.memberResults[JSON.stringify([memberId, "$integration", 1])]).toBeDefined();
   });
 
-  it("an explicit integrator that differs from the runtime's choice fails the run naming both members", async () => {
+  it("an explicit integrator is the lead that joins, also when it wrote a part", async () => {
     const { runNamedTeam } = await api();
     const f = fixture();
     const result = await runNamedTeam(f.team.id, TASK, { ...f.options, integrator: "researcher-1" });
-    expect(result.status).toBe("partial");
+    expect(result).toMatchObject({ status: "completed", output: "One integrated answer" });
     const decision = result.trace.events.find((event) =>
       event.kind === "agent.society.decision" && event.metadata?.["type"] === "society-integrator");
-    expect(decision?.metadata).toMatchObject({ memberId: "critic-1", independent: true });
-    const integration = result.trace.events.find((event) =>
-      event.kind === "agent.society.decision" && event.metadata?.["type"] === "society-integration");
-    expect(integration?.metadata?.["outcome"]).toBe("failed");
-    expect(integration?.metadata?.["reason"]).toContain("researcher-1");
-    expect(integration?.metadata?.["reason"]).toContain("critic-1");
-    expect(result.output).toContain("researcher-1");
-    expect(result.output).toContain("critic-1");
-    expect(f.executeMember.mock.calls.filter(([, input]) => input.kind === "subtask")).toHaveLength(2);
-    expect(f.executeMember.mock.calls.some(([, input]) => input.kind === "integration")).toBe(false);
-    expect(Object.values(result.memberResults).some((row) => row.kind === "integration")).toBe(false);
+    expect(decision?.metadata).toMatchObject({ memberId: "researcher-1", independent: false });
+    expect(f.executeMember.mock.calls.filter(([, input]) => input.kind === "integration").map(([memberId]) => memberId)).toEqual(["researcher-1"]);
   });
 
   it("forwards workerExecutorSpendLedgerId so a spend-budgeted planner runs", async () => {

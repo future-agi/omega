@@ -11,7 +11,7 @@
 // builds a keyless one (keys/one-key.ts, studioVendorCredentialRefusal), like any model nobody provides. Any error text
 // is passed on with the one key taken out.
 
-import { createProviderFromModel, describeModelRoute, type AgentSpec, type Message, type ModelProvider, type ModelToolSchema, type ModelUsage } from "@omega/core";
+import { createProviderFromModel, describeModelRoute, modelRequestServiceTier, modelResponseServiceTier, type AgentSpec, type Message, type ModelProvider, type ModelRequest, type ModelToolSchema, type ModelUsage } from "@omega/core";
 import type { StudioCallTryResult } from "@omega/studio-protocol";
 import { createExactValueRedactor, type StudioRedactor } from "../http/redaction.js";
 import { checkStudioKey, KEY_CHECK_MS } from "../keys/key-check.js";
@@ -41,6 +41,8 @@ export type StudioTryModelReply =
     readonly ok: true; readonly startedAt: string; readonly durationMs: number; readonly content: string;
     readonly toolCalls: ReadonlyArray<{ readonly id: string; readonly name: string; readonly arguments: Readonly<Record<string, unknown>> }>;
     readonly usage: ModelUsage | null;
+    /** The service tier that served the call, else the one it asked for: a built-in price depends on it. */
+    readonly serviceTier?: string;
     readonly route?: NonNullable<StudioCallTryResult["route"]>;
     /** The provider runs on this machine and bills no provider (prices/local-model.ts): the try costs $0 unless priced. */
     readonly runsHere?: boolean;
@@ -91,16 +93,19 @@ export async function studioTryModel(
   const { provider, failure, route } = found;
   const startedAt = new Date();
   try {
-    const response = await provider.generate({
+    const sent: ModelRequest = {
       agent: { ...request.agent, model: request.model, ...(request.temperature === undefined ? {} : { temperature: request.temperature }) },
       messages: [...request.messages], tools: [...request.tools], modalities: request.agent.modalities ?? ["text"],
       ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
       signal: AbortSignal.timeout(request.timeoutMs)
-    });
+    };
+    const response = await provider.generate(sent);
+    const serviceTier = modelResponseServiceTier(response) ?? modelRequestServiceTier(provider, sent);
     return {
       ok: true, startedAt: startedAt.toISOString(), durationMs: Math.max(0, Date.now() - startedAt.getTime()), content: textOf(response.content),
       toolCalls: (response.toolCalls ?? []).map((call) => ({ id: call.id, name: call.name, arguments: { ...call.arguments } })),
       usage: response.usage === undefined ? null : { ...response.usage },
+      ...(serviceTier === undefined ? {} : { serviceTier }),
       ...(route === undefined ? {} : { route }),
       ...(runsOnThisMachine(provider) ? { runsHere: true } : {})
     };
@@ -184,5 +189,6 @@ function textOf(content: unknown): string {
 /** The error's text with the one key taken out (before it is cut, so no part of the key is left), cut to MESSAGE_LIMIT. */
 function messageOf(error: unknown, hide: StudioRedactor): string {
   const text = hide(error instanceof Error ? error.message : String(error));
-  return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)}…` : text;
+  return text.length > MESSAGE_LIMIT ? `${textStart(text, MESSAGE_LIMIT)}…` : text;
 }
+import { textStart } from "../whole-text.js";

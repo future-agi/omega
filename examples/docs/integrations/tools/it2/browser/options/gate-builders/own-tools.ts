@@ -23,7 +23,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     const agent = {
       name: "Order links",
       instructions: "Open the page you are given and list its links.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: ["browser_open", "browser_links", "browser_fill_form"] // (3)
     };
     const result = await runAgent(agent, `Open ${site} and list its links.`, {

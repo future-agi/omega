@@ -46,7 +46,7 @@ The agent's `model` is a `vendor:model` string. `runAgent` builds that vendor's 
 
 | Vendor | `model` | Key variable | Wire format |
 | --- | --- | --- | --- |
-| OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` | Responses API |
+| OpenAI | `openai:gpt-6-luna` | `OPENAI_API_KEY` | Responses API |
 | Anthropic | `anthropic:claude-sonnet-4-6` (also `claude:`) | `ANTHROPIC_API_KEY` | Messages API |
 | Google Gemini | `google:gemini-3.5-flash` (also `gemini:`) | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` | OpenAI-compatible Chat Completions |
@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6966-6976`, `packages/core/src/models.ts:7195-7208`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7221`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -84,7 +84,7 @@ import { runExample } from "./run-example.ts";
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 };
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",
@@ -128,7 +128,7 @@ A budget acts before each call, not after the invoice. The script below runs the
 
 <!-- include: examples/docs/get-started/options/omega-spend-budget-policy/what-happens.ts#L13-L28 -->
 ```ts
-const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
 
 export const CASES: readonly (readonly [string, OmegaSpendBudgetPolicy])[] = [
   ["maxRunUsd: 0.05, priceTable", { maxRunUsd: 0.05, priceTable }],
@@ -162,11 +162,11 @@ node --import tsx examples/docs/get-started/options/omega-spend-budget-policy/wh
 { maxRunUsd: 0.004, priceTable }
   refused before call 2 (usd)
 { maxRunUsd: 0.05 }
-  answered in 2 calls; output caps 1024, 1024; cost $0.000027
+  answered in 2 calls; output caps 1024, 1024; cost $0.000020
 { maxRunTokens: 5000 }
-  answered in 2 calls; output caps 1024, 1024; cost $0.000027
+  answered in 2 calls; output caps 1024, 1024; cost $0.000020
 { maxRunTokens: 1300, priceTable }
-  answered in 2 calls; output caps 782, 452; cost $0.000900
+  answered in 2 calls; output caps 783, 453; cost $0.000900
 { maxRunTokens: 800, priceTable }
   refused before call 2 (tokens)
 { maxRunUsd: 0.05, reserveOutputTokens: 256, priceTable }
@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1699-1707`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:126-133`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1668-1676`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:108-109`, `packages/core/src/model-list-prices.ts:126-133`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -268,7 +268,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 | --- | --- | --- | --- | --- |
 | `maxRunTokens` | `number` | No | — | Token limit for one run. Before each model call, the tokens spent so far plus the call's estimate (its input plus `reserveOutputTokens`) must not exceed it. |
 | `maxRunUsd` | `number` | No | — | Cost limit for one run, in US dollars, checked before each model call like `maxRunTokens`. A model with no price entry cannot be checked: `block` mode refuses the call. |
-| `reserveOutputTokens` | `number` | No | — | Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning). Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route gets 8,192, other undeclared routes 1,024. Remaining affordability can lower any cap. An explicit request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback. |
+| `reserveOutputTokens` | `number` | No | — | Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning). Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route gets 8,192, other undeclared routes 1,024. A Claude model that thinks by default or has `thinkingEffort` set gets up to 32,000 but at most a quarter of what is left, or up to 8,192 while a next small call fits, and at most 4,096 once a call was charged all it held because its real use is not known; with too little left for that it gets the 1,024, and the run ends if a model that thinks by default uses them all without an answer. Remaining affordability can lower any cap. An explicit request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback. |
 | `priceTable` | `Readonly<Record<string, OmegaModelPrice>>` | No | — | Authoritative per-model USD overrides. When supplied, missing/invalid entries fail closed. |
 | `mode` | `"block"` \| `"warn"` | No | `"block"` | `block` (default) throws fail-closed; `warn` allows the call and only signals. |
 
@@ -340,7 +340,7 @@ To keep every default off for a provider you build and register yourself, pass `
 <!-- include: examples/docs/get-started/options/provider-defaults/registered-provider.ts#L6-L11 -->
 ```ts
 export async function main() {
-  const provider = createProviderFromModel("openai:gpt-4o-mini", { providerDefaults: false }); // (1)
+  const provider = createProviderFromModel("openai:gpt-6-luna", { providerDefaults: false }); // (1)
   const weather = agent({ name: "Weather helper", instructions: "Call get_weather, then answer in one sentence.", model: provider.id, tools: [getWeather] }); // (2)
   const app = createOmega({ providers: [provider], agents: [weather] }); // (3)
   return app.run("What's the weather in Lisbon today?");
@@ -360,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10209-10222`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10308-10321`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -368,21 +368,21 @@ Option contract: `packages/core/src/models.ts:10209-10222`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7021-7022`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7247-7252`, `packages/core/src/models.ts:10232-10238`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1201-1203`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10331-10337`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
 
 </details>
 
 <!-- include: examples/docs/get-started/options/create-provider-from-model-options/key-and-fetch.ts#L19-L36 -->
 ```ts
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const fromEnvironment = createProviderFromModel("openai:gpt-4o-mini"); // (1)
-  const withKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromEnvironment = createProviderFromModel("openai:gpt-6-luna"); // (1)
+  const withKey = createProviderFromModel("openai:gpt-6-luna", {
     apiKey: keyFromYourVault // (2)
   });
-  const fromYourMap = createProviderFromModel("openai:gpt-4o-mini", {
+  const fromYourMap = createProviderFromModel("openai:gpt-6-luna", {
     env: { OPENAI_API_KEY: keyFromYourVault } // (3)
   });
-  const proxied = createProviderFromModel("openai:gpt-4o-mini", {
+  const proxied = createProviderFromModel("openai:gpt-6-luna", {
     fetch: fetchThroughProxy // (4)
   });
 
@@ -405,7 +405,7 @@ An `env` map without the vendor's variable refuses the call and sends no request
 <!-- include: examples/docs/get-started/options/create-provider-from-model-options/key-and-fetch.ts#L38-L49 -->
 ```ts
 export async function emptyMap(fetchThroughProxy: typeof fetch) {
-  const noKey = createProviderFromModel("openai:gpt-4o-mini", {
+  const noKey = createProviderFromModel("openai:gpt-6-luna", {
     env: {}, // (1)
     fetch: fetchThroughProxy
   });

@@ -1,7 +1,7 @@
 import { currentGitBranch } from "./git-branch.js";
 import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "./first-task-guide.js";
 import { formatChatModelLabel } from "./session-model-label.js";
-import { chatStyle } from "./theme.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { chatStyle } from "./theme.js";
 import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary,
@@ -25,16 +25,18 @@ export interface ChatWelcomeOptions {
    */
   readonly keylessFallback?: boolean;
   /**
-   * The `--model` name typed for the session's model when it names another id (`fable` for claude-fable-5-1). The
-   * model chip then reads `fable-5-1 (from fable)`: the compact id, then the name typed.
+   * The `--model` name typed for the session's model when it names another id (`fable` for claude-fable-5-2). The
+   * model chip then reads `fable-5-2 (from fable)`: the compact id, then the name typed.
    */
   readonly requestedModel?: string;
   /**
-   * The launch is one turn given as an argument (ChatCommandIo.oneShot): only the brand line, since the next
-   * actions, the /resume hint and the key hints name things that cannot be typed into a chat that exits after
-   * the turn.
+   * One turn given as an argument (ChatCommandIo.oneShot): only the brand line, since nothing can be typed after it.
    */
   readonly oneShot?: boolean;
+  /** The session has no saved record (its folder cannot be written), so the welcome does not promise a resume. */
+  readonly unsaved?: boolean;
+  /** Stdout is not a terminal: every folder gets the text 1.9.0 printed, because a script may read it. */
+  readonly script?: boolean;
 }
 
 /** Strip a leading `claude-`/vendor noise for a compact model label (display only). */
@@ -62,7 +64,7 @@ export function chatWelcome(
   const s = chatStyle(options.color === true);
   const setupConfigured = options.setupConfigured === true;
   const branch = currentGitBranch(workspace);
-  const shortPath = shortWorkspace(workspace);
+  const shortPath = sanitizeExternalTerminalText(shortWorkspace(workspace));
 
   // Brand line: ▌ omega    model · branch
   const modelChip = options.keylessFallback === true
@@ -82,8 +84,9 @@ export function chatWelcome(
   // discoverable via the first-run hint line below rather than costing a permanent row.
   const action = (cmd: string, desc: string): string =>
     `    ${s.accent("▸")} ${s.bold(cmd.padEnd(16))}${s.muted(desc)}`;
-  const census = readWorkspaceCensus(workspace);
-  const actions = isDocumentWorkspace(census)
+  const census = options.script === true ? undefined : readWorkspaceCensus(workspace);
+  const documents = census !== undefined && isDocumentWorkspace(census);
+  const actions = documents
     ? firstTaskLines(census).map((line) => `    ${s.accent("▸")} ${s.bold(line)}`)
     : [
         action("type a task…", "build · fix · explain · refactor"),
@@ -100,11 +103,11 @@ export function chatWelcome(
     ...(options.workflow !== undefined
       ? [`  ${s.muted(`workflow ${formatWorkflowCockpitSummary(options.workflow)}`)}`]
       : []),
-    `  ${s.bold(isDocumentWorkspace(census) ? "What do you want done?" : "What do you want to build?")}`,
+    `  ${s.bold(documents ? "What do you want done?" : "What do you want to build?")}`,
     "",
     ...actions,
     "",
-    `  ${s.dim(`session ${sessionId} · resume later with /resume`)}`,
+    `  ${s.dim(options.unsaved === true ? `session ${sessionId} · not saved` : `session ${sessionId} · resume later with /resume`)}`,
     `  ${s.muted("⏎ send   ⇧⏎ newline   ⌃C stop   ⇥ complete")}`,
     ""
   ];

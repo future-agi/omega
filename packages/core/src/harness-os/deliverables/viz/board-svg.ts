@@ -8,6 +8,7 @@
  * marks (which reference those variables) resolve without any host document. Pure + deterministic.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { renderChartSvg } from "./charts.js";
 import { escapeXml } from "./format.js";
 import { vizVarDeclarations, VIZ_DARK, VIZ_LIGHT } from "./palette.js";
@@ -28,6 +29,10 @@ export function renderVizBoardSvg(spec: VizSpec): string {
   if (spec.subtitle !== undefined) {
     parts.push(`<text x="${PAD}" y="${y + 12}" class="viz-board-sub">${escapeXml(spec.subtitle)}</text>`);
     y += 26;
+  }
+  for (const line of deliverableNotes(spec).flatMap(wrapNote)) {
+    parts.push(`<text x="${PAD}" y="${y + 12}" class="viz-board-sub">${escapeXml(line)}</text>`);
+    y += 20;
   }
   y += 6;
 
@@ -65,6 +70,11 @@ export function renderVizBoardSvg(spec: VizSpec): string {
     parts.join("") +
     `</svg>`
   );
+}
+
+/** SVG text does not wrap: break a note at a space, or anywhere in a script that has no spaces. */
+function wrapNote(note: string): string[] {
+  return note.match(/[\u2e80-\uffff]/) !== null ? (note.match(/.{1,54}/gu) ?? []) : (note.match(/.{1,110}(?:\s|$)|.{1,110}/gu) ?? []);
 }
 
 /** One KPI tile drawn as a bordered card with value, label, and a colored delta line. */

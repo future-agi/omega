@@ -1,9 +1,17 @@
 import type { ReactElement } from "react";
-import type { SocietyBoardMember, SocietyBoardView } from "@omega/studio-protocol/client";
+import type {
+  SocietyBoardMember,
+  SocietyBoardView,
+  StudioSocietyMemberFold,
+} from "@omega/studio-protocol/client";
 import { lastBoardLine } from "./society-model.js";
+import { boardMemberWord } from "./society-words.js";
 
 export interface SocietyMemberTableProps {
   readonly board: SocietyBoardView;
+  /** The society's own members by id: their names, and what a member without a task is doing. */
+  readonly folded?: ReadonlyMap<string, StudioSocietyMemberFold>;
+  readonly ended?: boolean;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
   readonly onPage?: (offset: number) => void;
@@ -11,6 +19,8 @@ export interface SocietyMemberTableProps {
 
 export function SocietyMemberTable({
   board,
+  folded,
+  ended = false,
   selectedMemberId,
   onSelect,
   onPage,
@@ -24,6 +34,7 @@ export function SocietyMemberTable({
       <table className="society-table" aria-label="Society members" aria-rowcount={board.totalRows}>
         <thead>
           <tr>
+            <th>Member</th>
             <th>Status</th>
             <th>Team</th>
             <th>Task</th>
@@ -38,6 +49,8 @@ export function SocietyMemberTable({
             <MemberRow
               key={member.id}
               member={member}
+              folded={folded?.get(member.id)}
+              ended={ended}
               selected={member.id === selectedMemberId}
               onSelect={onSelect}
             />
@@ -76,13 +89,18 @@ export function SocietyMemberTable({
 
 function MemberRow({
   member,
+  folded,
+  ended,
   selected,
   onSelect,
 }: {
   readonly member: SocietyBoardMember;
+  readonly folded: StudioSocietyMemberFold | undefined;
+  readonly ended: boolean;
   readonly selected: boolean;
   readonly onSelect: (id: string) => void;
 }): ReactElement {
+  const name = folded?.name ?? member.id;
   return (
     <tr
       data-testid="society-member-row"
@@ -96,6 +114,9 @@ function MemberRow({
         if (event.key === "Enter" || event.key === " ") onSelect(member.id);
       }}
     >
+      <td className="society-row-name" title={name}>
+        {name}
+      </td>
       <td>
         <button
           type="button"
@@ -104,7 +125,7 @@ function MemberRow({
           aria-pressed={selected}
           onClick={() => onSelect(member.id)}
         >
-          {member.status}
+          {boardMemberWord(member, folded, ended)}
         </button>
       </td>
       <td>{member.role ?? "Unassigned"}</td>

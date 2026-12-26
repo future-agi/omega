@@ -72,6 +72,18 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
     });
   }
 
+  it("names the folder that holds the project and its packages, as in a workspace, as the place to start", () => {
+    const next = (refusedFile: string, projectRoot: string) =>
+      boundaryRefusalDetailLines(remoteRefusal({ refusedFile, projectRoot, installedRuntimeDir: "/opt/omega" })).split("\n").at(-2);
+    expect(next("C:\\work\\shop\\node_modules\\zod\\index.js", "C:\\work\\shop\\agents")).toContain(
+      "Next: run omega dev in the folder that holds both (C:\\work\\shop) and name your module with --workflow",
+    );
+    expect(next("/srv/shop/node_modules/zod/index.js", "/srv/shop/agents")).toContain("(/srv/shop)");
+    const elsewhere = "  Next: copy the file, or install its package, into the project folder.";
+    expect(next("D:\\libs\\far.mjs", "C:\\work\\shop")).toBe(elsewhere);
+    expect(next("/libs/far.mjs", "/srv/shop")).toBe(elsewhere);
+  });
+
   it("says no project root was admitted yet for a refusal before the project loaded", () => {
     const lines = boundaryRefusalDetailLines(
       remoteRefusal({ refusedFile: "/srv/p/workflow.mjs", installedRuntimeDir: "/opt/omega" }),

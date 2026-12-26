@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateJudgeAsync, summarizeEvalSuiteResult } from "./evals.js";
 import { OmegaSpendBudgetLedger, ZERO_SPEND, settleSpendBudgetCall } from "./spend-budget.js";
-import type { ModelProvider, RunOutput } from "./types.js";
+import type { ModelProvider, ModelUsage, RunOutput } from "./types.js";
 
 function unpricedPaidProvider(id: string): ModelProvider {
   return {
@@ -137,5 +137,27 @@ describe("model.judge pricing uses returned model in provider namespace and flag
     expect(summary.judgeUsage?.unpricedCalls).toBe(1);
     expect(summary.judgeUsage?.partialPricing).toBe(true);
     expect(summary.judgeUsage?.estimatedCostUsd).toBeCloseTo(0.0045, 5);
+  });
+});
+
+describe("model.judge pricing counts what the vendor bills for the judge's own call", () => {
+  const output = {
+    runId: "r1", traceId: "t1", agentId: "a", status: "completed", content: "answer", finalOutput: "answer",
+    finalMessage: { role: "assistant", content: "answer" }, messages: [], toolCalls: [], toolResults: [], durationMs: 1
+  } as RunOutput;
+  // gpt-5.4: $2.50 in, $0.25 cached and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
+  it.each<[string, string, ModelUsage, object, number]>([
+    ["the priority tier", "gpt-5.4", { inputTokens: 100_000, outputTokens: 1_000 }, { service_tier: "priority" }, 0.53],
+    ["the default tier", "gpt-5.4", { inputTokens: 100_000, outputTokens: 1_000 }, { service_tier: "default" }, 0.265],
+    ["a long prompt", "gpt-5.4", { inputTokens: 300_000, outputTokens: 1_000 }, { service_tier: "default" }, 1.5225],
+    ["reasoning tokens, at the output rate", "gpt-5.4", { inputTokens: 100_000, outputTokens: 1_000, reasoningTokens: 9_000 }, {}, 0.4],
+    ["cached input, at the cache rate", "gpt-5.4", { inputTokens: 100_000, outputTokens: 1_000, cacheReadInputTokens: 90_000 }, {}, 0.0625]
+  ])("prices %s", async (_name, model, usage, raw, usd) => {
+    const judge: ModelProvider = {
+      id: `openai:${model}`,
+      generate: async () => ({ content: JSON.stringify({ score: 1, passed: true, reason: "ok" }), usage, raw: { model, ...raw } })
+    };
+    const result = await evaluateJudgeAsync({ id: "j", kind: "model.judge", params: { rubric: "ok" } }, output, [], { defaultProvider: judge });
+    expect((result.metadata as { estimatedCostUsd?: number }).estimatedCostUsd).toBeCloseTo(usd, 8);
   });
 });

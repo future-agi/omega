@@ -602,7 +602,7 @@ function walkContent(content: unknown, depth: number, walk: Walk, limit: number)
 function append(walk: Walk, piece: string, limit: number): void {
   const room = limit - walk.text.length;
   if (piece.length > room) {
-    walk.text += piece.slice(0, Math.max(room, 0));
+    walk.text += textStart(piece, Math.max(room, 0));
     walk.truncated = true;
   } else walk.text += piece;
 }
@@ -847,3 +847,4 @@ function projectTasklist(value: unknown): JsonObject {
 function projectTask(value: unknown): JsonObject {
   return pickStrings(value, ["id", "title", "notes", "status", "due", "completed", "parent"]);
 }
+import { textStart } from "../society-text-cut.js";

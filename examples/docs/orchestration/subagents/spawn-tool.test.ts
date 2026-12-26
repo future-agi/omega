@@ -25,14 +25,14 @@ test("without an approval handler every spawn is refused", async () => {
   const { createShellSubagentProfile, createSubagentSpawnTool, runAgent } = await import("@omega/core");
   const { replyExchange } = await import("@omega/core/testing");
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", { id: "a", toolCalls: [{ id: "c1", name: "subagent_spawn", arguments: { profileId: "r", task: "t" } }] }),
-    replyExchange("openai:gpt-4o-mini", { id: "b", text: "I could not run it." })
+    replyExchange("openai:gpt-6-luna", { id: "a", toolCalls: [{ id: "c1", name: "subagent_spawn", arguments: { profileId: "r", task: "t" } }] }),
+    replyExchange("openai:gpt-6-luna", { id: "b", text: "I could not run it." })
   ];
   const { result } = await withReplay({ exchanges }, () => runAgent(
     {
       name: "Lead",
       instructions: "x",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [createSubagentSpawnTool({ profiles: [createShellSubagentProfile({ id: "r", name: "r", command: "true" })] })],
       sandbox: { mode: "local", inheritEnv: false }
     },

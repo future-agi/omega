@@ -28,12 +28,12 @@ export function createRefundDesk() {
     }
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Refund desk",
         instructions: "Look the order up, check the refund policy, and refund only eligible orders.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupOrder, checkRefundPolicy, issueRefund]
       })
     ]

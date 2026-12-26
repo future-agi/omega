@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/mochow.md": {
       "packages/memory/src/backends/memory-mochow.live.test.ts:22-26": [{ "text": "* Both tables must ALREADY EXIST — this driver never creates one, because a Mochow create carries a", "sha": "5b7dadd3402d" }],
       "packages/memory/src/backends/memory-mochow.ts:103-115": [{ "text": "export interface MochowFetchClientOptions {", "sha": "c9326f61a6f7" }],
-      "packages/memory/src/backends/memory-mochow.ts:118-150": [{ "text": "export function createMochowFetchClient(options: MochowFetchClientOptions): MochowTransport {", "sha": "5a50bd863c09" }],
+      "packages/memory/src/backends/memory-mochow.ts:118-150": [{ "text": "export function createMochowFetchClient(options: MochowFetchClientOptions): MochowTransport {", "sha": "43d9be42d5b5" }],
       "packages/memory/src/backends/memory-mochow.ts:153-189": [{ "text": "export interface MochowStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "4fc4fce208d2" }],
       "packages/memory/src/backends/memory-mochow.ts:196-198": [{ "text": "/** The documented `FLOAT_VECTOR` dimension range. */", "sha": "ca9c34e7682b" }],
       "packages/memory/src/backends/memory-mochow.ts:202-209": [{ "text": "export function mochowSpaceDigest(embedderId: string): string {", "sha": "931e82a4fef8" }],
@@ -27,9 +27,9 @@
       "packages/memory/src/backends/memory-mochow.ts:549-586": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsSchema.vectorDimension) {", "sha": "48c135071ec8" }],
       "packages/memory/src/backends/memory-mochow.ts:571-586": [{ "text": "const admitted = new Set(request.recordIds);", "sha": "5b901e06a2c3" }],
       "packages/memory/src/backends/memory-mochow.ts:80-83": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "35daa26cd5fe" }],
-      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/embedding.ts:317-328": [{ "text": "export function memoryEmbeddingComponent(", "sha": "165eeed7ded4" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }]
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }]
     }
   }
 }

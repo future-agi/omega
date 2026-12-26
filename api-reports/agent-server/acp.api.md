@@ -132,6 +132,16 @@ export interface AcpPromptResult {
 }
 
 // @public
+export interface AcpRewindResult {
+    // (undocumented)
+    readonly remainingMessages: number;
+    // (undocumented)
+    readonly removedMessages: number;
+    // (undocumented)
+    readonly removedTurns: number;
+}
+
+// @public
 export class AcpServer {
     constructor(options: AcpServerOptions);
     close(): void;
@@ -172,12 +182,9 @@ export interface AcpSessionRecord {
     // (undocumented)
     readonly cwd: string;
     // (undocumented)
-    readonly history: Array<{
-        readonly role: "user" | "assistant";
-        readonly text: string;
-        readonly content?: string | ContentPart[];
-        readonly timestamp: string;
-    }>;
+    readonly forkedFrom?: string;
+    // (undocumented)
+    readonly history: AcpSessionTurn[];
     // (undocumented)
     readonly mcpServers: ReadonlyArray<Record<string, unknown>>;
     // (undocumented)
@@ -200,6 +207,17 @@ export interface AcpSessionSummary {
     readonly title: string;
     // (undocumented)
     readonly updatedAt: string;
+}
+
+// @public
+export interface AcpSessionTurn {
+    readonly content?: string | ContentPart[];
+    // (undocumented)
+    readonly role: "user" | "assistant";
+    // (undocumented)
+    text: string;
+    // (undocumented)
+    readonly timestamp: string;
 }
 
 // @public (undocumented)
@@ -342,6 +360,7 @@ export interface OmegaAcpBackendOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly model?: string;
+    readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
     // (undocumented)
     readonly provider?: ModelProvider;
     // (undocumented)

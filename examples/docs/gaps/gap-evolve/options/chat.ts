@@ -20,7 +20,7 @@ const GENOME: ChatGenome = {
 export async function main() {
   const lines: string[] = [];
   for (const actuateTemperature of [true, false]) { // (1)
-    const { spec } = genomeToAgent(GENOME, [], "openai:gpt-4o-mini", { actuateTemperature });
+    const { spec } = genomeToAgent(GENOME, [], "openai:gpt-6-luna", { actuateTemperature });
     const temperature = spec.temperature ?? "not set";
     lines.push(`actuateTemperature ${actuateTemperature}: temperature ${temperature}, ` +
       `toolConcurrency ${spec.toolConcurrency}`);

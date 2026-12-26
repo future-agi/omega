@@ -349,7 +349,7 @@ describe("the omega code-worker reference page", () => {
     expect(repoFile("packages/core/src/sandbox.ts")).toContain('mode: ownField(this.policy, "confineShell") ?? "off",'); // port 4b: PPOLL-SANDBOX reads the policy's own field
     expect(page).not.toContain("which this command does not set");
     expect(page).toContain("Reads are not limited to the workspace. With macOS shell confinement active, the kernel denies reads of secret protected paths and the home directory's credential stores by default. No network setting is enforced");
-    expect(page).toContain("Only on macOS can the kernel confine a command's writes: there, by default (`--confine-shell auto`), it keeps them inside the root and the sandbox's own temp directory.");
+    expect(page).toContain("Where the kernel can confine a command's writes (macOS Seatbelt, or Landlock on Linux 5.13+ with Python 3), by default (`--confine-shell auto`) it keeps them inside the root and the sandbox's own temp directory.");
 
     // The three readers that take the next argument whatever it is, and repl's --server-only read.
     expect(repl).toContain("  return index >= 0 ? args[index + 1] : undefined;\n}");
@@ -434,14 +434,14 @@ describe("the page's shell confinement, against the code (D4, audit L05-F18)", (
     expect(policy.env).not.toHaveProperty("TMPDIR");
     expect(repoFile("packages/core/src/sandbox-shell-confinement.ts")).not.toContain("readsConfined: true");
     expect(MACOS_SEATBELT_EXECUTABLE).toBe("/usr/bin/sandbox-exec");
-    expect(page).toContain("(macOS, through `/usr/bin/sandbox-exec`)");
-    // The resolver the sandbox uses, on hosts with no mechanism: Linux, and macOS without its seatbelt driver.
-    expect(resolveSandboxShellConfinement({ root: dir, mode: "auto", platform: "linux" })).toMatchObject({ requested: "auto", mechanism: "none", active: false, readsConfined: false });
+    expect(page).toContain("(macOS Seatbelt via `/usr/bin/sandbox-exec`, or Linux 5.13+ Landlock)");
+    // The resolver the sandbox uses, on hosts with no mechanism: Linux without what Landlock needs, macOS without its seatbelt driver, and Windows.
+    expect(resolveSandboxShellConfinement({ root: dir, mode: "auto", platform: "linux", hasExecutable: () => false })).toMatchObject({ requested: "auto", mechanism: "none", active: false, readsConfined: false });
     expect(resolveSandboxShellConfinement({ root: dir, mode: "auto", platform: "darwin", hasExecutable: () => false })).toMatchObject({ mechanism: "none", active: false });
-    expect(sandboxShellConfinementUnavailableError(resolveSandboxShellConfinement({ root: dir, mode: "required", platform: "linux" })).message).toBe(
-      'Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "linux". ' +
-        "Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt)."
-    );
+    for (const [platform, reason] of [["linux", "Linux kernel shell confinement (Landlock) is unavailable: "], ["win32", 'No supported OS confinement mechanism on platform "win32". ']] as const)
+      expect(sandboxShellConfinementUnavailableError(resolveSandboxShellConfinement({ root: dir, mode: "required", platform, hasExecutable: () => false })).message).toContain(
+        `Sandbox shell confinement is required but unavailable, so the command was refused: ${reason}`
+      );
     // off never confines, even where the host could.
     expect(resolveSandboxShellConfinement({ root: dir, mode: "off", platform: "darwin", hasExecutable: () => true })).toMatchObject({ requested: "off", active: false });
     // On this host, through the code worker's own policy: with no mechanism, required refuses before the command starts.
@@ -450,17 +450,20 @@ describe("the page's shell confinement, against the code (D4, audit L05-F18)", (
     const marker = path.join(dir, "ran.txt");
     try {
       const run = sandbox.run({ command: process.execPath, args: ["-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`] });
-      if (host.active) {
-        await expect(run).resolves.toMatchObject({ exitCode: 0 });
-        expect(existsSync(marker)).toBe(true);
-      } else {
-        await expect(run).rejects.toThrow(sandboxShellConfinementUnavailableError(host).message);
+      const ended: unknown = await run.catch((error: unknown) => error);
+      if (ended instanceof Error) {
+        // With Landlock on, required also needs the Linux mount namespace, which some hosts (Ubuntu 24.04 as installed) do not let a user make.
+        expect(ended.message).toContain(host.active ? "Landlock is active, but the Linux mount namespace it needs is unavailable" : sandboxShellConfinementUnavailableError(host).message);
         expect(existsSync(marker)).toBe(false);
+      } else {
+        expect(host.active).toBe(true);
+        expect(ended).toMatchObject({ exitCode: 0 });
+        expect(existsSync(marker)).toBe(true);
       }
     } finally {
       await sandbox.dispose();
     }
-    expect(page).toContain("Where it cannot, as on Linux, `auto` runs commands unconfined, able to write anywhere your user can, and `--confine-shell required` refuses to run them.");
+    expect(page).toContain("Where it cannot, `auto` runs commands unconfined, able to write anywhere your user can, and `--confine-shell required` refuses to run them.");
     const home = path.join(dir, "home");
     const plan = resolveSandboxShellConfinement({ root: path.join(dir, "ws"), mode: "auto", platform: "darwin", hasExecutable: () => true, homeDirectory: home, protectedPaths: ["private"] });
     expect(plan).toMatchObject({ active: true, readsConfined: false });

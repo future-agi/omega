@@ -2,7 +2,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writ
 import path from "node:path";
 import { cliVersion } from "./cli-version.js";
 import type { EditorSelectionMention } from "./chat/input-workflow.js";
-import { ownField } from "./own-fields.js";
+import { servedModelRefusal } from "./model-policy.js";
+import { ownField } from "./own-fields.js"; import type { BackendProviderResolution } from "./backend-provider.js"; import type { ModelProvider } from "@omega/core";
 
 export const IDE_BRIDGE_PROTOCOL = "omega-ide-bridge/v1";
 
@@ -406,11 +407,11 @@ export async function acpCommand(args: readonly string[], io: IdeCommandIo = {})
     "@omega/agent-server/acp"
   );
   const env = io.env ?? process.env;
-  const useEchoTest = args.includes("--echo-test") || env.OMEGA_ACP_ECHO_TEST === "1";
+  const useEchoTest = args.includes("--echo-test") || env.OMEGA_ACP_ECHO_TEST === "1", own = useEchoTest ? undefined : await addedAcpProvider(env); if (own?.ok === false) { process.stderr.write(`omega acp: ${own.message}\n`); return own.exitCode ?? 1; }
   const server = startStdioAcpServer({
     serverName: "omega-acp",
     serverVersion: cliVersion(),
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
+    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(acpBackendOptions(own, servedModelRefusal(env), env)),
     // Sessions outlive this process, so an editor that reconnects or reloads can load them again.
     sessionDir: defaultAcpSessionDirectory(env),
   });
@@ -615,4 +616,36 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
 
   out(ideHelpText());
   return 2;
+}
+
+/**
+ * The provider the person added that the model variable names (`OMEGA_ACP_MODEL=my-proxy/m`), which the server's own
+ * resolution does not know. Undefined for any other name, and when a backend or a base URL is set beside it.
+ */
+async function addedAcpProvider(env: NodeJS.ProcessEnv): Promise<(BackendProviderResolution & { readonly backend: string }) | undefined> {
+  const beside = ["OMEGA_ACP_BACKEND", "OMEGA_BACKEND", "OMEGA_MODEL_BASE_URL", "OPENAI_BASE_URL"];
+  const model = [env.OMEGA_ACP_MODEL, env.OMEGA_MODEL].find((value) => value?.trim())?.trim();
+  if (model === undefined || beside.some((name) => env[name]?.trim())) return undefined;
+  const added = (await import("./chat/added-provider-model.js")).addedProviderModel(model, env);
+  if (added === undefined) return undefined;
+  const { resolveBackendProvider } = await import("./backend-provider.js");
+  return { ...(await resolveBackendProvider(["--backend", added.backend, "--model", added.model], env)), backend: added.backend };
+}
+
+/** The server's options. A managed rule names an added provider by its id, which the provider itself does not carry. */
+function acpBackendOptions(
+  own: { readonly provider: ModelProvider; readonly backend: string } | undefined,
+  refusal: ReturnType<typeof servedModelRefusal>,
+  env: NodeJS.ProcessEnv,
+) {
+  if (own === undefined) return { modelRefusal: (model: ModelProvider) => withWayOut(refusal(model), env) };
+  const { provider, backend } = own, modelId = provider.requestModel ?? provider.id;
+  return { provider, modelRefusal: () => refusal({ id: backend, route: { providerId: backend, endpointId: backend, modelId } }) };
+}
+
+/** A refusal by a rule about models, with the way out for a person who named none. */
+function withWayOut(refusal: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const named = [env.OMEGA_ACP_MODEL, env.OMEGA_MODEL].some((model) => model?.trim());
+  const byModelRule = refusal?.startsWith('Model "') === true && refusal.includes("by managed policy");
+  return named || !byModelRule ? refusal : `${refusal} Set OMEGA_MODEL to a model that is allowed.`;
 }

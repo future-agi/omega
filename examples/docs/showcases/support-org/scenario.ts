@@ -3,7 +3,7 @@
 // through the permission store. On Tuesday a new org is built from the same stores, as a restarted
 // process would build it: the approved refund is paid, and shipping answers from billing's notes.
 // With a real model:
-//   OMEGA_LIVE_MODEL=openai:gpt-4o-mini OPENAI_API_KEY=... node --import tsx scenario.ts
+//   OMEGA_LIVE_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... node --import tsx scenario.ts
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

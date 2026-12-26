@@ -85,7 +85,7 @@ it("/model to a project provider that became usable during the chat waits for it
     reason: expect.stringContaining("you have not confirmed where it connects and what it sends"),
   });
   controller.submit("hello");
-  await vi.waitFor(() => expect(said.join("\n")).toContain("held your task"), 15_000);
+  await vi.waitFor(() => expect(said.join("\n")).toContain("your message is kept"), 15_000);
   expect(asked()).not.toContain("theirs.example.net");
   expect(await controller.switchModel?.("nope")).toMatchObject({
     ok: false,
@@ -158,6 +158,7 @@ it("a chat refused because its provider waits lists it as waiting, and starts in
       configured: false,
       via: "none",
       waiting: true,
+      asked: { provider: true },
     });
     confirmProjectProviders({
       workspaceRoot,
@@ -165,7 +166,11 @@ it("a chat refused because its provider waits lists it as waiting, and starts in
       save: false,
       env,
     });
-    expect(await controller.retryStart?.()).toEqual({ ok: true });
+    expect(await controller.retryStart?.()).toEqual({
+      ok: true,
+      vendor: "team",
+      model: "m1",
+    });
     expect(controller.hasStartupFailure?.()).toBe(false);
     expect(options.find((option) => option.vendor === "team")).toMatchObject({ configured: true });
   } finally {

@@ -1,4 +1,4 @@
-import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
+import type { GettingStartedProgress } from "../getting-started-checklist.js"; import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
  * state + the theme), so components can be built and render-tested in isolation, and the app/controller
@@ -26,8 +26,10 @@ import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-sta
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
+import type { ChangedFiles } from "./changed-files.js";
 import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { TerminalPicture } from "./terminal-pictures.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -49,6 +51,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** The picture the tool returned, when the terminal draws pictures (terminal-pictures.ts). */
+  readonly picture?: TerminalPicture;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
 }
@@ -84,6 +88,8 @@ export interface TuiMessage {
   readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
+  /** A picture the person attached, below the line of text that names it. */
+  readonly picture?: TerminalPicture;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
   readonly toolGroup?: readonly TuiToolCard[];
   /** Immutable managed-workspace context recorded with this durable message. */
@@ -122,6 +128,8 @@ export interface TuiTool {
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
+  /** See {@link TuiToolCard.picture}. */
+  readonly picture?: TerminalPicture;
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
@@ -132,11 +140,15 @@ export type TuiWorkflowStatus = ChatWorkflowStatus;
 
 /** The live status the bottom HUD renders. */
 export interface TuiStatus {
-  /** The id the session runs (`claude-fable-5-1`); the picker's current marker and the prices read it. */
+  /** The id the session runs (`claude-fable-5-2`); the picker's current marker and the prices read it. */
   readonly model: string;
+  /** Active --tribunal / /tribunal specification when multi-family consensus/adjudication is on. */
+  readonly tribunal?: string | undefined;
+  /** Active --fallback-model / /fallback cross-family refusal-rescue model when configured. */
+  readonly fallbackModel?: string | undefined;
   /**
    * The name typed for the session's model and the id it named (`--model fable`, `/model fable`). The HUD shows it
-   * beside {@link model} while that id is current: `fable-5-1 (from fable)`.
+   * beside {@link model} while that id is current: `fable-5-2 (from fable)`.
    */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly providerId?: string;
@@ -181,6 +193,8 @@ export interface TuiStatus {
    * cost trade-off. The status line shows a `fast` tag while it is on.
    */
   readonly fast?: { readonly label: string; readonly on: boolean; readonly tradeoff: string } | undefined;
+  /** True when Omega-Apex adversarial verification mode is active (`/apex on` or `--apex`). */
+  readonly apex?: boolean | undefined;
   /**
    * Whether the compact bottom status line is shown (`/statusline on|off`). Undefined means "shown" —
    * the flag only ever has to turn it OFF, so every surface that never sets it keeps today's HUD.
@@ -221,6 +235,8 @@ export interface TuiStatus {
   readonly backgroundAttention?: import("../lane-attention.js").LaneAttentionSummary;
   /** True while a turn is in flight (drives the spinner). */
   readonly busy: boolean;
+  /** True while `/pause` holds the running turn before its next model call, tool or agent. */
+  readonly paused?: boolean;
   /**
    * Marks THIS status frame as a genuine turn/command completion (the controller's settle path).
    * The App drains ONE queued item per settle frame — never on a bare busy:false edge, which also
@@ -234,6 +250,11 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /**
+   * TRANSIENT, on the frame that ends a `!` command, `/test`, `/lint` or `/run`: "ok" when it ended well, otherwise how it
+   * ended (`exit 7`, `timed out`, `stopped`, `did not run`). The status line says that instead of "done".
+   */
+  readonly commandEnd?: string;
   /** "ready" | "thinking" | "running tools" | "error" | … */
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
@@ -325,6 +346,8 @@ export interface TuiManagedState {
   readonly runStatus?: "active" | "waiting_approval" | "done" | "error" | "canceled";
   readonly phase?: string;
   readonly currentTool?: string;
+  /** True while the remote event stream missed its heartbeat deadline; cancel remains available. */
+  readonly stalled?: boolean;
   readonly browser?: TuiManagedLink;
   readonly artifacts: readonly TuiManagedArtifactLink[];
   /** Current composer selection, applied to the next managed create or follow-up only. */
@@ -380,6 +403,10 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** The background task that asks (`bg-1`), when it is not the running turn: Ctrl-C at the card stops that task. */
+  readonly backgroundTask?: string;
+  /** The running turn asks, not a command the person typed: `/pause` holds what is approved here until `/resume`. */
+  readonly ofRunningTurn?: boolean;
   /** Trusted controller-provided host where this approval will execute. */
   readonly executionTarget?: string;
   readonly risk: string;
@@ -387,13 +414,13 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Server or gate context that supplements the actionable command preview. */
   readonly detail?: string;
   /** Structured action kind when the approval source provides one. */
-  readonly kind?: string;
+  readonly kind?: string; /** Omega's own line about a command that runs in the background: for how long, and past what. */ readonly background?: string;
   /** Original request timestamp when available. */
   readonly requestedAt?: string;
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
   readonly allowedDecisions?: readonly TuiApprovalDecision[];
   /** When false, the "always" option is hidden (no durable store for this gate). */
-  readonly allowPermanent?: boolean;
+  readonly allowPermanent?: boolean; /** The folder is not trusted: no answer is remembered, and the card says so. */ readonly askedForLackOfTrust?: boolean;
   /** Present only when a managed browser login has paused the agent for the operator. */
   readonly takeover?: TuiBrowserLoginTakeover;
   /**
@@ -417,7 +444,7 @@ export interface TuiModelOption {
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
   /** OpenAI OAuth selects the Codex backend and its narrower model catalog. */
-  readonly authMode?: "oauth" | "apiKey";
+  readonly authMode?: "oauth" | "apiKey"; readonly sharedKey?: true; // found only under a name other services use too (GOOGLE_API_KEY): never chosen for the person
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is
@@ -429,8 +456,12 @@ export interface TuiModelOption {
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
    */
   readonly serverStatus?: string;
+  /** Its key variable is set, and the person said no to it: not configured. */
+  readonly keyRefused?: true;
   /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
   readonly waiting?: true;
+  /** The launch or the settings asked for this provider, for `model` of it, or for both. Setup starts what was asked. */
+  readonly asked?: { readonly provider: boolean; readonly model?: string };
 }
 
 export type TuiOnboardingCompletion =
@@ -498,6 +529,21 @@ export interface TuiTranscriptEditResult {
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
  * controller (scripted events) powers render tests + the first integration milestone.
  */
+export interface TuiSessionDeletedEvent {
+  readonly sessionId: string;
+  readonly prompts: readonly string[];
+}
+
+export interface TuiSessionDeletionResult {
+  readonly ok: boolean;
+  readonly sessionId: string;
+  readonly reason?: "not_found" | "current_session" | "open_elsewhere" | "unsupported";
+  /** The session is deleted, but the prompt-history file could not be changed and still holds its prompts. */
+  readonly promptsKept?: boolean; /** Prompts that name no session, or another one, and may be from the deleted one. */ readonly promptsUnattributed?: number;
+  /** What the delete does not remove and is on disk, in words. */
+  readonly stillThere?: readonly string[];
+}
+
 export interface ChatTuiController {
   /**
    * Omitted by legacy/local controllers. Remote controllers expose a sanitized origin so the App never
@@ -508,6 +554,17 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * Names the message that is on the screen as sent and whose `submit` comes a moment later, so closing the chat in
+   * between still saves it. `undefined`: there is none any more.
+   */
+  willSubmit?(text: string | undefined): void;
+  /**
+   * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
+   * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
+   * is read as typed.
+   */
+  notePastedText?(payloads: readonly string[]): void;
+  /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
    */
@@ -515,7 +572,7 @@ export interface ChatTuiController {
     readonly accepted: boolean;
     readonly turnId?: string;
     readonly error?: string;
-  };
+  }; /** Why this chat takes no prompt from another program, when it takes none; null until that is known. */ externalRefusal?(): string | null | undefined;
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).
@@ -545,9 +602,15 @@ export interface ChatTuiController {
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
-   * `/…` commands here so stateful commands mutate the same session as turns.
+   * `/…` commands here so stateful commands mutate the same session as turns. A promise settles when the
+   * command has ended or was stopped.
    */
-  dispatchSlash?(line: string): void;
+  dispatchSlash?(line: string): void | Promise<unknown>;
+  /**
+   * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
+   * workflows and project commands of this session, which no list of the App holds. False until the session started.
+   */
+  answersSlash?(token: string): boolean;
   /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
   editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
@@ -564,8 +627,13 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
-  /** Complete first-run onboarding with a real provider/model and persist setup completion. */
-  completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
+  /** The model options as they are now: another window may have saved or removed a key since the last `onModelOptions`. */
+  modelOptionsNow?(): readonly TuiModelOption[];
+  /**
+   * Complete first-run onboarding with a real provider and model (the provider's default when `modelId` is absent)
+   * and persist setup completion. A session whose start was refused is started on that choice first.
+   */
+  completeOnboarding?(vendor: string, modelId?: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
    * Read and persist an existing Codex login; never a Claude Code login.
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
@@ -575,14 +643,16 @@ export interface ChatTuiController {
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
-  readonly idleStatusLabel?: string;
+  readonly idleStatusLabel?: string | undefined;
+  /** Whether the chat is incognito now (launched with `--incognito` or switched by `/incognito`). */
+  isIncognito?(): boolean;
   /**
    * Open the Anthropic Console's API-keys page in the system browser, so the user can create a key to
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
-  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string }>;
+  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one. */
+  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
@@ -627,8 +697,8 @@ export interface ChatTuiController {
   trustMcpSurface?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
-  /** Add a named `/secret` value to this session's shell environment after storing it. */
-  addChatSecret?(envVarName: string, value: string): void;
+  /** Add a named `/secret` value to this chat's shell after storing it. `waiting`: the shell gets it when it starts. */
+  addChatSecret?(envVarName: string, value: string): "given" | "waiting" | "refused";
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
   importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**
@@ -644,11 +714,17 @@ export interface ChatTuiController {
    * servers (probe-first, trusted:false) + custom instructions (a reversible .omega/instructions.md block).
    */
   importLocalAgents?(rawArgs: string | undefined): Promise<{ readonly text: string }>;
-  /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
-  showDiff?(argv: readonly string[]): void;
-  /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
+  /**
+   * UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card.
+   * `onChanged` gets the files for the list; it is not called when there are none (the transcript has the answer).
+   */
+  showDiff?(
+    argv: readonly string[],
+    onChanged?: (changed: ChangedFiles) => void,
+  ): Promise<void> | void;
+  /** UI-G1 — `/undo`: takes back the file changes of the last turn. */
   undoEdits?(force?: boolean): void;
-  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
+  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
   redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
@@ -660,6 +736,8 @@ export interface ChatTuiController {
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
   cancelScheduledTask?(id: string): boolean;
+  /** The person closes the chat: the scheduled runs it took are over, not cut off. */
+  endScheduledRuns?(): void;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
   cancelBackgroundTask?(id: string): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
@@ -671,10 +749,16 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** Delete a non-current persisted session from the picker after its confirmation gesture. */
+  deleteSession?(id: string): Promise<TuiSessionDeletionResult>;
+  /** Subscribe the composer to hard-deletion events so recall drops deleted prompts immediately. */
+  subscribeSessionDeleted?(listener: (event: TuiSessionDeletedEvent) => void): () => void;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
+  /** The command the exit line gives to reopen this session. */
+  resumeHint?(session: { readonly sessionId: string; readonly recordId: string }): string;
   /** Attach this controller to an existing remote session and replay its governed event stream. */
   attachSession?(id: string): Promise<void>;
   /** Select a durable managed conversation, restore its state, and resume its stream when active. */
@@ -701,7 +785,7 @@ export interface ChatTuiController {
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
   societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
-  /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
+  /** Set the society recursion depth (0 or more; Infinity for no limit) for future turns (R17); returns the value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
   setSocietyAgents?(n: number): number;
@@ -713,6 +797,8 @@ export interface ChatTuiController {
   addressee?(): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
+  /** Whether `/resume-task` can go on with this running background task when the chat is opened again. */
+  canResumeInNextChat?(id: string): boolean;
   /** Roots of live background worktrees, tried before the main workspace for `/links` file references. */
   answerLinkWorkspaces?(): readonly string[];
   /** Async process snapshot for the live panel; avoids running `ps` on the Ink event loop. */
@@ -720,15 +806,23 @@ export interface ChatTuiController {
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
+  /** What this chat has done of the getting-started checklist, read when the setup wizard shows it. */
+  readGettingStartedProgress?(): Promise<GettingStartedProgress>;
   /** Full project memory table (facts + conventions + session notes) — `/memory` / bare `/recall`. */
   inspectProjectMemory?(): Promise<string>;
   /** Search project memory — `/recall <query>` and `/memory search <query>`. */
   searchProjectMemory?(query: string): Promise<string>;
   /** Verifiably erase the remembered user-facts matching `query` (R15, `/forget`); resolves to what was erased +
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
-   *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
-  previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
-  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+   *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. `files` says what happens
+   *  to the original files of the matches (the same lines on each match): `verified` is false while one is kept. With `shown`, the
+   *  previewed facts, exactly those are erased; one that came or changed since is still stored and returned with `kept`. */
+  /** What `/forget` says when no fact matches: `undefined` when no ingested document does either. */
+  forgetDocumentNote?(query: string): Promise<string | undefined>;
+  previewForgetUserFact?(query: string): Promise<readonly { readonly id: string; readonly content: string; readonly derived: boolean; readonly files?: readonly string[] }[]>;
+  forgetUserFact?(query: string, shown?: readonly { readonly id: string; readonly content: string }[]): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly kept?: true; readonly files?: readonly string[] }[]>;
+  /** What still holds the forgotten text after `/forget <query>`, one line each: a running goal, the plan file of this session. */
+  forgetStillUsed?(query: string, erased: readonly { readonly content: string }[]): readonly string[];
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
@@ -744,6 +838,8 @@ export interface ChatTuiController {
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /** Why the managed settings forbid this mode, or undefined when it may be set. A forbidden one is not taken over. */
+  permissionModeRefusal?(mode: ChatPermissionMode): string | undefined;
   /**
    * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
    * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
@@ -766,13 +862,27 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
-  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  /** What a chat that did not start was asked for; undefined while it starts and once it runs. */
+  askedAtStart?(): StartAsked | undefined;
+  /** Why the chat did not start and what to do, as the chat shows it; undefined while it starts and once it runs. */
+  startupFailureText?(): string | undefined;
+  /**
+   * After a sign-out removed the credentials of `removedVendors`: stop every request that would still send one of them.
+   * `note` says what the chat does now, and names an environment variable that still holds a key of these vendors.
+   */
   invalidateCredentials?(removedVendors: readonly string[]): Promise<{
     readonly invalidatedActive: boolean;
     readonly note?: string;
   }>;
-  /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
+  /**
+   * With a profile saved by `omega profiles use`: the home this chat reads its key for `vendor` from. Undefined after
+   * it was signed out of that key.
+   */
+  keyHomeInUse?(vendor: string): string | undefined;
+  /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
+  awaitsModelChoice?(): boolean;
+  /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). `vendor` and `model`: what runs then. */
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string; vendor?: string; model?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them
@@ -785,6 +895,10 @@ export interface ChatTuiController {
    * Older/demo/managed controllers may omit it when they have no local async resources to drain.
    */
   shutdown?(): Promise<TuiShutdownResult>;
+  /** How long an exit waits for a started `shutdown()`; undefined for the usual limit. */
+  exitLimitMs?(): number | undefined;
+  /** At the end of that wait: names on stderr the lanes that `shutdown()` has not dealt with. */
+  nameLanesLeft?(): void;
   stop(): void;
   /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
   sessionTitle?(): string | undefined;
@@ -836,7 +950,7 @@ export interface TuiEventHandlers {
     readonly operator?: boolean;
   }): void;
   /** The controller has finished binding the durable session identity. */
-  onSessionId?(sessionId: string): void;
+  onSessionId?(sessionId: string, recordId: string): void;
   onExit(): void;
 }
 
@@ -858,4 +972,18 @@ export interface TuiOAuthLoginResult {
   readonly cancelled?: boolean;
   /** The browser never called back, or the device code was not approved, in time. */
   readonly timedOut?: boolean;
+}
+
+/** What a chat that did not start was asked for with a flag or in the settings. */
+export interface StartAsked {
+  /** As it was typed: `openai/gpt-4o`, `claude-sonnet-5-5`, or a provider when no model was named. */
+  readonly name: string;
+  /** False when only a provider was named. */
+  readonly model: boolean;
+  /** The provider answered that it has no such model, so setup does not ask for it again. */
+  readonly unavailable: boolean;
+}
+
+export interface TuiStatus {
+  readonly advisor?: { readonly mode: "auto" | "panel" | "single" | "off"; readonly panelSize?: number };
 }

@@ -7,14 +7,14 @@ test("an undeclared tool: validate warns and exits 0, run is blocked, a declarat
   const { transcript, runs } = await main("contract-tool");
   assert.deepEqual(runs.map((run) => run.status), [0, 1, 0]);
   assert.match(transcript, /Warning: the spec is valid but 1 capability declaration\(s\) resolve to nothing/);
-  assert.match(transcript, /Agent contract blocked:\n\$\.tools\[0\]: No tool is registered for 'search_docs'\.\n\(exit status 1\)/);
+  assert.match(transcript, /Agent contract blocked:\n\$\.tools\[0\]: No tool is registered for 'search_docs'\.\nNext: declare these tools in omega\.capabilities\.json [^\n]+\n\(exit status 1\)/);
   assert.match(transcript, /Echo: How do I install Omega\?$/m);
 });
 
 test("with no --spec, omega run reads omega.agent.json from the working directory", async () => {
   const { transcript, runs } = await main("no-spec");
   assert.equal(runs[0]?.status, 1);
-  assert.match(transcript, /omega run: cannot read the agent spec omega\.agent\.json: no such file\. Pass --spec <file> \(default omega\.agent\.json\)\.\n\(exit status 1\)$/);
+  assert.match(transcript, /omega run: cannot read the agent spec omega\.agent\.json: no such file\. Pass --spec <file> \(default omega\.agent\.json\)\. This folder has no agent project\. To create one, type: omega init my-agent\. To chat without one, type: omega chat\n\(exit status 1\)$/);
 });
 
 test("a worker with nothing queued stops at once: exit 0, or 1 with --fail-on-idle", async () => {

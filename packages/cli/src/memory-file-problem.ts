@@ -26,7 +26,7 @@ const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
   trusted:
     "This folder's memory file is held until the folder is trusted: nothing in it is shown or used, and nothing is saved in it. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
   "trusted-came-with-project":
-    "The memory of this folder came with the project or from another computer, so nothing in it is shown or used, and nothing is saved in it, until the folder is trusted. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
+    "The memory of this folder came with the project or from another computer, or lies outside this folder, so the memory file is held until the folder is trusted: nothing in it is shown or used, and nothing is saved in it. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
   "chat-restart":
     "This folder's memory file is held until the chat is started again, because the folder was not trusted when it started. The folder is trusted now. Start the chat again to use the file.",
   "next-start-tracked": onlyRead("git tracks it"),
@@ -35,14 +35,28 @@ const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
 /** A read or a write of a memory file that waits for the trust decision of its folder. */
 export class MemoryFileHeldError extends Error {
   readonly code = "MEMORY_FILE_HELD";
-  constructor(until: MemoryFileHeldUntil) {
-    super(HELD[until]);
+  /** `words`: a command's own, for a person at a shell and not for a chat. */
+  constructor(until: MemoryFileHeldUntil, words = HELD[until]) {
+    super(words);
     this.name = "MemoryFileHeldError";
   }
 }
 export interface MemoryFileProblem {
-  readonly reason: "memory-held" | "memory-read-only" | "memory-unreadable";
+  readonly reason:
+    | "memory-held"
+    | "memory-read-only"
+    | "memory-unreadable"
+    | "memory-folder-not-writable";
   readonly text: string;
+}
+/**
+ * Whether `message` is the system's refusal to make the store's lease, which every write does first, in the folder of the memory file. It names a lock,
+ * but nobody holds one: Omega may not write in that folder, and trying again does not help.
+ */
+export function memoryFolderRefused(message: string): boolean {
+  return /^(?:EPERM|EACCES|EROFS): [^']*, (?:symlink|open) '.*\.selection-dispatch\.lock/su.test(
+    message,
+  );
 }
 /** What `error` says about the memory file, or undefined for an error about something else. */
 export function memoryFileProblem(error: unknown): MemoryFileProblem | undefined {
@@ -50,6 +64,11 @@ export function memoryFileProblem(error: unknown): MemoryFileProblem | undefined
   if (error instanceof MemoryFileHeldError) return { reason: "memory-held", text: error.message };
   if (error instanceof MemoryFileReadOnlyError)
     return { reason: "memory-read-only", text: error.message };
+  if (memoryFolderRefused(error.message))
+    return {
+      reason: "memory-folder-not-writable",
+      text: "Omega may not write in the folder of this memory file, so nothing was saved or erased. Give your account the right to write there.",
+    };
   // The store's own error for a file that is damaged, or whose key is missing or another one. @omega/core is not loaded here, so it is known by name.
   return error.name === "MemoryFileKeyError"
     ? { reason: "memory-unreadable", text: error.message }

@@ -1,0 +1,5 @@
+---
+"@omega/memory": patch
+---
+
+Changed: ingesting a document into a `FileMemoryStore` now writes all of its chunks in one write of the memory file, instead of rewriting and re-sealing the whole file once per chunk. A 400 KB text upload (780 chunks) into an empty store took about 19 s and wrote 2.8 GB; it now takes under 1 s and writes the 7 MB file once. Each chunk still goes through the same steps as one `put`: tenancy checks, the store's write screen, deduplication, the ingest sequence and its log entry. A chunk the store refuses now stores none of the document and leaves the file exactly as it was; before, the chunks already stored were erased again, which left their erase entries in the log. A store whose `put` is wrapped (provenance stamping, chat's write policies, a dream's view), a store with `automaticRecordLimit`, the `atomicRecords` opt-in and every other store still write one chunk at a time with a rollback. Replacing an earlier version of the same document erases its old chunks in one write as well. Through a tenant view (`createTenantScopedMemoryStore`) it still erases them one at a time.

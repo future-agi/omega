@@ -64,6 +64,11 @@ jobs:
       - name: Check the stability tiers and the support matrix
         run: pnpm check:version-policy
 
+      # An end date coming closer only warns; the publish guard refuses the release. A default that the bundled
+      # models.dev list does not hold fails here, in the pull request that adds it.
+      - name: Check the default models
+        run: node scripts/release/default-models.mjs
+
       - name: Build the published libraries
         env:
           # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".

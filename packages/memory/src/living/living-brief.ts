@@ -106,6 +106,12 @@ export interface LivingReconciliationOptions {
   readonly policy?: PlaybookLifecyclePolicy;
   readonly briefMaxTokens?: number;
   readonly dreamOptions?: DreamCycleOptions & { readonly receiptStore?: DreamReceiptStore };
+  /**
+   * Optional per-run marker of ActionEpisode ids to distill. When omitted, all undistilled episodes
+   * remain eligible for the explicit/full reconciliation API; callers that batch background work should
+   * pass only the ids captured since the previous reconciliation.
+   */
+  readonly episodeIds?: readonly string[];
   /** Minimum steps for auto-distilling episodes during reconciliation. Default: 1. */
   readonly distillMinSteps?: number;
 }
@@ -151,7 +157,7 @@ function estimateTokens(text: string): number {
 function cleanSingleLine(text: string, maxChars = 220): string {
   const safe = redactLivingText(text).text.replace(/\s+/gu, " ").trim();
   if (safe.length <= maxChars) return safe;
-  return `${safe.slice(0, maxChars - 3).trimEnd()}...`;
+  return `${textStart(safe, maxChars - 3).trimEnd()}...`;
 }
 
 function dedupeNormalized(items: readonly string[], limit: number): string[] {
@@ -428,7 +434,7 @@ export async function renderLivingMemoryBrief(
 
   let markdown = `${blocks.join("\n\n")}\n`;
   if (markdown.length > maxChars) {
-    markdown = `${markdown.slice(0, Math.max(0, maxChars - 1))}\n`;
+    markdown = `${textStart(markdown, Math.max(0, maxChars - 1))}\n`;
     truncated = true;
   }
 
@@ -485,12 +491,13 @@ export async function runLivingReconciliation(
   // 3. Post-task reflection: distill completed ActionEpisodes into ProceduralPlaybooks
   const recordsAfterDream = await scoped.list();
   const existingPlaybooks: ProceduralPlaybook[] = [];
+  const episodeIdFilter = options?.episodeIds === undefined ? undefined : new Set(options.episodeIds);
   const episodes: ActionEpisode[] = [];
   for (const rec of recordsAfterDream) {
     const pb = extractPlaybookFromRecord(rec);
     if (pb !== undefined) existingPlaybooks.push(pb);
     const ep = extractActionEpisodeFromRecord(rec);
-    if (ep !== undefined) episodes.push(ep);
+    if (ep !== undefined && (episodeIdFilter === undefined || episodeIdFilter.has(ep.episodeId))) episodes.push(ep);
   }
 
   const coveredEpisodeIds = new Set<string>();
@@ -614,3 +621,4 @@ export async function runLivingReconciliation(
     brief
   };
 }
+import { textStart } from "../internal/whole-text.js";

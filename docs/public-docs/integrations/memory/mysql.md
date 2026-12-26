@@ -37,7 +37,7 @@ Keep agent memory in MySQL, including Azure Database for MySQL over TLS, with `M
 
 <details><summary>Source</summary>
 
-The runner is `scripts/memory-live/run-sql-stores.sh:247-271`. The suite and its server setup are `packages/memory/src/backends/memory-mysql.docker.test.ts:16-24`, and the page's example against the server `examples/docs/integrations/memory/m06/mysql.docker.test.ts:45-60`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The server version, the TLS path and the Azure limit are stated at `packages/memory/src/backends/memory-mysql.ts:59-66` and `packages/memory/src/backends/memory-mysql.ts:94-97`, and the 5.7-compatible upsert at `packages/memory/src/backends/memory-mysql.ts:242-243`.
+The runner is `scripts/memory-live/run-sql-stores.sh:247-271`. The suite and its server setup are `packages/memory/src/backends/memory-mysql.docker.test.ts:16-24`, and the page's example against the server `examples/docs/integrations/memory/m06/mysql.docker.test.ts:45-60`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The server version, the TLS path and the Azure limit are stated at `packages/memory/src/backends/memory-mysql.ts:52-66` and `packages/memory/src/backends/memory-mysql.ts:94-97`, and the 5.7-compatible upsert at `packages/memory/src/backends/memory-mysql.ts:242-243`.
 
 </details>
 
@@ -133,7 +133,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const supportDesk = agent({
   name: "Support desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -163,7 +163,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11163`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:10133-10196`, `packages/core/src/runtime.ts:12360-12372`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11236`, `packages/memory/src/stores/memory.ts:5348-5355`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:10203-10267`, `packages/core/src/runtime.ts:12433-12445`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -215,7 +215,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10511-10519`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10197-10205`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -256,7 +256,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
 
 </details>
 

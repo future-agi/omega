@@ -124,7 +124,7 @@ test("step 4: a failed model call is a 502 that does not leak the provider's err
   assert.doesNotMatch(result.text, /API key/);
   // The provider's error goes to the server log instead.
   assert.equal(logged.mock.callCount(), 1);
-  assert.match(String(logged.mock.calls[0]!.arguments[0]), /Model provider openai:gpt-4o-mini failed: 500/);
+  assert.match(String(logged.mock.calls[0]!.arguments[0]), /Model provider openai:gpt-6-luna failed: 500/);
 });
 
 test("step 4: when the caller hangs up, the run's model request is aborted", async (t) => {

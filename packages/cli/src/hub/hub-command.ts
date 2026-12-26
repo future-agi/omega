@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { buildCatalog } from "@omega/hub";
 import { capabilityPacksCommand } from "../capability-packs-command.js";
 import { regExpTest } from "../own-fields.js";
@@ -18,7 +18,7 @@ import { newCommand } from "./hub-new.js";
 import { runCommand, runEntry } from "./hub-run.js";
 import { readManifest } from "@omega/hub";
 import { checkoutRequired, findBundledHubResolve, findCheckout, type HubCheckout } from "./hub-runner.js";
-import { checkoutCommit, parseGithubFrom, resolveSource } from "./hub-source.js";
+import { checkoutCommit, parseGithubFrom, resolveSource, type HubSource } from "./hub-source.js";
 import { registryCommand, usesRegistry } from "./hub-registry-command.js";
 import { checkLocalCopy } from "./registry/blocklist.js";
 import { DEFAULT_REGISTRY } from "./registry/config.js";
@@ -133,12 +133,7 @@ const noCheckoutRun = (id: string) => `running it needs an Omega checkout (git c
 const BARE_REF = /^[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[^\s/]+)?$/;
 
 async function promptYesNo(question: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y(?:es)?$/i.test((await rl.question(question)).trim());
-  } finally {
-    rl.close();
-  }
+  return /^y(?:es)?$/i.test((await readTypedAnswer(question)).trim());
 }
 
 export async function hubCommand(args: readonly string[], io: HubCommandIo = {}): Promise<number> {
@@ -193,7 +188,12 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     if (parsed.error) out(`omega hub ${sub}: ${parsed.error}\n`);
     return parsed;
   };
-  const source = async (parsed: ParsedArgs) => resolveSource(parsed.values.get("--from"), checkout, io.fetch ?? fetch);
+  let sourceToCleanup: HubSource | undefined;
+  const source = async (parsed: ParsedArgs) => {
+    const resolved = await resolveSource(parsed.values.get("--from"), checkout, io.fetch ?? fetch);
+    sourceToCleanup = resolved;
+    return resolved;
+  };
   try {
     if (sub === "list") {
       const parsed = parse(["--kind", "--tag", "--keyless", "--from", "--json", "--local"]);
@@ -365,6 +365,8 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     const message = error instanceof Error ? error.message : String(error);
     out(`omega hub ${maskEchoedSpan(sub)}: ${maskCaughtErrorText(error, message)}\n`);
     return message.startsWith("--from takes") ? 2 : 1;
+  } finally {
+    sourceToCleanup?.cleanup();
   }
   out(`Unknown subcommand '${maskEchoedValue(sub)}'.\n\n${hubUsage()}`);
   return 2;

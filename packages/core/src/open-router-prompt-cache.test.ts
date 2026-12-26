@@ -34,7 +34,7 @@ function expected(selected: string, at?: Breakpoint, direct = true, defaultBreak
   return JSON.stringify({ model: selected,
     messages: prompts.map(({ role, content }, i) => ({ role, content: (defaultBreakpoints.includes("system") && i === 1) || (at === "system" && i === 1) || (defaultBreakpoints.includes("lastMessage") && i === 4) || (at === "lastMessage" && i === 4)
       ? [{ type: "text", text: content, ...marker }] : content })),
-    tools: tools.map(({ name, description, inputSchema }, i) => ({ type: "function", function: { name, description, parameters: inputSchema },
+    tools: tools.map(({ name, description, inputSchema }, i) => ({ type: "function", function: { name, description, parameters: { ...inputSchema, properties: {} } },
       ...((defaultBreakpoints.includes("tools") || at === "tools") && i === 1 ? marker : {}) })),
     ...(direct ? { provider: { require_parameters: true } } : {}) });
 }
@@ -101,7 +101,7 @@ it("gates routed cache markers on the final POST origin and path without broaden
   const equivalent = "https://OPENROUTER.AI:443/api/v1";
   const attribution = { openRouterAttribution: { user: "fixture-only" } };
   const marked = { ...input(["system"]), ...attribution };
-  const unmarked = { ...input([]), ...attribution };
+  const unmarked = { ...input(), ...attribution };
   for (const stream of [false, true]) {
     const suffix = stream ? { stream: true, stream_options: { include_usage: true } } : {};
     const bytes = (at?: Breakpoint, direct = true) => JSON.stringify({ ...JSON.parse(expected(model, at, direct)), ...suffix });

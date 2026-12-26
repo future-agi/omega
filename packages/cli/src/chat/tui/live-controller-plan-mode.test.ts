@@ -19,6 +19,7 @@ import {
   type ModelResponse,
   type ModelStreamEvent,
 } from "@omega/core";
+import { CHAT_RESTART_ENV, restartedChat, restartValue, writeRestartNote } from "../restart-note.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 
@@ -85,6 +86,7 @@ describe("plan mode — a writer with approval: never is refused", () => {
   let controller: ChatTuiController | undefined;
   afterEach(async () => {
     vi.unstubAllEnvs();
+    restartedChat({ [CHAT_RESTART_ENV]: "" }); // the next chat is no restarted one
     if (controller !== undefined) {
       await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
       controller = undefined;
@@ -125,6 +127,38 @@ describe("plan mode — a writer with approval: never is refused", () => {
     expect(card?.output).toMatch(/plan mode is read-only/);
     expect(card?.output).toContain("TUI-TOOL-007");
     expect(card?.output).not.toMatch(/TUI-TOOL-001|Check the connection/);
+  }, 60_000);
+
+  it.each([[1, 0], [0.25, 1]])("a chat that /restart started after %s of 1 USD keeps its mode and asks the model %s time(s)", async (spentUsd, asked) => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-plan-restart-"));
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+    vi.stubEnv("OMEGA_HOME", path.join(ws, ".omega-home"));
+    const name = writeRestartNote(process.env, { sessionId: "s", fromVersion: "1.0.0" });
+    vi.stubEnv(CHAT_RESTART_ENV, restartValue(name, "plan", spentUsd));
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "gpt-4o",
+      supports: ["text"],
+      generate: async () => {
+        calls += 1;
+        return { content: "reply", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } };
+      },
+    };
+    const status: Partial<TuiStatus>[] = [];
+    const live = createLiveTuiController({
+      io: { provider, workspace: ws },
+      args: ["--model", "gpt-4o", "--max-budget-usd", "1", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws,
+    });
+    controller = live;
+    await live.start(handlers([], status));
+    expect(live.permissionMode?.()).toBe("plan");
+    live.setWorkflowMode?.("direct");
+    live.submit("hello");
+    await vi.waitFor(() => {
+      expect(status.some((frame) => frame.busy === false && frame.settledTurn === true)).toBe(true);
+    }, { timeout: 20_000 });
+    expect(Math.min(calls, 1)).toBe(asked);
   }, 60_000);
 
   it("in default mode the same call runs (the tool's own policy is unchanged)", async () => {

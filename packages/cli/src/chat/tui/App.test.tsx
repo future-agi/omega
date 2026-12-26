@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORM_QUIET_MS } from "./form-command.js";
+import { createTuiExitLines } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -213,6 +215,8 @@ describe("ChatApp (Ink integration)", () => {
     });
     await submitSlashLine(first.stdin, first.lastFrame, "/pause ");
     await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledWith("pause"));
+    await submitSlashLine(first.stdin, first.lastFrame, "/omega:pause");
+    await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledTimes(2));
     first.unmount();
     const resume = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
     await submitSlashLine(resume.stdin, resume.lastFrame, "/resume");
@@ -225,7 +229,37 @@ describe("ChatApp (Ink integration)", () => {
       await vi.waitFor(() => expect(controlManagedTask).toHaveBeenCalledWith(action));
       next.unmount();
     }
-    await vi.waitFor(() => expect(controlManagedTask.mock.calls.map(([action]) => action)).toEqual(["pause", "resume", "stop", "cancel"]));
+    await vi.waitFor(() => expect(controlManagedTask.mock.calls.map(([action]) => action)).toEqual(["pause", "pause", "resume", "stop", "cancel"]));
+  });
+
+  it("shows a paused turn as paused, and a typed /resume lets it go on instead of opening past conversations", async () => {
+    const dispatched: string[] = [];
+    let handlers: TuiEventHandlers | undefined;
+    const controller: ChatTuiController = {
+      start(h) {
+        handlers = h;
+      },
+      stop() {},
+      submit() {},
+      interrupt() {},
+      resolveApproval() {},
+      dispatchSlash(line) {
+        dispatched.push(line);
+      }
+    };
+    const app = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers!.onStatus({ busy: true, statusLabel: "thinking", bgTasks: 1 });
+    handlers!.onStatus({ paused: true });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("paused — 1 background agent goes on"));
+    // The count follows the lanes, and a frame about something else does not end the pause.
+    handlers!.onStatus({ bgTasks: 0 });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toMatch(/paused {2}\d+s · \/resume to continue/));
+    await submitSlashLine(app.stdin, app.lastFrame, "/resume");
+    await vi.waitFor(() => expect(dispatched).toEqual(["/resume"]));
+    handlers!.onStatus({ paused: false });
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").not.toContain("/resume to continue"));
+    app.unmount();
   });
 
   it("stages and removes managed attachment ids through the composer without affecting local controllers", async () => {
@@ -518,7 +552,7 @@ describe("ChatApp (Ink integration)", () => {
 
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic"));
+    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("how do you want to start?"));
     unmount();
   });
@@ -883,6 +917,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup"));
 
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("welcome"));
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
@@ -916,6 +951,7 @@ describe("ChatApp (Ink integration)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model"));
       stdin.write("2"); // guided path
+      stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/6"));
       for (let step = 2; step <= 6; step += 1) {
         stdin.write("S"); // uppercase: lowercase s is TEXT (it occurs in ordinary prose)
@@ -1136,7 +1172,8 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI")); // picker open
-    stdin.write("2"); // quick-pick row 2 = OpenAI (unconfigured in the demo catalog) → its model list
+    stdin.write("2"); // row 2 = OpenAI (unconfigured in the demo catalog)
+    stdin.write("\r"); // → its model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     stdin.write("\r"); // select the first listed model → the switch is attempted and refused
     await vi.waitFor(() => {
@@ -1525,6 +1562,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("alpha beta gamma");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("alpha beta gamma"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r"); // submit → user echo into transcript, composer clears, history records it
     await vi.waitFor(() => expect((lastFrame() ?? "").match(/alpha beta gamma/g) ?? []).toHaveLength(1));
     // Rewind must not depend on React committing the history render between submit and the keys.
@@ -1893,6 +1931,21 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
     expect(lastFrame() ?? "").not.toMatch(/⏰ scheduled/);
   });
 
+  it("`/schedule list` and `/manage` on a schedule file that cannot be read do not end the chat; the first says why", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listScheduledTasks: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/schedule list");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("no scheduled tasks.");
+    await submitSlashLine(stdin, lastFrame, "/manage");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("standing Society role"));
+  });
+
   it("a malformed `/schedule` surfaces the parser error and never creates a task", async () => {
     let created = 0;
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
@@ -1941,6 +1994,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
   });
 
+  it("the newest output line of a background shell shows without its secrets and terminal codes", async () => {
+    const secret = "sk-ant-process-secret-424242";
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "job_1", kind: "shell" as const, label: "npm run dev", status: "running" as const, output: `\u001b[2Jready \u001b]0;renamed\u0007${secret} on 3000` }]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↳ ready"));
+    expect(lastFrame() ?? "").not.toContain(secret);
+    expect(lastFrame() ?? "").not.toMatch(/\u001b\[2J|\u001b\]0;|renamed/u);
+  });
+
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
     const cancelled: string[] = [];
     let interrupted = 0;
@@ -1960,6 +2028,42 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     stdin.write("k"); // cancel the selected (scheduled) row
     await vi.waitFor(() => expect(cancelled).toEqual(["sch_9"]));
     expect(interrupted).toBe(0); // did NOT interrupt the active turn
+  });
+
+  it("'k' on a scheduled row says why when the schedule file cannot be read, and the chat goes on", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "sch_9", kind: "scheduled" as const, label: "nightly", status: "running" as const }],
+      cancelScheduledTask: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nightly"));
+    stdin.write("k");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
+  });
+
+  it.each([true, false])("the text at the end of the chat offers to resume a running background task only where that works: %s", async (canResume) => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }],
+      canResumeInNextChat: () => canResume
+    } as typeof base;
+    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    let text = "";
+    const lines = createTuiExitLines(controller, (said) => { text = said; }, () => false);
+    lines.hold();
+    lines.print();
+    expect(text).toContain("background lane still running: bg-1");
+    expect(text).toContain("build the report");
+    const [resume, again] = ["Open this chat again to go on with /resume-task <id>.", "bg-1 cannot go on there: start that work again, for example with /background."];
+    expect(text).toContain(canResume ? resume : again);
+    expect(text).not.toContain(canResume ? "cannot" : "/resume-task");
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {
@@ -2263,6 +2367,28 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
   });
 });
 
+describe("ChatApp — /secret says where the value is", () => {
+  it.each([
+    ["given", "✓ stored MY_TOKEN for this chat's shell."],
+    ["waiting", "✓ stored MY_TOKEN. This chat's shell has not started yet and gets MY_TOKEN when it does"],
+    ["refused", "✓ stored MY_TOKEN, but the shell of this chat takes no secrets."],
+  ] as const)("%s", async (shell, said) => {
+    const stored: string[] = [];
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = { ...base, storeMcpSecret: (name: string) => { stored.push(name); }, addChatSecret: () => shell } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/secret MY_TOKEN");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the chat shell secret for MY_TOKEN"));
+    stdin.write("made-up-value-1234");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(said));
+    expect(stored).toEqual(["MY_TOKEN"]);
+    expect(lastFrame() ?? "").not.toMatch(/couldn't complete|made-up-value/u);
+  });
+});
+
 describe("ChatApp — /import (Phase IMPORT: read-only preview)", () => {
   it("previews importable config (hermes/openclaw) without leaking secrets", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
@@ -2448,6 +2574,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r");
     // Synchronize on the RENDERED busy placeholder (a committed frame), not the spy — React commits
     // the composer clear asynchronously, and typing before the commit would append to the old draft.
@@ -2528,6 +2655,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} SECRET_MARKER_${i}`).join("\n");
     stdin.write(paste);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 9 lines — sent in full]"));
+    await new Promise((r) => setTimeout(r, 150)); // a line break right behind unmarked lines is still pasted text
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/queued/i));
     // Settle the first turn → the queued paste drains: full payload runs, short token echoes.
@@ -2578,6 +2706,20 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
         "session saved — resume: omega chat --continue (or --session chat-epilogue-durable)"
       )
     );
+  });
+
+  it("claims no saved session after an incognito chat", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-incognito", recordId: "rec-epilogue-incognito" });
+    const controller = { ...createExitProbeController(), isIncognito: () => true };
+    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a private question" }));
+    await tick();
+    controller.fire((h) => h.onExit());
+    await pause();
+    expect(frames.join("\n")).toContain("a private question");
+    expect(frames.join("\n")).not.toContain("session saved");
+    expect(frames.join("\n")).not.toContain("--continue");
   });
 
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {
@@ -2939,6 +3081,7 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     expect(probed).toEqual([{ name: "demo" }]); // the probe ran with the parsed entry
     // Answer Y through the composer — the offer consumes it and runs the real reconnect path.
     stdin.write("y");
@@ -2948,12 +3091,28 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     expect(reconnected).toEqual(["demo"]);
   });
 
+  it.each([["Enter", "\r"], ["y and Enter", "y\r"]])("%s typed before the question could be read does not answer it; Enter after it does", async (_name, keys) => {
+    const { controller, reconnected } = makeProbeController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"), { interval: 5 });
+    await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS + 50)); // not together with the command
+    stdin.write(keys);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("so it did not answer it"));
+    expect(reconnected).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(reconnected).toEqual(["demo"]));
+  });
+
   it("'select' lists the probed tools and re-asks; a non-answer input dismisses the offer", async () => {
     const { controller, reconnected } = makeProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     stdin.write("select");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("› select")); // the DRAFT holds the answer (not the offer copy)
     stdin.write("\r");

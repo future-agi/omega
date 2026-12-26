@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localDockerImageContext } from "./image-build.js";
 import { containerDockerfile } from "./container-dockerfile.js";
-import { projectDockerfile } from "./dockerfile.js";
+import { projectDockerfile, RUNTIME_CAPABILITIES_LABEL } from "./dockerfile.js";
 
 const IMAGE = `registry.example.com/team/agent@sha256:${"a".repeat(64)}`;
 let root: string;
@@ -26,6 +26,9 @@ function dockerfiles(): string {
 describe("BYOC container Dockerfile", () => {
   it("D1 builds FROM the pinned customer image rather than silently ignoring it", () => {
     expect(dockerfiles()).toContain(`FROM ${IMAGE}`);
+  });
+  it("D8 names no server capability: COPY brings the runtime's files and not its labels, and the runtime may be an older one", () => {
+    expect(dockerfiles()).not.toContain(RUNTIME_CAPABILITIES_LABEL);
   });
 
   it("D2 carries Omega and Node and smoke checks the runtime as a non-root user", () => {

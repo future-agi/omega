@@ -6,7 +6,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
+import { chatProviderDefaultModel } from "./chat/provider-catalog-data.js";
+import { permittedClaudeCodeModel } from "./code-worker-claude-code-route.js";
 import { codeWorkerCommand } from "./code-worker-command.js";
+import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { codeWorkerProviderFromArgs } from "./code-worker-provider-setup.js";
 
 interface FakeRecord {
@@ -80,6 +84,15 @@ describe("omega code-worker --provider claude-code", () => {
     expect(seen.authToken).toBeNull();
   });
 
+  it("refuses local-only code-worker tasks before starting Claude Code", async () => {
+    writeFakeClaude(bin, { type: "result", subtype: "success", is_error: false, result: "must not run" });
+    await expect(run(
+      ["--provider", "claude-code", "--task", "keep this local", "--sandbox-root", sandbox],
+      { PATH: bin, FAKE_CLAUDE_RECORD: record, OMEGA_LOCAL_ONLY: "1" }
+    )).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+    expect(existsSync(record)).toBe(false);
+  });
+
   it("fails with a clear error when Claude Code is not installed", async () => {
     await expect(run(["--provider", "claude-code", "--task", "fix it", "--sandbox-root", sandbox], { PATH: bin }))
       .rejects.toThrow(/Claude Code \(`claude`\) was not found[\s\S]*omega login claude/);
@@ -110,6 +123,54 @@ describe("omega code-worker --provider claude-code", () => {
     );
     expect(result.code).toBe(1);
     expect(result.out).toContain("Reached max turns");
+  });
+
+  it("starts claude on the full name it checked when managed settings hold model rules, and says so when claude lacks it", async () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    const managed = path.join(root, "managed-settings.json");
+    const args = ["--provider", "claude-code", "--task", "fix it", "--sandbox-root", sandbox, "--model", "sonnet"];
+    const env = { PATH: bin, FAKE_CLAUDE_RECORD: record };
+    const started = (): string | undefined => {
+      const { argv } = JSON.parse(readFileSync(record, "utf8")) as FakeRecord;
+      return argv[argv.indexOf("--model") + 1];
+    };
+    writeFileSync(managed, JSON.stringify({ models: { denylist: ["claude-opus-4-1"] } }));
+    writeFakeClaude(bin, { type: "result", subtype: "success", is_error: true, result: `There's an issue with the selected model (${full}).` });
+    expect((await run(args, env)).out).not.toContain("Omega start");
+    expect(started()).toBe("sonnet");
+    setManagedSettingsSystemPathForTests(managed);
+    try {
+      const { code, out } = await run(args, env);
+      expect(code).toBe(1);
+      expect(started()).toBe(full);
+      expect(out).toContain(`start Claude Code on "${full}" for "sonnet"`);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
+  });
+
+  it("starts a worker for which nobody typed a model on one the managed model rules permit, and names it", () => {
+    const managed = path.join(root, "managed-settings.json");
+    const start = (models: object | undefined, asked?: string) => {
+      writeFileSync(managed, JSON.stringify(models === undefined ? {} : { models }));
+      const lines: string[] = [];
+      return { model: permittedClaudeCodeModel(asked, {}, (line) => lines.push(line)), lines };
+    };
+    const usual = chatProviderDefaultModel("claude-code");
+    const sonnet = canonicalizeModelAlias("anthropic", "sonnet");
+    setManagedSettingsSystemPathForTests(managed);
+    try {
+      expect(start(undefined)).toEqual({ model: undefined, lines: [] });
+      expect(start({ denylist: ["claude-opus-4-1"] })).toEqual({ model: usual, lines: [expect.stringContaining(`Claude Code starts on ${usual}, which`)] });
+      expect(start({ denylist: ["*opus*"] })).toEqual({ model: sonnet, lines: [expect.stringContaining(`"${usual}" is not permitted by your organization's model rules, so Claude Code starts on ${sonnet}`)] });
+      expect(start({ allowlist: ["sonnet"] })).toEqual({ model: "sonnet", lines: [expect.stringContaining("so Claude Code starts on sonnet.")] });
+      expect(start({ allowlist: ["claude-*"] }, "sonnet")).toEqual({ model: sonnet, lines: [] });
+      for (const models of [{ defaultModel: "sonnet" }, { denylist: ["openai/*"] }]) expect(start(models)).toEqual({ model: undefined, lines: [] });
+      expect(() => start({ denylist: ["claude-*"] })).toThrow("models.denylist");
+      expect(() => start({ denylist: ["claude-opus-4-1"] }, "best")).toThrow(`such as "${usual}"`);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
   });
 
   it("--provider anthropic --auth-mode oauth is refused and points at the Claude Code route", async () => {

@@ -9,7 +9,7 @@ import { generateText } from "ai";
 
 export async function main() {
   const { text } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer with one name.",
     prompt: "Name a bakery.",
     maxRetries: 2

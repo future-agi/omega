@@ -204,6 +204,9 @@ function outcome(result: { ok?: boolean; summary?: string; error?: string }, see
   const shown = parse(seen?.result ?? "");
   if (shown.approval === "rejected") return declined(shown.reason);
   if (typeof shown.exitCode === "number") return `exit ${shown.exitCode}, ${firstLine(shown.stdout)}`;
+  // The chat shows the model a command as text: "exitCode=1", then what it printed.
+  const command = /^exitCode=(\d+)[^\n]*\n([^\n]*)/.exec(seen?.result ?? "");
+  if (command !== null) return `exit ${command[1]}, ${command[2]!.trim()}`;
   const error = result.error ?? result.summary;
   if (result.ok === false) return /^Declined/.test(String(error)) ? declined(error) : `failed, ${firstLine(error)}`;
   return result.summary ?? "ok";
@@ -345,9 +348,11 @@ export function rememberedFact(requests: readonly ModelRequest[]): string | null
   if (facts.length === 0) return null;
   for (let i = requests.length - 1; i >= 0; i -= 1) {
     for (const message of requests[i]!.messages) {
-      if (message.role !== "system") continue;
+      // What is recalled stands in a reminder behind the person's words. Only that part counts, not what the person typed.
+      if (message.role !== "user") continue;
+      const recalled = (message.text.match(/<system-reminder>[\s\S]*?<\/system-reminder>/g) ?? []).join("\n");
       // A recalled record is one line: "- [mem:<id>] [workspace] recorded-at=<time> <text>".
-      const shown = message.text.split("\n").filter((l) => l.startsWith("- [mem:") && l.includes(" [workspace] "));
+      const shown = recalled.split("\n").filter((l) => l.startsWith("- [mem:") && l.includes(" [workspace] "));
       const texts = shown.map((l) => / recorded-at=\S+ (.*)$/.exec(l)?.[1]);
       const fact = facts.find((f) => texts.includes(f));
       if (fact !== undefined) return fact;

@@ -101,7 +101,8 @@ describe("resolveShell", () => {
     }
   });
 
-  it("says how to go on when bash is not installed", () => {
+  // Windows says how to install Git for Windows instead (windows-command-spawn.test.ts).
+  it.skipIf(process.platform === "win32")("says how to go on when bash is not installed", () => {
     expect(() =>
       resolveShell({ env: { SHELL: "/bin/zsh" }, hasExecutable: installed("/bin/zsh") }),
     ).toThrow(

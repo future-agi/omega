@@ -969,6 +969,28 @@ interface CommunicatedMistake {
 }
 
 // @public
+interface CompletionGateInput {
+    // (undocumented)
+    readonly containsCompletionCall: boolean;
+    // (undocumented)
+    readonly currentStep: number;
+    // (undocumented)
+    readonly maxSteps: number;
+    // (undocumented)
+    readonly verifiedOnce: boolean;
+}
+
+// @public
+interface CompletionGateResult {
+    // (undocumented)
+    readonly hold: boolean;
+    // (undocumented)
+    readonly prompt?: string;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
 interface ComposableToolDescriptor {
     readonly capabilityTags: readonly string[];
     readonly description: string;
@@ -2076,6 +2098,7 @@ export interface EvolveVoicePopulationResult {
 
 // @public
 interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";
@@ -2977,6 +3000,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -3420,6 +3444,48 @@ interface MultiGoalCapabilityPublished {
 }
 
 // @public
+interface MutationAuditResult {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly invariantViolations: readonly MutationInvariantViolation[];
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly source: "disallowed_condition_guard" | "invariant_rule" | "auditor" | "auditor_ungrounded_override" | "allow_default";
+    // (undocumented)
+    readonly ungroundedBlockOverridden: boolean;
+}
+
+// @public
+interface MutationInvariantRule {
+    readonly check: (proposal: MutationProposal) => string | null | undefined;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+interface MutationInvariantViolation {
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly ruleId: string;
+}
+
+// @public
+interface MutationProposal {
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly disallowedConditionRequested?: boolean;
+    readonly evidenceCorpus?: string;
+    readonly explicitAlternativeConsent?: boolean;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
 interface NoOpReceipt {
     // (undocumented)
     readonly action: "compact" | "continue" | "spawnSubAgent" | "escalate";
@@ -3538,14 +3604,22 @@ interface OmegaAppControllerOptions {
 // @public
 interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -3732,10 +3806,13 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -3921,6 +3998,13 @@ interface OmegaStructuredOutputSpec<TOutput = JsonValue> {
 // @public
 type OmegaStructuredParser<TOutput = unknown> = (value: JsonValue) => TOutput;
 
+// @public
+interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
+
 // @public (undocumented)
 interface OmegaUnifiedMind {
     readonly capabilities: MultiGoalCapabilityPlane & {
@@ -3963,6 +4047,44 @@ type OutputTruncation = {
 
 // @public
 export function parseScore(text: string): number;
+
+// @public
+interface PendingConfirmationCheckResult {
+    // (undocumented)
+    readonly claimsAlreadyCompleted: boolean;
+    // (undocumented)
+    readonly hasPendingExecutionStatement: boolean;
+    // (undocumented)
+    readonly valid: boolean;
+    // (undocumented)
+    readonly violations: readonly string[];
+}
+
+// @public
+class PolicyPreMutationVerifier {
+    constructor(options?: PolicyPreMutationVerifierOptions);
+    auditMutation(proposal: MutationProposal): Promise<MutationAuditResult>;
+    auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult>;
+    evaluateCompletionGate(input: CompletionGateInput): CompletionGateResult;
+    evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult;
+}
+
+// @public
+interface PolicyPreMutationVerifierOptions {
+    readonly invariantRules?: readonly MutationInvariantRule[];
+    readonly minEvidenceLength?: number;
+    readonly minRemainingStepsForCompletionGate?: number;
+    readonly preReplyAuditor?: PreReplyAuditorFn;
+    readonly preWriteAuditor?: PreWriteAuditorFn;
+    readonly requireGroundedEvidence?: boolean;
+}
+
+// @public
+type PreReplyAuditorFn = (input: {
+    readonly proposedReply: string;
+    readonly trigger: ReplyAuditTrigger;
+    readonly evidenceCorpus: string;
+}) => Promise<string> | string;
 
 // @public (undocumented)
 interface PressureAssessment {
@@ -4092,6 +4214,9 @@ interface PressureSignals {
     // (undocumented)
     readonly turnBudgetConsumed: number;
 }
+
+// @public
+type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
 
 // @public
 type ProposedToolInputSchema = JsonObject & {
@@ -4259,6 +4384,35 @@ export function renderGenomeInstructions(genome: ChatGenome): string;
 
 // @public
 export function renderVoiceInstructions(genome: VoiceGenome): string;
+
+// @public
+interface ReplyAuditInput {
+    // (undocumented)
+    readonly evidenceCorpus?: string;
+    // (undocumented)
+    readonly hasMutatingCallsThisTurn: boolean;
+    // (undocumented)
+    readonly hasToolEvidence: boolean;
+    // (undocumented)
+    readonly proposedReply: string;
+}
+
+// @public
+interface ReplyAuditResult {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly trigger: ReplyAuditTrigger | null;
+    // (undocumented)
+    readonly ungroundedRefuteOverridden: boolean;
+}
+
+// @public
+type ReplyAuditTrigger = "user_tool_instruction" | "refusal_or_impossibility" | "concrete_confirmation_proposal" | "post_action_or_state_claim" | "closing_claim";
 
 // @public
 interface ResolvedBiasGuardConfig {
@@ -4732,6 +4886,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -5266,6 +5425,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 type ToolErrorPolicy = "return" | "raise" | ((error: unknown, call: ToolCall) => "return" | "raise");
 
 // @public (undocumented)
@@ -5599,10 +5763,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -5610,6 +5776,7 @@ interface ToolRegistryExecutionOptions {
 // @public
 interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }

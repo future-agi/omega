@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import type { ChatCommandIo } from "../types.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { readOwnSlashCommands } from "../own-slash-commands.js";
+import { isOwnSlashCommand, setOwnSlashCommands } from "./slash-newer-commands.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 describe("dispatchBackendSlashCommand", () => {
   it("returns a stable redacted failure for a bridge exception", async () => {
@@ -27,6 +36,7 @@ describe("dispatchBackendSlashCommand", () => {
         }
       }
       io.stdout?.write("▌ omega    echo · main · sandbox on\n");   // chrome (should be stripped)
+      io.stdout?.write("  What do you want done?\n");              // document-folder chrome (should be stripped)
       io.stdout?.write("  real receipt line\n");
       io.stdout?.write("session abc ended (0 turns).\n");           // chrome (should be stripped)
       return 0;
@@ -36,6 +46,7 @@ describe("dispatchBackendSlashCommand", () => {
     expect(seenArgs).toContain("--backend");
     expect(out).toContain("real receipt line");
     expect(out).not.toContain("▌ omega");
+    expect(out).not.toContain("What do you want done?");
     expect(out).not.toContain("session abc ended");
   });
 
@@ -122,6 +133,37 @@ describe("dispatchBackendSlashCommand", () => {
     expect(offlineSlashRefusal("/doctor")).toBeUndefined();
     expect(offlineSlashRefusal("/status --json")).toBeUndefined();
   });
+
+  it("REAL round-trip: a line typed in the chat gets the commands of a person, and leaves the chat's own list alone", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-bridge-home-"));
+    const root = mkdtempSync(path.join(tmpdir(), "omega-bridge-ws-"));
+    const env = { OMEGA_HOME: home, HOME: home, PATH: process.env["PATH"] } as NodeJS.ProcessEnv;
+    const workflow = (dir: string): void => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "secret.workflow.json"), JSON.stringify({
+        id: "own", name: "Fixture", entryNodeIds: ["input"], outputNodeId: "final",
+        nodes: [{ id: "input", kind: "input" }, { id: "final", kind: "output", config: { inputFrom: "input" } }],
+        edges: [{ id: "e", source: "input", target: "final" }]
+      }));
+    };
+    try {
+      recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "fixture", env });
+      workflow(path.join(root, ".omega", "workflows"));
+      setOwnSlashCommands(readOwnSlashCommands(root, env));
+      const run = (command: string) => dispatchBackendSlashCommand(command, { workspaceRoot: root, env, timeoutMs: 85_000 });
+      expect(await run("/secret NAME")).not.toContain("Started background workflow");
+      expect(isOwnSlashCommand("/secret"), "the project's file has no such name here").toBe(false);
+      workflow(path.join(home, "workflows"));
+      setOwnSlashCommands(readOwnSlashCommands(root, env));
+      const own = await run("/secret NAME");
+      expect(own).toContain("/secret here is your own command");
+      expect(own).toContain("Started background workflow");
+      expect(isOwnSlashCommand("/secret")).toBe(true);
+    } finally {
+      setOwnSlashCommands();
+      for (const dir of [home, root]) rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+    }
+  }, 180_000);
 
   it("REAL round-trip: /tools renders the actual tool inventory via the real chatCommand", async () => {
     const out = await dispatchBackendSlashCommand("/tools", { workspaceRoot: process.cwd(), timeoutMs: 85_000 });

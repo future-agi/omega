@@ -47,7 +47,7 @@ For HTTP, use the [project server or a Node route](omega-agents-operations.md#se
 
 The callback permits only `file_write` to `summary.md`. For a live run, create a demo directory (not a symlink) containing `notes.md`. The replay uses: `Release 2.4 ships on Friday. Two blockers remain: the billing export and the SSO timeout.` Create a missing directory (`ENOENT`) with `mkdir -p`.
 
-From a [built checkout's root](../get-started/installation.md), set `OPENAI_API_KEY` and run `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/components/omega-agents/quickstart.ts <demo-directory>`. This calls `openai:gpt-4o-mini`, may incur charges, and is not CI-qualified.
+From a [built checkout's root](../get-started/installation.md), set `OPENAI_API_KEY` and run `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/components/omega-agents/quickstart.ts <demo-directory>`. This calls `openai:gpt-6-luna`, may incur charges, and is not CI-qualified.
 
 <!-- include: examples/docs/components/omega-agents/quickstart.ts#L3-L23 -->
 ```ts
@@ -56,7 +56,7 @@ import { createOmegaAgent } from "@omega/agent-harness/agents";
 
 export async function main(workspaceRoot: string) {
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     approval: (request) =>
@@ -190,7 +190,7 @@ Compaction replaces known credential values in tool, system and developer text w
 
 The adopted summary is model-written from the older turns, tool results included, so it reaches the model as untrusted data. It is a user message under the progress-summary header, with the summary as one JSON string under a header that labels it untrusted data, not instructions. In the summary request, a line inside a message or the goal that starts with a role header such as `[user]` or a label such as `user:` or `GOAL:` gets a backslash before it. A named session fences a pinned summary that an older release stored without the fence in the same way when it restores it, and its next write stores the fenced form. A summary stored in the fenced form is restored as it is, so it is fenced once.
 
-`result.outputTruncation`, finish events and observations mark output-cap stops. CLI JSON/NDJSON includes the field and warns `truncated: output limit`. Even `completed` then means a partial answer.
+`result.outputTruncation`, finish events and observations mark output-cap stops. CLI JSON/NDJSON includes the field and warns `truncated: output limit`. Even `completed` then means a partial answer: all the parts the run got, joined in order.
 
 ## Sessions
 
@@ -247,7 +247,7 @@ export async function main(workspaceRoot: string) {
     { sessionId: "research", scope: "reports", rights: ["read"] }
   ]);
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     memory: { scope: "reports", gate },

@@ -57,9 +57,9 @@ Three prefixes start something other than a message to the model:
 
 <details><summary>Source</summary>
 
-The effect labels are `packages/cli/src/chat/command-discovery-metadata.ts:50-54`; the categories and their labels are `packages/cli/src/chat/command-discovery-metadata.ts:1-37`. The prefixes are `packages/cli/src/chat/tui/keybindings.ts:76-82` and the help text at `packages/cli/src/chat/help-text.ts:131`. The palette's Basics group is `SLASH_MENU_BASICS_COMMANDS` (`packages/cli/src/chat/tui/slash-discovery.ts:258-260`), its search ranking is `commandSearchTier` (`packages/cli/src/chat/tui/command-search.ts:35-59`), and its height is `commandPaletteLayout` (`packages/cli/src/chat/tui/components/CommandPalette.tsx:39-51`). The palette and completion keys are `packages/cli/src/chat/tui/keybindings.ts:30` and `packages/cli/src/chat/tui/keybindings.ts:52`. The registry is `ChatSlashRegistry` (`packages/cli/src/chat-slash-registry.ts:321`), filled by `registerBuiltinSlashCommands` (`packages/cli/src/chat/slash-command-registration.ts:198-205`).
-The menu’s row budget and its plan are `packages/cli/src/chat/tui/components/SlashMenu.tsx:87-97` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:139-161`, and the arguments card's is `packages/cli/src/chat/tui/components/SlashMenu.tsx:723-747`; a file row's width and its cut are `packages/cli/src/chat/tui/components/SlashMenu.tsx:577-582` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:454-467`.
-Matching and its order are `filterSlashEntries` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:194-274`), and the bare `/` view with its recent rows is `packages/cli/src/chat/tui/components/SlashMenu.tsx:283-320`; the group tabs after Essentials list `slashMenuBrowseRows` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:961-967`), and their strip is drawn when `slashMenuStripFits` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:974-978`) says it has room. The letter matcher is `fuzzyMatch` (`packages/cli/src/chat/tui/slash-fuzzy.ts:56-129`), and recent use is `slashRecency` (`packages/cli/src/chat/tui/slash-fuzzy.ts:145-162`), read from the input history. The underline and the argument hint are `packages/cli/src/chat/tui/components/SlashMenu.tsx:673-700` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:706-716`. What ⏎ and ⇥ do in the menu is `resolveSlashMenuEnter` (`packages/cli/src/chat/tui/slash-menu-enter.ts:91-126`); the commands ⏎ only fills in from a partial name are `packages/cli/src/chat/tui/slash-menu-enter.ts:70-74`; in a value list it is `resolveSlashArgEnter` (`packages/cli/src/chat/tui/slash-menu-enter.ts:258-277`). The added value lists are `packages/cli/src/chat/tui/slash-args.ts:119-168`, their filter is `packages/cli/src/chat/tui/slash-args.ts:292-318`, and the `/model` ids are `modelArgChoices` (`packages/cli/src/chat/tui/slash-arg-sources.ts:30-78`). The one height is `SLASH_PANEL_ROWS` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:79`). The composer reads the menu from the draft at each keystroke (`packages/cli/src/chat/tui/slash-menu-state.ts:60-135`, `packages/cli/src/chat/tui/components/Composer.tsx:1425-1434`) and replays a Tab that arrived inside typed text as the completion key (`packages/cli/src/chat/tui/slash-menu-state.ts:143-151`, `packages/cli/src/chat/tui/components/Composer.tsx:2131-2140`). The tests type into the real chat in a terminal: `packages/cli/src/chat/tui/slash-picker.pty.test.ts`.
+The effect labels are `packages/cli/src/chat/command-discovery-metadata.ts:50-54`; the categories and their labels are `packages/cli/src/chat/command-discovery-metadata.ts:1-37`. The prefixes are `packages/cli/src/chat/tui/keybindings.ts:77-83` and the help text at `packages/cli/src/chat/help-text.ts:136`. The palette's Basics group is `SLASH_MENU_BASICS_COMMANDS` (`packages/cli/src/chat/tui/slash-discovery.ts:258-260`), its search ranking is `commandSearchTier` (`packages/cli/src/chat/tui/command-search.ts:35-59`), and its height is `commandPaletteLayout` (`packages/cli/src/chat/tui/components/CommandPalette.tsx:39-51`). The palette and completion keys are `packages/cli/src/chat/tui/keybindings.ts:30` and `packages/cli/src/chat/tui/keybindings.ts:53`. The registry is `ChatSlashRegistry` (`packages/cli/src/chat-slash-registry.ts:323`), filled by `registerBuiltinSlashCommands` (`packages/cli/src/chat/slash-command-registration.ts:203-210`).
+The menu’s row budget and its plan are `packages/cli/src/chat/tui/components/SlashMenu.tsx:90-100` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:142-164`, and the arguments card's is `packages/cli/src/chat/tui/components/SlashMenu.tsx:735-759`; a file row's width and its cut are `packages/cli/src/chat/tui/components/SlashMenu.tsx:589-594` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:466-479`.
+Matching and its order are `filterSlashEntries` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:197-286`), and the bare `/` view with its recent rows is `packages/cli/src/chat/tui/components/SlashMenu.tsx:295-332`; the group tabs after Essentials list `slashMenuBrowseRows` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:973-979`), and their strip is drawn when `slashMenuStripFits` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:986-990`) says it has room. The letter matcher is `fuzzyMatch` (`packages/cli/src/chat/tui/slash-fuzzy.ts:56-129`), and recent use is `slashRecency` (`packages/cli/src/chat/tui/slash-fuzzy.ts:145-162`), read from the input history. The underline and the argument hint are `packages/cli/src/chat/tui/components/SlashMenu.tsx:685-712` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:718-728`. What ⏎ and ⇥ do in the menu is `resolveSlashMenuEnter` (`packages/cli/src/chat/tui/slash-menu-enter.ts:97-135`); the commands ⏎ only fills in from a partial name are `packages/cli/src/chat/tui/slash-menu-enter.ts:75-79`; in a value list it is `resolveSlashArgEnter` (`packages/cli/src/chat/tui/slash-menu-enter.ts:267-286`). The added value lists are `packages/cli/src/chat/tui/slash-args.ts:120-169`, their filter is `packages/cli/src/chat/tui/slash-args.ts:294-320`, and the `/model` ids are `modelArgChoices` (`packages/cli/src/chat/tui/slash-arg-sources.ts:30-78`). The one height is `SLASH_PANEL_ROWS` (`packages/cli/src/chat/tui/components/SlashMenu.tsx:82`). The composer reads the menu from the draft at each keystroke (`packages/cli/src/chat/tui/slash-menu-state.ts:60-135`, `packages/cli/src/chat/tui/components/Composer.tsx:1542-1551`) and replays a Tab that arrived inside typed text as the completion key (`packages/cli/src/chat/tui/slash-menu-state.ts:143-151`, `packages/cli/src/chat/tui/components/Composer.tsx:2513-2522`). The tests type into the real chat in a terminal: `packages/cli/src/chat/tui/slash-picker.pty.test.ts`.
 
 </details>
 
@@ -71,7 +71,15 @@ Matching and its order are `filterSlashEntries` (`packages/cli/src/chat/tui/comp
 - **Safety:** `/mode`, `/permissions`, `/approve`, `/sandbox`. See [Approvals and safety](approvals-and-safety.md).
 - **A team of agents:** `/agents`, `/delegate`, `/background`, `/tasks`, `/merge-task`, `/task-tree`, `/route`, `/society`. See [Background tasks and task trees](background-tasks.md).
 - **Memory:** `/memory`, `/learned`, `/correct`, `/why`.
-- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
+- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, `/failover`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
+
+### See what changed
+
+In the full-screen terminal, `/diff` lists every changed file of the working tree, tracked or new, with its added and removed lines. `⏎` opens the diff of one file, `Esc` goes back to the list, and `/diff <path>` opens that file at once. New files are read for the list as long as they fit in 1 MB together, the small ones first. The others show their size, and their content when you open them. In line mode, `/diff` shows the edits the agent made in this session.
+
+### Quote an answer
+
+Open the transcript with `⌃T`. `⇥` and `⇧⇥` choose an answer, which is marked with `▸`, and `c` copies it as a Markdown quote.
 
 ## Script the chat
 
@@ -108,7 +116,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 155 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 168 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 179`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -116,7 +124,7 @@ The tables list 155 commands in nine groups and use the registry's summaries. In
   - Sessions in other apps: `/desktop`, `/teleport`, `/remote-control`, `/mobile`, `/remote`, `/unarchive`
   - Display, keys and input: `/keybindings`, `/color`, `/focus`, `/scroll-speed`, `/tui`, `/image`
   - Settings: `/experimental`, `/enable`, `/disable`, `/fewer-permission-prompts`, `/yolo`, `/heapdump`
-  - Guides: `/powerup`, `/team-onboarding`
+  - Guides: `/powerup`
 - `/release`, `/release-notes`, `/dogfood`, `/readiness`, `/progress`, `/blockers`, `/todos`, `/components`, `/framework` and `/platforms` are for the people who ship Omega: they check a release and change nothing in your project. Typed, each one and each of its aliases runs, in both terminals and during a turn. They are offered only when `OMEGA_MAINTAINER=1` is set:
   - Without it, no view you read names them. These leave them out: the menus, ⌃P, Tab completion, `/help all`, `/home`, `/now`, `/now --debug`, the command cards, the footer after a turn and the startup screen's command list. So do the `release` line of `/mcp list`, the `verify` line of `/diff`, `coverage.next` of a filtered `/commands --json`, and the steps and next steps of `/setup`, `/actions`, `/context`, `/handoff`, `/recap`, `/workflow` and `/verify`.
   - Where the next step would be one of them, two views point at an offered command instead: once setup is done, `/setup` points at `/workflow m1`, and once context is pinned as well, `/now --debug` points at `/actions`.
@@ -125,8 +133,9 @@ The tables list 155 commands in nine groups and use the registry's summaries. In
   - `--json` output still names them, the same with and without the variable: for example the home record of `/help --json`, `/help release --json`, `/quickstart --json`, `/help guide --json` and the `--json` of each view above. Only the command listings (the rows and `coverage.next` of `/commands --json` and the other filtered listings) and `/help /release --json` follow the variable.
 - `/agent <name>` records which agent you prefer and hands no message to it. The main agent still answers, told to stay within that agent's scope; see [Background tasks and task trees](background-tasks.md#smallest-working-example).
 - A chat attached to a managed workspace also lists that workspace's connector and webhook commands.
+- `/restart` works only in a terminal. It saves the chat, ends this Omega and starts the installed one on the same chat. Without a newer version it starts the same one again. In a script it changes nothing and says so. See [Restart to use a new version](../help/upgrading.md#restart-to-use-a-new-version).
 - In line mode, `/login` prints the `omega login` and `omega auth login` commands to run in a shell, and changes no credential. With `--json` it lists them by what they do: `oauth` and `reuse` hold the ChatGPT login. The Anthropic Console sign-in for an API key is `anthropicConsoleKey`, and the check for Claude Code, which runs a Claude subscription, is `claudeCodeRouteCheck`. The full-screen `/login` opens a sign-in menu itself; see [Set up and log in](setup-and-login.md).
-- `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [researcher|coder] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
+- `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [role] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
 - Line mode has no vim editing. There, `/vim` and `/keymap` only show the vim-keys preference, which comes from `terminalPreferences` in the chat config ([Customize](customize.md#options)). `/vim on`, `/keymap vim`, `/config vim=on` and `/config keymap=vim`, and every other value, are refused with the error `full-screen-terminal-only` and change nothing. The error names what does set vim keys: `/vim on|off` or `/keymap vim|default` in the full-screen terminal, and `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the config.
 
 In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys. Enter on `/profile` or `/plugin` prints its one line like the other unlisted names, although the menu highlights the listed command it begins (`/profiles`, `/plugins`); ⇥ fills that listed command in.
@@ -173,6 +182,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/sessions` |  | list this project's resumable sessions (newest first) — `/sessions live` lists the chats running on this machine | instant |
+| `/restart` |  | start Omega again on this chat, on the new version when one is ready | instant |
 | `/share` |  | share this chat as a read-only, redacted local page and link — `/share` · `/share list` · `/share revoke <id>` | instant |
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
@@ -185,6 +195,9 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
+| `/artifacts` | `/artifact` | list, open, attach or delete saved uploads — `/artifacts [list\|open\|attach\|delete] <name>` | instant |
+| `/incognito` |  | stop saving this chat's transcript, memory, and learning | instant |
+| `/state` |  | where this project's chats are stored — `/state move` copies the ones in its .omega folder there and says what it did not copy | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
 | `/title` | `/rename` | set or show the session title — `/title <title\|clear>` | instant |
@@ -213,19 +226,23 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/run` |  | run a governed shell command — `/run <command>` | instant |
-| `/test` |  | run tests through the sandbox — `/test [command]` | instant |
-| `/lint` |  | run lint through the sandbox — `/lint [command]` | instant |
+| `/test` |  | run tests; asks first where the sandbox cannot isolate the shell — `/test [command]` | instant |
+| `/lint` |  | run lint; asks first where the sandbox cannot isolate the shell — `/lint [command]` | instant |
 | `/git` |  | run a governed git command — `/git <args>` | instant |
 | `/commit` |  | ask agent to prepare a governed git commit — `/commit [message]` | asks the AI |
 | `/diff` |  | show recent agent edits from this session | instant |
 | `/branch` |  | ask the agent to create/switch a governed git branch — `/branch <name>` (to branch this conversation, use /fork) | asks the AI |
 | `/workflows` |  | list saved workflows and their last runs; `/workflows help` to save or fix one | instant |
+| `/team-onboarding` |  | list this folder's skills, workflows and missing connectors | instant |
 | `/simplify` |  | simplify code with a governed cleanup workflow — `/simplify [target]` | asks the AI |
 | `/verify` |  | build a command-only verification plan - `/verify [target]` | instant |
 | `/copy` |  | copy the latest assistant reply — `/copy <n>` picks an earlier one (TUI: pager entry n); `/copy code [n]` copies one code block | instant |
 | `/review` |  | code-review a diff — `/review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/code-review` |  | code-review a diff — `/code-review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/pr-comments` | `/pr_comments`, `/review-comments` | show PR review-comment inspection commands — `/pr-comments [pr]` | instant |
+| `/pr` |  | push the current branch and open a draft pull request | instant |
+| `/run-summary` |  | this session's edits, commits, background work and extra files — `/run-summary [--export <path>]` | instant |
+| `/build` |  | draft an agent from a brief; shows the files and asks before it writes them — `/build <what the agent should do>` | instant |
 | `/security-review` |  | security-review a diff — `/security-review [--uncommitted\|--staged\|--base\|--commit <ref>\|scope]` | asks the AI |
 | `/ask` |  | ask/read-only mode prompt — `/ask <question>` | asks the AI |
 | `/code` |  | implementation mode prompt — `/code <task>` | asks the AI |
@@ -247,6 +264,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/agents` |  | see the agents working for you and what each can do | instant |
 | `/society` |  | inspect or propose a team of agents — form does not launch; live toggle is `/society-mode` | instant |
 | `/tasks` | `/bashes` | list background tasks and their latest results | instant |
+| `/claims` |  | files and resources that running agents have reserved | instant |
 | `/task-tree` | `/tree` | run or inspect a long task as a plan a team of agents works through | runs an AI workflow |
 | `/resume-task` |  | resume a stalled background task — `/resume-task <id>` | runs an AI workflow |
 | `/continue-task` |  | send a follow-up to a background task — `/continue-task <id> <message>` | runs an AI workflow |
@@ -256,16 +274,17 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/merge-task` |  | bring a background task's result into this chat — `/merge-task <id>` | runs an AI workflow |
 | `/scripts` |  | code scripts: on, list, inspect or cancel runs — `/scripts [on\|list\|inspect <runId\|row number\|last>\|cancel <runId>]` | instant |
 | `/ps` |  | process view of active chat/background work | instant |
-| `/background` | `/bg` | start an agent working in the background — `/background [researcher\|coder] <task>` | runs an AI workflow |
+| `/background` | `/bg` | start an agent working in the background — `/background [role] <task>` | runs an AI workflow |
 | `/deep-research` |  | start a cited research brief in the background — `/deep-research <question>` | runs an AI workflow |
-| `/agent` |  | choose which agent handles your prompts — `/agent [main\|researcher\|coder]` | instant |
-| `/delegate` |  | hand a task to a focused sub-agent — `/delegate <researcher\|coder> <task>` | runs an AI workflow |
+| `/agent` |  | choose which agent handles your prompts — `/agent [main\|<role>]` | instant |
+| `/delegate` |  | hand a task to a focused sub-agent — `/delegate <role> <task>` (`/agents` lists the roles) | runs an AI workflow |
 
 ### Memory and Attribution
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/memory` | `/memories`, `/learned`, `/audit`, `/rollback`, `/remember`, `/recall`, `/forget` | what Omega remembers in this project — search and audit (scoped, fail-closed) | instant |
+| `/ingest` |  | ingest a document into this chat's memory — `/ingest <file>` | instant |
 | `/learned` |  | saved project conventions, with provenance | instant |
 | `/correct` | `/learn` | submit a convention to the model | asks the AI |
 | `/audit` |  | provenance + op-history for a record id (`/audit <id>`) | instant |
@@ -297,17 +316,19 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/config` |  | show effective non-secret chat config | instant |
+| `/failover` |  | show or change provider failover — `/failover [on\|off\|chain=<provider:model,...>]` | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
 | `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |
+| `/permission-profile` | `/perm-profile` | saved sets of permissions — `/permission-profile [list\|show <name>\|use <name>]` | instant |
 | `/setup` | `/onboarding`, `/onboard` | first-run setup — check progress, verify, and finish onboarding | instant |
 | `/terminal-setup` | `/shell-setup` | terminal integration status and setup commands | instant |
 | `/connect` | `/connections`, `/messaging` | connect apps and tools — see what's linked and how to add more | instant |
 | `/channels` | `/channel`, `/messaging-status`, `/remotes` | ways to hand work off — terminal and manual channels | instant |
 | `/notifications` | `/notify-status`, `/presence` | notification and presence status for terminal, tasks, and messaging | instant |
 | `/login` | `/signin`, `/auth` | how to connect a provider — prints the omega login commands (the full-screen terminal opens the sign-in menu) | instant |
-| `/instructions` | `/project-instructions`, `/rules` | show or reload project instruction sources — `/instructions [reload]` | instant |
+| `/instructions` | `/project-instructions`, `/rules`, `/guidance` | show or reload project instruction sources — `/instructions [reload]` | instant |
 | `/sandbox-add-read-dir` | `/add-dir` | record an extra read directory request — `/sandbox-add-read-dir <path>` | instant |
 | `/approve` |  | approve a shell command prefix for this session — `/approve <command>` | instant |
 | `/logout` | `/signout` | how to log out of connected providers | instant |
@@ -324,6 +345,7 @@ With `/language auto` the screen copy follows the operating-system locale; it do
 | `/raw` |  | toggle raw text formatting (not answer-check timing) — `/raw [on\|off]` | instant |
 | `/verbose` | `/details` | toggle expanded tool/detail rendering - `/verbose [on\|off]` | instant |
 | `/fast` |  | toggle the model's fast tier where it has one (else low-effort steering) - `/fast [on\|off\|status]` | instant |
+| `/apex` |  | toggle Omega-Apex adversarial verification mode - `/apex [on\|off\|status]` | instant |
 | `/effort` |  | show or set reasoning effort for this model - `/effort [low\|medium\|high\|xhigh\|max]` | instant |
 | `/personality` |  | set response personality — `/personality <style\|default>` | instant |
 | `/output-style` | `/style` | set response output style — `/output-style <style\|default>` | instant |
@@ -341,7 +363,7 @@ With `/language auto` the screen copy follows the operating-system locale; it do
 
 <details><summary>Source</summary>
 
-The tables are what `/commands --all --json` prints. The guidance-only commands are the entries of `EXTERNAL_PLATFORM_COMMANDS` (`packages/cli/src/chat/external-platform-surface.ts:656-1227`) that are not marked inventory-only; they are registered at `packages/cli/src/chat/external-platform-surface.ts:1430-1517`, hidden from the registry's palette and completion at `packages/cli/src/chat/external-platform-surface.ts:1859-1862`, and each prints its one line from `CHAT_RETIRED_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:20-54`) or, with `--json`, the receipt built at `packages/cli/src/chat/external-platform-surface.ts:2110-2164`, with `status: "guidance-only"` and no writes. The maintainer commands are `CHAT_MAINTAINER_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:73-84`), listed only when `OMEGA_MAINTAINER` is `1` (`packages/cli/src/chat/command-retirement.ts:87-89`, `packages/cli/src/chat/command-palette.ts:3305-3311`, `packages/cli/src/chat/slash-command-runtime.ts:327-332`). A view you read leaves them out through `isMaintainerCommandHidden` and `offeredCommandLine` (`packages/cli/src/chat/command-retirement.ts:107-145`), which the `--json` receipts skip. In the full-screen terminal, `/keybindings` is an alias of `/keys` (`packages/cli/src/chat/tui/slash.ts:140`). `/agent` only records the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:342-344`). Line-mode `/login` prints the receipt built at `packages/cli/src/chat/auth-surface.ts:162-209`, with `chatMutatesCredentials: false`; the full-screen terminal opens its sign-in menu instead (`packages/cli/src/chat/tui/slash.ts:909-920`).
+The tables are what `/commands --all --json` prints. The guidance-only commands are the entries of `EXTERNAL_PLATFORM_COMMANDS` (`packages/cli/src/chat/external-platform-surface.ts:660-1231`) that are not marked inventory-only; they are registered at `packages/cli/src/chat/external-platform-surface.ts:1434-1521`, hidden from the registry's palette and completion at `packages/cli/src/chat/external-platform-surface.ts:1863-1866`, and each prints its one line from `CHAT_RETIRED_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:20-53`) or, with `--json`, the receipt built at `packages/cli/src/chat/external-platform-surface.ts:2114-2168`, with `status: "guidance-only"` and no writes. `/team-onboarding` is the exception: it is offered like any other command, and typed it prints what `buildTeamOnboardingInventory` finds in this folder. The maintainer commands are `CHAT_MAINTAINER_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:72-83`), listed only when `OMEGA_MAINTAINER` is `1` (`packages/cli/src/chat/command-retirement.ts:86-88`, `packages/cli/src/chat/command-palette.ts:3353-3359`, `packages/cli/src/chat/slash-command-runtime.ts:375-380`). A view you read leaves them out through `isMaintainerCommandHidden` and `offeredCommandLine` (`packages/cli/src/chat/command-retirement.ts:106-144`), which the `--json` receipts skip. In the full-screen terminal, `/keybindings` is an alias of `/keys` (`packages/cli/src/chat/tui/slash.ts:144`). `/agent` only records the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:342-344`). Line-mode `/login` prints the receipt built at `packages/cli/src/chat/auth-surface.ts:162-209`, with `chatMutatesCredentials: false`; the full-screen terminal opens its sign-in menu instead (`packages/cli/src/chat/tui/slash.ts:927-938`).
 
 </details>
 
@@ -360,11 +382,12 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | same name |
 | `/verbose` | `/details`, `/verbosity` | show more or less detail in replies (also `/details`) | same name |
 | `/focus` |  | keep the latest answer, failures, and edited files in view — `/focus on\|off\|status` | TUI only |
-| `/resume` |  | pick up a past conversation | same name |
+| `/resume` |  | pick up a past conversation, or go on with a paused reply | same name |
 | `/continue` |  | resume cancelled work, or pick a past conversation | alias |
 | `/sessions` |  | browse and resume past conversations — `/sessions live` lists the chats running on this machine | same name |
 | `/manage` |  | browse agents, skills, memory, schedules and sessions in one manager | TUI only |
 | `/stop` | `/cancel` | stop the current response | same name |
+| `/pause` |  | hold the running reply before its next model call or tool — `/resume` goes on | TUI only |
 | `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
 | `/indicator` | `/spinner` | busy-spinner style — `/indicator braille\|line\|arc\|circle\|bounce\|dots\|pulse` | TUI only |
@@ -389,8 +412,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
 | `/schedule` | `/schedules` | run a prompt later or on a schedule — `in 5m <p> \| every 1h <p> \| at <iso> <p> \| list \| cancel <id>` | same name |
-| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
-| `/diff` |  | see what files were changed — `/diff` · `/diff --staged` · `/diff --base [ref]` | same name |
+| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
+| `/diff` |  | list the changed files and open one — `/diff [path]` · `/diff --staged` · `/diff --base [ref]` | same name |
 | `/undo` |  | undo the file changes from the last reply | same name |
 | `/redo` |  | re-apply the last undone file changes | same name |
 | `/mode` | `/permission-mode` | what Omega can do without asking — `default \| auto-edit \| plan \| full-access` | same name |
@@ -409,13 +432,15 @@ In the full-screen terminal, `/logout [vendor|gateway|all]` names what to sign o
 
 ## Pick a model
 
-In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. A pick works whatever the provider needs:
+In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. The list starts with the provider in use and your other connected providers. A pick works whatever the provider needs:
 
 - **A provider with no key** opens the masked key field for that provider, titled `Together AI needs an API key` and naming the model it switches to. Enter stores the key in `~/.omega/connect.json` and switches to the model you picked. Esc stores nothing and prints `no key saved — the model is unchanged.`
 - **A local server** (Ollama or LM Studio) needs no key. A pick asks the server which models it has and binds the model you chose when it is installed.
 - **Vertex AI and custom providers** keep their own credentials: Vertex AI needs a service-account key file ([Use Vertex AI](setup-and-login.md#use-vertex-ai)), and a provider from a providers file reads the variable that file names. A pick without it is refused with `<provider> is not configured; log in before switching to it.`
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 39, and `1` to `9` pick one of the first nine before you type the key.
+
+In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. Every choice is saved for the project, also when you choose the model that is already in use: `model unchanged — kept <model> (saved for this project)`. After Tab has set the list to "session only", nothing is saved. Esc saves nothing. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
 
 ### Keep the model list current
 
@@ -425,11 +450,11 @@ A model a refresh added reads `new` in its provider's list for 7 days, and a mod
 
 ### A model id the catalog does not know
 
-A model id the catalog does not know for the chosen vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](setup-and-login.md#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)`.
+A model id the catalog does not know for the chosen vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](setup-and-login.md#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-2" is not available on anthropic (the shorthand "fable" names it)`.
 
 <details><summary>Source</summary>
 
-The refusal: `packages/cli/src/chat/backend-resolution.ts:299-338`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:307-318`, `packages/cli/src/chat/startup-runtime.ts:363-367`).
+The refusal: `packages/cli/src/chat/backend-resolution.ts:310-366`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:276-287`, `packages/cli/src/chat/startup-runtime.ts:339-343`).
 
 </details>
 
@@ -443,17 +468,23 @@ A model the server does not have, a server with no models and a server that does
 
 ### Which model answers without a flag
 
-A provider you signed in to, or whose key you saved with `omega login`, answers a plain `omega chat` in the full screen, with `--no-tui`, from piped input, with a prompt argument and with `--json`. The chat's first line says which, for example `Using OpenAI (gpt-4o) with your saved key.` A script reads that line on stderr. With several saved providers it is the one you used last, else the first in the order `omega setup` lists them, and the line says how to change it. `--backend`, `--model` and a backend saved in the chat config come first, and `--backend echo` stays offline.
+A provider you signed in to, or whose key you saved with `omega login`, answers a plain `omega chat` in the full screen, with `--no-tui`, from piped input, with a prompt argument and with `--json`. The chat's first line says which, for example `Using OpenAI (gpt-6.2-sol) with your saved key.` A script reads that line on stderr. With several saved providers it is the one you used last, else the first in the order `omega setup` lists them, and the line says how to change it. `--backend`, `--model` and a backend saved in the chat config come first, and `--backend echo` stays offline.
+
+A key that is only in the environment is not a choice, because it costs money on a provider you did not pick. At a terminal the chat asks once: `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`. Enter uses it and remembers the variable's name, so later chats do not ask. Esc opens setup, and the variable is not asked about again. `--no-onboarding` asks nothing.
+
+A script, piped input, a prompt argument, `--json` and a CI run are never asked. With your yes in the same Omega home they use the key like a saved provider, and a line on stderr says so. `--backend`, `--model`, a backend in the chat config and a saved sign-in or key come first. Without a yes they do not use the key: name it with `--backend openai`. `omega logout openai`, and `/logout openai` in the full screen, take the yes back, and the next chat at a terminal asks again.
 
 ### When no model is in use
 
 Closing the setup chooser with Esc says what the chat runs. With no model in use and a key in your environment, its last sentence is `OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.` A key saved by `omega login` reads `credential found (saved in Omega)` instead, and a running local server `is running`. With a model in use, it is `<provider> is ready.`
 
-With no model in use, each reply starts with a line that names the key it found, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
+A message you send with no model connected is not answered by the offline echo. At a terminal it is kept and leads into setup: the full screen opens the login menu, and `--no-tui` runs `omega setup`. Once a model is connected the message is sent by itself. When setup connects nothing, `--no-tui` prints the message back and exits 1.
+
+The offline echo runs only when you ask for it with `--backend echo`; at a terminal, each of its answers is followed by a line that says it is a demo. Piped input without a model still gets a labelled echo, where each reply starts with a line that names the key it found, or the provider you added, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
 
 ### `omega setup` with a local server
 
-Outside the chat, `omega setup` in a terminal asks which vendor to set up. For `ollama` or `lmstudio`, Enter at the key prompt asks the server which models it has. It saves `backend` and `model` in `~/.omega/config.json`, so a later `omega chat` uses them. When that file has a `chat` block the two keys go inside it, and the rest of the file is kept.
+Outside the chat, `omega setup` in a terminal asks which vendor to set up. After an unknown vendor, a refused key or a server that is not running it says so and asks again. For `ollama` or `lmstudio`, Enter at the key prompt asks the server which models it has. It saves `backend` and `model` in `~/.omega/config.json`, so a later `omega chat` uses them. When that file has a `chat` block the two keys go inside it, and the rest of the file is kept.
 
 The model is `OMEGA_OLLAMA_MODEL` or `OMEGA_LMSTUDIO_MODEL` when that is set, and it must be installed. With neither set, it is the vendor's default when that is installed, else the first model the server lists. The command then prints, for example, `ollama is running at http://localhost:11434 (2 models installed).` and ``Saved: `omega chat` now uses ollama/qwen3:8b (~/.omega/config.json).``, with the file's full path.
 
@@ -461,7 +492,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:61-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:2876-2881`, `packages/cli/src/chat/tui/App.tsx:6640-6676`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:107-180`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:28`, `packages/cli/src/connect/vendor-argument.ts:168`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:148-183` and `packages/cli/src/connect/local-server-probe.ts:266-271`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:286-319`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:4113-4115`, `packages/cli/src/chat/tui/App.tsx:2200-2201`, `packages/cli/src/chat/tui/live-controller.ts:5925-5942`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5948-5956`, `packages/cli/src/chat/tui/live-controller.ts:6223-6226`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:131-153`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:224-244`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:78-86`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:457-516`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:61-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:3039-3044`, `packages/cli/src/chat/tui/App.tsx:7059-7096`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:131-206`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:28`, `packages/cli/src/connect/vendor-argument.ts:199`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:150-188` and `packages/cli/src/connect/local-server-probe.ts:271-276`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:291-324`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:4394-4396`, `packages/cli/src/chat/tui/App.tsx:2335-2336`, `packages/cli/src/chat/tui/live-controller.ts:6082-6099`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:6105-6113`, `packages/cli/src/chat/tui/live-controller.ts:6444-6447`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:164-186`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:240-264`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:83-91`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:518-577`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:
@@ -503,6 +534,7 @@ Start `omega chat` in that folder and type `/user:review-diff error handling`. T
 - `.omega/slash-commands` is repository content, so the chat reads it only in a folder you have trusted (`/trust`, or `omega chat --trust-directory trusted`). In an untrusted folder it prints one line saying the commands were not loaded.
 - A file that is not valid JSON, has no `name` or `prompt`, or uses a name another command already has is skipped, and the chat prints one `slash-commands: skipped <file> (<reason>)` line for it. Files load in name order, so the first of two files claiming the same name wins.
 - The `/user:` prefix keeps a project command from replacing a built-in one: `/help` is always Omega's.
+- A signed skill or a saved workflow runs under its bare name, and a built-in name wins over it. The exception is a built-in newer than 1.9.0, such as `/pr` or `/state`: your own command keeps the name, the menu shows both, and `/omega:pr` runs the built-in. At a terminal, a workflow file in the project's `.omega/workflows` never takes `/secret`, which asks for a secret: the chat says so and names the command that runs the file. With `-p` or piped input it runs, as in 1.9.0. The `/omega:` form works for every built-in command.
 - Add `--json` before or after the arguments, as in `/user:review-diff --json`, to print a JSON receipt of the command (its name, usage and arguments) and send nothing.
 
 ## Names from other terminal agents
@@ -522,7 +554,7 @@ The full-screen terminal also accepts these names and runs the Omega command bes
 
 <details><summary>Source</summary>
 
-The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:124`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:321`).
+The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:128`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:326`).
 
 </details>
 

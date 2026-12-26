@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./agent-loop.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 export const ANSWER = "Order 42 has shipped and should arrive on Friday.";
 
 /** The two model calls of the run: the first asks for the tool, the second answers. */

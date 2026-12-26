@@ -78,6 +78,17 @@ describe("omega run says what ran and where to go next (walk 2 S4)", { timeout: 
     expect(r.stderr).not.toContain("This folder has");
   });
 
+  it("omega run in a folder that is no agent project: the error ends with how to create one, and with chat", async () => {
+    process.chdir(tmp);
+    const r = await runCli(["run"]);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toBe(
+      "omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spec <file> (default omega.agent.json). " +
+        "This folder has no agent project. To create one, type: omega init my-agent. To chat without one, type: omega chat\n"
+    );
+  });
+
   it("--durable: stdout names the run id as before, and the Studio line is not added", async () => {
     await demoProject();
     const r = await runCli(["run", "--spec", "omega.agent.json", "--input", "hi", "--durable"]);

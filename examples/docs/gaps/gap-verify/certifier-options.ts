@@ -9,7 +9,7 @@ import {
   type TaskNode
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const provider = createProviderFromModel(model);
   const timeouts: (number | undefined)[] = [];
   const execute: ExecutePort = async (_script, opts) => {

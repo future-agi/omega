@@ -146,9 +146,10 @@ export class ChatPlanParseError extends Error {
  * there is no fence, fall back to the outermost `{ … }` span. Returns the raw JSON text or `undefined`.
  */
 function extractPlanJson(text: string): string | undefined {
-  const fence = text.match(/```(?:json)?\s*\n?([\s\S]*?)```/i);
-  if (fence && fence[1] !== undefined) {
-    const inner = fence[1].trim();
+  const open = text.indexOf("```");
+  const close = open === -1 ? -1 : text.indexOf("```", open + 3);
+  if (close !== -1) {
+    const inner = text.slice(open + 3, close).replace(/^json/i, "").trim();
     if (inner.length > 0) {
       return inner;
     }

@@ -249,7 +249,7 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     }
   }
 
-  const trimmed = normalizeWhitespace(record.content).replace(/[.!?]+$/, "");
+  const trimmed = normalizeWhitespace(record.content).replace(/(?<![.!?])[.!?]+$/, "");
   if (trimmed.length === 0) {
     return undefined;
   }
@@ -428,8 +428,8 @@ export function detectPlainLanguageContradictions(
             kind: explicitSupersession ? "supersession" : "contradiction",
             explicitSupersession,
             reason: explicitSupersession
-              ? `Superseding update for "${claimKey}": "${newerClaim.value.slice(0, 60)}" replaces "${olderClaim.value.slice(0, 60)}"`
-              : `Conflicting values for "${claimKey}": "${olderClaim.value.slice(0, 60)}" vs "${newerClaim.value.slice(0, 60)}"`
+              ? `Superseding update for "${claimKey}": "${textStart(newerClaim.value, 60)}" replaces "${textStart(olderClaim.value, 60)}"`
+              : `Conflicting values for "${claimKey}": "${textStart(olderClaim.value, 60)}" vs "${textStart(newerClaim.value, 60)}"`
           });
           keyFindings += 1;
         }
@@ -470,7 +470,7 @@ export function detectPlainLanguageContradictions(
             subject: `${subject}::${newer.claim.relation}`,
             kind: "supersession",
             explicitSupersession: true,
-            reason: `Superseding update for "${subject}": "${newer.claim.value.slice(0, 60)}" replaces "${older.claim.value.slice(0, 60)}"`
+            reason: `Superseding update for "${subject}": "${textStart(newer.claim.value, 60)}" replaces "${textStart(older.claim.value, 60)}"`
           });
         }
       }
@@ -549,3 +549,4 @@ export function detectPlainLanguageContradictions(
 
   return findings;
 }
+import { textStart } from "./internal/whole-text.js";

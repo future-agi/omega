@@ -43,6 +43,8 @@ export interface TrayEntry {
   readonly reason?: string;
   /** Background-lane attention; activity/shell/MCP rows leave this absent. */
   readonly attention?: LaneAttention;
+  /** The source says how the work ended: a running row that is gone is dropped, never taken as done. */
+  readonly reportsEnd?: true;
 }
 
 export interface TrayAttentionCounts {
@@ -68,9 +70,10 @@ function startedAt(iso: string | undefined, fallback: number): number {
 }
 
 /**
- * The process rows the tray watches, as entries. Background lanes and controller shells while they
- * run; an MCP server only while it is starting or restarting. A lane's final status is kept so the
- * tray can show ✓/✗/↻ when it stops.
+ * The process rows the tray watches, as entries. Background lanes and shells; an MCP server only while
+ * it is starting or restarting. A lane's or a background shell's final status is kept so the tray can
+ * show ✓/✗/↻ when it stops. A shell that ended well is done, and so is one that vanishes, unless its
+ * source reports how it ends (`reportsEnd`).
  */
 export function trayEntriesFromProcesses(
   processes: readonly RunningProcess[],
@@ -87,15 +90,18 @@ export function trayEntriesFromProcesses(
         since: startedAt(p.startedAt, now),
         status: p.status,
         ...(p.attention !== undefined ? { attention: p.attention } : {}),
+        ...(p.ended !== undefined ? { reason: p.ended } : {}),
       });
-    } else if (p.kind === "shell" && p.status === "running") {
+    } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined || p.reportsEnd === true)) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
-        ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
+        ...(p.output !== undefined && p.status === "running" ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
-        status: "running",
+        status: p.status,
+        ...(p.status !== "running" && p.ended !== undefined ? { reason: p.ended } : {}),
+        ...(p.reportsEnd === true ? { reportsEnd: true as const } : {}),
       });
     } else if (p.kind === "mcp" && p.status === "running" && MCP_CONNECTING.test(p.detail ?? "")) {
       out.push({
@@ -126,8 +132,9 @@ function sameAttention(a: TrayAttentionCounts | undefined, b: TrayAttentionCount
 
 /**
  * Fold the latest observation into the tray. `observed` is every entry a source reports right now,
- * running or finished. A row that was running and is now finished, or gone, lingers as finished; a
- * finished row nobody saw running (an old lane on a fresh session) is not shown at all.
+ * running or finished. A row that was running and is now finished, or gone, lingers as finished (a gone
+ * row whose source reports how work ends just leaves: its outcome is not known); a finished row nobody
+ * saw running (an old lane on a fresh session) is not shown at all.
  */
 export function advanceTray(
   prev: TrayState,
@@ -158,6 +165,7 @@ export function advanceTray(
   for (const earlier of prev.entries) {
     if (seen.has(earlier.id)) continue;
     if (earlier.status === "running") {
+      if (earlier.reportsEnd === true) continue;
       // It vanished while running: it finished (a shell exits, an MCP server finishes connecting).
       next.push({ ...earlier, status: "done", endedAt: now });
     } else if (earlier.endedAt !== undefined && now - earlier.endedAt < TRAY_LINGER_MS) {
@@ -253,19 +261,26 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
   const shown = ordered.slice(0, TRAY_MAX_ROWS);
   const width = Math.max(20, Math.floor(columns) - 1);
   const rows = shown.map((e): TrayRowView => {
+    // Work somebody stopped did not fail.
+    const stopped = e.status === "failed" && e.reason === "stopped";
+    // Nor did one that was refused or declined.
+    const notRun = e.kind === "shell" && e.status === "failed" && e.reason === "did not run";
     const time =
       e.status === "running"
         ? formatActivityElapsed(now - e.since)
-        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+        : notRun ? "did not run" : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : stopped ? "stopped" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
-    const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
+    const reason = e.status === "failed" && e.reason !== undefined && !stopped && !notRun && e.reason !== "failed" ? ` — ${plainLine(e.reason)}` : "";
+    const output = e.kind === "shell" && e.detail !== undefined ? ` · ${e.detail}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;
+    // A long command line gives way to how it ended.
+    const room = Math.max(6, free - [...reason].length);
     return {
       id: e.id,
       glyph: glyphFor(e.status),
       tone: e.status,
       tag: tag.trim().length > 0 ? tag : "",
-      text: clipCells(`${e.label}${reason}`, Math.max(6, free)),
+      text: clipCells(`${clipCells(`${e.label}${output}`, room)}${reason}`, Math.max(6, free)),
       time,
     };
   });

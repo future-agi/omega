@@ -55,7 +55,7 @@ export function createDesk(provider: ModelProvider) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const desk = createDesk(provider);
   const result = await desk.run("triage", "Where is my order A-1043?", { maxHandoffs: 1 });

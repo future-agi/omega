@@ -139,7 +139,9 @@ function approvalPolicyCases(group: "commandApproval"): Record<string, FieldCase
 function antiLeakCases(): Record<string, FieldCase> {
   const empty = { antiLeak: {} };
   const guarded = { antiLeak: { readOnlyPaths: [INHERITED_CWD] } };
+  const closed = { antiLeak: { forbiddenNames: [PROBE_NAME] } };
   return {
+    allowedReads: { poison: () => [PROBE_NAME], setup: closed },
     commandMutationExemptPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     commandMutationMetadataOnlyPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"], setup: empty },
@@ -148,6 +150,7 @@ function antiLeakCases(): Record<string, FieldCase> {
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
     protectIgnoredPaths: { poison: () => true, setup: empty },
     readOnlyNames: { poison: () => [PROBE_NAME], setup: empty },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: closed },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
   };
 }
@@ -375,6 +378,9 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       baseDir: { poison: () => fixture.other },
       files: { poison: () => ({ "INHERITED.txt": "inherited" }) },
       fileModes: { poison: () => ({ "INHERITED.txt": 0o777 }) },
+      directoryModes: { poison: () => ({ "inherited": 0o777 }) },
+      modifiedTimes: { poison: () => ({ "INHERITED.txt": 0 }) },
+      links: { poison: () => ({ "inherited-link": "INHERITED.txt" }) },
       label: { poison: () => "inherited-label" },
       ownershipScope: { poison: () => "inherited-scope" },
       prefix: { poison: () => "inherited-prefix-" }
@@ -421,6 +427,9 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       baseDir: { poison: () => fixture.other },
       files: { poison: () => ({ "INHERITED.txt": "inherited" }) },
       fileModes: { poison: () => ({ "INHERITED.txt": 0o777 }) },
+      directoryModes: { poison: () => ({ "inherited": 0o777 }) },
+      modifiedTimes: { poison: () => ({ "INHERITED.txt": 0 }) },
+      links: { poison: () => ({ "inherited-link": "INHERITED.txt" }) },
       label: { poison: () => "inherited-label" },
       ownershipScope: { poison: () => "inherited-scope" },
       prefix: { poison: () => "inherited-prefix-" }
@@ -448,6 +457,9 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       baseDir: { poison: () => fixture.other },
       files: { poison: () => ({ "INHERITED.txt": "inherited" }) },
       fileModes: { poison: () => ({ "INHERITED.txt": 0o777 }) },
+      directoryModes: { poison: () => ({ "inherited": 0o777 }) },
+      modifiedTimes: { poison: () => ({ "INHERITED.txt": 0 }) },
+      links: { poison: () => ({ "inherited-link": "INHERITED.txt" }) },
       label: { poison: () => "inherited-label" },
       ownershipScope: { poison: () => "inherited-scope" },
       prefix: { poison: () => "inherited-prefix-" }
@@ -835,6 +847,7 @@ function dumpCase(name: string, outcome: { clean: unknown; polluted: unknown; re
  */
 const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>> = {
   files: {
+    allowedReads: { poison: () => [PROBE_NAME], setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     commandMutationExemptPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
@@ -843,9 +856,11 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
     protectIgnoredPaths: { poison: () => true },
     readOnlyNames: { poison: () => [DOCKER_WRITE_TARGET] },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
   },
   staging: {
+    allowedReads: { poison: () => [PROBE_NAME], setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     commandMutationExemptPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
@@ -854,6 +869,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
     protectIgnoredPaths: { poison: () => true },
     readOnlyNames: { poison: () => [PROBE_NAME] },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     readOnlyPaths: { poison: () => [PROBE_NAME] }
   }
 };

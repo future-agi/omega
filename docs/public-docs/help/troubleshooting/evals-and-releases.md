@@ -39,7 +39,7 @@ output.contains: Output contained 0/1 expected text fragment(s). Missing expecte
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:8725-8744`, `packages/cli/src/cli-main.ts:8670-8680`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
+Text output (`packages/cli/src/cli-main.ts:8819-8838`, `packages/cli/src/cli-main.ts:8764-8774`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
 
 </details>
 
@@ -131,7 +131,7 @@ output.exact requires string param: text
 
 <details><summary>Source</summary>
 
-`requiredStringParam` (`packages/core/src/evals.ts:1414-1420`).
+`requiredStringParam` (`packages/core/src/evals.ts:1423-1429`).
 
 </details>
 
@@ -224,6 +224,7 @@ Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs
 $ omega eval --spec tooled.agent.json --suite summarizer.eval.json
 Agent contract blocked:
 $.tools[0]: No tool is registered for 'search_docs'.
+Next: declare these tools in omega.capabilities.json next to the agent spec, as omega init does, or take them out of "tools" in the spec.
 (exit status 1)
 
 $ omega contract --spec tooled.agent.json

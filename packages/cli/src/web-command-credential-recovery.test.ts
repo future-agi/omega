@@ -56,9 +56,8 @@ describe("omega web — credential recovery", () => {
 
     const io = loginIo();
     expect(await loginCommand(["cohere", "--api-key"], io)).toBe(2);
-    expect(io.messages.join("").split("\n")[0]).toBe("Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.");
+    expect(io.messages.join("").split("\n")[0]).toBe("Unsupported vendor 'cohere'. Nothing was written; your stored credentials are unchanged.");
     expect(io.messages.join("")).toContain("Supported vendors:");
-    expect(io.messages.join("")).not.toContain("cohere");
 
     handle = await createWebChatServer({
       backend: "cohere", model: "command-a", env: { ...env, COHERE_API_KEY: "synthetic-cohere-setup-only" }
@@ -76,6 +75,6 @@ describe("omega web — credential recovery", () => {
     expect(await loginCommand(["openai", "--api-key", "--key", syntheticKey], io)).toBe(0);
     expect(io.messages.join("")).not.toContain(syntheticKey);
     handle = await createWebChatServer({ backend: "openai", env });
-    expect(await overviewModel()).toBe("gpt-4o");
+    expect(await overviewModel()).toBe("gpt-6.2-sol");
   });
 });

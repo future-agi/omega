@@ -10,6 +10,9 @@ import { runCodeWorkerChatRuntime } from "./code-worker-chat-runtime.js";
 import { coreRouteProvider } from "./run-spec-file.js";
 import { createLiveTuiController } from "./chat/tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./chat/tui/types.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 vi.mock("@omega/core", async (importOriginal) => {
   const core = await importOriginal<typeof import("@omega/core")>();

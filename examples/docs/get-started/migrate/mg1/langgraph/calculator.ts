@@ -23,7 +23,7 @@ export async function main() {
       name: "Calculator",
       instructions:
         "You are a helpful assistant tasked with performing arithmetic on a set of inputs.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [add, multiply, divide] // (2)
     },
     "Add 3 and 4.",

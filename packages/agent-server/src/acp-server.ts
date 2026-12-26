@@ -5,6 +5,7 @@
  * and VS Code / Cursor can drive Omega sessions natively over stdin/stdout:
  *   - `initialize`
  *   - `session/new` / `session/list` / `session/load` / `session/set_mode`
+ *   - `session/fork` / `session/rewind`
  *   - `session/prompt` (with streaming `session/update` text, thoughts, tool calls, and diff notifications)
  *   - bidirectional `session/request_permission` (server -> client request with AbortSignal support)
  *   - `session/cancel` (immediate cooperative cancellation via AbortController)
@@ -36,14 +37,18 @@ import {
   createBaselineBashTools,
   createCorePersonalTools,
   LocalSandbox,
+  isOneKeyFailoverForbidden,
+  ModelProviderHttpError,
   createProviderFromModel,
   knownSecretValuesNow,
   redactSecretsInText,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
+  OPENAI_DEFAULT_MODELS,
+  previousSmallOpenAiModel,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
-  findModelsDevProvider,
-  isHandRoutedModelVendor,
   type AgentSpec,
   type ContentPart,
   type JsonObject,
@@ -203,19 +208,23 @@ export interface AcpPermissionRequest {
 export type AcpPermissionOutcome =
   { readonly outcome: "selected"; readonly optionId: string } | { readonly outcome: "cancelled" };
 
+/** One user or assistant turn kept in an ACP session's history. */
+export interface AcpSessionTurn {
+  readonly role: "user" | "assistant";
+  text: string;
+  /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
+  readonly content?: string | ContentPart[];
+  readonly timestamp: string;
+}
+
 export interface AcpSessionRecord {
   readonly sessionId: string;
   readonly cwd: string;
   mode: AcpSessionMode;
   readonly mcpServers: ReadonlyArray<Record<string, unknown>>;
-  readonly history: Array<{
-    readonly role: "user" | "assistant";
-    readonly text: string;
-    /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
-    readonly content?: string | ContentPart[];
-    readonly timestamp: string;
-  }>;
+  readonly history: AcpSessionTurn[];
   readonly createdAt: string;
+  readonly forkedFrom?: string;
   updatedAt: string;
 }
 
@@ -371,6 +380,128 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   return parts.join("\n\n").trim();
 }
 
+/**
+ * Stands in for a turn with no text (a reply cancelled before its first chunk, a text-less reply, or a
+ * missing turn between two of the same role): providers such as Anthropic and Gemini reject an empty
+ * message, which would fail every later prompt in the session.
+ */
+const EMPTY_TURN_TEXT: Readonly<Record<AcpSessionTurn["role"], string>> = {
+  user: "[no message]",
+  assistant: "[no response]"
+};
+
+function normalizeAcpHistory(history: readonly AcpSessionTurn[]): AcpSessionTurn[] {
+  const normalized: AcpSessionTurn[] = [];
+  let expectedRole: AcpSessionTurn["role"] = "user";
+  for (const turn of history) {
+    if (turn.role !== expectedRole) {
+      normalized.push({ role: expectedRole, text: EMPTY_TURN_TEXT[expectedRole], timestamp: turn.timestamp });
+    }
+    const empty = turn.text.trim().length === 0;
+    normalized.push({
+      role: turn.role,
+      text: empty ? EMPTY_TURN_TEXT[turn.role] : turn.text,
+      // An attachment always leaves its own line in `text`, so an empty turn has no content to keep.
+      ...(!empty && turn.content !== undefined ? { content: turn.content } : {}),
+      timestamp: turn.timestamp
+    });
+    expectedRole = turn.role === "user" ? "assistant" : "user";
+  }
+  return normalized;
+}
+
+function parseRewindCount(value: unknown): number | undefined {
+  if (value === undefined) return 1;
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  }
+  if (typeof value === "string" && /^\d+$/u.test(value)) {
+    const count = Number(value);
+    return Number.isSafeInteger(count) && count > 0 ? count : undefined;
+  }
+  return undefined;
+}
+
+function parsePromptCommand(text: string): "fork" | { readonly kind: "rewind"; readonly count: number } | undefined {
+  const match = /^(\/fork|\/rewind|\/checkpoint)(?:\s+(.*))?$/u.exec(text);
+  if (!match) return undefined;
+  const command = match[1];
+  const argument = match[2]?.trim();
+  if (command === "/fork") return argument === undefined || argument.length === 0 ? "fork" : undefined;
+  return { kind: "rewind", count: parseRewindCount(argument) ?? 0 };
+}
+
+function createForkedSession(session: AcpSessionRecord): AcpSessionRecord {
+  const createdAt = new Date().toISOString();
+  return {
+    sessionId: `acp_${randomUUID()}`,
+    cwd: session.cwd,
+    mode: session.mode,
+    mcpServers: session.mcpServers.map((server) => ({ ...server })),
+    history: session.history.map((turn) => ({ ...turn })),
+    createdAt,
+    updatedAt: createdAt,
+    forkedFrom: session.sessionId
+  };
+}
+
+/** What a rewind removed from an ACP session and how many messages remain. */
+export interface AcpRewindResult {
+  readonly removedTurns: number;
+  readonly removedMessages: number;
+  readonly remainingMessages: number;
+}
+
+function rewindSession(session: AcpSessionRecord, turnsToRemove: number): AcpRewindResult {
+  const before = session.history.length;
+  let removedTurns = 0;
+  while (removedTurns < turnsToRemove) {
+    let userIndex = -1;
+    for (let index = session.history.length - 1; index >= 0; index -= 1) {
+      if (session.history[index]?.role === "user") {
+        userIndex = index;
+        break;
+      }
+    }
+    if (userIndex < 0) break;
+    session.history.splice(userIndex);
+    removedTurns += 1;
+  }
+  if (removedTurns > 0) session.updatedAt = new Date().toISOString();
+  return {
+    removedTurns,
+    removedMessages: before - session.history.length,
+    remainingMessages: session.history.length
+  };
+}
+
+interface ActiveAcpPrompt {
+  readonly session: AcpSessionRecord;
+  readonly controller: AbortController;
+  readonly userTurn: AcpSessionTurn;
+  readonly assistantChunks: string[];
+  assistantTurn?: AcpSessionTurn;
+}
+
+function settlePromptTurn(active: ActiveAcpPrompt): void {
+  const text = active.assistantChunks.join("");
+  if (active.assistantTurn !== undefined) {
+    const assistantIndex = active.session.history.indexOf(active.assistantTurn);
+    if (assistantIndex >= 0) active.assistantTurn.text = text;
+    return;
+  }
+  const userIndex = active.session.history.indexOf(active.userTurn);
+  if (userIndex < 0) return;
+  const assistantTurn: AcpSessionTurn = {
+    role: "assistant",
+    text,
+    timestamp: new Date().toISOString()
+  };
+  active.session.history.splice(userIndex + 1, 0, assistantTurn);
+  active.session.updatedAt = assistantTurn.timestamp;
+  active.assistantTurn = assistantTurn;
+}
+
 /** Convert ACP prompt blocks to the multimodal content shape understood by model providers. */
 export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[] {
   const textParts: string[] = [];
@@ -411,6 +542,8 @@ export interface OmegaAcpBackendOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
   readonly systemPrompt?: string;
+  /** Why this provider's model may not be used, if so. Asked at each prompt, before anything is sent. */
+  readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
 }
 
 /**
@@ -1168,6 +1301,79 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/u, "");
 }
 
+/** OpenAI takes tools for this model on Chat Completions only with reasoning off: developers.openai.com/api/docs/models/gpt-6-luna. */
+function toolsWithoutReasoning(model: string): { readonly reasoningEffort?: string } {
+  return model.endsWith(OPENAI_DEFAULT_MODELS.small) ? { reasoningEffort: "none" } : {};
+}
+
+/** Whether the Future AGI gateway says that it has no such model for this key. It has not asked any model then. */
+function isGatewayModelRefusal(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, gatewayCode } = error as Error & { readonly code?: unknown; readonly gatewayCode?: unknown };
+  return code === "ONE_KEY_MODEL_NOT_IN_CATALOGUE" || (code === "ONE_KEY_GATEWAY_REFUSED" && (gatewayCode === "model_not_found" || gatewayCode === "model_not_permitted"));
+}
+
+/** Throws `error` unless OpenAI says with it that the account cannot use the model. */
+function throwUnlessOpenAiRefusal(error: unknown): void {
+  // developers.openai.com/api/docs/guides/error-codes; 403 for a project that may not use the model: community.openai.com/t/989589
+  if (!(error instanceof ModelProviderHttpError) || (error.status !== 404 && error.status !== 403)) throw error;
+  // The reply is in the cause when the message is the one about a refused key.
+  if (!`${error.message}\n${String(error.cause ?? "")}`.includes("model_not_found")) throw error;
+  if (isOneKeyFailoverForbidden(error)) throw error;
+}
+
+/** `provider`, until `account` cannot use its model: then `previous` where it `mayGoOn`, and the editor's log says so once. */
+function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string, mayGoOn: () => boolean): ModelProvider {
+  let refused = false;
+  const goOn = (error: unknown): void => {
+    if (!mayGoOn()) throw error;
+    // The model before it is asked with the same key at the same gateway, so this is no failover to another route.
+    if (!isGatewayModelRefusal(error)) throwUnlessOpenAiRefusal(error);
+    if (!refused) process.stderr.write(`${provider.id} is not available to ${account}; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+    refused = true;
+  };
+  const stream = provider.stream?.bind(provider);
+  return {
+    ...provider, id: provider.id, // a getter, which a spread leaves out unless the retry is around the provider
+    generate: async (request) => {
+      if (!refused || !mayGoOn()) {
+        try {
+          return await provider.generate(request);
+        } catch (error) {
+          goOn(error);
+        }
+      }
+      return await previous.generate(request);
+    },
+    ...(stream !== undefined && previous.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            let begun = false;
+            try {
+              if (!refused || !mayGoOn()) {
+                for await (const event of stream(request)) {
+                  begun = true;
+                  yield event;
+                }
+                return;
+              }
+            } catch (error) {
+              if (begun) throw error; // an answer that has begun is not asked for again
+              goOn(error);
+            }
+            yield* previous.stream!(request);
+          },
+        }
+      : {}),
+  };
+}
+
+/** Whether `address` is OpenAI's or the Future AGI gateway's own; the CLI has this rule in `connect/own-address.ts`. */
+function isVendorAddress(address: string): boolean {
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  return /^(?:[a-z]+\.)?api\.openai\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+}
+
 /**
  * Resolve a real {@link ModelProvider} from explicit options, environment variables
  * (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`,
@@ -1192,25 +1398,30 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
+  // A server of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
+  const baseUrlDefault = (baseUrl: string): string =>
+    previousSmallOpenAiModel(isVendorAddress(baseUrl) ? new Date() : new Date(0)) ?? OPENAI_DEFAULT_MODELS.small;
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? "gpt-4o-mini");
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? "gpt-4o-mini");
+      : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
@@ -1249,21 +1460,28 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "vertex":
         return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      // Azure deployments are often named after OpenAI's model, and these gateways list it by OpenAI's own name.
-      case "azure":
-      case "azure-cognitive-services":
+      // These gateways list it by OpenAI's own name.
       case "abacus":
       case "concentrate":
       case "cortecs":
       case "edenai":
-      case "helicone":
+      case "inference":
       case "llmgateway":
+        return OPENAI_DEFAULT_MODELS.small;
+      case "aimlapi":
+      case "llmgateway-providers":
+        return `openai/${OPENAI_DEFAULT_MODELS.small}`;
+      // Azure deployments are often named after OpenAI's model. Helicone and Poe do not offer the newer one (2026-12-23).
+      case "azure":
+      case "azure-cognitive-services":
+      case "helicone":
+      case "poe":
         return "gpt-4o-mini";
     }
     const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
     if (ownDefault !== undefined) return ownDefault;
     // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
-    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return "gpt-4o-mini";
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return OPENAI_DEFAULT_MODELS.small;
     const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
     throw new Error(
       `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
@@ -1308,7 +1526,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     // Environment variables always take precedence over stored connect.json keys.
     const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
-    if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
+    if (openAiEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
@@ -1316,7 +1534,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
     if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
-    if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (oneEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     if (providerCandidates.length === 0) {
       const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
       if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
@@ -1333,7 +1551,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       }
       const storedAnthropicKey = storedKey("anthropic");
       if (storedAnthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: storedAnthropicKey });
-      if (storedOpenAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: storedOpenAiKey });
+      if (storedOpenAiKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: storedOpenAiKey });
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
@@ -1341,18 +1559,34 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGroqKey = storedKey("groq");
       if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
-      if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+      if (storedOneKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     }
   }
 
   const mergedEnv: Record<string, string | undefined> = { ...env };
   const candidate = providerCandidates[0];
   if (candidate) {
-    return createProviderFromModel(candidate.spec, {
-      env: mergedEnv,
-      ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-    });
+    const candidateKey = ownField(candidate, "apiKey") as string | undefined; const usesOwnKey = (candidateKey ?? openAiEnvKey) !== undefined;
+    const build = (spec: string): ModelProvider => {
+      // OpenAI's own route is the Responses API, where a model reasons and calls tools at once.
+      const openAiKey = spec.startsWith("openai:") && usesOwnKey;
+      return createProviderFromModel(spec, {
+        env: mergedEnv,
+        ...(candidateKey !== undefined ? { apiKey: candidateKey } : {}),
+        ...(explicitModel === undefined && !openAiKey ? toolsWithoutReasoning(spec) : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      });
+    };
+    const provider = build(candidate.spec);
+    const small = previousSmallOpenAiModel();
+    if (explicitModel !== undefined || candidate.spec !== `openai:${OPENAI_DEFAULT_MODELS.small}` || small === undefined) return provider;
+    const previous = build(`openai:${small}`);
+    // Both refused: the next prompt can be under another rule, so the way back to the earlier one stays open.
+    if (options.modelRefusal?.(provider) !== undefined && options.modelRefusal?.(previous) === undefined) {
+      process.stderr.write(`${provider.id} is not allowed by the managed settings of this machine; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+      return previous;
+    }
+    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account", () => options.modelRefusal?.(previous) === undefined);
   }
 
   throw new Error(
@@ -1477,16 +1711,26 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
     async runPrompt(ctx: AcpPromptContext): Promise<AcpPromptResult> {
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
-      const provider = getProvider();
+      let provider = getProvider();
+      if (options.provider === undefined && options.modelRefusal?.(provider) !== undefined) {
+        cachedProvider = undefined; // the host's rule can be newer than the choice of the default
+        provider = getProvider();
+      }
+      const refused = options.modelRefusal?.(provider);
+      if (refused !== undefined) throw new Error(refused);
       const systemPrompt =
         options.systemPrompt ??
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
           "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
-      for (const turn of ctx.session.history)
-        messages.push({ role: turn.role, content: turn.content ?? turn.text });
-      if (messages.length === 1)
+      const history = normalizeAcpHistory(ctx.session.history);
+      if (history.length === 0) {
         messages.push({ role: "user", content: promptBlocksToContent(ctx.prompt) });
+      } else {
+        for (const turn of history) {
+          messages.push({ role: turn.role, content: turn.content ?? turn.text });
+        }
+      }
 
       const hasImage = messages.some((message) => contentHasImage(message.content));
       const supportsImages = provider.supports.includes("image");
@@ -1671,7 +1915,7 @@ export class AcpServer {
   private initialized = false;
   private closed = false;
   private readonly sessions = new Map<string, AcpSessionRecord>();
-  private readonly activeControllers = new Map<string, AbortController>();
+  private readonly activePrompts = new Map<string, ActiveAcpPrompt>();
   private readonly pendingClientRequests = new Map<JsonRpcId, PendingClientRequest>();
   private nextServerRequestId = 1;
   private buffer = Buffer.alloc(0);
@@ -1736,10 +1980,11 @@ export class AcpServer {
       // ignore streams without pause/unref
     }
 
-    for (const controller of this.activeControllers.values()) {
-      controller.abort(new Error("ACP server closed"));
+    for (const active of this.activePrompts.values()) {
+      active.controller.abort(new Error("ACP server closed"));
+      settlePromptTurn(active);
     }
-    this.activeControllers.clear();
+    this.activePrompts.clear();
 
     for (const [id, pending] of this.pendingClientRequests.entries()) {
       if (pending.timer !== undefined) clearTimeout(pending.timer);
@@ -2225,6 +2470,58 @@ export class AcpServer {
       return;
     }
 
+    if (method === "session/fork") {
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const session = this.findSession(sessionId);
+      if (!session) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
+        }
+        return;
+      }
+      const fork = createForkedSession(session);
+      this.sessions.set(fork.sessionId, fork);
+      this.persistSession(fork);
+      if (id !== undefined) {
+        this.sendResponse(id, {
+          sessionId: fork.sessionId,
+          forkedFrom: session.sessionId,
+          modes: { currentModeId: fork.mode }
+        });
+      }
+      return;
+    }
+
+    if (method === "session/rewind" || method === "session/checkpoint") {
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const session = this.findSession(sessionId);
+      if (!session) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
+        }
+        return;
+      }
+      const count = parseRewindCount(params["turns"] ?? params["count"]);
+      if (count === undefined) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/rewind requires a positive integer 'turns'");
+        }
+        return;
+      }
+      const active = this.activePrompts.get(sessionId);
+      if (active !== undefined) {
+        active.controller.abort(new Error("Rewound by client via session/rewind"));
+        settlePromptTurn(active);
+        this.activePrompts.delete(sessionId);
+      }
+      const result = rewindSession(session, count);
+      this.persistSession(session); // the removed turns leave the stored session too
+      if (id !== undefined) {
+        this.sendResponse(id, { sessionId, ...result });
+      }
+      return;
+    }
+
     if (method === "session/list") {
       const requestedCwd = params["cwd"];
       if (requestedCwd !== undefined && typeof requestedCwd !== "string") {
@@ -2307,9 +2604,10 @@ export class AcpServer {
 
     if (method === "session/cancel") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const active = this.activeControllers.get(sessionId);
+      const active = this.activePrompts.get(sessionId);
       if (active !== undefined) {
-        active.abort(new Error("Cancelled by client via session/cancel"));
+        active.controller.abort(new Error("Cancelled by client via session/cancel"));
+        settlePromptTurn(active);
       }
       if (id !== undefined) {
         this.sendResponse(id, { cancelled: active !== undefined });
@@ -2349,25 +2647,73 @@ export class AcpServer {
         return;
       }
 
+      const userText = extractPromptText(prompt);
+      if (userText.length === 0) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/prompt must contain text or an attachment");
+        }
+        return;
+      }
+
+      const promptCommand = parsePromptCommand(userText);
+      if (promptCommand === "fork") {
+        const fork = createForkedSession(session);
+        this.sessions.set(fork.sessionId, fork);
+        this.persistSession(fork);
+        if (id !== undefined) {
+          this.sendResponse(id, {
+            stopReason: "end_turn",
+            sessionId: fork.sessionId,
+            forkedFrom: session.sessionId
+          });
+        }
+        return;
+      }
+      if (promptCommand !== undefined) {
+        if (promptCommand.count < 1) {
+          if (id !== undefined) {
+            this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/rewind requires a positive integer turn count");
+          }
+          return;
+        }
+        const active = this.activePrompts.get(sessionId);
+        if (active !== undefined) {
+          active.controller.abort(new Error("Rewound by client via session/rewind"));
+          settlePromptTurn(active);
+          this.activePrompts.delete(sessionId);
+        }
+        const result = rewindSession(session, promptCommand.count);
+        this.persistSession(session); // the removed turns leave the stored session too
+        if (id !== undefined) {
+          this.sendResponse(id, { stopReason: "end_turn", sessionId, ...result });
+        }
+        return;
+      }
+
       // Abort any stale turn for the same session before starting a new turn.
-      const prevController = this.activeControllers.get(sessionId);
-      if (prevController !== undefined) {
-        prevController.abort(new Error("Superseded by newer session/prompt"));
+      const previous = this.activePrompts.get(sessionId);
+      if (previous !== undefined) {
+        previous.controller.abort(new Error("Superseded by newer session/prompt"));
+        settlePromptTurn(previous);
+        this.activePrompts.delete(sessionId);
       }
 
       const controller = new AbortController();
-      this.activeControllers.set(sessionId, controller);
-
-      const userText = extractPromptText(prompt);
-      const userTimestamp = new Date().toISOString();
-      session.history.push({
+      const userTurn: AcpSessionTurn = {
         role: "user",
         text: userText,
         content: promptBlocksToContent(prompt),
-        timestamp: userTimestamp,
-      });
-      session.updatedAt = userTimestamp;
-      const assistantChunks: string[] = [];
+        timestamp: new Date().toISOString(),
+      };
+      session.history.push(userTurn);
+      session.updatedAt = userTurn.timestamp;
+      const active: ActiveAcpPrompt = {
+        session,
+        controller,
+        userTurn,
+        assistantChunks: [],
+      };
+      this.activePrompts.set(sessionId, active);
 
       try {
         const result = await this.backend.runPrompt({
@@ -2376,7 +2722,7 @@ export class AcpServer {
           signal: controller.signal,
           emitUpdate: (update) => {
             if (update.sessionUpdate === "agent_message_chunk") {
-              assistantChunks.push(update.content.text);
+              active.assistantChunks.push(update.content.text);
             }
             this.sendNotification("session/update", {
               sessionId,
@@ -2409,12 +2755,7 @@ export class AcpServer {
           },
         });
 
-        const joined = assistantChunks.join("");
-        if (joined.length > 0) {
-          const assistantTimestamp = new Date().toISOString();
-          session.history.push({ role: "assistant", text: joined, timestamp: assistantTimestamp });
-          session.updatedAt = assistantTimestamp;
-        }
+        settlePromptTurn(active);
 
         if (id !== undefined) {
           this.sendResponse(id, {
@@ -2423,6 +2764,7 @@ export class AcpServer {
           });
         }
       } catch (error: unknown) {
+        settlePromptTurn(active);
         if (controller.signal.aborted) {
           if (id !== undefined) {
             this.sendResponse(id, { stopReason: "cancelled" });
@@ -2435,8 +2777,8 @@ export class AcpServer {
           );
         }
       } finally {
-        if (this.activeControllers.get(sessionId) === controller) {
-          this.activeControllers.delete(sessionId);
+        if (this.activePrompts.get(sessionId) === active) {
+          this.activePrompts.delete(sessionId);
         }
         this.persistSession(session);
       }

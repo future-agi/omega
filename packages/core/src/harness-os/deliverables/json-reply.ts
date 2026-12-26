@@ -15,7 +15,8 @@ import type { ContentPart, JsonObject, Message, ModelProvider, ModelRequest } fr
 export const DELIVERABLE_JSON_REPAIR_INSTRUCTION =
   "That reply was not one complete JSON object (it may have been cut off at the output limit). Reply again with " +
   "ONLY the JSON object, minified on one line (no indentation, no line breaks): no prose, no markdown fence, no " +
-  "thinking. Keep every text short so the whole object fits.";
+  "thinking. Shorten long texts so the whole object fits, but keep every given row, name and number; name in " +
+  "\"leftOut\" what still does not fit.";
 
 /** The longest earlier reply quoted back in the repair turn, in characters. */
 const MAX_QUOTED_REPLY = 8_000;
@@ -55,7 +56,7 @@ export async function askForJsonObject(
 export function repairRequest(request: ModelRequest, refused: string): ModelRequest {
   const quoted = refused.trim();
   if (quoted.length > 0) {
-    const assistant: Message = { role: "assistant", content: quoted.slice(0, MAX_QUOTED_REPLY) };
+    const assistant: Message = { role: "assistant", content: textStart(quoted, MAX_QUOTED_REPLY) };
     const user: Message = { role: "user", content: DELIVERABLE_JSON_REPAIR_INSTRUCTION };
     return carryProviderRequestMask(request, { ...request, messages: [...request.messages, assistant, user] });
   }
@@ -85,3 +86,4 @@ export function replyText(content: string | readonly ContentPart[] | unknown): s
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider, carryProviderRequestMask, refreshProviderRequestMask } from "../../provider-secret-mask.js";
+import { textStart } from "../../society-text-cut.js";

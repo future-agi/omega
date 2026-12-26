@@ -4,7 +4,8 @@
  * returned a bare `{"findings":[]}`; and a provider's content refusal, sent as an HTTP 500, was run again for 3 rounds.
  *
  * - No member could act: the run is not delivered (exit 1), says why, and each such member is not "ok".
- * - Some members could not act: not delivered either (exit 1), naming the parts not covered; the finished work is printed.
+ * - Some members could not act: `deliverable` is false, `terminatedBy` and stderr name the parts not covered, and the
+ *   finished work is printed; something was delivered, so the run exits 0, as in 1.9.0.
  * - A short, real answer from a member that used no tool is still delivered.
  * - A refused member is not run again: the run stops after the first round, naming the refusal.
  *
@@ -139,7 +140,7 @@ describe("omega society run --route elastic reports what its members did", () =>
     }
   });
 
-  it("some members could not act: not delivered, exit 1, naming the parts not covered, with the finished work kept", async () => {
+  it("some members could not act: exit 0 with the finished work, not deliverable, naming the parts not covered", async () => {
     const model = scripted((part) =>
       part === PARTS[0]
         ? `${part}: the parser checks every index before use.`
@@ -148,7 +149,11 @@ describe("omega society run --route elastic reports what its members did", () =>
           : "I don't have access to the files in the workspace.",
     );
     const { code, err, report } = await run(model);
-    expect(code, err).toBe(1);
+    expect(code, err).toBe(0);
+    expect(err.split("\n").filter((line) => !line.startsWith("  [society]"))).toEqual([
+      `society run: the result is not complete: ${report.terminatedBy}`,
+      "",
+    ]);
     expect(report.deliverable).toBe(false);
     expect(report.terminatedBy).toMatch(
       /^2 of 3 members could not do their part, so these parts are not covered: u1 "Audit beta\.ts" returned an empty result and no explanation .*; u2 "Audit gamma\.ts" said it could not do its part: "I don't have access to the files"$/u,
@@ -168,7 +173,7 @@ describe("omega society run --route elastic reports what its members did", () =>
       return `${part}: no bugs found.`;
     });
     const { code, err, report } = await run(model);
-    expect(code, err).toBe(1);
+    expect(code, err).toBe(0);
     expect(report.deliverable).toBe(false);
     expect(report.terminatedBy).toMatch(
       /^1 of 3 members could not .* not covered: u1 "Audit beta/u,
@@ -194,7 +199,7 @@ describe("omega society run --route elastic reports what its members did", () =>
     const parts = ["Audit alpha.ts", "Audit the wall-clock deadline in src/_a._b.ts"];
     const model = scripted((part) => (part === parts[1] ? "[]" : `${part}: no bugs found.`), parts);
     const { code, err, report } = await run(model);
-    expect(code, err).toBe(1);
+    expect(code, err).toBe(0);
     expect(report.terminatedBy).toMatch(
       /^1 of 2 members could not .*: u1 "Audit the wall-clock deadline in src\/_a\._b\.ts" returned an empty result and no explanation \("\[\]"\)$/u,
     );

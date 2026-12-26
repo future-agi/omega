@@ -105,7 +105,7 @@ export interface AtifRecorderOptions {
   readonly modelName: string;
   readonly reasoningEffort?: string;
   readonly tools?: readonly ToolDefinition[];
-  readonly priceUsage?: (usage: ModelUsage, responseModel?: string) => AtifPriceResult | undefined;
+  readonly priceUsage?: (usage: ModelUsage, responseModel?: string, serviceTier?: string) => AtifPriceResult | undefined;
 }
 
 export interface AtifTrajectoryRecorder {
@@ -472,7 +472,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
               ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
               ...(rawReasoningTokens !== undefined ? { reasoningTokens: rawReasoningTokens } : {}),
             },
-            responseModel,
+            responseModel, typeof data.serviceTier === "string" ? data.serviceTier : undefined
           );
           stepCostUsd = finiteNonNegFloat(priced?.usd);
         }

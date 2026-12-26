@@ -23,6 +23,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { TUI_THEME_OPERATOR_GLOSSES } from "./theme-operator-copy.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
+import { isOwnSlashCommand } from "./slash-newer-commands.js";
 import { fuzzyMatch, prefixPositions } from "./slash-fuzzy.js";
 
 export interface SlashArgChoice {
@@ -167,6 +168,21 @@ const TRUST_CHOICES: readonly SlashArgChoice[] = [
   { value: "reset", summary: "forget the saved trust; the next launch asks again", fillFirst: true }
 ];
 
+// swarm-command-surface.ts SWARM_SUBCOMMANDS — the exact subcommands /swarm parses.
+const SWARM_CHOICES: readonly SlashArgChoice[] = [
+  { value: "status", summary: "Zoom 0 hyperscale command ribbon & Merkle proof status" },
+  { value: "tree", summary: "Zoom 1 lazy-expanded org tree (O(visible) up to 1M nodes)" },
+  { value: "scale", summary: "scale or plan target swarm agents: /swarm scale <count>", takesMore: true },
+  { value: "board", summary: "Zoom 2 scoped #seq message board, workers & leases" },
+  { value: "nodes", summary: "heterogeneous compute fleet (Mac ARM64, Cloud, E2B, Shared)" },
+  { value: "org", summary: "list, inspect, or launch 1-click swarm org blueprints" },
+  { value: "mcp", summary: "generate MCP client configs (Claude Code, Cursor, Codex, Antigravity, Windsurf)" },
+  { value: "watch", summary: "open interactive multi-zoom watch overlay (0/1/2 keys)" },
+  { value: "fork", summary: "time-travel counterfactual fork from board #seq", takesMore: true },
+  { value: "evolve", summary: "propose or run org topology evolution" },
+  { value: "race", summary: "speculative multi-swarm patch race with Merkle verification" }
+];
+
 const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   // The whole ladder, for a surface that does not know the model. The full-screen terminal replaces it with
   // the CURRENT model's own levels (effort-slash-args.ts), so it never offers a level the model lacks.
@@ -190,6 +206,11 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/society-mode": SOCIETY_MODE_CHOICES,
   "/societymode": SOCIETY_MODE_CHOICES,
   "/society_mode": SOCIETY_MODE_CHOICES,
+  "/apex": [
+    { value: "on", summary: "enable Omega-Apex adversarial verification mode" },
+    { value: "off", summary: "disable Omega-Apex adversarial verification mode" },
+    { value: "status", summary: "show current Omega-Apex mode status" }
+  ],
   "/fast": [
     { value: "on", summary: "fast tier on where the model has one (else low effort)" },
     { value: "off", summary: "standard speed" },
@@ -208,7 +229,8 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/access": ACCESS_CHOICES,
   "/accessibility": ACCESS_CHOICES,
   "/clear": CLEAR_CHOICES,
-  "/trust": TRUST_CHOICES
+  "/trust": TRUST_CHOICES,
+  "/swarm": SWARM_CHOICES
 };
 
 /** The set of slash commands that have an argument picker (for tests / discovery). */
@@ -280,6 +302,7 @@ export function slashArgSourcesWithOverrides(
 /** All choices for a command (empty when the command has no picker). */
 export function slashArgChoices(command: string, sources?: SlashArgSources): readonly SlashArgChoice[] {
   const key = command.toLowerCase();
+  if (isOwnSlashCommand(key)) return []; // the values are the built-in's
   return sources?.(key) ?? SLASH_ARG_CHOICES[key] ?? [];
 }
 

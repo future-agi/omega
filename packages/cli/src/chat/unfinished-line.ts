@@ -22,6 +22,11 @@ export function unfinishedLine(
   return inspection?.unresolved.find((entry) => entry.factor === UNFINISHED_LINE_FACTOR)?.detail;
 }
 
+/** For the card of such a line: where the check stopped. */
+export function whereTheCheckStopped(inspection: SandboxCommandInspection | undefined): string[] {
+  const part = unfinishedLine(inspection) === undefined ? undefined : inspection?.unresolved[1];
+  return part === undefined ? [] : [`check stopped: ${part.detail}`];
+}
 /**
  * The same refusal where a person could be asked but may not decide: with a managed policy, or a deny rule for
  * commands in the active permission profile, nobody's yes may take the place of a rule Omega could not check.
@@ -32,6 +37,49 @@ export function unfinishedLineRefusal(
 ): string | undefined {
   const refusal = unfinishedLine(inspection);
   return refusal !== undefined && rulesForbidIt(io) ? refusal : undefined;
+}
+
+/** Parts the check leaves and then reads on: a denied program or a protected path in the rest of the line is still found. */
+const LEFT_AND_READ_ON: readonly string[] = [
+  "command lines nested too deeply",
+  "brace expansion too large to enumerate",
+  "more values of a loop or a variable than are checked",
+];
+/**
+ * Full access where nobody can be asked (a one-shot chat, a script, a scheduled task): a line with such a part starts,
+ * and the note that is returned says that the part was not checked. Only while nothing but Omega's own lists could stand
+ * in it: undefined with a managed policy, a deny or ask rule in the profile, or protected paths the person added, and for
+ * any other line. The start is prepared as a person's yes is: one run of this line, and the rules are read again before it.
+ */
+export function startsWithoutQuestion(
+  inspection: SandboxCommandInspection | undefined,
+  sandbox: object,
+  command: SandboxRunCommand | undefined,
+  io: RulesIo,
+): string | undefined {
+  if (unfinishedLine(inspection) === undefined || inspection?.refusal !== undefined)
+    return undefined;
+  const part = inspection?.unresolved[1]?.detail ?? "";
+  const { primaryRoot, ownPaths } = sandbox as Partial<AskedSandbox>;
+  const more = inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete");
+  if (!LEFT_AND_READ_ON.includes(part) || more === true) return undefined;
+  if (primaryRoot === undefined || ownPaths !== false) return undefined;
+  const allowed = (): boolean => !anyOwnRule(io, primaryRoot);
+  if (!allowed()) return undefined;
+  if (command !== undefined) oneRunOf(sandbox, command, allowed)();
+  return `part of this command line was not checked against the protected paths (${part})`;
+}
+
+/** Whether the company, or the profile, set any deny or ask rule. */
+function anyOwnRule(io: RulesIo, workspace: string): boolean {
+  const ruled = (profile: PermissionProfile): boolean =>
+    [...(profile.tools?.deny ?? []), ...(profile.tools?.ask ?? [])].length > 0;
+  const env = io.env ?? process.env;
+  if (loadManagedSettings(env).active) return true;
+  const profile = io.getPermissionProfile?.();
+  if (profile === undefined) return false;
+  const saved = resolvePermissionProfile(profile.name, workspace, env);
+  return ruled(profile) || (saved.ok && ruled(saved.profile));
 }
 
 /** Read each time. With `workspace`, the saved profile of that name is read too: a session may hold an older copy. */
@@ -52,11 +100,13 @@ function deniesLines(profile: PermissionProfile): boolean {
 
 /**
  * The chat's own sandbox, as far as a yes is concerned: `lines` names it (the same object through any wrapper around
- * the sandbox) and `primaryRoot` is where its commands run. A sandbox without them takes no yes.
+ * the sandbox) and `primaryRoot` is where its commands run. A sandbox without them takes no yes. `ownPaths`: whether
+ * the person protects paths of their own in it.
  */
 export interface AskedSandbox {
   readonly lines: object;
   readonly primaryRoot: string;
+  readonly ownPaths: boolean;
 }
 
 /** A person's yes to one run of one line. */
@@ -82,6 +132,15 @@ export function yesToUnfinishedLine(
   command: SandboxRunCommand,
   io: RulesIo,
 ): () => void {
+  const { primaryRoot } = sandbox as Partial<AskedSandbox>;
+  return oneRunOf(sandbox, command, () => !rulesForbidIt(io, primaryRoot));
+}
+
+function oneRunOf(
+  sandbox: object,
+  command: SandboxRunCommand,
+  stillAllowed: () => boolean,
+): () => void {
   const { lines, primaryRoot } = sandbox as Partial<AskedSandbox>;
   if (lines === undefined || primaryRoot === undefined) return () => undefined;
   const key = keyOf(command, primaryRoot);
@@ -91,10 +150,7 @@ export function yesToUnfinishedLine(
     used = true;
     const all = given.get(lines) ?? new Map<string, OneRun[]>();
     given.set(lines, all);
-    const yes = {
-      until: Date.now() + VALID_FOR_MS,
-      stillAllowed: () => !rulesForbidIt(io, primaryRoot),
-    };
+    const yes = { until: Date.now() + VALID_FOR_MS, stillAllowed };
     all.set(key, [...(all.get(key) ?? []), yes]);
   };
 }

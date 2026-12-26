@@ -144,19 +144,32 @@ export function findDa1Response(buffer: string): number {
 /** One escape sequence: OSC (up to BEL or ST), CSI, SS3, or ESC with one character. Unfinished ones reach the end. */
 const ESCAPE_SEQUENCE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\[[0-?]*[ -/]*(?:[@-~]|$)|O(?:[^]|$)|[^]|$)/g;
 
+/** A paste marker, or its start when the wait ended inside it. */
+const PASTE_MARKER = /^\x1b\[20[01]~$|^\x1b\[2(?:0[01]?)?$/;
+
 /**
  * The text a person typed while the query was reading the terminal, pure: `buffer` (one character per byte)
  * without the terminal's replies, other escape sequences and control characters; Backspace takes the character
- * before it. Empty when fewer than two characters are left: a lone key or a bare Enter is not a message, and
+ * before it. Paste markers stay, so that a line break in a paste is not read as Enter. Empty when fewer than two characters are left: a lone key or a bare Enter is not a message, and
  * it must not answer a card the person has not seen.
  */
 export function typedDuringQuery(buffer: string): string {
   let typed = "";
-  for (const char of buffer.replace(ESCAPE_SEQUENCE, "")) {
-    if (char === "\x7f" || char === "\b") typed = typed.replace(/[^\x80-\xbf\r\n]?[\x80-\xbf]*$/, "");
+  // A marker is kept as one character that no terminal sends in its place, and put back at the end.
+  const markers: string[] = [];
+  const text = buffer.replace(ESCAPE_SEQUENCE, (sequence) => {
+    if (!PASTE_MARKER.test(sequence)) return "";
+    markers.push(sequence);
+    return "\x1b";
+  });
+  for (const char of text) {
+    if (char === "\x1b") typed += char;
+    else if (char === "\x7f" || char === "\b") typed = typed.replace(/[^\x80-\xbf\r\n\x1b]?[\x80-\xbf]*$/, "");
     else if (char >= " " || char === "\t" || char === "\n" || char === "\r") typed += char;
   }
-  return Buffer.from(typed.trim(), "latin1").toString("utf8").length >= 2 ? typed : "";
+  const letters = typed.replaceAll("\x1b", "").trim();
+  if (Buffer.from(letters, "latin1").toString("utf8").length < 2) return "";
+  return typed.replaceAll("\x1b", () => markers.shift() ?? "");
 }
 
 /**
@@ -335,7 +348,7 @@ export function nodeTerminalBackgroundIo(
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
-    write: (data) => { stdout.write(data); },
+    write: (data) => { writeTtyControlSequence(stdout, data); }, // the terminal itself: the stream that masks keys can hold the last letter back
     subscribe: (listener) => {
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
@@ -343,6 +356,7 @@ export function nodeTerminalBackgroundIo(
         listener(typeof chunk === "string" ? chunk : chunk.toString("latin1"));
       };
       stdin.on("data", onData);
+      stdin.resume(); // a reader before us may have paused it; unread, the wait below would keep nothing alive and the chat would end
       return () => {
         stdin.off("data", onData);
         stdin.pause();
@@ -352,3 +366,6 @@ export function nodeTerminalBackgroundIo(
     giveBack: (text) => { stdin.unshift(Buffer.from(text, "latin1")); },
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { writeTtyControlSequence } from "./terminal-input.js";

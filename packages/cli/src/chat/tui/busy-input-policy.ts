@@ -52,6 +52,9 @@ export function resolveSteerDisposition(context: BusyInputContext): BusySteerDis
   return context.busy ? "queue" : "send";
 }
 
+/** The HUD label while a pause holds what would follow a turn that has ended (`/pause`). */
+export const PAUSED_BUSY_LABEL = "paused";
+
 /**
  * The acknowledgement for a steer that could NOT be registered because nothing steerable is running,
  * but which was queued rather than dropped. Names what happened, where the text went, and when it
@@ -61,6 +64,7 @@ export function resolveSteerDisposition(context: BusyInputContext): BusySteerDis
  * `running /setup`), so the receipt explains WHY the steer could not land instead of asserting it.
  */
 export function formatSteerQueuedInsteadReceipt(runningLabel?: string): string {
+  if (runningLabel === PAUSED_BUSY_LABEL) return "↪ paused, so this is queued as your next turn; /resume sends it.";
   const what = runningLabel !== undefined && runningLabel.trim().length > 0
     ? `${runningLabel.trim()} is running and cannot take a mid-turn steer`
     : "the work in progress cannot take a mid-turn steer";

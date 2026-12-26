@@ -44,7 +44,7 @@ test("the output script prints the tool result and the answer", async (t) => {
 test("a model name with no vendor prefix is refused before any request", async () => {
   const { runAgent } = await import("@omega/core");
   await assert.rejects(
-    runAgent({ name: "Weather agent", instructions: "Hi.", model: "gpt-4o-mini" }, "Hello"),
-    /No provider is registered for model 'gpt-4o-mini'/
+    runAgent({ name: "Weather agent", instructions: "Hi.", model: "gpt-6-luna" }, "Hello"),
+    /No provider is registered for model 'gpt-6-luna'/
   );
 });

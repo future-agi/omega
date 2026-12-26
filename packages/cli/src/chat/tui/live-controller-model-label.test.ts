@@ -8,8 +8,8 @@ import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
 /**
  * Lead ruling 266, the full-screen terminal's controller: `omega chat --backend anthropic --model fable` runs
- * claude-fable-5-1, so the HUD status names that id and carries the name typed (`requestedModel`), and the TUI's
- * `/status` and `/model` read `claude-fable-5-1 (from fable)`. At 6b5988032 the status model was `fable`.
+ * claude-fable-5-2, so the HUD status names that id and carries the name typed (`requestedModel`), and the TUI's
+ * `/status` and `/model` read `claude-fable-5-2 (from fable)`. At 6b5988032 the status model was `fable`.
  *
  * No network: the Anthropic key is a fixture built from constants (in the env, which the picker counts as configured,
  * so `switchModel` may bind), OMEGA_HOME is fresh with no models.dev cache, no turn is sent, and fetch is replaced by
@@ -77,14 +77,14 @@ async function slash(c: ReturnType<typeof collector>, controller: Awaited<Return
 }
 
 describe("the full-screen controller names the resolved model with the name typed beside it", () => {
-  it("--model fable: the status frame is claude-fable-5-1 with requestedModel fable, and /status and /model show the label", async () => {
+  it("--model fable: the status frame is claude-fable-5-2 with requestedModel fable, and /status and /model show the label", async () => {
     const { c, controller, urls } = await startController(["--backend", "anthropic", "--model", "fable"]);
     try {
       const ready = c.merged();
-      expect(ready.model).toBe("claude-fable-5-1");
-      expect(ready.requestedModel).toEqual({ name: "fable", model: "claude-fable-5-1" });
-      await slash(c, controller, "/status", "model: claude-fable-5-1 (from fable)");
-      await slash(c, controller, "/model", "current   : claude-fable-5-1 (from fable)");
+      expect(ready.model).toBe("claude-fable-5-2");
+      expect(ready.requestedModel).toEqual({ name: "fable", model: "claude-fable-5-2" });
+      await slash(c, controller, "/status", "model: claude-fable-5-2 (from fable)");
+      await slash(c, controller, "/model", "current   : claude-fable-5-2 (from fable)");
       expect(c.messages.map((message) => message.text).join("\n")).not.toContain(FIXTURE_KEY);
       expect(urls).toEqual([]);
     } finally {
@@ -95,11 +95,11 @@ describe("the full-screen controller names the resolved model with the name type
   it("a switch keeps the name typed for the id it names, and a switch to a full id drops it", async () => {
     const { c, controller, urls } = await startController(["--backend", "anthropic", "--model", "opus"]);
     try {
-      expect(c.merged()).toMatchObject({ model: "claude-opus-5-5", requestedModel: { name: "opus", model: "claude-opus-5-5" } });
+      expect(c.merged()).toMatchObject({ model: "claude-opus-5-6", requestedModel: { name: "opus", model: "claude-opus-5-6" } });
       // The App's `/model fable` (model-query.ts resolves the shorthand, then passes the name typed).
-      await expect(controller.switchModel?.("anthropic", "claude-fable-5-1", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-1" });
-      expect(c.merged()).toMatchObject({ model: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } });
-      await slash(c, controller, "/status", "model: claude-fable-5-1 (from fable)");
+      await expect(controller.switchModel?.("anthropic", "claude-fable-5-2", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-2" });
+      expect(c.merged()).toMatchObject({ model: "claude-fable-5-2", requestedModel: { name: "fable", model: "claude-fable-5-2" } });
+      await slash(c, controller, "/status", "model: claude-fable-5-2 (from fable)");
       // The picker (or a full id typed) passes the id alone.
       await expect(controller.switchModel?.("anthropic", "claude-opus-4-8")).resolves.toMatchObject({ ok: true, model: "claude-opus-4-8" });
       expect(c.merged().model).toBe("claude-opus-4-8");
@@ -107,8 +107,8 @@ describe("the full-screen controller names the resolved model with the name type
       const status = await slash(c, controller, "/status", "model: claude-opus-4-8 · provider");
       expect(status).not.toContain("(from ");
       // `/model anthropic fable` passes the shorthand as the id: the id given is also the name typed.
-      await expect(controller.switchModel?.("anthropic", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-1" });
-      expect(c.merged()).toMatchObject({ model: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } });
+      await expect(controller.switchModel?.("anthropic", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-2" });
+      expect(c.merged()).toMatchObject({ model: "claude-fable-5-2", requestedModel: { name: "fable", model: "claude-fable-5-2" } });
       expect(urls).toEqual([]);
     } finally {
       controller.stop();
@@ -116,11 +116,11 @@ describe("the full-screen controller names the resolved model with the name type
   }, 60_000);
 
   it("control: --model with a full id has no typed name in the status frame", async () => {
-    const { c, controller } = await startController(["--backend", "anthropic", "--model", "claude-fable-5-1"]);
+    const { c, controller } = await startController(["--backend", "anthropic", "--model", "claude-fable-5-2"]);
     try {
-      expect(c.merged().model).toBe("claude-fable-5-1");
+      expect(c.merged().model).toBe("claude-fable-5-2");
       expect(c.merged().requestedModel).toBeUndefined();
-      const status = await slash(c, controller, "/status", "model: claude-fable-5-1 · provider");
+      const status = await slash(c, controller, "/status", "model: claude-fable-5-2 · provider");
       expect(status).not.toContain("(from ");
     } finally {
       controller.stop();

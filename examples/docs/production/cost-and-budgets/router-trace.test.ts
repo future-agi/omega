@@ -13,9 +13,9 @@ test("the trace records each routed call, with the fallback failures of the firs
   assert.deepEqual(routed.map((route) => `${route.routerId}:${route.providerId}`), [
     "support-model:anthropic:claude-sonnet-4-6",
     "support-model:anthropic:claude-sonnet-4-6",
-    "support-model:openai:gpt-4o-mini",
-    "support-model:openai:gpt-4o-mini",
-    "billing-model:openai:gpt-4o-mini"
+    "support-model:openai:gpt-6-luna",
+    "support-model:openai:gpt-6-luna",
+    "billing-model:openai:gpt-6-luna"
   ]);
   assert.equal(routed.filter((route) => (route.fallbackFailures ?? []).length > 0).length, 2);
 });

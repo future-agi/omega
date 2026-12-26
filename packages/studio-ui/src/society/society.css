@@ -33,11 +33,6 @@
 @media (prefers-reduced-motion: reduce) {
   .society-member[data-working="true"] { animation: none !important; }
 }
-@media (max-width: 760px) {
-  .society-board-columns { grid-template-columns: 1fr; }
-  .society-needs { order: 0; }
-  .society-board-main { order: 1; }
-}
 
 /* Board v2: the table owns the viewport; the rail and rollups stay small as member count grows. */
 .society-board { display: grid; gap: 16px; padding: 18px 20px; min-width: 0; }
@@ -65,14 +60,21 @@
 .society-table th, .society-table td { border-bottom: 1px solid var(--border); padding: 9px 10px; vertical-align: top; }
 .society-table tbody tr:last-child td { border-bottom: 0; }
 .society-table tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-.society-table td:nth-child(1), .society-table td:nth-child(4), .society-table td:nth-child(5) { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.society-row-button { border: 0; background: transparent; color: var(--text); padding: 0; cursor: pointer; font: inherit; text-transform: capitalize; }
+.society-table .society-row-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.society-table td:nth-child(2), .society-table td:nth-child(5), .society-table td:nth-child(6) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.society-row-button { border: 0; background: transparent; color: var(--text); padding: 0; cursor: pointer; font: inherit; display: inline-block; }
+.society-row-button::first-letter { text-transform: uppercase; }
 .society-last-line { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .society-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 10px 6px; }
 .society-table-window { margin: 0; padding: 8px 0; color: var(--muted); font-size: 11px; }
 .society-table-pages { display: flex; gap: 6px; }
 .society-table-pages button { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text); padding: 4px 8px; font: inherit; cursor: pointer; }
 .society-table-pages button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) {
+  .society-board-columns { grid-template-columns: 1fr; }
+  .society-needs { order: 0; }
+  .society-board-main { order: 1; }
+}
 
 /* The event scrubber */
 .society-scrubber { gap: 12px; }
@@ -85,6 +87,7 @@
 .society-facts dt { color: var(--text-2); }
 .society-facts dd { margin: 0; overflow-wrap: anywhere; }
 .society-subhead { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.society-control-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .society-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
 .society-item { padding-bottom: 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .society-item:last-child { border-bottom: 0; padding-bottom: 0; }

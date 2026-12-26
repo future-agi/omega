@@ -41,6 +41,43 @@ export async function confinedRealPaths(ctx: WorkspaceFileContext, paths: readon
   return output.length === 0 ? [] : output.split("\n");
 }
 
+/** The ordinary permission bits of each file, in the order of `paths`; undefined where the sandbox does not tell. */
+export async function filePermissions(ctx: WorkspaceFileContext, paths: readonly string[]): Promise<Array<number | undefined>> {
+  if (paths.length === 0) return [];
+  const script = `for f in ${paths.map(shq).join(" ")}; do printf '%s;' "$(stat -c %a -- "$f" 2>/dev/null)"; done`;
+  const modes = (await runPlain(ctx, script, "read permissions")).split(";");
+  return paths.map((_, index) => /^[0-7]{1,4}$/.test(modes[index] ?? "") ? Number.parseInt(modes[index]!, 8) & 0o777 : undefined);
+}
+
+/** Half of the 128 KiB that Linux takes for one argument: a script is one argument of `sh -c`, and a service may wrap it. */
+const MAX_SCRIPT_BYTES = 64 * 1024;
+
+/**
+ * Set the permissions of files this provider has just written, as path to mode, in as many scripts as they need.
+ * A service may write files as another user than it runs commands as, and only the owner of a file may change its
+ * permissions. Such a file keeps those it was written with: its bytes are worth more than its mode.
+ */
+export async function setFilePermissions(ctx: WorkspaceFileContext, modes: ReadonlyMap<string, number>): Promise<void> {
+  // A refused `chmod` neither stops the script nor counts as its exit code.
+  const [start, end] = ["exec 2>/dev/null", "true"];
+  const frame = start.length + end.length + 1;
+  let lines: string[] = [];
+  let bytes = frame;
+  const send = (): Promise<string> => runPlain(ctx, [start, ...lines, end].join("\n"), "set permissions");
+  for (const [path, mode] of modes) {
+    const line = `chmod ${mode.toString(8)} -- ${shq(resolveInside(ctx.rootDir, path))}`;
+    const size = Buffer.byteLength(line) + 1;
+    if (lines.length > 0 && bytes + size > MAX_SCRIPT_BYTES) {
+      await send();
+      lines = [];
+      bytes = frame;
+    }
+    lines.push(line);
+    bytes += size;
+  }
+  if (lines.length > 0) await send();
+}
+
 /** Read one file's bytes. A missing file, or one whose real path leaves the root, is `invalid_workspace`/`path_escape`. */
 export async function readConfined(ctx: WorkspaceFileContext, path: string): Promise<Uint8Array> {
   const target = resolveInside(ctx.rootDir, path);

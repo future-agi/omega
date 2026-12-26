@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Box, Text } from "ink";
 import { homedir } from "node:os";
 import type { WithTheme } from "../types.js";
+import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "../../first-task-guide.js";
 
 export interface BrandingProps extends WithTheme {
   readonly model: string;
@@ -21,6 +22,8 @@ export interface BrandingProps extends WithTheme {
   readonly wordmark?: string;
   /** True when the Claude subscription route cannot run tools or edit files in the workspace. */
   readonly chatOnly?: boolean;
+  /** No AI model is connected: the box says so, and how to connect one, in place of examples nothing can answer. */
+  readonly noModel?: boolean;
 }
 
 /** The product's one-line identity, shown once at the top of the session (UXC-4). Plain mechanisms, no mythology. */
@@ -34,19 +37,24 @@ export const BRANDING_TIP = "/help commands · @ file · ! shell · /model · �
 /**
  * Quick-start examples (RAPID-R9) — a designed empty-state affordance the best agent CLIs use to beat the
  * blank-page problem: 2-3 prompts a person would actually type, ordered by universality (plain ask →
- * file-scoped edit → shell run). Concrete, runnable, jargon-free.
+ * edit → shell run). Concrete, jargon-free, and naming no file: the project may not have it.
  */
 export const BRANDING_TRY: readonly string[] = [
   "explain this repo",
-  "@api.ts add a retry wrapper",
+  "find a small bug and fix it",
   "! npm test",
 ];
 
+/** What the box says in place of the examples while no AI model is connected. */
+export const BRANDING_NO_MODEL = "no AI model connected yet — /login connects one (about a minute)";
+
 /** Home → `~`; collapse a very long path to `…/last/two` so the welcome never wraps a giant absolute path. */
-export function prettyPath(p: string, home: string = homedir()): string {
-  let out = p;
-  if (home.length > 0 && (out === home || out.startsWith(home + "/"))) {
-    out = "~" + out.slice(home.length);
+export function prettyPath(p: string, home: string = homedir(), platform: NodeJS.Platform = process.platform): string {
+  const normalizedPath = platform === "win32" ? p.replaceAll("\\", "/") : p;
+  const normalizedHome = platform === "win32" ? home.replaceAll("\\", "/") : home;
+  let out = normalizedPath;
+  if (normalizedHome.length > 0 && (out === normalizedHome || out.startsWith(normalizedHome + "/"))) {
+    out = "~" + out.slice(normalizedHome.length);
   }
   if (out.length > 48) {
     const parts = out.split("/").filter((s) => s.length > 0);
@@ -62,8 +70,10 @@ export function prettyPath(p: string, home: string = homedir()): string {
  * the transcript scrollback (it scrolls away as the chat grows), so it can be a real first-impression without
  * crowding the live region. Model/sandbox stay in the always-on bottom HUD.
  */
-export const Branding = memo(function Branding({ theme, branch, cwd, columns, tips = true, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false }: BrandingProps) {
-  const quickStart = quickStartWanted && !chatOnly;
+export const Branding = memo(function Branding({ theme, branch, cwd, columns, tips = true, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false, noModel = false }: BrandingProps) {
+  const quickStart = quickStartWanted && !chatOnly && !noModel;
+  const census = cwd !== undefined ? readWorkspaceCensus(cwd) : undefined;
+  const documentWorkspace = isDocumentWorkspace(census);
   const where = [
     ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
     ...(branch !== undefined && branch.length > 0 ? [branch] : [])
@@ -83,10 +93,21 @@ export const Branding = memo(function Branding({ theme, branch, cwd, columns, ti
           <Text color={theme.muted}>{where.join(" · ")}</Text>
         </Box>
       ) : null}
+      {noModel ? <Text color={theme.accent}>{BRANDING_NO_MODEL}</Text> : null}
       {/* The "try" quick-start: a small labeled section so the empty state reads as a designed product, not a
-          blank prompt — ordered by universality (plain ask → file edit → shell run). Compact on <=84-col terminals
+          blank prompt — ordered by universality (plain ask → edit → shell run). Compact on <=84-col terminals
           so the Ω OMEGA hero stays completely visible on 80x24 screens. */}
-      {quickStart ? (
+      {quickStart && documentWorkspace ? (
+        <Box marginTop={0} flexDirection="column">
+          <Text color={theme.highlight} bold>{"What do you want done?"}</Text>
+          {firstTaskLines(census).map((line) => (
+            <Box key={line}>
+              <Text color={theme.accent}>{"  ▸ "}</Text>
+              <Text color={theme.muted}>{line}</Text>
+            </Box>
+          ))}
+        </Box>
+      ) : quickStart ? (
         compact ? (
           <Box marginTop={0}>
             <Text wrap="wrap">

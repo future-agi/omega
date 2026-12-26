@@ -32,9 +32,19 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
-import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
-import { restoreTranscript } from "./session-controls.js";
-import { liveChatSessionRef } from "./session-switch.js";
+import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands, unlistedSlashTokens } from "./tui/slash.js";
+import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
+import { computeSlashMenus } from "./tui/slash-menu-state.js";
+import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
+import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
+import { buildReviewPrompt } from "./prompt-workflow-surface.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { persistTranscript } from "./session-controls.js";
+import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
+import { createChatHardBudgetController } from "./hard-budget.js";
+import { CHAT_RESTART_ENV, readRestartNote } from "./restart-note.js";
+import { rememberStartCommand } from "./restart-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { BACKGROUND_LANE_PROTOCOL } from "./background-tasks.js";
@@ -113,6 +123,37 @@ describe("prompt commands of a --plugin-dir plugin", () => {
   });
 
 });
+describe("the composer and the command registry agree", () => {
+  it("Enter on any name the chat answers, typed in full, runs that name and no other", async () => {
+    const { registry } = createChatSlashComposition(fixtureInput({ out: capture() }));
+    const commandEntries = await allSlashCommandEntries();
+    const listed = commandEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+    const known = new Set([...listed, ...(await unlistedSlashTokens())].map((name) => name.toLowerCase()));
+    const answered = new Set([...registry.reservedNames(), ...hostedBackendUnavailableTokens(), ...known]);
+    answered.delete("/skill-dispatch"); // the internal route of the skills, not a name anyone types
+    const wrong: string[] = [];
+    for (const name of [...answered].filter((token) => token.startsWith("/"))) {
+      const menus = computeSlashMenus({
+        value: name, commandEntries, knownCommandTokens: known,
+        menuDismissed: false, slashCategory: undefined, slashArgDismissed: false
+      });
+      if (menus.slashNoMatchToken !== undefined) wrong.push(`${name}: the card says there is no such command`);
+      const picked = menus.menuMatches[0];
+      if (picked === undefined) continue;
+      const enter = resolveSlashMenuEnter({ typed: name, picked, fromEnter: true, navigated: false, knownTokens: known });
+      // A new name that used to run another command is filled in first; the next Enter runs it.
+      if (SLASH_NAMES_THAT_RAN_ANOTHER.has(name) && enter.kind === "complete" && enter.name === name) continue;
+      if (enter.kind !== "run" || enter.text.toLowerCase() !== name) wrong.push(`${name}: ${enter.kind} ${enter.kind === "run" ? enter.text : enter.name}`);
+    }
+    expect(wrong, "add the name to NAMES_OUTSIDE_THE_CATALOG in tui/slash.ts").toEqual([]);
+    expect(answered.size).toBeGreaterThan(300);
+    const recorded = JSON.parse(readFileSync(new URL("./tui/__fixtures__/slash-short-forms-1.9.0.json", import.meta.url), "utf8")) as { names: string };
+    const before = new Set(recorded.names.split(" "));
+    const newer = [...answered].map((name) => name.split(" ")[0] ?? name).filter((name) => name.startsWith("/") && !before.has(name));
+    expect([...new Set(newer)].sort(), "add a new name to SLASH_NAMES_AFTER_1_9_0").toEqual([...SLASH_NAMES_AFTER_1_9_0].sort());
+  });
+});
+
 describe("fullscreen /help and the command registry agree", () => {
   // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
   // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the
@@ -377,14 +418,14 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(2);
     expect(receipt.equivalents).toEqual([
-      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/background", servedBy: "/background [role] <task>" },
       { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
     ]);
     expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
+    const equivalent = "2 equivalent (/background, served by /background [role] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
@@ -3320,6 +3361,52 @@ describe("chat slash-command composition", () => {
     });
   });
 
+  describe("/delete confirm in a chat that began on a full disk, and so has no record", () => {
+    const setup = async () => {
+      const workspaceRoot = tempWorkspace();
+      const store = new ChatSessionStoreV2(path.join(workspaceRoot, "chat-sessions.json"));
+      const agent = { id: "fixture-agent", name: "Fixture Agent", instructions: "", model: "fixture-model" };
+      const before = [{ role: "user", content: "before" }, { role: "assistant", content: "ok" }];
+      const first = await store.create({ agent, input: { input: "", sessionId: "chat-first", workspaceId: "project-fixture" }, metadata: { chatSessionId: "chat-first", projectId: "project-fixture", transcript: before } });
+      const out = capture();
+      const runtime = createChatSlashComposition({ ...fixtureInput({ out, workspaceRoot }), sessionStore: store, sessionId: "chat-first", sessionRecord: first });
+      switchLiveChatSession(store, { sessionId: "chat-second", recordId: "chat-unsaved-second" });
+      const nextTurnIsSaved = async () => {
+        expect(await persistTranscript(store, first.id, [{ role: "user", content: "after" }, { role: "assistant", content: "ok" }])).toMatchObject({ saved: true });
+        expect((await store.list()).map((record) => record.metadata?.["chatSessionId"]).sort()).toEqual(["chat-first", liveChatSessionRef(store)!.sessionId].sort());
+        expect(await store.get(first.id)).toMatchObject({ metadata: { transcript: before } });
+      };
+      return { store, out, runtime, nextTurnIsSaved };
+    };
+
+    it("saves the later turns in a new chat when there is room again", async () => {
+      const { store, runtime, nextTurnIsSaved } = await setup();
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(liveChatSessionRef(store)!.recordId).not.toBe("chat-unsaved-second");
+      await nextTurnIsSaved();
+    });
+
+    it("saves the later turns when the disk was still full at the delete", async () => {
+      const { runtime, nextTurnIsSaved } = await setup();
+      const hooks = globalThis as Record<symbol, unknown>, name = Symbol.for("omega.fileStoreLock.hooks");
+      hooks[name] = { beforeTake: () => Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) };
+      try {
+        await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      } finally {
+        delete hooks[name];
+      }
+      await nextTurnIsSaved();
+    });
+
+    it("stays the same chat when the delete was refused", async () => {
+      const { store, out, runtime } = await setup();
+      store.deleteRecord = () => Promise.reject(Object.assign(new Error("EACCES: permission denied, mkdir"), { code: "EACCES" }));
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(out.text()).toContain("could not be removed: permission denied (EACCES)");
+      expect(liveChatSessionRef(store)).toEqual({ sessionId: "chat-second", recordId: "chat-unsaved-second" });
+    });
+  });
+
   it("threads latest workflow receipt into composed /archive and /delete without queuing a model turn", async () => {
     const out = capture();
     let modelRuns = 0;
@@ -5280,6 +5367,19 @@ describe("chat slash-command composition", () => {
     });
   });
 
+  it("ticks the getting-started rows from this chat's history and lanes", async () => {
+    const out = capture();
+    const input = fixtureInput({ out });
+    input.history.push({ role: "user", content: buildReviewPrompt("") }, { role: "assistant", content: "No findings." });
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/getstarted ready", runtime.context)).resolves.toBe(true);
+
+    expect(out.text()).toContain("✓ Finish and review the unit");
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("○ Keep lessons for the next project");
+  });
+
   it("threads latest workflow receipt into composed /memory status without queuing a model turn", async () => {
     const out = capture();
     let modelRuns = 0;
@@ -6517,7 +6617,7 @@ function fixtureInput(input: {
     chatVendor: undefined,
     app: {
       runtime: {
-        providers: { register: () => undefined },
+        providers: { has: () => false, register: () => undefined },
         run: async (_spec: unknown, runInput: { input: string }) => {
           input.onRuntimeRun?.(runInput.input);
           return { id: "run-fixture", content: input.runtimeOutput ?? "model output" };
@@ -6661,7 +6761,7 @@ function fixtureInput(input: {
     },
     getModel: () => model,
     setModel: (next: string) => { model = next; },
-    getActiveProviderId: () => providerId,
+    getActiveProviderId: () => providerId, overlayVendor: () => undefined,
     setActiveProviderId: (next: string) => { providerId = next; },
     getAgent: () => agent,
     setAgent: (next: typeof agent) => { agent = next; },
@@ -6756,7 +6856,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
   ): ChatSlashCompositionInput {
     return {
       ...base,
-      app: { runtime: { providers: { register: () => undefined }, run: async (_spec: unknown, runInput: RunInputSeen) => run(runInput) } },
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run: async (_spec: unknown, runInput: RunInputSeen) => run(runInput) } },
       ...(getSignal !== undefined ? { getSignal } : {}),
     } as unknown as ChatSlashCompositionInput;
   }
@@ -7142,7 +7242,7 @@ describe("chat /compact helper requests carry no known credential (manual and au
     const out = capture();
     const histories: (readonly Message[] | undefined)[] = [];
     const input = leakyInput(out, {
-      app: { runtime: { providers: { register: () => undefined }, run: async (_spec: unknown, runInput: { history?: readonly Message[] }) => {
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run: async (_spec: unknown, runInput: { history?: readonly Message[] }) => {
         histories.push(runInput.history);
         return { id: "run-summary", content: "SUMMARY-TEXT" };
       } } }
@@ -7160,7 +7260,7 @@ describe("chat /compact helper requests carry no known credential (manual and au
     const requests: ModelRequest[] = [];
     const helper = { id: "fixture-provider", supports: ["text"], async generate(request: ModelRequest) { requests.push(request); return { content: "SUMMARY-TEXT" }; } };
     const input = leakyInput(out, {
-      app: { runtime: { providers: { register: () => undefined, get: () => helper }, run: async () => { throw new Error("automatic folds dispatch the helper directly"); } } }
+      app: { runtime: { providers: { has: () => false, register: () => undefined, get: () => helper }, run: async () => { throw new Error("automatic folds dispatch the helper directly"); } } }
     });
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 1", { ...runtime.context, autoCompactionSignal: new AbortController().signal })).resolves.toBe(true);
@@ -7184,7 +7284,7 @@ describe("chat automatic fold helper spend reaches /cost and the session budget"
     const spend = createChatSessionSpend({ cost: base.sessionCost, getModel: () => "fixture-provider", tokenBudget: 1000 });
     const helper = { id: "fixture-provider", supports: ["text"], async generate() { return { content: "SUMMARY-TEXT", usage }; } };
     const input = { ...base, getSessionSpend: () => spend,
-      app: { runtime: { providers: { register: () => undefined, get: () => helper }, run, trace: { record: async () => undefined } } } } as unknown as ChatSlashCompositionInput;
+      app: { runtime: { providers: { has: () => false, register: () => undefined, get: () => helper }, run, trace: { record: async () => undefined } } } } as unknown as ChatSlashCompositionInput;
     return { input, spend, cost: base.sessionCost };
   }
 
@@ -7278,7 +7378,7 @@ describe("/btw in the chat composition", () => {
       ],
       getSessionSpend: () => spend,
       sessionStore: { ...base.sessionStore, save: async (record: unknown) => { saves.push(record); } },
-      app: { runtime: { providers: { register: () => undefined }, run } }
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run } }
     } as unknown as ChatSlashCompositionInput;
     const historyBefore = structuredClone(input.history);
     const runtime = createChatSlashComposition(input);
@@ -7297,5 +7397,54 @@ describe("/btw in the chat composition", () => {
     expect(saves).toEqual([]);
     expect({ inputTokens: base.sessionCost.inputTokens, outputTokens: base.sessionCost.outputTokens }).toEqual({ inputTokens: 52, outputTokens: 18 });
     expect(jsonLine(out.text(), "sideAnswer")).toMatchObject({ sideAnswer: { answer: "A side answer.", addedToHistory: false, readOnlyTools: ["read_file"] } });
+  });
+});
+
+describe("/restart in a chat", () => {
+  afterEach(() => {
+    takeChatRelaunch();
+    rememberStartCommand(undefined);
+  });
+  const restart = async (sessionStore: unknown = { get: async () => undefined, update: async () => ({}) }): Promise<string> => {
+    const root = tempWorkspace();
+    const command = path.join(root, "omega.cjs");
+    writeFileSync(command, "");
+    rememberStartCommand(command);
+    const out = capture();
+    const input = fixtureInput({ out });
+    const env = { NO_COLOR: "1", OMEGA_HOME: path.join(root, "home") };
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    const runtime = createChatSlashComposition({
+      ...input,
+      isTty: true,
+      io: { ...input.io, env },
+      getHardBudget: () => budget,
+      backgroundRuntime: { ...input.backgroundRuntime, tasks: [] } as never,
+      sessionStore: sessionStore as never,
+    });
+    expect(await runtime.registry.dispatch("/restart", runtime.context)).toBe(true);
+    const value = pendingChatRelaunch()?.restart?.note;
+    return value === undefined
+      ? out.text()
+      : JSON.stringify(readRestartNote({ ...env, [CHAT_RESTART_ENV]: value }));
+  };
+
+  it("takes the money the spend cap has counted along", async () => {
+    expect(JSON.parse(await restart())).toMatchObject({ spentUsd: 0.25 });
+  });
+
+  it("tells the new chat that another window wrote in this one too", async () => {
+    const saved = (rows: unknown[]) => ({ id: "session-record-fixture", metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: rows } }) as never;
+    const record = saved([{ role: "user", content: "from the other window" }]);
+    const store = {
+      get: async () => record,
+      updateFrom: async (_id: string, patch: (current: unknown) => object) => ({ ...(record as object), ...patch(record) }),
+    };
+    adoptSavedTranscript(store as never, saved([]));
+    expect(JSON.parse(await restart(store))).toMatchObject({ changedElsewhere: true });
   });
 });

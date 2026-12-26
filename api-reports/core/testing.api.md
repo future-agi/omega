@@ -1716,6 +1716,7 @@ interface ModelCitation {
 // @public
 interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 
@@ -1761,6 +1762,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;

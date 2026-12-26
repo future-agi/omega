@@ -31,7 +31,7 @@ export interface MetacognitionTriggerPolicy {
    */
   readonly repeatCount?: number;
   /**
-   * How many turns since the last new successful tool result trigger a model confidence check.
+   * How many turns since the last successful tool call with new arguments or a new result trigger a model confidence check.
    *
    * @default 3
    */

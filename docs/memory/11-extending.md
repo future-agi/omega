@@ -33,7 +33,7 @@ line number; for example, [Source](#source-memoryscope-example) names `MemorySco
 
 **The tree moved while this page was being written, and the citations are pinned
 to the state they were verified against.** A concurrent lane landed `5444748c`
-mid-session and every line number in `packages/memory/src/stores/memory.ts` after `:162` shifted by 2; every
+mid-session and every line number in `packages/memory/src/stores/memory.ts` after `:220` shifted by 2; every
 citation here was re-derived afterwards and re-checked. That is the failure mode
 this page's own §11.13 warns about, and it is why the table below exists: verify
 against these exact contents, not against a branch name.
@@ -82,7 +82,7 @@ test is named.
 | [6](#116-a-write-path-guard-detector) | Guard detector | `GuardDetector` (`packages/memory/src/guards/types.ts:71`) | **PUBLISHED** | no |
 | [7](#117-an-ontology) | Ontology | `MemoryOntologySpec` (`packages/memory/src/ontology/types.ts:155`) | **PUBLISHED** | no — with two traps |
 | [8](#118-extraction-a-graph-extractor-a-model-stage-and-three-model-passes) | Graph extractor | `MemoryGraphExtractor` (`packages/memory/src/graph/types.ts:286-290`) | **PUBLISHED** | no |
-| [8](#118-extraction-a-graph-extractor-a-model-stage-and-three-model-passes) | Extraction model passes | `MemoryExtractionPasses` (`packages/memory/src/extract/passes.ts:100`) | **PROVISIONAL** | no — pass `passes` through `MemoryIngestOptions`; ingestion forwards it to extraction |
+| [8](#118-extraction-a-graph-extractor-a-model-stage-and-three-model-passes) | Extraction model passes | `MemoryExtractionPasses` (`packages/memory/src/extract/passes.ts:103`) | **PROVISIONAL** | no — pass `passes` through `MemoryIngestOptions`; ingestion forwards it to extraction |
 | [9](#119-event-log-persistence-and-the-vector-cache) | Event-log persistence | `MemoryEventStore` (`packages/memory/src/event-log/event-log.ts`) | **PUBLISHED** | no |
 | [9](#119-event-log-persistence-and-the-vector-cache) | Vector cache | `MemoryVectorStore` (`packages/memory/src/event-log/vector-store.ts:56`) | **PUBLISHED** | no |
 | [10](#1110-a-retrieval-strategy--the-other-honest-answer) | Retrieval strategy (a sixth law) | — | **none** | **YES — three files** |
@@ -93,9 +93,9 @@ test is named.
 Event-log persistence: `MemoryEventStore` at `packages/memory/src/event-log/event-log.ts:123`.
 Ingestion connector: `MemorySourceConnector` at `packages/memory/src/ingest/connector-types.ts:188-197`.
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
-`packages/memory/src/ingest/pipeline.ts:83-132`, `packages/memory/src/ingest/pipeline.ts:937-944`.
+`packages/memory/src/ingest/pipeline.ts:84-133`, `packages/memory/src/ingest/pipeline.ts:938-945`.
 
 </details>
 
@@ -162,7 +162,7 @@ rather than a design disagreement.
 
    <details><summary>Source</summary>
 
-   `packages/memory/src/embedding.ts:310-312`, `packages/memory/src/memory-graph-recall.ts:287-289`, `packages/memory/src/memory-graph-recall.ts:186-249`.
+   `packages/memory/src/embedding.ts:341-343`, `packages/memory/src/memory-graph-recall.ts:287-289`, `packages/memory/src/memory-graph-recall.ts:186-249`.
 
    </details>
 
@@ -210,7 +210,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
 - **You are never called for a record the query may not see.** The store passes
   the ADMITTED set, not the store (`packages/memory/src/stores/memory.ts`, and the reasoning at
-  `:414-417`). A vector index is another route to a record, so it gets the same
+  `:466-469`). A vector index is another route to a record, so it gets the same
   boundary.
 - **The ordinary embedding leg batches each SIDE separately.** The query is
   embedded as `"query"` and uncached records as `"document"`, concurrently
@@ -227,7 +227,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:394-467`, `packages/memory/src/stores/memory.ts:486-540`, `packages/memory/src/stores/memory.ts:448-450`, `packages/memory/src/stores/memory.ts:403-405`, `packages/memory/src/embedding.ts:367-392`.
+  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:446-519`, `packages/memory/src/stores/memory.ts:538-592`, `packages/memory/src/stores/memory.ts:511-513`, `packages/memory/src/stores/memory.ts:455-457`, `packages/memory/src/embedding.ts:398-423`.
 
   </details>
 
@@ -243,7 +243,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
 <details><summary>Source</summary>
 
-`packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:367-392`, `packages/memory/src/embedding.ts:402-413`.
+`packages/memory/src/embedding.ts:283-305`, `packages/memory/src/embedding.ts:398-423`, `packages/memory/src/embedding.ts:402-413`.
 
 </details>
 
@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12456-12482`.
+`packages/memory/src/stores/memory.ts:2567`.
 
 </details>
 
@@ -379,7 +379,7 @@ three sequential embeds is the cheap outcome.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:478-506`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -390,7 +390,7 @@ implementing `embedMany`.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/embedding.ts:367-392`, `packages/memory/src/embedding.ts:329`, `packages/memory/src/embedding.ts:415-440`, `packages/memory/src/embedding.ts:402-413`.
+`packages/memory/src/embedding.ts:91-92`, `packages/memory/src/embedding.ts:398-423`, `packages/memory/src/embedding.ts:435-438`.
 
 </details>
 
@@ -416,7 +416,7 @@ The store publishes those vectors after revalidation
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:496-506`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:4272`, `packages/memory/src/stores/memory.ts:4315-4319`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3539-3547`.
+`packages/memory/src/stores/memory.ts:400-409`.
 
 </details>
 
@@ -559,7 +559,7 @@ path.
 
 <details><summary>Source</summary>
 
-The one write path, `ingestChunkedDocument` (`packages/memory/src/ingest/pipeline.ts:875`).
+The one write path, `ingestChunkedDocument` (`packages/memory/src/ingest/pipeline.ts:876`).
 
 </details>
 
@@ -720,7 +720,7 @@ unknown bytes as text" is how a store fills with records whose content begins
 
 **Order is yours to choose, and it matters.** `defaultMemoryConnectors()`
 returns `[tabular, pdf, html, text]` in that order
-and `resolveMemoryConnector` (`:45`) takes the first `canHandle`. Passing
+and `resolveMemoryConnector` (`:47`) takes the first `canHandle`. Passing
 `connectors: [mine]` **replaces** the default list rather than extending it —
 spread it, and decide deliberately whether yours goes before or after `tabular`.
 
@@ -748,13 +748,13 @@ is MemoryIngestError: true
   detected format (`packages/memory/src/ingest/chunk-dispatch.ts:102-131`). You influence chunking only
   through your segment boundaries — which is a real lever, because chunking never
   merges across one.
-- **It cannot name a tenant.** `MemorySourceIngestSpec` (`packages/memory/src/ingest/connector-types.ts:186-230`)
+- **It cannot name a tenant.** `MemorySourceIngestSpec` (`packages/memory/src/ingest/connector-types.ts:211-255`)
   carries the binding, the connector never sees it, and an unbound document is
   refused at the door.
 
 <details><summary>Source</summary>
 
-The door is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:134-168`).
+The door is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:135-169`).
 
 </details>
 
@@ -862,7 +862,7 @@ forge a second log record — removed (`:159-172`). `x::y\nz` becomes `x_yz`.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/source-pull.ts:174-176`, `packages/memory/src/ingest/source-pull.ts:179-179`.
+`packages/memory/src/ingest/source-pull.ts:175-178`, `packages/memory/src/ingest/source-pull.ts:160-173`.
 
 </details>
 
@@ -884,7 +884,7 @@ write, not of the access."
 
 ### 11.3.4 The two knobs you inherit
 
-- **`maxDocuments`** defaults to `500` (`packages/memory/src/ingest/source-pull.ts:128`). It is a cap, not a
+- **`maxDocuments`** defaults to `500` (`packages/memory/src/ingest/source-pull.ts:205`). It is a cap, not a
   suggestion: the far side of a feed is a system this code does not control, and
   hitting the cap is reported as a **warning**, never as success.
 - **Duplicate keys are skipped with a warning**, not written twice
@@ -893,8 +893,8 @@ write, not of the access."
 
 Two pullers ship — `databasePuller` (`packages/memory/src/ingest/puller-database.ts:47`) over a one-method
 `MemoryDatabaseClient` (`packages/memory/src/ingest/connector-database.ts:98`), and `crawlPuller`
-(`packages/memory/src/ingest/connector-crawl.ts:339-410`) over a `MemoryCrawlFetch` function
-(`packages/memory/src/ingest/connector-crawl.ts:57`). Both are two seams deep: you can write a whole puller,
+(`packages/memory/src/ingest/connector-crawl.ts:359-430`) over a `MemoryCrawlFetch` function
+(`packages/memory/src/ingest/connector-crawl.ts:59`). Both are two seams deep: you can write a whole puller,
 or you can reuse `databasePuller` and supply only a client. What is NOT built —
 scheduling, incremental sync, JS rendering, any driver but SQLite — is listed
 plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list).
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11797-11804
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:10837-10844
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
+`packages/memory/src/stores/memory.ts:10873-10883`, `packages/memory/src/stores/memory.ts:10950-10966`, `packages/memory/src/stores/memory.ts:11918`, `packages/memory/src/stores/memory.ts:369-452`, `packages/memory/src/stores/memory.ts:2567`, `packages/memory/src/stores/memory.ts:3436`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
+`packages/memory/src/stores/memory.ts:4272`, `packages/memory/src/stores/memory.ts:4315-4319`.
 
 </details>
 
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12196
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11224
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:10574`.
 
   </details>
 
@@ -1045,14 +1045,14 @@ need the entity term at 4.5", which is one field.
 ### 11.5.1 There are two interfaces and you probably want the smaller one
 
 ```text
-export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
-  put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
-  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
-  delete(id: string, opts?): Promise<boolean>;                    // :282
+export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:321-347
+  put(record, opts?): Promise<MemoryRecord>;                      // :326-329
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :332
+  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :341
+  delete(id: string, opts?): Promise<boolean>;                    // :346
 }
 
-export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2981-3026
+export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2021-2066
 ```
 
 `MemoryConnector` adds fourteen more methods — blocks, links, the operation log,
@@ -1067,18 +1067,18 @@ file".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2981-3026`, `packages/memory/src/ingest/pipeline.ts:71-80`.
+`packages/memory/src/stores/memory.ts:2021-2066`, `packages/memory/src/ingest/pipeline.ts:71-80`.
 
 </details>
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:2136`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3045-3048`, `packages/memory/src/memory-deletion.ts:171-177`.
+`packages/memory/src/stores/memory.ts:2085-2088`, `packages/memory/src/memory-deletion.ts:171-177`.
 
 </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3430`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -1209,7 +1209,7 @@ accident of the order the three legs were written.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -1223,7 +1223,7 @@ exported, but exposing this helper alone would not supply that owner-side logic.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:4272`, `packages/memory/src/stores/memory.ts:4315-4319`.
 
 </details>
 
@@ -1240,7 +1240,7 @@ has to copy. The one `export` keyword is still the fix.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:11770`, `packages/memory/src/stores/memory.ts:10574`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 
@@ -1269,15 +1269,15 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-The replace pass in `ingestChunkedDocument` (`packages/memory/src/ingest/pipeline.ts:875`), which matches
-the tenancy tuple with `sameTenancy` (`packages/memory/src/ingest/pipeline.ts:1066`); the pipeline reads
-`saved.id` (`packages/memory/src/ingest/pipeline.ts:1036`).
+The replace pass in `ingestChunkedDocument` (`packages/memory/src/ingest/pipeline.ts:876`), which matches
+the tenancy tuple with `sameTenancy` (`packages/memory/src/ingest/pipeline.ts:1069`); the pipeline reads
+`saved.id` (`packages/memory/src/ingest/pipeline.ts:1038`).
 The identity helpers are `memoryRecordsVisibleToCaller` (`packages/memory/src/stores/memory-tenant-gate.ts:56-59`),
 `memoryCallerMayDelete` (`packages/memory/src/stores/memory-tenant-gate.ts:66-68`), `memoryCallerMayDeleteId`
 (`packages/memory/src/stores/memory-tenant-gate.ts:75-83`), `memoryCallerList` (`packages/memory/src/stores/memory-tenant-gate.ts:209`), `memoryCallerQuery` (`packages/memory/src/stores/memory-tenant-gate.ts:230`) and `memoryCallerRecord`, which a store's `put` calls first (`packages/memory/src/stores/memory-tenant-gate.ts:443`); the kit's identity arms are `memoryStoreIdentityArms`
 (`packages/memory/src/memory-store-conformance-identity.ts:37`).
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -1378,7 +1378,7 @@ own, and the in-memory store hands the scorer its records in insertion order.
 
 <details><summary>Source</summary>
 
-`bindPayload`: `packages/memory/src/backends/memory-pgvector-client.ts:122-128`.
+`bindPayload`: `packages/memory/src/backends/memory-pgvector-client.ts:124-130`.
 
 </details>
 
@@ -1458,8 +1458,8 @@ the old one.
 
 <details><summary>Source</summary>
 
-The store is `PgVectorMemoryStore` (`packages/memory/src/backends/memory-pgvector.ts:184`), and the method
-the interface has no room for is `putExact` (`packages/memory/src/backends/memory-pgvector.ts:339`).
+The store is `PgVectorMemoryStore` (`packages/memory/src/backends/memory-pgvector.ts:189`), and the method
+the interface has no room for is `putExact` (`packages/memory/src/backends/memory-pgvector.ts:344`).
 
 </details>
 
@@ -1472,7 +1472,7 @@ corpus size that is nothing.
 
 <details><summary>Source</summary>
 
-The default client, `createPsqlBridge` (`packages/memory/src/backends/memory-pgvector-client.ts:146-189`), and the `psql` call that writes the statement to stdin, `runPsql` (`packages/memory/src/backends/memory-pgvector-client.ts:191-244`).
+The default client, `createPsqlBridge` (`packages/memory/src/backends/memory-pgvector-client.ts:155-231`), and the `psql` call that writes the statement to stdin, `runPsql` (`packages/memory/src/backends/memory-pgvector-client.ts:233-286`).
 
 </details>
 
@@ -1527,7 +1527,7 @@ federates.
 
 <details><summary>Source</summary>
 
-The two tables are created by `setupSchema` (`packages/memory/src/backends/memory-pgvector.ts:247`).
+The two tables are created by `setupSchema` (`packages/memory/src/backends/memory-pgvector.ts:252`).
 
 </details>
 
@@ -1650,7 +1650,7 @@ which is concatenated after the built-ins — 19 secret/PII detector entries plu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:275-296`, `packages/memory/src/guards/gate.ts:252`, `packages/memory/src/guards/secret-scan.ts:267-299`.
+`packages/memory/src/guards/gate.ts:275-296`, `packages/memory/src/guards/gate.ts:252`, `packages/memory/src/guards/secret-scan.ts:490-523`.
 
 </details>
 
@@ -1793,7 +1793,7 @@ Contradictions use the gate's screened content (`packages/memory/src/guards/gate
 
 ### 11.6.6 The finding invariant
 
-`redactedPreview` must never contain the full matched value (`packages/memory/src/guards/types.ts:47-68`). Findings are persisted as event metadata and shown to operators; a preview that echoes the secret re-leaks it through the audit trail. Stored `secret` and `pii` findings keep only detector, class, field, path and start (in the stored text); `poison` and `detector-error` findings retain their preview, span and message when present (`packages/memory/src/guards/gate.ts:209-219`, `packages/memory/src/guards/gate.ts:345-347`). `redactedPreviewOf` is exported if you want the house format:
+`redactedPreview` must never contain the full matched value (`packages/memory/src/guards/types.ts:47-68`). Findings are persisted as event metadata and shown to operators; a preview that echoes the secret re-leaks it through the audit trail. Stored `secret` and `pii` findings keep only detector, class, field, path and start (in the stored text); `poison` and `detector-error` findings retain their preview, span and message when present (`packages/memory/src/guards/gate.ts:209-219`, `packages/memory/src/guards/gate.ts:349-357`). `redactedPreviewOf` is exported if you want the house format:
 
 ```
 redactedPreviewOf helper: "AKIA…(20 chars)"
@@ -1943,7 +1943,7 @@ beside it or you will read a total loss as a total success.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:936-944`.
+`packages/memory/src/ingest/pipeline.ts:937-945`.
 
 </details>
 
@@ -1981,7 +1981,7 @@ The output above records the earlier defect, not the current cascade. `FALLBACK_
 - **It is not a process default.** `defaultMemoryOntology()`
   (`packages/memory/src/ontology/default-ontology.ts:252`) caches the compiled default and there is **no
   setter** — the grep in §11.0 finds only the embedder's. You thread your
-  ontology through `MemoryIngestOptions.ontology` (`packages/memory/src/ingest/pipeline.ts:83`) or
+  ontology through `MemoryIngestOptions.ontology` (`packages/memory/src/ingest/pipeline.ts:84`) or
   `MemoryExtractionOptions.ontology` on every
   call. Compile once and hold it: compilation validates and builds RegExps, and a
   per-call compile is pure waste on the ingest hot path.
@@ -1991,7 +1991,7 @@ The output above records the earlier defect, not the current cascade. `FALLBACK_
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/extract/types.ts:317-322`.
+  `packages/memory/src/stores/memory.ts:369-452`, `packages/memory/src/extract/types.ts:317-322`.
 
   </details>
 
@@ -2127,7 +2127,7 @@ pass with no id -> passFallbacks: ["candidates"]
 ```
 
 A pass that throws, returns garbage, or is structurally malformed contributes
-nothing and the run continues (`packages/memory/src/extract/passes.ts:127-158`). It is not an error — but it
+nothing and the run continues (`packages/memory/src/extract/passes.ts:130-161`). It is not an error — but it
 IS counted, per run, by pass id, because "an operator who configured a model and
 is silently getting the free tier needs to see it". **Check `passFallbacks` in
 your monitoring.** A permanently-failing pass otherwise looks exactly like a pass
@@ -2139,11 +2139,11 @@ typing pass that throws is never invoked and `passFallbacks` is correctly empty.
 
 ### 11.8.3 `passes` reaches the ingest pipeline
 
-`MemoryIngestOptions` declares `passes`, `passTimeoutMs` and `signal` beside `ontology`, `chunking`, `modelStage`, `skipReplace` and `writeGate`. The cascade call to `extractMemoryCascade` forwards the extraction options, so document, source and feed ingestion can run model passes. Every chunk is extracted before writes or replacement: cancellation or a rejected extraction at this stage leaves the stored document unchanged. Ordinary pass failures instead fall back to deterministic extraction, and ingestion can proceed (`packages/memory/src/extract/passes.ts:127-158`). `resolveAliases` is still unreachable from ingest.
+`MemoryIngestOptions` declares `passes`, `passTimeoutMs` and `signal` beside `ontology`, `chunking`, `modelStage`, `skipReplace` and `writeGate`. The cascade call to `extractMemoryCascade` forwards the extraction options, so document, source and feed ingestion can run model passes. Every chunk is extracted before writes or replacement: cancellation or a rejected extraction at this stage leaves the stored document unchanged. Ordinary pass failures instead fall back to deterministic extraction, and ingestion can proceed (`packages/memory/src/extract/passes.ts:130-161`). `resolveAliases` is still unreachable from ingest.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:83-132`, `packages/memory/src/ingest/pipeline.ts:937-944`.
+`packages/memory/src/ingest/pipeline.ts:84-133`, `packages/memory/src/ingest/pipeline.ts:938-945`.
 
 </details>
 
@@ -2361,7 +2361,7 @@ the property that makes this seam safe to open even though it is not open yet.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:337-346`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -2424,15 +2424,15 @@ real time, and two are one-line fixes.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
-**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:76` reference records a historical defect, not the declaration's current location.
+**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:128` reference records a historical defect, not the declaration's current location.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:321-347`.
 
 </details>
 
@@ -2448,7 +2448,7 @@ MISSING: ["resolveMemoryLexicalRequest","matchesMemoryQuery"]
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:111-117`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/types.ts:282-314`, `packages/memory/src/graph/types.ts:205-212`, `packages/memory/src/extract/relations.ts:44-54`, `packages/memory/src/extract/cascade.ts:203-250`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/cascade.ts:151-156`, `packages/memory/src/extract/admit.ts:136-166`, `packages/memory/src/memory-graph-recall.ts:186`.
+`packages/memory/src/ingest/pipeline.ts:112-118`, `packages/memory/src/ingest/pipeline.ts:938-945`, `packages/memory/src/extract/types.ts:282-314`, `packages/memory/src/graph/types.ts:205-212`, `packages/memory/src/extract/relations.ts:44-54`, `packages/memory/src/extract/cascade.ts:203-250`, `packages/memory/src/ingest/pipeline.ts:938-945`, `packages/memory/src/extract/cascade.ts:151-156`, `packages/memory/src/extract/admit.ts:136-166`, `packages/memory/src/memory-graph-recall.ts:186`.
 
 </details>
 

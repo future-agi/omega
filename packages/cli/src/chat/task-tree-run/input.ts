@@ -27,7 +27,7 @@ function isJsonObjectValue(value: unknown): value is JsonObject {
 function stringField(value: unknown, max = 4000): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, max) : undefined;
+  return trimmed.length > 0 ? textStart(trimmed, max) : undefined;
 }
 
 function stringArrayField(value: unknown, maxItems: number): readonly string[] | undefined {
@@ -101,7 +101,7 @@ export function parseTaskTreeRunInput(
       ...(planningIntent !== undefined ? { planningIntent } : {}),
       ...(workstreamContract !== undefined ? { workstreamContract } : {}),
       ...(nodeId !== undefined ? { nodeId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      ...(typeof input.maxMembers === "number" && Number.isFinite(input.maxMembers) ? { maxMembers: boundedNumber(input.maxMembers, 1, Number.POSITIVE_INFINITY) } : {}), // unset: no limit; the width and the budgets bound it
       maxConcurrent: modelElasticConcurrency(input.maxConcurrent), // at most the host's width: a model never sets its own
       ...(depth !== undefined ? { depth } : {}),
       ...(roles !== undefined ? { roles } : {}),
@@ -112,3 +112,4 @@ export function parseTaskTreeRunInput(
 
 // The host's width for a model's elastic request, imported here so the lines above do not move.
 import { modelElasticConcurrency } from "../task-tree-elastic/input.js";
+import { textStart } from "../../society/text-start.js";

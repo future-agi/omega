@@ -3,14 +3,14 @@
  * DENIED there — the chat gate asks about the same lines. Before this, every low/moderate `shell` line
  * was auto-approved: `eval …`, `$(…)` and a protected path assembled at run time all reached bash.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
+import { LocalSandbox, classifyOmegaCommandRisk, type ToolApprovalRequest } from "@omega/core";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { chatSandboxPolicy } from "./chat/sandbox-policy.js";
-import { createWebApprovalHandler } from "./web-approval-gate.js";
+import { createWebApprovalHandler, webApprovalPosture } from "./web-approval-gate.js";
 import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
 
 const roots: string[] = [];
@@ -47,6 +47,17 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       expect(decision.reason, line).toMatch(/unresolvable_(shell_construct|path_shape)/);
       expect(decision.reason, line).toMatch(/non-interactive/);
     }
+  });
+
+  it("tells how to write a line it denies for the variable it sets", async () => {
+    const approve = await webGate();
+    for (const line of ["N=omega-x; make -C ${N%-x} ${N#*-}", "declare N=omega-x; make -C ${N%-x} ${N#*-}"]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
+    }
+    for (const line of ["make -C $PWD/build", "DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"]) expect((await approve(shell(line))).approved, line).toBe(true);
+    expect((await approve(shell("omega deploy"))).reason).not.toContain("write the value out");
   });
 
   it("denies a git option or assignment that starts a program, and still runs plain git", async () => {
@@ -145,6 +156,23 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     expect(fetchDecision.approved).toBe(false);
   });
 
+  it("denies a path that leaves the workspace through a link, also with `..` after the link", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-web-gate-link-"));
+    const outside = await mkdtemp(path.join(tmpdir(), "omega-web-gate-link-out-"));
+    roots.push(root, outside);
+    await mkdir(path.join(root, "real"));
+    await symlink("real", path.join(root, "near"));
+    await symlink(outside, path.join(root, "link"));
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => true, workspaceRoot: root });
+    for (const line of ["cat link/a", "cat link/../a", "cat link/not-there-yet"]) {
+      const decision = await approve(shell(line));
+      expect([line, decision.approved, decision.reason]).toEqual([line, false, expect.stringContaining("outside_workspace_path")]);
+    }
+    for (const line of ["cat near/../a", "cat real/../a", "cat near/not-there-yet"]) {
+      expect([line, (await approve(shell(line))).approved]).toEqual([line, true]);
+    }
+  });
+
   it("denies file-write shell lines, structured writer commands, outside-workspace paths, and .omega-artifacts cwd execution", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-web-gate-parity-"));
     roots.push(root);
@@ -219,5 +247,30 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       expect(decision.approved).toBe(false);
       expect(decision.reason).toMatch(/untrusted_artifact_execution/);
     }
+  });
+});
+
+describe("webApprovalPosture", () => {
+  const commands = { low: "ls -la", moderate: "npm install", high: "git push --force", critical: "rm -rf /" } as const;
+
+  it("names exactly the command risks the gate runs", async () => {
+    const posture = webApprovalPosture(() => true);
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => true });
+    for (const [level, command] of Object.entries(commands)) {
+      expect(classifyOmegaCommandRisk(command).level, command).toBe(level);
+      const runs = (await approve(shell(command))).approved;
+      expect(posture.autoApprove.some((entry) => entry === level), command).toBe(runs);
+      expect(posture.denied.some((entry) => entry === level), command).toBe(!runs);
+    }
+    expect(posture.autoApprove).toEqual(["low"]);
+  });
+
+  it("says that a directory with reduced trust runs no command", async () => {
+    const posture = webApprovalPosture(() => false);
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => false });
+    for (const command of Object.values(commands)) expect((await approve(shell(command))).approved, command).toBe(false);
+    expect(posture.autoApprove).toEqual([]);
+    expect(posture.denied).toEqual(["low", "moderate", "high", "critical"]);
+    expect(posture.note).toContain("reduced trust");
   });
 });

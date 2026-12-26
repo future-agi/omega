@@ -134,7 +134,7 @@ export function refuseStrictFlags(
   } else {
     errOut.write(refusal.message);
   }
-  return STRICT_FLAG_EXIT_CODE;
+  noteExitReason("usage"); return STRICT_FLAG_EXIT_CODE;
 }
 
 /** The message for refused tokens: one line per token, then where the options are listed. */
@@ -193,4 +193,4 @@ function editDistance(a: string, b: string): number {
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
-import { redactWithKnownValues } from "./environment-variable-name.js";
+import { noteExitReason } from "./telemetry/exit-reason.js"; import { redactWithKnownValues } from "./environment-variable-name.js";

@@ -2,7 +2,7 @@
 // model does not mark the delete as risky; the planner's own risk check does.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const PLAN_REPLY = {
   rationale: "Write the five largest files to a list, archive the logs, then remove the originals.",

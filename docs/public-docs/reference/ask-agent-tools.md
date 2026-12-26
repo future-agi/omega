@@ -111,7 +111,7 @@ For the CLI, [open the asking turn's trace tree](cli/trace.md#read-an-open-ask-i
 
 ### Collect a stopped ask in Studio Chat
 
-On **Stopped waiting · answer can be collected later**, select the **Collect** button in the compact **Asks** list, or beside the tool-call row after choosing **⋯ → Show tool calls**. The compact ask state row and the tool-call row use the same action. Collect appears only in Chat: the **Asks** rows under a turn's steps in the thread view (from **Conversations**) show the same row text with no **Collect** button. Its rendered label and `aria-label` are both **Collect**. With an active turn, its tooltip is `Collect the answer of ask <askId> from <agent name> once this turn finishes`; otherwise the tooltip is `Collect the answer of ask <askId> from <agent name> in this conversation`.
+On **Stopped waiting · answer can be collected later**, select the **Collect** button in the compact **Asks** list, or beside the tool-call row after choosing **⋯ → Show tool calls**. The compact ask state row and the tool-call row use the same action. Collect appears only in Chat: the **Asks** rows under a turn's steps in the thread view (**Graph**) show the same row text with no **Collect** button. Its rendered label and `aria-label` are both **Collect**. With an active turn, its tooltip is `Collect the answer of ask <askId> from <agent name> once this turn finishes`; otherwise the tooltip is `Collect the answer of ask <askId> from <agent name> in this conversation`.
 
 In a writable Chat that is not append-only, the action appears for a finished `ask_agent` row whose ask is open (`open: true`), has status `timed_out` or `open`, has no `collectedBy`, and has an exact ask handle. The handle comes from the result or the call's own `askId`; if both are recorded they must match, and a tool-call ID does not qualify. This covers **Stopped waiting · answer can be collected later** and **Asked Travel Desk · answer can be collected later**.
 
@@ -135,7 +135,7 @@ Review or edit the draft and select **Send** after the turn finishes. The new tu
 
 ### Turn complete and ask counts
 
-Expand the conversation in **Conversations**. The tally appears once, on the turn row, for example **Turn complete · 2 asks answered (1 collected later); 1 refused by policy; 1 not sent (limit reached)**. Chat shows only **Turn complete** on a successful reply with a recorded ask outcome.
+Expand the conversation in the **Chats** list. The tally appears once, on the turn row, for example **Turn complete · 2 asks answered (1 collected later); 1 refused by policy; 1 not sent (limit reached)**. Chat shows only **Turn complete** on a successful reply with a recorded ask outcome.
 
 The tally counts ask outcomes, not whether the reply solved the request. **Turn complete · 1 ask still open (1 answered)** means an answer can still be collected in scope. If the tally or label is missing, select the matching attempt and inspect its ask tool rows. Check that the reply succeeded and has an ask outcome.
 

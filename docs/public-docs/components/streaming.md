@@ -63,7 +63,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5833-5838`, `packages/core/src/runtime.ts:12607-12614`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5839-5840`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:10058-10091`, `packages/core/src/runtime.ts:10198-10215`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5809-5814`, `packages/core/src/runtime.ts:12680-12687`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5815-5816`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:10128-10161`, `packages/core/src/runtime.ts:10269-10286`).
 
 </details>
 
@@ -160,7 +160,7 @@ Hold and projections: `packages/core/src/runtime-stream-hold.ts:7-75`. Runtime s
 ```ts
 import { runAgent, type RuntimeStreamingMode } from "@omega/core";
 
-export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-4o-mini") {
+export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-6-luna") {
   const kinds: string[] = [];
   const result = await runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model },
@@ -220,7 +220,7 @@ echo   required refused: Model provider echo does not support streaming.
 
 <details><summary>Source</summary>
 
-Event field: `packages/core/src/types.ts:790-791`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1424-1428`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
+Event field: `packages/core/src/types.ts:790-791`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1411-1415`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5650-5682`. Middleware and terminal selection: `packages/core/src/runtime.ts:6014-6033`, `packages/core/src/runtime.ts:6054-6055`. Output checks, qualification and release: `packages/core/src/runtime.ts:9683-9721`, `packages/core/src/runtime.ts:9808-9825`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1820-1827`. Verifier opt-out: `packages/core/src/runtime.ts:1505-1515`, `packages/core/src/runtime.ts:4177-4184`. The callback type and its context: `packages/core/src/runtime.ts:1085-1110`, `packages/core/src/types.ts:1709-1752`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:778-816`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5625-5658`. Middleware and terminal selection: `packages/core/src/runtime.ts:6005-6024`, `packages/core/src/runtime.ts:6045-6046`. Output checks, qualification and release: `packages/core/src/runtime.ts:9746-9784`, `packages/core/src/runtime.ts:9871-9888`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1793-1800`. Verifier opt-out: `packages/core/src/runtime.ts:1474-1484`, `packages/core/src/runtime.ts:4145-4152`. The callback type and its context: `packages/core/src/runtime.ts:1054-1079`, `packages/core/src/types.ts:1709-1752`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:778-816`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 
@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:735-816`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6435-6444`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
+Event fields and kinds: `packages/core/src/types.ts:735-816`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6438-6447`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
 
 </details>
 
@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:735-816`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1389-1420`, `packages/core/src/models.ts:2965-3119`, `packages/core/src/models.ts:4885-4968`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:534-587`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1376-1407`, `packages/core/src/models.ts:2963-3117`, `packages/core/src/models.ts:4838-4945`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:536-591`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -337,7 +337,7 @@ import {
 } from "@omega/core";
 
 export async function main(log: (line: string) => void = console.log) {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const request: ModelRequest = {
     agent: { id: "writer", name: "Writer", instructions: "", model: provider.id },
     messages: [
@@ -381,7 +381,7 @@ For a provider without `stream()`, `streamModelResponse` makes one `generate()` 
 
 <details><summary>Source</summary>
 
-`packages/core/src/streaming.ts:40-151`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`.
+`packages/core/src/streaming.ts:40-151`, `packages/core/src/streaming.ts:395-450`, `packages/core/src/streaming.ts:493-506`.
 
 </details>
 
@@ -453,7 +453,7 @@ The runtime adds `model.stream.started` before your first event, and builds the 
 
 <details><summary>Source</summary>
 
-`packages/core/src/streaming.ts:45-120`, `packages/core/src/streaming.ts:249-357`, `packages/core/src/streaming.ts:459-465`.
+`packages/core/src/streaming.ts:45-120`, `packages/core/src/streaming.ts:249-357`, `packages/core/src/streaming.ts:464-470`.
 
 </details>
 
@@ -479,7 +479,7 @@ export function chatServer(): Server {
     res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
-        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
         question,
         {
           run: {
@@ -529,7 +529,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2825-2826` and attached to the model request at `packages/core/src/runtime.ts:5490`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:78-329`.
+The run's signal is selected at `packages/core/src/runtime.ts:2825-2826` and attached to the model request at `packages/core/src/runtime.ts:5465`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:78-330`.
 
 </details>
 
@@ -553,7 +553,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7390`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13631-13641`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2134`, `packages/core/src/society-runtime.ts:8551-8574`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:369-377`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7425`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13717-13727`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2199`, `packages/core/src/society-runtime.ts:8796-8819`; the tree's progress record: `packages/core/src/society-tree.ts:665`. Named teams: `packages/core/src/named-team.ts:437-445`, and as a tool `packages/core/src/named-team-tools.ts:217-227`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -562,6 +562,11 @@ The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`
 - **The provider's stream throws.** Without a hold, `model.stream.failed` carries the message. A held callback forwards neither that event nor the candidate; handle the rejected run instead. The run fails unless something retries it. `createRetryingModelProvider` retries only when the provider fails before yielding text or a tool call. A hold does not change that rule.
 - **The vendor's stream stops before its end.** A stream that ends without its wire's end-of-answer signal (a dropped connection, a proxy timeout) throws `ModelStreamInterruptedError`, code `MODEL_STREAM_INTERRUPTED`, instead of returning the text so far. If the stream showed only reasoning, the retry wrapper may send one replacement. The first attempt’s reasoning stays visible; leading reasoning from the replacement is suppressed. Before any output, retrying this interruption still requires `retry: { isAdditionalReplaySafe: isModelStreamInterruptedError }`. Either replay can be billed twice. An unrecovered interruption reaches the trace as `model.stream.failed`, and a `modelRouter` can move to the next route.
 - **The end-of-answer signals** every built-in provider waits for: Anthropic's `message_stop` (or a `message_delta` with a `stop_reason`), a Chat Completions `finish_reason` or `[DONE]`, the Responses API's `response.completed`, a Gemini `finishReason`, an Ollama line with `done: true`, Cohere's `message-end` and Bedrock's `messageStop`.
+- **The connection stays open after the answer.** Omega closes it about one second after the answer is whole, or at once when `[DONE]` comes. A Responses answer is whole at `response.completed`, an Anthropic answer at `message_stop`. A Chat Completions, SAP AI Core or native Gemini answer is whole when its finish reason and the token usage have both come, in chunks without text or a tool call. Ollama, Cohere and Bedrock streams end when the server closes the connection.
+- **The answer goes on after its end event.** A gateway that runs tools itself can send several rounds of the model in one stream, each with its own `response.completed`. The LiteLLM proxy does this with MCP tools that need no approval. When a new response or an output item comes within that second, Omega reads on until about one second after the next `response.completed`, or until the server closes the connection. A new `message_start` after `message_stop`, and more text or a tool call on Chat Completions, count the same way. Usage that comes late does not: the wait stays one second.
+- **The finish reason comes early, or without the usage.** Some servers send a finish reason before the last text or tool call, so it does not end the stream by itself. Once the answer has begun, and without the usage, Omega waits until 30 seconds have passed without another event. A keep-alive comment is not an event. It waits those 30 seconds too when a server sends usage along with the text, as native Gemini often does, or usage of zeros. A Chat Completions server that sends text or a tool call with its `finish_reason`, or after it, is read further. Only the usage in a chunk without a choice, `[DONE]` or the server's own close ends that stream. A native Gemini stream that goes on after a `finishReason` ends when the server closes it.
+- **The finish reason comes before any text or tool call.** Neither it nor usage ends the stream then, because the model may still be thinking. An answer that stays empty ends at `[DONE]` or when the server closes the connection. A refused native Gemini prompt ends about one second after the refusal.
+- **The server sends more after Omega has closed the connection.** It is lost. Text and tool calls are missing from the answer, and token usage is not recorded. Without the usage, a `spendBudget` charges the call's whole reservation, and `omega chat --max-budget-usd` stops before the next model call.
 - **The vendor sends an error part-way.** Anthropic's `event: error`, a Gemini `{ error }` chunk, an OpenRouter chunk with a top-level `error` and an SAP AI Core `error` event each throw `ModelProviderHttpError` with the status they name. Anthropic's `overloaded_error` is a `529` and its `rate_limit_error` a `429`; OpenRouter's status is its `code`, even beside `finish_reason: "error"`. A refusal (`429`, `529`, `502`, `503`, `504`) that arrives before any text is sent again by the default retry; after text, the call fails.
 - **Your callback throws.** The error rejects the run. Catch errors inside the callback when a display problem must not stop the agent:
 
@@ -571,7 +576,7 @@ import { runAgent, type ModelStreamEvent } from "@omega/core";
 
 export async function main(render: (event: ModelStreamEvent) => void) {
   return runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     {
       run: {
@@ -607,7 +612,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:534-587`. Required streaming support: `packages/core/src/runtime.ts:10569-10571`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1468-1471`, `packages/core/src/models.ts:4833-4836`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:536-591`. Required streaming support: `packages/core/src/runtime.ts:10642-10644`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1455-1458`, `packages/core/src/models.ts:4768-4771`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:270`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:165-285`.
 
 </details>
 
@@ -625,7 +630,7 @@ Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Strea
 
 <details><summary>Source</summary>
 
-Generate-only lifecycle: `packages/core/src/runtime.ts:10769-10826`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:10736-10746`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1647-1657`.
+Generate-only lifecycle: `packages/core/src/runtime.ts:10842-10899`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:10809-10819`. Content and argument summaries: `packages/core/src/streaming.ts:395-450`, `packages/core/src/streaming.ts:493-506`. Router buffering and live routes: `packages/core/src/framework.ts:1647-1657`.
 
 </details>
 

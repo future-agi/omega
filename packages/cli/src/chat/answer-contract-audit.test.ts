@@ -5,9 +5,26 @@ import {
   answerContractAuditReceipt,
   answerContractTaskGuidance,
   answerContractTaskShape,
+  statisticalDefinitionFromTask,
 } from "./answer-contract-audit.js";
 
 describe("answer contract audit gate", () => {
+  it("reads a definition behind words that rule another one out, however the words are spaced", () => {
+    for (const gap of [" ", "\n\n", " ".repeat(500)])
+      for (const other of ["the sample variance, not one overall median", "sample variance, not median"])
+        expect(statisticalDefinitionFromTask(`Report ${other.replaceAll(" ", gap)}.`)).toBe(
+          "sample-variance",
+        );
+  });
+
+  it("reads a long text with many blanks and line ends in a moment", () => {
+    const start = performance.now();
+    for (const words of ["not", "not one", "not population"])
+      for (const gap of [" ".repeat(64_000), "\n".repeat(64_000)])
+        expect(statisticalDefinitionFromTask(`This is ${words}${gap}done.`)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
   it("detects a named-source representation with an adjustment qualifier", () => {
     expect(answerContractAuditGate(
       "According to the named chart, what was the first year above the threshold without adjusting for a split?",
@@ -33,6 +50,21 @@ describe("answer contract audit gate", () => {
       "What percentage above the standard is this whole package with three servings?",
       "FINAL ANSWER: baseline candidate",
     )).toMatchObject({ required: true, coherentRatioGranularity: true });
+  });
+
+  it("binds population variance to its requested definition instead of accepting sample variance", () => {
+    const task = "Calculate the population variance of these observations, not sample variance.";
+    expect(statisticalDefinitionFromTask(task)).toBe("population-variance");
+    const shape = answerContractTaskShape(task);
+    expect(shape).toMatchObject({ required: true, statisticalDefinition: "population-variance" });
+    expect(answerContractTaskGuidance(shape)).toContain("population variance uses n");
+    expect(answerContractAuditInstruction(shape)).toContain("population variance versus sample variance");
+  });
+
+  it("requires the requested grouping basis for a median", () => {
+    const shape = answerContractTaskShape("Compute the median separately for each group.");
+    expect(shape).toMatchObject({ required: true, statisticalDefinition: "grouped-median" });
+    expect(answerContractAuditInstruction(shape)).toContain("per-group median versus pooled median");
   });
 
   it.each([

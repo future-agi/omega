@@ -25,7 +25,9 @@ export const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
 
 /** The marker a surface's sandbox policy adds to its `env`; the value is one of {@link OMEGA_TOOL_CALL_SURFACES}. */
 export function omegaToolCallEnv(surface: OmegaToolCallSurface): Readonly<Record<string, string>> {
-  return { [OMEGA_TOOL_CALL_ENV]: surface };
+  // An omega command the agent starts keeps local-only mode, though the rest of the environment is withheld.
+  const localOnly = process.env.OMEGA_LOCAL_ONLY;
+  return { [OMEGA_TOOL_CALL_ENV]: surface, ...(localOnly ? { OMEGA_LOCAL_ONLY: localOnly } : {}) };
 }
 
 /** One process in a parent chain. */

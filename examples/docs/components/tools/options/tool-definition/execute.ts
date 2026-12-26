@@ -25,7 +25,7 @@ export async function main(signal = new AbortController().signal) {
     {
       name: "Account helper",
       instructions: "Answer from lookup_account.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupAccount]
     },
     "What plan am I on?",

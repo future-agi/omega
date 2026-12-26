@@ -101,7 +101,7 @@ describe("permissions CLI command", () => {
       const revoked = await runPermissionsCommandJson(["revoke", grantId, "--permission-store", storePath, "--reason", "No longer needed.", "--json"]);
       expect(revoked).toMatchObject({
         path: storePath,
-        grant: expect.objectContaining({ id: grantId, status: "revoked", metadata: { revokeReason: "No longer needed." } })
+        grant: expect.objectContaining({ id: grantId, status: "revoked", metadata: expect.objectContaining({ revokeReason: "No longer needed." }) })
       });
       const active = await runPermissionsCommandJson(["grants", "--permission-store", storePath, "--json"]);
       expect(active.grants).toEqual([]);
@@ -196,6 +196,21 @@ describe("permissions CLI command", () => {
       if (server !== undefined) {
         await closeTestServer(server);
       }
+    }
+  });
+
+  it("watches a prompt whose CRLF line end arrives in two reads", async () => {
+    const [head, tail] = ["event: permission.prompt\r", "\ndata: {\"id\":\"event_1\",\"kind\":\"permission.prompt\",\"message\":\"Approval needed\"}\r\n\r\n"];
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(head);
+      setTimeout(() => response.end(tail), 100);
+    });
+    try {
+      const watched = await runPermissionsCommandJson(["watch", "--server", await listenTestServer(server), "--once", "--json"]);
+      expect(watched).toMatchObject({ event: { id: "event_1", kind: "permission.prompt", message: "Approval needed" } });
+    } finally {
+      await closeTestServer(server);
     }
   });
 });
@@ -675,4 +690,19 @@ describe("a stored reason is printed as one line of text", () => {
       await rm(tmp, { recursive: true, force: true });
     }
   });
+});
+
+// An approval is signed with a key in the Omega home. At the end so that no line above moves.
+// The key is a fixed one: a printed line that ends like the start of a saved key is masked there, as a cut key would be, and no line here ends in "a".
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach } from "vitest";
+let omegaHome: string;
+beforeEach(() => {
+  omegaHome = mkdtempSync(path.join(tmpdir(), "omega-permissions-home-"));
+  writeFileSync(path.join(omegaHome, "approval-rules.key"), `${"a".repeat(64)}\n`, { mode: 0o600 });
+  vi.stubEnv("OMEGA_HOME", omegaHome);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(omegaHome, { recursive: true, force: true });
 });

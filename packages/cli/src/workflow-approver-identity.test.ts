@@ -13,6 +13,9 @@ import {
   type JsonValue
 } from "@omega/core";
 import { main } from "./index.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // KI #50: `omega workflow approve` takes who decided from the CLI user (the OS user, plus OMEGA_APPROVER when set), not
 // from a free-text flag. An approval step whose config names `approvers` refuses a decision from a CLI user not on

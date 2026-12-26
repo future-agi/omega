@@ -21,6 +21,9 @@ import { createDefaultChatOperatorState, handleSideNoteCommand } from "./operato
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
 afterEach(cleanupInkRenders);

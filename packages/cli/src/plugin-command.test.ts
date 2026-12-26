@@ -562,6 +562,38 @@ describe("omega plugins enable / disable / remove", () => {
     expect(started?.args?.[1]).toBe(`--token=${secret}`);
     expect(await knownSecretValues({}), "masked wherever text is saved or shown").toContain(secret);
   });
+  it("hides a key that the plugin's own file holds in inspect, and keeps the fields", async () => {
+    const key = "not-real-pass7";
+    const root = writePlugin({
+      contributes: {
+        mcpServers: [
+          { name: "local", command: "node", args: ["./server.mjs", `--token=${key}`, "--api-key", key, "--token=${config:ACME_TOKEN}" + key, "--port", "8080"] },
+          { name: "login", url: `https://user:${key}@mcp.example.com/mcp` },
+          { name: "query", url: `https://mcp.example.com/mcp?api_key=${key}` },
+          { name: "plain", url: "https://mcp.example.com/v1/mcp" }
+        ]
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "saved-plugin-secret-value" });
+    const show = async (...args: string[]): Promise<string> => {
+      let text = "";
+      await pluginCommand(["inspect", "acme.wordcount", ...args], { env: h.env, cwd: h.home, stdout: (chunk: string) => { text += chunk; } });
+      return text;
+    };
+    const [text, json] = [await show(), await show("--json")];
+    expect(text + json).not.toContain(key);
+    expect(text).toContain("--token=[redacted] --api-key [redacted] --token=[redacted] --port 8080");
+    const servers = JSON.parse(json).resolvedServers as { name: string; command?: string; args?: string[]; url?: string }[];
+    expect(servers.map(({ command, args, url }) => [command, args?.slice(1), url])).toEqual([
+      ["node", ["--token=[redacted]", "--api-key", "[redacted]", "--token=[redacted]", "--port", "8080"], undefined],
+      [undefined, undefined, "https://mcp.example.com/[redacted]"],
+      [undefined, undefined, "https://mcp.example.com/[redacted]"],
+      [undefined, undefined, "https://mcp.example.com/v1/mcp"]
+    ]);
+    expect(pluginMcpServers({ env: h.env }).servers[0]?.args?.[1], "the server still gets it").toBe(`--token=${key}`);
+  });
   it("stores non-secret settings in config, not the credential store", async () => {
     const root = writePlugin({
       config: [{ name: "ACME_PROJECT", description: "project", required: true, secret: false }],
@@ -644,6 +676,43 @@ describe("omega plugins enable / disable / remove", () => {
     const registry = readPluginRegistry(h.env);
     expect(registry.plugins).toHaveLength(1);
     expect(registry.plugins[0]?.version).toBe("1.1.0");
+  });
+
+  it("says which installed plugin of the same id it replaces, before it asks and after", async () => {
+    const first = writePlugin();
+    const other = writePlugin({ version: "2.0.0" });
+    const h = harness();
+    const asked: string[] = [];
+    const io: PluginCommandIo = { ...h.io, confirm: async (question) => { asked.push(question); return false; } };
+    await pluginCommand(["add", first, "--yes"], h.io);
+    expect(h.out()).not.toContain("eplace");
+
+    expect(await pluginCommand(["add", other], io)).toBe(1);
+    expect(asked).toEqual([expect.stringContaining(`Replace acme.wordcount@1.0.0 from ${first} with acme.wordcount@2.0.0?`)]);
+    expect(h.out()).toContain(`Replaces the installed acme.wordcount@1.0.0 from ${first}`);
+    expect(readPluginRegistry(h.env).plugins[0]?.root).toBe(first);
+
+    expect(await pluginCommand(["add", other, "--yes"], h.io)).toBe(0);
+    expect(h.out()).toContain(`Installed acme.wordcount@2.0.0 in place of 1.0.0 from ${first}`);
+    expect(readPluginRegistry(h.env).plugins).toMatchObject([{ version: "2.0.0", root: other }]);
+  });
+
+  it("names the replaced plugin in --json, also when it installs nothing", async () => {
+    const first = writePlugin();
+    const other = writePlugin({ version: "2.0.0" });
+    const h = harness();
+    await pluginCommand(["add", first, "--yes"], h.io);
+    for (const flags of [["--json"], ["--json", "--yes"]]) {
+      const before = h.out().length;
+      await pluginCommand(["add", other, ...flags], h.io);
+      expect(JSON.parse(h.out().slice(before))).toEqual(flags.length === 2
+        ? expect.objectContaining({ installed: true, replaced: { version: "1.0.0", root: first } })
+        : expect.objectContaining({ installed: false, errors: [expect.stringContaining("--yes"), `it would replace acme.wordcount@1.0.0 from ${first}`] }));
+    }
+    // The same plugin again replaces nothing.
+    const before = h.out().length;
+    await pluginCommand(["add", other, "--yes", "--json"], h.io);
+    expect(JSON.parse(h.out().slice(before))).not.toHaveProperty("replaced");
   });
 });
 

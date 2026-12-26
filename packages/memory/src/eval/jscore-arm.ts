@@ -473,8 +473,9 @@ export function judgeValidationReport(
           (entry) =>
             `DISAGREED ${entry.id}: expected ${entry.expected === 1 ? "CORRECT" : "WRONG"}, judge said ` +
             `${entry.verdict === 1 ? "CORRECT" : "WRONG"} (mean ${entry.meanVerdict.toFixed(3)}) :: ` +
-            entry.rationale.slice(0, 200)
+            textStart(entry.rationale, 200)
         )
     ]
   });
 }
+import { textStart } from "../internal/whole-text.js";

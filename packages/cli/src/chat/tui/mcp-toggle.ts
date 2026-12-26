@@ -8,7 +8,7 @@
  * KEPT on disable — nothing here ever removes a server entry or guides toward `omega mcp remove`.
  */
 import { createToolSearchTool, type ToolDefinition } from "@omega/core";
-import { markMcpServerDisabledLive, mcpServerToolPrefix } from "../mcp-bridge.js";
+import { markMcpServerDisabledLive, mcpServerToolPrefix } from "../mcp-bridge.js"; import { forgetSessionApprovalsOfServer } from "../session-tool-approvals.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "../tool-surface.js";
 
 /** The name `createToolSearchTool` registers under (core tool-search.ts). */
@@ -53,7 +53,7 @@ export function unloadMcpServerTools(
   mcpToolNames: Set<string>,
   allServerNames: readonly string[] = []
 ): readonly string[] {
-  markMcpServerDisabledLive(serverName);
+  markMcpServerDisabledLive(serverName); forgetSessionApprovalsOfServer(serverName);
   const removed = mcpServerToolNames(serverName, tools.map((tool) => tool.name), mcpToolNames, allServerNames);
   if (removed.length === 0) {
     return removed;

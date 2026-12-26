@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { accountCommand } from "./account-command.js";
 import { OmegaAccountStore } from "./account/session-store.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
+import { PromptInterruptedError } from "./auth-command.js";
 
 const SESSION_TOKEN = "omega_sess_super-secret-value-do-not-print";
 
@@ -190,6 +191,14 @@ describe("omega account login", () => {
     // The split between the memory org and the billing org is rendered in words, not left implicit.
     expect(text).toContain("DIFFERENT orgs");
     expect(text).toContain("Bring-your-own provider keys are not wired");
+  });
+
+  it("hands Ctrl-C at a question to the caller instead of reporting a failed sign-in", async () => {
+    const out = collector();
+    const interrupted = new PromptInterruptedError("SIGINT");
+    const prompt = () => Promise.reject(interrupted);
+    await expect(accountCommand(["login"], { stdout: out.stream, stderr: out.stream, store: tempStore(), prompt })).rejects.toBe(interrupted);
+    expect(out.text()).toBe("");
   });
 
   it("hedges the code-request message rather than claiming an email was sent", async () => {

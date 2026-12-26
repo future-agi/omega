@@ -152,6 +152,30 @@ async function callModelBounded(
 }
 
 const DETERMINISTIC_ENTITY_RE = /(?<![\p{L}\p{N}_])(?:\p{Lu}[\p{L}\p{M}\p{N}'’.-]*)(?:\s+(?:(?:of|the|and|for|in|on|at|de|la|del|van|von)\s+)?\p{Lu}[\p{L}\p{M}\p{N}'’.-]*){0,4}/gu;
+const MULTIHOP_RELATION_RE = /\b(?:who|that|which)\s+(?:founded|created|directed|wrote|authored|married|owns|leads|works|born|located)/giu;
+const MULTIHOP_COPULA_RE = /\b(?:is|was|are|were)\b/giu;
+
+/** Does the question name a relation ("who founded …") that a later "is", "was", "are" or "were" of the same question builds on? */
+function fallbackMultiHopQuery(query: string): boolean {
+  if (/\bof\s+the\s+[\p{L}\p{N}-]+\s+(?:of|who|that|which)/iu.test(query)) return true;
+  MULTIHOP_RELATION_RE.lastIndex = 0;
+  MULTIHOP_COPULA_RE.lastIndex = 0;
+  const copulas: number[] = [];
+  for (let match = MULTIHOP_COPULA_RE.exec(query); match !== null; match = MULTIHOP_COPULA_RE.exec(query)) copulas.push(match.index);
+  let copulaIndex = 0;
+  let end = -1; // the first question mark after the relation, or the end of the text
+  for (let match = MULTIHOP_RELATION_RE.exec(query); match !== null; match = MULTIHOP_RELATION_RE.exec(query)) {
+    const relationEnd = match.index + match[0].length;
+    if (end < relationEnd) {
+      const questionEnd = query.indexOf("?", relationEnd);
+      end = questionEnd < 0 ? query.length : questionEnd;
+    }
+    while (copulaIndex < copulas.length && copulas[copulaIndex]! <= relationEnd) copulaIndex += 1;
+    if (copulaIndex < copulas.length && copulas[copulaIndex]! < end) return true;
+  }
+  return false;
+}
+
 const QUESTION_LEAD_WORDS = new Set([
   "what", "who", "where", "when", "which", "whose", "whom", "how", "why", "did", "does", "do",
   "is", "are", "was", "were", "can", "could", "would", "will", "should", "has", "have", "had",
@@ -216,10 +240,10 @@ Return ONLY valid JSON matching this schema (no markdown fences, no extra prose)
 export function parseMultiHopPlan(raw: string | undefined, query: string, maxHops: number): BarMemMultiHopPlan {
   const fallbackSeeds = fallbackExtractSeedEntities(query);
   const fallback: BarMemMultiHopPlan = {
-    isMultiHop: /\b(?:of\s+the\s+[\p{L}\p{N}-]+\s+(?:of|who|that|which)|(?:who|that|which)\s+(?:founded|created|directed|wrote|authored|married|owns|leads|works|born|located)[^?]+\b(?:is|was|are|were)\b)/iu.test(query),
+    isMultiHop: fallbackMultiHopQuery(query),
     estimatedHops: 1,
     seedEntities: fallbackSeeds,
-    hops: [{ hop: 1, targetRelation: query.slice(0, 120) }],
+    hops: [{ hop: 1, targetRelation: textStart(query, 120) }],
     searchKeywords: [],
     temporalOrUpdate: true
   };
@@ -239,8 +263,8 @@ export function parseMultiHopPlan(raw: string | undefined, query: string, maxHop
       const expected = ownData(h, "expectedEntityType");
       hops.push({
         hop: hops.length + 1,
-        targetRelation: rel.trim().replace(/\s+/gu, " ").slice(0, 120),
-        ...(typeof expected === "string" && expected.trim().length > 0 ? { expectedEntityType: expected.trim().slice(0, 48) } : {})
+        targetRelation: textStart(rel.trim().replace(/\s+/gu, " "), 120),
+        ...(typeof expected === "string" && expected.trim().length > 0 ? { expectedEntityType: textStart(expected.trim(), 48) } : {})
       });
     }
   }
@@ -506,7 +530,7 @@ function buildHopResolutionPrompt(input: {
   const candLines = input.candidates.map((c, idx) => {
     const latestMark = c.seq >= 0 && c.seq === newestSeq ? " | LATEST_IN_POOL" : "";
     const dateMark = c.txDate !== "undated" ? ` | ${c.txDate}` : "";
-    const body = c.record.content.replace(/\s+/gu, " ").trim().slice(0, 380);
+    const body = textStart(c.record.content.replace(/\s+/gu, " ").trim(), 380);
     return `[#${idx + 1} | seq=${c.seq}${dateMark}${latestMark}] ${body}`;
   });
 
@@ -591,7 +615,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
       const s = ownData(item, "seq");
       if (typeof v !== "string" || v.trim().length === 0 || v.trim().toLowerCase() === "null") continue;
       const seqNum = typeof s === "number" && Number.isSafeInteger(s) ? s : undefined;
-      rawPairs.push({ value: v.trim().replace(/\s+/gu, " ").slice(0, 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
+      rawPairs.push({ value: textStart(v.trim().replace(/\s+/gu, " "), 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
     }
   }
 
@@ -599,7 +623,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
   const rawSeq = ownData(parsed, "winningSeq");
   if (typeof rawVal === "string" && rawVal.trim().length > 0 && rawVal.trim().toLowerCase() !== "null") {
     const seqNum = typeof rawSeq === "number" && Number.isSafeInteger(rawSeq) ? rawSeq : undefined;
-    rawPairs.push({ value: rawVal.trim().replace(/\s+/gu, " ").slice(0, 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
+    rawPairs.push({ value: textStart(rawVal.trim().replace(/\s+/gu, " "), 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
   }
 
   const rawSup = ownData(parsed, "supersededValues");
@@ -610,7 +634,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
       const s = ownData(item, "seq");
       if (typeof v !== "string" || v.trim().length === 0 || v.trim().toLowerCase() === "null") continue;
       const seqNum = typeof s === "number" && Number.isSafeInteger(s) ? s : undefined;
-      rawPairs.push({ value: v.trim().replace(/\s+/gu, " ").slice(0, 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
+      rawPairs.push({ value: textStart(v.trim().replace(/\s+/gu, " "), 200), ...(seqNum !== undefined ? { seq: seqNum } : {}) });
     }
   }
 
@@ -643,7 +667,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
       if (seenSup.has(gNorm)) continue;
       seenSup.add(gNorm);
       supersededValues.push({
-        value: g.value.slice(0, 160),
+        value: textStart(g.value, 160),
         seq: g.candidate.seq,
         ...(g.candidate.txDate !== "undated" ? { date: g.candidate.txDate } : {})
       });
@@ -654,7 +678,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
   const needsNextHop = ownData(parsed, "needsNextHop") === true;
   const rawNextEnt = ownData(parsed, "nextEntity");
   const parsedNextEnt = typeof rawNextEnt === "string" && rawNextEnt.trim().length >= 2 && rawNextEnt.trim().toLowerCase() !== "null"
-    ? rawNextEnt.trim().replace(/\s+/gu, " ").slice(0, 120)
+    ? textStart(rawNextEnt.trim().replace(/\s+/gu, " "), 120)
     : undefined;
   // Always bridge on the deterministic newest `resolvedValue` when the LLM's `nextEntity` was a stale superseded value!
   const nextEntity = resolvedValue !== undefined
@@ -665,7 +689,7 @@ function parseHopResolution(raw: string | undefined, candidates: readonly HopCan
   const nextEntityAliases = cleanStringList(ownData(parsed, "nextEntityAliases"), 4);
   const rawNextRel = ownData(parsed, "nextRelation");
   const nextRelation = typeof rawNextRel === "string" && rawNextRel.trim().length >= 2 && rawNextRel.trim().toLowerCase() !== "null"
-    ? rawNextRel.trim().replace(/\s+/gu, " ").slice(0, 140)
+    ? textStart(rawNextRel.trim().replace(/\s+/gu, " "), 140)
     : undefined;
 
   const rawConf = ownData(parsed, "confidence");
@@ -751,7 +775,7 @@ export function renderMultiHopSynthesisContext(input: {
       const tag = winningIds.has(rec.id)
         ? " | CURRENT"
         : supersededSeqs.has(seq) ? " | SUPERSEDED" : "";
-      const body = rec.content.replace(/\s+/gu, " ").trim().slice(0, 360);
+      const body = textStart(rec.content.replace(/\s+/gu, " ").trim(), 360);
       const line = `- [seq=#${seq}${datePart}${tag}] ${body}`;
       if (evUsed + line.length + 1 > room) break;
       evLines.push(line);
@@ -807,7 +831,7 @@ export async function resolveBarMemMultiHop(input: {
   const visitedEntities = new Set<string>();
   const chainEntities: string[] = [...plan.seedEntities];
 
-  let currentEntity = plan.seedEntities[0] ?? query.slice(0, 80);
+  let currentEntity = plan.seedEntities[0] ?? textStart(query, 80);
   let currentAliases: string[] = plan.seedEntities.slice(1);
   let currentRelation = plan.hops[0]?.targetRelation ?? query;
 
@@ -952,7 +976,7 @@ export async function resolveBarMemMultiHop(input: {
       winningRecordId: winningCandidate.record.id,
       winningSeq: winningCandidate.seq,
       ...(winningCandidate.txDate !== "undated" ? { winningDate: winningCandidate.txDate } : {}),
-      winningSnippet: winningCandidate.record.content.replace(/\s+/gu, " ").trim().slice(0, 320),
+      winningSnippet: textStart(winningCandidate.record.content.replace(/\s+/gu, " ").trim(), 320),
       supersededValues: resolution.supersededValues,
       candidateCount: hopAssembly.candidates.length,
       confidence: resolution.confidence,
@@ -1021,3 +1045,4 @@ export async function resolveBarMemMultiHop(input: {
     }
   };
 }
+import { textStart } from "../internal/whole-text.js";

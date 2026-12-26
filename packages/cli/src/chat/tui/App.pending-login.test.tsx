@@ -9,6 +9,7 @@ import { ChatApp } from "./App.js";
 import { oauthMethodToVendor } from "./auth-menu-offers.js";
 import { OAUTH_PROVIDER_METHODS } from "./components/AuthOverlay.js";
 import { buildTrustCeremony } from "../directory-trust.js";
+import { refuseEnvKey } from "../unnamed-model.js";
 import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
@@ -306,6 +307,7 @@ describe("a waiting browser login during first-run setup", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
     await settle();
     stdin.write("2"); // "look around first": the guided tour, welcome step
+    stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("your terminal agent"));
     await settle();
     stdin.write("\r"); // → the login step
@@ -382,7 +384,9 @@ describe("finding where to connect a model", () => {
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. \+ connect another provider/));
     await settle();
+    // A digit only highlights the row; Enter opens it.
     stdin.write(/\b([1-9])\. \+ connect another provider/.exec(lastFrame() ?? "")![1]!);
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
 
@@ -586,5 +590,56 @@ describe("typing when the login menu opens by itself", () => {
       typing.destroy();
       terminal.close();
     }
+  });
+});
+
+describe("a chat with no model connected", () => {
+  it("the menu a first message opens takes the text still being typed as text, never as a choice", async () => {
+    const { controller, calls } = scriptedController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={KEYLESS} columns={100} />,
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    await settle();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(calls).toContain("submit:hello"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
+    for (const key of ["2", " ", "f", "i", "l", "e", "s"]) stdin.write(key);
+    await settle(TYPING_PAUSE_MS + 200);
+    expect(flat(lastFrame())).toContain("log in / add a provider");
+    expect(flat(lastFrame())).not.toContain("sign in with a subscription / OAuth ·");
+    expect(calls).toEqual(["submit:hello"]);
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("2 files"));
+  });
+
+  it("after a no to a key of the environment, the setup guide starts with connecting a model, not with that key", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-refused-key-"));
+    scratch.push(home);
+    const env = { ...process.env, OMEGA_HOME: home, OPENAI_API_KEY: "fake-env-key" };
+    const withKey: readonly TuiModelOption[] = NOTHING_CONFIGURED.map((option) =>
+      option.vendor === "openai" ? { ...option, configured: true, via: "env" } : option,
+    );
+    const open = async (): Promise<string> => {
+      const { lastFrame } = render(
+        <ChatApp
+          controller={scriptedController(withKey).controller}
+          initialStatus={KEYLESS}
+          columns={100}
+          env={env}
+          onboarding
+        />,
+      );
+      await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
+      await settle();
+      return flat(lastFrame());
+    };
+    expect(await open()).toContain("use OpenAI");
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    const after = await open();
+    expect(after).toContain("connect a model");
+    expect(after).not.toContain("use OpenAI");
   });
 });

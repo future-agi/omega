@@ -130,7 +130,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const supportDesk = agent({
   name: "Support desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -160,7 +160,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:11163`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:5786-5788`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:10133-10196`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:11236`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:4826-4828`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:10203-10267`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -212,7 +212,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:273-275`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:281-306`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11128-11136`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:273-275`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:281-306`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10197-10205`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:337-346`).
 
 </details>
 
@@ -257,7 +257,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-cassandra.ts:273-275`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-cassandra.ts:273-275`.
 
 </details>
 

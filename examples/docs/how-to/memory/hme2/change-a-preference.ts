@@ -27,7 +27,7 @@ export async function main() {
   const concierge = agent({
     name: "Travel concierge",
     instructions: "Apply the traveller's preferences in the memory context. Reply in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user"] }
   });
   const question = "Book me a seat on Friday's flight to Oslo.";

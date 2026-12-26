@@ -126,7 +126,7 @@ async function promptCreate(args: string[], io: PromptCommandIo): Promise<void> 
 
 async function promptFromSpec(args: string[], io: PromptCommandIo): Promise<void> {
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega prompt"));
   const store = promptStoreFromArgs(args);
   const version = await store.createVersion(createPromptVersionFromAgentSpec(agent, cleanPromptFromSpecOptions({
     promptId: valueAfter(args, "--prompt-id"),
@@ -434,3 +434,6 @@ async function readTemplateFile(templateFile: string): Promise<string> {
     throw new Error(`Template file ${templateFile} could not be read: ${fileReadReason(error)}.`);
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

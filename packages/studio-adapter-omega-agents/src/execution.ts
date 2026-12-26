@@ -24,10 +24,12 @@ export function omegaAgentSessionId(entryId: string, threadId: string): string {
 
 /** No alternate runtime: only the factory's public handle performs work. */
 export function omegaAgentApp(entry: OmegaAgentStudioEntry, workflow: AgentWorkflow) {
-  return {
-    runWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options: AdapterRunOptions = {}) => executeAgent(entry, workflow, input, options),
-    resumeWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options: OmegaWorkflowResumeOptions & AdapterRunOptions) =>
-      executeAgent(entry, workflow, input, options, options),
+  const app = {
+    /** Why the host refuses the handle's model, if it does; Studio's worker sets it. */
+    modelRefusal: undefined as ((modelId: string) => Promise<string | undefined>) | undefined,
+    runWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options: AdapterRunOptions = {}) => executeAgent(entry, workflow, input, options, undefined, app.modelRefusal),
+    resumeWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options: OmegaWorkflowResumeOptions & AdapterRunOptions): Promise<AgentWorkflowRunOutput> =>
+      executeAgent(entry, workflow, input, options, options, app.modelRefusal),
     /** Erase the harness sessions behind these Studio session ids (the thread delete's erase); returns how many were removed. */
     purgeOmegaAgentSessions: async (studioSessionIds: readonly string[]): Promise<number> => {
       const handle = await entry.create();
@@ -38,11 +40,12 @@ export function omegaAgentApp(entry: OmegaAgentStudioEntry, workflow: AgentWorkf
       } finally { await handle.close(); }
     }
   };
+  return app;
 }
 
 export async function executeAgent(
   entry: OmegaAgentStudioEntry, workflow: AgentWorkflow, input: AgentWorkflowRunInput["input"], options: AdapterRunOptions,
-  from?: OmegaWorkflowResumeOptions
+  from?: OmegaWorkflowResumeOptions, modelRefusal?: (modelId: string) => Promise<string | undefined>
 ): Promise<AgentWorkflowRunOutput> {
   if (options.metadata?.studioPreset !== undefined) throw new StudioProtocolError("invalid_run", "Configure Omega Agents on its handle factory, not a workflow preset", 409);
   const breakpoints = typeof options.breakpoints === "function" ? options.breakpoints() : options.breakpoints;
@@ -104,6 +107,11 @@ export async function executeAgent(
       // Publish a new Studio checkpoint without starting the harness or repeating its prior effects.
       return await publish("waiting", { content: content ?? "", toolResults: [], omegaAgentStatus: "suspended",
         omegaAgentSessionId: sessionId, todos: json(reask.session.todos), omegaAgentSession: json(reask.session) }, reask.pending);
+    }
+    const refused = await modelRefusal?.(handle.modelId);
+    if (refused !== undefined) {
+      await emit("workflow.step.started", { nodeId: "agent", nodeKind: "agent", superstep });
+      return await publish("failed", { error: refused }, undefined, refused);
     }
     // Own property only: the daemon's limit reaches the harness run, as it reaches a workflow agent step.
     const daemonLimit = Object.hasOwn(options, "studioOutputTruncationBytes") ? options.studioOutputTruncationBytes : undefined;

@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   modelStreamEventToJson,
   type InMemoryTraceSink,
@@ -14,7 +14,7 @@ import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
   renderToolResultCard,
-  toolCallRecordsFromModelStreamEvent,
+  toolCallRecordsFromModelStreamEvent, writeAnswer,
 } from "../chat/stream-records.js";
 import { isInteractiveChatIo } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
@@ -24,8 +24,14 @@ import { contentToText, writeOut } from "../chat/utils.js";
 export interface ChatCommandTurnRuntimeHooks {
   readonly signal: AbortSignal;
   readonly onTraceEvent: (event: TraceEvent) => void;
-  readonly onModelStreamEvent: (event: ModelStreamEvent, context?: { readonly runId: string; readonly streaming?: boolean; readonly provisional?: boolean }) => void;
+  readonly onModelStreamEvent: (event: ModelStreamEvent, context?: { readonly runId: string; readonly turn?: number; readonly ns?: readonly string[]; readonly streaming?: boolean; readonly provisional?: boolean }) => void;
   readonly onToolResult: (result: ToolResult) => void;
+  /** The answer was rejected and a second one is asked for in the same turn: only the new one is the turn's text. */
+  readonly askAgain: () => void;
+  /** The second try brought nothing better: the first answer is the turn's text again. */
+  readonly keepFirst: () => void;
+  /** How often the last request was sent again. */
+  readonly resent: () => number;
 }
 
 /** Observe existing trace boundaries without publishing any draft/diagnostic content. The async
@@ -33,7 +39,7 @@ export interface ChatCommandTurnRuntimeHooks {
  * The original sink still owns storage and reads, and observer failures never fail execution.
  */
 export function createChatCommandTurnTrace(sink: Pick<InMemoryTraceSink, "record" | "list">, summariesOnly = false) {
-  const scope = new AsyncLocalStorage<{
+  const scope = new AsyncScope<{
     observe: (event: TraceEvent) => void;
     runId?: string;
     active: boolean;
@@ -65,7 +71,9 @@ export interface ChatCommandTurnRuntimeInput {
   readonly activity: ChatActiveTurnActivity;
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "trace" | "model" | "close">;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
+  /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
+  readonly held?: Pick<HeldAnswer, "notices" | "hold" | "pass" | "asked" | "whole" | "cut" | "withdraw" | "drop" | "replace">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -85,7 +93,14 @@ export interface ChatCommandTurnRuntimeResult {
   readonly toolCalls: readonly ChatToolCallRecord[];
   /** Raw results observed at the tool boundary, retained for failed-turn recovery. */
   readonly toolResults: readonly ToolResult[];
+  /** Streamed text the run did not withdraw: what a record or a saved turn may repeat. */
   readonly streamed: string;
+  /** Every streamed delta, withdrawn text included: what line mode has already printed. */
+  readonly shown: string;
+  /**
+   * The last completed reply with text that the run did not withdraw. When the run finished, only one
+   * that no withdrawal followed: an earlier reply must not take the place of `output`.
+   */
   readonly completedContent: string;
   readonly output?: RunOutput;
   readonly runError?: unknown;
@@ -97,8 +112,8 @@ export async function runChatCommandTurnRuntime(
   const events: JsonObject[] = [];
   const toolCalls: ChatToolCallRecord[] = [];
   const toolResults: ToolResult[] = [];
-  let streamed = "";
-  let completedContent = "";
+  let turnText = new ChatTurnText();
+  let shown = ""; const cuts = answerCuts();
   let output: RunOutput | undefined;
   let runError: unknown;
   let attempt = 0;
@@ -110,8 +125,8 @@ export async function runChatCommandTurnRuntime(
   const clearAttemptRecord = (): void => {
     events.length = 0;
     toolCalls.length = 0;
-    streamed = "";
-    completedContent = "";
+    turnText.clear();
+    shown = "";
     output = undefined;
   };
 
@@ -129,21 +144,43 @@ export async function runChatCommandTurnRuntime(
     let presentedTextInModelCall = false;
     let repairTurn: number | undefined;
     let foregroundRunId: string | undefined;
-    const answer = trackCutAnswer(events, toolCalls);
+    let requestedAt = { events: 0, toolCalls: 0, shown: 0 };
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
-    let activeAttempt = true; const resends = trackResends(input, attempt);
+    let first: { readonly text: ChatTurnText; readonly shown: string; readonly events: number } | undefined;
+    let activeAttempt = true; let printed = false; const answer = input.json || input.held !== undefined ? undefined : replyStream(); const resends = trackResends(input, attempt, () => writeAnswer(input.io, answer?.brokeOff() ?? "", input.turnRich), () => printed);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
         signal: input.controller.signal,
+        askAgain: () => {
+          first = { text: turnText, shown, events: events.length };
+          input.eventStream?.askedAgain(cuts.masked(turnText.completed.length > 0 ? turnText.completed : turnText.streamed, turnText.endsCut));
+          foregroundRunId = undefined;
+          turnText = new ChatTurnText();
+          shown = "";
+        },
+        resent: () => attempt - 1 + resends.ofRequest(),
+        keepFirst: () => {
+          if (first === undefined) return;
+          ({ text: turnText, shown } = first);
+          events.length = first.events;
+          first = undefined;
+        },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); answer.begin(streamed); }
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); input.held?.asked(); printed = false; requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
           }
+          if (event.kind === "model.responded" && event.data.outputTruncated === true && event.data.hasToolCalls !== true && typeof event.data.turn === "number") turnText.cut({ runId: event.runId, turn: event.data.turn });
           if (input.json || input.controller.signal.aborted) return;
+          if (event.kind === "model.requested") writeAnswer(input.io, answer?.requested() ?? "", input.turnRich);
+          if (event.kind === "model.responded") {
+            const reply = { cut: event.data.outputTruncated === true, toolCalls: event.data.hasToolCalls === true };
+            writeAnswer(input.io, answer?.responded(reply) ?? "", input.turnRich);
+            if (reply.cut) input.held?.cut();
+          }
           if (event.kind === "model.adversarial_verify.refuted") {
             // A missing judgement is not an objection, and exhaustion starts no repair.
             repairTurn = event.data.exhausted === false && event.data.unavailableCapability === undefined &&
@@ -168,33 +205,34 @@ export async function runChatCommandTurnRuntime(
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
+          if (context?.ns === undefined) cuts.observe(event, context);
           const cutAnswer = isCutAnswerWithdrawn(event);
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
-            if (!context || context.runId !== foregroundRunId || context.provisional === true) return;
+            if (!context || context.runId !== foregroundRunId) return; if (context.provisional === true) { if (event.kind !== "model.stream.delta" || context.streaming === true) input.eventStream.heldBack(event); return; }
             if ((event.kind === "model.stream.delta" && context.streaming === true) ||
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
             }
-            if (event.kind === "model.stream.retracted" && !cutAnswer) {
-              streamed = "";
-              completedContent = "";
-            }
           }
-          if (cutAnswer) {
-            const shown = streamed;
-            streamed = answer.withdraw(streamed);
-            // Printed text stays where it is, so say that it does not count.
-            if (!input.json && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(CUT_ANSWER_ASKED_AGAIN);
+          const eventText = event.kind === "model.stream.completed"
+            ? contentToText(event.response?.content)
+            : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
+          // Nothing of a reply that missed its format is kept, so a failed turn does not save or print its text either.
+          const wrongFormat = event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON;
+          if (wrongFormat) answer?.drop(); // what it kept back as the possible start of a known value goes with the reply
+          const dropped = wrongFormat && input.held?.drop() === true;
+          const textBefore = (cutAnswer || wrongFormat) && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
+          if (cutAnswer || wrongFormat) {
+            // The new answer takes the place of the part: its text, events and tool calls leave the turn too.
+            shown = shown.slice(0, requestedAt.shown);
+            clearFromCall(events, Math.min(events.length, requestedAt.events));
+            toolCalls.length = Math.min(toolCalls.length, requestedAt.toolCalls);
           }
-          if (event.kind === "model.stream.completed") {
-            const completedText = contentToText(event.response?.content);
-            if (completedText.length > 0) {
-              completedContent = completedText;
-              presentedTextInModelCall = true;
-            }
-          }
+          // An event stream tells its reader what was withdrawn, so that text is no longer shown.
+          if (event.kind === "model.stream.retracted" && input.eventStream !== undefined) shown = turnText.streamed;
+          if (event.kind === "model.stream.completed" && eventText.length > 0) presentedTextInModelCall = true;
           if (event.kind === "model.stream.started") {
             if (input.json) {
               if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
@@ -206,13 +244,13 @@ export async function runChatCommandTurnRuntime(
             }
             return;
           }
-          if (event.kind === "model.stream.delta" && contentToText(event.content).length > 0) {
+          if (event.kind === "model.stream.delta" && eventText.length > 0) {
             presentedTextInModelCall = true;
           }
           const streamToolCalls = toolCallRecordsFromModelStreamEvent(event, { recordArguments: input.recordToolArguments !== false });
           const completedWithOnlyToolCalls = event.kind === "model.stream.completed" &&
             streamToolCalls.length > 0 &&
-            contentToText(event.response?.content).length === 0;
+            eventText.length === 0;
           if (!input.json && !completedWithOnlyToolCalls) {
             modelActivityActive = false;
             input.activity.stop();
@@ -226,17 +264,22 @@ export async function runChatCommandTurnRuntime(
             }
           }
           if (input.json) {
-            // Raw provider chunks and partial tool-call arguments repeat what the record already carries
-            // (text deltas, completed calls), and made a long turn's one line megabytes long.
-            if (input.eventStream === undefined && event.kind !== "model.stream.raw" && event.kind !== "model.stream.tool_call_delta") events.push(modelStreamEventToJson(event));
-            if (event.kind === "model.stream.delta" && event.content !== undefined) {
-              streamed += contentToText(event.content);
-            }
+            // Every kind of model event, raw provider chunks and partial tool-call arguments too: scripts of 1.x read them.
+            // `--events` is the lean way.
+            if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
+            if (event.kind === "model.stream.delta") shown += eventText;
             return;
           }
+          if (event.kind === "model.stream.delta") input.held?.hold();
           handleStreamRender(event, input.io, (text) => {
-            streamed += text;
-          }, input.turnRich, input.turnLiveStream);
+            shown += text; printed ||= input.held === undefined && (!input.turnRich || input.turnLiveStream);
+          }, input.turnRich, input.turnLiveStream, answer);
+          // Printed text stays where it is, so say that it does not count.
+          const unprinted = (cutAnswer || modelStreamStallStatusOf(event) !== undefined) && input.held?.withdraw() === true;
+          const askedAgain = cutAnswer && !unprinted ? CUT_ANSWER_ASKED_AGAIN : wrongFormat && !dropped && typeof event.metadata?.retry === "number" ? SCHEMA_FAILURE_ASKED_AGAIN : "";
+          if (askedAgain !== "" && textBefore !== turnText.streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(askedAgain);
+          if (event.kind === "model.stream.completed") input.held?.whole(); else if (isAnswerWrittenAgain(event)) { if (input.held?.replace() === true) shown = turnText.streamed; } else if (event.kind === "model.stream.retracted" && event.metadata?.reason === "output_truncation") input.held?.drop(); // it comes again, whole
+          if (event.kind === "model.stream.tool_call" && input.held !== undefined) { input.held.pass(); printed = true; }
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
             // clock running during that gap, without treating the withdrawn draft as live text.
@@ -280,18 +323,18 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false; resends.stop();
+      activeAttempt = false; resends.stop(); writeAnswer(input.io, answer?.end() ?? "", input.turnRich);
       input.eventStream?.close();
     }
-    if (output === undefined) streamed = answer.restore(streamed);
+    if (output === undefined && turnText.restoreCutParts()) shown = turnText.streamed;
 
     if (input.controller.signal.aborted) {
-      if (resends.waiting() && input.eventStream === undefined && streamed.length === 0 && toolCalls.length === 0) clearAttemptRecord();
+      if (resends.waiting() && input.eventStream === undefined && shown.length === 0 && toolCalls.length === 0) clearAttemptRecord();
       break;
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
-    const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
+    const traceFreeFailure = shown.length === 0 && turnText.completed.length === 0 && toolCalls.length === 0;
     const withinNormalBudget = transientFailure && traceFreeFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
@@ -300,7 +343,6 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -314,11 +356,7 @@ export async function runChatCommandTurnRuntime(
         }
         delayMs = Math.min(delayMs, windowRemainingMs);
       }
-      if (!input.json) {
-        const progress = windowRemainingMs === undefined ? `${attempt}/${input.maxRetries}` : `${attempt}`;
-        const countdown = windowRemainingMs === undefined ? "" : ` (${(windowRemainingMs / 1000).toFixed(1)}s left)`;
-        writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${progress}${countdown}…\n  `);
-      }
+      const detail = tellRetryWait(input, { error: runError, retry: attempt, delayMs, windowRemainingMs });
       input.activity.set({
         phase: "retrying",
         attempt: attempt + 1,
@@ -346,38 +384,43 @@ export async function runChatCommandTurnRuntime(
     attempt += runError === undefined ? resends.inTurn() : resends.ofRequest(); break;
   }
 
+  // Everything after this reads the text from here: what is printed at the end, the JSON record, the events and the saved chat.
+  const endsCut = output === undefined ? turnText.endsCut : output.outputTruncation !== undefined;
+  const text = (value: string): string => cuts.masked(value, endsCut);
   return {
     attempt,
     events,
     toolCalls,
     toolResults,
-    streamed,
-    completedContent,
-    ...(output !== undefined ? { output } : {}),
+    streamed: text(turnText.streamed),
+    shown: text(shown),
+    completedContent: text(output === undefined ? turnText.completed : turnText.answer),
+    ...(output !== undefined ? { output: withCutAnswerMasked(output, cuts) } : {}),
     ...(runError !== undefined ? { runError } : {}),
   };
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { tellRetryWait } from "./retry-line.js";
 
-// Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
-import { cutForDisplay } from "../display-cut.js";
 /**
  * Shows the resends the retry wrapper makes inside one run, as the turn loop shows its own, and counts them: a turn that
  * worked tells how often it had to send again in all, a failed one how often its last request was sent.
  */
-function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
+function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, writeHeldText: () => void, printed: () => boolean) {
   let ofRequest = 0;
   let inTurn = 0;
   let waiting = false;
   const stop = input.resends?.listen({
-    waiting(retry, error) {
+    printed,
+    waiting(retry, error, delayMs) {
       waiting = true;
       ofRequest = retry;
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 60);
-      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      writeHeldText(); // a cut answer can have printed text
+      // Answers with nothing in them have a count of their own, which goes past the usual one.
+      const maxRetries = retry > input.maxRetries ? EMPTY_ANSWER_RESENDS : input.maxRetries;
+      const detail = tellRetryWait({ ...input, maxRetries, io: notices(input) }, { error, retry, delayMs });
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
     resumed(retry) {
@@ -396,28 +439,25 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
     stop: () => stop?.(),
   };
 }
-/**
- * An answer that broke off and is asked for again: its text, tool calls and events leave the turn, because the new
- * answer takes their place. When no new answer comes, the longest part is the turn's text again.
- */
-function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
-  let from = { text: 0, events: 0, toolCalls: 0 };
-  let withdrawn: WithdrawnCutAnswer | undefined;
-  return {
-    begin(streamed: string): void {
-      from = { text: streamed.length, events: events.length, toolCalls: toolCalls.length };
-      withdrawn = undefined;
-    },
-    withdraw(streamed: string): string {
-      const text = streamed.slice(from.text);
-      if (text.trim().length > (withdrawn?.text.trim().length ?? 0)) withdrawn = { from: from.text, text };
-      events.length = from.events;
-      toolCalls.length = from.toolCalls;
-      return streamed.slice(0, from.text);
-    },
-    restore: (streamed: string): string => restoreCutAnswer(streamed, withdrawn) ?? streamed,
-  };
-}
 const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
-import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { EMPTY_ANSWER_RESENDS, isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { ChatTurnText } from "./turn-text.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isAnswerWrittenAgain, replyStream } from "../chat/reply-stream.js"; import { answerCuts, withCutAnswerMasked } from "../chat/answer-cuts.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
+import type { HeldAnswer } from "../chat/held-answer.js";
+import { modelStreamStallStatusOf } from "@omega/core";
+/** Where a line about a request that is sent again is printed: an answer may be held. */
+const notices = (input: ChatCommandTurnRuntimeInput): ChatCommandIo => input.held?.notices ?? input.io;
+
+import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";
+/**
+ * Clears the events of the model call that began at `from`, but for its first `model.stream.started`: the call goes on
+ * with the new answer, and only its first request gives that event.
+ */
+function clearFromCall(events: JsonObject[], from: number): void {
+  const started = events.slice(from).find((event) => event.kind === "model.stream.started");
+  events.length = from;
+  if (started !== undefined) events.push(started);
+}

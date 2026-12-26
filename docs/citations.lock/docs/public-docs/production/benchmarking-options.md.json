@@ -20,7 +20,7 @@
       "packages/agent-harness/src/agent/deadline-wrapup.ts:10-44": [{ "text": "/**", "sha": "74347087f6ea" }],
       "packages/agent-harness/src/agent/deadline-wrapup.ts:22-44": [{ "text": "const fraction = task.wrapUpAtFraction === undefined ? 0.85 : task.wrapUpAtFraction;", "sha": "32ae15fbf294" }],
       "packages/agent-harness/src/agent/deadline-wrapup.ts:63-75": [{ "text": "onModelResponse(): void {", "sha": "0c20b30d3764" }],
-      "packages/agent-harness/src/agent/organs.ts:102-283": [{ "text": "function organAgentSpec(id: string, instructions: string, provider: ModelProvider): AgentSpec {", "sha": "35199b49035c" }],
+      "packages/agent-harness/src/agent/organs.ts:102-283": [{ "text": "function organAgentSpec(id: string, instructions: string, provider: ModelProvider): AgentSpec {", "sha": "5de1c12a5fc3" }],
       "packages/agent-harness/src/agent/organs.ts:292-302": [{ "text": "export function assertDeclaredIsolationPolicy(", "sha": "03d571124d91" }],
       "packages/agent-harness/src/agent/organs.ts:62-93": [{ "text": "export interface BuildOrgansOptions {", "sha": "5ce36476ae87" }],
       "packages/agent-harness/src/agent/society.ts:138-197": [{ "text": "const width = societyWidthOf(options, maxConcurrentSubtasks);", "sha": "cc83f4bc9bfe" }],
@@ -36,7 +36,7 @@
       "packages/agent-harness/src/bench/runner.ts:143-148": [{ "text": "try {", "sha": "8ff0b1d6d4f4" }],
       "packages/agent-harness/src/bench/runner.ts:65-68": [{ "text": "const listOptions = {", "sha": "c6e18be57c30" }],
       "packages/agent-harness/src/bench/types.ts:82-90": [{ "text": "/** Options for listing tasks (subset selection happens here so adapters can lazy-load datasets). */", "sha": "3ddfa5e6b321" }],
-      "packages/core/src/web-search-providers.ts:734-792": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }]
+      "packages/core/src/web-search-providers.ts:740-798": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }]
     }
   }
 }

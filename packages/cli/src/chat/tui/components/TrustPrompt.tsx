@@ -15,10 +15,12 @@ import {
   consentEnterWait,
   consentGesture,
   consentShortcutsArmed,
+  printableRun,
   safeDefaultIndex,
   isNavigationKey
 } from "../consent-gesture.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
+import { afterWaitingKeys } from "../reading-clock.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 /**
@@ -82,6 +84,8 @@ export interface TrustPromptProps extends WithTheme {
    *  user was writing is lost. `onStrayErase` is Backspace or Delete: it drops the last character of that same text.
    *  Absent ⇒ stray typing is inert. */
   readonly onStrayInput?: (text: string) => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
   readonly onStrayErase?: () => void;
   /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
   readonly onKeyState?: (state: TrustCardKeyState) => void;
@@ -203,7 +207,7 @@ export function trustSafeIndex(): number {
  *   MUST track this in a ref, not React state — see {@link consentGesture}.
  * @param rememberArmed whether Space may flip "remember" now: the card has been on screen for
  *   `CONSENT_SHORTCUT_ARM_MS` (600 ms, consent rule 9) and nothing typed or pasted has reached it since it appeared.
- * @param enterWait why an Enter may not trust this directory yet (consent rule 10); "run reduced" never waits.
+ * @param enterWait why an Enter may not trust this directory yet (consent rule 10); the caller asks for the highlighted option.
  */
 export function trustPromptAction(
   ch: string,
@@ -226,7 +230,7 @@ export function trustPromptAction(
     case "cancel":
       return { kind: "later" };
     case "commit":
-      return gesture.option !== SAFE_TRUST_DECISION && enterWait !== undefined
+      return enterWait !== undefined
         ? { kind: "refuse", reason: TRUST_ENTER_WAITS[enterWait] }
         : { kind: "decide", decision: gesture.option };
     case "move":
@@ -279,7 +283,7 @@ export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
 /** Shown when a key pressed before the card could be read was not used. */
 export const TRUST_CARD_JUST_OPENED = "this card just opened, so that key was not used — press it again to choose";
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, draftKept }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -314,22 +318,17 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /**
    * True once a key can be an answer: {@link CONSENT_SHORTCUT_ARM_MS} after the card appeared, and after one more read of
    * the keyboard. Timers run before waiting input is read, so on a busy start the timer alone would let an old key through.
-   * Two turns, because Ink holds a lone Esc back for one.
    */
   const answerableRef = useRef(!keysWereTaken);
   useEffect(() => {
     if (answerableRef.current) return;
-    let afterInput: NodeJS.Immediate | undefined;
+    let stop: (() => void) | undefined;
     const timer = setTimeout(() => {
-      afterInput = setImmediate(() => {
-        afterInput = setImmediate(() => {
-          answerableRef.current = true;
-        });
-      });
+      stop = afterWaitingKeys(() => { answerableRef.current = true; });
     }, CONSENT_SHORTCUT_ARM_MS);
     return () => {
       clearTimeout(timer);
-      if (afterInput !== undefined) clearImmediate(afterInput);
+      stop?.();
     };
   }, []);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
@@ -349,6 +348,15 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     // A paste's end marker arrives after its text, while Enter is still refused: the footer must keep saying "paused".
     onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    markStray();
+    setRefusal(TRUST_TYPING_PAUSED);
+    // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+  };
 
   /** What an Enter would answer now. */
   const answer = (): string => trustAnswer(selRef.current, rememberRef.current);
@@ -357,6 +365,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       return;
     }
     setTakenBack(undefined);
+    // An editing key over a kept draft is aimed at that draft, so it is typing too. Backspace goes on to edit it, below.
+    if (isDraftEditKey(input, inkKey) && draftKept?.() === true) {
+      noteTyping();
+      if (!inkKey.backspace && !inkKey.delete) return;
+    }
     // A chord is never text and never a choice.
     // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
     // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
@@ -372,9 +385,16 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const previewKeys = previewKeysRef.current;
     previewKeysRef.current = undefined;
     const heldText = previewKeys !== undefined && now() - previewKeys.at < PREVIEW_KEY_PROSE_MS ? previewKeys.text : "";
+    const keep = (spoken: string): void => {
+      noteTyping();
+      onStrayInput?.(spoken);
+    };
     // Backspace and Delete edit the kept text. They decide nothing and never lift the pause, even once it is empty.
-    if ((inkKey.backspace || inkKey.delete) && key.meta !== true) {
-      onStrayErase?.();
+    const erase = pastingRef.current || carriesPasteMarker(input) ? undefined : keptTextErase(input, inkKey);
+    if (erase !== undefined) {
+      for (let left = erase.erased; left > 0; left -= 1) onStrayErase?.();
+      const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
+      if (spoken !== undefined) keep(spoken);
       return;
     }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
@@ -387,9 +407,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       return;
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const arm = { shownMs: clock.shownMs(), strayText: strayRef.current, arrivalBarrier: false, keyHeld: clock.keyHeld(),
+    const arm = { shownMs: clock.shownMs(), strayText: strayRef.current, arrivalBarrier: false, keyHeld: clock.keyHeld(), undrawn: clock.undrawn(),
       choseEarly: answer() !== trustAnswer(trustDefaultIndex(opensOn), false) && !clock.chose(answer()) };
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, answerableRef.current && consentShortcutsArmed(arm), consentEnterWait(arm));
+    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, answerableRef.current && consentShortcutsArmed(arm), consentEnterWait(arm, TRUST_OPTIONS[selRef.current] === SAFE_TRUST_DECISION));
     if (action.kind === "decide") {
       if (action.decision === "trusted" && (!shownInThisSize() || refusedRef.current)) return; // the card says why, or is being drawn again
       // Trust, and any answer that is saved, is only what was on the screen: this choice with this Remember.
@@ -450,15 +470,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      markStray();
-      setRefusal(TRUST_TYPING_PAUSED);
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
       if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
-      onStrayInput?.(heldText + spoken);
+      keep(heldText + spoken);
     } else if (action.kind === "refuse") {
       setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
       if (key.return === true && !typedRef.current) clock.choose(answer(), true);
@@ -859,6 +872,7 @@ import { asAnswerKey } from "../terminal-input-guard.js";
 import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
 import { maskForDisplay } from "../../../display-cut.js";
 import { printableLine } from "../../terminal-text-sanitizer.js";
+import { isDraftEditKey } from "../consent-gesture.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";

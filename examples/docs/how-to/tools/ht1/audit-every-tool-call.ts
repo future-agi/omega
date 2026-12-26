@@ -68,7 +68,7 @@ export async function main(file = ".omega/audit-log.json") {
     {
       name: "Support desk",
       instructions: "Read the ticket, tell on-call, and draft a reply.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readTicket, postWebhook, draftReply]
     },
     "Ticket T-42 just came in.",

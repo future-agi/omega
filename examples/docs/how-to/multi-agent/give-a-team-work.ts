@@ -73,7 +73,7 @@ export function createExample(
   const options: NamedTeamRunOptions = {
     loadTeam, executeMember,
     planner: { decompositionProvider: providers.planner, roles },
-    integrator: "critic", // Assert the runtime's choice; do not select it.
+    integrator: "critic", // The lead: it joins the parts into the one answer.
     limits: { maxWallClockMs: 120_000, perSubtaskMs: 30_000 },
     runId: "docs-release-run",
     recordTo: { sink: { record(event) { recorded.push(event); } } },
@@ -108,7 +108,7 @@ export async function cancelAfterResearch(host: ReturnType<typeof createExample>
 
 /** Uses OPENAI_API_KEY; tests replay the provider's responses without making network requests. */
 export async function main() {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const { options, recorded } = createExample({ planner: provider, members: provider });
   const result = await runNamedTeam("release-team", task, options);
   console.log(`status: ${result.status}`);

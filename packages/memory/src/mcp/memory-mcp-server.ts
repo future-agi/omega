@@ -9,16 +9,20 @@
  *   4. `omega_record_episode` — chronological Action Episode trajectory capture
  *   5. `omega_distill_skill` — distill Action Episodes into a `ProceduralPlaybook` + `SKILL.md`
  *   6. `omega_dream` — run `runLivingReconciliation()` (real `reconcileMemory()` + `runDreamCycle()`)
- *   7. `omega_forget` — cryptographic erasure (`redactContent: true`) strictly within tenant
+ *   7. `omega_forget` — erase a record and its text in the change history, strictly within tenant
  *   8. `omega_compiled_page` — compile/render GBrain-style Entity Page (`Compiled Truth` + `[[wikilinks]]` + `Timeline`)
  *   9. `omega_doctor` — deterministic `runMemoryDoctor()` health & lint audit (+ optional `autoFix`)
  *
  * Works seamlessly over in-process JSON-RPC dispatch (`handleRequest`) OR HTTP (`createHttpHandler`).
  */
 
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
 import { scanPoison } from "../guards/poison-heuristics.js";
+import { RECORD_LINK_FIELDS, onlyDigitShapes, withoutDigitShapesInIds } from "../guards/record-id-fields.js";
+import { redactFindings, scanSecretsAndPii } from "../guards/secret-scan.js";
+import type { GuardSpan } from "../guards/types.js";
 import {
   ActionEpisodeLedger,
   redactLivingText,
@@ -43,7 +47,8 @@ import {
   renderPlaybookAsSkillMarkdown,
   saveProceduralPlaybook
 } from "../living/skill-distiller.js";
-import { eraseRegisteredRemoteMirrors } from "../memory-deletion.js";
+import { remoteMemoryMirrorCount } from "../memory-deletion.js";
+import { CRYPTOGRAPHIC_ERASURE, eraseOwnedMemories, type MemoryCopyLeft, REMOTE_NOT_CONFIRMED } from "../memory-owned-erasure.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { JsonObject, MemoryKind, MemoryScope } from "../types.js";
@@ -153,6 +158,8 @@ export interface OmegaMemoryMcpServerOptions {
   readonly maxContentBytes?: number;
   /** Optional external/remote mirror erasure hook (e.g. remote Rust TrajectDB) invoked on `omega_forget`. */
   readonly remoteErasure?: McpRemoteErasureAdapter;
+  /** Says whether a copy outside the store still holds a memory that `omega_forget` erased, so that the answer is not `verified`. */
+  readonly copyLeft?: MemoryCopyLeft;
   readonly now?: () => string;
 }
 
@@ -271,7 +278,7 @@ export const OMEGA_MCP_TOOLS: readonly McpToolDescriptor[] = [
   },
   {
     name: "omega_forget",
-    description: "Cryptographically erase a memory record by ID (`redactContent: true`) strictly within the caller's tenant.",
+    description: "Erase a memory record by ID, with its text in the store's change history, strictly within the caller's tenant. `erased` is true only when both are confirmed gone; otherwise `reason` says what is left.",
     inputSchema: {
       type: "object",
       required: ["recordId"],
@@ -306,10 +313,46 @@ export const OMEGA_MCP_TOOLS: readonly McpToolDescriptor[] = [
   }
 ];
 
-function toolSuccess(payload: unknown): { readonly content: readonly [{ readonly type: "text"; readonly text: string }]; readonly isError: false } {
-  // Final defense-in-depth screen: never leak raw secrets in MCP responses
-  const rawJson = JSON.stringify(payload, null, 2);
-  const screened = redactLivingText(rawJson).text;
+/** The parts of an answer that are built here and hold ids of the store. An `id` in any other part is somebody's data. */
+const ANSWER_PARTS_WITH_IDS: ReadonlySet<string> = new Set(["results", "playbook", "profile", "page", "timeline", "issues", "remediated"]);
+
+/** An id field's value, with `mark` in place of each id that is only taken for a card or phone number; `held` gets the ids in order. */
+function holdDigitIds(value: unknown, mark: string, held: string[]): unknown {
+  if (Array.isArray(value)) return value.map((entry) => holdDigitIds(entry, mark, held));
+  if (typeof value !== "string" || !onlyDigitShapes(scanSecretsAndPii(value))) return value;
+  held.push(value);
+  return mark;
+}
+
+/** A copy of an answer whose id fields went through {@link holdDigitIds}. */
+function holdAnswerIds(part: unknown, mark: string, held: string[]): unknown {
+  if (Array.isArray(part)) return part.map((entry) => holdAnswerIds(entry, mark, held));
+  if (part === null || typeof part !== "object") return part;
+  return Object.fromEntries(Object.entries(part).map(([name, value]) => [
+    name,
+    name === "id" || name === "fingerprint" || RECORD_LINK_FIELDS.has(name)
+      ? holdDigitIds(value, mark, held)
+      : ANSWER_PARTS_WITH_IDS.has(name) ? holdAnswerIds(value, mark, held) : value
+  ]));
+}
+
+/** `storeIds` is false for an answer whose id is only the caller's own word, not the id of a record. */
+function toolSuccess(payload: unknown, storeIds = true): { readonly content: readonly [{ readonly type: "text"; readonly text: string }]; readonly isError: false } {
+  // Final defense-in-depth screen: never leak raw secrets in MCP responses. The ids of records come back as they are,
+  // so the caller can get, change and forget a record by the id it was shown. The answer is written with a mark for each
+  // of these ids and put together once, which tells where they stand. It is then screened whole, with the ids in it: what
+  // is a secret only beside another text (an AWS secret after its key id) is masked in an id as well.
+  const mark = randomUUID(), held: string[] = [];
+  const [first = "", ...rest] = JSON.stringify(storeIds ? holdAnswerIds(payload, mark, held) : payload, null, 2).split(mark);
+  let rawJson = first;
+  const ids: GuardSpan[] = rest.map((text, index) => {
+    const start = rawJson.length;
+    rawJson += JSON.stringify(held[index]).slice(1, -1);
+    const end = rawJson.length;
+    rawJson += text;
+    return { start, end };
+  });
+  const screened = redactFindings(rawJson, withoutDigitShapesInIds(scanSecretsAndPii(rawJson), ids));
   return {
     content: [{ type: "text", text: screened }],
     isError: false
@@ -347,6 +390,7 @@ export class OmegaMemoryMcpServer {
   private readonly maxHttpBodyBytes: number;
   private readonly maxContentBytes: number;
   private readonly remoteErasure: McpRemoteErasureAdapter | undefined;
+  private readonly copyLeft: MemoryCopyLeft | undefined;
   private readonly now: () => string;
 
   constructor(options: OmegaMemoryMcpServerOptions) {
@@ -361,6 +405,7 @@ export class OmegaMemoryMcpServer {
         ? Math.floor(options.maxContentBytes)
         : DEFAULT_MCP_MAX_CONTENT_BYTES;
     this.remoteErasure = options.remoteErasure;
+    this.copyLeft = options.copyLeft;
     if (options.defaultTenant !== undefined) {
       const resolvedDefault = resolveLivingTenant({ ...options.defaultTenant, strict: this.strictTenancy });
       this.defaultTenant = options.defaultTenant;
@@ -818,73 +863,66 @@ export class OmegaMemoryMcpServer {
       case "omega_forget": {
         const recordId = asString(args["recordId"]);
         if (!recordId) return toolError("omega_forget requires non-empty 'recordId'.");
-        // Verify record belongs to caller's tenant before cryptographic erasure
-        const targetRecord = (await scoped.list()).find((r) => r.id === recordId);
-        if (targetRecord === undefined) {
-          return toolSuccess({
-            recordId,
-            erased: false,
-            cryptographicErasure: true,
-            reason: "Record not found within caller's tenant boundary."
-          });
-        }
-        const erased = await this.store.delete(recordId, {
-          identity: resolved.identity,
-          redactContent: true
-        });
         const tenantId =
           resolved.identity.orgId ??
           resolved.identity.workspaceId ??
           resolved.identity.ownerId ??
           resolved.identity.agentId;
-        const mirrorRes = await eraseRegisteredRemoteMirrors(this.store, {
-          recordId,
-          ...(tenantId !== undefined ? { tenantId } : {}),
-          contentSample: typeof targetRecord.content === "string" ? targetRecord.content : JSON.stringify(targetRecord.content),
-          hadEpisodeMeta:
-            targetRecord.metadata !== undefined &&
-            Object.prototype.hasOwnProperty.call(targetRecord.metadata, "trajectEpisode")
-        });
-        if (this.remoteErasure !== undefined || mirrorRes.mirrorCount > 0) {
-          let adapterVerified = true;
-          let adapterErased = true;
-          let adapterResidualHits: number | undefined;
-          let adapterDetail: string | undefined;
-          if (this.remoteErasure !== undefined) {
-            try {
-              const r = await this.remoteErasure.eraseRecord({
-                recordId,
-                ...(tenantId !== undefined ? { tenantId } : {})
-              });
-              adapterVerified = r.verified;
-              adapterErased = r.erased;
-              adapterResidualHits = r.residualHits;
-              adapterDetail = r.detail;
-            } catch (err) {
-              adapterVerified = false;
-              adapterErased = false;
-              adapterDetail = err instanceof Error ? err.message : String(err);
-            }
-          }
-          const remoteVerified = adapterVerified && mirrorRes.allVerified;
-          const remoteResidual = !remoteVerified;
-          const combinedDetail = [adapterDetail, mirrorRes.detail].filter(Boolean).join("; ");
+        // Only the caller's own record is erased; an unknown id and another tenant's read the same.
+        const [erasure] = await eraseOwnedMemories(this.store, resolved.identity, [recordId], { remote: this.remoteErasure !== undefined, ...(this.copyLeft !== undefined ? { copyLeft: this.copyLeft } : {}) });
+        if (erasure === undefined) {
           return toolSuccess({
             recordId,
-            erased,
-            verified: erased && remoteVerified,
-            remoteErased: adapterErased && mirrorRes.allVerified,
-            remoteVerified,
-            ...(adapterResidualHits !== undefined ? { remoteResidualHits: adapterResidualHits } : {}),
-            ...(remoteResidual ? { remoteResidual: true } : {}),
-            ...(combinedDetail.length > 0 ? { remoteDetail: combinedDetail } : {}),
-            cryptographicErasure: true
-          });
+            erased: false,
+            verified: false,
+            cryptographicErasure: CRYPTOGRAPHIC_ERASURE,
+            reason: "Record not found within caller's tenant boundary."
+          }, false);
         }
-        return toolSuccess({
+        const { erased, recordDeleted } = erasure;
+        const answer = {
           recordId,
           erased,
-          cryptographicErasure: true
+          ...(erased ? {} : { recordDeleted }),
+          cryptographicErasure: CRYPTOGRAPHIC_ERASURE
+        };
+        const mirrored = remoteMemoryMirrorCount(this.store) > 0;
+        if (this.remoteErasure === undefined && !mirrored) {
+          return toolSuccess({ ...answer, verified: erasure.verified, ...(erasure.reason !== undefined ? { reason: erasure.reason } : {}) });
+        }
+        const mirrorVerified = !mirrored || erasure.remoteResidual !== true;
+        let adapterVerified = true;
+        let adapterErased = true;
+        let adapterResidualHits: number | undefined;
+        let adapterDetail: string | undefined;
+        if (this.remoteErasure !== undefined) {
+          try {
+            const r = await this.remoteErasure.eraseRecord({
+              recordId,
+              ...(tenantId !== undefined ? { tenantId } : {})
+            });
+            adapterVerified = r.verified;
+            adapterErased = r.erased;
+            adapterResidualHits = r.residualHits;
+            adapterDetail = r.detail;
+          } catch (err) {
+            adapterVerified = false;
+            adapterErased = false;
+            adapterDetail = err instanceof Error ? err.message : String(err);
+          }
+        }
+        const remoteVerified = adapterVerified && mirrorVerified;
+        const combinedDetail = [adapterDetail, erasure.remoteDetail].filter(Boolean).join("; ");
+        const reason = erasure.reason ?? (remoteVerified ? undefined : REMOTE_NOT_CONFIRMED);
+        return toolSuccess({
+          ...answer,
+          verified: erasure.verified && remoteVerified,
+          remoteErased: adapterErased && mirrorVerified,
+          remoteVerified,
+          ...(adapterResidualHits !== undefined ? { remoteResidualHits: adapterResidualHits } : {}),
+          ...(remoteVerified ? {} : { remoteResidual: true }),
+          ...(combinedDetail.length > 0 ? { remoteDetail: combinedDetail } : {}),
+          ...(reason !== undefined ? { reason } : {})
         });
       }
 

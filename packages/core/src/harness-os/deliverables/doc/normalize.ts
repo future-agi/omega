@@ -10,6 +10,7 @@
  * is stable to hash and content-address.
  */
 
+import { capped, factsTitle, normalizeFacts } from "../facts.js";
 import type {
   DocBlock,
   DocCalloutTone,
@@ -22,9 +23,9 @@ import { DOC_SPEC_VERSION } from "./types.js";
 
 /** Clamp bounds — enough to be a real document, capped so a runaway model output stays presentable. */
 export const MAX_DOC_BLOCKS = 240;
-export const MAX_TABLE_COLS = 8;
-export const MAX_TABLE_ROWS = 40;
-export const MAX_LIST_ITEMS = 40;
+export const MAX_TABLE_COLS = 20;
+export const MAX_TABLE_ROWS = 500;
+export const MAX_LIST_ITEMS = 500;
 const MAX_LIST_DEPTH = 3;
 
 const CALLOUT_TONES: readonly DocCalloutTone[] = ["info", "note", "success", "warn"];
@@ -52,16 +53,9 @@ export function normalizeDocSpec(raw: unknown, options: NormalizeDocOptions = {}
   const subtitle = str(obj.subtitle) ?? str(obj.standfirst) ?? str(obj.tagline);
 
   const rawBlocks = Array.isArray(obj.blocks) ? obj.blocks : Array.isArray(obj.content) ? obj.content : Array.isArray(obj.sections) ? obj.sections : [];
-  let blocks: DocBlock[] = [];
-  for (const entry of rawBlocks) {
-    const normalized = normalizeBlock(entry);
-    if (normalized !== undefined) {
-      blocks.push(normalized);
-    }
-    if (blocks.length >= MAX_DOC_BLOCKS) {
-      break;
-    }
-  }
+  const cut: string[] = [];
+  const normalized = rawBlocks.map((entry) => normalizeBlock(entry, cut)).filter((block): block is DocBlock => block !== undefined);
+  let blocks: DocBlock[] = capped(normalized, MAX_DOC_BLOCKS, "parts of the document", cut);
   if (blocks.length === 0) {
     blocks = [
       { kind: "paragraph", text: subtitle ?? (input?.prompt !== undefined ? `This document covers: ${input.prompt.trim()}.` : "This document has no content yet.") }
@@ -69,18 +63,28 @@ export function normalizeDocSpec(raw: unknown, options: NormalizeDocOptions = {}
   }
 
   const metadata = buildMetadata(obj.metadata, input, options.generator);
+  // Rows that the reply neither gives nor calls missing got lost on the way. An own draft may hold an empty table.
+  if (input !== undefined && normalizeFacts(obj, input).missing === undefined) {
+    for (const block of blocks) {
+      if (block.kind === "table" && block.rows.length === 0) {
+        cut.push(`the rows of ${block.caption !== undefined ? `the table "${block.caption}"` : "a table"} (it came without rows)`);
+      }
+    }
+  }
+  const facts = normalizeFacts(obj, input, cut);
 
   return {
     version: DOC_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     ...(subtitle !== undefined ? { subtitle } : {}),
     blocks,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
 /** Coerce one loose entry into a well-typed {@link DocBlock}, or drop it (returns undefined) when empty. */
-function normalizeBlock(raw: unknown): DocBlock | undefined {
+function normalizeBlock(raw: unknown, cut: string[]): DocBlock | undefined {
   // A bare string is a paragraph.
   if (typeof raw === "string") {
     const text = raw.trim();
@@ -99,7 +103,7 @@ function normalizeBlock(raw: unknown): DocBlock | undefined {
       return { kind: "heading", level: coerceLevel(raw.level ?? raw.depth), text };
     }
     case "list": {
-      const items = normalizeListItems(raw.items ?? raw.bullets ?? raw.points, 1);
+      const items = normalizeListItems(raw.items ?? raw.bullets ?? raw.points, 1, cut);
       if (items.length === 0) {
         return undefined;
       }
@@ -107,7 +111,7 @@ function normalizeBlock(raw: unknown): DocBlock | undefined {
       return { kind: "list", ...(ordered ? { ordered: true } : {}), items };
     }
     case "table": {
-      const table = normalizeTable(raw);
+      const table = normalizeTable(raw, cut);
       return table;
     }
     case "quote": {
@@ -149,15 +153,12 @@ function normalizeBlock(raw: unknown): DocBlock | undefined {
 }
 
 /** Recursively normalize list items, capping depth + count so a deep/wide list can't blow up the render. */
-function normalizeListItems(raw: unknown, depth: number): DocListItem[] {
+function normalizeListItems(raw: unknown, depth: number, cut: string[]): DocListItem[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const items: DocListItem[] = [];
   for (const entry of raw) {
-    if (items.length >= MAX_LIST_ITEMS) {
-      break;
-    }
     if (typeof entry === "string") {
       const text = entry.trim();
       if (text.length > 0) {
@@ -170,45 +171,57 @@ function normalizeListItems(raw: unknown, depth: number): DocListItem[] {
       if (text === undefined) {
         continue;
       }
-      const children = depth < MAX_LIST_DEPTH ? normalizeListItems(entry.items ?? entry.children ?? entry.bullets, depth + 1) : [];
+      const nested = entry.items ?? entry.children ?? entry.bullets;
+      const children = depth < MAX_LIST_DEPTH ? normalizeListItems(nested, depth + 1, cut) : [];
+      if (depth >= MAX_LIST_DEPTH && Array.isArray(nested) && nested.length > 0) {
+        cut.push(`the list under "${text}"`);
+      }
       items.push({ text, ...(children.length > 0 ? { items: children } : {}) });
     }
   }
-  return items;
+  return capped(items, MAX_LIST_ITEMS, "list items", cut);
 }
 
 /** Build a rectangular table: derive columns, coerce every cell to a string, pad/truncate ragged rows. */
-function normalizeTable(raw: Record<string, unknown>): DocBlock | undefined {
-  let columns = strArray(raw.columns ?? raw.headers ?? raw.header).slice(0, MAX_TABLE_COLS);
+function normalizeTable(raw: Record<string, unknown>, cut: string[]): DocBlock | undefined {
+  const caption = str(raw.caption);
+  const where = caption !== undefined ? ` of the table "${caption}"` : " of a table";
+  const rawColumns = raw.columns ?? raw.headers ?? raw.header;
+  let columns = strArray(rawColumns);
   const rawRows = Array.isArray(raw.rows) ? raw.rows : Array.isArray(raw.data) ? raw.data : [];
   const rows: string[][] = [];
+  const cells: unknown[][] = [];
   for (const row of rawRows) {
-    if (rows.length >= MAX_TABLE_ROWS) {
-      break;
-    }
     if (Array.isArray(row)) {
-      rows.push(row.map(cellToString).slice(0, MAX_TABLE_COLS));
+      cells.push(row);
+      rows.push(row.map(cellToString));
     } else if (isRecord(row)) {
       // A row given as an object → order its values by the (derived) column keys.
       if (columns.length === 0) {
-        columns = Object.keys(row).slice(0, MAX_TABLE_COLS);
+        columns = Object.keys(row);
       }
+      cells.push(columns.map((col) => row[col]));
       rows.push(columns.map((col) => cellToString(row[col])));
     }
   }
-  if (rows.length === 0) {
+  nameUnreadable(Array.isArray(rawColumns) ? rawColumns : [], `column headings${where}`, cut);
+  nameUnreadable(cells.flat(), `cells${where}`, cut);
+  if (rows.length === 0 && columns.length === 0) {
     return undefined;
   }
-  const width = Math.min(MAX_TABLE_COLS, Math.max(columns.length, ...rows.map((r) => r.length)));
+  const given = rows.reduce((most, row) => Math.max(most, row.length), columns.length);
+  const width = Math.min(MAX_TABLE_COLS, given);
   if (columns.length === 0) {
     columns = Array.from({ length: width }, (_, i) => `Column ${i + 1}`);
   }
   columns = padRow(columns, width);
-  const caption = str(raw.caption);
+  if (given > width) {
+    cut.push(`${given - width} of ${given} columns${where}`);
+  }
   return {
     kind: "table",
     columns,
-    rows: rows.map((r) => padRow(r, width)),
+    rows: capped(rows, MAX_TABLE_ROWS, `rows${where}`, cut).map((r) => padRow(r, width)),
     ...(caption !== undefined ? { caption } : {})
   };
 }
@@ -316,6 +329,15 @@ function cellToString(value: unknown): string {
   return "";
 }
 
+/** Name the cells that {@link cellToString} leaves empty although they hold something: `{ "text": "Milk" }`, `[1, 2]`. */
+function nameUnreadable(cells: readonly unknown[], what: string, cut: string[]): void {
+  // What is nested deeper than anybody writes counts as filled, so that a reply cannot use up the stack.
+  const holds = (value: unknown, depth = 0): boolean =>
+    typeof value === "object" && value !== null ? depth > 50 || Object.values(value).some((entry) => holds(entry, depth + 1)) : value !== undefined && value !== null && value !== "";
+  const lost = cells.filter((cell) => typeof cell === "object" && holds(cell)).length;
+  if (lost > 0) cut.push(`${lost} of ${cells.length} ${what} (not written as text or a number)`);
+}
+
 function padRow(row: readonly string[], width: number): string[] {
   const out = row.slice(0, width);
   while (out.length < width) {
@@ -334,7 +356,7 @@ function titleFromPrompt(prompt: string): string {
     .replace(/^(write|create|draft|produce|generate|compose)\s+(a|an|the)?\s*/i, "")
     .replace(/^(document|doc|report|brief|memo|spec|paper)\s+(about|on|for|covering)?\s*/i, "");
   const firstLine = cleaned.split("\n")[0]!.trim();
-  const capped = firstLine.length > 90 ? `${firstLine.slice(0, 87)}…` : firstLine;
+  const capped = firstLine.length > 90 ? `${textStart(firstLine, 87)}…` : firstLine;
   return capped.length > 0 ? capped.charAt(0).toUpperCase() + capped.slice(1) : "Untitled document";
 }
 
@@ -365,3 +387,4 @@ function firstNonEmpty(...values: (string | undefined)[]): string | undefined {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "../../../society-text-cut.js";

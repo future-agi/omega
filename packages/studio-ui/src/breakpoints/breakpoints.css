@@ -3,8 +3,8 @@
    no hover-only affordance: a ring is always drawn, reachable with Tab, and set with a click, `b` or Shift+B. A set
    one is filled in the warning colour with a pause glyph, not the error red. The button around the 16 px ring (20 px once set) is
    30 × 30 px in graph units, so it stays at least 24 × 24 on screen at the map's 0.85 scale floor (calm rule 10). A
-   side where a pause could never fire draws nothing; its reason is its title. The ring's edge is the map's edge colour,
-   3:1 or more against the map and the card in both themes (WCAG 1.4.11: 3.2 and 3.4 light, 3.7 and 3.5 dark). A set
+   side where a pause could never fire draws nothing; its reason is its title. The ring's edge is the default icon colour,
+   3:1 or more against the map and the card in both themes (WCAG 1.4.11: 4.6 and 4.8 light, 5.9 and 5.6 dark). A set
    one also says so in words on the card's TOP edge, where every mark sits (§6.5), left of the before ring: "⏸ before",
    "⏸ after" or "⏸ before · after" (§6.10), one chip, so it stays clear of the marks at the top edge's left. */
 .bp-dot, .bp-spot {
@@ -15,7 +15,7 @@
 .bp-dot { border: 0; background: transparent; cursor: pointer; }
 .bp-dot::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
-  border: 1.5px solid var(--edge); background: var(--surface); box-sizing: border-box;
+  border: 1.5px solid var(--ds-icon-default); background: var(--surface); box-sizing: border-box;
 }
 .bp-dot:hover::before { border-color: var(--warning); }
 .bp-dot[data-on="true"]::before {
@@ -50,6 +50,32 @@
 .bp-bar > details[data-testid="pause-points"] > fieldset { margin: 6px 0 2px; }
 /* Where the ring is, said once in words while no pause point is shown. */
 .bp-hint { margin: 0; flex-basis: 100%; }
+/* A desktop, while no run is shown: the map's head holds only its words, so the bar stands at the head's right, not in a strip of its own,
+   and a tall map keeps that room for the names of its last steps. "Stop at a step" opens under it. A status line (its words need a line of
+   their own) puts the bar back in its strip. */
+@media (min-width: 1280px) {
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) {
+    position: absolute; right: 0; bottom: 100%; max-width: calc(100% - 112px); height: 39px; box-sizing: border-box; flex-wrap: nowrap; align-items: center;
+    margin-bottom: 1px; padding-block: 0; border-bottom: 0; line-height: 16px;
+  }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) > .bp-hint { flex: 0 1 auto; order: -1; text-wrap: balance; }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) summary { white-space: nowrap; }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) fieldset {
+    position: absolute; right: 16px; top: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+}
+/* Once the agent has run, the head says "Last run 2 min ago · Open": beside it the hint keeps its two lines from here. */
+@media (min-width: 1440px) {
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) {
+    position: absolute; right: 0; bottom: 100%; max-width: calc(100% - 240px); height: 39px; box-sizing: border-box; flex-wrap: nowrap; align-items: center;
+    margin-bottom: 1px; padding-block: 0; border-bottom: 0; line-height: 16px;
+  }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) > .bp-hint { flex: 0 1 auto; order: -1; text-wrap: balance; }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) summary { white-space: nowrap; }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) fieldset {
+    position: absolute; right: 16px; top: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+}
 
 /* Closed, the whole-workflow pause actions have no box, so they count as no controls at rest; the summary is the one control. */
 details[data-testid="pause-points"]:not([open]) > fieldset { display: none; }
@@ -71,5 +97,5 @@ details[data-testid="pause-points"]:not([open]):not(:focus-within) { opacity: 0;
 /* A caller whose role may not run this agent: the ring is drawn as it stands but off, in the one refused look (not-allowed
    cursor, no hover colour); the map's status line says the reason in words. */
 .bp-dot:disabled { cursor: not-allowed; }
-.bp-dot:disabled:hover::before { border-color: var(--edge); }
+.bp-dot:disabled:hover::before { border-color: var(--ds-icon-default); }
 .bp-dot[data-on="true"]:disabled:hover::before { border-color: var(--warning); }

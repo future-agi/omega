@@ -173,6 +173,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -905,6 +910,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
     readonly name: ToolName;
     readonly projectResultForModel?: (output: JsonValue) => JsonValue;
     readonly returnsCommand?: true;
+}
+
+// @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
 }
 
 // @public (undocumented)

@@ -18,12 +18,15 @@
  *
  * A cell whose value is a string beginning with `"="` is a LIVE formula (e.g. `"=SUM(B2:B13)"`, `"=B2*C2"`,
  * `"=B2/C2"`). The formula engine resolves it against the same sheet's grid — so a "12-month SaaS model" carries
- * formula-computed MRR growth, cost roll-ups, and runway, not pre-baked numbers a model might get wrong.
+ * formula-computed MRR growth, cost roll-ups, and runway, not pre-baked numbers a model might get wrong. A text that
+ * begins with `"="` and is no formula ("=== Total ===") stays text. To keep a text that reads as a formula, write it
+ * with a leading apostrophe, as in Excel: `"'=1+1"`.
  */
 
 // The house model port + the generator contract are owned by the framework's `deliverables/types.ts` (frozen).
 // Re-export `GeminiPort` here so the plugin's own modules import one consistent name from `./types.js`.
 export type { GeminiPort } from "../types.js";
+import type { DeliverableFacts, DeliverableFactsInput } from "../facts.js";
 
 /** Protocol/version stamp on every {@link SheetSpec}. Bump on a breaking shape change. */
 export const SHEET_SPEC_VERSION = "omega-sheet-spec/v1" as const;
@@ -37,7 +40,10 @@ export type CellValue = string | number | boolean | null;
 /**
  * How a column's values are formatted + interpreted. `formula` marks a column that is predominantly computed;
  * it renders like `number` but hints the UI. Numeric-family types (`number`/`currency`/`percent`/`formula`)
- * are right-aligned and parse loosely-typed strings ("$1,200", "8%") to numbers for computation.
+ * are right-aligned and read numbers written as text ("$1,200", "1.234,56 €", "8%"). "1,234" is 1234. "1.234" is 1234
+ * beside "10,5" or "1.234.567"; alone it is 1.234, and the preview says that it can also mean 1234. A `date` column holds
+ * real dates in the XLSX file, shown as they were written, for every text that can only mean one day; "03/04/2025" stays
+ * text.
  */
 export type SheetColumnType = "text" | "number" | "currency" | "percent" | "date" | "formula";
 
@@ -45,9 +51,12 @@ export type SheetColumnType = "text" | "number" | "currency" | "percent" | "date
 export interface SheetColumn {
   readonly header: string;
   readonly type: SheetColumnType;
-  /** Decimal places for numeric/currency/percent display. Defaults: currency 0, percent 1, number 2. */
+  /** Decimal places for numeric/currency/percent display. Defaults: currency 0 (2 when an amount has cents), percent 1, number 2. */
   readonly decimals?: number;
-  /** A currency symbol / unit shown with numeric values (e.g. "$", "€"). Display-only. */
+  /**
+   * The currency or unit shown with numeric values, in the preview and in the XLSX file: "€", "EUR", "kg". Without it, or
+   * with one like "per seat", an amount shows the currency written in its cells.
+   */
   readonly unit?: string;
 }
 
@@ -81,7 +90,7 @@ export interface SheetSpecMetadata {
  * The complete, content-addressable specification of a spreadsheet. Deterministic by construction: no
  * timestamps, no random ids — the same structured content always serializes to the same bytes and hash.
  */
-export interface SheetSpec {
+export interface SheetSpec extends DeliverableFacts {
   readonly version: typeof SHEET_SPEC_VERSION;
   readonly title: string;
   /** One-line standfirst under the title (what the workbook models). */
@@ -91,11 +100,11 @@ export interface SheetSpec {
 }
 
 /** Request to generate a spreadsheet. Only `prompt` is required; the rest steer genre/shape. */
-export interface SheetGenerationInput {
+export interface SheetGenerationInput extends DeliverableFactsInput {
   /** The brief. Free text — e.g. "a 12-month SaaS financial model with MRR, costs, and runway". */
   readonly prompt: string;
   /** Preferred genre ("financial model", "plan", "roster", "budget"). Folded into the prompt + carried to meta. */
   readonly sheetType?: string;
-  /** Rough target number of data rows (clamped to a sane range). The generator aims for this depth. */
+  /** Rough number of data rows. A made-up row is never added to reach it. */
   readonly rows?: number;
 }

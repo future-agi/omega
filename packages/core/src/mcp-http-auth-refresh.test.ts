@@ -418,7 +418,7 @@ describe("McpHttpClient authTokenProvider: deadlines, shared asks and discovery"
     server.accepted.clear();
     const controller = new AbortController();
     const call = c.callTool("search", {}, { signal: controller.signal }).catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (seen === undefined) await new Promise((resolve) => setTimeout(resolve, 1));
     controller.abort();
     await call;
     expect(seen?.aborted).toBe(true);

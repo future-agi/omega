@@ -10,7 +10,7 @@ import { codeWorkerChatSandboxPolicy } from "./code-worker-chat-runtime.js";
  * namespace, `confineShell: "auto"` leaves a command the host's Unix sockets unless the sandbox says `unattended: true`.
  *
  * - `nobody`: commands run without a person's yes. The file says `unattended: true` once, where it makes the policy.
- * - `asks`: chat's gate asks before every command there (or refuses it where nobody can answer), or Omega runs its own command.
+ * - `asks`: chat's gate asks before every command there (or refuses it where nobody can answer), Omega runs its own command, or no command runs.
  * - `off`: the sandbox sets no `confineShell`, so nothing here applies.
  *
  * A place that is new here: decide which one it is, and add it. If nobody answers, set `unattended: true`.
@@ -22,11 +22,13 @@ const PLACES: Record<
   "chat/background-best-of-n.ts": { made: 1, answers: "nobody" },
   "chat/background-runtime.ts": { made: 2, answers: "asks" },
   "chat/forge-sandbox.ts": { made: 1, answers: "nobody" },
+  "chat/compile-cache-guard.ts": { made: 1, answers: "asks" }, // names the class: it wraps a sandbox made elsewhere
+  "chat/omega-folder.ts": { made: 1, answers: "asks" }, // only asks what it confines
   "chat/plugin-confinement.ts": { made: 1, answers: "nobody" },
-  "chat/read-root-sandbox.ts": { made: 5, answers: "asks" },
+  "chat/read-root-sandbox.ts": { made: 6, answers: "asks" },
   "chat/sandbox-policy.ts": { made: 3, answers: "asks" },
+  "chat/team-tool-sandbox.ts": { made: 1, answers: "asks" },
   "chat/tool-runtime.ts": { made: 2, answers: "asks" },
-  "chat/tui/live-controller.ts": { made: 1, answers: "off" },
   "chat/tui/mock-controller.ts": { made: 1, answers: "asks" },
   "chat/tui/workspace-diff.ts": { made: 1, answers: "asks" },
   "cli-main.ts": { made: 2, answers: "off" },
@@ -37,6 +39,7 @@ const PLACES: Record<
   "society-run-command.ts": { made: 1, answers: "nobody" },
   "society/execution-verifier.ts": { made: 2, answers: "nobody" },
   "society/member-copies-runtime.ts": { made: 1, answers: "asks" },
+  "society/run-read-tools.ts": { made: 1, answers: "nobody" },
   "society/share-tools-sandbox.ts": { made: 1, answers: "off" },
   "subagent-env-policy.ts": { made: 2, answers: "off" },
   "web-command.ts": { made: 1, answers: "nobody" },
@@ -45,7 +48,7 @@ const PLACES: Record<
 
 const SOURCE = path.dirname(fileURLToPath(import.meta.url));
 const MAKES =
-  /\bnew (?:LocalSandbox|ChatReceiptSandbox|ReadRootSandbox)\(|\bcreateSandbox\((?!\))|\bextends LocalSandbox\b/gu;
+  /\bnew (?:LocalSandbox|ChatReceiptSandbox|ReadRootSandbox|LaneSandbox)\(|\bcreateSandbox\((?!\))|\bextends LocalSandbox\b/gu;
 
 function sources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

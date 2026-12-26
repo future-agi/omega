@@ -10,11 +10,13 @@ Local Studio for a project. The full flag list is under [`omega dev` in the CLI 
 omega dev [--project <dir|omega.studio.json> | --workflow <module>] [--port <n>] [--no-open] [--new-key] [--tunnel] [--host <loopback>] [--store <path>] [--token-file <path>] [--reload <restart|defer|off>] [--max-concurrent-runs <n>] [--queued-runs-on-restart <resume|cancel>] [--content-lane <local|off>]
 ```
 
-`omega dev` serves a project's Studio and its `/studio/v1` API on a loopback address and keeps runs in a SQLite store under `.omega/studio/`. The project key is in `.omega/studio.key`; `--new-key` replaces it. The sections below cover the token file and run webhooks; every flag is in the [CLI reference](../cli.md#omega-dev).
+`omega dev` serves a project's Studio and its `/studio/v1` API on a loopback address and keeps runs in a SQLite store under `.omega/studio/`. The project key is in `.omega/studio.key`; `--new-key` replaces it. The sections below cover the link with the key, TypeScript modules, what leaves your machine, content capture, the token file and run webhooks; every flag is in the [CLI reference](../cli.md#omega-dev).
 
 ## The link with the key
 
-At a terminal, `omega dev` prints the Studio link with the key in its fragment, `http://127.0.0.1:<port>/#t=<key>`, when the browser did not open it. Output that is not a terminal (a script, CI, a log file) prints the plain address, `http://127.0.0.1:<port>/`, with no key. It prints the `Open in Future AGI` link with the literal text `<key>` in place of the key.
+At a terminal, `omega dev` prints the Studio link with the key in its fragment, `http://127.0.0.1:<port>/#t=<key>`, when the browser did not open it. Output that is not a terminal (a script, CI, a log file) prints the plain address, `http://127.0.0.1:<port>/`, with no key.
+
+When a Future AGI app may frame Studio (`--embed-origin`, `FI_APP_URL`, or `FI_API_KEY` with `FI_SECRET_KEY`), an `Open in Future AGI` link follows. At a terminal that link carries the key too; in other output it holds the literal text `<key>` in place of the key.
 
 The line under the address says where the key is: the project's `.omega/studio.key` (mode 0600), or `OMEGA_STUDIO_TOKEN` when the key comes from that variable; with `--token-file <path>` it is also in `<path>`. The next line gives the command that prints a working link, `echo "http://127.0.0.1:<port>/#t=$(cat .omega/studio.key)"`. It is the command the API's `401` and Studio's key card give. When the key comes from `OMEGA_STUDIO_TOKEN`, the command reads `$OMEGA_STUDIO_TOKEN` in place of the file.
 
@@ -25,6 +27,47 @@ The line under the address says where the key is: the project's `.omega/studio.k
 - **What to do:** run that command in the project directory, then open the link it prints or paste it into the card.
 - **If it fails:** `cat` reporting `No such file or directory` means the key comes from `OMEGA_STUDIO_TOKEN`; put that variable's value after `#t=`. `That key is from an earlier start` after a paste means `omega dev --new-key` replaced the key; run the command again.
 - **Source:** `packages/studio/src/auth/request-gate.ts` (`studioKeyRefusal`), `packages/studio-ui/src/connection/KeyFacts.tsx` (`KeyFacts`), `packages/cli/src/dev/dev-print.ts` (`keylessLinkLines`), `packages/cli/src/dev/dev-key.ts` (`STUDIO_KEY_FILE`).
+
+## TypeScript entry modules
+
+`omega dev` loads the TypeScript modules of its own entries (`omega.studio.json`, an `omega init` project, `--workflow`) with Node's built-in type stripping. It does not use the project's `tsx`, installed or not.
+
+Type stripping removes types and changes nothing else, so a module with an `enum`, a `namespace` with code in it or a parameter property does not load. The entry's load error names the module and the line, says that Node's type stripping does not support the syntax, and ends with `Use const objects or a JS build step.` Replace the enum with a const object, or build to JavaScript and name the built module in `omega.studio.json` or after `--workflow`.
+
+Graphs that a `langgraph.json` selects are compiled by the Node bridge instead, so an enum works there: see [LangGraph JS](../../deploy/frameworks/langgraph-js.md).
+
+<details><summary>Source</summary>
+
+- `packages/studio/src/worker/typescript.ts:1-3`: Node's type stripping, and an installed `tsx` that is not used.
+- `packages/studio/src/worker/typescript.ts:87-94`: The load error of such a module.
+- `packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58`: How the Node bridge compiles TypeScript.
+
+</details>
+
+## What leaves your machine
+
+Studio listens on loopback, and it keeps runs, threads and their content in the store on this machine. `omega dev` and your project send these to other hosts:
+
+| What | When | To send none |
+| --- | --- | --- |
+| Anonymous usage data, and crash reports without the text of the error. They hold no prompts, file contents, paths or keys: see [Product telemetry](../telemetry.md) | By default, from the `omega` command, the Studio server and, through that server, the Studio page. The first `omega` command you run in a terminal prints a notice, once; output that is not a terminal gets no notice | `omega telemetry off`, `OMEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` |
+| What your project calls: model vendors, tools, MCP servers | When a run calls them | Run on the `echo` model, without such tools |
+| Traces to Future AGI | With both `FI_API_KEY` and `FI_SECRET_KEY` set | `OMEGA_FI_TRACING=off` |
+| Traces to your own collector | With `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set | Leave both unset |
+| A model key you paste in Studio, to its provider, to check it | When you save the key | Set the key's variable before you start `omega dev` |
+| A run's callback | When the run names a webhook ([below](#run-webhooks-under-omega-dev)) | Name no webhook |
+| Studio's traffic, through Cloudflare | With `--tunnel` | Leave `--tunnel` off |
+
+<details><summary>Source</summary>
+
+- `packages/cli/src/cli-main.ts:12308`: The usage event of a command.
+- `packages/studio/src/telemetry/routes.ts:220-234`: The usage event of a Studio start.
+- `packages/cli/src/telemetry/config.ts:308-311`: The one-time notice.
+- `packages/core/src/futureagi-tracing.ts:68-83`: Tracing to Future AGI needs both keys.
+- `packages/core/src/default-trace-sink.ts:266-300`: Traces to a collector named in the environment.
+- `packages/studio/src/keys/key-check.ts:45-64`: The check of a pasted key at its provider.
+
+</details>
 
 ## Studio content capture off
 
@@ -112,8 +155,8 @@ If the marker appears, confirm `content-lane-off` on that server. If the check s
 
 <details><summary>Source</summary>
 
-- `packages/cli/src/dev/dev-start.ts:237`: The copy is written only when `--token-file` is given, after the server is listening.
-- `packages/cli/src/dev/dev-start.ts:245`: The cleanup removes the export on shutdown.
+- `packages/cli/src/dev/dev-start.ts:238`: The copy is written only when `--token-file` is given, after the server is listening.
+- `packages/cli/src/dev/dev-start.ts:246`: The cleanup removes the export on shutdown.
 - `packages/cli/src/dev/token-file.ts:15-34`: Lock, symbolic-link refusal, exclusive 0600 temp file, rename over the path.
 - `packages/cli/src/dev/token-file.ts:62-78`: Removal only when the file is the one this start created.
 - `packages/cli/src/dev/dev-print.ts:71`: The startup line names the file and does not print the key.

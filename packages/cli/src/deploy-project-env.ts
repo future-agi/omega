@@ -9,11 +9,11 @@
 //   next plain deploy keeps those (agent-server envSetSettings), unless the project or --env gives the name or --reset-settings drops them.
 // Explicit flags (--env, --env-file, --secret) win key by key. Every line printed carries keys only, never a value, and
 // every name is checked against NAME first, so a name cannot carry terminal escapes into a line.
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { deployEnvNameProblem } from "@omega/agent-server";
 import { readLangGraphDotenv } from "@omega/studio";
-import { ownField, regExpTest } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js"; import { projectTurnsTelemetryOff } from "./telemetry/config.js";
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 /** C0, DEL, C1 and the bidi controls (fi-sec P3): a setting holding one is shown escaped, so it cannot forge or reorder a line. */
@@ -155,10 +155,20 @@ export function controlPlaneProjectEnvironment(
   const found = projectEnvironment(root, { secrets: {}, settings: flags.settings, secretNames: flags.secretRefs, noProjectEnv: flags.noProjectEnv, sendTo: url.host });
   // A control plane refuses an empty secret value (a .env line such as `KEY=`): leave those out and name them, keys only.
   const empty = Object.keys(found.secrets).filter((key) => found.secrets[key] === "");
-  if (empty.length === 0) return found;
   const secrets: Record<string, string> = {};
   for (const [key, value] of Object.entries(found.secrets)) if (value !== "") secrets[key] = value;
-  return { ...found, secrets, notices: [...found.notices, `not sent, empty value: ${empty.sort().join(", ")}`] };
+  const telemetry = telemetryDefault(root, [...Object.keys(found.settings), ...Object.keys(secrets), ...flags.secretRefs]);
+  return { ...found, secrets, settings: { ...telemetry.settings, ...found.settings },
+    notices: [...found.notices, ...(empty.length === 0 ? [] : [`not sent, empty value: ${empty.sort().join(", ")}`]), ...telemetry.notices] };
+}
+
+/**
+ * The container holds no `.omega` folder, so a project whose own file turns telemetry off (or cannot be read) says so
+ * with OMEGA_TELEMETRY=0. An OMEGA_TELEMETRY among the `given` names, whatever its value, is the person's own choice.
+ */
+export function telemetryDefault(root: string, given: readonly string[]): { readonly settings: Readonly<Record<string, string>>; readonly notices: readonly string[] } {
+  if (given.includes("OMEGA_TELEMETRY") || !projectTurnsTelemetryOff(root)) return { settings: {}, notices: [] };
+  return { settings: { OMEGA_TELEMETRY: "0" }, notices: ["telemetry is off in this project: the deployment gets OMEGA_TELEMETRY=0 unless it has a value of its own; --env OMEGA_TELEMETRY=1 turns it on"] };
 }
 
 /** localhost, 127.0.0.0/8 and ::1: the hosts a value may cross without TLS. */
@@ -240,8 +250,11 @@ function langGraphEnvSetting(root: string): string | Readonly<Record<string, unk
   const info = lstatSync(config, { throwIfNoEntry: false });
   if (info === undefined || !info.isFile() || info.size > CONFIG_MAX_BYTES) return undefined;
   let parsed: unknown;
-  try { parsed = JSON.parse(readFileSync(config, "utf8")); } catch { return undefined; }
+  try { parsed = readJsonFileSync(config); } catch { return undefined; }
   const env = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? ownField(parsed, "env") : undefined;
   if (typeof env === "string") return env;
   return env !== null && typeof env === "object" && !Array.isArray(env) ? env as Readonly<Record<string, unknown>> : undefined;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

@@ -57,5 +57,6 @@ export function approvalActionSummary(args: JsonObject): string {
   const json = canonicalApprovalJson(args ?? {});
   if (json.length <= 400) return json;
   const digest = createHash("sha256").update(json).digest("hex");
-  return `${json.slice(0, 320)}...[sha256:${digest}]`;
+  return `${textStart(json, 320)}...[sha256:${digest}]`;
 }
+import { textStart } from "../../society-text-cut.js";

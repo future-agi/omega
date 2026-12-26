@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
@@ -25,14 +25,15 @@ let directory = "";
 const stops: Array<() => void> = [];
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "approval-sanitize-r4-"));
-  vi.stubEnv("HOME", directory); vi.stubEnv("OMEGA_HOME", directory);
+  recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: "fixture-trusted", env: { OMEGA_HOME: `${directory}-omega` } });
+  vi.stubEnv("HOME", directory); vi.stubEnv("OMEGA_HOME", `${directory}-omega`);
   vi.stubEnv("OMEGA_OFFLINE", "1"); vi.stubEnv("NO_COLOR", "1"); vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("AS4: network forbidden"); });
 });
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
   cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
-  await rm(directory, { recursive: true, force: true });
+  for (const folder of [directory, `${directory}-omega`]) await rm(folder, { recursive: true, force: true });
 });
 
 async function produce(id: string, input: ReturnType<typeof producerInput>): Promise<TuiApprovalRequest> {
@@ -42,7 +43,7 @@ async function produce(id: string, input: ReturnType<typeof producerInput>): Pro
     stdout: { write(value) { lineCard += String(value); return true; } }, ...io
   }, true, fixtureSandbox({ ...input, workspace: directory }), false, () => [],
     undefined, undefined, undefined, undefined,
-    directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: directory } }));
+    directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: `${directory}-omega` } }));
   const result = await gate({ confirm: async (request) => { captured = request; return false; } })(input.request);
   expect(!result.approved && captured !== undefined, `${id}: real producer reached confirmation`).toBe(true);
   if (input.request.toolName === "file_write") {

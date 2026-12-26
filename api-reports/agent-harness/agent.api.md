@@ -1453,6 +1453,7 @@ export function evaluateSurfaceUnification(input: SurfaceUnificationGateInput): 
 
 // @public
 export interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyConfigBase {
+    readonly exhaustion?: "fail_closed" | "deliver_refuted";
     readonly isolationUnavailable: "abstain" | "block";
     // (undocumented)
     readonly mode: "executed_spec";
@@ -1588,6 +1589,7 @@ export interface HarnessProfile {
         readonly maxBlocksPerCallSignature?: number;
         readonly maxBlocksPerRun?: number;
         readonly maxOutputTokens?: number;
+        readonly whenCheckFails?: "allow" | "refuse";
     };
     readonly rawStringToolResults?: boolean;
     readonly strictAllowedTools?: boolean;

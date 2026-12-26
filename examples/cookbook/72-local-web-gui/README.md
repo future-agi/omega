@@ -69,7 +69,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/72-local-web-gui/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/72-local-web-gui/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/72-local-web-gui/index.mjs
 ```
 
@@ -119,7 +119,7 @@ The recipe's endpoint is [`startFakeOpenAIServer`](../../../docs/public-docs/ref
 
 <details><summary>Source</summary>
 
-The gateway backend and its variables (`packages/cli/src/web-command.ts:196-203`, `packages/core/src/framework.ts:4366-4433`).
+The gateway backend and its variables (`packages/cli/src/web-command.ts:203-210`, `packages/core/src/framework.ts:4366-4433`).
 
 </details>
 
@@ -155,7 +155,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:171-206`); the port check (`packages/cli/src/web-command.ts:1853-1859`); the on-disk store (`packages/cli/src/web-command.ts:1879-1884`).
+Backend selection (`packages/cli/src/web-command.ts:175-210`); the port check (`packages/cli/src/web-command.ts:1893-1899`); the on-disk store (`packages/cli/src/web-command.ts:1919-1924`).
 
 </details>
 
@@ -192,7 +192,7 @@ A `sessionId` keys an in-memory history. Turn 2 uses the same one, so `omega web
 
 <details><summary>Source</summary>
 
-The routes (`packages/cli/src/web-command.ts:530-643`); the default session (`packages/cli/src/web-command.ts:687`); the trace cap (`packages/cli/src/web-command.ts:250`).
+The routes (`packages/cli/src/web-command.ts:558-670`); the default session (`packages/cli/src/web-command.ts:716`); the trace cap (`packages/cli/src/web-command.ts:260`).
 
 </details>
 
@@ -226,7 +226,7 @@ The endpoint received no request while these ran, and the traces still list two 
 
 <details><summary>Source</summary>
 
-The checks (`packages/cli/src/web-command.ts:343-395`) and where every request passes them (`packages/cli/src/web-command.ts:511-528`).
+The checks (`packages/cli/src/web-command.ts:361-413`) and where every request passes them (`packages/cli/src/web-command.ts:532-555`).
 
 </details>
 
@@ -243,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:343-395`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:138-150`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1855-1861`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:66-93`) and the default workspace (`packages/cli/src/web-command.ts:415`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:376`); the vendor refusal (`packages/cli/src/web-command.ts:181-195`).
+The built-in agent (`packages/cli/src/web-command.ts:142-154`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1895-1901`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:70-97`) and the default workspace (`packages/cli/src/web-command.ts:433`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:207-261`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:677-687`, `packages/cli/src/chat/omega-runtime.ts:703-716`); the vendor list (`packages/cli/src/connect/backend.ts:377`); the vendor refusal (`packages/cli/src/web-command.ts:185-199`).
 
 </details>
 

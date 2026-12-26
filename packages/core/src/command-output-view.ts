@@ -45,16 +45,20 @@ export interface CommandOutputView {
  * number exactly as `file_read` numbers lines. Returns undefined when the output should be shown whole.
  */
 export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {
+  return viewCommandOutputWithHeadShare(text, budget, COMMAND_OUTPUT_HEAD_SHARE);
+}
+
+export function viewCommandOutputWithHeadShare(text: string, budget: number, headShare: number): CommandOutputView | undefined {
   const limit = Math.max(0, Math.floor(budget));
   if (text.length <= limit + COMMAND_OUTPUT_MARKER_ALLOWANCE_CHARS) return undefined;
-  const headBudget = Math.floor(limit * COMMAND_OUTPUT_HEAD_SHARE);
+  const headBudget = Math.floor(limit * headShare);
   const tailBudget = limit - headBudget;
   // The head ends after the last newline inside its share, if that newline is in the share's second half.
   const lastHeadNewline = headBudget > 0 ? text.lastIndexOf("\n", headBudget - 1) : -1;
-  const headEnd = lastHeadNewline + 1 >= headBudget / 2 && lastHeadNewline >= 0 ? lastHeadNewline + 1 : headBudget;
+  const headEnd = lastHeadNewline + 1 >= headBudget / 2 && lastHeadNewline >= 0 ? lastHeadNewline + 1 : textStart(text, headBudget).length;
   // The tail starts after the first newline inside its share, if that is in the share's first half; a final newline
   // starts no line.
-  const tailFloor = text.length - tailBudget;
+  const tailFloor = text.length - textEnd(text, tailBudget).length;
   const newline = text.indexOf("\n", tailFloor - 1);
   const tailStart = newline >= 0 && newline + 1 < text.length && newline + 1 - tailFloor <= tailBudget / 2
     ? newline + 1
@@ -148,3 +152,4 @@ function countNewlines(text: string, from: number, to: number): number {
   for (let index = text.indexOf("\n", from); index !== -1 && index < to; index = text.indexOf("\n", index + 1)) count += 1;
   return count;
 }
+import { textEnd, textStart } from "./society-text-cut.js";

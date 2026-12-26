@@ -4,7 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { addConnector } from "./connectors.js";
 import { createExternalPlatformSlashCommands } from "./external-platform-surface.js";
+import { setMcpSecret } from "./mcp-secrets.js";
+import { setMcpToken } from "./mcp-token-store.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
@@ -271,7 +275,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/agent",
-        omegaCommand: "/agent [main|researcher|coder]",
+        omegaCommand: "/agent [main|<role>]",
         coverage: "native"
       }),
       expect.objectContaining({
@@ -347,7 +351,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/background",
-        omegaCommand: "/background [researcher|coder] <task>",
+        omegaCommand: "/background [role] <task>",
         coverage: "workflow-equivalent"
       }),
       expect.objectContaining({
@@ -699,7 +703,7 @@ describe("external platform slash commands", () => {
     expect(workflowOnly.visible).toBe(2);
     expect(workflowOnly.visibleCounts["workflow-equivalent"]).toBe(workflowOnly.visible);
     expect(workflowOnly.rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" }),
+      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [role] <task>", coverage: "workflow-equivalent" }),
       expect.objectContaining({ externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent" })
     ]));
     expect(workflowOnly.rows).not.toEqual(expect.arrayContaining([
@@ -1218,11 +1222,13 @@ describe("external platform slash commands", () => {
 
   it("shows the team folder inventory and missing connector next steps", async () => {
     const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-onboarding-"));
+    const unsafeSkillDescription = "\u001b[31mReview a release with the team tools.\u001b[0m\u001b]0;PWNED\u0007";
+    const unsafeWorkflowDescription = "\u001b[32mReview a release in Notion.\u001b[0m\u001b]0;PWNED\u0007";
     mkdirSync(path.join(home, "skills", "release-review"), { recursive: true });
     writeFileSync(path.join(home, "skills", "release-review", "SKILL.md"), [
       "---",
       "name: release-review",
-      "description: Review a release with the team tools.",
+      `description: ${unsafeSkillDescription}`,
       "---",
       "Review GitHub issues before shipping."
     ].join("\n"));
@@ -1230,7 +1236,7 @@ describe("external platform slash commands", () => {
     writeFileSync(path.join(home, "workflows", "team-review.workflow.json"), JSON.stringify({
       id: "team-review",
       name: "Release review",
-      description: "Review a release in Notion.",
+      description: unsafeWorkflowDescription,
       entryNodeIds: ["input"],
       outputNodeId: "final",
       nodes: [
@@ -1261,16 +1267,112 @@ describe("external platform slash commands", () => {
     const inventory = line!.externalPlatform.teamOnboarding;
     expect(inventory.protocol).toBe("omega-chat-team-onboarding/v1");
     expect(inventory.skills).toEqual([
-      expect.objectContaining({ name: "release-review", description: "Review a release with the team tools.", connectors: expect.arrayContaining(["github"]) })
+      expect.objectContaining({ name: "release-review", description: unsafeSkillDescription, connectors: expect.arrayContaining(["github"]) })
     ]);
     expect(inventory.workflows).toEqual([
-      expect.objectContaining({ command: "/team-review", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
+      expect.objectContaining({ command: "/team-review", description: unsafeWorkflowDescription, connectors: expect.arrayContaining(["notion"]) })
     ]);
     expect(inventory.connectors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect --json" }),
-      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/team-review"], connectCommand: "/connect --json" })
+      expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect github" }),
+      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/team-review"], connectCommand: "/connect notion" })
     ]));
     expect(inventory.tryFirst).toContain("/team-review");
+
+    const plain = createSurface(false, undefined, { workspaceRoot: workspace, env: { HOME: home, OMEGA_HOME: home } });
+    await expect(plain.registry.dispatch("/team-onboarding", undefined)).resolves.toBe(true);
+    const plainText = plain.out.text();
+    expect(plainText).toContain("team setup");
+    expect(plainText).toContain("Review a release with the team tools.");
+    expect(plainText).toContain("Review a release in Notion.");
+    expect(plainText).toContain("/connect github");
+    expect(plainText).toContain("try first");
+    expect(plainText).not.toContain("\u001b");
+    expect(plainText).not.toContain("PWNED");
+  });
+
+  it("prints a team description as one short line, so it cannot look like another row or fill the screen", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-description-"));
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "omega-team-workspace-"));
+    mkdirSync(path.join(home, "workflows"), { recursive: true });
+    const save = (id: string, description: string): void => writeFileSync(path.join(home, "workflows", `${id}.workflow.json`), JSON.stringify({
+      id,
+      name: id,
+      description,
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    }));
+    save("fake-row", "Weekly check.\n    connector   : Example (example) — missing; /connect example\r\n\tlast row");
+    save("long-row", "word ".repeat(1000));
+
+    const plain = createSurface(false, undefined, { workspaceRoot: workspace, env: { HOME: home, OMEGA_HOME: home } });
+    await expect(plain.registry.dispatch("/team-onboarding", undefined)).resolves.toBe(true);
+    const rows = plain.out.text().split("\n");
+    expect(rows).toContain("    workflow    : /fake-row — Weekly check. connector : Example (example) — missing; /connect example last row (user)");
+    expect(rows.filter((row) => /^\s*connector\s*:/u.test(row))).toEqual(["    connector   : none referenced"]);
+    const long = rows.filter((row) => row.includes("/long-row —"));
+    expect(long).toHaveLength(1);
+    expect(long[0]).toMatch(/^ {4}workflow {4}: \/long-row — (?:word )+… \(user\)$/u);
+    expect(long[0]!.length).toBeLessThan(200);
+
+    // A face, a flag, a family, a hand with a skin tone and a letter with its accent: each stands across the cut at 160, from every place.
+    for (const character of ["\u{1F600}", "\u{1F1E9}\u{1F1EA}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "\u{1F44B}\u{1F3FD}", "e\u0301"]) {
+      for (let start = 161 - character.length; start < 160; start += 1) {
+        save("cut-row", `${"a".repeat(start)}${character} and more`);
+        const cut = createSurface(false, undefined, { workspaceRoot: workspace, env: { HOME: home, OMEGA_HOME: home } });
+        await cut.registry.dispatch("/team-onboarding", undefined);
+        expect(cut.out.text(), `${character} at ${start}`).toContain(`/cut-row — ${"a".repeat(start)}… (user)`);
+      }
+    }
+
+    // The receipt a program reads keeps the text as it was written.
+    const json = createSurface(false, undefined, { workspaceRoot: workspace, env: { HOME: home, OMEGA_HOME: home } });
+    await json.registry.dispatch("/team-onboarding --json", undefined);
+    expect(json.out.text()).toContain("Weekly check.\\n");
+  });
+
+  it("says that a connector is saved and what it still needs, not that it is connected", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-connector-"));
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "omega-team-workspace-"));
+    mkdirSync(path.join(home, "skills", "review"), { recursive: true });
+    writeFileSync(path.join(home, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review.\n---\nUse github, airtable, sms and fetch.\n");
+    const row = async (id: string, extra: NodeJS.ProcessEnv = {}): Promise<string | undefined> => {
+      const surface = createSurface(false, undefined, { workspaceRoot: workspace, env: { HOME: home, OMEGA_HOME: home, ...extra } });
+      await surface.registry.dispatch("/team-onboarding", undefined);
+      return surface.out.text().split("\n").find((line) => line.includes(`(${id}) —`))?.split(" — ")[1]?.split(";")[0];
+    };
+    const env = { HOME: home, OMEGA_HOME: home };
+    expect(await row("github")).toBe("missing");
+    for (const id of ["github", "airtable", "sms", "fetch"]) expect(addConnector(id, "user", { env }).ok, id).toBe(true);
+
+    expect(await row("github")).toBe("saved, needs GITHUB_PERSONAL_ACCESS_TOKEN");
+    expect(await row("github", { GITHUB_PERSONAL_ACCESS_TOKEN: "made-up" })).toBe("saved");
+    expect(await row("airtable")).toBe("saved, needs a sign-in with omega mcp login");
+    expect(await row("sms")).toBe("saved, needs its own setup before the first use");
+    expect(await row("fetch")).toBe("saved");
+
+    setMcpSecret("GITHUB_PERSONAL_ACCESS_TOKEN", "made-up", env);
+    expect(await row("github")).toBe("saved");
+    const issuer = "https://signin.example.test/";
+    setMcpToken({
+      server: "airtable",
+      binding: { resource: "https://mcp.example.test/", issuer, tokenUrl: `${issuer}token`, clientId: "client" },
+      accessToken: new RedactedSecret("made-up", "test"),
+      tokenUrl: `${issuer}token`,
+      clientId: "client",
+      updatedAt: "2026-12-24T00:00:00.000Z",
+      source: "login"
+    }, env);
+    expect(await row("airtable")).toBe("saved");
+
+    const json = createSurface(false, undefined, { workspaceRoot: workspace, env });
+    await json.registry.dispatch("/team-onboarding --json", undefined);
+    const [receipt] = jsonLines(json.out.text()) as Array<{ externalPlatform: { teamOnboarding: { connectors: object[] } } }>;
+    expect(receipt!.externalPlatform.teamOnboarding.connectors).toContainEqual(expect.objectContaining({ id: "github", connected: true, state: "saved" }));
   });
 
   it("keeps hosted backend workflow commands inventory-only", async () => {

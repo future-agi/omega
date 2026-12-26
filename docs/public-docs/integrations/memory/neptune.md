@@ -146,7 +146,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -176,7 +176,7 @@ Filters such as `tags` and `kinds` run in your process, as on every store ([How 
 
 <details><summary>Source</summary>
 
-`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-neptune.ts:347-365`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:916-920`.
+`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-neptune.ts:347-365`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:1098-1101`.
 
 </details>
 
@@ -228,7 +228,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neptune.ts:301-303`, and `putExact` is `packages/memory/src/backends/memory-neptune.ts:308-322`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neptune.ts:301-303`, and `putExact` is `packages/memory/src/backends/memory-neptune.ts:308-322`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -270,7 +270,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-neptune.ts:301-303`, `packages/memory/src/backends/memory-neptune.ts:347-365`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-neptune.ts:301-303`, `packages/memory/src/backends/memory-neptune.ts:347-365`.
 
 </details>
 

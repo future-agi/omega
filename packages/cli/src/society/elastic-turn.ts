@@ -51,7 +51,7 @@ export interface ElasticChatTurnInput {
   /** Mutable live fold for throttled consumers; call `snapshot()` only when an update is forwarded. */
   readonly onTreeModel?: (fold: SocietyTreeFold) => void;
   readonly onEvent?: (event: SocietyEvent) => void;
-  /** Most members (default 8, the elastic engine's own); `Infinity` sets no limit. Units past it are shared out among these members, never dropped. */
+  /** The members a person asked for (Infinity: one per part); parts past them are shared out, never dropped. Unset: no limit, and only small parts share a member (`member-shares.ts`). */
   readonly maxMembers?: number;
   /**
    * Minimum number of genuinely independent lanes once a caller has already earned the elastic
@@ -61,11 +61,11 @@ export interface ElasticChatTurnInput {
    * the joiner real disagreement/completeness evidence instead of a one-member "team".
    */
   readonly minimumIndependentMembers?: number;
-  /** Members at the same time; the rest wait. Defaults to the shared core fan-out contract (`fan-out-limits.ts`:
-   *  default 4, `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` override); a caller's value is used as given, up to `maxMembers`.
-   *  Bounds the amplification of any per-member call-rate failure. */
+  /** Members at the same time; the rest wait. A caller's value is used as given, up to `maxMembers`, and so is
+   *  `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`; without either it starts at 4 and grows to 32 while the provider refuses no
+   *  call (`growing-width.ts`). Bounds the amplification of any per-member call-rate failure. */
   readonly maxConcurrent?: number;
-  /** Wall-clock budget for the fork–join loop in ms (default 120s). Bounds the re-decompose-on-empty retry. */
+  /** The whole turn's time in ms, used as given; else `OMEGA_SOCIETY_MAX_WALL_CLOCK_MS`; else it grows with the plan. */
   readonly deadlineMs?: number;
   /** Execution-grounded verifier for final memory gating, shared with the fixed society path. */
   readonly verifyNode?: SocietyChatTurnInput["verifyNode"];
@@ -106,8 +106,8 @@ export interface ElasticMemberRunnerResult {
 export type ElasticMemberRunner = (input: ElasticMemberRunnerInput) => Promise<string | ElasticMemberRunnerResult>;
 
 const ROOT_ID = "elastic-root";
-/** Membership width default — matches the core elastic engine's own default (8). */
-const DEFAULT_MAX_MEMBERS = 8;
+/** No member limit unless the caller sets one: the width, the time limit and the budgets bound a turn. */
+const DEFAULT_MAX_MEMBERS = Number.POSITIVE_INFINITY;
 /** Redundant whole-task solving is a verification primitive, not unbounded vote amplification. */
 export const MAX_MINIMUM_INDEPENDENT_MEMBERS = 3;
 
@@ -211,23 +211,23 @@ async function decompose(
   question: string,
   history: ElasticChatTurnInput["history"],
   priorKnowledge: string | undefined,
-  cap: number,
-  signal: AbortSignal, splitByParts = false, plan: { why?: string | undefined } = {},
+  cap: number | undefined,
+  signal: AbortSignal, splitByParts = false, plan: ElasticPlanNote = {},
 ): Promise<readonly ParallelUnit[]> {
   try {
     const out = await runAgent(
       {
         id: "elastic-decomposer",
         name: "Decomposer",
-        instructions: splitByParts ? elasticPartsDecomposerInstructions(cap) :
+        instructions: splitByParts ? elasticPartsDecomposerInstructions(cap ?? Number.POSITIVE_INFINITY) :
           "You split a request into INDEPENDENT sub-tasks that can be worked on in PARALLEL without depending on " +
           "each other's results. For evidence-heavy research, the FIRST sub-task must be one primary executor that " +
           "owns the complete answer contract from acquisition through deterministic computation and final candidate; " +
-          "never spend a lane on planning alone. Add at most two narrowly scoped corroborators that do not duplicate " +
+          "never spend a lane on planning alone. Add corroborators only where they help, narrowly scoped, and none that duplicates " +
           "the executor's collection or stateful browser work. Prefer one bounded batch operation over one request per " +
           "collection item. Return ONLY a JSON array of short sub-task strings (no prose). If the request is simple or " +
           "inherently sequential, return a single-element array." +
-          (Number.isFinite(cap) ? ` Never return more than ${cap} elements.` : ""),
+          (cap !== undefined && Number.isFinite(cap) ? ` Never return more than ${cap} elements.` : plan.expected !== undefined && plan.expected > 1 ? ` About ${plan.expected} elements fit a request like this one; return more when it has more independent parts, fewer when it has fewer.` : "") + (cap === undefined ? ` For more than eight sub-tasks return {"subtasks": ["<sub-task>", ...], "large": [<numbers>], "own": [<numbers>]} instead. ${ELASTIC_PART_SIZES}` : ""),
         model: provider.id,
         tools: [],
       },
@@ -235,8 +235,8 @@ async function decompose(
       { providers: [provider] },
     );
     const text = typeof out.content === "string" ? out.content : "";
-    const shares = withinMemberCap(parseUnits(text), cap, splitByParts); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;
-    return shares.map((share, i) => elasticUnit(`u${i}`, share));
+    const shares = elasticShares(text, cap, splitByParts, `${question}${historyPreamble(history)}${priorKnowledgePreamble(priorKnowledge)}`, plan); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;
+    return shares.map((share, i) => elasticUnit(`u${i}`, share.map((part) => part.text), share.every((part) => part.files === false)));
   } catch {
     return []; // elastic falls back to a single "whole task" member
   }
@@ -258,7 +258,7 @@ async function solveMember(
   signal: AbortSignal | undefined,
   memberRunner: ElasticMemberRunner | undefined,
   laneRole: "primary" | "corroborator",
-  statefulToolOwner: boolean, ownsPart = false,
+  statefulToolOwner: boolean, ownsPart = false, withoutFiles = elasticUnitWithoutFiles.has(unit),
 ): Promise<SolvedMember> {
   if (memberRunner !== undefined) {
     const out = await memberRunner({
@@ -268,9 +268,9 @@ async function solveMember(
       statefulToolOwner,
       ...(history !== undefined ? { history } : {}),
       ...(priorKnowledge !== undefined ? { priorKnowledge } : {}),
-      ...(signal !== undefined ? { signal } : {}),
+      ...(signal !== undefined ? { signal } : {}), ...(withoutFiles ? { needsFiles: false } : {}),
     });
-    const text = typeof out === "string" ? out : out.text;
+    const text = typeof out === "string" ? out : out.text; if (withoutFiles && societyMemberOutputConcern(text, 0, true) !== undefined) return await solveMember(provider, question, unit, history, priorKnowledge, signal, memberRunner, laneRole, statefulToolOwner, ownsPart, false); // the plan was wrong: this part does need the files
     if (text.trim().length === 0) throw new Error("member produced an empty result");
     const toolResults = typeof out === "string" ? [] : (out.toolResults ?? []);
     return { text, toolResults };
@@ -375,13 +375,13 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
       subtask: `round ${round}, ${result.unit.id}: ${result.unit.subtask}` } }));
 }
 
-export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input)); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
-  const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);
+export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return runTurnTeam(() => withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input), input.spend?.limited), input.signal); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
+  const timeLimitMs = input.deadlineMs ?? resolveSocietyTurnMaxWallClockMs(); const bound = createElasticExecutionBound(input.signal, timeLimitMs ?? PLANNING_MS);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
   const evidence: ElasticExecutionEvidence = { tree: EMPTY_SOCIETY_TREE, members: [] };
   try {
-    return await runBoundedElasticSocietyChatTurn({ ...input, signal: bound.signal }, bound, provider, evidence);
+    return await runBoundedElasticSocietyChatTurn({ ...input, signal: bound.signal, ...(timeLimitMs !== undefined ? { deadlineMs: timeLimitMs } : {}) }, bound, provider, evidence);
   } catch {
     const why = bound.signal.reason instanceof Error ? bound.signal.reason.message : "elastic society stopped because an execution stage failed";
     if (evidence.spendStop !== undefined) input.spend?.stopped?.(evidence.spendStop);
@@ -423,10 +423,10 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // A caller's width is used as given (the model-facing tools bound their own; `omega society run
   // --max-concurrent-subtasks` takes any), and the engine's society_scale progress meta reports it;
   // absent a caller value, the shared env-aware default applies.
-  const maxConcurrent = Math.max(1, Math.min(
-    input.maxConcurrent ?? resolveSocietyFanOutConcurrency(process.env),
-    maxMembers
-  ));
+  const setWidth = resolveSocietyFanOutConcurrency(process.env), widthIsSet = input.maxConcurrent !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
+  const maxConcurrent = Math.max(1, Math.min(input.maxConcurrent ?? (widthIsSet ? setWidth : OMEGA_FAN_OUT_MAX_CONCURRENCY), maxMembers));
+  const width = widthIsSet ? undefined : createGrowingWidth(setWidth, maxConcurrent);
+  const startWidth = Math.min(setWidth, maxConcurrent), roundFailure = { text: "", count: 0, forbidden: 0 }; let replanUntil: number | undefined, tryAgainUntil: number | undefined, longestMemberMs = 0; // members refused with no other finished; when a plan stops being made again
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
   // Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.
@@ -462,40 +462,52 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let lastRoundFailedUnits: Array<{ readonly id: string; readonly error: string }> = [];
   // Units of the current plan to run again: set only when some of the plan's units completed and others failed.
   let pendingFailedUnits: ParallelUnit[] = [];
-  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
-  const result = await runElasticSociety({
+  const planNote: ElasticPlanNote = { expected: input.expectedMembers, workspaceRoot: input.workspaceRoot, mayNeedFiles: input.goalNeedsWorkspace === true }; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
+  const inWidth = <T>(work: () => Promise<T>): Promise<T> => width === undefined ? work() : width.run(work, bound.signal);
+  // The engine times the same deadline with a timer of its own. When that one fires first, the run ends and dispose()
+  // clears ours, so end a member's model request, or its wait for a place, here: both listen to `bound.signal` only.
+  const endingWithEngine = <T>(engine: AbortSignal | undefined, work: () => Promise<T>): Promise<T> => {
+    if (engine?.aborted === true) bound.stop("deadline"); else engine?.addEventListener("abort", () => bound.stop("deadline"), { once: true });
+    return work();
+  };
+  /** Nobody set a time limit: the turn has as long as this many members need, working as few at once as it begins with. */
+  const allowTimeFor = (members: number): void => { if (input.deadlineMs === undefined) bound.setDeadline(Date.now() + JOIN_MS + Math.ceil(members / startWidth) * MEMBER_MS); };
+  /** Parts that failed are tried again for twice as long as the longest part that was done took, or two minutes: a member that never answers does not hold what the others finished. */
+  const allowTimeToTryAgain = (members: number): void => { if (input.deadlineMs !== undefined) return; if (tryAgainUntil !== undefined && Date.now() >= tryAgainUntil) { bound.stop("deadline"); bound.check(); } tryAgainUntil ??= Date.now() + Math.ceil(members / startWidth) * Math.max(REPLAN_MS, 2 * longestMemberMs); bound.setDeadline(tryAgainUntil); };
+  const told = <T>(work: () => Promise<T>): Promise<T> => width === undefined ? work() : withModelTransportRetryObserver(() => width.refused(), work); // a call sent again is one the provider refused
+  const result = await told(() => runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
-      roundOutputs = []; // a new round supersedes the previous round's lane outputs
-      if (round > 1 && pendingFailedUnits.length > 0) {
+      roundOutputs = []; roundFailure.count = roundFailure.forbidden = 0; // a new round supersedes the previous round's lane outputs
+      if (round > 1 && pendingFailedUnits.length > 0) { allowTimeToTryAgain(pendingFailedUnits.length);
         return pendingFailedUnits;
       }
       // A fresh decomposition starts a new plan: lane outputs and failures of an earlier plan's units (whose ids a new
       // plan can reuse) must not be merged into this plan's join.
       completedByUnitId.clear(); concerns.unable.clear(); concerns.refused.clear();
-      pendingFailedUnits = [];
+      pendingFailedUnits = []; tryAgainUntil = undefined; if (round > 1 && input.deadlineMs === undefined && Date.now() > (replanUntil ??= Date.now() + REPLAN_MS)) { bound.stop("deadline"); bound.check(); }
       lastRoundFailedUnits = [];
       const units = input.signal?.aborted === true
         ? [{ id: "whole", subtask: input.text }]
-        : await bound.run((signal) => decompose(provider, input.text, input.history, priorKnowledge, maxMembers, signal, input.splitByParts === true, planNote));
-      const independentUnits = ensureMinimumIndependentUnits(units, minimumIndependentMembers);
+        : await bound.run((signal) => decompose(provider, input.text, input.history, priorKnowledge, input.maxMembers, signal, input.splitByParts === true, planNote));
+      const independentUnits = ensureMinimumIndependentUnits(units, minimumIndependentMembers); allowTimeFor(Math.max(1, independentUnits.length));
       lastRoundRanWholeTaskUnit = independentUnits.length === 0;
       if (lastRoundRanWholeTaskUnit) wholeTaskRounds.add(round);
       lastUnits = independentUnits.length > 0
         ? independentUnits
-        : [{ id: "whole", subtask: "Complete the entire task end-to-end." }]; evidence.plan = { units: lastUnits, started: new Set(), finished: new Set(), errors: new Map(), unable: concerns.unable };
+        : [{ id: "whole", subtask: "Complete the entire task end-to-end." }]; evidence.plan = { units: lastUnits, started: new Set(), finished: new Set(), errors: new Map(), unable: concerns.unable }; if (independentUnits.length > 0) try { input.onPlanned?.({ members: lastUnits.length, parts: lastUnits.reduce((sum, u) => sum + partsOfElasticUnit(u).length, 0) }); } catch { /* observer only */ }
       // Preserve the core engine's empty-decomposition retry contract: an empty response stays
       // empty. The minimum is applied only once the decomposer supplied a real unit.
       return independentUnits;
     },
-    solveMember: async (unit, ctx) => {
-      checkAdmission("member");
+    solveMember: (unit, ctx) => endingWithEngine(ctx.signal, () => inWidth(async () => {
+      checkAdmission("member"); if (roundFailure.count >= 3) { const notSent = `not sent, because the provider refused the first members: ${roundFailure.text}`; evidence.plan?.errors.set(unit.id, notSent); throw new Error(notSent); } // no call works: the first members found out
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       evidence.plan?.started.add(unit.id); const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents
       emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), at: Date.now() });
       // The ledger counts this member's calls under its name, on either path (provider or memberRunner).
       const participant = ctx.round === 1 ? `member ${ctx.index + 1}` : `member ${ctx.index + 1} (round ${ctx.round})`;
-      try {
+      try { const memberStartedAt = Date.now();
         const solved = await bound.run((signal) => solveMember(
           provider.ledger.providerFor(input.provider, participant, "member"),
           input.text,
@@ -511,7 +523,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         // the accepted candidate, but a stopped run must retain these earlier partial findings.
         const completed = { unit, output: solved.text };
         evidence.members.push({ round: ctx.round, result: completed });
-        roundOutputs.push(completed); evidence.plan?.finished.add(unit.id);
+        roundOutputs.push(completed); longestMemberMs = Math.max(longestMemberMs, Date.now() - memberStartedAt); evidence.plan?.finished.add(unit.id); roundFailure.count = roundFailure.forbidden = Number.NEGATIVE_INFINITY;
         // ADDITIVE: surface each member tool call onto ITS node in the live tree (the ⎿ badge), so the panel shows
         // WHAT the member is doing — the same events still flow to the transcript as `elastic:<tool>` ToolResults.
         for (const tr of solved.toolResults) {
@@ -520,11 +532,11 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); else concerns.unable.delete(unit.id); /* its output stays, flagged; a unit run again that did its part is covered */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
         return solved.text;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal));
+        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal)); const forbidden = modelErrorHttpStatus(err) === 403, noneWorks = refusal === undefined && noCallWorks(modelErrorHttpStatus(err), message); if (noneWorks) roundFailure.count += 1; roundFailure.forbidden += !forbidden ? Number.NEGATIVE_INFINITY : triedNextWithoutTools(err) ? 0 : 1; if (forbidden || noneWorks) roundFailure.text = maskCaughtErrorText(err, message); if (OVERLOADED.has(modelErrorHttpStatus(err) ?? 0)) width?.refused();
         emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: false, summary: maskCaughtErrorText(err, refusal !== undefined ? `member failed: the provider refused its content (not retried): ${refusal}` : `member failed: ${message}`), at: Date.now() });
         throw err; // elastic captures this as MemberResult.error (a failed member is not fatal)
       }
-    },
+    })),
     collaborate: async (results) => {
       for (const r of results) {
         if (r.error === undefined && r.output.trim().length > 0 && !looksLikeReasoningScratchpad(r.output)) {
@@ -551,7 +563,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       // turn with the finished members' work.
       if (memberOutputParts(results).length >= 2) spendStop ??= provider.ledger.blockReason();
       if (spendStop !== undefined) { evidence.spendStop = spendStop; return; }
-      joined = await bound.run((signal) => join(provider, input.text, results, signal));
+      if (tryAgainUntil !== undefined) bound.setDeadline(Math.max(bound.deadlineAt, Date.now() + JOIN_MS)); joined = await bound.run((signal) => join(provider, input.text, results, signal));
     },
     // Chat has no answer key — verify only confirms a non-empty integrated deliverable (NOT a benchmark oracle).
     // DEFECT 2: an assembled text that reads as the joiner's own working notes is NOT a deliverable —
@@ -561,7 +573,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         bound.stop("spend_budget", spendStop);
         return { passed: false, reason: `elastic society stopped at the ${spendStop}` };
       }
-      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.length); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
+      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.length) ?? forbiddenStop(bound, roundFailure); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
         const ids = lastRoundFailedUnits.map((u) => u.id).join(", ");
         return { passed: false, reason: `${lastRoundFailedUnits.length} member unit${lastRoundFailedUnits.length === 1 ? "" : "s"} failed (${ids})` };
       }
@@ -573,11 +585,10 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       return { passed: true };
     },
     maxMembers,
-    maxConcurrent,
-    deadlineMs,
+    maxConcurrent, ...(input.deadlineMs !== undefined ? { deadlineMs: bound.deadlineAt } : {}), // else the bound's own, which grows with the plan
     now: () => Date.now(),
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
-  });
+  }));
 
   // DEFECT 2 — assemble the completed lanes the loop never joined. A bound can hit between fork and
   // join (deadline after the fork, circuit breaker); before this, those member outputs were thrown away
@@ -596,7 +607,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   if (joined.trim().length === 0 && usableLaneOutputs.length > 0) {
     joined = usableLaneOutputs.length === 1
       ? usableLaneOutputs[0]?.output ?? ""
-      : bound.reason() === undefined && Date.now() < deadlineMs
+      : bound.reason() === undefined && Date.now() < bound.deadlineAt
         ? await bound.run((signal) => join(provider, input.text, usableLaneOutputs, signal)).catch(() => concatenateMemberOutputs(usableLaneOutputs))
         : concatenateMemberOutputs(usableLaneOutputs); // out of budget: deterministic assembly, no extra spend
   }
@@ -637,7 +648,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined = societyWorkingNotesFinalAnswer();
     deliverable = false;
   }
-  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; if (deliverable && uncovered !== undefined) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
+  if (planSubstituted) joined = `${joined}\n\n${input.plainNotes === true ? PLAIN_WHOLE_TASK_NOTE : SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; const partsMissing = deliverable && uncovered !== undefined; if (partsMissing) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
   emit({ kind: "final", text: joined });
   // Lead ruling 213 (b), as on the fixed society: an accepted round that ran the core engine's own whole-task unit
   // (the decomposer returned no units, planSubstituted) is never offered to the brain, so no insight, soft prior or
@@ -680,7 +691,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined += `\n\n_Partial result: ${bound.signal.reason instanceof Error ? bound.signal.reason.message : "elastic society stopped"}._`;
     emit({ kind: "final", text: joined });
   }
-  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
+  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(partsMissing && bound.reason() === undefined ? { partsMissing: uncovered! } : {}), ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
     workers: usableLaneOutputs.map((lane) => ({ unitId: lane.unit.id, output: lane.output })),
     synthesized: joined,
   }), ...(planSubstituted ? { planSubstituted: true as const } : {}), ...(input.splitByParts === true ? { elasticPlan: { members: lastUnits.length, maxMembers, parts: lastUnits.flatMap((u) => partsOfElasticUnit(u).map((part) => cutForDisplay(part, 160))), ...(planNote.why !== undefined ? { why: planNote.why } : {}) } } : {}),
@@ -720,9 +731,11 @@ function elasticPartsDecomposerInstructions(cap: number): string {
   return "You split a request into INDEPENDENT sub-tasks that members work on in PARALLEL, each owning its part. Give " +
     "every independent part the request names or implies (a file, a directory, a module, an area, a question, a listed " +
     `item) its own sub-task, ${width} sub-tasks; split a part too large for one member into several. Never merge ` +
-    "independent parts to use fewer members. Each sub-task names exactly what its member covers (the files or items), " +
+    "independent parts to use fewer members, small ones are put together later. Each sub-task names exactly what its member covers (the files or items), " +
     "so together they cover the whole request. If the request is simple or inherently sequential, use one sub-task. " +
-    'Return ONLY a JSON object: {"subtasks": ["<sub-task>", ...], "why": "<one line: why this many sub-tasks>"}.';
+    'Return ONLY a JSON object: {"subtasks": ["<sub-task>", ...], "why": "<one line: why this many sub-tasks>", ' +
+    `"files": [<numbers>], "large": [<numbers>], "own": [<numbers>]}. ${ELASTIC_PART_SIZES} "files": the sub-tasks that ` +
+    'read or search files of the workspace; "all" when each does or may, and [] when none does.';
 }
 
 /** The sub-tasks of a `{"subtasks": [...]}` plan, or undefined when the reply is not one. */
@@ -816,10 +829,11 @@ function withinMemberCap(subtasks: readonly string[], cap: number, splitByParts:
 /** The plan's own parts of each unit that holds several, so a unit that is not finished can name every one. */
 const elasticUnitParts = new WeakMap<ParallelUnit, readonly string[]>();
 /** One member's unit for its share of the plan. */
-function elasticUnit(id: string, share: readonly string[]): ParallelUnit {
+function elasticUnit(id: string, share: readonly string[], withoutFiles = false): ParallelUnit {
   const unit: ParallelUnit = { id, subtask: share.length === 1 ? share[0]! :
     `Do all ${share.length} of these sub-tasks and report on each: ${share.map((subtask, i) => `(${i + 1}) ${subtask}`).join(" ")}` };
   elasticUnitParts.set(unit, share);
+  if (withoutFiles) elasticUnitWithoutFiles.add(unit);
   return unit;
 }
 /** The unit's parts as the plan named them; a unit made any other way is one part. */
@@ -848,5 +862,107 @@ interface ElasticExecutionEvidence {
   };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "./society-model-retry.js";
+import { withSocietyModelRetry } from "./society-model-retry.js"; import { runTurnTeam } from "../chat/turn-pause.js";
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** `expectedMembers`, merged into the `ElasticChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface ElasticChatTurnInput {
+  /** About how many members the request looks worth, told to the planner as a guide; the parts it finds decide. */
+  readonly expectedMembers?: number;
+}
+
+// How small parts share a member, and what the planner says of its parts. At the end so the cited lines above keep their numbers.
+import { shareParts, type PlannedPart, type PlannedTeam } from "./member-shares.js"; import { PLAIN_WHOLE_TASK_NOTE } from "./plain-team-notes.js";
+
+/** What the planner is asked to say of its sub-tasks, by number, so that small ones can share a member. */
+const ELASTIC_PART_SIZES =
+  'The numbers are those of the sub-tasks, from 1, or "all". "large": the sub-tasks that take thousands of words to read ' +
+  'or to write. "own": those the request gives a member or an agent of their own. Leave out a list that would be empty.';
+
+/** What a decomposition is told, and what it says of itself. */
+interface ElasticPlanNote {
+  why?: string | undefined;
+  readonly expected?: number | undefined;
+  readonly workspaceRoot?: string | undefined;
+  /** The request names files of the workspace or asks to read it: a plan that says no part needs them is not believed. */
+  readonly mayNeedFiles?: boolean;
+}
+
+/** The units none of whose parts needs a file of the workspace, as the planner said. */
+const elasticUnitWithoutFiles = new WeakSet<ParallelUnit>();
+
+/** The plan's parts by member: as many members as asked for, or, when nobody asked, by the size of the parts. */
+function elasticShares(reply: string, asked: number | undefined, splitByParts: boolean, request: string, plan: ElasticPlanNote): readonly (readonly PlannedPart[])[] {
+  const parts = elasticPlannedParts(reply, plan.mayNeedFiles === true);
+  if (asked === undefined) return shareParts(parts, { request, workspaceRoot: plan.workspaceRoot, expected: plan.expected, firstAlone: !splitByParts });
+  const texts = withinMemberCap(parts.map((_, index) => String(index)), asked, splitByParts);
+  return texts.map((share) => share.map((index) => parts[Number(index)]!));
+}
+
+/** The plan's sub-tasks with what the planner said of each: much work, a member of its own, needs files or not. */
+function elasticPlannedParts(reply: string, mayNeedFiles: boolean): readonly PlannedPart[] {
+  const plan = elasticPlanObject(reply);
+  const kept = plan === undefined || !Array.isArray(plan["subtasks"]) ? undefined
+    : plan["subtasks"].flatMap((u, i) => (typeof u === "string" && u.trim().length > 0 ? [i + 1] : []));
+  const said = (key: string): ((index: number) => boolean) | undefined => {
+    const list = plan?.[key];
+    if (list === "all") return () => true;
+    if (!Array.isArray(list) || kept === undefined) return undefined;
+    const numbers = new Set(list.map(Number));
+    return (index) => numbers.has(kept[index]!);
+  };
+  const large = said("large"), own = said("own"), files = said("files");
+  const noFiles = files !== undefined && !(mayNeedFiles && Array.isArray(plan?.["files"]) && plan["files"].length === 0);
+  return parseUnits(reply).map((text, index) => ({
+    text,
+    ...(large?.(index) === true ? { large: true } : {}),
+    ...(own?.(index) === true ? { own: true } : {}),
+    ...(noFiles ? { files: files(index) } : {}),
+  }));
+}
+
+/** Declared here so the cited lines above keep their numbers. */
+export interface ElasticChatTurnInput {
+  /** The workspace, where the files a part names are looked up to size it. Unset, only the part's words count. */
+  readonly workspaceRoot?: string;
+  /** Told how many members work on how many parts, before the first one starts. */
+  readonly onPlanned?: (team: PlannedTeam) => void;
+  /** As `SocietyChatTurnInput.plainNotes`. */
+  readonly plainNotes?: boolean;
+}
+
+/** Declared here so the cited lines above keep their numbers. */
+export interface ElasticMemberRunnerInput {
+  /** False when no part of the unit needs a file of the workspace: the member is not sent the tools that read them. */
+  readonly needsFiles?: boolean;
+}
+
+// The time and the width of a turn whose caller and user set none. At the end so the cited lines above keep their numbers.
+import { modelErrorHttpStatus, OMEGA_FAN_OUT_MAX_CONCURRENCY, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, withModelTransportRetryObserver } from "@omega/core";
+import { createGrowingWidth } from "./growing-width.js"; import { triedNextWithoutTools } from "./tools-refused.js";
+import { resolveSocietyTurnMaxWallClockMs } from "./society-turn.js";
+
+/** Until there is a plan: a request with hundreds of parts takes minutes to write down. */
+const PLANNING_MS = 600_000;
+/** What one member may take, waiting for its calls included. The turn's limit has this for each member that starts after another. */
+const MEMBER_MS = 600_000;
+/** Bringing the answers together. */
+const JOIN_MS = 120_000;
+/** How long a finished plan that gave no usable answer is made again, from the first time. It bounds what such a turn costs. */
+const REPLAN_MS = 120_000;
+/** A wrong key, an unpaid account, a model that is not there or not allowed: what one call is told, every call is told, so
+ *  after three members with none that finished the rest of the round is not tried. Some gateways also answer 403 for what
+ *  one request holds: a 403 counts only when its text speaks of the key, the account or the place. */
+function noCallWorks(status: number | undefined, message: string): boolean {
+  return status === 401 || status === 402 || status === 404 || (status === 403 && ABOUT_THE_ACCOUNT.test(message) && !/\bpolic(?:y|ies)\b|\bcontent\b/iu.test(message));
+}
+const ABOUT_THE_ACCOUNT = /\bkey\b|\bapi[_-]?key|\bcredential|\btoken\b|\bunauthori[sz]ed|\bauthenticat|\bpermission|\bsubscri|\bbilling|\bcredits?\b|\bbalance\b|\bpayment|\bquota|\baccount|\borgani[sz]ation|\baccess to (?:\w+ ){0,3}model\b|\bcountry\b|\bregion\b/iu;
+/** The stop when every member of a round was refused with 403: each part was tried once, and the same call is refused again. A member whose next try goes without tools does not count. */
+function forbiddenStop(bound: ElasticExecutionBound, round: { readonly text: string; readonly forbidden: number }): string | undefined {
+  if (round.forbidden <= 0) return undefined;
+  const reason = `the provider refused every member it was sent: ${round.text}`;
+  bound.stop("provider_refusal", reason);
+  return reason;
+}
+/** The provider refused a call for its rate or its load. */
+const OVERLOADED: ReadonlySet<number> = new Set([429, 503, 529]);

@@ -3,7 +3,7 @@
 import { agent, createOmega, createProviderFromModel, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const historyFunFact = tool({
     name: "history_fun_fact",
     description: "Give a fun fact about a historical event.",

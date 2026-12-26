@@ -2210,7 +2210,7 @@ export const omegaAgentSpecSchema: {
                 };
                 trustLevel: {
                     type: string;
-                    enum: ("local" | "trusted" | "review_required" | "external")[];
+                    enum: ("external" | "local" | "trusted" | "review_required")[];
                 };
                 trustDomain: {
                     type: string;

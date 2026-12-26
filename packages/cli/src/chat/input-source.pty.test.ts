@@ -17,13 +17,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(here, "../../dist/index.js");
 const DRIVER = path.resolve(here, "../../scripts/tui-e2e/line_mode_pty.py");
 
-function setup(options: { readonly trusted?: boolean } = {}): { ws: string; home: string; root: string } {
+interface DriveOptions {
+  readonly trusted?: boolean;
+  readonly args?: readonly string[];
+  readonly config?: Record<string, unknown>;
+}
+
+function setup(options: DriveOptions = {}): { ws: string; home: string; root: string } {
   const root = mkdtempSync(path.join(tmpdir(), "omega-line-pty-"));
   const ws = path.join(root, "ws");
   const home = path.join(root, "home");
   mkdirSync(path.join(ws, ".omega"), { recursive: true });
   mkdirSync(home);
-  writeFileSync(path.join(ws, ".omega", "chat.config.json"), JSON.stringify({
+  writeFileSync(path.join(ws, ".omega", "chat.config.json"), JSON.stringify(options.config ?? {
     backend: "echo", model: "echo", setup: { completedAt: "2026-06-20T00:00:00.000Z", smokePreference: "local-no-secret" }
   }));
   // The operator trusted this workspace: an undecided directory stops at the trust card before the first prompt.
@@ -47,9 +53,102 @@ async function runDriver(at: { readonly ws: string; readonly home: string }, ste
   return JSON.parse(output) as Run;
 }
 
-async function drive(steps: unknown[], env: Record<string, string> = {}, options: { readonly trusted?: boolean } = {}): Promise<Run & { home: string }> {
+async function drive(steps: unknown[], env: Record<string, string> = {}, options: DriveOptions = {}): Promise<Run & { home: string }> {
   const at = setup(options);
-  return { ...await runDriver(at, steps, env), home: at.home };
+  return { ...await runDriver(at, steps, env, options.args !== undefined ? { LINE_PTY_ARGS: JSON.stringify(options.args) } : {}), home: at.home };
+}
+
+/**
+ * A local OpenAI-compatible model in its own process: it answers
+ * `Stub: <text>`, but a message containing `slow-turn` gets response headers and then nothing. Only the newest message counts:
+ * a request joins an interrupted message, which has no answer, with the one after it, and adds reminders behind it.
+ */
+const STUB_MODEL_SERVER = `
+const http = require("node:http");
+const server = http.createServer((req, res) => {
+  if (req.method === "GET") {
+    res.setHeader("content-type", "application/json");
+    return res.end(JSON.stringify({ object: "list", data: [{ id: "stub-model", object: "model", created: 0, owned_by: "stub" }] }));
+  }
+  let raw = "";
+  req.on("data", (c) => { raw += c; });
+  req.on("end", () => {
+    const body = JSON.parse(raw || "{}");
+    const users = (body.messages || []).filter((m) => m.role === "user");
+    const last = users[users.length - 1];
+    const sent = typeof last?.content === "string" ? last.content : (last?.content || []).map((p) => p.text || "").join("");
+    const text = sent.replace(/\\n*<system-reminder>\\n[^]*<\\/system-reminder>\\s*$/u, "").split("\\n\\n[steering] ").at(-1);
+    const slow = text.includes("slow-turn");
+    if (body.stream) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (slow) return res.flushHeaders();
+      const chunk = (delta, finish) => "data: " + JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "stub-model", choices: [{ index: 0, delta, finish_reason: finish }] }) + "\\n\\n";
+      res.write(chunk({ role: "assistant", content: "Stub: " + text }, null));
+      res.write(chunk({}, "stop"));
+      return res.end("data: [DONE]\\n\\n");
+    }
+    if (slow) return;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "c", object: "chat.completion", created: 0, model: "stub-model",
+      choices: [{ index: 0, message: { role: "assistant", content: "Stub: " + text }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(String(server.address().port)));
+`;
+
+/**
+ * A local Anthropic-style model with the API's own rule: an earlier message with no text is a 400. A message containing
+ * `silent-turn` gets response headers and then nothing; `cut-turn` gets some text and then nothing.
+ */
+const STUB_ANTHROPIC_SERVER = `
+const http = require("node:http");
+const textOf = (content) => typeof content === "string" ? content : (content || []).map((p) => p.text || "").join("");
+const server = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => { raw += c; });
+  req.on("end", () => {
+    const body = JSON.parse(raw || "{}");
+    const messages = body.messages || [];
+    if (messages.slice(0, -1).some((m) => textOf(m.content) === "")) {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "messages: all messages must have non-empty content except for the optional final assistant message" } }));
+    }
+    const text = messages.length === 0 ? "" : textOf(messages[messages.length - 1].content);
+    const reply = "Stub: " + text;
+    const usage = { input_tokens: 1, output_tokens: 1 };
+    if (!body.stream) {
+      if (/(silent|cut)-turn/.test(text)) return;
+      res.setHeader("content-type", "application/json");
+      return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage }));
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (text.includes("silent-turn")) return res.flushHeaders();
+    const send = (event) => res.write("event: " + event.type + "\\ndata: " + JSON.stringify(event) + "\\n\\n");
+    send({ type: "message_start", message: { id: "m", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage } });
+    send({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    send({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply } });
+    if (text.includes("cut-turn")) return;
+    send({ type: "content_block_stop", index: 0 });
+    send({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage });
+    send({ type: "message_stop" });
+    res.end();
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(String(server.address().port)));
+`;
+
+async function withStubModel<T>(run: (baseUrl: string) => Promise<T>, script = STUB_MODEL_SERVER): Promise<T> {
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      child.stdout.once("data", (data: Buffer) => resolve(data.toString().trim()));
+      child.once("exit", () => reject(new Error("stub model server exited")));
+    });
+    return await run(`http://127.0.0.1:${port}/v1`);
+  } finally {
+    child.kill();
+  }
 }
 
 /** Text as a terminal in bracketed-paste mode sends it. */
@@ -97,6 +196,99 @@ describe("interactive line source (real PTY)", () => {
     ], { EDITOR: "/nonexistent/editor-xyz", VISUAL: "" });
     expect(run.failedWait).toBeNull();
     expect(run.transcript).toContain("Echo: keep me");
+  }, 150_000);
+
+  it("Ctrl-C stops a running ! command and keeps the chat open", async () => {
+    const run = await drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "! sleep 30\r"], ["wait", "running sleep 30", 20], ["sleep", 1],
+      ["send", "\u0003"], ["sleep", 1],
+      ["send", "still here\r"], ["wait", "Echo: still here", 20],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript).not.toContain("exit 0");
+  }, 150_000);
+
+  it("Ctrl-C at a ! command's risk confirmation cancels it and keeps the chat open", async () => {
+    const run = await drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "! chmod -R 777 .\r"], ["wait", "world_writable_chmod", 20], ["sleep", 3],
+      ["send", "\u0003"], ["wait", "not run", 10], ["sleep", 1],
+      ["send", "still here\r"], ["wait", "Echo: still here", 20],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript).not.toContain("exit 0");
+  }, 150_000);
+
+  it("Ctrl-C during a model turn interrupts the turn and the next prompt still works", async () => {
+    const run = await withStubModel((baseUrl) => drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "first t1\r"], ["wait", "Stub: first t1", 30],
+      ["send", "slow-turn t2\r"], ["sleep", 3],
+      ["send", "\u0003"], ["wait", "interrupted", 15], ["sleep", 1],
+      // The reply after an interrupt carries a steering preamble before the typed text.
+      ["send", "after t3\r"], ["wait", "Stub: ", 30], ["wait", "Next:", 10],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ], { OMEGA_MODEL_BASE_URL: baseUrl, OMEGA_MODEL_API_KEY: "stub-key", OMEGA_MODEL: "stub-model" }, {
+      args: ["--backend", "gateway", "--model", "stub-model"],
+      config: { backend: "gateway", model: "stub-model", setup: { completedAt: "2026-06-20T00:00:00.000Z", smokePreference: "local-no-secret" } }
+    }));
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript).not.toContain("Stub: slow-turn");
+    expect(run.transcript.slice(run.transcript.indexOf("interrupted — stopped mid-turn"))).toMatch(/Stub: [\s\S]*after t3/u);
+  }, 150_000);
+
+  it.each([
+    ["Ctrl-C before the answer has text", "silent-turn", "\u0003"],
+    ["Ctrl-C after some text arrived", "cut-turn", "\u0003"],
+    ["/stop", "silent-turn", "/stop\r"]
+  ])("%s: a provider that refuses empty messages answers the next prompt", async (_name, first, stop) => {
+    const run = await withStubModel((baseUrl) => drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", `${first} t1\r`], ["sleep", 4],
+      ["send", stop], ["wait", "interrupted", 15], ["sleep", 1],
+      ["send", "after t2\r"], ["wait", "Next:", 40],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ], { ANTHROPIC_BASE_URL: baseUrl.replace(/\/v1$/u, ""), ANTHROPIC_API_KEY: "stub-key" }, {
+      args: ["--backend", "anthropic", "--model", "claude-sonnet-4-6"],
+      config: { backend: "anthropic", model: "claude-sonnet-4-6", setup: { completedAt: "2026-06-20T00:00:00.000Z", smokePreference: "local-no-secret" } }
+    }), STUB_ANTHROPIC_SERVER);
+    expect(run.transcript).not.toContain("Turn failed");
+    expect(run.transcript.slice(run.transcript.indexOf("interrupted — stopped mid-turn"))).toMatch(/Stub: [\s\S]*after t2/u);
+    expect(run.failedWait).toBeNull();
+  }, 150_000);
+
+  it("Ctrl-C during /compact stops the compaction and keeps the chat open", async () => {
+    const turns = Array.from({ length: 6 }, (_, i) => [
+      ["send", `count-me ${i} ${"word ".repeat(60)}\r`], ["wait", "Next:", 30], ["sleep", 0.5]
+    ]).flat();
+    const run = await withStubModel((baseUrl) => drive([
+      ["wait", "complete", 60], ["sleep", 1.5], ...turns,
+      ["send", "/compact keep slow-turn\r"], ["wait", "Compacting", 20], ["sleep", 2],
+      ["send", "\u0003"], ["wait", "/compact stopped", 10], ["sleep", 1],
+      ["send", "count-me again\r"], ["wait", "Next:", 30],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ], { OMEGA_MODEL_BASE_URL: baseUrl, OMEGA_MODEL_API_KEY: "stub-key", OMEGA_MODEL: "stub-model" }, {
+      args: ["--backend", "gateway", "--model", "stub-model"],
+      config: { backend: "gateway", model: "stub-model", setup: { completedAt: "2026-06-20T00:00:00.000Z", smokePreference: "local-no-secret" } }
+    }));
+    expect(run.failedWait).toBeNull();
+  }, 150_000);
+
+  it.each([
+    ["at the empty prompt", []],
+    ["with half a line typed", [["send", "half a line"], ["sleep", 0.5]]],
+    ["again after it stopped a command", [["send", "! sleep 30\r"], ["wait", "running sleep 30", 20], ["sleep", 1], ["send", "\u0003"], ["sleep", 1]]],
+  ])("Ctrl-C %s ends the chat with exit status 0, so a script goes on", async (_name, before) => {
+    const run = await drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ...before,
+      ["send", "\u0003"], ["exit", 20]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.exitStatus).toBe(0);
   }, 150_000);
 
   it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", async () => {
@@ -188,5 +380,17 @@ describe("interactive line source (real PTY)", () => {
       server.closeAllConnections();
       server.close();
     }
+  }, 150_000);
+
+  it("a message typed at the trust question is not sent, and Up brings it back at the prompt", async () => {
+    const run = await drive([
+      ["wait", "Trust this folder?", 60], ["sleep", 0.5],
+      ["send", "say hello there\r"], ["wait", "Your message is kept", 20], ["sleep", 0.5],
+      ["send", "\r"], ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "\u001b[A"], ["send", "\r"], ["wait", "Echo: say hello there", 20],
+      ["send", "/exit\r"], ["wait", "ended (1 turn)", 20]
+    ], {}, { trusted: false });
+    expect(run.failedWait).toBeNull();
+    expect(run.ok).toBe(true);
   }, 150_000);
 });

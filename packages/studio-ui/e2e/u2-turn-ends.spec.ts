@@ -3,7 +3,7 @@
 // fixture's keyless function models (deterministic). Every non-loopback request, CSP violation and page error fails.
 //
 //   cancel   a turn cancelled during step 2 (held by this spec's copy of slow-steps until the cancel is in, so the
-//            cancel never races the step's end): the story says step 2 was Cancelled (never Failed), as the map does, and
+//            cancel never races the step's end): the story says step 2 was Stopped (never Failed), as the map does, and
 //            "Cancelled after 2 steps." (the input step and step 1; the server records the aborted attempt as failed; the story reads the run's end);
 //            the map's node is cancelled too (there is no step strip, §12.3), and the JSON box shows the input it was given
 //   ⌘↑       two turns in one conversation, then ⌘↑ ⌘↑ ⌘↓ ⌘↓ in the composer: the newest input, the older one, back to
@@ -78,7 +78,7 @@ describe.each(e2eEngines())("U2 how a turn ends in %s (built omega dev; function
     await watched.context.close();
   }
 
-  it("a turn cancelled during step 2 says step 2 was Cancelled, not Failed, and that 2 steps finished (the input step and step 1)", async () => {
+  it("a turn cancelled during step 2 says step 2 was Stopped, not Failed, and that 2 steps finished (the input step and step 1)", async () => {
     const { watched, page } = await openPage("#/e/slow-steps");
     await typeJson(page, JSON.stringify({ question: "go" }));
     await page.locator(S.runSubmit).click();
@@ -102,7 +102,7 @@ describe.each(e2eEngines())("U2 how a turn ends in %s (built omega dev; function
     expect(await page.locator('[data-testid="steps-group"]').innerText()).not.toContain("Failed");
     expect(await page.locator('[data-testid="turn-cancelled"]').innerText()).toBe("Cancelled after 2 steps.");
     await page.waitForSelector(`${S.node("step2")}[data-status="cancelled"]`);
-    expect(await page.locator('[data-testid="run-status"]').innerText()).toContain("Cancelled");
+    expect(await page.locator('[data-testid="run-status"]').innerText()).toContain("Stopped");
     expect(await page.locator('[data-testid="story"]').innerText()).not.toMatch(/Failed|aborted/);
     // There is no step strip (STUDIO-10X §12.3): the story's rows are the steps.
     expect(await page.locator('[data-testid="step-strip"], [data-testid="step-dot"]').count()).toBe(0);

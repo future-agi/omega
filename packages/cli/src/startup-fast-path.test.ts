@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,7 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authCommand, type AuthCommandIo } from "./auth-command.js";
 import { OmegaConnectStore } from "./connect/store.js";
-import { CONNECT_VENDORS, vendorApiKeyEnvNames } from "./connect/vendor-metadata.js";
+import { CONNECT_VENDORS, vendorApiKeyEnvNames, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 import {
   FAST_VENDORS,
   canUseStartupFastPath,
@@ -178,6 +178,63 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
       path.join(dir, "providers.json")
     ].sort());
     expect(formatFastAuthStatus(report)).toContain("unreadable credential store");
+  });
+
+  it("lists every stored sign-in, after the rows that were always there", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-stored-"));
+    dirs.push(dir);
+    const plain = inspectFastAuthStatus({ OMEGA_HOME: dir }).vendors.map((entry) => entry.vendor);
+    const stored = (vendor: string, secret = "placeholder-token") => [vendor, { vendor, authMode: "oauth", secret, source: "login" }];
+    const names = [...CONNECT_VENDORS, "openai-chatgpt", "vertex", "team-login"].filter((vendor) => vendor !== "anthropic");
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        credentials: Object.fromEntries([...names.map((vendor) => stored(vendor)), stored("empty-login", " "), stored("bad\u001bname")])
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    const text = formatFastAuthStatus(report);
+    for (const vendor of names) expect(text).toContain(`  ${vendor}: oauth (login)`);
+    expect(text).not.toMatch(/placeholder-token|empty-login|bad/u);
+    expect(report.vendors.map((entry) => entry.vendor).slice(0, plain.length)).toEqual(plain);
+  });
+
+  it("does not offer the Codex sign-in again once a ChatGPT account is stored", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-chatgpt-"));
+    dirs.push(dir);
+    mkdirSync(path.join(dir, ".codex"));
+    writeFileSync(path.join(dir, ".codex", "auth.json"), "{}");
+    const status = (): string => {
+      let out = "";
+      tryRunStartupFastPath(["auth", "status"], {
+        stdout: { write(chunk) { out += chunk; return true; } },
+        stderr: { write() { return true; } },
+        env: { OMEGA_HOME: dir, HOME: dir },
+        homeDir: dir
+      }, { harden: false, execArgv: [] });
+      return out;
+    };
+    expect(status()).toContain("found, not used yet: ChatGPT (Codex)");
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({ version: 1, credentials: { "openai-chatgpt": { vendor: "openai-chatgpt", authMode: "oauth", secret: "placeholder-token", source: "login" } } }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    expect(status()).toContain("  openai-chatgpt: oauth (login)");
+    expect(status()).not.toContain("found, not used yet");
+  });
+
+  it("skips an empty entry in the providers file", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-empty-entry-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "providers.json"), JSON.stringify({
+      accounts: [null, { id: "one", providerId: "xai" }], secrets: { one: { kind: "oauth", access: "placeholder-access" } }
+    }), "utf8");
+    const { vendors } = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(vendors.find((entry) => entry.vendor === "xai")).toMatchObject({ configured: true, authMode: "oauth" });
+    expect(vendors.find((entry) => entry.vendor === "openai")).toMatchObject({ configured: false });
   });
 
   it("reads OmegaConnectStore secret/source credentials without leaking raw secrets", () => {
@@ -445,12 +502,23 @@ function staticChainToCore(entry: string, target?: string): string | undefined {
   return undefined;
 }
 
-describe("the chat help page, the first chat screen and the stores they read start without @omega/core", () => {
+describe("the commands the bin answers itself, the first chat screen and the stores they read start without @omega/core", () => {
   it.each([
     ["omega chat --help", "chat/help-text.ts"],
     ["the check before the first screen", "user-data-migration-probe.ts"],
     ["the first chat screen", "chat/tui/fast-boot.tsx"],
     ["the dispatcher that starts them", "cli-fast-dispatch.ts"],
+    ["omega features", "features-command.ts"],
+    ["omega theme", "chat/tui/themes.ts"],
+    ["omega migrate", "migrate/command.ts"],
+    ["omega subscribe and omega auth", "auth/index.ts"],
+    ["omega whoami, credits and logout", "gateway-cli-commands.ts"],
+    ["omega model --help", "model-help.ts"],
+    ["the hosted help banner", "hosted-help.ts"],
+    ["omega --help and omega auth status", "startup-fast-path.ts"],
+    ["the help page layout", "help-public.ts"],
+    ["the help page filter", "help-family-filter.ts"],
+    ["the loader of the first screen", "chat/tui/react-production-load.ts"],
     ["the connect store", "connect/store.ts"],
     ["the provider store", "providers/provider-store.ts"]
   ])("%s: no static import leads to @omega/core", (_what, entry) => {
@@ -520,3 +588,49 @@ describe("omega auth status and the vendors' key variables", () => {
   });
 });
 
+
+describe("omega auth status --json and the variables a chat reads its key from", () => {
+  const home = path.join(os.tmpdir(), "omega-auth-status-no-such-home");
+  const rows = (env: NodeJS.ProcessEnv) => inspectFastAuthStatus({ OMEGA_HOME: home, ...env }).vendors;
+  // What 1.9.0 printed, in its order. Scripts read these rows; a new vendor goes behind them.
+  const ROWS_OF_190 = [
+    "anthropic", "openai", "google", "groq", "openrouter", "xai", "deepseek", "mistral", "qwen", "moonshot", "zai",
+    "nvidia", "together", "fireworks", "cerebras", "perplexity", "ollama", "lmstudio", "huggingface", "baseten",
+    "nebius", "upstage", "ai21", "siliconflow", "sarvam", "deepinfra", "sambanova", "aimlapi", "clova", "featherless",
+    "telnyx", "apertis", "doubleword", "github-copilot", "opencode",
+  ];
+
+  it("starts with the rows of 1.9.0, in the same order and with the same fields", () => {
+    const now = rows({});
+    expect(now.slice(0, ROWS_OF_190.length)).toEqual(
+      ROWS_OF_190.map((vendor) => ({ vendor, configured: false, source: "none" })),
+    );
+    expect(now.slice(ROWS_OF_190.length).map((row) => row.vendor)).toEqual([
+      "poe", "snowflake-cortex", "azure", "gitlab", "digitalocean",
+    ]);
+  });
+
+  it.each(["CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"])("knows a CLOVA key in %s, and the chat uses it", (name) => {
+    const env = { [name]: "placeholder-key" };
+    expect(rows(env).find((row) => row.vendor === "clova")).toEqual({
+      vendor: "clova", configured: true, source: "env", credentialSource: "environment", authMode: "apiKey", envVar: name,
+    });
+    expect(vendorEnvApiKey("clova", env)).toEqual({ envVar: name, value: "placeholder-key" });
+  });
+
+  it("names the variable a CLOVA request takes when both are set", () => {
+    const env = { CLOVA_API_KEY: "placeholder-two", CLOVASTUDIO_API_KEY: "placeholder-one" };
+    expect(rows(env).find((row) => row.vendor === "clova")?.envVar).toBe("CLOVASTUDIO_API_KEY");
+    expect(vendorEnvApiKey("clova", env)?.value).toBe("placeholder-one");
+  });
+
+  it("has every variable of the vendor table, first one first", () => {
+    for (const vendor of CONNECT_VENDORS) {
+      const names = vendorApiKeyEnvNames(vendor);
+      for (const [place, name] of names.entries()) {
+        const env = Object.fromEntries(names.slice(place).map((later) => [later, "placeholder-key"]));
+        expect(rows(env).find((row) => row.vendor === vendor), name).toMatchObject({ source: "env", envVar: name });
+      }
+    }
+  });
+});

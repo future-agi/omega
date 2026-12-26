@@ -18,7 +18,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/sdk` value exports
 
-`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:100`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 33 names. The SDK's types are not listed here.
+`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:131`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 53 names. The SDK's types are not listed here.
 
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
@@ -55,6 +55,26 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `traced` | function | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:214` |
 | `withTraceSink` | function | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:48` |
 | `wrapOpenAI` | function | Wraps an OpenAI-compatible client (any object with `chat.completions.create`; no `openai` package is needed) so each chat completion records one `llm` span with the model, token usage, the request messages and the answer text, and an ERROR span with the error's type and status when the call fails. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:271` |
+| `DualFamilyTribunalOrchestrator` | class | Runs two or three independent model-family solvers in parallel with consensus fast-path, abstention guard, cross-family refusal fallback, and fresh-context adversarial adjudication. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:292` |
+| `FileRegionLeaseCoordinator` | class | Deterministic, atomic coordinator for multi-agent file-region leases. | `@omega/core/framework` | `packages/core/src/society-region-lease.ts:360` |
+| `PolicyPreMutationVerifier` | class | Composable verifier enforcing pre-mutation invariants, escalation guards, confirmation framing, completion gating, and grounded reply audits. | `@omega/core/framework` | `packages/core/src/policy-prewrite-verifier.ts:478` |
+| `RegionLeaseProtocol` | class | High-level 3-phase File-Region Lease Protocol orchestrator pairing a `FileRegionLeaseCoordinator` with any `RegionLeaseTransport` (in-memory, `SocietyMeshBus`, Redis, or Swarm Board). | `@omega/core/framework` | `packages/core/src/society-region-lease.ts:684` |
+| `createDualFamilyTribunalOrchestrator` | function | Creates a DualFamilyTribunalOrchestrator instance. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:490` |
+| `createPolicyPreMutationVerifier` | function | Creates a PolicyPreMutationVerifier instance. | `@omega/core/framework` | `packages/core/src/policy-prewrite-verifier.ts:713` |
+| `detectReasoningEffortDrop` | function | Detects silent reasoning effort drops where a high/xhigh/max reasoning request returned zero reasoning tokens. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:184` |
+| `ensurePendingExecutionFraming` | function | Appends pending-execution confirmation framing if not already present. | `@omega/core/framework` | `packages/core/src/policy-prewrite-verifier.ts:466` |
+| `isAbstentionOrRefusalAnswer` | function | Returns true when a candidate answer is an empty string, abstention, or refusal phrase that must never short-circuit into fast-path consensus. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:158` |
+| `isProviderRefusalError` | function | Returns true when an error or message indicates an upstream provider safety or policy refusal. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:139` |
+| `CapabilityAcquisitionEngine` | class | Universal 5-tier demand-driven capability acquisition & self-evolving toolbelt engine. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:418` |
+| `SocietyDeliberationOrchestrator` | class | Generalized N-agent society deliberation orchestrator supporting both `answer` mode (quality-gated quorum, anonymized peer cross-exam, orthogonal adjudication) and `patch` mode (parallel build proposals, N x N adversarial cross-testing matrix, policy pre-mutation verification, and patch synthesis). | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:796` |
+| `createAcquireCapabilityTool` | function | Produces a standard `ToolDefinition` (`name: "acquire_capability"`) that lets any Omega agent request missing capabilities mid-task and hot-mount tools live into the active `ToolRegistry`. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:868` |
+| `createCapabilityAcquisitionEngine` | function | Creates a `CapabilityAcquisitionEngine` instance. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:857` |
+| `createCognitiveAutoRouter` | function | Create a reusable `CognitiveAutoRouter` with optional default weights and workspace signals. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1486` |
+| `createResilientProviderRouter` | function | Create a self-healing `ModelProvider` router over an ordered list of providers. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1703` |
+| `createShadowUndoManager` | function | Create a `ShadowUndoManager` bound to a git repository root. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1978` |
+| `createSocietyDeliberationOrchestrator` | function | Creates a `SocietyDeliberationOrchestrator` instance. | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:1376` |
+| `routeTaskCognitively` | function | Compute the Expected Value of Computation across all 5 tiers and select the optimal zero-flag execution tier in <50 ms. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1361` |
+| `shouldAutoEnableDeliberation` | function | Returns true when multi-model society deliberation should auto-activate. | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:511` |
 
 ### Other `@omega/sdk` entry points
 
@@ -71,7 +91,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6802 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6946 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -120,13 +140,13 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-memory-mgmt` | Memory management (Phase 4D.1 consolidation/rest cycles, 4D.5 export/backup, 4D.6 retention policy). | `packages/core/src/harness-os-memory-mgmt.ts` | 22 |
 | `@omega/core/harness-os-artifact-fs` | Re-exports `packages/core/src/harness-os/artifact/index.ts`. | `packages/core/src/harness-os-artifact-fs.ts` | 5 |
 | `@omega/core/harness-os-deck` | Re-exports `packages/core/src/harness-os/deliverables/deck/index.ts`. | `packages/core/src/harness-os-deck.ts` | 22 |
-| `@omega/core/harness-os-deliverables` | Re-exports `packages/core/src/harness-os/deliverables/index.ts`. | `packages/core/src/harness-os-deliverables.ts` | 42 |
+| `@omega/core/harness-os-deliverables` | Re-exports `packages/core/src/harness-os/deliverables/index.ts`. | `packages/core/src/harness-os-deliverables.ts` | 43 |
 | `@omega/core/harness-os-sandbox` | Re-exports `packages/core/src/harness-os/sandbox/index.ts`. | `packages/core/src/harness-os-sandbox.ts` | 38 |
 | `@omega/core/harness-os-sandbox-docker` | Re-exports `packages/core/src/harness-os/sandbox-docker/index.ts`. | `packages/core/src/harness-os-sandbox-docker.ts` | 33 |
 | `@omega/core/harness-os-sandbox-conformance` | Sandbox provider CONFORMANCE suite (Phase 6B.1/6D). | `packages/core/src/harness-os-sandbox-conformance.ts` | 6 |
 | `@omega/core/harness-os-sandbox-secrets` | Sandbox SECRET BROKER (Phase 6B.3). Re-export shim: the implementation lives under `./harness-os/sandbox-secrets/` (broker, types). | `packages/core/src/harness-os-sandbox-secrets.ts` | 3 |
 | `@omega/core/harness-os-forge` | Forge — GitHub connect + self-improve + PR seam (Pillar 3, P7). | `packages/core/src/harness-os-forge.ts` | 5 |
-| `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 48 |
+| `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 49 |
 | `@omega/core/harness-os-society-scheduler` | Compatibility shim. The society mesh + scheduler module was decomposed into `./harness-os/society/`; this file preserves the original public import path. | `packages/core/src/harness-os-society-scheduler.ts` | 34 |
 | `@omega/core/harness-os-realtime-rooms` | Compatibility shim. The realtime room provider module was decomposed into `./harness-os/realtime/`; this file preserves the original public import path. | `packages/core/src/harness-os-realtime-rooms.ts` | 33 |
 | `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 55 |
@@ -149,7 +169,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/realtime` | Realtime sessions: stream input to an agent, commit turns, interrupt responses, and record every step as a realtime event. | `packages/core/src/realtime.ts` | 34 |
 | `@omega/core/realtime-turn-signals` | The realtime turn detector on its own: `evaluateRealtimeTurnSignal` and its types, with no runtime dependency, so a browser or edge worker can decide turns locally. | `packages/core/src/realtime-turn-signals.ts` | 1 |
 | `@omega/core/realtime-replay` | Realtime replay on its own: rebuild a session's turns, signals and interruptions from recorded realtime events, and summarize transport diagnostics, with no runtime dependency. | `packages/core/src/realtime-replay.ts` | 2 |
-| `@omega/core/framework` | No module comment. Values include `FileThreadStore`, `InMemoryThreadStore`, `OmegaApp`, `OmegaSession`, `PostgresThreadStore` and 44 more. | `packages/core/src/framework.ts` | 49 |
+| `@omega/core/framework` | No module comment. Values include `CapabilityAcquisitionEngine`, `CapabilityAcquisitionLedger`, `DualFamilyTribunalOrchestrator`, `FileRegionLeaseCoordinator`, `FileThreadStore` and 80 more. | `packages/core/src/framework.ts` | 85 |
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
 | `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |

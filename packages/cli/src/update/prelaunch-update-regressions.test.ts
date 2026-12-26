@@ -18,7 +18,7 @@ describe("pre-launch update security & UX regressions (cli)", () => {
     expect(out.join("")).toContain("unknown option: --chek");
   });
 
-  it("performBundleUpdate skips a rolled-back version when skipVersion matches", async () => {
+  it("performBundleUpdate skips a rolled-back version it is told to skip", async () => {
     const fakeFetch = async () =>
       new Response(
         JSON.stringify({
@@ -33,7 +33,7 @@ describe("pre-launch update security & UX regressions (cli)", () => {
       currentVersion: "1.0.0",
       installDir: "/tmp/fake-install",
       confirmed: true,
-      skipVersion: "1.0.1",
+      isSkipped: (version) => version === "1.0.1",
       env: { OMEGA_RELEASE_BASE_URL: "https://releases.example.com" },
       seams: {
         fetchImpl: fakeFetch as typeof fetch,

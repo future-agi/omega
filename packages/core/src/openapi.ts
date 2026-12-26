@@ -99,7 +99,7 @@ export class OpenApiHttpError extends Error {
     result: { status: number; headers: JsonObject; body: JsonValue; failure?: string }
   ) {
     const body = typeof result.body === "string" ? result.body : JSON.stringify(result.body) ?? "";
-    const shown = body.length > 2_000 ? `${body.slice(0, 2_000)}…` : body;
+    const shown = body.length > 2_000 ? `${textStart(body, 2_000)}…` : body;
     super(result.failure !== undefined
       ? `${toolName}: ${method.toUpperCase()} ${url} ${result.failure}`
       : `${toolName}: HTTP ${result.status} from ${method.toUpperCase()} ${url}${shown.length > 0 ? `: ${shown}` : ""}`);
@@ -711,7 +711,7 @@ async function fetchOpenApiResponse(
     const init = cloneRequestInitForAttempt(request.init, controller?.signal);
 
     try {
-      const response = await fetchKeepingTraceOnOrigin(context.fetchImpl, request.url, init, { download: { allowed: staysPublic, keys: request.authQueryValues } });
+      const response = await fetchKeepingTraceOnOrigin(context.fetchImpl, request.url, init, { download: { allowed: staysPublic, keys: request.authQueryValues }, unchecked: "a tool the person connected" });
       if (timeout !== undefined) {
         clearTimeout(timeout);
       }
@@ -1803,7 +1803,7 @@ async function readTextResponse(response: Response, maxTextChars: number, timeou
 			timeoutMessage
 		);
 		return {
-			text: text.slice(0, limit),
+			text: textStart(text, limit),
       bytes: new TextEncoder().encode(text).byteLength,
       truncated: text.length > limit
     };
@@ -1831,7 +1831,7 @@ async function readTextResponse(response: Response, maxTextChars: number, timeou
 			bytes += next.value.byteLength;
 			text += decoder.decode(next.value, { stream: true });
 			if (text.length > limit) {
-				text = text.slice(0, limit);
+				text = textStart(text, limit);
 				truncated = true;
 				await reader.cancel();
 				break;
@@ -1872,7 +1872,7 @@ function truncateTextBody(
     chars: text.length,
 		bytes,
 		truncated: true,
-		preview: text.slice(0, limit),
+		preview: textStart(text, limit),
 		...(omitReason ? { omitReason } : {})
 	};
 }
@@ -1981,7 +1981,9 @@ function resolveServerUrl(
   if (url === undefined) {
     return "";
   }
-  return url.replace(/\{([^}]+)\}/g, (_match, key: string) => {
+  // `}` is optional so that an unfinished `{name` is passed over in one step; it stays as it is.
+  return url.replace(/\{([^}]+)(\})?/g, (match, key: string, close: string | undefined) => {
+    if (close === undefined) return match;
     const override = overrides[key];
     if (override !== undefined) {
       return override;
@@ -2225,3 +2227,4 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 import { staysPublic } from "./public-url-guard.js";
+import { textStart } from "./society-text-cut.js";

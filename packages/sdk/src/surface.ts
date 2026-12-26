@@ -18,7 +18,38 @@ import {
 import { SandboxError } from "@omega/core/harness-os-sandbox";
 import { RealtimeRoomError, isRealtimeRoomError } from "@omega/core/harness-os-realtime-rooms";
 // The LLM agent-authoring idiom (prompt + tools + reasoning loop) — BYO-model via an injected provider.
-import { createOmega, agent, tool, runAgent } from "@omega/core/framework";
+import { createOmega, agent, tool, runAgent, type OmegaTribunalConfig } from "@omega/core/framework";
+import {
+  DualFamilyTribunalOrchestrator,
+  FileRegionLeaseCoordinator,
+  PolicyPreMutationVerifier,
+  RegionLeaseProtocol,
+  createDualFamilyTribunalOrchestrator,
+  createPolicyPreMutationVerifier,
+  detectReasoningEffortDrop,
+  ensurePendingExecutionFraming,
+  isAbstentionOrRefusalAnswer,
+  isProviderRefusalError,
+  type DualFamilyTribunalOptions,
+  type DualFamilyTribunalResult,
+  type PolicyPreMutationVerifierOptions,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+  CapabilityAcquisitionEngine,
+  SocietyDeliberationOrchestrator,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  createCognitiveAutoRouter,
+  createResilientProviderRouter,
+  createShadowUndoManager,
+  createSocietyDeliberationOrchestrator,
+  routeTaskCognitively,
+  shouldAutoEnableDeliberation,
+  type CapabilityAcquisitionResult,
+  type CognitiveRoutingDecision,
+  type DeliberationResult,
+  type ShadowUndoManager,
+} from "@omega/core/framework";
 // The client for a deployed agent: implemented in this package (./remote/), not re-exported from core.
 import { evaluate } from "./evaluate.js";
 import { asTool, Client, compilePrompt, connect, createRunStreamStore, PromptCompileError, RemoteAgentError, RemoteDefaultSetError, isRemoteAgentError, remoteGraph } from "./remote/index.js";
@@ -130,7 +161,27 @@ export const PUBLIC_SDK_VALUE_EXPORTS = [
   "toManagedAgentSpec",
   "traced",
   "withTraceSink",
-  "wrapOpenAI"
+  "wrapOpenAI",
+  "DualFamilyTribunalOrchestrator",
+  "FileRegionLeaseCoordinator",
+  "PolicyPreMutationVerifier",
+  "RegionLeaseProtocol",
+  "createDualFamilyTribunalOrchestrator",
+  "createPolicyPreMutationVerifier",
+  "detectReasoningEffortDrop",
+  "ensurePendingExecutionFraming",
+  "isAbstentionOrRefusalAnswer",
+  "isProviderRefusalError",
+  "CapabilityAcquisitionEngine",
+  "SocietyDeliberationOrchestrator",
+  "createAcquireCapabilityTool",
+  "createCapabilityAcquisitionEngine",
+  "createCognitiveAutoRouter",
+  "createResilientProviderRouter",
+  "createShadowUndoManager",
+  "createSocietyDeliberationOrchestrator",
+  "routeTaskCognitively",
+  "shouldAutoEnableDeliberation"
 ] as const;
 
 /** Compile-time binding check: every name in the manifest is bound to the real imported value (no drift). */
@@ -167,7 +218,27 @@ const _valueBindings: Record<(typeof PUBLIC_SDK_VALUE_EXPORTS)[number], unknown>
   toManagedAgentSpec,
   traced,
   withTraceSink,
-  wrapOpenAI
+  wrapOpenAI,
+  DualFamilyTribunalOrchestrator,
+  FileRegionLeaseCoordinator,
+  PolicyPreMutationVerifier,
+  RegionLeaseProtocol,
+  createDualFamilyTribunalOrchestrator,
+  createPolicyPreMutationVerifier,
+  detectReasoningEffortDrop,
+  ensurePendingExecutionFraming,
+  isAbstentionOrRefusalAnswer,
+  isProviderRefusalError,
+  CapabilityAcquisitionEngine,
+  SocietyDeliberationOrchestrator,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  createCognitiveAutoRouter,
+  createResilientProviderRouter,
+  createShadowUndoManager,
+  createSocietyDeliberationOrchestrator,
+  routeTaskCognitively,
+  shouldAutoEnableDeliberation
 };
 void _valueBindings;
 
@@ -305,5 +376,15 @@ interface _PublicTypeSurface {
   fleetBudgetPatch: Fleet.FleetBudgetPatch;
   fleetBudgetsClient: Fleet.FleetBudgetsClient;
   fleetDeleteResult: Fleet.FleetDeleteResult;
+  omegaTribunalConfig: OmegaTribunalConfig;
+  dualFamilyTribunalOptions: DualFamilyTribunalOptions<string>;
+  dualFamilyTribunalResult: DualFamilyTribunalResult<string>;
+  policyPreMutationVerifierOptions: PolicyPreMutationVerifierOptions;
+  reasoningEffortDropInput: ReasoningEffortDropInput;
+  reasoningEffortDropSignal: ReasoningEffortDropSignal;
+  capabilityAcquisitionResult: CapabilityAcquisitionResult;
+  cognitiveRoutingDecision: CognitiveRoutingDecision;
+  deliberationResult: DeliberationResult<string>;
+  shadowUndoManager: ShadowUndoManager;
 }
 export type { _PublicTypeSurface };

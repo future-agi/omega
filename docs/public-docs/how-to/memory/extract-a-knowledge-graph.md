@@ -137,7 +137,7 @@ export function verifiedEdges(records: readonly MemoryRecord[]) {
 
 <details><summary>Source</summary>
 
-What ingestion stores per chunk, typed entities only: `packages/memory/src/ingest/pipeline.ts:1118`, `packages/memory/src/ingest/pipeline.ts:1158-1180`. Which claims carry `claimedPredicate` and `demotedReason`: `packages/memory/src/extract/cascade.ts:238-249`.
+What ingestion stores per chunk, typed entities only: `packages/memory/src/ingest/pipeline.ts:1134`, `packages/memory/src/ingest/pipeline.ts:1174-1196`. Which claims carry `claimedPredicate` and `demotedReason`: `packages/memory/src/extract/cascade.ts:238-249`.
 
 </details>
 

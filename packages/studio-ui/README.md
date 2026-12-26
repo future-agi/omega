@@ -541,7 +541,9 @@ own.
 - Keyboard paths (`?` lists them), a screen-reader outline of the graph with polite status announcements, system,
   light and dark themes, and three quiet animations that stop under `prefers-reduced-motion`.
 - The header on a phone (below 600 px): Projects, Runs and Review are one menu button whose list opens under the header
-  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page). Deploy and
+  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page but,
+  while a run waits, one with History behind `omega serve` up to 400 px, where the waiting button takes its place), with Help
+  after them: the header's own Help button is there from 600 px, so a phone's breadcrumb has the room to name the agent. Deploy and
   Schedules are Home's. On a phone behind `omega serve`, and inside an agent, they leave the header row and the menu's list
   ends with them under a "Deployment" heading: Deploy, Schedules (where the server lists schedules) and, behind `omega serve`,
   "Stop or resume the deployment". Each opens the same panel as the header's button and closes the list; one the caller's list
@@ -551,7 +553,8 @@ own.
   they sit in its panel), and a refused Deploy or Stop or resume says its reason on the line under the button, inside the header.
   A 403 on Deploy, Stop or Resume in their panel reads in the role's words ("Your role can't stop the deployment"), with the
   server's reason after them when the list had allowed it; any other failure reads as before.
-  Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
+  Monitor is a header button on Home, Projects and Runs; inside an agent it is an item of the Deploy menu, and of the menu button's list
+  below 900 px. Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
 
 - The run's ⋯ menu in the map's head (`src/run-options/`, `src/events/`), absent while nothing in it applies: Events,
   a drawer over the map with the run's stream read in any of the eight stream modes together (events by default), one row
@@ -601,7 +604,7 @@ own.
 
 `src/app/registry.ts` is the seam later features register panels, drawers, ⋯ menu items and stream reducers in.
 A registration using `src/app/lazy-chunk.ts` keeps its view out of the page's initial load; the view import starts
-when the registration's module loads. Its loading shell is part of the page,
+when the registration's module loads or, with `whenShown`, when the view is first shown. Its loading shell is part of the page,
 so it can show the frame and Close as the view loads. A retry rebuilds the failed view chunk and any failed static
 dependencies, reusing modules that loaded successfully. While the shell is shown, a failed load is tried again by
 itself up to the third attempt; during those attempts the shell names the cause (offline, the server's status, a
@@ -640,7 +643,7 @@ so they add nothing to the page's first load. The screens use the `/studio/v1/an
 
 A tracing project is a named group that runs are recorded into (`/studio/v1/projects`; in Studio "project" also means the code project, so the page says "tracing project" where the two could be mistaken). Home's Projects link, beside its Agents heading, opens the Projects page (`#/projects`, `src/projects/`): each project with its name, description, run count and last run time, and one action, New project, on an empty page. The counts and times are left out when the server does not give them (a caller whose runs are scoped). A project is made, renamed and deleted on that page. A name is checked before the server is asked (a letter or digit first, then letters, digits, spaces and `. _ : -`, up to 128 characters), and the server's own answer, such as a name already taken, is shown in its words with the form kept open. Deleting asks first and says the runs stay and lose the project. A project's page (`#/projects/<id>`) shows its runs, the Runs list filtered by `?project=`, each linking to its run, with a link back to the Projects page.
 
-A run joins a project in Run settings: the Project choice lists the caller's projects by name, and the next runs from the page send `project` with that name (a stateless batch sends it too). Where a run is sent, the composer shows the choice in words, "Project: <name>" or "No project", and a click opens Run settings (in an agent's Graph the message box's Options button holds a Project choice in its place); with a project chosen the line under the composer reads "New runs go to <name>". The runs list (the Runs sheet) has a Project filter, shows each run's project, and shows an active project as a chip, "Project: <name> ×", whose × clears it. Home has a Runs link beside Projects that opens the list over Home, and a project's page has "Show these runs in the runs list", which opens it filtered to that project; from those places a row opens its run on its conversation. A project's page lists each run by the first line of its input, with the agent, the status in words and a relative time (the exact time on hover); the run's id is behind a Copy run id action. The run record opens with the run's project as a link to its page. A run with no project shows nothing in those places.
+A run joins a project in Run settings: the Project choice lists the caller's projects by name, and the next runs from the page send `project` with that name (a stateless batch sends it too). Where a run is sent, the composer shows the choice in words, "Project: <name>" or "No project", and a click opens Run settings (in an agent's Graph the message box's Options button holds a Project choice in its place); with a project chosen the line under the composer reads "New runs go to <name>". The runs list (the Runs page and the Runs sheet) filters by status and project and, behind More filters, by when a run started, its agent, its model and its feedback; on the page the filters are in the address (`#/runs?status=&started=&entry=&model=`), each one in use is a chip that takes it off, and the fields load when they are first opened. The ticked runs that are still going stop together (`src/runs/StopRuns.tsx`, `POST /studio/v1/runs/cancel`), after an inline confirmation; "Select all shown" ticks every listed run. It shows each run's project, and shows an active project as a chip, "Project: <name> ×", whose × clears it. Home has a Runs link beside Projects that opens the list over Home, and a project's page has "Show these runs in the runs list", which opens it filtered to that project; from those places a row opens its run on its conversation. A project's page lists each run by the first line of its input, with the agent, the status in words and a relative time (the exact time on hover); the run's id is behind a Copy run id action. The run record opens with the run's project as a link to its page. A run with no project shows nothing in those places.
 
 ## Edit state and reducers
 

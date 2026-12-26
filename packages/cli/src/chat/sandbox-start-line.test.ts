@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
+  type LocalSandbox,
   type ModelProvider,
   type ModelResponse,
   type ModelStreamEvent,
@@ -14,7 +15,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { runDoctorCli } from "../doctor/doctor-command.js";
-import { chatNetworkNoneHost, chatSandboxNetworkHost } from "./sandbox-policy.js";
+import { chatNetworkNoneHost, chatOwnShell, chatSandboxNetworkHost } from "./sandbox-policy.js";
 import * as startLine from "./sandbox-start-line.js";
 
 // The launcher choice (bubblewrap, else Docker, each by its probe) is seamed: a launch test sets what it picks, and by
@@ -48,6 +49,9 @@ function pickLauncher(host: SandboxNetworkNoneHostInput, pick?: LauncherPick): v
 }
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // Cross-area contract: "When the host cannot confine the local sandbox (no unprivileged user namespaces /
 // apparmor restriction) AND what the user turned on needs it, print exactly ONE line: `Sandbox: restricted on this host
@@ -114,6 +118,10 @@ const MOUNT_UNASKED = (): SandboxMountNamespaceReport => {
 };
 type MountHost = SandboxMountNamespaceReport | (() => SandboxMountNamespaceReport);
 const mountSeam = (mount: MountHost): (() => SandboxMountNamespaceReport | undefined) => (typeof mount === "function" ? mount : () => mount);
+/** Whether the machine that runs this test confines writes must not decide the words: a restricted host here has no Landlock either. */
+function pinWrites(mount: MountHost): void {
+  vi.stubEnv("OMEGA_SHELL_CONFINEMENT", typeof mount === "object" && !mount.enforced ? "off" : undefined);
+}
 
 const LINE_REFUSED = "Sandbox: restricted on this host (no user namespaces): this project's shell commands are refused. Details: omega doctor sandbox";
 const LINE_REFUSED_DOCKER_WORKS =
@@ -135,6 +143,7 @@ type ProjectSandbox = "none" | "local-network-none" | "docker-network-none" | "l
 
 const created: string[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   for (const directory of created.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
@@ -183,12 +192,14 @@ async function* lines(values: readonly string[]): AsyncIterable<string> {
 async function lineModeLaunch(
   project: ProjectSandbox,
   host: SandboxNetworkNoneHostInput,
-  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick; readonly setupCompleted?: boolean } = {}
+  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick; readonly setupCompleted?: boolean; readonly confinement?: "required"; readonly args?: readonly string[] } = {}
 ): Promise<string> {
   const root = await workspace(project, options.setupCompleted ?? false);
+  pinWrites(options.mount ?? MOUNT_HOLDS);
+  if (options.confinement !== undefined) vi.stubEnv("OMEGA_SHELL_CONFINEMENT", options.confinement);
   pickLauncher(host, options.launcher);
   const buffer: string[] = [];
-  const code = await chatCommand(["--model", "fixture", "--session", "sandbox-line", ...(options.scripts === false ? [] : ["--orchestration-scripts"]), ...(options.json === true ? ["--json"] : [])], {
+  const code = await chatCommand(["--model", "fixture", "--session", "sandbox-line", ...(options.scripts === false ? [] : ["--orchestration-scripts"]), ...(options.json === true ? ["--json"] : []), ...(options.args ?? [])], {
     stdout: { write: (value: string) => buffer.push(value) > 0 },
     isTty: options.isTty ?? true,
     provider: new SilentProvider(),
@@ -210,8 +221,10 @@ function sandboxHostLines(transcript: string): string[] {
 }
 
 /** The full-screen chat's first launch (the default for a person in a terminal): its messages. */
-async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick, setupCompleted = false): Promise<TuiMessage[]> {
+async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick, setupCompleted = false, args: readonly string[] = [], confinement?: "required"): Promise<TuiMessage[]> {
   const root = await workspace(project, setupCompleted);
+  pinWrites(mount);
+  if (confinement !== undefined) vi.stubEnv("OMEGA_SHELL_CONFINEMENT", confinement);
   pickLauncher(host, launcher);
   const messages: TuiMessage[] = [];
   const handlers: TuiEventHandlers = {
@@ -234,7 +247,7 @@ async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNon
       sandboxNetworkHost: host,
       sandboxShellMountNamespace: mountSeam(mount)
     },
-    args: ["--model", "fixture", "--no-society-auto", ...(scripts ? ["--orchestration-scripts"] : [])],
+    args: ["--model", "fixture", "--no-society-auto", ...(scripts ? ["--orchestration-scripts"] : []), ...args],
     workspaceRoot: root
   });
   try {
@@ -272,7 +285,15 @@ async function doctorSandbox(
 
 describe("line mode: the launch's sandbox line, only when it matters", () => {
   it("names a shell whose kernel write confinement is unavailable even without a Linux mount report", () => {
-    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so every command asks first. Details: omega doctor sandbox");
+    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so a command can change files outside the workspace. Details: omega doctor sandbox");
+  });
+
+  it("says nothing where the person switched confinement off", () => {
+    const shell = (requested: "off" | "auto") => ({ onHost: true, mountNamespace: () => undefined, confinement: () => ({ shell: { requested, writeConfinement: "unenforced" as const } }) });
+    const empty = path.join(tmpdir(), "omega-no-such-workspace");
+    const host = () => { throw new Error("no project asks for it"); };
+    expect(startLine.chatSandboxStartLine(empty, host, shell("off"))).toBeUndefined();
+    expect(startLine.chatSandboxStartLine(empty, host, shell("auto"))).toContain("a command can change files outside the workspace");
   });
 
   it("restricted host, nothing in the session asks for a network-none sandbox: no sandbox line at all", async () => {
@@ -593,11 +614,59 @@ describe("the launch line where only Landlock is missing", () => {
   const namespace = (enforced: boolean): SandboxMountNamespaceReport => ({ enforced, readOnlyPaths: [], hiddenPaths: [], skipped: [] });
   it("names Landlock and says that writes are not confined, not that nothing is isolated", () => {
     expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, true)).toBe(
-      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace, so every command asks first. Details: omega doctor sandbox"
+      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace. Details: omega doctor sandbox"
     );
   });
   it("prints nothing where both work, and keeps its words where there is no mount namespace", () => {
     expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, false)).toBeUndefined();
     expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(false), undefined, true)).toContain("(no mount namespace): the shell tool runs without filesystem isolation");
   });
+});
+
+// The line describes the sandbox that runs this session's commands. Each host below lacks the mount namespace; what differs
+// is what still holds: Landlock (a command's writes stay in the workspace), `required` or a network rule (no command runs).
+describe("the launch line says what is in force where only a part is missing", () => {
+  const PREFIX = "Sandbox: restricted on this host (no user namespaces): ";
+  const DETAILS = ". Details: omega doctor sandbox";
+  const READS = `${PREFIX}shell commands can write only in the workspace, but they can read your other files, saved keys included`;
+  const REQUIRED = `${PREFIX}shell confinement is set to required and this host cannot give all of it, so every shell command is refused${DETAILS}`;
+  type Report = ReturnType<LocalSandbox["describeConfinement"]>;
+  /** The line for a session whose sandbox reports `shell` and `network`, read as a launch reads it. */
+  const lineFor = (
+    shell: { readonly requested?: "required"; readonly writeConfinement?: "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport | undefined }, network: { readonly enforcement: "unrestricted" | "refused" } = { enforcement: "unrestricted" }, mode: "default" | "auto-edit" | "plan" | "full-access" = "default"
+  ): Promise<string | undefined> => {
+    const report = { shell: { requested: "auto", writeConfinement: "enforced", mountNamespace: MOUNT_RESTRICTED, ...shell }, network } as unknown as Report;
+    const runtime = { tools: [{ name: "shell" }], hardIsolationProven: false, mentionSandbox: { describeConfinement: () => report } };
+    return startLine.chatSessionSandboxStartLine(path.join(tmpdir(), "omega-line-in-force-empty"), () => { throw new Error("the network-none host probe was asked"); }, chatOwnShell("/work", runtime, {}, mode), false);
+  };
+
+  it("Landlock holds: writes stay in the workspace, reads do not, and every command asks", async () => {
+    expect(await lineFor({})).toBe(`${READS}, so every command asks first${DETAILS}`);
+    expect(await lineFor({}, undefined, "auto-edit")).toBe(`${READS}, so every command asks first${DETAILS}`);
+    expect(await lineFor({ writeConfinement: "unenforced" })).toBe(LINE_SHELL);
+  });
+
+  it("does not promise a question in a mode that asks none", async () => {
+    expect(await lineFor({}, undefined, "full-access")).toBe(`${READS}${DETAILS}`);
+    expect(await lineFor({ writeConfinement: "unenforced" }, undefined, "plan")).toBe(`${PREFIX}the shell tool runs without filesystem isolation${DETAILS}`);
+  });
+
+  it("says that commands are refused where the sandbox starts none", async () => {
+    expect(await lineFor({ requested: "required" })).toBe(REQUIRED);
+    expect(await lineFor({}, { enforcement: "refused" })).toBe(`${PREFIX}this host cannot keep the session's network rule, so every shell command is refused${DETAILS}`);
+  });
+
+  it("prints nothing where the host confines the shell, and on macOS, whose report has no mount namespace", async () => {
+    expect(await lineFor({ mountNamespace: MOUNT_HOLDS })).toBeUndefined();
+    expect(await lineFor({ requested: "required", mountNamespace: MOUNT_HOLDS })).toBeUndefined();
+    expect(await lineFor({ mountNamespace: undefined })).toBeUndefined();
+  });
+
+  it("a launch passes its own mode and setting on, in line mode and full screen", async () => {
+    const unasked = `${PREFIX}the shell tool runs without filesystem isolation${DETAILS}`;
+    expect(sandboxHostLines(await lineModeLaunch("none", UNASKED, { mount: MOUNT_RESTRICTED, scripts: false, args: ["--full-access"] }))).toEqual([`  ${unasked}`]);
+    expect(sandboxHostMessages(await fullScreenLaunch("none", UNASKED, MOUNT_RESTRICTED, false, undefined, false, ["--full-access"])).map((message) => message.text)).toEqual([unasked]);
+    expect(sandboxHostLines(await lineModeLaunch("none", UNASKED, { mount: MOUNT_RESTRICTED, scripts: false, confinement: "required" }))).toEqual([`  ${REQUIRED}`]);
+    expect(sandboxHostMessages(await fullScreenLaunch("none", UNASKED, MOUNT_RESTRICTED, false, undefined, false, [], "required")).map((message) => message.text)).toEqual([REQUIRED]);
+  }, 60_000);
 });

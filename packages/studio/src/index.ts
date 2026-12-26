@@ -26,6 +26,7 @@ export { DEFAULT_STUDIO_RETENTION, type StudioRetentionPolicy, type StudioRetent
 /** Validates and normalizes an `--allow-origin` value (re-exported for the CLI). */
 export { normalizeStudioOrigin, studioPlatformLink } from "@omega/studio-protocol";
 export { StudioWorkerHost, DEFAULT_RELOAD_GRACE_MS, type StudioWorkerHostOptions } from "./worker/host.js";
+export type { StudioModelRefusal, StudioServedModel } from "./worker/model-policy.js";
 // omega serve reads credential status from the environment its worker runs with (agent-server serve/agent-server.ts).
 export { StudioSessionKeys, type StudioSessionKeysOptions } from "./keys/session-keys.js";
 export type { StudioWorkerTarget } from "./worker/messages.js";
@@ -42,7 +43,7 @@ export { StudioOriginPolicy } from "./auth/origins.js";
 export { StudioRequestGate } from "./auth/request-gate.js";
 /** Where omega's code may load modules and start JavaScript from (the published CLI's one resolver). */
 export {
-  HELD_SCOPE, ModuleScopeError, checkoutCommand, checkoutNodeCommand, hubNodeCommand, runInCheckoutSync, spawnInCheckout, currentProcessCommand, execOwnShellScript, firstOwnFile, forkOwnScript, importUserModule,
+  HELD_SCOPE, ModuleScopeError, becomeInstalledCommand, checkoutCommand, checkoutNodeCommand, confinedScriptNodeCommand, confinedSourceNodeCommand, hubNodeCommand, runInCheckoutSync, spawnInCheckout, currentProcessCommand, execOwnShellScript, firstOwnFile, forkOwnScript, importUserModule, installedCommandProblem,
   keptPackageCommand, keptPackageDir, runKeptPackageSync, runRegistryRollbackNpm, runRegistryUpdateNpm,
   omegaCheckoutRoot, ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, ownScript, refuseHeldPath, resolveProjectDependency, spawnUserShellCommand, startInlineWorker,
   userModuleUrl, userNodeCommand, type OwnPackage, type ProcessCommand

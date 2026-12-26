@@ -102,7 +102,7 @@ export interface LocalDiagnosticsSnapshot {
 
 // ── Redaction ────────────────────────────────────────────────────────────────────
 export { REDACTION_RULE_NAMES, redactSensitiveText, redactApprovalVisibleText, redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
-import { redactSensitiveText } from "./sensitive-text-redaction.js";
+import { cleanExternalText } from "./external-text.js";
 
 // ── Paths + machine-local key ──────────────────────────────────────────────────────
 
@@ -389,17 +389,17 @@ export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagn
   }
   const key = loadOrCreateKey(env);
   const id = base.reduce((max, entry) => Math.max(max, entry.id), 0) + 1;
-  const detail = input.detail !== undefined ? redactSensitiveText(input.detail) : undefined;
+  const detail = input.detail !== undefined ? cleanExternalText(input.detail) : undefined;
   const perf = pickPerfSample(input.perf);
   const unhashed = {
     id,
     kind: input.kind,
-    summary: redactSensitiveText(input.summary),
+    summary: cleanExternalText(input.summary),
     ...(detail !== undefined ? { detail } : {}),
     ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
     ...(perf !== undefined ? { perf } : {}),
     createdAt: now().toISOString(),
-    ...(input.sessionId !== undefined ? { sessionId: redactSensitiveText(input.sessionId) } : {}),
+    ...(input.sessionId !== undefined ? { sessionId: cleanExternalText(input.sessionId) } : {}),
     prevHash: base.length > 0 ? (base[base.length - 1] as DiagnosticEntry).hash : GENESIS_HASH
   };
   let entries: DiagnosticEntry[] = [...base, { ...unhashed, hash: entryHash(key, unhashed) }];
@@ -463,7 +463,7 @@ export function buildDiagnosticPerfReport(
     const sessionId = ownField(entry, "sessionId");
     return [{ id: entry.id, createdAt: entry.createdAt, ...(sessionId !== undefined ? { sessionId } : {}), ...perf }];
   });
-  const storedSessionId = redactSensitiveText(currentSessionId);
+  const storedSessionId = cleanExternalText(currentSessionId);
   const current = all.filter((sample) => ownField(sample, "sessionId") === storedSessionId);
   const baseline = all.filter((sample) => ownField(sample, "sessionId") !== storedSessionId);
   const latestCurrent = current.at(-1);

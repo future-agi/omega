@@ -6,9 +6,9 @@ import { main } from "./fleet.ts";
 
 export const EXPECTED = [
   "anthropic:claude-sonnet-4-6    fitness 0.77, trials 3, odds 0.49",
-  "openai:gpt-4o-mini             fitness 0.50, trials 0, odds 0.34",
+  "openai:gpt-6-luna              fitness 0.50, trials 0, odds 0.34",
   "groq:openai/gpt-oss-120b       fitness 0.21, trials 3, odds 0.17",
-  "node-b picks: openai:gpt-4o-mini",
+  "node-b picks: openai:gpt-6-luna",
   "node-b recalls: json-repair",
   "node-a gets csv-parser v2, published by node-b",
   "ledger: tool, 1 change, net 0.4",

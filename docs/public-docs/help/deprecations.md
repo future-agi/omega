@@ -58,25 +58,25 @@ Declared at `packages/core/src/evidence-ledger.ts:143-147` and `packages/core/sr
 
 A fixed compatibility value. Read `finalizationBasis` for why a decision finalized the turn.
 
-Declared at `packages/core/src/tool-repetition.ts:55-57`.
+Declared at `packages/core/src/tool-repetition.ts:56-58`.
 
 ### ToolRepetitionSnapshot.evidenceReady
 
 An alias of `computeObserved`. Read `computeObserved`.
 
-Declared at `packages/core/src/tool-repetition.ts:84-85`.
+Declared at `packages/core/src/tool-repetition.ts:85-86`.
 
 ### AnthropicMessagesOptions.clientVersion
 
 Ignored. It set the version in the `user-agent: claude-code/<version>` header that `oauth` mode used to send. `AnthropicMessagesProvider` has stopped presenting itself as Claude Code, so no mode sends that header; remove the option. A Claude subscription works through Claude Code itself, as [Your Claude subscription through Claude Code](../chat/setup-and-login.md#your-claude-subscription-through-claude-code) shows.
 
-Declared at `packages/core/src/models.ts:3389-3394`.
+Declared at `packages/core/src/models.ts:3387-3392`.
 
 ### AnthropicMessagesProvider.usesImpersonationSystemBlock
 
 Its only value is `false`. It reported whether `oauth` mode put a Claude Code system block first in the system prompt; no mode adds one. Remove the check.
 
-Declared at `packages/core/src/models.ts:4753-4756`.
+Declared at `packages/core/src/models.ts:4688-4691`.
 
 ## @omega/bench
 

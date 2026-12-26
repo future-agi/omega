@@ -7,7 +7,7 @@
  */
 import type { Sandbox, ToolDefinition } from "@omega/core";
 import type { SocietyMemberCopyTools } from "../society/tool-member-runner.js";
-import { createReadRootSandbox } from "./read-root-sandbox.js";
+import { guardCompileCacheFrom } from "./compile-cache-guard.js"; import { createReadRootSandbox } from "./read-root-sandbox.js";
 
 /** The launch flag that turns the setting on for the session. */
 export const SOCIETY_MEMBER_COPIES_FLAG = "--society-member-copies";
@@ -31,7 +31,7 @@ export function chatSocietyMemberCopyTools(input: {
     workspaceRoot: input.workspaceRoot,
     tools: input.tools,
     sandboxFor: (root) => {
-      const sandbox = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => [] });
+      const sandbox = guardCompileCacheFrom(createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => [] }));
       return input.wrap !== undefined ? input.wrap(sandbox) : sandbox;
     },
   };

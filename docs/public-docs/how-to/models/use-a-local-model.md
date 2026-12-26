@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4358-4364`, `packages/core/src/models.ts:1086-1088`. The bearer header only when there is a key: `packages/core/src/models.ts:1261-1266`. The prefixes a model string can use: `packages/core/src/models.ts:6966-6976`, `packages/core/src/models.ts:7195-7208`, `packages/core/src/models.ts:7209-7223`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4358-4364`, `packages/core/src/models.ts:1068-1070`. The bearer header only when there is a key: `packages/core/src/models.ts:1243-1248`. The prefixes a model string can use: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7221`, `packages/core/src/models.ts:7222-7236`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1705-1721`. The tool message: `packages/core/src/models.ts:8099-8113`. The bearer header only when there is a key: `packages/core/src/models.ts:1261-1266`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1703-1719`. The tool message: `packages/core/src/models.ts:8173-8187`. The bearer header only when there is a key: `packages/core/src/models.ts:1243-1248`.
 
 </details>
 
@@ -165,7 +165,7 @@ To choose the server per deployment without a code change, build the provider wi
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:399-418`. The default idle limit: `packages/core/src/models.ts:295-303`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:399-418`. The default idle limit: `packages/core/src/models.ts:277-285`.
 
 </details>
 
@@ -177,19 +177,19 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:947-958`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5449-5456`. `billing: "paid"`: `packages/core/src/models.ts:1145`.
+The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:941-946`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:929-940`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1712-1717`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5423-5430`. `billing: "paid"`: `packages/core/src/models.ts:1127`.
 
 </details>
 
 ## If something goes wrong
 
 - `fetch failed`: nothing is listening at `baseUrl`. Start the server, and check the port and the `/v1` suffix. See [TypeError: fetch failed](../../help/troubleshooting/model-provider-errors.md#typeerror-fetch-failed).
-- `Model provider local failed: <status> <body>`: the server answered with an error, such as a model it does not have ([failed: 404](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-404)). The run fails on the first error and nothing is retried; see [Retry failed model calls](retry-failed-model-calls.md).
-- `Paid model provider local has no valid positive price-table entry`: a spend budget treats every built-in provider as paid, a local one included. Give it a small positive `priceTable` entry under its id. See [No valid positive price-table entry](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry).
+- `Model provider local failed: <status> <body>`: the server answered with an error, such as a model it does not have ([failed: 404](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)). The run fails on the first error and nothing is retried; see [Retry failed model calls](retry-failed-model-calls.md).
+- `Paid model provider local has no valid positive price-table entry`: a spend budget treats every built-in provider as paid, a local one included. Give it a small positive `priceTable` entry under its id. See [No valid positive price-table entry](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry).
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1430-1432`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1145`. The refusal: `packages/core/src/spend-budget.ts:1017-1021`.
+The provider's HTTP error: `packages/core/src/models.ts:1417-1419`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1127`. The refusal: `packages/core/src/spend-budget.ts:1074-1078`.
 
 </details>
 

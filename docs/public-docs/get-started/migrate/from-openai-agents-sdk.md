@@ -45,7 +45,7 @@ The Agents SDK keeps a small surface: agents, a runner, handoffs, guardrails and
 
 OpenAI Agents SDK: [README](https://github.com/openai/openai-agents-python/blob/main/README.md), [multi-agent](https://openai.github.io/openai-agents-python/multi_agent/), [guardrails](https://openai.github.io/openai-agents-python/guardrails/), [human in the loop](https://openai.github.io/openai-agents-python/human_in_the_loop/), [running agents](https://openai.github.io/openai-agents-python/running_agents/), [run config](https://raw.githubusercontent.com/openai/openai-agents-python/main/src/agents/run_config.py), [tracing](https://openai.github.io/openai-agents-python/tracing/), all checked 2026-09-27.
 
-Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4056-4069`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2885-2889`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:11832-11842`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:12135-12138`, `packages/memory/src/stores/memory.ts:12937-12940`, `packages/memory/src/stores/memory.ts:12973-12979`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9378-9391`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6966-6976` and `packages/core/src/models.ts:7181-7192`. A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3364-3406`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2546-2578`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6617-6642`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1847-1850`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:125-138`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
+Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4024-4037`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2956-2960`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:10872-10882`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:11175-11178`, `packages/memory/src/stores/memory.ts:11977-11980`, `packages/memory/src/stores/memory.ts:12013-12019`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9441-9454`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6969-6979` and `packages/core/src/models.ts:7184-7195`. A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3444-3491`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2662-2694`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6787-6812`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1911-1914`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:234-247`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
 
 </details>
 
@@ -95,18 +95,18 @@ export async function main() {
   const historyTutor = new Agent({
     name: "History Tutor",
     instructions: "You provide assistance with historical queries. Explain events clearly.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [historyFunFact]
   });
   const mathTutor = new Agent({
     name: "Math Tutor",
     instructions: "You provide help with math problems. Explain your reasoning at each step.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const triage = Agent.create({
     name: "Triage Agent",
     instructions: "You determine which agent to use based on the user's homework question.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     handoffs: [historyTutor, mathTutor]
   });
 
@@ -122,7 +122,7 @@ export async function main() {
 import { agent, createOmega, createProviderFromModel, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const historyFunFact = tool({
     name: "history_fun_fact",
     description: "Give a fun fact about a historical event.",
@@ -191,7 +191,7 @@ The output comes from three recorded OpenAI replies, served to the real OpenAI p
 Three differences from the SDK show in this port:
 
 - **Agents are data.** `agent()` returns a spec, the tool objects and an output contract. The app holds the providers and routes between agents by id.
-- **The provider comes from the model string.** `openai:gpt-4o-mini` builds OpenAI's provider and reads `OPENAI_API_KEY`. Other vendors work the same way, with their own prefix and key; see [First real model](../first-real-model.md).
+- **The provider comes from the model string.** `openai:gpt-6-luna` builds OpenAI's provider and reads `OPENAI_API_KEY`. Other vendors work the same way, with their own prefix and key; see [First real model](../first-real-model.md).
 - **Tool schemas are JSON Schema.** The shorthand `{ city: "string" }` expands to an object whose keys are all required. Zod is not used; see [`inputSchema`](../../components/tools-options.md#inputschema).
 
 ## After the port: agents that work together
@@ -272,7 +272,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -421,7 +421,7 @@ export async function main() {
   const agent = new Agent({
     name: "Order desk",
     instructions: "Cancel the orders you are asked to, then report what happened.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [cancelOrder]
   });
 
@@ -464,7 +464,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Cancel the orders you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [cancelOrder]
     },
     "Cancel order A-1 (20 USD) and order B-2 (400 USD).",
@@ -508,7 +508,7 @@ export async function main() {
   const agent = new Agent({
     name: "Assistant",
     instructions: "Reply very concisely.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const session = new MemorySession();
 
@@ -526,12 +526,12 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Assistant",
         instructions: "Reply very concisely.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: []
       })
     ]
@@ -572,12 +572,12 @@ export async function main() {
   const spanishAgent = new Agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const orchestrator = new Agent({
     name: "Orchestrator",
     instructions: "You are a translation agent. Use the tools given to you to translate.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [
       spanishAgent.asTool({
         toolName: "translate_to_spanish",
@@ -597,7 +597,7 @@ export async function main() {
 import { agent, runAgent, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const spanishAgent = agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",
@@ -700,7 +700,7 @@ To let a model split a task across several workers and check their results, use 
 >
 <details><summary>Source</summary>
 
-The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:11260-11301`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:778-785`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4285-4315`, `packages/core/src/society-runtime.ts:4287-4315`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4429-4443`, `packages/core/src/society-runtime.ts:7652-7660`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3078`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2043-2052`, `packages/core/src/society-runtime.ts:4561-4586`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4587-4613`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
+The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:11333-11374`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:778-785`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4378-4408`, `packages/core/src/society-runtime.ts:4380-4408`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4523-4537`, `packages/core/src/society-runtime.ts:7897-7905`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3149`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2106-2116`, `packages/core/src/society-runtime.ts:4656-4683`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4684-4710`). The built-in prices: `packages/core/src/spend-budget.ts:125-128`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:156-160`).
 
 </details>
 

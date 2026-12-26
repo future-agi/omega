@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildOneShotTurnFailure,
@@ -7,6 +10,7 @@ import {
   oneShotFailureDetail
 } from "./one-shot-turn-failure.js";
 import { requestedChatBackend } from "./requested-backend.js";
+import { withoutQuotedText } from "./auth-error-hint.js";
 
 const OLLAMA_404 =
   'Model provider nosuchmodel failed: 404 {"error":{"message":"model \'nosuchmodel\' not found","type":"not_found_error","param":null,"code":null}}\n';
@@ -19,6 +23,56 @@ describe("one-shot turn failure", () => {
     expect(oneShotFailureDetail(OPENAI_401)).toBe("401 Incorrect API key provided: sk-test-****real.");
     expect(oneShotFailureDetail("fetch failed")).toBe("fetch failed");
     expect(oneShotFailureDetail("Model provider x failed: socket hang up")).toBe("socket hang up");
+  });
+
+  it("reads the provider's own words out of a long error body too", () => {
+    const long = JSON.stringify({ request: "word ".repeat(20_000), error: { message: "The request is too long." } });
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long}`)).toBe("400 The request is too long.");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 [${long}] Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long} Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+  });
+
+  it("reads any long error text without a wait", () => {
+    const before = process.cpuUsage();
+    const detail = oneShotFailureDetail(`Model provider m failed: ${"500 { ".repeat(30_000)}`);
+    const used = process.cpuUsage(before);
+    expect(detail.startsWith("500 { 500 {")).toBe(true);
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("names the cause of a failed turn without a wait, whatever the text holds", () => {
+    const text = `Model provider m failed: 401 ${"\\".repeat(100_000)} Incorrect API key provided`;
+    const before = process.cpuUsage();
+    const cause = classifyOneShotTurnFailure(text);
+    const used = process.cpuUsage(before);
+    expect(cause).toBe("credential");
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("leaves out what an error text only quotes, however it is escaped", () => {
+    for (const quote of ['"', '\\"', '\\\\\\"'])
+      expect(withoutQuotedText(`400 {${quote}input${quote}: "billing", ${quote}code${quote}: 1}`)).toBe(`400 {, ${quote}code${quote}: 1}`);
+  });
+
+  it("reads the words of the vendors that put them elsewhere, never raw JSON", () => {
+    const detail = (reply: string): string => oneShotFailureDetail(`Model provider m failed: ${reply}`);
+    expect(detail('400 [{\n  "error": {\n    "code": 400,\n    "message": "Please pass a valid API key",\n    "status": "INVALID_ARGUMENT"\n  }\n}\n]')).toBe("400 Please pass a valid API key");
+    expect(detail('401 {"detail":"Invalid API Key"}\n')).toBe("401 Invalid API Key");
+    expect(detail('401 {"errors":[{"code":"10009","title":"Authentication failed","detail":"Could not understand the provided credentials."}]}')).toBe("401 Could not understand the provided credentials.");
+    expect(detail('402 {"error":{"message":"Insufficient credits","code":402}} OpenRouter credits are exhausted: add credits, then send the request again.')).toBe(
+      "402 Insufficient credits (OpenRouter credits are exhausted: add credits, then send the request again.)"
+    );
+    // No words to read, or more than one reply: the line as it came.
+    expect(detail('500 {"code":7}')).toBe('500 {"code":7}');
+    expect(detail('500 {"message":"a"} then 429 {"message":"b"}')).toBe('500 {"message":"a"} then 429 {"message":"b"}');
+  });
+
+  it("calls a retired model a missing model", () => {
+    const groq = "Model provider m failed: 400 The model `llama3-8b-8192` has been decommissioned and is no longer supported.";
+    const nvidia = `Model provider m failed: 410 {"type":"about:blank","title":"Gone","status":410,"detail":"The model 'meta/llama-3.3-70b-instruct' has reached its end of life on 2026-08-26T09:00:00Z and is no longer available."}`;
+    for (const message of [groq, nvidia]) {
+      expect(buildOneShotTurnFailure({ message, backend: "nvidia", model: "m" })).toMatchObject({ cause: { kind: "model-not-found" }, next: ["omega models"] });
+    }
   });
 
   it("classifies the cause", () => {
@@ -40,6 +94,25 @@ describe("one-shot turn failure", () => {
     expect(failure.next).toEqual(["omega models"]);
   });
 
+  it.each([
+    ['Model provider m failed: 500 {"error":{"message":"The server had an error"}}', "The fault is at openai"],
+    ["Model provider m failed: 502 <html><head><title>502 Bad Gateway</title></head></html>", "The fault is at openai"],
+    ['Model provider m failed: 403 {"error":{"message":"No access"}}', 'openai does not let this account use "m"'],
+    ["Model provider m stream interrupted after 10 event(s) (1828 bytes) (responses).", "The connection ended before the answer was complete"],
+    ["Model provider m Responses stream terminated at EOF before response.completed.", "The connection ended before the answer was complete"],
+    ["The model returned no user-visible content during turn 1.", "The model sent back an empty answer"],
+    ['Model provider m failed: 400 {"error":{"message":"At most 512 tools"}}', "Fix the cause above"],
+    ["the tool gave up after 500 ms", "Fix the cause above"],
+  ])("gives a next step of its own for %s", (message, fix) => {
+    const failure = buildOneShotTurnFailure({ message, backend: "openai", model: "m", sessionId: "chat-abc" });
+    expect(failure.fix).toContain(fix);
+    expect(failure.cause.kind).toBe("other");
+  });
+
+  it("does not print an HTML error page", () => {
+    expect(oneShotFailureDetail("Model provider m failed: 502 <html><head><title>502 Bad Gateway</title></head></html>")).toBe("502 with a web page in place of an answer");
+  });
+
   it("names a fix that works from the shell, and never the session's /retry recovery", () => {
     const cases = [
       { message: OLLAMA_404, backend: "ollama", model: "nosuchmodel", fix: "ollama pull nosuchmodel" },
@@ -54,6 +127,64 @@ describe("one-shot turn failure", () => {
       const text = `${formatOneShotTurnFailure(failure)}\n${JSON.stringify(failure)}`;
       expect(text).not.toMatch(/still alive|session is alive|\/retry|recoverable/u);
       expect(text).not.toContain("echo");
+    }
+  });
+
+  it("says what to do when the model, or the server it runs on, takes no tools", () => {
+    const ollama = 'Model provider gemma3:1b failed: 400 {"error":{"message":"registry.ollama.ai/library/gemma3:1b does not support tools","type":"invalid_request_error"}}';
+    expect(buildOneShotTurnFailure({ message: ollama, backend: "ollama", model: "gemma3:1b" })).toMatchObject({ cause: { kind: "other" }, next: ["ollama pull qwen3:4b"] });
+    const vllm = 'Model provider q failed: 400 {"error":{"message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"}}';
+    expect(buildOneShotTurnFailure({ message: vllm, backend: "local-8000", model: "q" }).fix).toContain("Start the server again with tool calls on (vLLM: --enable-auto-tool-choice");
+  });
+
+  it("asks a person who signed in with an account to sign in again, not for an API key", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-one-shot-sign-in-"));
+    const stored = (authMode: string, source: string) => ({ authMode, source, secret: "placeholder-value" });
+    try {
+      writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: {
+        xai: { vendor: "xai", ...stored("oauth", "login") },
+        google: { vendor: "google", ...stored("oauth", "reuse") },
+        openai: { vendor: "openai", ...stored("apiKey", "login") }
+      } }), { encoding: "utf8", mode: 0o600 });
+      const failure = (backend: string) => buildOneShotTurnFailure({
+        ...oneShotFailureContext(["--backend", backend], "m", "chat-1", "chat-1", { OMEGA_HOME: home }),
+        message: "401 Provided authentication token is expired. Please try signing in again."
+      });
+      expect(failure("xai").fix).toBe("xai no longer accepts your sign-in. Sign in again with `omega login xai --oauth`, then run this command again.");
+      expect(failure("xai").next[0]).toBe("omega login xai --oauth");
+      expect(failure("google").next[0]).toBe("omega login google --reuse");
+      expect(failure("openai").next[0]).toBe("omega login openai --api-key");
+      expect(failure("mistral").next[0]).toBe("omega login mistral --api-key");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("names the key, not the sign-in, when the launch sent the key to the OpenAI API", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-one-shot-openai-route-"));
+    const account = (vendor: string) => ({ vendor, authMode: "oauth", source: "login", secret: "placeholder-value" });
+    try {
+      writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: {
+        openai: account("openai"),
+        "openai-chatgpt": account("openai-chatgpt"),
+        huggingface: account("huggingface")
+      } }), { encoding: "utf8", mode: 0o600 });
+      const next = (...args: string[]) => buildOneShotTurnFailure({
+        ...oneShotFailureContext(args, "m", "chat-1", "chat-1", { OMEGA_HOME: home }),
+        message: OPENAI_401
+      }).next[0];
+      for (const model of ["openai/gpt-4o-mini", "OpenAI/gpt-4o-mini", "gpt/gpt-4o-mini", "codex/gpt-4o-mini"]) {
+        expect(next("--backend", "openai", "--model", model), model).toBe("omega login openai --api-key");
+      }
+      expect(next("--model", "openai/gpt-4o-mini")).toBe("omega login openai --api-key");
+      for (const model of ["gpt-5.6-terra", "openai/codex/gpt-5.6-terra"]) {
+        expect(next("--backend", "openai", "--model", model), model).toBe("omega login openai --oauth");
+      }
+      expect(next("--backend", "openai")).toBe("omega login openai --oauth");
+      expect(next("--backend", "openai-chatgpt", "--model", "openai/gpt-4o-mini")).toBe("omega login openai-chatgpt --oauth");
+      expect(next("--backend", "huggingface", "--model", "openai/gpt-oss-120b")).toBe("omega login huggingface --oauth");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
   });
 
@@ -113,5 +244,20 @@ describe("one-shot turn failure", () => {
     expect(requestedChatBackend(["--model", "meta-llama/llama-3"])).toBeUndefined();
     expect(requestedChatBackend(["--model", "gpt-4o-mini"])).toBeUndefined();
     expect(requestedChatBackend([])).toBeUndefined();
+  });
+});
+
+describe("a reply that quotes the model or the person", () => {
+  it.each([
+    ["billing", String.raw`Model provider m failed: 400 {"error":{"message":"Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"<function=write_file>{\"path\":\"src/billing/invoice.ts\"}</function>"}}`],
+    ["401", String.raw`Model provider m failed: 400 {"error":{"message":"Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"<function=write_file>{\"content\":\"res.status(401).send(Unauthorized)\"}</function>"}}`],
+    ["the person's words", 'Model provider m failed: 422 {"detail":[{"type":"string_type","loc":["body","messages"],"msg":"Input should be a valid string","input":"fix the billing page, it returns 401 unauthorized"}]}']
+  ])("is not judged by what it quotes: %s", (_words, message) => {
+    expect(classifyOneShotTurnFailure(message)).toBe("other");
+  });
+
+  it("still names an account that waiting does not help", () => {
+    const reply = 'Model provider m failed: 429 [{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED"}}]';
+    expect(classifyOneShotTurnFailure(reply)).toBe("quota");
   });
 });

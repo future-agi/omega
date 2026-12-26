@@ -51,4 +51,28 @@ describe.each(e2eEngines())("Step through pause points in %s (built omega dev; s
     expect(watched.errors, "page errors").toEqual([]);
     await watched.context.close();
   }, 120_000);
+
+  it("Space opens and closes Stop at a step, as Enter does, and a drag still moves the map", async () => {
+    const watched = await watchedContext(browser);
+    const page = await watched.context.newPage();
+    await page.goto(dev.link);
+    await page.waitForSelector(S.entriesHome);
+    await openEntry(page, "router");
+    await page.locator('[data-testid="studio-node"]').first().waitFor();
+    const open = () => page.getByTestId("pause-points").evaluate((details) => (details as HTMLDetailsElement).open);
+    await page.getByTestId("pause-points").locator("summary").focus();
+    for (const [key, then] of [["Space", true], ["Space", false], ["Enter", true], ["Space", false]] as const) {
+      await page.keyboard.press(key);
+      await expect.poll(open, { message: `${key} ${then ? "opens" : "closes"} it` }).toBe(then);
+    }
+    const view = () => page.locator(".react-flow__viewport").evaluate((element) => (element as HTMLElement).style.transform);
+    const before = await view(), pane = (await page.locator(".react-flow__pane").boundingBox())!;
+    await page.mouse.move(pane.x + 8, pane.y + pane.height - 8);
+    await page.mouse.down();
+    await page.mouse.move(pane.x + 68, pane.y + pane.height - 48, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(view).not.toBe(before);
+    expect(watched.errors, "page errors").toEqual([]);
+    await watched.context.close();
+  }, 120_000);
 });

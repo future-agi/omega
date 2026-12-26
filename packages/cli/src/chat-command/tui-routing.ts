@@ -1,3 +1,4 @@
+import { PASSED_OVER_TOKEN } from "./joined-flags.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import { chatHelpText } from "../chat/help-text.js";
@@ -6,8 +7,7 @@ import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatR
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
-import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
-import { workspaceRootLaunchError } from "../chat/workspace-root.js";
+import { loadWithProductionReact } from "../chat/tui/react-production-load.js"; import { CHAT_TIMEOUT_FLAGS, chatTimeoutFlagRefusal } from "../chat/tool-timeout-policy.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -51,7 +51,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--image", "--attach", "--timeout", // --continue is a switch below: its title is only ever --continue=<title>
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--plugin-dir",
   "--worktree", "--from", "--branch", // chat/chat-worktree.ts consumes these together and turns the worktree into --workspace
-  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
+  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd", ...CHAT_TIMEOUT_FLAGS,
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
@@ -80,7 +80,7 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--continue", "--shared",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
-  "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
+  "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--incognito", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--plain", "--preaction-deny",
   "--workspace-remote", "--managed-agent-tui",
@@ -88,7 +88,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
-  "--no-record-tool-arguments", "--no-context-repair-policy",
+  "--no-record-tool-arguments", "--no-context-repair-policy", "--text-tool-calling",
   "--help",
 ];
 
@@ -114,7 +114,7 @@ export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.Proces
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
     if (token === "--") break;
-    if (!token.startsWith("--")) continue;
+    if (!token.startsWith("--") || token === PASSED_OVER_TOKEN) continue;
     if (valuedOrchestrationToggle(token) !== undefined) {
       if (!found.includes(token)) found.push(token);
       continue;
@@ -194,24 +194,31 @@ export function formatUnknownChatTuiFlagError(unknown: readonly string[]): strin
   ].join("\n");
 }
 
+/** `launchLines`: what the first check of the start found, and has left to the full screen. */
 export async function maybeRunChatTui(
   args: readonly string[],
   io: ChatCommandIo,
+  launchLines: readonly string[] = [],
 ): Promise<number | undefined> {
   if (!shouldRouteToChatTui(args, io)) {
     return undefined;
   }
   // Validate BEFORE mounting Ink: the failure must read as a plain CLI error, not a flashing UI.
-  const refusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
+  const refusal = chatLaunchError(args, io.env ?? process.env);
   if (refusal !== undefined) {
     // The exit-2 usage error goes to stderr and leaves stdout empty; the exit-1 refusals print to stdout.
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
+  if (process.stdin.isTTY !== true) return refuseTuiWithoutTerminal(args, io);
   // React and Ink load with their production builds; see react-production-load.ts.
-  const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
-  return await runChatTui(args, io);
+  const entry = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
+  // The screen of a chat at a server or a daemon does not check the start, so it would not show them.
+  if (launchLines.length > 0 && !entry.isChatRunHere(args, io.env ?? process.env)) {
+    for (const line of launchLines) (io.stderr ?? process.stderr).write(`omega chat: ${line}\n`);
+  }
+  return await entry.runChatTui(args, io);
 }
 
 /**
@@ -226,8 +233,7 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 
 export function chatLaunchError(
   launchArgs: readonly string[],
-  env?: NodeJS.ProcessEnv,
-  workspace?: string,
+  env?: NodeJS.ProcessEnv
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const args = splitAtPromptText(launchArgs).flags;
   const json = hasFlag(args, "--json");
@@ -256,16 +262,11 @@ export function chatLaunchError(
     }
     return { message, exitCode: 1 };
   }
-  const workspaceError = workspaceRootLaunchError(args, workspace);
-  if (workspaceError !== undefined) {
-    if (json) {
-      return {
-        message: `${JSON.stringify({ ok: false, error: workspaceError.trim() })}\n`,
-        exitCode: 2,
-        stdout: true
-      };
-    }
-    return { message: workspaceError, exitCode: 2 };
+  const unread = protectingFlagValueRefusal(args) ?? chatTimeoutFlagRefusal(args);
+  if (unread !== undefined) {
+    return json
+      ? { message: `${JSON.stringify({ ok: false, error: unread.trim() })}\n`, exitCode: 2, stdout: true }
+      : { message: unread, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(launchArgs)) {
     const msg = "omega chat did not start: prompt must not be empty.";
@@ -303,7 +304,7 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
           args: missing,
           usage: chatHelpText()
         } })}\n`
-      : chatHelpText();
+      : [chatHelpText(), ...missing.flatMap((flag) => protectingFlagUsage(flag) ?? []).map((usage) => `\nomega chat did not start: ${usage}\n`)].join("");
   }
   return undefined;
 }
@@ -311,11 +312,14 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
 /**
  * The flags whose own reader takes a value that starts with `--` after the equals sign: a file name such as
  * `--image=--odd.png` (chatAttachmentArguments), and what a remote workspace is given as free text, such as
- * `--title=--incident-review` (launchFlagValue). For any other flag it is a missing value.
+ * `--title=--incident-review` (launchFlagValue). The readers of a limit or a protection refuse such a value themselves, with
+ * the exit status they always had. For any other flag it is a missing value.
  */
 const READS_INLINE_DASHES: ReadonlySet<string> = new Set([
   "--image", "--attach", "--workspace-title", "--title", "--workspace-agent", "--agent-id",
-  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key",
+  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key", ...CHAT_USER_FLAGS,
+  "--sandbox-network", "--sandbox-egress-allowlist", "--permission-profile", "--max-budget-usd", "--verify-gate",
+  "--worktree", "--trust-directory", "--organs", "--url", "--server", "--server-url", "--workspace-mode", "--workspace-transport",
 ]);
 
 /** Check every occurrence, not just the first. */
@@ -336,4 +340,38 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
     }
   }
   return missing;
+}
+
+/**
+ * `--resume` is what other terminal agents call `--continue`: read it as that, with its optional title. A second
+ * `--continue` or a `--session` already says which session to open, so the argv is then left as typed. The words after
+ * `--resume` name one saved chat and are never a prompt for another one (`named`): where the full screen `opens` with the
+ * other arguments they become `--continue=<words>`, which it starts without when no chat has that title. Elsewhere the
+ * first is the title and an unknown one ends the run.
+ */
+export function chatArgsWithResume(
+  args: readonly string[],
+  opens: (others: readonly string[]) => boolean,
+): { readonly args: readonly string[]; readonly named: boolean } {
+  const end = args.indexOf("--"), index = args.findIndex((token) => token === "--resume" || token.startsWith("--resume="));
+  if (index < 0 || (end >= 0 && index > end) || args.includes("--continue") || args.includes("--session")) return { args, named: false };
+  const next = args.findIndex((token, at) => at > index && token.startsWith("-"));
+  const before = args.slice(0, index), after = next < 0 ? [] : args.slice(next);
+  const words = [args[index]!.slice("--resume=".length), ...args.slice(index + 1, next < 0 ? undefined : next)].filter((word) => word.trim() !== "");
+  const title = words.length > 0 && opens([...before, ...after]) ? [`--continue=${words.join(" ")}`] : ["--continue", ...words];
+  return { args: [...before, ...title, ...after], named: words.length > 0 };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { protectingFlagUsage, protectingFlagValueRefusal } from "./protecting-flag-values.js";
+
+/**
+ * `--tui` in a script, a pipe or CI: the full screen reads keys from standard input, so without a terminal there it
+ * could only crash. Standard output does not count: a full screen whose output is piped still runs.
+ */
+function refuseTuiWithoutTerminal(args: readonly string[], io: ChatCommandIo): 1 {
+  const message = "omega chat did not start: --tui opens the full screen, which needs a terminal, and standard input is not one. Nothing was sent. Leave out --tui to get the answer as text: omega chat \"your message\"";
+  if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+  (io.stderr ?? process.stderr).write(`${message}\n`);
+  return 1;
 }

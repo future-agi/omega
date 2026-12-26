@@ -77,7 +77,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
   const http: HostedHttpConfig = {
     service: "e2b",
     keyVariable: E2B_API_KEY_VARIABLE,
-    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)))
+    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)), { what: "A hosted sandbox" })
   };
   const sandboxes = new Map<string, { token: string | undefined; envd: string }>();
   assertSafeHostedEgressAllowlist("e2b", options.allowOut);
@@ -204,7 +204,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
     async writeFile(id, path, bytes) {
       await hostedRequest(http, {
         method: "POST",
-        url: `${sandboxes.get(id)?.envd ?? ""}/files?path=${encodeURIComponent(path)}`,
+        url: `${sandboxes.get(id)?.envd ?? ""}/files?path=${encodeURIComponent(path)}&username=user`, // as in envdHeaders: else the file belongs to the default user of the template
         what: "upload file",
         timeoutMs: 120_000,
         headers: { ...envdHeaders(id), "Content-Type": "application/octet-stream" },

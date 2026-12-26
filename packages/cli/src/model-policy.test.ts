@@ -1,14 +1,24 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AnthropicMessagesProvider, EchoModelProvider } from "@omega/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { backendRefusalExitCode, resolveBackendProvider } from "./backend-provider.js";
 import { loadChatConfigWithDiagnostics } from "./chat/config.js";
 import {
   checkManagedModelPolicy,
+  loadManagedSettings,
   managedRefusalAdvice,
   setManagedSettingsSystemPathForTests,
 } from "./chat/managed-settings.js";
@@ -331,6 +341,22 @@ const COMMANDS: readonly (readonly [name: string, model: string, args: readonly 
     "openai:gpt-blocked",
     ["agents", "run", "say hi", "--model", "openai:gpt-blocked", "--workspace", "."],
   ],
+  [
+    "worker --swarm --code-worker (before it takes a member)",
+    "claude-blocked",
+    [
+      "worker",
+      "--swarm",
+      "http://127.0.0.1:9/swarm/v1/swarms/alpha",
+      "--join-token",
+      "swarm-token",
+      "--provider",
+      "echo",
+      "--code-worker",
+      "--model",
+      "claude-blocked",
+    ],
+  ],
 ];
 
 describe("a very long model name", () => {
@@ -354,7 +380,7 @@ describe("a very long model name", () => {
   }, 60_000);
 
   it("still finds the provider name after a few spaces", () => {
-    const settings = { models: { allowlist: ["gemini:*"] } };
+    const settings = { models: { allowlist: ["google:*"] } };
     expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "google").allowed).toBe(true);
     expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "openai").allowed).toBe(
       false,
@@ -536,7 +562,7 @@ describe("a model nobody typed", () => {
     });
   });
 
-  it("is refused when Claude Code would choose it: under a policy the model is named, so that it can be checked", async () => {
+  it("is a permitted one for Claude Code: under a policy the model is named, so that it can be checked", async () => {
     const claude = write(
       "claude",
       `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(path.join(root, "started"))}, JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "ok" }));\n`,
@@ -549,11 +575,14 @@ describe("a model nobody typed", () => {
         { env, cwd: root },
       );
     policy({ models: { denylist: ["anthropic/claude-opus-*"] } });
+    await expect(run([])).resolves.toBe(0);
+    const started = JSON.parse(readFileSync(path.join(root, "started"), "utf8")) as string[];
+    expect(started[started.indexOf("--model") + 1]).toMatch(/^claude-(?!opus)/u);
+    await expect(run(["--model", "opus"])).rejects.toThrow(ModelPolicyRefusedError); // Claude Code's own short name for it
+    policy({ models: { denylist: ["claude-code:*"] } });
     await expect(run([])).rejects.toThrow(
       /^Model "claude-opus-[^"]+" is blocked by managed policy/u,
     );
-    await expect(run(["--model", "opus"])).rejects.toThrow(ModelPolicyRefusedError); // Claude Code's own short name for it
-    policy({ models: { denylist: ["claude-code:*"] } });
     await expect(run(["--model", "claude-haiku-4-5"])).rejects.toThrow(denied("claude-haiku-4-5"));
   });
 
@@ -573,13 +602,13 @@ it("omega hub run --live and hub check --stamp start no entry on a refused model
     return 0;
   };
   for (const args of [
-    ["run", "cafe-chat-page", "--live", "openai:gpt-4o-mini"],
-    ["check", "cafe-chat-page", "--live", "openai:gpt-4o-mini", "--stamp"],
+    ["run", "cafe-chat-page", "--live", "openai:gpt-6-luna"],
+    ["check", "cafe-chat-page", "--live", "openai:gpt-6-luna", "--stamp"],
   ]) {
     const { io, text } = captureIo({ spawn, env: { OPENAI_API_KEY: "" } });
     process.chdir(previousCwd);
     expect(await hubCommand(args, io), args[0]).toBe(2);
-    expect(text(), args[0]).toBe(`${denied("openai:gpt-4o-mini")}\n`);
+    expect(text(), args[0]).toBe(`${denied("openai:gpt-6-luna")}\n`);
   }
   expect(calls).toEqual([]);
 });
@@ -594,7 +623,7 @@ describe("the shared check", () => {
     return modelRefusal({}, model, provider) !== undefined;
   };
 
-  it("knows a provider by each of its names, in a rule and in the choice", () => {
+  it("knows a provider by each of its names in a choice and in a denylist rule, by its own id in an allowlist rule", () => {
     for (const rule of ["gemini:*", "gemini/*", "google:*", "google/gemini-3*"]) {
       for (const provider of ["google", "gemini", "Gemini"])
         expect(
@@ -602,19 +631,59 @@ describe("the shared check", () => {
           `${rule} on ${provider}`,
         ).toBe(true);
       expect(refuses({ denylist: [rule] }, "gemini:gemini-3.5-flash"), rule).toBe(true);
-      expect(refuses({ allowlist: [rule] }, "gemini-3.5-flash", "google"), rule).toBe(false);
+      for (const provider of ["google", "gemini"])
+        expect(refuses({ allowlist: [rule] }, "gemini-3.5-flash", provider), rule).toBe(
+          rule.startsWith("gemini"),
+        );
     }
     expect(refuses({ denylist: ["fireworks:*"] }, "fireworks-ai:accounts/x/models/y")).toBe(true);
     expect(refuses({ denylist: ["togetherai/meta-llama/*"] }, "meta-llama/x", "together")).toBe(
       true,
     );
-    expect(refuses({ allowlist: ["claude:*"] }, "claude-opus-5-5", "anthropic")).toBe(false);
+    expect(refuses({ allowlist: ["anthropic:*"] }, "claude-opus-5-5", "claude")).toBe(false);
   });
 
   it("does not take a model's own vendor prefix for the provider it runs on", () => {
     expect(refuses({ denylist: ["openai:*"] }, "gpt-5", "openrouter")).toBe(false);
     expect(refuses({ allowlist: ["gpt*"] }, "claude-opus-5-5", "openai")).toBe(true); // `gpt` is also a name of openai
     expect(refuses({ denylist: ["openai/gpt-5"] }, "openai/gpt-5", "openrouter")).toBe(true); // the rule is that model's id there
+  });
+
+  it("applies a rule for a whole vendor only where that vendor can get the request", () => {
+    const open = "openai/gpt-oss-120b";
+    // Its own servers: no model there is the vendor's service.
+    for (const provider of ["groq", "together", "nvidia", "lmstudio"])
+      for (const model of [open, "openai/gpt-4o"])
+        expect(refuses({ denylist: ["openai:*"] }, model, provider), provider).toBe(false);
+    // These may pass a request on, but OpenAI has no `gpt-oss` in its own service.
+    for (const provider of ["deepinfra", "huggingface", "somebodys-own"]) {
+      expect(refuses({ denylist: ["openai:*"] }, open, provider), provider).toBe(false);
+      expect(refuses({ denylist: ["openai:*"] }, "openai/gpt-4o", provider), provider).toBe(true);
+      const kimi = "moonshotai/Kimi-K3.1-Pro";
+      expect(refuses({ denylist: ["moonshotai:*"] }, kimi, provider), provider).toBe(true);
+      expect(refuses({ denylist: ["openai:*"] }, kimi, provider), provider).toBe(false);
+    }
+    for (const provider of ["openrouter", "gateway", "future-agi", "openai"])
+      for (const model of [open, "openai/gpt-4o"])
+        expect(refuses({ denylist: ["openai:*"] }, model, provider), provider).toBe(true);
+    for (const provider of ["groq", "lmstudio", "deepinfra", "somebodys-own", "openrouter"])
+      for (const rule of ["openai/*", "*gpt-oss*", open, "openai:gpt-oss*", `${provider}:*`])
+        expect(refuses({ denylist: [rule] }, open, provider), `${rule} on ${provider}`).toBe(true);
+  });
+
+  it("says which rule for a whole vendor refused another provider's model, and the way out", () => {
+    policy({ models: { denylist: ["corp-*", "openai:*"] } });
+    expect(modelRefusal({}, "openai/gpt-4o", "deepinfra")).toBe(
+      `${denied("openai/gpt-4o")} The rule "openai:*" covers it because deepinfra can pass the request on to openai. To permit it, an administrator replaces that rule with rules for the models meant ("openai:<model>").`,
+    );
+    expect(modelRefusal({}, "gpt-4o", "openai")).toBe(denied("gpt-4o"));
+    policy({ models: { denylist: ["openai:gpt-5*"] } }); // the way out
+    expect(modelRefusal({}, "openai/gpt-4o", "deepinfra")).toBeUndefined();
+    expect(modelRefusal({}, "openai/gpt-5.5", "deepinfra")).toBe(denied("openai/gpt-5.5"));
+    policy({ models: { denylist: ["google:*"] } });
+    expect(modelRefusal({}, "google/gemini-3.5-flash", "vertex")).toBe(
+      denied("google/gemini-3.5-flash"),
+    );
   });
 
   it("asks about the model a resolver chose, on the backend that was named or implied", () => {
@@ -655,6 +724,25 @@ describe("the shared check", () => {
     expect(backendRefusalExitCode(new ModelPolicyRefusedError("x"))).toBe(2);
   });
 
+  it("says where a broken settings file goes wrong and repeats nothing from it", () => {
+    const file = path.join(root, "managed-settings.json");
+    const value = ["not", "for", "a", "log"].join("-");
+    for (const [text, where] of [
+      [`{"note": ${value}}`, "invalid JSON syntax at position 9 (line 1 column 10)"],
+      [`{\n  "note": "x" ${value}\n}`, "invalid JSON syntax at position 16 (line 2 column 15)"],
+      [`${value}`, "invalid JSON syntax at position 0 (line 1 column 1)"],
+      ["{", "unexpected end of JSON input"],
+      ["", "unexpected end of JSON input: the file is empty"],
+    ] as const) {
+      policy(text);
+      const refusal = modelRefusal(env, "m", "openai") ?? "";
+      expect(refusal).toContain(`Failed to load managed settings at "${file}": ${where}`);
+      expect(loadManagedSettings(env).errors.join()).toContain(where);
+      for (let at = 0; at + 4 <= value.length; at += 1)
+        expect(refusal.replaceAll(root, "")).not.toContain(value.slice(at, at + 4));
+    }
+  });
+
   it("gives the /model picker the same words as the commands", () => {
     policy(UNREADABLE);
     expect(
@@ -665,6 +753,69 @@ describe("the shared check", () => {
       allowed: false,
       reason: denied("gpt-blocked"),
     });
+    // A provider the person added as `claude`: a rule for Anthropic is not about it.
+    const [row] =
+      (policy({ models: { allowlist: ["anthropic/*"] } }), modelRowsForVendor("claude", "m1"));
+    expect(row).toMatchObject({ id: "m1", managedPolicyReason: expect.stringContaining('"m1"') });
+    policy({ models: { allowlist: ["claude/*"] } });
+    expect(modelRowsForVendor("claude", "m1")[0]?.managedPolicyReason).toBeUndefined();
+  });
+});
+
+describe("a model typed by a shorthand", () => {
+  const judge = (models: object) => {
+    policy({ models });
+    return resolvedModelRefusal(
+      {},
+      { provider: { id: "corp" }, model: "real-model" },
+      { backend: "corp", model: "short" },
+    );
+  };
+
+  it("is refused by a deny rule for the name typed and by one for the model sent", () => {
+    expect(judge({ denylist: ["short"] })).toMatch(/"short" .*managed policy/u);
+    expect(judge({ denylist: ["corp:short"] })).toMatch(/managed policy/u);
+    expect(judge({ denylist: ["real-*"] })).toBe(denied("real-model"));
+    expect(judge({ denylist: ["other"] })).toBeUndefined();
+  });
+
+  it("is allowed only by a rule for the model sent", () => {
+    expect(judge({ allowlist: ["short"] })).toMatch(/managed policy/u);
+    expect(judge({ allowlist: ["real-model"] })).toBeUndefined();
+  });
+
+  it("is allowed by either name when the short name is Omega's own", () => {
+    const run = (
+      models: { readonly allowlist?: string[]; readonly denylist?: string[] },
+      backend: string,
+      model: string,
+      sent: string,
+    ) => {
+      policy({ models });
+      return resolvedModelRefusal({}, { provider: { id: "x" }, model: sent }, { backend, model });
+    };
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const rule of ["sonnet", "anthropic:sonnet", "anthropic/sonnet", full]) {
+      expect(run({ allowlist: [rule] }, "anthropic", "sonnet", full), rule).toBeUndefined();
+      // For Claude Code a rule for the full ID does not permit the short name, as in 1.9.0.
+      const refusal = run({ allowlist: [rule] }, "claude-code", "sonnet", "sonnet");
+      // A rule for the vendor is about its own service.
+      if (rule !== "sonnet") expect(refusal, rule).toMatch(/allowed/u);
+      else expect(refusal, rule).toBeUndefined();
+      expect(run({ denylist: [rule] }, "anthropic", "sonnet", full), rule).toMatch(/denylist/u);
+      expect(run({ denylist: [rule] }, "claude-code", "sonnet", "sonnet"), rule).toMatch(
+        /denylist/u,
+      );
+    }
+    expect(run({ allowlist: ["opus"] }, "claude-code", "sonnet", "sonnet")).toMatch(/allowed/u);
+    expect(
+      run({ allowlist: ["sonnet"], denylist: [full] }, "claude-code", "sonnet", "sonnet"),
+    ).toMatch(/denylist/u);
+    // The same word is no short name of Omega's when it stands for another model, or at another provider.
+    expect(run({ allowlist: ["sonnet"] }, "anthropic", "sonnet", "claude-opus-5-5")).toMatch(
+      /allowed/u,
+    );
+    expect(run({ allowlist: ["sonnet"] }, "corp", "sonnet", full)).toMatch(/allowed/u);
   });
 });
 

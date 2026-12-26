@@ -2,15 +2,20 @@
 // `omega serve --memory-store <path>`. The chat's remember tool writes Lisbon, recall answers its id, and remember with
 // `replaces` writes Porto; the records answer keeps both, the older with `supersededBy` and the newer with `supersedes`.
 // Deterministic fixture: the real chat tools on a sealed FileMemoryStore, real HTTP. Synthetic data only.
-import { cpSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileMemoryStore, type JsonObject } from "@omega/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
 import { serveCommand } from "./serve-command.js";
 
+// The server notes its first start in the Omega home, so the tests have their own.
+const omegaHome = mkdtempSync(path.join(tmpdir(), "omega-serve-memory-replaced-"));
+beforeAll(() => { vi.stubEnv("OMEGA_HOME", omegaHome); });
+afterAll(() => { vi.unstubAllEnvs(); rmSync(omegaHome, { recursive: true, force: true }); });
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
 
 function freePort(): Promise<number> {

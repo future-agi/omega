@@ -16,7 +16,8 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { chatFailedTurnOf } from "../session-controls.js";
+import { answerCaveatOf } from "../answer-caveat.js";
+import { chatFailedTurnOf, failedTurnCard } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -25,15 +26,42 @@ const STEERING_HEADER_EXACT = new Set([
   "[context budget guard]",
   "[source-diversity check]",
   "[automatic continuation context]",
+  "[unfinished turn]",
   "[verified-answer retry]",
   "[response scope audit]",
   "[execution result reconciliation]",
   "[computed result fidelity guard]",
   "[candidate verification]",
+  "[candidate resolution receipt boundary]",
+  "[answer contract audit]",
+  "[answer contract before execution]",
+  "[browser aggregate entity-identity guard]",
+  "[browser aggregate evidence requirement]",
+  "[browser aggregate evidence requirement — no aggregatable table on this page]",
+  "[browser aggregate provenance conflict]",
+  "[browser aggregate requirement released — this page has no aggregatable table]",
+  "[browser complete aggregate scope guard]",
+  "[browser completion continuation]",
+  "[browser completion critic: escalation]",
+  "[browser completion critic: progress guard]",
+  "[browser dashboard scope guard]",
+  "[browser full-history scope guard]",
+  "[browser semantic loop guard]",
+  "[browser semantic loop guard: escalation]",
+  "[browser table aggregate scope guard]",
+  "[browser windowed aggregate scope guard]",
+  "[implementation completion continuation]",
+  "[implementation completion critic: escalation]",
+  "[implementation completion critic: progress guard]",
+  "[implementation completion gate]",
+  "[implementation progress guard]",
+  "[implementation progress guard: escalation]",
+  "[implementation verification gate]",
+  "[structured-row deadline audit]",
+  "[structured-row evidence check]",
+  "[structured-row mapping check]",
+  "[structured-row retrieval progress]",
 ]);
-
-/** Families whose producers vary the header tail (`[implementation progress guard: escalation]`). */
-const STEERING_HEADER_FAMILY = /^\[(?:implementation|browser|structured-row|answer contract|candidate resolution) [^\]\n]*\]/u;
 
 /** True for a controller instruction to the model that was stored as a user row. */
 export function isRuntimeSteeringText(text: string): boolean {
@@ -41,7 +69,7 @@ export function isRuntimeSteeringText(text: string): boolean {
   if (!head.startsWith("[")) return false;
   const close = head.indexOf("]");
   if (close < 0) return false;
-  return STEERING_HEADER_EXACT.has(head.slice(0, close + 1)) || STEERING_HEADER_FAMILY.test(head);
+  return STEERING_HEADER_EXACT.has(head.slice(0, close + 1));
 }
 
 function isCompactionSummary(text: string): boolean {
@@ -85,7 +113,16 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
-    out.push({ id, role: message.role, text: message.content, ...(failedTurn !== undefined ? { failedTurn } : {}) });
+    if (failedTurn !== undefined) {
+      // As in the live chat: the reply so far is the assistant's, the failure is a card and not an answer.
+      const partial = message.content.includes(failedTurn.partialText) ? failedTurn.partialText : "";
+      if (partial.length > 0) out.push({ id: `${id}-partial`, role: message.role, text: partial });
+      out.push({ id, role: "system", text: failedTurnCard(failedTurn), failedTurn });
+      return;
+    }
+    out.push({ id, role: message.role, text: message.content });
+    const caveat = answerCaveatOf(message);
+    if (caveat !== undefined) out.push({ id: `${id}-caveat`, role: "system", text: caveat });
   });
   return out;
 }

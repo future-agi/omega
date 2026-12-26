@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { OtelEgressSink, toOtlpWireId } from "./otel-egress.js";
 import { toOtelSpans, type OtlpSpan } from "./otel-export.js";
+import { traceRunSpanId } from "./otel-genai-spans.js";
 import { InMemoryTraceSink, toOpenTelemetryGenAISpans } from "./tracing.js";
 import { agent, agentStep, createOmega, defineWorkflow, inputStep, mapStep, outputStep, subworkflowStep } from "./framework.js";
 import { functionModel } from "./testing/scripted-model.js";
@@ -63,7 +64,7 @@ describe("inbound W3C trace parenting", () => {
     expect(encoded.find((span) => span.name === "invoke_agent fixture")?.parentSpanId).toBe(PARENT);
   });
 
-  it("parents tool-only workflow top spans to the caller instead of a missing local root", () => {
+  it("parents a tool-only workflow's top span to the caller and its other spans to that top span", () => {
     const events = [
       event("start", "workflow.started", { workflowId: "fixture", traceParent: remote }),
       event("tool", "tool.started", { name: "fixture", callId: "c" }),
@@ -71,8 +72,8 @@ describe("inbound W3C trace parenting", () => {
       event("checkpoint", "workflow.checkpointed"), event("end", "workflow.finished")
     ];
     const spans: Span[] = toOtelSpans(events);
-    expect(spans.map((span) => span.name)).toEqual(["execute_tool fixture", "workflow.checkpointed"]);
-    for (const span of spans) expect(span).toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
+    expect(spans.map((span) => span.name)).toEqual(["invoke_workflow fixture", "execute_tool fixture", "workflow.checkpointed"]);
+    for (const span of spans) expect(span).toMatchObject({ traceId: TRACE, parentSpanId: span === spans[0] ? PARENT : spans[0]!.spanId, traceState: STATE });
   });
 
   it("CONTROL: pins the parentless agent mapping when no remote context exists", () => {
@@ -96,7 +97,9 @@ describe("inbound W3C trace parenting", () => {
     expect(run.traceId).toBe(TRACE);
     const starts = trace.events.filter((entry) => entry.kind === "workflow.started" || entry.kind === "run.started");
     expect(starts).toHaveLength(2);
-    for (const start of starts) expect(start).toMatchObject({ traceId: TRACE, data: { traceParent: options.traceParent } });
+    // The agent step's parent is the workflow run's own span, in the caller's trace and with its flags.
+    expect(starts[0]).toMatchObject({ kind: "workflow.started", traceId: TRACE, data: { traceParent: options.traceParent } });
+    expect(starts[1]).toMatchObject({ kind: "run.started", traceId: TRACE, data: { traceParent: { ...options.traceParent, spanId: toOtlpWireId(traceRunSpanId(run.id), 16) } } });
     expect(trace.events.every((entry) => entry.traceId === TRACE)).toBe(true);
   });
 
@@ -203,7 +206,9 @@ describe("inbound W3C trace parenting", () => {
       for (const span of spans) {
         if (span.parentSpanId === undefined || !localIds.has(span.parentSpanId)) expect(span.parentSpanId).toBe(PARENT);
       }
-      for (const root of roots) expect(root.parentSpanId).toBe(PARENT);
+      const workflows = new Map(spans.filter((span) => span.name.startsWith("invoke_workflow")).map((span) => [span.spanId, span]));
+      expect([...workflows.values()].filter((span) => span.parentSpanId === PARENT).map((span) => span.name)).toEqual(["invoke_workflow outer"]);
+      for (const root of roots) expect(workflows.get(root.parentSpanId!)?.name).toBe("invoke_workflow child");
       for (const chat of chats) {
         expect(chat.parentSpanId).not.toBe(PARENT);
         expect(rootIds.has(chat.parentSpanId!)).toBe(true);
@@ -238,8 +243,10 @@ describe("inbound W3C trace parenting", () => {
       sink.record(event("finished", "workflow.finished", {}, "w"));
       await sink.flush();
       const spans = bodies.flatMap(spansOf);
+      const top = spans.find((span) => span.name === "invoke_workflow fixture");
+      expect(top).toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
       expect(spans.find((span) => span.name === "workflow.checkpointed"))
-        .toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
+        .toMatchObject({ traceId: TRACE, parentSpanId: top!.spanId, traceState: STATE });
       expect(spans.find((span) => span.name === "invoke_agent fixture")?.parentSpanId).toBe(PARENT);
     } finally { sink.close(); }
   });

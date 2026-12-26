@@ -1,3 +1,4 @@
+import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import type { WithControlPrompt } from "./terminal-io.js";
 import type { K1DisplayCarrier } from "./decision-surface-envelope.js";
 import type {
@@ -44,6 +45,10 @@ export interface ChatCommandIo {
    * command instead, or nothing.
    */
   readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
+  /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
+  readonly firstMessage?: string;
+  /** `--resume <words>` was typed: the words name a saved chat, also at a terminal, and are never a prompt. */
+  readonly resumeNamed?: boolean;
   readonly isTty?: boolean;
   /**
    * Whether a person types stdin at a terminal. Unset: `process.stdin.isTTY` when `stdin` is not injected, else `isTty`.
@@ -51,6 +56,8 @@ export interface ChatCommandIo {
    * script on stdin under a terminal on stdout is such a run.
    */
   readonly stdinIsTty?: boolean;
+  /** The full-screen chat hands on a line its person typed: not a script, although the stdin of this run is one. */
+  readonly personTyped?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
   /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
@@ -84,6 +91,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** The tool calls allowed with "session", shared with `/clear` and `/approve`. Absent: the gate keeps its own. */
+  readonly sessionToolApprovals?: import("./session-tool-approvals.js").SessionToolApprovals;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
   /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
@@ -113,14 +122,17 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * or matches a durable "always" rule for it: lanes deliberately do not consult those rules.
    */
   readonly origin?: string;
+  /** The id of the background task that asks, such as `bg-1`: Ctrl-C at its card stops that task. */
+  readonly backgroundTask?: string;
   /**
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
    * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
-   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token;
+   * `team-tool` = a call, or the first tests, of a tool the team wrote (`command` is its name and arguments).
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route" | "team-tool";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** Exact edit bytes used by an optional editor approval surface; never rendered or persisted. */
@@ -157,7 +169,7 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string; /** The folder is not trusted, so the card offers only "once" and says so (`ASKED_FOR_LACK_OF_TRUST`). */ readonly askedForLackOfTrust?: boolean; /** Set when the command runs in the background: how long it may run (background-shell-approval.ts). */ readonly backgroundLimitMs?: number;
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */
@@ -177,6 +189,8 @@ export interface ChatToolResultRecord {
   readonly name: ToolName;
   readonly ok: boolean;
   readonly summary: string;
+  /** A finished shell command's exit code. `ok` says the command ran, not that it exited 0. */
+  readonly exitCode?: number;
   readonly error?: string;
   /** A refusal with a stable code (directory trust withheld a project skill from `load_skill`). */
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
@@ -258,8 +272,14 @@ export interface ChatResumeRecord {
   readonly uncountedSummaries?: number;
   /** The restored turns that ended in a failure instead of an answer; present only when there is one. */
   readonly failedTurns?: number;
-  /** Why the last turn failed; present only when it did. */
+  /** The restored turns that hold a question and no reply to it; present only when there is one. */
+  readonly unansweredTurns?: number;
+  /** Why the last turn failed, as the chat words it; present only when it did, empty when the reason is not a known one. */
   readonly lastFailure?: string;
+  /** The transcript ends in a message with no saved answer: the chat closed or the turn stopped first. */
+  readonly lastMessageUnanswered?: true;
+  /** The provider and model the session's last message went to, when this chat runs on another one. */
+  readonly previousRoute?: { readonly provider: string; readonly model: string };
   readonly durableRunId: string;
 }
 
@@ -298,6 +318,8 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** Why the turn ended without an answer, when no error ended it. */
+  readonly noAnswer?: Pick<TurnWithoutAnswer, "kind" | "detail" | "fix">;
   /** The session this turn belongs to: `omega chat --session <id>` continues it. */
   readonly sessionId?: string;
   readonly completionFileCheck?: {
@@ -334,6 +356,8 @@ export interface ChatTurnRecord {
   readonly verifyGate?: RunOutput["verifyGate"];
   /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
   readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
+  /** What the last deep verification check of a one-shot run said (`verdict`, and what failed): present only when one ran. */
+  readonly contractVerification?: JsonObject[string];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */
@@ -344,13 +368,33 @@ export interface ChatTurnRecord {
   readonly sessionWarning?: string;
 }
 
-export interface ChatEditDelta {
+/** One file of a change /undo can take back. Null is no file. */
+export interface ChatEditSide {
+  /** As the tool was given it. */
   readonly path: string;
+  /** The file it stood for then, with links followed. A link can lead elsewhere by the time of /undo. */
+  readonly real?: string;
   readonly before: string | null;
-  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
-  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
-  readonly beforeUnknown?: true;
-  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8, or sent as base64). */
+  readonly after: string | null;
+  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8). */
   readonly beforeBytes?: Uint8Array;
   readonly afterBytes?: Uint8Array;
+  readonly beforeMode?: number;
+  readonly afterMode?: number;
+}
+
+/** A change one of Omega's file tools, or a command such as /save, made (edit-history-recorder.ts). */
+export interface ChatEditDelta extends ChatEditSide {
+  /** The place a moved file went to. */
+  readonly also?: ChatEditSide;
+  /** Why /undo cannot take it back. `before` and `after` are null then and say nothing. */
+  readonly cannotUndo?: string;
+  /** Why something else may have a part in it. /undo then changes nothing without --force. */
+  readonly doubt?: string;
+  readonly reply?: ChatEditReply;
+}
+
+/** The answer of the chat a change belongs to: one object for each. `turn` counts from 1, for /rewind. */
+export interface ChatEditReply {
+  readonly turn: number;
 }

@@ -4,12 +4,25 @@
 // (real value), marked mediaUnavailable — never a fake clip, never a hard fail. Content-addressed.
 
 import type { ModelRequest, ContentPart } from "../../../types.js";
+import {
+  BUSINESS_RULE,
+  EXAMPLE_RULE,
+  FACTS_RULE,
+  factsTitle,
+  factsTurn,
+  normalizeFacts,
+  notesHtml,
+  readFacts,
+  type DeliverableFacts,
+  type DeliverableFactsInput
+} from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { DeliverableError } from "../errors.js";
+import { fileSlug } from "../file-name.js";
 
 export const AUDIO_SPEC_VERSION = "omega-audio-spec/v1" as const;
 
-export interface AudioSpec {
+export interface AudioSpec extends DeliverableFacts {
   readonly version: typeof AUDIO_SPEC_VERSION;
   readonly title: string;
   readonly brief: string;
@@ -28,7 +41,7 @@ export const audioGenerator: DeliverableGenerator<AudioSpec> = {
   kind: "audio",
 
   async generate(input, deps): Promise<{ title: string; spec: AudioSpec }> {
-    const plan = await generatePlan(deps.gemini, input.prompt);
+    const plan = await generatePlan(deps.gemini, input.prompt, readFacts(input.options));
     let clip: AudioSpec["clip"];
     let mediaUnavailable = true;
     if (deps.audio !== undefined) {
@@ -52,7 +65,8 @@ export const audioGenerator: DeliverableGenerator<AudioSpec> = {
       direction: plan.direction,
       ...(plan.voice !== undefined ? { voice: plan.voice } : {}),
       ...(clip !== undefined ? { clip } : {}),
-      metadata: { prompt: input.prompt, generator: "omega-audio/v1", ...(mediaUnavailable ? { mediaUnavailable: true } : {}) }
+      metadata: { prompt: input.prompt, generator: "omega-audio/v1", ...(mediaUnavailable ? { mediaUnavailable: true } : {}) },
+      ...plan.facts
     };
     return { title: plan.title, spec };
   },
@@ -65,14 +79,15 @@ export const audioGenerator: DeliverableGenerator<AudioSpec> = {
     if (format === "mp3" || format === "audio") {
       if (spec.clip === undefined) throw new DeliverableError("unsupported_format", "No rendered audio to export (this deliverable has no generated media).");
       const base64 = spec.clip.dataUri.slice(spec.clip.dataUri.indexOf(",") + 1);
-      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.clip.mime, filename: `${slug(spec.title)}.mp3` };
+      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.clip.mime, filename: `${fileSlug(spec.title, "audio")}.mp3` };
     }
-    if (format === "html") return { bytes: new TextEncoder().encode(renderAudioHtml(spec)), mime: "text/html", filename: `${slug(spec.title)}.html` };
+    if (format === "html") return { bytes: new TextEncoder().encode(renderAudioHtml(spec)), mime: "text/html", filename: `${fileSlug(spec.title, "audio")}.html` };
     throw new DeliverableError("unsupported_format", `Audio export supports "mp3" and "html", not "${format}".`);
   }
 };
 
 interface AudioPlan {
+  readonly facts: DeliverableFacts;
   readonly title: string;
   readonly mode: "speech" | "music";
   readonly script: string;
@@ -80,29 +95,30 @@ interface AudioPlan {
   readonly voice?: string;
 }
 
-async function generatePlan(gemini: GeminiPort, brief: string): Promise<AudioPlan> {
+async function generatePlan(gemini: GeminiPort, brief: string, input: DeliverableFactsInput): Promise<AudioPlan> {
   const request: ModelRequest = {
     agent: { id: "audio-plan", instructions: "" } as ModelRequest["agent"],
     messages: [
-      { role: "system", content: "You are an audio producer. For the brief, return ONLY JSON: { \"title\": string, \"mode\": \"speech\"|\"music\", \"script\": string (the narration OR a description of the music), \"direction\": string (voice/tone/pace or instrumentation/mood — a self-contained audio-generation prompt), \"voice\": string (optional) }. No prose, no code fences." },
-      { role: "user", content: `Audio brief: ${brief}` }
+      { role: "system", content: "You are an audio producer. For the brief, return ONLY JSON: { \"title\": string, \"mode\": \"speech\"|\"music\", \"script\": string (the narration OR a description of the music), \"direction\": string (voice/tone/pace or instrumentation/mood — a self-contained audio-generation prompt), \"voice\": string (optional) }. No prose, no code fences.\n\n" + [FACTS_RULE, BUSINESS_RULE, EXAMPLE_RULE].join("\n") },
+      { role: "user", content: [`Audio brief: ${brief}`, ...factsTurn(input)].join("\n") }
     ],
     tools: [],
     modalities: ["text"],
     temperature: 0.7
   };
   const response = await gemini.generate(request);
-  return normalize(extractJson(contentToText(response.content)), brief);
+  return normalize(extractJson(contentToText(response.content)), brief, input);
 }
 
-function normalize(raw: unknown, brief: string): AudioPlan {
+function normalize(raw: unknown, brief: string, input: DeliverableFactsInput): AudioPlan {
   const obj = isRecord(raw) ? raw : {};
   const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : deriveTitle(brief);
   const mode = obj.mode === "music" ? "music" : "speech";
   const script = typeof obj.script === "string" ? obj.script.trim() : "";
   const direction = typeof obj.direction === "string" && obj.direction.trim() ? obj.direction.trim() : `Clear, professional ${mode} for: ${brief}`;
   const voice = typeof obj.voice === "string" && obj.voice.trim() ? obj.voice.trim() : undefined;
-  return { title, mode, script, direction, ...(voice !== undefined ? { voice } : {}) };
+  const facts = normalizeFacts(obj, input);
+  return { title: factsTitle(title, facts), mode, script, direction, ...(voice !== undefined ? { voice } : {}), facts };
 }
 
 function renderAudioHtml(spec: AudioSpec): string {
@@ -115,15 +131,15 @@ function renderAudioHtml(spec: AudioSpec): string {
 .kick{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}h1{font-size:32px;margin:6px 0 8px}
 .dir{color:var(--dim);margin:2px 0 18px}.script{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:18px;color:var(--dim)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:20px 24px;color:var(--dim)}
-</style></head><body><div class="wrap"><div class="kick">Audio · ${escapeHtml(spec.mode)}</div><h1>${escapeHtml(spec.title)}</h1>
+</style></head><body><div class="wrap"><div class="kick">Audio · ${escapeHtml(spec.mode)}</div><h1>${escapeHtml(spec.title)}</h1>${notesHtml(spec)}
 <p class="dir">${escapeHtml(spec.direction)}${spec.voice ? ` · voice: ${escapeHtml(spec.voice)}` : ""}</p>${player}
 ${spec.script ? `<div class="script">${escapeHtml(spec.script)}</div>` : ""}</div></body></html>`;
 }
 
 function extractJson(text: string): unknown { const s = text.indexOf("{"), e = text.lastIndexOf("}"); if (s === -1 || e < s) return {}; try { return JSON.parse(text.slice(s, e + 1)); } catch { return {}; } }
 function contentToText(content: string | ContentPart[]): string { return typeof content === "string" ? content : content.map((p) => (p.type === "text" ? p.text : "")).join(""); }
-function deriveTitle(brief: string): string { const t = brief.trim().replace(/\s+/g, " "); return t.length > 60 ? `${t.slice(0, 57)}…` : t || "Audio"; }
-function slug(title: string): string { return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "audio"; }
+function deriveTitle(brief: string): string { const t = brief.trim().replace(/\s+/g, " "); return t.length > 60 ? `${textStart(t, 57)}…` : t || "Audio"; }
 function isRecord(v: unknown): v is Record<string, unknown> { return v !== null && typeof v === "object" && !Array.isArray(v); }
 function escapeHtml(s: string): string { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(s: string): string { return escapeHtml(s).replace(/"/g, "&quot;"); }
+import { textStart } from "../../../society-text-cut.js";

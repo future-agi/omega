@@ -685,7 +685,7 @@ class DeploymentClientTests(unittest.TestCase):
         logger = "omega_client.deployments"
         with tempfile.TemporaryDirectory() as root:
             Path(root, "agent.py").write_text("print('hi')\n")
-            server = self.fixture([json_reply(self.created(), 201)] * 3)
+            server = self.fixture([json_reply(self.created(), 201)] * 4)
             with self.assertNoLogs(logger):
                 self.client(server).create_from_directory("fixture", root)
             Path(root, "dist").mkdir()
@@ -694,12 +694,18 @@ class DeploymentClientTests(unittest.TestCase):
                 self.client(server).create_from_directory("fixture", root)
             self.assertEqual([record.getMessage() for record in logs.records],
                              ['Left out of the bundle: ".env" (secret), "dist/" (local-state)'])
+            bundle_module = importlib.import_module("omega_client.bundle")
+            Path(root, "a.tgz").write_bytes(bundle_module.bundle_project(root).archive)
+            with self.assertLogs(logger, "WARNING") as logs:
+                self.client(server).create_from_directory("fixture", root)
+            self.assertTrue(logs.records[0].getMessage().endswith('"a.tgz" (earlier bundle; allow_secret_files sends it), "dist/" (local-state)'), logs.output)
+            Path(root, "a.tgz").unlink()
             for index in range(20):
                 Path(root, f"{index:02}.pem").write_text("1\n")
             with self.assertLogs(logger, "WARNING") as logs:
                 self.client(server).create_from_directory("fixture", root)
             self.assertTrue(logs.records[0].getMessage().endswith('"18.pem" (secret), and 2 more'), logs.output)
-        self.assertEqual(len(server.calls), 3)
+        self.assertEqual(len(server.calls), 4)
 
     def test_create_from_directory_refuses_a_secret_before_any_request(self):
         import tempfile

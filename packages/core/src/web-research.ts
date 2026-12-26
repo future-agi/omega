@@ -247,7 +247,7 @@ export function createBraveSearchPort(options: {
     throw new Error("createBraveSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.search.brave.com/res/v1/web/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "brave-search",
     async search(query, opts) {
@@ -298,7 +298,7 @@ export function createParallelSearchPort(options: {
     throw new Error("createParallelSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.parallel.ai/v1/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "parallel-search",
     async search(query, opts) {
@@ -326,7 +326,7 @@ export function createParallelSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: excerpts.map((e) => String(e)).join("\n").slice(0, 2_000),
+          snippet: textStart(excerpts.map((e) => String(e)).join("\n"), 2_000),
           ...(publishDate !== undefined ? { age: publishDate } : {})
         };
       }), count);
@@ -350,7 +350,7 @@ export function createFirecrawlSearchPort(options: {
     throw new Error("createFirecrawlSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.firecrawl.dev/v2/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "firecrawl-search",
     async search(query, opts) {
@@ -367,7 +367,7 @@ export function createFirecrawlSearchPort(options: {
       return linkedResults(results.map((r) => ({
         title: String(r["title"] ?? ""),
         url: String(r["url"] ?? ""),
-        snippet: String(r["description"] ?? "").slice(0, 2_000),
+        snippet: textStart(String(r["description"] ?? ""), 2_000),
       })), count);
     }
   };
@@ -389,7 +389,7 @@ export function createExaSearchPort(options: {
     throw new Error("createExaSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.exa.ai/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "exa-search",
     async search(query, opts) {
@@ -408,7 +408,7 @@ export function createExaSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: String(r["text"] ?? r["summary"] ?? "").slice(0, 2_000),
+          snippet: textStart(String(r["text"] ?? r["summary"] ?? ""), 2_000),
           ...(published !== undefined ? { age: published } : {})
         };
       }), count);
@@ -432,7 +432,7 @@ export function createYouSearchPort(options: {
     throw new Error("createYouSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.ydc-index.io/v1/search";
-  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike), { what: "Web search" });
   return {
     id: "you-search",
     async search(query, opts) {
@@ -450,7 +450,7 @@ export function createYouSearchPort(options: {
         return {
           title: String(r["title"] ?? ""),
           url: String(r["url"] ?? ""),
-          snippet: (snippets.length > 0 ? snippets.map((s) => String(s)).join("\n") : String(r["description"] ?? "")).slice(0, 2_000),
+          snippet: textStart(snippets.length > 0 ? snippets.map((s) => String(s)).join("\n") : String(r["description"] ?? ""), 2_000),
         };
       }), count);
     }
@@ -650,6 +650,7 @@ export function createHttpWebFetchPort(options: {
     id: "http-fetch",
     async fetchPage(url, opts) {
       const maxChars = Math.max(200, Math.min(200_000, opts?.maxChars ?? 8000));
+      assertLocalOnlyUrl(url, "Reading web pages", environment);
       const requestSignal = webFetchPoolSignal(options, webRequestSignal(options.timeoutMs).signal);
       let responseUrl = url;
       let res: FetchLikeResponse;
@@ -733,7 +734,7 @@ export function createHttpWebFetchPort(options: {
       const page: WebPage = {
         url: responseUrl,
         title,
-        text: text.slice(0, maxChars),
+        text: textStart(text, maxChars),
         truncated: text.length > maxChars,
         retrievalPath: "programmatic",
         ...(contentType !== undefined ? { contentType } : {}),
@@ -1100,7 +1101,7 @@ function pdfTextPreview(
     const part = `${text.length > 0 ? "\n\n" : ""}[Page ${segment.unit.ordinal}]\n${segment.text}`;
     const remaining = maxChars - text.length;
     if (part.length > remaining) {
-      return { text: text + part.slice(0, Math.max(0, remaining)), truncated: true };
+      return { text: text + textStart(part, Math.max(0, remaining)), truncated: true };
     }
     text += part;
   }
@@ -1114,7 +1115,7 @@ function pdfTextPreview(
 const WEB_SEARCH_INPUT_SCHEMA: JsonObject = {
   type: "object",
   properties: {
-    query: { type: "string", description: "What to search for. Be specific; include exact error text, API names, versions." },
+    query: { type: "string", description: "Be specific: exact error text, API names, versions." },
     count: { type: "number", description: "Max results (1-20, default 5)." }
   },
   required: ["query"]
@@ -1161,12 +1162,12 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
   return {
     name: "web_search",
     description:
-      "Search the web for information you do not already have (errors, library docs, specs, related work). " +
-      "Use it the moment you are uncertain and the answer is not in context — do not guess from stale memory. " +
-      "Treat the ranked results as candidate pages, request enough candidates in one call, and read the best " +
-      "unvisited candidate before reformulating the same evidence need. " +
-      "Prefer this tool over opening a search-engine results page in the browser: google.com serves anti-bot " +
-      "walls to automated browsers, while this backend is built for programmatic access.",
+      "Search the web for what you do not already have (errors, library docs, specs, related work). " +
+      "Use it the moment you are uncertain and the answer is not in context; do not guess from stale memory. " +
+      "Results are ranked candidate pages: request enough in one call, and read the best " +
+      "unvisited one before reformulating. " +
+      "Use this, not a search engine's page in the browser: those answer automated browsers " +
+      "with anti-bot walls.",
     inputSchema: WEB_SEARCH_INPUT_SCHEMA,
     annotations: withBuiltInToolIdentity("web_search", {
       readOnly: true,
@@ -1216,12 +1217,12 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
 const WEB_FETCH_INPUT_SCHEMA: JsonObject = {
   type: "object",
   properties: {
-    url: { type: "string", description: "The URL to read." },
+    url: { type: "string" },
     query: {
       type: "object",
       description:
-        "Optional structured query parameters. Values are encoded exactly once; arrays become repeated keys. " +
-        "Use this instead of manually concatenating a parameterized API URL.",
+        "Query parameters, each value encoded exactly once; " +
+        "arrays become repeated keys.",
       additionalProperties: {
         oneOf: [
           { type: "string" },
@@ -1237,7 +1238,7 @@ const WEB_FETCH_INPUT_SCHEMA: JsonObject = {
         ],
       },
     },
-    maxChars: { type: "number", description: "Truncate the page text to this many characters (default 8000)." }
+    maxChars: { type: "number", description: "Longest page text returned (default 8000)." }
   },
   required: ["url"],
   additionalProperties: false,
@@ -1615,14 +1616,14 @@ export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOption
   return {
     name: "web_fetch",
     description:
-      "Fetch and read a web page or text-based PDF (after web_search picks a promising result, or for a known URL). " +
-      "Returns readable text, with page markers for PDFs, so you can extract the specific fact you were missing. If the page answers with " +
-      "an anti-bot wall instead of content, do not retry the same URL repeatedly. When a JavaScript shell, consent wall, or challenge is detected, " +
-      "the result includes a structured browser hint and automatically uses the interactive browser when this surface provides one. Treat search snippets only as routing metadata, " +
-      "then open one different candidate or source before using its content as evidence. web_fetch also saves the complete response in a " +
-      "content-addressed workspace artifact and returns its path (binary artifacts are base64 as labeled); analyze that file locally " +
-      "instead of fetching the same endpoint again. For parameterized APIs, pass the base URL plus the structured `query` object so the host " +
-      "encodes values exactly once and returns the effective request URL. Machine-readable API error documents fail closed even when their HTTP transport returned 200.",
+      "Read a web page or text-based PDF (a web_search result or a known URL) as text, " +
+      "with page markers for PDFs. If the page answers with " +
+      "an anti-bot wall, do not retry the same URL. For a JavaScript shell, consent wall or challenge " +
+      "the result has a browser hint, and the interactive browser is used by itself when there is one. Treat search snippets only as routing metadata: " +
+      "open one different candidate or source before using it as evidence. The complete response is also saved as a " +
+      "workspace file whose path is returned (binary as labeled base64): analyze that file " +
+      "instead of fetching again. For a parameterized API, pass the base URL plus the structured `query` object. " +
+      "An API error document counts as a failure even with HTTP 200.",
     inputSchema: WEB_FETCH_INPUT_SCHEMA,
     annotations: withBuiltInToolIdentity("web_fetch", {
       // The network operation is observational, but the durable artifact is a visible workspace write.
@@ -1876,3 +1877,5 @@ function watchWebFetchRequest(
   });
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

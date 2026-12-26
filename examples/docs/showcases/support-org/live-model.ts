@@ -32,7 +32,7 @@ const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/openai";
 export function liveProvider(env: NodeJS.ProcessEnv = process.env): ModelProvider {
   const spec = env.OMEGA_LIVE_MODEL;
   if (spec === undefined || !spec.includes(":")) {
-    throw new Error("Set OMEGA_LIVE_MODEL=<vendor:model>, for example openai:gpt-4o-mini.");
+    throw new Error("Set OMEGA_LIVE_MODEL=<vendor:model>, for example openai:gpt-6-luna.");
   }
   const vendor = spec.slice(0, spec.indexOf(":"));
   const model = spec.slice(spec.indexOf(":") + 1);

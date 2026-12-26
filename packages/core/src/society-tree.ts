@@ -40,6 +40,7 @@
 import { createSocietyDeadlineError } from "./society-deadline-error.js";
 import { assertManagedSocietyMemberRoute, currentManagedMemberTaskPin, ManagedSocietyMemberModelDenied } from "./managed-member-model-scope.js";
 import { createId } from "./id.js";
+import type { SocietyControlVerb } from "./harness-os/society/collaboration.js";
 import { steerRun, type RunSteerOutcome } from "./run-steer.js";
 import { ownField } from "./own-fields.js";
 import {
@@ -149,6 +150,45 @@ export type SocietyTreeEventKind =
 /** Actions the in-process control seam emits. */
 export type SocietyTreeControlAction = SocietyControlAction;
 
+export type { SocietyControlVerb };
+
+/** A remote control's answer: applied now, waiting for the member's worker, or no live member. */
+export type SocietyRemoteControlStatus = "delivered" | "queued" | "not_running";
+
+/** One verb for the hub (`/swarm/v1`) that owns a remote society's member leases. */
+export interface SocietyRemoteControlRequest {
+  readonly scope: "member" | "swarm";
+  readonly action: SocietyControlVerb;
+  /** The hub's member id: the subtask id the remote executor enqueued. */
+  readonly memberId?: string;
+  /** The member's node: subtask ids are only unique within their node. */
+  readonly nodeId?: string;
+  readonly note?: string;
+  readonly reason?: string;
+}
+
+/**
+ * Where a remote society's member verbs go. With it, the control still gates the local tree and also applies each
+ * verb to the member's hub lease, so a stop reaches the worker and a steer reaches the member's next input.
+ */
+export interface SocietyRemoteControl {
+  readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
+}
+
+/** Whether the hub holds a steer for a remote member until its worker next asks. */
+export interface SocietyRemoteSteerOutcome {
+  readonly status: "queued" | "not_running";
+  readonly runId: string;
+}
+
+/** What only a society whose members run behind a swarm hub can do with a member. */
+export interface SocietyRemoteMemberControl {
+  /** Leave a note at the hub for one member's next provider input. */
+  readonly steer: (taskId: string, note: string) => Promise<SocietyRemoteSteerOutcome>;
+  /** Run one member's work again under its same idempotency key. */
+  readonly retry: (taskId: string, reason?: string) => Promise<SocietyRemoteControlStatus>;
+}
+
 /**
  * Host-side controls for member boundaries and swarm admission. A member verb names one of the member's task ids (the
  * id its task events carry) and acts on that member: the same assignee in the same node, for its current and later
@@ -167,8 +207,13 @@ export interface SocietyTreeControl {
   readonly stop: (taskId: string, reason?: string) => boolean;
   /** Abort the whole tree using the existing run-level signal. */
   readonly stopAll: (reason?: string) => void;
-  /** Queue a note for one member's next provider input through its steer lane. */
+  /**
+   * Queue a note for one member's next provider input through its steer lane. A member on a swarm hub's worker does
+   * not run in this process, so for it the answer is `not_running`: use `remote.steer`.
+   */
   readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+  /** Set when the control was created with `remote`. */
+  readonly remote?: SocietyRemoteMemberControl;
   /** Return the admission reason while the swarm is held, if any. */
   readonly getWorkBlockReason: () => string | undefined;
 }
@@ -177,6 +222,7 @@ type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject:
 
 interface SocietyTreeControlState {
   readonly actor: string;
+  readonly remote?: SocietyRemoteControl;
   /** Paused member lanes (`laneOf`). */
   readonly paused: Set<string>;
   /** Stopped member lanes (`laneOf`) and why. */
@@ -258,11 +304,23 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     const task = state.active ? state.tasks.get(taskId) : undefined;
     return task === undefined ? undefined : laneOf(task);
   };
+  // A remote society applies each verb at the hub too. A refused or failed hub call changes nothing there, and the
+  // hub's own board shows only what it applied, so the local verb never waits on the network.
+  const remote = (request: SocietyRemoteControlRequest): Promise<SocietyRemoteControlStatus> =>
+    state.remote === undefined
+      ? Promise.resolve("not_running")
+      : state.remote.control(request).catch((): SocietyRemoteControlStatus => "not_running");
+  const remoteMember = (taskId: string, action: SocietyControlVerb, extra: { readonly note?: string; readonly reason?: string } = {}): Promise<SocietyRemoteControlStatus> => {
+    const task = state.active ? state.tasks.get(taskId) : undefined;
+    if (task === undefined || state.remote === undefined) return Promise.resolve("not_running");
+    return remote({ scope: "member", action, memberId: task.subtaskId, nodeId: task.nodeId, ...extra });
+  };
   const pause = (taskId: string, reason?: string): boolean => {
     const lane = laneFor(taskId);
     if (lane === undefined) return false;
     state.paused.add(lane);
     emit("paused", "member", taskId, reason);
+    void remoteMember(taskId, "pause", reason === undefined ? {} : { reason });
     return true;
   };
   const resume = (taskId: string, reason?: string): boolean => {
@@ -271,22 +329,27 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     state.paused.delete(lane);
     resolveLaneWaiters(state, lane);
     emit("resumed", "member", taskId, reason);
+    void remoteMember(taskId, "resume", reason === undefined ? {} : { reason });
     return true;
   };
   const hold = (reason = "held by user"): void => {
     state.held = true;
     state.holdReason = reason;
     emit("held", "swarm", undefined, reason);
+    void remote({ scope: "swarm", action: "hold", reason });
   };
   const release = (reason?: string): void => {
     state.held = false;
     state.holdReason = undefined;
     for (const taskId of state.waiters.keys()) resolveControlWaiters(state, taskId);
     emit("released", "swarm", undefined, reason);
+    void remote({ scope: "swarm", action: "release", ...(reason === undefined ? {} : { reason }) });
   };
   const stop = (taskId: string, reason = "stopped by user"): boolean => {
     const lane = laneFor(taskId);
     if (lane === undefined) return false;
+    // The hub revokes the member's lease first, so its worker aborts on its next heartbeat.
+    void remoteMember(taskId, "stop", { reason });
     state.stopReasons.set(lane, reason);
     state.paused.delete(lane);
     emit("stopping", "member", taskId, reason);
@@ -299,12 +362,14 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
   };
   const stopAll = (reason = "stopped by user"): void => {
     emit("stopping", "swarm", undefined, reason);
+    // The hub ends every queued and running member and refuses new work; aborting here only stops the waiting.
+    if (state.active) void remote({ scope: "swarm", action: "stop", reason });
     state.abortAll?.(reason);
   };
   const steer = async (taskId: string, note: string): Promise<RunSteerOutcome> => {
     // Only a member of this tree: its lane is registered under this run's own key, never a bare task id.
     const task = state.active ? state.tasks.get(taskId) : undefined;
-    if (task === undefined) return { status: "not_running", runId: taskId };
+    if (task === undefined || state.remote !== undefined) return { status: "not_running", runId: taskId };
     const outcome = await steerRun(societyMemberSteerRunId(task.runId, taskId), { message: note, from: state.actor });
     // The member's own trace keeps the redacted receipt; the stream never carries the note text.
     if (outcome.status === "delivered") emit("steered", "member", taskId, "delivered");
@@ -314,13 +379,31 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     if (!state.held) return undefined;
     return `swarm held: ${state.holdReason ?? "held by user"}`;
   };
-  return { pause, resume, hold, release, stop, stopAll, steer, getWorkBlockReason };
+  const remoteControl: SocietyRemoteMemberControl = {
+    steer: async (taskId, note) => {
+      // A remote member's provider runs on its worker: the hub holds the note until the worker next asks.
+      const status = await remoteMember(taskId, "steer", { note });
+      if (status === "not_running") return { status, runId: taskId };
+      emit("steered", "member", taskId, status);
+      return { status: "queued", runId: taskId };
+    },
+    retry: (taskId, reason) => remoteMember(taskId, "retry", reason === undefined ? {} : { reason }),
+  };
+  return {
+    pause, resume, hold, release, stop, stopAll, steer, getWorkBlockReason,
+    ...(state.remote === undefined ? {} : { remote: remoteControl }),
+  };
 }
 
-/** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
-export function createSocietyTreeControl(options: { readonly actor?: string } = {}): SocietyTreeControl {
+/**
+ * Create a control handle to pass as `RunSocietyTreeOptions.control`. Pass `remote` when the members run behind a
+ * swarm hub (`createSwarmHubControl`): the TUI and Studio keys then reach the members' hub leases as well.
+ */
+export function createSocietyTreeControl(options: { readonly actor?: string; readonly remote?: SocietyRemoteControl } = {}): SocietyTreeControl {
+  const remote = Object.hasOwn(options, "remote") ? options.remote : undefined;
   const state: SocietyTreeControlState = {
     actor: (Object.hasOwn(options, "actor") ? options.actor : undefined)?.trim() || "user",
+    ...(remote === undefined ? {} : { remote }),
     paused: new Set(),
     stopReasons: new Map(),
     aborters: new Map(),
@@ -582,7 +665,7 @@ function forwardMemberEvent(options: RunSocietyTreeOptions, nodeId: string, e: S
   } else if (e.kind === "member.delta") {
     recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, length: e.text.length } }, { text: e.text });
   } else {
-    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, ok: e.ok, summary: e.summary } });
+    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, ok: e.ok, summary: e.summary, ...(e.checked === false ? { checked: false } : {}) } });
   }
 }
 
@@ -991,7 +1074,7 @@ function observeNodeDiagnostic(options: RunSocietyTreeOptions, node: SocietyNode
 export function asMember(node: SocietyNode): AgentSocietyMember {
   return {
     endpoint: { id: node.id },
-    role: node.charter.goal.slice(0, 64),
+    role: textStart(node.charter.goal, 64),
     duties: [`sub-society:${node.id}`],
     authority: [...node.charter.authorityScope],
     required: true,
@@ -1452,7 +1535,7 @@ function buildBlockedRunResult(
       {
         id: "blocked-placeholder",
         title: "blocked",
-        objective: reason.slice(0, 200),
+        objective: textStart(reason, 200),
         ownerId: nodeId,
         dependsOn: [],
         successCriteria: [],
@@ -1507,6 +1590,18 @@ interface TreeExecutionBudget {
 const treeExecutionBudgets = new WeakMap<RunSocietyTreeOptions, TreeExecutionBudget>();
 /** The one specialist role each grown-specialist helper node fills, by node id (EMG-07). */
 const grownSpecialistRoles = new WeakMap<RunSocietyTreeOptions, Map<string, SocietyRole>>();
+/** What each helper node goes on from, by node id: its parent's plan with the finished parts' answers. */
+const nodeContinuations = new WeakMap<RunSocietyTreeOptions, Map<string, SocietyContinuation>>();
+
+/** The options of a helper that goes on with its parent's plan: the same team, and a grown specialist when it has one. */
+function continuationOptions(options: RunSocietyTreeOptions, nodeId: string): Partial<SocietyRuntimeOptions> {
+  const from = nodeContinuations.get(options)?.get(nodeId);
+  if (from === undefined) return {};
+  const specialist = grownSpecialistRoles.get(options)?.get(nodeId);
+  const added = specialist !== undefined && !from.roles.some((role) => role.name === specialist.name) ? [specialist] : [];
+  return { roles: [...from.roles, ...added], ...(from.childHandoffs !== undefined ? { childHandoffs: from.childHandoffs } : {}),
+    ...{ [SOCIETY_CONTINUATION]: from } };
+}
 
 /**
  * A node's role options: a grown specialist's helper fills its one specialist role; every other node also offers,
@@ -1594,7 +1689,7 @@ async function verifyNodeArtifact(
     if (cancellationOutcomeForError(error) && treeDeadlineReason(options) === undefined) throw error;
     verification = {
       ok: false,
-      reason: `verifier crashed/timed out — unconfirmed (fail-closed): ${String(error instanceof Error ? error.message : error).slice(0, 120)}`,
+      reason: `verifier crashed/timed out — unconfirmed (fail-closed): ${textStart(String(error instanceof Error ? error.message : error), 120)}`,
     };
   }
 
@@ -1607,7 +1702,7 @@ async function verifyNodeArtifact(
       phase,
       // `verifiedOk` is a real pass only: an answer nothing could check is ok (not penalised) but not verified.
       verifiedOk: verification.ok && verification.verified !== false,
-      reason: (verification.reason ?? "").slice(0, 200),
+      reason: textStart(verification.reason ?? "", 200),
     } as JsonObject,
   });
   return verification;
@@ -1667,7 +1762,7 @@ const SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS = 1_200;
 function boundedEvidenceSummary(value: string): string {
   const compact = value.replace(/\s+/g, " ").trim();
   if (compact.length <= SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS) return compact;
-  return `${compact.slice(0, SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS - 3)}...`;
+  return `${textStart(compact, SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS - 3)}...`;
 }
 
 function evidenceSummaryForResult(result: NodeResult): string {
@@ -1846,13 +1941,13 @@ async function executeNodeTree(
   const controlState = options.control === undefined ? undefined : controlStateFor(options.control);
   let memberLifecycleFailure: { readonly error: unknown } | undefined;
   /** This node's member task ids by subtask, learned at each task's boundary (only with a control handle). */
-  const controlTaskIds = new Map<string, string>();
+  const controlTaskIds = new Map<string, string>(), stoppedSubtasks = new Set<string>(); // the second: whose run the person's stop ended
   const memberTaskControl = controlState === undefined ? undefined : {
     register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
       controlState.tasks.set(input.taskId, input);
-      controlState.aborters.set(input.taskId, abort);
+      const stop = (why: unknown): void => { stoppedSubtasks.add(input.subtaskId); abort(why); }; controlState.aborters.set(input.taskId, stop);
       const reason = controlState.stopReasons.get(laneOf(input));
-      if (reason !== undefined) abort(controlAbortError(reason));
+      if (reason !== undefined) stop(controlAbortError(reason));
     },
     unregister: (input: SocietyMemberTaskLifecycleInput): void => {
       controlState.aborters.delete(input.taskId);
@@ -1939,11 +2034,12 @@ async function executeNodeTree(
           successCriteria: child.charter.successCriteria,
           runStatus: result.runResult.status,
           succeeded: result.succeeded,
-          terminationReason: result.terminationReason,
+          terminationReason: reasonForParent(result),
           artifact: result.mergedArtifact,
         };
       }),
     } : {}),
+    ...continuationOptions(options, updatedNode.id),
     // Every model call is counted on the tree ledger (society-tree-budget.ts). The tree's own capability scorer is
     // not a model and is not counted.
     ...(nodeEmergenceProvider !== undefined
@@ -1982,7 +2078,7 @@ async function executeNodeTree(
         ...(policy.tenantId !== undefined ? { tenantId: policy.tenantId } : {}),
       },
       // Inject the per-agent live stream → tagged to this node id → through the trailing-edge coalescer.
-      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e), ...swarmRunGate(options) }
+      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e), ...swarmRunGate(options), ...(newTeamsOf(options).has(updatedNode.id) ? { [SOCIETY_NEW_TEAM]: true } : {}) }
     );
     // A short stream can end before the timer fires. Never let its final delta disappear from the replayable stream.
     progress.flush();
@@ -2071,14 +2167,15 @@ async function executeNodeTree(
     failedChildren = coverFailedChildren(failedChildren, verifiedCoverIds(verification), { coveredBy: "verifyNode" });
   }
 
-  let grownChildSucceeded = false;
+  let grownChildSucceeded = false, helperOnlyStopped = false; // What the person stopped is not a struggle: no helper is grown for it (society-tree-stopped-parts.ts).
+  const own = splitUndoneParts(runResult, stoppedSubtasks), stoppedParts = stoppedPartsIn(subResults, own.stopped);
   // A node grows a helper only with budget left: steps above 0 and its token budget (if any) not spent.
   if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated
     && updatedNode.charter.budget.steps > 0 && (runResult.status !== "completed" || !verifiedOk)
-    && updatedNode.charter.budget.depthRemaining > 0) {
+    && updatedNode.charter.budget.depthRemaining > 0 && !(stoppedParts.length > 0 && own.open === 0 && openForHelp(failedChildren, subResults).length === 0)) {
     const meshDelivered = options.runtimeOptions?.meshBus?.stats().delivered ?? 0;
     const maxStallRounds = options.runtimeOptions?.termination?.maxStallRounds ?? 3;
-    const redelegated = runResult.redelegatedSubtaskIds.length;
+    const helpFrom = withoutStoppedParts(runResult, own.stopped), redelegated = helpFrom.redelegatedSubtaskIds.length;
     // A non-completed OR unverified node IS struggling — surface it as a failure class so the
     // requisite-variety trigger fires. decideGrowth still bounds the response: fission at the span
     // ceiling, depth cap on recursion, Coasean gate on peers.
@@ -2091,8 +2188,8 @@ async function executeNodeTree(
     // frontier's dependency clusters + chain, roles that failed after redelegation, and members
     // that repeatedly solved a role. decideGrowth still bounds the response.
     const derivedGrowth = deriveGrowthSignals({
-      trace: runResult.trace,
-      redelegatedSubtaskIds: runResult.redelegatedSubtaskIds,
+      trace: helpFrom.trace,
+      redelegatedSubtaskIds: helpFrom.redelegatedSubtaskIds,
     });
     const growthSignals: GrowthSignals = {
       // a 'failed' node is fully stalled; an unverified-but-completed node made progress but is wrong.
@@ -2114,11 +2211,12 @@ async function executeNodeTree(
       expectedValueGain: 1,
       coordWeight: 0.5,
     };
-    const growth = decideGrowth(growthSignals);
+    // A helper that brought nothing back asks for no helper of its own: with much depth left that chain would only plan.
+    const growth: GrowthAction = grownHelpers.get(options)?.has(updatedNode.id) === true && finishedNothing(ownArtifactSoFar) ? { kind: "none", reason: "a helper that finished nothing" } : decideGrowth(growthSignals);
     if (growth.kind !== "none") {
-      const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${(verifyReason ?? "incomplete/incorrect").slice(0, 160)}`;
+      const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${textStart(verifyReason ?? "incomplete/incorrect", 160)}`;
       // Under childPolicy "all" the helper is chartered for the failed children by name, so its success covers them.
-      const namedChildren = childPolicy === "all" ? uncoveredChildren(failedChildren) : [];
+      const namedChildren = childPolicy === "all" ? openForHelp(failedChildren, subResults) : [];
       // A grown specialist (EMG-07): a role for the unmet work, bid from the full pool (outsiders first), and a
       // sub-goal that is the unmet part, not the whole goal.
       const specialistModel = runtimeOptions.workerProvider ?? (runtimeOptions.decompositionProvider?.id === "mock-decomposition-provider"
@@ -2128,10 +2226,13 @@ async function executeNodeTree(
       // span); otherwise the naming call would buy nothing.
       const helperCanGrow = updatedNode.charter.budget.depthRemaining - 1 > 0 && candidates.length > 0 &&
         pendingChildSocieties(updatedNode).length < treeSpanLimit(options);
-      const specialist = growth.kind === "add-specialist" && helperCanGrow
+      // A run with finished parts is gone on with: the helper gets the same plan and does only what is open. A new role
+      // is worth its naming call only when a part is planned again.
+      const from = continuationWithout(societyContinuationOf(runResult), new Set(own.stopped.map((part) => part.subtaskId)));
+      const specialist = growth.kind === "add-specialist" && helperCanGrow && (from === undefined || from.replan.size > 0)
         ? await onTreeStep(options, signal, () => planGrownSpecialist({
           goal: updatedNode.charter.goal,
-          runResult,
+          runResult: helpFrom,
           ...(verifyReason !== undefined && !verifiedOk ? { verifyReason } : {}),
           capability: growth.capability,
           candidates,
@@ -2146,11 +2247,12 @@ async function executeNodeTree(
       // deadline; the parent's runtime options (tools, approval, tenant, shared memory) and its authorityScope.
       const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);
       const helpCharter: Charter = {
-        goal: (specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
-          + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : ""),
+        goal: (from !== undefined ? continuationGoal(from) : specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
+          + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : "") + (stoppedParts.length > 0 ? ` ${stoppedPartsCharterNote(stoppedParts)}` : ""),
         successCriteria: updatedNode.charter.successCriteria,
         budget: {
-          steps: Math.max(1, Math.ceil(updatedNode.charter.budget.steps / 2)),
+          steps: Math.max(1, Math.ceil(updatedNode.charter.budget.steps / 2),
+            from === undefined ? 0 : Math.min(updatedNode.charter.budget.steps, from.plan.length - from.finished.size)),
           ...(helperTokens !== undefined ? { tokens: helperTokens } : {}),
           depthRemaining: updatedNode.charter.budget.depthRemaining - 1,
         },
@@ -2161,6 +2263,7 @@ async function executeNodeTree(
         growth: growth.kind,
         reason: growth.reason,
         trigger: "grow-on-struggle",
+        ...(from !== undefined ? { continues: updatedNode.id, partsOpen: from.plan.length - from.finished.size, partsKept: from.finished.size } : {}),
         ...(specialist
           ? {
               specialistRole: specialist.role.name,
@@ -2172,10 +2275,14 @@ async function executeNodeTree(
           : {}),
       });
       if (helpChild !== null) {
-        if (specialist) {
+        grownHelpers.set(options, (grownHelpers.get(options) ?? new Set<string>()).add(helpChild.id)); if (specialist) {
           const roles = grownSpecialistRoles.get(options) ?? new Map<string, SocietyRole>();
           roles.set(helpChild.id, specialist.role);
           grownSpecialistRoles.set(options, roles);
+        }
+        if (from !== undefined) {
+          const nodes = nodeContinuations.get(options) ?? new Map<string, SocietyContinuation>();
+          nodeContinuations.set(options, nodes.set(helpChild.id, from));
         }
         updatedNode = addSubSociety(updatedNode, helpChild);
         const delegateTask = delegateDown(updatedNode.manager.endpoint, { id: helpChild.id }, helpCharter, undefined, nowIsoFn);
@@ -2186,7 +2293,7 @@ async function executeNodeTree(
         });
         const { node: finishedHelp, result: helpResult } = await runNodeTree(helpChild, helpCandidates, policy, options, currentDepth + 1);
         subResults.set(helpChild.id, helpResult);
-        grownChildSucceeded = helpResult.succeeded;
+        grownChildSucceeded = helpResult.succeeded; helperOnlyStopped = stoppedWork.get(helpResult)?.only === true;
         if (growth.kind === "add-specialist" && options.specialistAdmission !== undefined) {
           let admission: SpecialistAdmissionResult;
           try {
@@ -2244,7 +2351,9 @@ async function executeNodeTree(
     .map((r) => r.mergedArtifact)
     .filter((a) => a.length > 0);
 
-  const combinedArtifact = [runResult.mergedArtifact, ...subArtifacts]
+  // A helper that went on with this node's plan hands back this node's finished answers with its own.
+  const goneOn = [...subResults.values()].some((sub) => sub.runResult.continues?.societyId === runResult.societyId);
+  const combinedArtifact = [goneOn ? "" : runResult.mergedArtifact, ...subArtifacts]
     .filter((a) => a.length > 0)
     .join("\n---\n");
 
@@ -2271,7 +2380,11 @@ async function executeNodeTree(
     && ((runResult.status === "completed" && verifiedOk) || grownChildSucceeded);
   // Under childPolicy "all" an uncovered failed delegated child makes the node partial (F-TREE-03).
   const openChildren = childPolicy === "all" ? uncoveredChildren(failedChildren) : [];
-  const succeeded = ownSucceeded && openChildren.length === 0;
+  const allStopped = stoppedPartsIn(subResults, own.stopped), succeeded = ownSucceeded && openChildren.length === 0 && own.stopped.length === 0;
+  // All that is missing is what the person stopped: nothing here or above it is to be repaired.
+  const onlyStopped = !succeeded && allStopped.length > 0 && treeDeadlineReason(options) === undefined && !escalated && verifiedOk && finalJoinVerifiedOk
+    && (own.open === 0 || grownChildSucceeded || helperOnlyStopped) && !hasOtherShortfall(runResult) && openForHelp(openChildren, subResults).length === 0;
+  const stoppedReason = allStopped.length > 0 ? stoppedPartsReason(controlState?.actor ?? "user", allStopped) : undefined;
 
   const terminalBlockReason = treeDeadlineReason(options) ?? (succeeded ? undefined : treeWorkBlockReason(options));
   const terminationReason = terminalBlockReason !== undefined
@@ -2282,9 +2395,11 @@ async function executeNodeTree(
       ? `terminated: ${runResult.terminatedBy}`
       : succeeded
         ? "succeeded"
-        : ownSucceeded
-          ? partialTerminationReason(openChildren, activeSubs.length)
-          : "failed";
+        : onlyStopped && stoppedReason !== undefined
+          ? stoppedReason
+          : ownSucceeded && openChildren.length > 0
+            ? partialTerminationReason(openChildren, activeSubs.length)
+            : "failed";
 
   const nodeResult: NodeResult = {
     mergedArtifact: combinedArtifact,
@@ -2295,6 +2410,7 @@ async function executeNodeTree(
     failedChildren,
     usage: tokenBudget.usage(),
   };
+  if (allStopped.length > 0) stoppedWork.set(nodeResult, { parts: allStopped, only: onlyStopped });
 
   const finalStatus: SocietyNodeStatus = escalated
     ? "escalated"
@@ -2466,7 +2582,7 @@ async function runSocietyTreeImpl(
   const signal = options.signal ?? options.runtimeOptions?.signal;
   throwIfSocietyTreeAborted(signal);
 
-  validateCharterBudget(rootCharter);
+  validateCharterBudget(rootCharter); if ([rootCharter, ...(options.initialSubSocietyCharters ?? [])].some((charter) => charter.budget.tokens !== undefined)) giveTurnsToStartedTeamsFirst(options.runtimeOptions?.runLimiter);
   for (const child of options.initialSubSocietyCharters ?? []) validateCharterBudget(child);
   resolveSocietyTreeChildPolicy(options.childPolicy);
   if (options.runtimeOptions?.workerExecutor !== undefined
@@ -2560,7 +2676,7 @@ async function runSocietyTreeImpl(
             from: message.from,
             to: message.to,
             ...(message.nodeTo !== undefined ? { nodeTo: message.nodeTo } : {}),
-            content: message.content.slice(0, 200),
+            content: textStart(message.content, 200),
             crossNode: message.crossNode,
           } as JsonObject,
         });
@@ -2610,7 +2726,7 @@ async function runSocietyTreeImpl(
   const deadlineController = new AbortController();
   const runController = new AbortController();
   const normalizedOptions: RunSocietyTreeOptions = {
-    ...optionsWithMesh,
+    ...attachSocietyTreeRegionLeases(optionsWithMesh, candidates, meshBus, rootId, (event) => recordTreeEvent(meshEmitOptions ?? options, event)),
     signal: runController.signal,
     runId,
     idGen,
@@ -2626,6 +2742,12 @@ async function runSocietyTreeImpl(
     });
   }
   meshEmitOptions = normalizedOptions;
+  const deliberationSession = startSocietyTreeDeliberationSession(
+    options,
+    candidates,
+    rootId,
+    (event) => recordTreeEvent(normalizedOptions, event),
+  );
   for (const seedCharter of options.initialSubSocietyCharters ?? []) {
     const boundedDepthRemaining = Math.min(
       seedCharter.budget.depthRemaining,
@@ -2640,7 +2762,7 @@ async function runSocietyTreeImpl(
       parentEscalation: seedCharter.parentEscalation ?? rootManager.endpoint,
     };
     const childNode = expand(rootNode, childCharter, candidates, normalizedOptions);
-    if (childNode !== null) {
+    if (childNode !== null) { newTeamsOf(normalizedOptions).add(childNode.id);
       rootNode = addSubSociety(rootNode, childNode);
     }
   }
@@ -2704,7 +2826,10 @@ async function runSocietyTreeImpl(
     && (clock() >= deadlineAtMs || deadlineController.signal.aborted)
     ? [societyWallClockDefaultDiagnostic(maxWallClockMs, "RunSocietyTreeOptions.maxWallClockMs")]
     : [];
-  return {
+  if (deliberationSession !== undefined) {
+    deliberationSession.finish(rootResult.succeeded);
+  }
+  const treeResult: SocietyTreeResult = {
     protocol: OMEGA_SOCIETY_TREE_PROTOCOL,
     runId,
     events: [...runEventState.events],
@@ -2723,6 +2848,12 @@ async function runSocietyTreeImpl(
       ? { mesh: { stats: meshBus.stats(), log: meshBusLogToJson(meshBus) } }
       : {}),
   };
+  const leaseRt = getAttachedSocietyRegionLeaseRuntime(normalizedOptions.runtimeOptions);
+  if (leaseRt !== undefined) recordSocietyRegionLeaseStats(treeResult, leaseRt.stats());
+  if (deliberationSession !== undefined) {
+    recordSocietyDeliberationTelemetry(treeResult, deliberationSession.telemetry());
+  }
+  return treeResult;
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */
@@ -2849,12 +2980,15 @@ async function offTurnWhilePaused(state: SocietyTreeControlState, input: Society
   if (!state.stopReasons.has(laneOf(input))) await takeTurnBack();
 }
 // Imports for the run-wide member limit, at the end so the lines above do not move.
+import { continuationGoal, continuationWithout, SOCIETY_CONTINUATION, societyContinuationOf, type SocietyContinuation } from "./society-continuation.js";
 import {
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   giveBackSocietyRunTurn,
   nestedSocietyRunOptions,
   onSocietyRunTurn,
+  giveTurnsToStartedTeamsFirst,
+  SOCIETY_NEW_TEAM,
   SOCIETY_RUN_GATE,
   type SocietyRunGate,
   societyRunStartsInsideTurn,
@@ -2868,3 +3002,191 @@ export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: s
   const state = societyTreeControlStates.get(control);
   return state?.active === true && state.tasks.has(taskId);
 }
+
+/** The teams a struggling team grew to help it, by run. At the end so the cited lines above keep their numbers. */
+const grownHelpers = new WeakMap<object, Set<string>>();
+
+/** Whether a team's joined artifact has no member's work in it: only the runtime's own notes of what failed. */
+function finishedNothing(artifact: string): boolean {
+  return artifact.split("\n---\n").every((piece) => piece.trim() === "" || SOCIETY_FAILURE_ARTIFACT_MARKERS.some((marker) => piece.startsWith(marker)));
+}
+// Imported last (imports are hoisted) so the cited lines above keep their numbers.
+import { SOCIETY_FAILURE_ARTIFACT_MARKERS } from "./society-runtime.js";
+import { textStart } from "./society-text-cut.js";
+const newTeams = new WeakMap<object, Set<string>>();
+/** The run's seeded teams: with a budget, their first steps wait behind the work of the teams that have begun. */
+function newTeamsOf(run: object): Set<string> {
+  const teams = newTeams.get(run) ?? new Set<string>();
+  newTeams.set(run, teams);
+  return teams;
+}
+/** What the person stopped in and below a node, by its result: read by the parent, which must not start that work again. */
+const stoppedWork = new WeakMap<NodeResult, SocietyStoppedWork>();
+
+/** The node's own stopped parts, after those its children report. */
+function stoppedPartsIn(children: ReadonlyMap<string, NodeResult>, own: readonly SocietyStoppedPart[]): SocietyStoppedPart[] {
+  return [...[...children.values()].flatMap((child) => stoppedWork.get(child)?.parts ?? []), ...own];
+}
+
+/** A child's `terminationReason` as its parent's members read it: with the stopped parts, also when other work failed too. */
+function reasonForParent(result: NodeResult): string {
+  const stopped = stoppedWork.get(result);
+  if (stopped === undefined || stopped.only) return result.terminationReason;
+  return `${result.terminationReason}; ${stoppedPartsReason("user", stopped.parts)}`;
+}
+
+/** The uncovered failed children that a helper may take on: not those whose only shortfall is what the person stopped. */
+function openForHelp(failed: readonly SocietyTreeFailedChild[], results: ReadonlyMap<string, NodeResult>): SocietyTreeFailedChild[] {
+  return uncoveredChildren(failed).filter((child) => {
+    const result = results.get(child.nodeId);
+    return result === undefined || stoppedWork.get(result)?.only !== true;
+  });
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import {
+  hasOtherShortfall, splitUndoneParts, stoppedPartsCharterNote, stoppedPartsReason, withoutStoppedParts,
+  type SocietyStoppedPart, type SocietyStoppedWork,
+} from "./society-tree-stopped-parts.js";
+
+function attachSocietyTreeRegionLeases(
+  options: RunSocietyTreeOptions,
+  candidates: readonly SocietyCandidate[],
+  meshBus: SocietySeatedMeshBus | undefined,
+  rootId: string,
+  emitEvent: (event: SocietyTreeEventDraft) => void,
+): RunSocietyTreeOptions {
+  const leaseOpts = getAttachedSocietyRegionLeaseOptions(options);
+  if (leaseOpts?.enabled === false) return options;
+  if (getAttachedSocietyRegionLeaseRuntime(options.runtimeOptions) !== undefined) return options;
+  const shouldEnable =
+    leaseOpts?.enabled === true
+    || (options.runtimeOptions?.workDirectory !== undefined && candidates.length >= 2);
+  if (!shouldEnable) return options;
+  const regionLeaseRuntime = createSocietyRegionLeaseRuntime({
+    ...(meshBus !== undefined ? { meshBus } : {}),
+    roster: candidates.map((c) => c.id),
+    ...(leaseOpts !== undefined ? { options: leaseOpts } : {}),
+    onViolation: ({ agentId, result }) => {
+      emitEvent({
+        kind: "agent.task.progress",
+        nodeId: rootId,
+        metadata: {
+          subtype: "society.region_lease.violation",
+          agentId,
+          violationCount: result.violations.length,
+          paths: [...new Set(result.violations.map((v) => v.hunk.path))],
+        } as JsonObject,
+      });
+    },
+  });
+  attachSocietyRegionLeaseRuntime(regionLeaseRuntime.meshBus, regionLeaseRuntime);
+  const nextRuntimeOptions = attachSocietyRegionLeaseRuntime(
+    { ...options.runtimeOptions, ...(options.runtimeOptions?.meshBus === undefined ? { meshBus: regionLeaseRuntime.meshBus } : {}) },
+    regionLeaseRuntime,
+  );
+  return {
+    ...options,
+    runtimeOptions: nextRuntimeOptions,
+  };
+}
+
+import {
+  attachSocietyRegionLeaseRuntime,
+  createSocietyRegionLeaseRuntime,
+  getAttachedSocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseRuntime,
+  recordSocietyRegionLeaseStats,
+} from "./society-region-lease-wiring.js";
+
+
+interface SocietyTreeDeliberationSession {
+  readonly finish: (succeeded: boolean) => void;
+  readonly telemetry: () => SocietyDeliberationTelemetry;
+}
+
+function startSocietyTreeDeliberationSession(
+  options: RunSocietyTreeOptions,
+  candidates: readonly SocietyCandidate[],
+  rootId: string,
+  emitEvent: (event: SocietyTreeEventDraft) => void,
+): SocietyTreeDeliberationSession | undefined {
+  const config = getSocietyDeliberationConfig(options);
+  if (!shouldAutoEnableDeliberation(candidates, config)) {
+    return undefined;
+  }
+  const roster = summarizeDeliberationRoster(candidates);
+  const autoActivated = config?.enabled !== true;
+  const trigger = config?.trigger ?? (autoActivated ? "auto_multimodel" : "explicit");
+  const mode = config?.mode ?? "auto";
+  const quorumThreshold =
+    config?.quorumThreshold ??
+    (candidates.length <= 2 ? candidates.length : Math.ceil(candidates.length / 2));
+  let eventsEmitted = 0;
+  let quorumReached = false;
+  let route: "quorum_fastpath" | "synthesized" = "synthesized";
+
+  emitEvent({
+    kind: "agent.task.progress",
+    nodeId: rootId,
+    metadata: {
+      subtype: "society.deliberation.started",
+      mode,
+      trigger,
+      autoActivated,
+      memberCount: candidates.length,
+      distinctModelCount: roster.distinctModels.length,
+      distinctModels: [...roster.distinctModels],
+      distinctFamilies: [...roster.distinctFamilies],
+      quorumThreshold,
+    } as JsonObject,
+  });
+  eventsEmitted += 1;
+
+  return {
+    finish(succeeded: boolean): void {
+      quorumReached = succeeded;
+      route = succeeded ? "quorum_fastpath" : "synthesized";
+      emitEvent({
+        kind: "agent.task.progress",
+        nodeId: rootId,
+        metadata: {
+          subtype: succeeded ? "society.deliberation.quorum" : "society.deliberation.synthesized",
+          mode,
+          trigger,
+          route,
+          memberCount: candidates.length,
+          distinctModelCount: roster.distinctModels.length,
+          quorumReached,
+          quorumSize: succeeded ? candidates.length : 0,
+          quorumThreshold,
+        } as JsonObject,
+      });
+      eventsEmitted += 1;
+    },
+    telemetry(): SocietyDeliberationTelemetry {
+      return {
+        enabled: true,
+        autoActivated,
+        trigger,
+        mode,
+        memberCount: candidates.length,
+        distinctModels: roster.distinctModels,
+        distinctFamilies: roster.distinctFamilies,
+        roundsCompleted: 1,
+        quorumReached,
+        quorumSize: quorumReached ? candidates.length : 0,
+        quorumThreshold,
+        route,
+        eventsEmitted,
+      };
+    },
+  };
+}
+
+import {
+  getSocietyDeliberationConfig,
+  recordSocietyDeliberationTelemetry,
+  shouldAutoEnableDeliberation,
+  summarizeDeliberationRoster,
+  type SocietyDeliberationTelemetry,
+} from "./society-deliberation.js";

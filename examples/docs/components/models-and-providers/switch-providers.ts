@@ -10,7 +10,7 @@ const getWeather = tool({
 });
 
 export async function main(
-  models = ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6", "google:gemini-3.5-flash"]
+  models = ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6", "google:gemini-3.5-flash"]
 ) {
   const answers: Record<string, string> = {};
   for (const model of models) {

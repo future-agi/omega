@@ -34,6 +34,8 @@ export interface ChatActivityIndicatorInput {
 
 export interface ChatActivityIndicator {
   setLabel(label: string, hint?: string, state?: ChatActivityState): void;
+  /** Changes only the words after the elapsed time; the time runs on. */
+  setHint(hint: string | undefined): void;
   start(): void;
   stop(): void;
 }
@@ -74,13 +76,24 @@ interface ChatActivityPaint {
 const activityPaint = new WeakMap<object, ChatActivityPaint>();
 
 function paintFor(io: ChatCommandIo): ChatActivityPaint {
-  const output = io.stdout ?? process.stdout;
+  return paintForOutput(io.stdout ?? process.stdout);
+}
+
+function paintForOutput(output: object): ChatActivityPaint {
   let paint = activityPaint.get(output);
   if (paint === undefined) {
     paint = { pauses: 0, clearFrames: new Set() };
     activityPaint.set(output, paint);
   }
   return paint;
+}
+
+/**
+ * Make `wrapper`, an output that writes through to `output`, one terminal with it for {@link pauseChatActivity}.
+ * An approval prompts on the terminal itself while the turn's activity line may write through a filter.
+ */
+export function shareChatActivityPaint(wrapper: object, output: object): void {
+  activityPaint.set(wrapper, paintForOutput(output));
 }
 
 /** Clear transient paint before a card takes input. The idempotent return value resumes painting.
@@ -116,7 +129,9 @@ export function createChatActivityIndicator(input: ChatActivityIndicatorInput): 
     if (!rendered) return;
     rendered = false;
     const indent = "  ".slice(0, Math.max(0, chatOutputColumns(input.io) ?? 2));
-    writeOut(input.io, `\r${indent}\u001b[K`);
+    // It ends on the indent, not on the erase's own "K": the output mask holds back a letter at the end of a write (a key could
+    // start there), and the next text, often on stderr, would land inside the half-written escape and lose its first letter.
+    writeOut(input.io, `\r${indent}\u001b[K\r${indent}`);
   };
 
   const render = (): void => {
@@ -144,6 +159,10 @@ export function createChatActivityIndicator(input: ChatActivityIndicatorInput): 
       hint = nextHint;
       state = nextState;
       startedAt = now();
+      render();
+    },
+    setHint(nextHint: string | undefined): void {
+      hint = nextHint;
       render();
     },
     start(): void {
@@ -337,7 +356,7 @@ function activityAttemptHint(input: Pick<ChatActivityDescriptorInput, "attempt" 
     return undefined;
   }
   if (input.maxAttempts !== undefined) {
-    return `attempt=${input.attempt}/${input.maxAttempts}`;
+    return `attempt=${input.attempt}/${Math.max(input.attempt ?? 1, input.maxAttempts)}`;
   }
   return `attempt=${input.attempt}`;
 }

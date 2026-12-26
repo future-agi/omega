@@ -85,6 +85,11 @@ describe("site normalize", () => {
     }
   });
 
+  it("adds no card of its own to a feature section without cards", () => {
+    const spec = normalizeSiteSpec({ name: "Shop", sections: [{ kind: "features", title: "Why us" }] });
+    expect(spec.pages[0]!.sections.find((section) => section.kind === "features")).toEqual({ kind: "features", title: "Why us", features: [] });
+  });
+
   it("tolerates a flattened site (sections at the top level, no pages wrapper) and clamps oversized grids", () => {
     const many = Array.from({ length: 20 }, (_, i) => ({ title: `f${i}`, description: "d" }));
     const spec = normalizeSiteSpec({ name: "Flat", sections: [{ kind: "features", features: many }] });

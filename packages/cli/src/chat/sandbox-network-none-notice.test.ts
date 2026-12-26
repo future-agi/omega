@@ -21,6 +21,9 @@ import { createConfigSafetySlashCommands } from "./config-surface.js";
 import { createDefaultChatOperatorState, operatorSnapshot } from "./operator-state.js";
 import { chatNetworkNoneNotice, chatSandboxReceipt } from "./sandbox-policy.js";
 import { formatPermissionsStatus, type ChatConfigStatusInput, type ChatPermissionsStatusInput } from "./status-formatters.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // Lead ruling 149 (2), R1-core-sandbox-b: on a host where a local sandbox cannot hold network "none" (Ubuntu
 // 24.04's default restricted user namespaces, Windows), the omega init project's shell

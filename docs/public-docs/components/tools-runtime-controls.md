@@ -33,7 +33,7 @@ export async function main() {
     {
       name: "Research helper",
       instructions: "Search, then name the top paper.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [searchPapers]
     },
     "Find papers on retrieval."
@@ -76,7 +76,7 @@ export async function main() {
     {
       name: "Deploy helper",
       instructions: "Read the config, then say which region the service runs in.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readDeployConfig]
     },
     "Where does billing run?",
@@ -141,13 +141,15 @@ export function createTools(runs: string[]) {
 
 The model reads the configuration, reads it again, writes it, and reads it again. The second read does not run: the model receives a result that says `repeated: true` and names the earlier call, and `toolResults` marks it with `metadata.repeatSuppressed`. The write resets the policy, so the last read runs. The tool stays offered on every request.
 
+Omega's own tools that use this policy (`find_files`, and in `omega chat` also `file_search`, `workspace_search` and the status tools) do run again, because what they read can have changed in the meantime. When the result is the same, the model gets the short result described above; when it is not, or when the last request to the model no longer held the earlier result, the model gets the result in full.
+
 Every call to a tool that has `repeatPolicy` runs alone. The policy works on any `readOnly: true` tool; declare `idempotent: false` on a read whose answer can change to turn this read form off. On any other tool it works only when the input schema has an idempotency key property, as [Repeat policy on a write tool](#repeat-policy-on-a-write-tool) describes. Registering a tool with `repeatPolicy` that gets neither form prints a Node warning, `OMEGA_TOOL_REPEAT_POLICY_INACTIVE`, once per tool name; its detail names the key property that turns the guard on. The warning counts only annotations the tool declares: inherited values neither silence nor raise it.
 
 A policy tool that takes no arguments, such as `read_config`, is used up once it has answered since the last change. When every tool the agent has is used up after a turn that called tools, the runtime asks the model for its final answer with tool calls switched off.
 
 <details><summary>Source</summary>
 
-The policy applies to a `readOnly` tool unless it declares `idempotent: false`, and answers with the earlier call's id (`packages/core/src/runtime.ts:6543-6590`). A call to a tool that is not `readOnly` resets it (`packages/core/src/runtime.ts:7374-7377`). A tool with `repeatPolicy` is serial (`packages/core/src/runtime.ts:7730-7747`). The registration warning (`packages/core/src/tool-guards.ts:16-27`). A used-up no-argument tool leaves the callable set, and an empty set turns the next request into the final one (`packages/core/src/runtime.ts:4459-4519`), which adds the finalization instruction and sets `toolChoice: "none"` (`packages/core/src/runtime.ts:4757-4768`, `packages/core/src/runtime.ts:4849-4850`).
+The policy applies to a `readOnly` tool unless it declares `idempotent: false`, and answers with the earlier call's id (`packages/core/src/runtime.ts:6566-6617`). A call to a tool that is not `readOnly` resets it (`packages/core/src/runtime.ts:7409-7412`). A tool with `repeatPolicy` is serial (`packages/core/src/runtime.ts:7765-7782`). The registration warning (`packages/core/src/tool-guards.ts:16-27`). A used-up no-argument tool leaves the callable set, and an empty set turns the next request into the final one (`packages/core/src/runtime.ts:4428-4488`), which adds the finalization instruction and sets `toolChoice: "none"` (`packages/core/src/runtime.ts:4729-4740`, `packages/core/src/runtime.ts:4821-4822`).
 
 </details>
 

@@ -98,7 +98,7 @@ render unknown as unknown.
 ### 2.1 Lane 2 — the observation spine
 
 **Envelope** — declared as `ManagedRuntimeObservation`
-(`packages/core/src/harness-os/managed/agent-loop/observations.ts:95`). Observed verbatim on C1, S1
+(`packages/core/src/harness-os/managed/agent-loop/observations.ts:96`). Observed verbatim on C1, S1
 and K1; the block below is one recorded observation, annotated, not code:
 
 ```text
@@ -132,8 +132,8 @@ traceId, runId, callId, target, data`.
 #### 2.1.1 Kinds observed firing
 
 The current kinds are declared by `TraceEventKind`
-(`packages/core/src/types.ts:2539-2729`), including the `ModelStreamEventKind` values
-(`packages/core/src/types.ts:735-759`), folded into the union at `packages/core/src/types.ts:2633`.
+(`packages/core/src/types.ts:2547-2737`), including the `ModelStreamEventKind` values
+(`packages/core/src/types.ts:735-759`), folded into the union at `packages/core/src/types.ts:2641`.
 When these runs were taken the union held 103 (93 + 10). **28 distinct kinds were
 observed** — 23 on C1, 27 on S1, plus `subagent.failed` on V1. The rest did not fire on these runs —
 that does not prove they are dead, only that nothing here exercised them, and a host must not build
@@ -247,7 +247,7 @@ reconnects loses every `message_delta` and `activity_output` emitted before the 
 
 ### 2.3 Lane 3 — durable task events
 
-16 declared `TaskEventType` values (`packages/core/src/harness-os/managed/types.ts:990-1007`); the
+16 declared `TaskEventType` values (`packages/core/src/harness-os/managed/types.ts:991-1008`); the
 runs below predate the 16th, `member_finding`. This lane is the authority for "what happened"; the SSE
 lane is derived from it.
 
@@ -288,7 +288,7 @@ Read it with `daemon.managedAgents.getTaskEvents(taskId)`.
 This is a **callback on the runtime run options**, not a subscribable stream, and it is the only
 place assistant text exists. `model.stream.delta.content` on the *trace* is already summarised to
 `{type:"text", length}` before any sink sees it (`packages/core/src/streaming.ts:286`,
-`packages/core/src/streaming.ts:377-383`) and then
+`packages/core/src/streaming.ts:380-386`) and then
 redacted to `"[redacted]"`. **The observation lane structurally cannot carry answer text and never
 will.** Do not widen `redactActivityPayload` to "fix" this; there is exactly one redactor, and a
 second, laxer one is how a previous pane leaked model-facing instructions to users.
@@ -304,7 +304,7 @@ and a consumer that honours it must **drop the draft** rather than append the re
 ### 3.1 From core — the one wiring point
 
 `AgentLoopExecutorOptions.observations`
-(`packages/core/src/harness-os/managed/agent-loop/executor.ts:383`). Absent ⇒ the seam is off and the
+(`packages/core/src/harness-os/managed/agent-loop/executor.ts:386`). Absent ⇒ the seam is off and the
 run is byte-identical to one that never had it. `createAgentLoopExecutor` is exported from
 `@omega/core/harness-os-managed-agents`. The wiring, as a core unit test runs it (the `observations`
 line is the whole of it):
@@ -351,7 +351,7 @@ by arrival order is wrong the moment two lanes interleave, which is the normal c
 Optional knobs on `observations`: `maxEventsPerDrive` (default 2 000), `maxBulkEventsPerDrive`
 (default 500), `maxDataBytes` (default 4 096), `dispatch: "inline" | "deferred"` (default `inline`),
 `maxQueued` (default 1 000), `kinds` (allowlist; absent ⇒ every kind). The defaults are at
-`packages/core/src/harness-os/managed/agent-loop/observations.ts:56-72`.
+`packages/core/src/harness-os/managed/agent-loop/observations.ts:57-73`.
 
 ### 3.2 From the daemon — in-process (hosted runtime)
 
@@ -461,7 +461,7 @@ same 150 ms flush at 7 767 ms.
   **oldest** pending observation is dropped and `listenerDrops` counts it. The durable file is
   unaffected.
 - **A throwing sink or listener cannot fail a drive.** Every entry point swallows. Verified by
-  construction (`packages/core/src/harness-os/managed/agent-loop/observations.ts:250-256`; hosted Future AGI runtime), not by these runs.
+  construction (`packages/core/src/harness-os/managed/agent-loop/observations.ts:251-257`; hosted Future AGI runtime), not by these runs.
 
 ### 4.3 Caps, and what a drop looks like
 
@@ -583,7 +583,7 @@ The discriminator is **`runId`**. S1 had 5 distinct `runId` values:
 | `run_10e49b8c-…` | 97 | member `leaky-bucket` |
 
 `runId === traceId === taskId` marks a host-emitted observation
-(`packages/core/src/harness-os/managed/agent-loop/observations.ts:333`). Anything
+(`packages/core/src/harness-os/managed/agent-loop/observations.ts:336`). Anything
 else is a runtime trace event from a specific drive.
 
 ### 5.3 Following N members at once — the verified recipe
@@ -630,7 +630,7 @@ observations that had no `target`.
 Measured on S1: 11 `tool.started`, **4 with a `target`** (the root's `delegate_to_society` and its 3
 later `web_search` calls), **7 without** (every tool a member called). Targets are registered from
 the root runtime's `onToolPlan` hook
-(`packages/core/src/harness-os/managed/agent-loop/executor.ts:2422-2429`); a nested member run is a separate
+(`packages/core/src/harness-os/managed/agent-loop/executor.ts:2454-2461`); a nested member run is a separate
 runtime instance and never reaches it. Absent means unknown — render it as unknown, never guess.
 
 ### 5.5 Member verification, and how failure appears
@@ -843,8 +843,8 @@ C1, S1, V1 and V2**, including all 74 `model.stream.delta` events on C1+S1 — t
 for.
 
 Cause: the runtime summarises `content` to `{type: "text", length: N}` before the trace sink sees it
-(`packages/core/src/streaming.ts:377-383`), and `readTextChars`
-(`packages/core/src/harness-os/managed/agent-loop/observations.ts:441-453`) only
+(`packages/core/src/streaming.ts:380-386`), and `readTextChars`
+(`packages/core/src/harness-os/managed/agent-loop/observations.ts:444-456`) only
 reads a string or an array of parts. Neither matches, so it returns `undefined`.
 
 **Do not build a character counter on this field.** It is a real gap, not a configuration.
@@ -880,7 +880,7 @@ pushed as a frame.
 | `ActivityStep.parentId` | hosted Future AGI runtime `workspace/types.ts` | never set by any emitter — SSE activity is flat |
 | `ActivityStep.kind: "tool"` | hosted Future AGI runtime `workspace/types.ts` | never produced; every tool is `"sandbox"` |
 | `ActivityStep.kind: "society"` | hosted Future AGI runtime `workspace/types.ts` | never produced |
-| `ManagedRuntimeObservation.textChars` | `packages/core/src/harness-os/managed/agent-loop/observations.ts:143` | never populated (§7.1) |
+| `ManagedRuntimeObservation.textChars` | `packages/core/src/harness-os/managed/agent-loop/observations.ts:144` | never populated (§7.1) |
 | `mountFleetOtelMetrics` | hosted Future AGI runtime `os-daemon/fleet-alerts.ts` | exported, tested, called by nothing |
 
 (The `mode: "society"` row that used to close this table — "has no execution branch", measured on V2

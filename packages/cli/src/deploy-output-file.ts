@@ -1,12 +1,12 @@
-import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, realpathSync, writeFileSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, realpathSync, writeFileSync, type BigIntStats } from "node:fs";
 import path from "node:path";
 import { bundleSecretFiles } from "@omega/agent-server";
 import { ownField } from "./own-fields.js";
 
 /** Capture the intended destination before constructing the archive or writing any context files. */
-export function deployOutputDestination(file: string, replace: boolean): Stats | undefined {
-  let before: Stats | undefined;
-  try { before = lstatSync(file, { throwIfNoEntry: false }); }
+export function deployOutputDestination(file: string, replace: boolean): BigIntStats | undefined {
+  let before: BigIntStats | undefined;
+  try { before = lstatSync(file, { bigint: true, throwIfNoEntry: false }); }
   catch (error) {
     // Let the command that makes the parent folder report which component is not a directory.
     if (error instanceof Error && Object.hasOwn(error, "code") && ownField(error, "code") === "ENOTDIR") return undefined;
@@ -19,7 +19,7 @@ export function deployOutputDestination(file: string, replace: boolean): Stats |
 
 /** Never open with O_TRUNC: compare the opened file to the preflight identity and the
  * invocation's exclusions before performing even the first destructive operation. */
-export function writeDeployOutput(file: string, content: string | Buffer, before: Stats | undefined): void {
+export function writeDeployOutput(file: string, content: string | Buffer, before: BigIntStats | undefined): void {
   const excluded = bundleSecretFiles();
   const absolute = path.resolve(file);
   const canonical = path.join(realpathSync.native(path.dirname(absolute)), path.basename(absolute));
@@ -27,7 +27,7 @@ export function writeDeployOutput(file: string, content: string | Buffer, before
   const fd = openSync(file, constants.O_NOFOLLOW | constants.O_NONBLOCK | constants.O_WRONLY |
     (before ? 0 : constants.O_CREAT | constants.O_EXCL));
   try {
-    const opened = fstatSync(fd);
+    const opened = fstatSync(fd, { bigint: true });
     if (!opened.isFile() || (before && (opened.dev !== before.dev || opened.ino !== before.ino)) || excluded?.(canonical, opened)) {
       throw new Error("Cannot verify this deploy output. Choose another --out.");
     }

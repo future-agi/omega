@@ -103,7 +103,7 @@ import {
   type WorkflowEvalSuiteRecordFilter
 } from "./eval-registry.js";
 import { createId, nowIso } from "./id.js";
-import { runWithColdInitRetry } from "./sqlite-brain-memory.js";
+import { runWithColdInitRetry } from "./sqlite-brain-memory.js"; import { checkpointSqliteWal } from "./sqlite-wal-checkpoint.js";
 import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js"; import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import {
   filterModelRoutePolicyDriftWorkerRuns,
@@ -167,7 +167,7 @@ import {
   createMemorySnapshotBundle,
   createMemoryVersionSnapshot,
   isMemoryRecord, memoryActorOptions, memoryOperationActor, memoryRowReadable, memoryAdministratorFilter, memoryAdministratorWriteAudit, memoryAuditedDeleteCall, memoryRestoreBundle, memoryDeleteAuditEntry, memoryDeleteCallMayDelete, memoryCallerList, memoryCallerQuery, memoryCallerRecord, resolveMemoryTenancy, memoryAdministratorBlock, memoryCallId, checkMemoryHeldTenantIdRewrite, memoryHeldTenantIdRewrite, type MemoryHeldTenantIdRewriteOptions, type MemoryHeldTenantIdTargets,
-  memorySnapshotBundleToJson,
+  memoryRestoredSnapshotToJson,
   memoryVersionSnapshotToJson,
   updateMemoryBlock,
   type MemoryBlock,
@@ -695,7 +695,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       this.recordOperation("snapshot.restore", {
         ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
         before: memoryVersionSnapshotToJson(before),
-        after: memorySnapshotBundleToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
+        after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
         ...erasureRestorePlacesAudit(sqliteRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; R-5: + the relanded ids
       }); this.listCarriedErasedIds(bundle, options); const named = this.erasedIdsWithoutRecord(bundle); this.dropErasedLinks(named); this.scrubErasedInRestore(named, sqliteRestoreLandedRows(this.db, landedLog)); // an erased id leaves the links, the log entries and the snapshot entries the restore wrote, in the restore's own commit: a crash after it leaves none of the text
     });
@@ -3258,11 +3258,11 @@ function durableRunRecordFromRow(row: unknown): DurableRunRecord {
   if (!isDurableRunRecord(value)) {
     throw new Error("SQLite durable run payload is invalid.");
   }
-  const persisted = withoutDurableRunSignal(value);
-  return durableRunRecordToJson({
+  const persisted = withoutDurableRunSignal(value); // fresh from JSON.parse and owned by this call: no second JSON round trip
+  return {
     ...persisted,
     ...(typeof columns.updated_at === "string" ? { updatedAt: columns.updated_at } : {})
-  });
+  };
 }
 
 function durableTaskJournalRecordFromRow(row: unknown): OmegaDurableTaskJournalRecord {
@@ -3980,31 +3980,6 @@ function scrubErasedRecordFromSqliteSnapshotEntries(db: SqliteDatabase, memoryId
     rewritten += 1;
   }
   return rewritten;
-}
-
-/**
- * C3: fold the WAL into the main file and empty it, retrying a checkpoint a reader blocks with a short backoff for up to `waitMs`
- * (the busy timeout is lifted for the attempts, so the wait stays bounded). True when the checkpoint completed: not busy, and every
- * frame of the log checkpointed (an in-memory database answers -1 for both).
- */
-function checkpointSqliteWal(db: SqliteDatabase, waitMs = 2_000): boolean {
-  const timeout = Number((db.prepare("PRAGMA busy_timeout;").get() as { timeout?: unknown } | undefined)?.timeout ?? 0);
-  const pause = new Int32Array(new SharedArrayBuffer(4)), deadline = performance.now() + waitMs;
-  db.exec("PRAGMA busy_timeout = 0;");
-  try {
-    for (let delay = 10; ; delay = Math.min(delay * 2, 200)) {
-      try {
-        const row = db.prepare("PRAGMA wal_checkpoint(TRUNCATE);").get() as { busy?: unknown; log?: unknown; checkpointed?: unknown } | undefined;
-        if (row !== undefined && Number(row.busy) === 0 && Number(row.log) === Number(row.checkpointed)) return true;
-      } catch {
-        // a locked database: retried below, and reported as a residual when the wait runs out
-      }
-      if (performance.now() >= deadline) return false;
-      Atomics.wait(pause, 0, 0, delay);
-    }
-  } finally {
-    db.exec(`PRAGMA busy_timeout = ${Number.isFinite(timeout) && timeout >= 0 ? Math.trunc(timeout) : 0};`);
-  }
 }
 
 /** The open's rebuild and the clear of the index-dirty marker, in one `BEGIN IMMEDIATE`: a delete another connection commits between them would otherwise have its mark cleared while its boundary keys stay in the index. */

@@ -7,10 +7,11 @@
  * here, so remote-effects detection (`attemptRemoteEffectsRetryRefusal`) can reach and classify the wrapped provider
  * itself.
  *
- * Pinned member routing also uses this link to inspect the leaf behind a wrapper. The link does not route a call,
- * rebuild a provider or change what a wrapper exposes. Its export from the package index is internal to Omega's own packages.
+ * Pinned member routing and Studio's model policy also use this link to inspect what a wrapper sends to. The link does
+ * not route a call, rebuild a provider or change what a wrapper exposes. Its exports are internal to Omega's own packages.
  */
-const detectionLinks = new WeakMap<object, object>();
+const detectionLinks = ((globalThis as Record<symbol, unknown>)[Symbol.for("omega.providerDetectionLinks.v1")] ??=
+  new WeakMap<object, object>()) as WeakMap<object, object>; // one for every copy of core in this process
 
 const capturedPrototypeOf = Object.getPrototypeOf;
 const realmObjectPrototype = Object.prototype;

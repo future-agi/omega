@@ -2,7 +2,8 @@
 // One row per run, attempt and kind (`UNIQUE (run_id, attempt, kind)`), so a notice queued through two replicas is queued
 // once, and only for the run's current attempt. `enqueue` is the owner-fenced write: it locks the run's row with the attempt and runtime fence every owner write of
 // the index uses, so a stale attempt (or a run that never existed) queues nothing (StudioRunOwnershipLost). Rows are
-// never tied to the run's own row, so deleting a run does not lose a notice still to be sent.
+// never tied to the run's own row, so deleting a run does not lose a notice still to be sent. A stored body has U+FFFD in the
+// place of half a character: a run's policy reads the body as jsonb (postgres-run-policies.ts), which refuses such a half.
 
 import { ownRuntime, runtimeKey } from "../store/revision-ownership.js";
 import type { StudioRunInterruptCode, StudioWebhookContext } from "@omega/studio-protocol";
@@ -12,13 +13,14 @@ import {
 } from "./run-index.js";
 import { buildRunNoticeBody, planRunNotice, type StudioNoticeRunFacts } from "./run-notice-body.js";
 import type { StudioRunNoticeInsert, StudioRunNoticeStore } from "./run-store-records.js";
+import { wellFormedJsonText } from "../whole-text.js";
 
 /** Queues a caller's notice inside the caller's transaction, after its write locked the run's row (run-index.ts insertNotice). */
 export async function insertNotice(sql: Transact, runId: string, notice: StudioRunNoticeInsert): Promise<string | undefined> {
   checkNoticeAttempt(runId, (await sql("SELECT attempt FROM studio_runs WHERE id = $1", [runId])).rows[0]?.attempt, notice);
   const queued = await sql(`INSERT INTO studio_run_notices (notice_id, run_id, attempt, kind, environment, body, state, tries, next_try_at, created_at)
     VALUES ($1, $2, $3, $4, $5, $6, 'pending', 0, $7, $7) ON CONFLICT DO NOTHING RETURNING notice_id`,
-  [notice.noticeId, runId, notice.attempt, notice.kind, notice.environment, notice.body, notice.at]);
+  [notice.noticeId, runId, notice.attempt, notice.kind, notice.environment, wellFormedJsonText(notice.body), notice.at]);
   return queued.rows.length === 0 ? undefined : notice.noticeId;
 }
 
@@ -102,7 +104,7 @@ export class PostgresStudioRunNoticeStore implements StudioRunNoticeStore {
       options, interruptCode: this.interruptCode, runId, facts, plan, at, endedAt, ...(revision === undefined ? {} : { revision }), output: () => saved
     });
     await sql(`INSERT INTO studio_run_notices (notice_id, run_id, attempt, kind, environment, body, state, tries, next_try_at, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, 'pending', 0, $7, $7)`, [noticeId, runId, plan.attempt, plan.kind, options.environment, body, at]);
+      VALUES ($1, $2, $3, $4, $5, $6, 'pending', 0, $7, $7)`, [noticeId, runId, plan.attempt, plan.kind, options.environment, wellFormedJsonText(body), at]);
     return noticeId;
   }
 

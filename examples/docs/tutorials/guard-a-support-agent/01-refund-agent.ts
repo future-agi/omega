@@ -72,7 +72,7 @@ export function refundAgent(model: string, extra: Pick<DefineAgentOptions, "guar
 export const BROKEN_LAMP = "The desk lamp from order A-1042 arrived broken. Please refund it.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id), BROKEN_LAMP, {
     providers: [provider],

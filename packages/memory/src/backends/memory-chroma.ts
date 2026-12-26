@@ -92,7 +92,7 @@ export function createChromaFetchClient(options: ChromaFetchClientOptions = {}):
   const base = `${(ownField(options, "url") ?? "http://127.0.0.1:8000").replace(/\/$/, "")}/api/v2/tenants/${
     ownField(options, "tenant") ?? "default_tenant" // own options only: an inherited tenant or token is another tenant's
   }/databases/${ownField(options, "database") ?? "default_database"}`;
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {

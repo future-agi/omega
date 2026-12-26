@@ -34,11 +34,24 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const line = (text: string) => sandbox.inspectCommand({ command: "bash", args: ["-c", text] });
 
-/** The refusal says that a name inside a word looks like the path, so a person knows why. */
-const refusalOf = (matched: string) =>
-  `Sandbox anti-leak policy forbids command referencing protected path: ${matched} (a name inside a longer word of the command looks like this protected path)`;
+/** The refusal says that a name inside a word looks like the path, so a person knows why, and for an env file how a command gets a value. */
+const refusalOf = (matched: string, file = matched) =>
+  `Sandbox anti-leak policy forbids command referencing protected path: ${matched} (a name inside a longer word of the command looks like this protected path)${path.basename(matched) === ".env" ? `. To give a command of \`omega chat\` a value from it, start \`omega --env-file ${file} chat\` with \`OMEGA_CHAT_SECRET_ENV=NAME\` set, and read NAME from the environment` : ""}`;
 
 describe("a protected path in code or behind a separator", () => {
+  it("says how a command gets a value only for an env file that code names", async () => {
+    mkdirSync(path.join(root, "my app"));
+    writeFileSync(path.join(root, "my app/.env"), "text\n");
+    const spaced = await line("git show 'HEAD:my app/.env'");
+    expect(spaced.refusal).toBe(refusalOf("my app/.env", "FILE"));
+    for (const text of [
+      "cat .env",
+      "cat < pkg/.env",
+      `node -p "require('fs').readdirSync('.ssh')"`,
+    ])
+      expect((await line(text)).refusal).toMatch(/protected path: [\w./]+(?: \([^)]*\))?$/u);
+  });
+
   it.each([
     [`node -p "require('fs').readFileSync('.env','utf8')"`, ".env"],
     [`node -p 'require("fs").readFileSync(".env","utf8")'`, ".env"],

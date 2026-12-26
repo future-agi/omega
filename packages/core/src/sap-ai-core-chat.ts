@@ -271,7 +271,7 @@ function sapTransport(transport: {
     const signal = init?.signal ?? undefined;
     const deploymentId = await transport.deployment(signal);
     const url = `${transport.apiUrl}/v2/inference/deployments/${pathSegment(deploymentId, "SAP AI Core deployment id")}/v2/completion`;
-    const body = JSON.stringify(sapCompletionBody(chat, transport.settings));
+    const body = wellFormedJson(sapCompletionBody(chat, transport.settings));
     const headers = new Headers(init?.headers);
     // The lookup may have replaced the token the wrapped provider read before it: send the current one.
     if (transport.oauth !== undefined) headers.set("authorization", `Bearer ${await transport.oauth.get(signal)}`);
@@ -353,7 +353,7 @@ function templateMessage(message: JsonObject, placeholders: Record<string, strin
 
 /** The chat completion in `final_result`, with the service's `request_id`. */
 async function unwrapCompletion(response: Response, providerId: string): Promise<Response> {
-  const raw = (await response.json()) as unknown;
+  const raw = await readModelJson(response);
   if (!isJsonObject(raw) || !isJsonObject(raw.final_result)) {
     throw new Error(`Model provider ${providerId} got an SAP AI Core answer with no final_result.`);
   }
@@ -370,7 +370,7 @@ async function unwrapCompletion(response: Response, providerId: string): Promise
  */
 function unwrapStream(response: Response, providerId: string, signal: AbortSignal | undefined): Response {
   if (!response.body) return response;
-  const events = readServerSentEventData(response.body, signal)[Symbol.asyncIterator]();
+  const { events, close } = closableEvents(response.body, signal);
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -384,12 +384,12 @@ function unwrapStream(response: Response, providerId: string, signal: AbortSigna
           controller.close();
           return;
         }
-        const chunk = JSON.parse(next.value) as unknown;
+        const chunk = parseModelJson(next.value);
         if (!isJsonObject(chunk)) throw new Error(`Model provider ${providerId} got an SAP AI Core stream event that is not a JSON object.`);
         if (chunk.error !== undefined) {
           await events.return?.();
           const first = Array.isArray(chunk.error) ? chunk.error[0] : chunk.error;
-          throw new ModelProviderHttpError(`Model provider ${providerId} failed: ${sapErrorText(chunk.error)}`, isJsonObject(first) ? streamErrorStatus(first) : 500);
+          throw new ModelProviderHttpError(`Model provider ${providerId} failed: ${sentHeadersMasked(response, sapErrorText(chunk.error))}`, isJsonObject(first) ? streamErrorStatus(first) : 500);
         }
         if (!isJsonObject(chunk.final_result)) continue;
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(withRequestId(chunk.final_result, chunk.request_id))}\n\n`));
@@ -397,7 +397,7 @@ function unwrapStream(response: Response, providerId: string, signal: AbortSigna
       }
     },
     async cancel() {
-      await events.return?.();
+      await close();
     }
   });
   return new Response(body, { status: response.status, headers: { "content-type": "text/event-stream" } });
@@ -432,4 +432,18 @@ function utf8Length(text: string): number {
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
 import { keepModelFetchOnHost } from "./model-no-send.js";
+import { parseModelJson, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
 import { markKeepsToHost } from "./same-host-fetch.js";
+
+/** The events of `body`, and a `close` that also ends a read that waits on the server: `return` alone would queue behind it. */
+function closableEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal | undefined) {
+  const stop = new AbortController();
+  const either = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
+  const events = readServerSentEventData(body, either)[Symbol.asyncIterator]();
+  const close = async () => {
+    stop.abort();
+    await events.return?.();
+  };
+  return { events, close };
+}
+import { wellFormedJson } from "./well-formed-json.js";

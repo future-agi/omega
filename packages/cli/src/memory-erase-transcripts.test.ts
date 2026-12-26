@@ -4,14 +4,15 @@
 // deterministic fixtures through the public CLI entry (memoryCommand) on a FileMemoryStore and the chat's own session store
 // (ChatSessionStoreV2, written with resolveSessionRecord + persistTranscript, as the chat writes it) in a temp folder.
 // No network, no model. Synthetic data only.
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, type AgentSpec, type Message } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 import { chatSessionSummaries, createForkedSession, loadSessionTranscript, persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
-import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { earlierTrajectoryUserId, trajectoryUserId } from "./chat/trajectdb-bridge.js";
 
 const PROJECT = "synth-proj-1160";
 const OTHER_PROJECT = "synth-other-1160";
@@ -92,6 +93,59 @@ const erase = (seeded: Seeded, ...args: string[]): Promise<{ code: number; stdou
   run(["erase", ...args, "--store", seeded.memory, "--session-store", seeded.sessions, "--receipt-dir", seeded.receipts]);
 
 describe("omega memory erase --transcripts", () => {
+  it("a session saved under the masked form of a key-like id stays, and the last line says so", async () => {
+    const seeded = await seed(), user = "sk-dana1234567890abcdef";
+    const store = new ChatSessionStoreV2(seeded.sessions, { notify: QUIET });
+    await persistTranscript(store, (await resolveSessionRecord(store, AGENT, "masked-1", PROJECT, user)).id, turns([DANA_TEXT, "Noted."]));
+    const nothing = await erase(seeded, "--user", user, "--transcripts", "--blocks");
+    expect([nothing.code, nothing.stderr]).toEqual([1, expect.stringContaining("1 chat session saved under a masked user name may be this user's.")]);
+    await new FileMemoryStore(seeded.memory).put({ scope: "user", ownerId: user, content: "SYNTH record", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);
+    const result = await erase(seeded, "--user", user, "--transcripts", "--blocks");
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: 1 chat session saved under a masked user name, which may be this user's ${DOCS}`);
+  });
+
+  it("records of past turns saved under a masked user name stay, and every answer says so", async () => {
+    const seeded = await seed(), file = path.join(seeded.dir, "trajectories.jsonl");
+    const [dana, lee] = ["dana", "lee"].map((name) => ["sk", `${name}1234567890abcdef`].join("-")) as [string, string];
+    const row = (id: string, userId: string): string => `${JSON.stringify({ id, sessionId: id, userId })}\n`;
+    const old = row("old-dana", earlierTrajectoryUserId(dana)) + row("old-lee", earlierTrajectoryUserId(lee));
+    const words = "2 trajectories (records of past turns) saved under a masked user name";
+    await writeFile(file, old);
+    const nothing = await erase(seeded, "--user", dana, "--transcripts", "--blocks");
+    expect([nothing.code, nothing.stderr]).toEqual([1, expect.stringContaining(`${words} may be this user's.`)]);
+    expect(await readFile(file, "utf8")).toBe(old);
+    await writeFile(file, old + row("new-dana", trajectoryUserId(dana)));
+    const preview = await erase(seeded, "--user", dana, "--transcripts", "--blocks", "--dry-run");
+    expect(preview.stdout).toContain(`  1 trajectory (records of past turns)\n  not in the erase: ${words}, which may be this user's\n`);
+    const result = await erase(seeded, "--user", dana, "--transcripts", "--blocks");
+    expect([result.code, result.stdout]).toEqual([0, expect.stringContaining("1 trajectory (records of past turns) erased")]);
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: ${words}, which may be this user's ${DOCS}`);
+    expect(await readFile(file, "utf8")).toBe(old);
+    await writeFile(file, old + row("new-dana", trajectoryUserId(dana)));
+    const json = await erase(seeded, "--user", dana, "--transcripts", "--blocks", "--json");
+    expect(JSON.parse(json.stdout)).toMatchObject({ trajectoriesMatched: 1, trajectoriesErased: 1, trajectoriesOfMaskedNames: 2 });
+  });
+
+  it("an erase by project or session names the records of past turns it leaves", async () => {
+    const seeded = await seed(), file = path.join(seeded.dir, "trajectories.jsonl");
+    const row = (sessionId: string, userId?: string): string => `${JSON.stringify({ id: `trj-${sessionId}`, sessionId, ...(userId !== undefined ? { userId } : {}) })}\n`;
+    await writeFile(file, [row("dana-1", "dana"), row("lee-1", "dana"), row("other-1"), row("elsewhere")].join(""));
+    const project = await erase(seeded, "--workspace-id", PROJECT, "--transcripts", "--blocks");
+    expect(project.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: 1 trajectory (records of past turns) of the erased chat sessions ${DOCS}`);
+    const session = await erase(seeded, "--sessions", "other-1", "--transcripts", "--blocks");
+    expect(session.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: 1 trajectory (records of past turns) of the erased chat sessions ${DOCS}`);
+    expect((await readFile(file, "utf8")).trim().split("\n")).toHaveLength(4);
+  });
+
+  it("a trajectory file that cannot be read stops the erase before anything is erased, and is named", async () => {
+    const seeded = await seed(), file = path.join(seeded.dir, "trajectories.jsonl");
+    await mkdir(file);
+    const result = await erase(seeded, "--user", "dana", "--transcripts");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("trajectories.jsonl cannot be read (EISDIR). Nothing was erased.");
+    expect(await new FileMemoryStore(seeded.memory).list()).toHaveLength(1);
+  });
+
   it("--user dana --transcripts erases dana's 2 saved sessions with a receipt each; lee's session stays", async () => {
     const seeded = await seed();
     const result = await erase(seeded, "--user", "dana", "--transcripts");
@@ -120,6 +174,26 @@ describe("omega memory erase --transcripts", () => {
     expect(receipt).toMatchObject({ kind: "chat-session", sessionId: "dana-1", recordId: seeded.ids["dana-1"], turnsRemoved: 2, erased: true, loads: false, heldBy: [], verified: true });
     expect(JSON.stringify(receipt)).not.toContain("SYNTH-dana");
     expect((await readdir(seeded.receipts)).length).toBe(3);
+  });
+
+  it.runIf(process.getuid?.() !== 0)("erases the rest, and names the file, when a saved session cannot be read", async () => {
+    const seeded = await seed();
+    const name = chatSessionRecordFileName(seeded.ids["dana-1"]!);
+    const file = path.join(chatSessionStoreV2Root(seeded.sessions), "records", name);
+    await chmod(file, 0o000);
+    try {
+      const result = await erase(seeded, "--user", "dana", "--transcripts");
+      expect(result.code).toBe(3);
+      expect(result.stdout).toContain(`${name}, which cannot be read`);
+      expect(await new FileMemoryStore(seeded.memory).list(undefined, { allTenants: true })).toHaveLength(0);
+      const again = await erase(seeded, "--user", "dana", "--transcripts"); // only the one that cannot be read is left
+      expect(again.code).toBe(1);
+      expect(again.stderr).toContain(`${name}), so it is not known which of them match. Nothing was erased.`);
+    } finally {
+      await chmod(file, 0o600);
+    }
+    expect(await listed(seeded.sessions, PROJECT, "dana")).toEqual(["dana-1"]);
+    expect((await erase(seeded, "--user", "dana", "--transcripts")).code).toBe(0);
   });
 
   it("--json carries the session counts and receipts", async () => {

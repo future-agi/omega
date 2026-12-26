@@ -108,7 +108,7 @@ export async function workerRuntimeCommand(
     if (sessionFile === undefined) {
       throw new Error("Usage: omega worker-runtime eval <session.json> [--minimum-score 0.9] [--check] [--json]");
     }
-    const session = parseOmegaWorkerRuntimeSession(JSON.parse(await readFile(sessionFile, "utf8")) as unknown);
+    const session = parseOmegaWorkerRuntimeSession(await readJsonInput(sessionFile, "omega worker-runtime"));
     const evaluation = evaluateOmegaWorkerRuntimeSession(session, cleanJsonObject({
       evalId: valueAfter(rest, "--eval-id") ?? valueAfter(rest, "--id"),
       evaluatedAt: valueAfter(rest, "--evaluated-at"),
@@ -208,7 +208,7 @@ export async function workerRuntimeCommand(
     if (admissionFile === undefined) {
       throw new Error("Usage: omega worker-runtime admission-save <admission.json> (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787) [--json]");
     }
-    const admission = JSON.parse(await readFile(admissionFile, "utf8")) as unknown;
+    const admission = await readJsonInput(admissionFile, "omega worker-runtime");
     const record = await saveWorkerRuntimeAdmissionRecord(rest, admission, {
       source: valueAfter(rest, "--source") ?? "worker-runtime-admission-save",
       allowIdFlag: true
@@ -393,7 +393,7 @@ async function workerRuntimeContractFromArgs(args: readonly string[]): Promise<O
     valueAfter(args, "--runtime-file") ??
     firstExistingJsonPositional(args);
   if (file !== undefined) {
-    return parseOmegaWorkerRuntimeContract(JSON.parse(await readFile(file, "utf8")) as unknown);
+    return parseOmegaWorkerRuntimeContract(await readJsonInput(file, "omega worker-runtime"));
   }
   const command = valueAfter(args, "--command");
   if (command === undefined) {
@@ -694,7 +694,7 @@ function workerRuntimeAdmissionServerAuthFromArgs(args: readonly string[]): Omeg
 }
 
 function fetchForIo(io: WorkerRuntimeCommandIo): typeof fetch {
-  return io.fetch ?? fetch;
+  return localOnlyFetch(io.fetch ?? fetch, "A remote Omega server");
 }
 
 function workerRuntimeAdmissionStatusFromArgs(args: readonly string[]): OmegaWorkerRuntimeAdmissionStatus | undefined {
@@ -911,3 +911,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";
+import { localOnlyFetch } from "@omega/core";

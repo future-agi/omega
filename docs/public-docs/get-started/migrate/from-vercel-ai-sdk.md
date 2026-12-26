@@ -17,7 +17,7 @@ a time. The front end and its UI hooks stay as they are.
 2. Pick one route that works today and has an input whose good output you know.
 3. Port its tools first: each key of the tools object becomes the tool's name; rewrite each Zod
    schema as JSON Schema. Then port the call: the model object becomes a vendor:model string such
-   as openai:gpt-4o-mini, and the stop condition becomes maxTurns. The AI SDK retries twice by
+   as openai:gpt-6-luna, and the stop condition becomes maxTurns. The AI SDK retries twice by
    default; Omega's vendor:model factory retries refused requests three times. Use
    createRetryingModelProvider to replace that policy, or retry: false for one attempt.
 4. Write a keyless test with wire replay (withReplay from @omega/core/testing) that asserts the
@@ -54,7 +54,7 @@ The AI SDK is the default TypeScript toolkit for LLM apps: UI hooks for React, N
 
 Vercel AI SDK: [agents](https://ai-sdk.dev/docs/agents/overview), [subagents](https://ai-sdk.dev/docs/agents/subagents), [workflow patterns](https://ai-sdk.dev/docs/agents/workflows), [loop control](https://ai-sdk.dev/docs/agents/loop-control), [WorkflowAgent](https://ai-sdk.dev/docs/agents/workflow-agent.md), [HarnessAgent](https://ai-sdk.dev/docs/ai-sdk-harnesses/harness-agent.md), [terminal UI](https://ai-sdk.dev/docs/ai-sdk-harnesses/terminal-ui.md), all checked 2026-09-27.
 
-Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4056-4070`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2884-2896`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:15345-15387`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:11765-11771`, `packages/memory/src/stores/memory.ts:12908-12911`, `packages/memory/src/stores/memory.ts:12937-12979`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9377-9391`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6966-6976` and `packages/core/src/models.ts:7195-7208`. A tool with an approval policy sends its calls to `approveTool`, and they are refused when there is none (`packages/core/src/framework.ts:3368-3371`, `packages/core/src/runtime.ts:11035-11051`). A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3402-3406`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2546-2578`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6617-6633`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1847-1850`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:125-138`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
+Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4024-4038`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2955-2967`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:14385-14427`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:10805-10811`, `packages/memory/src/stores/memory.ts:11948-11951`, `packages/memory/src/stores/memory.ts:11977-12019`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9440-9454`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:171-177`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6969-6979` and `packages/core/src/models.ts:7198-7221`. A tool with an approval policy sends its calls to `approveTool`, and they are refused when there is none (`packages/core/src/framework.ts:3368-3371`, `packages/core/src/runtime.ts:11108-11124`). A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3487-3491`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2662-2694`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6787-6803`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1911-1914`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:234-247`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
 
 </details>
 
@@ -67,7 +67,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 | --- | --- | --- | --- |
 | `generateText` or `streamText` with `tools` | `runAgent`: one call runs the whole tool loop | [Agents](../../components/agents.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
 | `instructions` (`system` in AI SDK 6), `prompt` | `instructions` on the agent, and the run's input | [Agents](../../components/agents.md#instructions-and-model) | [2026-09-25](https://ai-sdk.dev/docs/migration-guides/migration-guide-7-0) |
-| A provider model such as `openai("gpt-4o-mini")`, or a gateway string | A `vendor:model` string such as `openai:gpt-4o-mini` | [Models and providers](../../components/models-and-providers.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
+| A provider model such as `openai("gpt-6-luna")`, or a gateway string | A `vendor:model` string such as `openai:gpt-6-luna` | [Models and providers](../../components/models-and-providers.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
 | `tool` with `description`, `inputSchema` and `execute`, keyed in `tools` | `tool` with a `name`, in a list | [Tools](../../components/tools.md) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) |
 | `stopWhen` with `isStepCount` (`stepCountIs` in AI SDK 6) | `maxTurns`, 8 by default | [Agents](../../components/agents.md#limit-turns) | [2026-09-25](https://ai-sdk.dev/docs/agents/loop-control) |
 | `result.text`, `result.steps`, `result.usage` | `result.content`, `result.toolResults` and `result.messages`, `result.usage` | [Agents](../../components/agents.md#read-the-result) | [2026-09-25](https://ai-sdk.dev/docs/ai-sdk-core/generating-text) |
@@ -97,7 +97,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 
 <details><summary>Source</summary>
 
-A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:315-323`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
+A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:297-305`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
 
 </details>
 
@@ -125,7 +125,7 @@ const weather = tool({
 
 export async function main() {
   const result = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer in one sentence.",
     tools: { weather },
     stopWhen: isStepCount(5),
@@ -161,7 +161,7 @@ export async function main() {
     {
       name: "Weather",
       instructions: "Answer in one sentence.", // (2)
-      model: "openai:gpt-4o-mini", // (3)
+      model: "openai:gpt-6-luna", // (3)
       tools: [weather]
     },
     "What is the weather in San Francisco?",
@@ -276,7 +276,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -408,7 +408,7 @@ const getWeather = tool({
 
 export async function main(write = (text: string) => process.stdout.write(text)) {
   const result = streamText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer weather questions. Use get_weather.",
     tools: { get_weather: getWeather },
     stopWhen: isStepCount(5),
@@ -439,7 +439,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather agent",
       instructions: "Answer weather questions. Use get_weather.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in San Francisco?",
@@ -489,7 +489,7 @@ const contactInfo = z.object({
 
 export async function main() {
   const { output } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Extract the contact details from the text.",
     output: Output.object({ schema: contactInfo }),
     prompt: "Extract contact info from: John Doe, john@example.com, (555) 123-4567"
@@ -511,12 +511,12 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Contact extractor",
         instructions: "Extract the contact details from the text.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: contactInfo // (2)
       })
     ]
@@ -576,7 +576,7 @@ export async function main() {
   ];
   for (;;) {
     const result = await generateText({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-6-luna"),
       instructions: "Answer questions about orders with execute_sql.",
       tools: { execute_sql: executeSql },
       toolApproval: { execute_sql: "user-approval" },
@@ -628,7 +628,7 @@ export async function main() {
     {
       name: "Orders assistant",
       instructions: "Answer questions about orders with execute_sql.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [executeSql]
     },
     "How many orders are open? Then delete the cancelled ones.",
@@ -679,7 +679,7 @@ const weather = tool({
 });
 
 export const weatherAgent = new ToolLoopAgent({
-  model: openai("gpt-4o-mini"),
+  model: openai("gpt-6-luna"),
   instructions: "Answer in one sentence.",
   tools: { weather }
 });
@@ -708,13 +708,13 @@ export const weatherAgent = agent({ // (1)
   id: "weather-agent",
   name: "Weather agent",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [weather]
 });
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [weatherAgent],
     maxTurns: 20 // (2)
   });
@@ -763,7 +763,7 @@ export async function main() {
       { role: "user", content: question }
     ];
     const result = await generateText({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-6-luna"),
       instructions: "Be brief.",
       messages
     });
@@ -787,8 +787,8 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-6-luna" })]
   });
   const threads = new Map<string, Message[]>(); // (1)
 
@@ -826,12 +826,12 @@ Not run by Omega's CI; shown for comparison. The API follows [Language model mid
 
 <!-- include: examples/docs/migrate/vercel-ai-sdk/before/default-settings.ts#L6-L21 -->
 ```ts
-import { openai } from "@ai-sdk/openai";
+import { anthropic } from "@ai-sdk/anthropic";
 import { defaultSettingsMiddleware, generateText, wrapLanguageModel } from "ai";
 
 export async function main() {
   const model = wrapLanguageModel({
-    model: openai("gpt-4o-mini"),
+    model: anthropic("claude-sonnet-4-6"),
     middleware: defaultSettingsMiddleware({ settings: { temperature: 0.2 } })
   });
   const { text } = await generateText({
@@ -868,7 +868,7 @@ export function withDefaultTemperature(inner: ModelProvider, temperature: number
 }
 
 export async function main() {
-  const model = withDefaultTemperature(createProviderFromModel("openai:gpt-4o-mini"), 0.2);
+  const model = withDefaultTemperature(createProviderFromModel("anthropic:claude-sonnet-4-6"), 0.2);
   const result = await runAgent(
     { name: "Namer", instructions: "Answer with one name.", model: model.id },
     "Name a bakery.",
@@ -902,7 +902,7 @@ import { generateText } from "ai";
 
 export async function main() {
   const { text } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer with one name.",
     prompt: "Name a bakery.",
     maxRetries: 2
@@ -920,7 +920,7 @@ const isOverloaded = (error: unknown) =>
   [429, 503].includes(modelErrorHttpStatus(error) ?? 0); // (1)
 
 export async function main() {
-  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const model = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 2, // (2)
     isAdditionalReplaySafe: isOverloaded
   });
@@ -940,11 +940,11 @@ export async function main() {
 3. Register the wrapper in place of the provider it wraps.
 <!-- /tabs -->
 
-The tests check two retried 503s, then success, and no retry for a 400. Their no-wrapper case fails on the first 503 because the docs preload sets `OMEGA_MODEL_RETRY=off`; that is not the application default. The explicit wrapper replaces, rather than stacks with, the factory's policy. For exactly one attempt, use `createProviderFromModel("openai:gpt-4o-mini", { retry: false })` without another retry wrapper. [Retry failed calls](../../components/models-and-providers.md#retry-failed-calls) covers the options.
+The tests check two retried 503s, then success, and no retry for a 400. Their no-wrapper case fails on the first 503 because the docs preload sets `OMEGA_MODEL_RETRY=off`; that is not the application default. The explicit wrapper replaces, rather than stacks with, the factory's policy. For exactly one attempt, use `createProviderFromModel("openai:gpt-6-luna", { retry: false })` without another retry wrapper. [Retry failed calls](../../components/models-and-providers.md#retry-failed-calls) covers the options.
 
 <details><summary>Source</summary>
 
-The wrapper sends a call again only when its error is transient and either replay-safe or accepted by `isAdditionalReplaySafe` (`packages/core/src/model-retry.ts:390-422`, `packages/core/src/model-retry.ts:486-504`). The wait starts at `baseDelayMs`, 500 ms by default, and doubles up to `maxDelayMs` (`packages/core/src/model-retry.ts:118-130`, `packages/core/src/model-retry.ts:378-383`).
+The wrapper sends a call again only when its error is transient and either replay-safe or accepted by `isAdditionalReplaySafe` (`packages/core/src/model-retry.ts:390-422`, `packages/core/src/model-retry.ts:486-505`). The wait starts at `baseDelayMs`, 500 ms by default, and doubles up to `maxDelayMs` (`packages/core/src/model-retry.ts:118-130`, `packages/core/src/model-retry.ts:378-383`).
 
 </details>
 
@@ -973,7 +973,7 @@ const attractions = tool({
 
 export async function main() {
   const result = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer in one sentence.",
     tools: { weather, attractions },
     prepareStep: ({ stepNumber }) =>
@@ -1027,7 +1027,7 @@ export const attractions = tool({
 });
 
 export async function main() {
-  const model = forceFirstTool(createProviderFromModel("openai:gpt-4o-mini"), "weather");
+  const model = forceFirstTool(createProviderFromModel("openai:gpt-6-luna"), "weather");
   const result = await runAgent(
     {
       name: "Trip planner",
@@ -1068,7 +1068,7 @@ The wrapper copies only `id` and `supports`. It has no `stream` method, so the r
 
 <details><summary>Source</summary>
 
-A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-361`). The runtime sets `none` on its final call (`required` when a structured-output tool must answer) and on the answer-only retry after a thinking-only reply, and otherwise only from `initialToolChoice`, on the first request (`packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5465-5471`). The Responses API provider refuses `required` with no tools (`packages/core/src/models.ts:3278-3280`). The options of `app.run` carry no tool choice (`packages/core/src/types.ts:1501-1557`, `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-686`). The runtime streams only from a provider with a `stream` method (`packages/core/src/streaming.ts:40-42`, `packages/core/src/runtime.ts:10582`). A spend budget refuses a provider that does not declare `honorsMaxOutputTokens` or `hardBudget` (`packages/core/src/spend-budget.ts:783-796`).
+A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-361`). The runtime sets `none` on its final call (`required` when a structured-output tool must answer) and on the answer-only retry after a thinking-only reply, and otherwise only from `initialToolChoice`, on the first request (`packages/core/src/runtime.ts:1428-1433`, `packages/core/src/runtime.ts:5439-5445`). The Responses API provider refuses `required` with no tools (`packages/core/src/models.ts:3276-3278`). The options of `app.run` carry no tool choice (`packages/core/src/types.ts:1501-1557`, `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-686`). The runtime streams only from a provider with a `stream` method (`packages/core/src/streaming.ts:40-42`, `packages/core/src/runtime.ts:10655`). A spend budget refuses a provider that does not declare `honorsMaxOutputTokens` or `hardBudget` (`packages/core/src/spend-budget.ts:793-806`).
 
 </details>
 
@@ -1111,7 +1111,7 @@ A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-3
 >
 <details><summary>Source</summary>
 
-A model request's only sampling setting is `temperature` (`packages/core/src/types.ts:363-468`). The image provider's interface and `createVertexImagenProvider` (`packages/core/src/vertex-imagen.ts:49-57`), exported from `@omega/core` (`packages/core/src/index.ts:765`). The final call with tools switched off after `maxTurns` (`packages/core/src/runtime.ts:1699-1707`). A tool's context has no stream writer (`packages/core/src/types.ts:1542-1591`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4214-4260`, `packages/core/src/society-runtime.ts:4233-4260`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4376-4406`, `packages/core/src/society-runtime.ts:7653-7660`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3078`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2043-2052`, `packages/core/src/society-runtime.ts:4561-4586`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4587-4613`). The built-in prices: `packages/core/src/spend-budget.ts:123-126`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:154-157`).
+A model request's only sampling setting is `temperature` (`packages/core/src/types.ts:363-468`). The image provider's interface and `createVertexImagenProvider` (`packages/core/src/vertex-imagen.ts:49-57`), exported from `@omega/core` (`packages/core/src/index.ts:769`). The final call with tools switched off after `maxTurns` (`packages/core/src/runtime.ts:1668-1676`). A tool's context has no stream writer (`packages/core/src/types.ts:1542-1591`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4307-4353`, `packages/core/src/society-runtime.ts:4326-4353`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4469-4499`, `packages/core/src/society-runtime.ts:7898-7905`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3149`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2106-2116`, `packages/core/src/society-runtime.ts:4656-4683`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4684-4710`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-158`).
 
 </details>
 

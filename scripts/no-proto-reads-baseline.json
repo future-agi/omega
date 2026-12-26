@@ -796,24 +796,6 @@
     },
     {
       "file": "packages/agent-server/src/acp-server.ts",
-      "fn": "resolveOmegaAcpProvider",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "candidate.apiKey",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/agent-server/src/acp-server.ts",
-      "fn": "resolveOmegaAcpProvider",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "candidate.apiKey",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/agent-server/src/acp-server.ts",
       "fn": "AcpServer.dispatch",
       "category": "proto-read",
       "field": "sessionId",
@@ -3045,15 +3027,6 @@
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on workspaceId; open"
     },
     {
-      "file": "packages/cli/src/chat-session-erasure.ts",
-      "fn": "projectIds",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "record.input.workspaceId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
       "file": "packages/cli/src/chat-why-command.ts",
       "fn": "handleWhyCommand",
       "category": "proto-read",
@@ -4017,24 +3990,6 @@
       "reason": "approval gate file: an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
     },
     {
-      "file": "packages/cli/src/chat/evolve-slash-command.ts",
-      "fn": "createEvolveSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/evolve-slash-command.ts",
-      "fn": "createEvolveSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
       "file": "packages/cli/src/chat/external-platform-surface.ts",
       "fn": "buildExternalPlatformReceipt",
       "category": "proto-read",
@@ -4613,24 +4568,6 @@
     {
       "file": "packages/cli/src/chat/mcp-probe.ts",
       "fn": "describeMcpProbeAuth",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
@@ -5950,15 +5887,6 @@
       "site": "entry.provenance",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/session-controls.ts",
-      "fn": "sessionRecordProjectIds",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "record.input.workspaceId",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited workspaceId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
       "file": "packages/cli/src/chat/session-handoff.ts",
@@ -7726,33 +7654,6 @@
     },
     {
       "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.importLocalAgents.addMcpServer",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.importLocalAgents.addMcpServer",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.addMcpServer",
-      "category": "proto-read",
-      "field": "url",
-      "site": "gated.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/live-controller.ts",
       "fn": "createLiveTuiController.addMcpServer",
       "category": "proto-read",
       "field": "url",
@@ -9331,15 +9232,6 @@
       "fn": "sanitizeCliId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value.trim().replace(/[^a-zA-Z0-9_-]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/code-worker-mailbox-bridge.ts",
-      "fn": "sanitizeCliId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "value.trim().replace(/[^a-zA-Z0-9_-]+/g, \"_\")",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
@@ -10256,38 +10148,181 @@
     {
       "file": "packages/cli/src/import/import-plan.ts",
       "fn": "describeImportAction",
+      "category": "proto-destructure",
+      "field": "url",
+      "site": "url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "forwardedVariable",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "new RegExp(`^${ENV_NAME}$`).test(name)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "normalizeMcpServer",
+      "category": "proto-read",
+      "field": "url",
+      "site": "cfg.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "normalizeMcpServer",
+      "category": "proto-read",
+      "field": "url",
+      "site": "cfg.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "normalizeMcpServer",
+      "category": "proto-read",
+      "field": "url",
+      "site": "cfg.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "resolveMcpReferences",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "new RegExp(`^\\\\$\\\\{(${ENV_NAME})\\\\}$`).exec(value)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "resolveMcpReferences",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "new RegExp(`^([^$]*)\\\\$\\\\{(${ENV_NAME})\\\\}$`).exec(value)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "resolveMcpReferences",
+      "category": "proto-read",
+      "field": "url",
+      "site": "rest.url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "resolveMcpReferences",
+      "category": "proto-read",
+      "field": "url",
+      "site": "rest.url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "mcpSettingsEntry",
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "inventory": null
     },
     {
       "file": "packages/cli/src/import/mcp-normalize.ts",
-      "fn": "normalizeMcpServer",
+      "fn": "mcpSettingsEntry",
       "category": "proto-read",
       "field": "url",
-      "site": "cfg.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "site": "server.url",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/import/mcp-normalize.ts",
-      "fn": "normalizeMcpServer",
+      "fn": "mcpSettingsEntry",
       "category": "proto-read",
       "field": "url",
-      "site": "cfg.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "site": "server.url",
+      "inventory": null
     },
     {
-      "file": "packages/cli/src/import/mcp-normalize.ts",
-      "fn": "normalizeMcpServer",
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "carriesKey",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "KEY_VALUE.test(text)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "carriesKey",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "KEY_NAME.test(name)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "carriesKey",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FILE_PATH.test(text)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "keyInside",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "KEY_NAME.test(name!)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "keyInside.<anonymous>",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "KEY_VALUE.test(part)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "keyInside.<anonymous>",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FILE_PATH.test(text)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "serverCarriesKey",
       "category": "proto-read",
       "field": "url",
-      "site": "cfg.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "site": "server.url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "argumentCarriesKey",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "KEY_NAME.test(flag)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "shownServer",
+      "category": "proto-destructure",
+      "field": "url",
+      "site": "url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "shownCommand",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FILE_PATH.test(program)",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/init-command.ts",
@@ -10628,53 +10663,7 @@
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "readServers.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "entry.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "inventory": null
     },
     {
       "file": "packages/cli/src/memory-audit-global-command.ts",
@@ -11739,6 +11728,22 @@
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on dryRun; open"
     },
     {
+      "file": "packages/cli/src/migrate/chat-takeover.ts",
+      "fn": "fingerprint",
+      "category": "json-key",
+      "field": "toJSON",
+      "site": "JSON.stringify(entry)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/migrate/chat-takeover.ts",
+      "fn": "migrateIntoChat",
+      "category": "proto-read",
+      "field": "dryRun",
+      "site": "options.dryRun",
+      "inventory": null
+    },
+    {
       "file": "packages/cli/src/migrate/detect.ts",
       "fn": "sanitizeEnvMap",
       "category": "regexp-decision",
@@ -11749,21 +11754,19 @@
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
-      "fn": "extractMcpServersFromRecord",
-      "category": "proto-read",
+      "fn": "describeServer",
+      "category": "proto-destructure",
       "field": "url",
-      "site": "rawEntry[\"url\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on url; open"
+      "site": "url",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
-      "fn": "extractMcpServersFromRecord",
+      "fn": "describeServer",
       "category": "proto-read",
       "field": "url",
-      "site": "rawEntry[\"url\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on url; open"
+      "site": "server.url",
+      "inventory": null
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
@@ -12568,24 +12571,6 @@
     },
     {
       "file": "packages/cli/src/plugin-command.ts",
-      "fn": "inspectPlugin.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
-      "fn": "inspectPlugin.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
       "fn": "inspectPlugin",
       "category": "proto-read",
       "field": "url",
@@ -13123,60 +13108,6 @@
       "site": "(item as Record<string, unknown>)[\"agentId\"]",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "c.provenance.sessionId",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "c.provenance.sessionId",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/society/elastic-turn.ts",
@@ -16140,24 +16071,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
-      "file": "packages/core/src/context-dropped-digest.ts",
-      "fn": "recordedResult",
-      "category": "proto-read",
-      "field": "arguments",
-      "site": "parsed.arguments",
-      "inventory": null,
-      "reason": "a parser's or validator's read of a recorded or wire record's arguments: an inherited value can pass a record that holds none; open, owner GRANTS-d, after Tuesday (approval path) (PPOLL-GRANTS-b ratchet, lead ruling 216 (3))"
-    },
-    {
-      "file": "packages/core/src/context-dropped-digest.ts",
-      "fn": "recordedResult",
-      "category": "proto-read",
-      "field": "arguments",
-      "site": "parsed.arguments",
-      "inventory": null,
-      "reason": "a parser's or validator's read of a recorded or wire record's arguments: an inherited value can pass a record that holds none; open, owner GRANTS-d, after Tuesday (approval path) (PPOLL-GRANTS-b ratchet, lead ruling 216 (3))"
-    },
-    {
       "file": "packages/core/src/context-overflow-guard.ts",
       "fn": "ContextOverflowGuard.refitAfterLimitRefusal",
       "category": "proto-read",
@@ -17494,25 +17407,7 @@
       "fn": "sanitizeId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value.replace(/[^a-zA-Z0-9_-]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
-      "inventory": null,
-      "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/delegated-work.ts",
-      "fn": "sanitizeId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "value.replace(/[^a-zA-Z0-9_-]+/g, \"_\")",
-      "inventory": null,
-      "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/delegated-work.ts",
-      "fn": "sanitizeDispatchId",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value.replace(/[^a-zA-Z0-9_]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
       "inventory": null,
       "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -19189,24 +19084,6 @@
       "site": "JSON.stringify(spec, null, 2)",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): a callable Object.prototype.toJSON (code execution, not data) can rewrite this key or hash input, the PP-36 class (LOW); open"
-    },
-    {
-      "file": "packages/core/src/harness-os/deliverables/sheet/repair.ts",
-      "fn": "sanitizeFormula",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "body.replace(/\\$/g, \"\").replace(/;/g, \",\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/harness-os/deliverables/sheet/repair.ts",
-      "fn": "sanitizeFormula",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "body.replace(/\\$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/core/src/harness-os/deliverables/site/content-id.ts",
@@ -28920,15 +28797,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
-      "file": "packages/core/src/shell-line-guard.ts",
-      "fn": "ShellLineWalk.eventOnce",
-      "category": "regexp-decision",
-      "field": "identifier",
-      "site": "/\\bCDPATH\\b/.test(this.rawAll)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/shown-name.ts",
       "fn": "isShownName",
       "category": "regexp-decision",
@@ -30952,15 +30820,6 @@
       "site": "rec[\"url\"]",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/core/src/worker-command-approval.ts",
-      "fn": "classifyOmegaCommandRisk",
-      "category": "regexp-decision",
-      "field": "option",
-      "site": "rule.pattern.test(command)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a pattern read from an option or rule object, then called that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/core/src/worker-patch-capture.ts",
@@ -35428,60 +35287,6 @@
     },
     {
       "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
       "fn": "DreamScheduler.checkAndRun",
       "category": "proto-read",
       "field": "dryRun",
@@ -36260,42 +36065,6 @@
       "category": "proto-read",
       "field": "agentId",
       "site": "resolved.identity.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "target?.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "target?.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "target?.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "target?.agentId",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
     },

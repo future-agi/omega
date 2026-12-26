@@ -1,8 +1,14 @@
 import { lstat, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { fsyncSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isServeTokenDigest, mintServeToken, resolveServeToken, SERVE_TOKEN_ENV, serveTokenDigest } from "./token.js";
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, fsyncSync: vi.fn(fs.fsyncSync) };
+});
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "omega-serve-token-")); });
@@ -25,6 +31,9 @@ describe("resolveServeToken", () => {
     const file = path.join(dir, "short");
     await writeFile(file, "short\n");
     expect(() => resolveServeToken({ tokenFile: file, env: {} })).toThrow("does not hold a token");
+    // Windows PowerShell's `>` saves UTF-16: the message says so, and which command writes a file that works.
+    await writeFile(file, `\uFEFF${mintServeToken()}\r\n`, "utf16le");
+    expect(() => resolveServeToken({ tokenFile: file, env: {} })).toThrow(/is saved as UTF-16.*Delete it and start omega serve with --token-file <path> --create-token-file/);
   });
 
   it("prefers the token file, and still strips the variable", () => {
@@ -42,6 +51,15 @@ describe("resolveServeToken", () => {
     expect((await readFile(file, "utf8")).trim()).toBe(created.token);
     expect(resolveServeToken({ tokenFile: file, createTokenFile: true, env: {} })).toEqual({ token: created.token, digest: created.digest, source: "file", file });
     expect(() => resolveServeToken({ createTokenFile: true, env: {} })).toThrow("needs --token-file");
+  });
+
+  it("leaves no file behind when the disk is full, so the next start makes the token", async () => {
+    const file = path.join(dir, "serve.token");
+    const options = { tokenFile: file, createTokenFile: true, env: {} };
+    vi.mocked(fsyncSync).mockImplementationOnce(() => { throw Object.assign(new Error("ENOSPC: no space left on device, fsync"), { code: "ENOSPC" }); });
+    expect(() => resolveServeToken(options)).toThrow("no space left on device");
+    await expect(lstat(file)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(resolveServeToken(options)).toMatchObject({ source: "created", file });
   });
 
   it("never writes a new token through a dangling symlink at the token path (fi-security P3)", async () => {

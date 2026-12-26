@@ -53,3 +53,18 @@ export function createReadingClock(limitMs: number, now: () => number = Date.now
     stop,
   };
 }
+
+/** One turn announces the keys, Ink reads them two turns later and holds a lone Esc back for one more. */
+const WAITING_KEY_TURNS = 5;
+
+/** Calls `done` when the keys that wait in the terminal now have been handled. Returns how to stop it. */
+export function afterWaitingKeys(done: () => void): () => void {
+  let left = WAITING_KEY_TURNS;
+  const next = (): void => {
+    left -= 1;
+    if (left === 0) done();
+    else turn = setImmediate(next);
+  };
+  let turn = setImmediate(next);
+  return () => clearImmediate(turn);
+}

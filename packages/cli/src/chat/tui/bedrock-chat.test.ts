@@ -124,7 +124,7 @@ function world(...replies: readonly Reply[]) {
       {
         stdout: { write: (text: string) => ((out += text), true) },
         ...(lines !== undefined ? { stdin: stdin() } : {}),
-        isTty: false,
+        isTty: atTerminal,
         stdinIsTty: atTerminal,
         workspace,
         fetch: fetchStub,
@@ -341,7 +341,7 @@ describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
         ["my private text\n", `/model ${target}\n`, "hello\n", "/exit\n"],
       );
       expect(chat.sent).toEqual([`${OWN}/chat/completions`, `${OWN}/chat/completions`]);
-      expect(out).toContain("not-switchable");
+      expect(out).toContain(`${target} / team`);
     });
   it("line mode keeps a model typed at a terminal for the project, and the next chat starts on it", async () => {
     const chat = world("whole");

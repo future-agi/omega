@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -7,10 +7,12 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
+import { chatLaunchNotes } from "../../chat-command/launch-notes.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
+import { formOpening, type InputHold, textWaitsBehind } from "./form-command.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -29,6 +31,9 @@ import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
+import { omegaHomeNotice } from "../../state-folder-notice.js";
+import { openChatWorkspace } from "../workspace-root.js";
+import { changedRowsStdout } from "./changed-rows-stdout.js";
 
 /**
  * Text for a failed start. The wording lives in turn-error-copy.ts, which loads `@omega/core`, so it is loaded
@@ -92,7 +97,7 @@ function ownFlagValue(args: readonly string[], flag: string): string | undefined
 function readJsonSafe(file: string): Record<string, unknown> | undefined {
   if (!existsSync(file)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -173,13 +178,14 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? cfgFeatures["tips"]
         : true;
 
+  const saved = plainConfigChoice(globalCfg ?? {}); // empty for the demo, which reads no settings
   let backend = demo
     ? undefined
     : (ownFlagValue(args, "--backend") ??
-      (typeof globalCfg?.["backend"] === "string" ? globalCfg["backend"] : undefined));
+      saved.backend);
   let model =
     ownFlagValue(args, "--model") ??
-    (!demo && typeof globalCfg?.["model"] === "string" ? globalCfg["model"] : undefined) ??
+    saved.model ??
     "echo";
 
   if (!demo && backend === undefined && model === "echo" && connectCfg !== undefined) {
@@ -309,6 +315,7 @@ function readConfiguredBackend(raw: Record<string, unknown> | undefined): string
  */
 function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
   if (args.includes("--demo")) return true;
+  if (withPlainNames(args, env).changed.length > 0) return false; // `chatCommand` says which name it changed
   let explicitBackend: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i]!;
@@ -362,6 +369,7 @@ function BootableChatRoot({
   onAppLoaded,
   onReadyBind,
   onAbortEarly,
+  queuedRef,
 }: {
   readonly args: readonly string[];
   readonly seed: FastBootSeed;
@@ -371,6 +379,8 @@ function BootableChatRoot({
   readonly onAppLoaded: (writeAboveScreen: (text: string) => void) => void;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
+  /** What was sent on this screen and waits for the app; the exit line of an early end counts it. */
+  readonly queuedRef: { current: readonly QueuedBootSubmit[] };
 }) {
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
   const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
@@ -378,8 +388,17 @@ function BootableChatRoot({
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
-  const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  // A queued command that can open a form runs once the chat is up. What is typed after it waits for the chat too.
+  const heldAfterCommand = useRef<readonly string[]>([]);
+  const [formHold] = useState<InputHold>(() => ({
+    active: () => queuedRef.current.some(({ text, options }) => options?.asMessage !== true && formOpening(text) !== undefined),
+    add: (_again, text) => {
+      heldAfterCommand.current = [...heldAfterCommand.current, text];
+      return text.trim().length > 0 ? textWaitsBehind(queuedRef.current.at(-1)?.text ?? "") : undefined;
+    },
+    withoutKey: () => undefined,
+  }));
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
@@ -398,6 +417,7 @@ function BootableChatRoot({
             {},
             {
               alreadyInAltScreen: altScreen,
+              leftAltScreen: () => cancelledRef.current,
               skipOsc11Probe: true,
             },
           );
@@ -461,6 +481,7 @@ function BootableChatRoot({
   };
   const inputGuard = useTerminalInputGuard({
     isActive: prepared === undefined,
+    asksTerminal: false, // the chat asks, with its own guard
     exitWindowMs: 1500,
     takesText: () => hydrationFailure === undefined,
     onExit: () => {
@@ -500,12 +521,13 @@ function BootableChatRoot({
     const draftAtSwap = composerDraft.read();
     const submitsAtSwap = queuedRef.current;
     return (
-      <CrashBoundary onCrash={prepared.exitOnCrash}>
+      <CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>
         <ChatAppComp
           {...prepared.appProps}
           keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...(heldAfterCommand.current.length > 0 ? { initialHeld: heldAfterCommand.current } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
@@ -544,6 +566,7 @@ function BootableChatRoot({
           theme={seed.theme}
           draftStore={composerDraft}
           uncontrolledDraft
+          inputHold={formHold}
           value=""
           onChange={(next) => {
             composerDraft.edit(next);
@@ -623,6 +646,7 @@ export async function tryRunFastChatTui(
   if (hasManagedSettingsPresent(env)) {
     return false;
   }
+  if ((await chatLaunchNotes(rawArgs, env)).length > 0) return false; // chatCommand writes them
 
   const refusal = chatLaunchError(rawArgs, env);
   if (refusal !== undefined) {
@@ -638,6 +662,19 @@ export async function tryRunFastChatTui(
   }
   if (!hasFastBootKnownBackend(expandedArgs, env)) {
     return false;
+  }
+
+  // A key only in the environment is asked about once, in one plain line before the full screen (env-key-question.ts).
+  if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) {
+    const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
+    if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
+  }
+
+  const workspaceNote = openChatWorkspace(expandedArgs);
+  const homeNote = omegaHomeNotice(env);
+  if (workspaceNote !== undefined || homeNote !== undefined) {
+    stopStartupProgress(); // or the note lands on the end of its line
+    process.stderr.write(`${workspaceNote ?? ""}${homeNote === undefined ? "" : `${homeNote}\n`}`);
   }
 
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`
@@ -667,21 +704,25 @@ export async function tryRunFastChatTui(
   let abortedEarly = false;
   let noticeStarted = hooks?.startUpdateNotice !== undefined;
 
+  const queuedRef: { current: readonly QueuedBootSubmit[] } = { current: [] };
+  // Everything is written here, at once: after a signal, Ink's own handler ends the process before the code below runs.
   const abortEarly = (): void => {
+    if (abortedEarly) return;
     abortedEarly = true;
     unmountInstance?.();
-    if (altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
+    try {
+      if (altScreen) out.write("\x1b[?1049l");
+      out.write(waitingInputNotSent(queuedRef.current.map((item) => item.text)).join(""));
+    } catch {
+      /* ignore */
     }
   };
 
-  const onSig = (): void => {
+  // Runs before the chat's own listener (installTuiLifecycleCleanup in entry.tsx), and the first exit code given is the
+  // one that counts: it is the signal's own, not the 0 of `/exit`.
+  const onSig = (signal: "SIGINT" | "SIGTERM"): void => {
     if (preparedRef !== undefined) {
-      preparedRef.lifecycle.exitProcess(0);
+      preparedRef.lifecycle.exitProcess(signal === "SIGTERM" ? 143 : 130);
       return;
     }
     abortEarly();
@@ -710,8 +751,9 @@ export async function tryRunFastChatTui(
         prep.openTerminalTitle();
       },
       onAbortEarly: abortEarly,
+      queuedRef,
     }),
-    { exitOnCtrlC: false },
+    { exitOnCtrlC: false, stdout: changedRowsStdout(out) },
   );
   unmountInstance = unmount;
   // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
@@ -734,15 +776,15 @@ export async function tryRunFastChatTui(
     process.removeListener("SIGTERM", onSig);
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
-      preparedRef.lifecycle.exitProcess(exitCode);
-    } else if (abortedEarly && altScreen) {
-      try {
-        out.write("\x1b[?1049l");
-      } catch {
-        /* ignore */
-      }
+      exitCode = preparedRef.lifecycle.exitProcess(exitCode);
     }
   }
   process.exitCode = exitCode;
   return true;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";
+import { waitingInputNotSent } from "./exit-epilogue.js";
+import { withPlainNames } from "../../chat-command/plain-names.js";
+import { plainConfigChoice } from "../config-model-choice.js";

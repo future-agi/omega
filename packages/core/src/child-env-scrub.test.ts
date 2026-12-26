@@ -33,6 +33,8 @@ describe("child-env provider credential scrubbing", () => {
       "FI_API_KEY",
       "FI_SECRET_KEY",
       "OMEGA_SERVE_TOKEN",
+      "OMEGA_SWARM_TOKEN",
+      "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST",
       "OMEGA_MANAGED_BEARER"
     ]) {
       expect(isProviderCredentialEnvName(name), name).toBe(true);

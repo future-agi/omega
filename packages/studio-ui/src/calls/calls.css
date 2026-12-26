@@ -133,8 +133,9 @@
    mode, model, Run several, Run settings) are out of sight, still mounted, and back with the record's Close: within the
    14 (calm rule 14) beside the record's own controls. */
 .studio:has([data-testid="audit-drawer"]) .composer :is([data-testid="input-mode"], [data-testid="run-many-open"], [data-testid="run-settings-open"], [data-testid="model-picker-wrap"]) { display: none; }
-/* While a turn is read raw (its event stream under it), the model choice for the next run rests (calm rule 14); it is back when the stream closes. */
-.studio:has([data-testid="events-options"]) .composer [data-testid="model-picker-wrap"] { display: none; }
+/* While a turn is read raw (its event stream under it), the model choice for the next run and Run several rest (calm rule 14); they are
+   back when the stream closes. */
+.studio:has([data-testid="events-options"]) .composer :is([data-testid="model-picker-wrap"], .refused-control:has([data-testid="run-many-open"])) { display: none; }
 /* The calls inside an agent step, under its story row (§6.4 nested loops): one quiet toggle, then a row per call 16 px in. */
 .step-nested { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 0 0 4px 22px; }
 .step-nested-toggle, .step-nested-main {

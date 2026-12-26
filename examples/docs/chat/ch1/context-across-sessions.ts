@@ -2,11 +2,11 @@
 // 127.0.0.1 plays the provider (`--backend gateway`), so the requests the chat really sends can be
 // read. The first process is told a fact and the model saves it with the chat's `remember` tool; a
 // second process resumes the session with --continue and asks about it. The transcript shows both
-// turns and what the second process's first request carried: the project's AGENTS.md, the recalled
-// memory, the restored turns and the new message. From the repository root:
+// turns and what the second process's first request carried: the project's AGENTS.md, the restored
+// turns, the new message and, behind it, the recalled memory. From the repository root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/context-across-sessions.ts
 import { cleanEnv, omega, records, sandbox } from "./chat-cli.ts";
-import { gatewayEnv, startScriptedModel, textOf, type SeenRequest } from "./scripted-model.ts";
+import { gatewayEnv, startScriptedModel, textOf, withoutReminders, type SeenRequest } from "./scripted-model.ts";
 
 export const AGENTS_MD = "# Project rules\nUse pnpm, never npm.\n";
 export const FACT = "Releases ship on Fridays after the smoke test.";
@@ -18,14 +18,15 @@ function lineWith(text: string, needle: string): string {
 
 export function describeRequest(request: SeenRequest): string[] {
   const system = request.messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n");
-  const memoryLine = system.split("\n").find((line) => line.includes("[mem:") && line.includes(FACT))?.trim() ?? lineWith(system, FACT);
+  const asked = textOf(request.messages.at(-1)?.content);
+  const memoryLine = asked.split("\n").find((line) => line.includes("[mem:") && line.endsWith(FACT))?.trim() ?? "";
   const memory = memoryLine.replace(/\[mem:mem_[\w-]+\]/, "[mem:<id>]").replace(/recorded-at=\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "recorded-at=<time>").replace(/ t=\d{4}-\d{2}-\d{2}\b/g, " t=<date>");
   return [
     `  system prompt, from AGENTS.md: ${lineWith(system, "Use pnpm")}`,
-    `  system prompt, recalled memory: ${memory}`,
     ...request.messages
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => `  ${m.role}: ${textOf(m.content)}`)
+      .map((m) => `  ${m.role}: ${withoutReminders(textOf(m.content))}`),
+    `  behind that message, recalled memory: ${memory}`
   ];
 }
 

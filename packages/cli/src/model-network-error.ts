@@ -178,7 +178,7 @@ const KEY_REASON_LIMIT = 120;
 
 /**
  * "<Vendor> refused the key (<status>: <reason>). Set <VARIABLE> to a valid key and run again. See <docs>." for a model
- * provider's 401 or 403 on `--backend <vendor>`, the same sentence the library's own key errors give; `undefined` for
+ * provider's 401 or 403 (or a 400 that says the key is wrong) on `--backend <vendor>`, the same sentence the library's own key errors give; `undefined` for
  * any other error, a backend that takes no key, or a message that is not the provider's `Model provider <id> failed:
  * <status> <body>`. The vendor's reply stays out of the line but its reason ({@link vendorReplyReason}); the caller
  * masks the text. The error is read, not changed.
@@ -188,7 +188,7 @@ const KEY_REASON_LIMIT = 120;
  */
 export function modelKeyRefusalSentence(error: unknown, backend: string | undefined): string | undefined {
   const status = own(error, "status");
-  if (status !== 401 && status !== 403) return undefined;
+  if (status !== 401 && status !== 403 && !(status === 400 && saysKeyRefused(messageOf(error)))) return undefined;
   const match = PROVIDER_FAILURE.exec(messageOf(error));
   if (match === null || Number(match[1]) !== status) return undefined;
   const entry = chatProviderCatalogEntryForBackend(backend);
@@ -214,6 +214,18 @@ export function keyRefusedSentence(vendor: string, status: number, reason: strin
 }
 
 /**
+ * The vendor's own sentence in its parsed JSON reply: the body's `error.message`, `message`, `error` or `detail`
+ * string, or the first of its `errors`. Google's OpenAI-compatible endpoint wraps the body in an array. Not masked.
+ */
+export function vendorReplyMessage(parsed: unknown): string | undefined {
+  const body: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const inner = own(body, "error"), errors = own(body, "errors");
+  const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
+  return [own(inner, "message"), own(body, "message"), inner, own(body, "detail"), own(first, "message"), own(first, "detail"), first]
+    .find((value): value is string => typeof value === "string" && value.trim() !== "");
+}
+
+/**
  * The vendor's reason in its JSON reply, as the library's key errors show it: the body's `error.message`, `message`,
  * `error` or `detail` string, with anything shaped like a key (a known key prefix, or an unbroken run of 24 or more
  * key characters, as OpenAI's masked echo of the key is) replaced by `[redacted]`, on one line with no closing period,
@@ -223,13 +235,11 @@ export function keyRefusedSentence(vendor: string, status: number, reason: strin
 export function vendorReplyReason(body: string): string | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(body); if (Array.isArray(parsed)) [parsed] = parsed; // Google's OpenAI-compatible address answers with a list of one error
   } catch {
     return undefined;
   }
-  const inner = own(parsed, "error");
-  const found = [own(inner, "message"), own(parsed, "message"), inner, own(parsed, "detail")]
-    .find((value): value is string => typeof value === "string" && value.trim() !== "");
+  const found = vendorReplyMessage(parsed);
   if (found === undefined) return undefined;
   // Masked whole for registered values (maskForDisplay, environment-variable-name.ts:306) BEFORE the key-shape rules and
   // the whitespace normalization below, which could otherwise change a registered value's spelling so neither cutReason's
@@ -349,23 +359,23 @@ function capUtf8(text: string, limit: number): string {
   return text.slice(0, end);
 }
 
-/** A frame in Node's own code, in an installed package or in one of Omega's packages: not the user's call site. A heuristic: a
- * project of the user's own laid out as `packages/<name>/src` reads as internal too, and its stack keeps Node's order. */
-const INTERNAL_FRAME = /(?:\(|at (?:async )?)(?:node:|.*[\\/]node_modules[\\/]|.*[\\/]packages[\\/][^\\/]+[\\/](?:dist|src)[\\/])/u;
+// Which frames are internal (Node's own code, an installed package or one of Omega's packages, not the user's call
+// site) is decided by isInternalFrame, at the end of this file. It was one pattern here, whose `.*` read the rest of a
+// long frame again from every "(" in it.
 
 /** The most frames a debug stack shows besides the throw site and the caller's own. */
 const SHOWN_FRAMES = 4;
 
 /**
  * The stack's frames as `--debug` prints them: the throw site (the top frame) first, then the first frame outside
- * {@link INTERNAL_FRAME} (the caller's own code), and a count of the frames left out. A stack with no frame of the
+ * {@link isInternalFrame} (the caller's own code), and a count of the frames left out. A stack with no frame of the
  * caller's own shows its first {@link SHOWN_FRAMES} frames.
  */
 export function stackFrames(error: unknown): string[] {
   const stack = error instanceof Error ? own(error, "stack") : undefined;
   const frames = typeof stack === "string" ? stack.split("\n").filter((line) => /^\s+at /u.test(line)) : [];
   if (frames.length === 0) return [];
-  const user = frames.findIndex((frame) => !INTERNAL_FRAME.test(frame));
+  const user = frames.findIndex((frame) => !isInternalFrame(frame));
   const shown = user > 0 ? [frames[0]!, frames[user]!] : frames.slice(0, user === 0 ? 2 : SHOWN_FRAMES);
   const hidden = frames.length - shown.length;
   return hidden > 0 ? [...shown, `    ${hidden} internal frame${hidden === 1 ? "" : "s"} hidden`] : shown;
@@ -466,6 +476,7 @@ function own(value: unknown, key: string): unknown {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { displayText, maskForDisplay } from "./display-cut.js";
+import { saysKeyRefused } from "./chat/key-refused-words.js";
 
 /**
  * `text` with a `[redacted]` placeholder extended over the masked echo of a key right after it (`[redacted]****…0000`):
@@ -483,22 +494,85 @@ export function refusedModelAddress(error: unknown): string | undefined {
   return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
 }
 
+/** The proxy variables Node uses that name `address`, an address of this computer. */
+function proxyNamesAt(address: string, env: NodeJS.ProcessEnv): string[] {
+  if (!proxyInUse(env)) return [];
+  return setProxyNames(env).filter((name) => {
+    if (!URL.canParse(env[name]!)) return false;
+    const { protocol, hostname, port } = new URL(env[name]!);
+    const at = port || (protocol === "https:" ? "443" : "80");
+    const hosts = hostname === "localhost" ? ["127.0.0.1", "[::1]", hostname] : [hostname];
+    return hosts.some((host) => `${host}:${at}` === address);
+  });
+}
+
 /**
- * Plain words for a model server of this computer that is not running, `undefined` for any other failure: an address
- * elsewhere may be refused by a firewall, and its owner starts it.
+ * Plain words for a proxy or a model server of this computer that is not running, `undefined` for any other failure: an
+ * address elsewhere may be refused by a firewall, and its owner starts it.
  */
-export function localServerNotRunning(error: unknown): { readonly what: string; readonly start: string } | undefined {
+export function localServerNotRunning(error: unknown, env: NodeJS.ProcessEnv = process.env): { readonly what: string; readonly start: string } | undefined {
   const address = refusedModelAddress(error);
   if (address === undefined || !/^(?:127\.|\[::1\]|localhost\b)/u.test(address)) return undefined;
+  const proxies = proxyNamesAt(address, env);
+  if (proxies.length > 0) {
+    const names = joinNames(proxies);
+    return {
+      what: `the proxy at ${address} does not answer (connection refused); ${names} ${proxies.length === 1 ? "names" : "name"} it`,
+      start: `Start the proxy, or correct ${names}`
+    };
+  }
   return {
     what: `nothing is listening at ${address} (connection refused)`,
     start: `Start your model server there (for Ollama: \`ollama serve\`)`
   };
 }
 
-/** The error text `omega chat "..."` prints: the error's own words, which scripts look for, then the address that refused. */
-export function failedTurnMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+/**
+ * The error text `omega chat "..."` prints: `message`, the error's own words with secrets already hidden, which scripts
+ * look for, then the address that refused.
+ */
+export function withRefusedAddress(message: string, error: unknown): string {
   const notRunning = localServerNotRunning(error);
   return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
+}
+
+// ---- internal stack frames (stackFrames) ----
+// Declared last so the lines above keep their numbers.
+
+/** Node's own code: `node:` right after a "(", an "at " or an "at async ". */
+const NODE_FRAME = /\(node:|at (?:async )?node:/u;
+/** An installed package's directory, tried at one slash. */
+const NODE_MODULES_DIR = /[\\/]node_modules[\\/]/uy;
+/** One of Omega's packages, `packages/<name>/dist/` or `packages/<name>/src/`, tried at one slash. */
+const OMEGA_PACKAGE_DIR = /[\\/]packages[\\/][^\\/]+[\\/](?:dist|src)[\\/]/uy;
+
+/**
+ * Whether a frame is in Node's own code, in an installed package or in one of Omega's packages: not the user's call site.
+ * A heuristic: a project of the user's own laid out as `packages/<name>/src` reads as internal too, and its stack keeps
+ * Node's order.
+ *
+ * The same answer as `/(?:\(|at (?:async )?)(?:node:|.*[\\/]node_modules[\\/]|.*[\\/]packages[\\/][^\\/]+[\\/](?:dist|src)[\\/])/u`,
+ * with the frame read once. A directory counts when it starts on the same line as a "(" or "at " before it, where `\r`,
+ * U+2028 and U+2029 end a line as they ended `.*`. So only the first "(" or "at " of each line matters, and each slash
+ * after it is tried once. A package name may run past a line end, as `[^\\/]+` could.
+ */
+function isInternalFrame(frame: string): boolean {
+  if (NODE_FRAME.test(frame)) return true;
+  let lineStart = 0;
+  for (const line of frame.split(/[\n\r\u2028\u2029]/u)) {
+    const paren = line.indexOf("("), at = line.indexOf("at ");
+    const after = Math.min(paren === -1 ? line.length : paren + 1, at === -1 ? line.length : at + 3);
+    for (let index = lineStart + after; index < lineStart + line.length; index += 1) {
+      const char = frame[index];
+      if ((char === "/" || char === "\\") && (matchesAt(NODE_MODULES_DIR, frame, index) || matchesAt(OMEGA_PACKAGE_DIR, frame, index))) return true;
+    }
+    lineStart += line.length + 1;
+  }
+  return false;
+}
+
+/** Whether the sticky `pattern` matches `text` at `index`. */
+function matchesAt(pattern: RegExp, text: string, index: number): boolean {
+  pattern.lastIndex = index;
+  return pattern.test(text);
 }

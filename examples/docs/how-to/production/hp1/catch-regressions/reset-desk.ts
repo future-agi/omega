@@ -35,12 +35,12 @@ export function createResetDesk(instructions = RULES) {
     }
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Reset desk",
         instructions,
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupAccount, verifyIdentity, sendResetLink]
       })
     ]

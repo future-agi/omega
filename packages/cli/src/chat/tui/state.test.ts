@@ -67,6 +67,17 @@ describe("tui state reducer", () => {
     expect(s.messages.at(-1)).toMatchObject({ role: "tool", tool: { name: "browser_open", state: "ok" } });
   });
 
+  it("a tool with a picture gets a card of its own that keeps it", () => {
+    const picture = { id: 7, columns: 10, rows: 5 };
+    let s = applyTuiEvent(base(), { type: "tool", tool: { id: "t0", name: "browser_open", state: "ok" } });
+    s = applyTuiEvent(s, { type: "tool", tool: { id: "t1", name: "browser_open", state: "ok", picture } });
+    expect(s.toolRun).toHaveLength(0);
+    expect(s.messages.map((message) => message.tool)).toEqual([
+      expect.objectContaining({ name: "browser_open" }),
+      expect.objectContaining({ name: "browser_open", picture })
+    ]);
+  });
+
   it("merges status partials", () => {
     const s = applyTuiEvent(base(), { type: "status", status: { busy: true, statusLabel: "thinking", inputTokens: 42 } });
     expect(s.status).toMatchObject({ busy: true, statusLabel: "thinking", inputTokens: 42, model: "echo" });
@@ -256,6 +267,18 @@ describe("tool cards persist into the transcript", () => {
     const card = s.messages.find((message) => message.role === "tool")!;
     expect(card.role).toBe("tool");
     expect(card.tool).toMatchObject({ name: "browser_open", state: "ok", detail: "opened example.com" });
+  });
+  it("shows the card of /diff at once, whether or not a reply is running", () => {
+    const diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
+    const card = { type: "tool", tool: { id: "d1", name: "diff", state: "ok", detail: "working tree", output: diff } } as const;
+    const idle = applyTuiEvent(base(), card);
+    expect(idle.toolRun).toEqual([]);
+    expect(idle.messages.map((message) => message.tool?.output)).toEqual([diff]);
+
+    let busy = applyTuiEvent(base(), { type: "tool", tool: { id: "e1", name: "edit_file", state: "ok", output: diff } });
+    busy = applyTuiEvent({ ...busy, streaming: "half an answer" }, card);
+    expect(busy.messages.map((message) => message.tool?.name)).toEqual(["edit_file", "diff"]);
+    expect(busy.streaming).toBe("half an answer");
   });
   it("a failed tool persists a failed card", () => {
     let s = applyTuiEvent(base(), { type: "tool", tool: { id: "t2", name: "grep", state: "running" } });

@@ -54,6 +54,9 @@ describe("elicitationFormAction (pure reducer)", () => {
   it("edits text fields but keeps a space out of boolean/enum append", () => {
     expect(elicitationFormAction("A", {}, "string")).toEqual({ kind: "append", ch: "A" });
     expect(elicitationFormAction("", { backspace: true }, "string")).toEqual({ kind: "backspace" });
+    expect(elicitationFormAction("w", { ctrl: true }, "string")).toEqual({ kind: "backspaceWord" });
+    expect(elicitationFormAction("u", { ctrl: true }, "integer")).toEqual({ kind: "clear" });
+    expect(elicitationFormAction("u", { ctrl: true }, "boolean")).toEqual({ kind: "noop" });
     // a number field only accepts numerics
     expect(elicitationFormAction("x", {}, "number")).toEqual({ kind: "noop" });
     expect(elicitationFormAction("7", {}, "integer")).toEqual({ kind: "append", ch: "7" });

@@ -1545,20 +1545,33 @@ describe.skipIf(!HAS_TEST_DELETION_CAPABILITY)("ContainerSandboxProvider host-si
     expect(existsSync(path.join(target.rootDir, "nested", "inside.txt"))).toBe(false);
   });
 
+  it.skipIf(process.platform !== "linux")("copies a file whose name is not valid UTF-8 for verification", async () => {
+    const provider = trackedBogusProvider();
+    const source = await freshWorkspace(provider);
+    const target = await freshWorkspace(provider);
+    const odd = (root: string) => Buffer.from(`${root}/caf\xe9.txt`, "latin1");
+    writeFileSync(odd(source.rootDir), "work", "utf8");
+    await copyHostWorkspaceForVerification(source, target, {}, {
+      sourceIdentity: await createContainerWorkspaceRegistryRecord(source),
+      targetIdentity: await createContainerWorkspaceRegistryRecord(target)
+    });
+    expect(readFileSync(odd(target.rootDir), "utf8")).toBe("work");
+  });
+
   it.skipIf(process.platform !== "linux")("rejects hardlinked regular files during descriptor-relative staging", async () => {
     const provider = trackedBogusProvider();
     const source = await freshWorkspace(provider);
     const target = await freshWorkspace(provider);
-    const first = path.join(source.rootDir, "first.txt");
+    const first = path.join(source.rootDir, "one\nfirst.txt");
     writeFileSync(first, "shared inode", "utf8");
-    linkSync(first, path.join(source.rootDir, "second.txt"));
+    linkSync(first, path.join(source.rootDir, "one\nsecond.txt"));
     const sourceIdentity = await createContainerWorkspaceRegistryRecord(source);
     const targetIdentity = await createContainerWorkspaceRegistryRecord(target);
 
     await expect(copyHostWorkspaceForVerification(source, target, {}, {
       sourceIdentity,
       targetIdentity
-    })).rejects.toMatchObject({ code: "invalid_workspace" });
+    })).rejects.toMatchObject({ code: "invalid_workspace", message: expect.stringContaining("regular file: one\\u000a") });
   });
 
   it.skipIf(process.platform !== "linux")("rejects an entry swapped to a symlink between no-follow lstat and open", async () => {
@@ -2401,6 +2414,21 @@ describe.skipIf(!probe.available || !HAS_TEST_DELETION_CAPABILITY)("ContainerSan
     await provider.destroyWorkspace(workspace);
     expect((await artifactFs.verify(refs[0]!)).status).toBe("verified");
   }, 60_000);
+
+  it("starts programs from Go's build folder but not from /tmp, and keeps nothing of it", async () => {
+    const workspace = await freshWorkspace();
+    const program = 'printf "#!/bin/sh\\necho started\\n" > "$1/program" && chmod +x "$1/program" && "$1/program"';
+    const run = (args: string[]) => provider.exec(workspace, { command: "sh", args: ["-c", ...args] });
+    expect((await run([program, "sh", "/tmp"])).exitCode).toBe(126);
+    const built = await run([`set -e; mkdir -p "$GOCACHE"; set -- "$GOTMPDIR"; ${program}; set -- "$GOCACHE"; ${program}`]);
+    expect(built.stdout).toBe("started\nstarted\n");
+    expect((await run(['ls -A "$GOTMPDIR"; ls -A /workspace'])).stdout).toBe("");
+    // A command that sends its files into the workspace keeps them there.
+    const own = { HOME: "/workspace/.home", TMPDIR: "/workspace/.tmp" };
+    expect((await provider.exec(workspace, { command: "sh", args: ["-c", 'echo "$GOTMPDIR,$GOCACHE"'], env: own })).stdout).toBe(",\n");
+    // The folder has a limit, as /tmp has: more than its 256 MB does not fit.
+    expect((await run(['dd if=/dev/zero of="$GOTMPDIR/full" bs=1M count=300 2>&1'])).stdout).toContain("No space left on device");
+  }, 120_000);
 
   it("runs and cleans up a real default SDK container lifecycle with explicit deletion authority", async () => {
     const harness = await defineHarness({

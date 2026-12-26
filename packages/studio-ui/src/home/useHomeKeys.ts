@@ -1,9 +1,12 @@
 // Home's keys (STUDIO-10X §6.2, §10): one concern. Focus starts in the first card's ask box (or its Run), so typing
 // and Enter is a first run; ↑/↓ move between cards; `1` `2` `3` send the focused card's first, second or third
 // example (as a click on its chip would); `g r` jumps to Recent. Text fields take their own letter keys, but the
-// arrows still move between cards and Alt+Shift+M reaches Monitor from an ask box.
+// arrows still move between cards and Alt+Shift+M reaches Monitor, from an ask box too and when nothing has the focus
+// (a phone-width page, where no box takes it by itself), but not the page behind an open sheet.
 
 import { useEffect, useRef, type RefObject } from "react";
+import { keysReach } from "../app/modal-stack.js";
+import { visibleModal } from "../app/read-lifetime.js";
 import { touchFirst } from "../input/touch-first.js";
 
 const CARD = ".agent-card";
@@ -42,12 +45,12 @@ export function useHomeKeys(root: RefObject<HTMLElement | null>, second: boolean
     if (element === null) return;
     let pendingG = false;
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey) return;
+      if (event.metaKey || event.ctrlKey || !keysReach()) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const inside = element.contains(target);
       if (event.altKey) {
-        if (inside && event.shiftKey && event.code === "KeyM") {
+        if (event.shiftKey && event.code === "KeyM" && (inside || (target === document.body && !visibleModal()))) {
           const monitor = document.querySelector<HTMLElement>("[data-testid=monitor-open]");
           if (monitor) { event.preventDefault(); monitor.focus(); }
         }

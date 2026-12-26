@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryMultimodalCommand } from "./memory-multimodal.js";
 
 const PNG_BYTES = Uint8Array.from([
@@ -27,7 +27,24 @@ function captureIo() {
 }
 
 describe("memory-multimodal standalone CLI command", () => {
-  it("inspects, ingests, recalls with visual hydration, and cryptographically erases a PNG end-to-end", async () => {
+  it("refuses a hosted vision send before uploading the image in local-only mode", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-guard-"));
+    tempDirs.push(dir);
+    const pngPath = path.join(dir, "card.png");
+    writeFileSync(pngPath, PNG_BYTES);
+    const fetchImpl = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchImpl);
+    const result = memoryMultimodalCommand(
+      ["ingest", pngPath, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(dir, "memory.json"), "--vault", path.join(dir, "vault")],
+      captureIo().io,
+      { env: { GEMINI_API_KEY: "fake", OMEGA_LOCAL_ONLY: "1" } }
+    );
+    await expect(result).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("inspects, ingests, recalls with visual hydration, and erases a PNG end-to-end", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-"));
     tempDirs.push(dir);
     const pngPath = path.join(dir, "card.png");
@@ -85,6 +102,9 @@ describe("memory-multimodal standalone CLI command", () => {
     tempDirs.push(copy);
     cpSync(dir, copy, { recursive: true });
     const metaPath = path.join(copy, readdirSync(copy, { recursive: true }).map(String).find((file) => file.endsWith(".meta.json"))!);
+    // The folder also keeps a record of this tenant; without one it would be another tenant's folder, and the whole erase would be refused.
+    const ownMeta = readFileSync(metaPath, "utf8");
+    writeFileSync(path.join(path.dirname(metaPath), `${"0".repeat(64)}.meta.json`), JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), recordIds: ["another record"] }));
     writeFileSync(metaPath, JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), tenantKey: "another tenant" }));
     const partial = captureIo();
     const exitPartial = await memoryMultimodalCommand(
@@ -95,7 +115,22 @@ describe("memory-multimodal standalone CLI command", () => {
     expect(partial.read()).toContain("(verified=false)");
     expect(exitPartial).toBe(1);
 
-    // 4. cryptographic erase cascades to vault blob
+    // With no record of its own left, the folder is another tenant's: the erase ends with an error, and works with the same ids once the folder is right.
+    const ownRecord = path.join(path.dirname(metaPath), `${"0".repeat(64)}.meta.json`);
+    rmSync(ownRecord);
+    const refused = captureIo();
+    const eraseCopy = ["erase", ...ingestReceipt.recordIds, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(copy, "memory.json"), "--vault", path.join(copy, "vault")];
+    await expect(memoryMultimodalCommand(eraseCopy, refused.io)).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+    expect(refused.read()).not.toContain("Erased ");
+    writeFileSync(metaPath, ownMeta);
+    const repeated = captureIo();
+    await memoryMultimodalCommand(eraseCopy, repeated.io);
+    const said = repeated.read();
+    expect(said).toContain(`Erased ${ingestReceipt.recordIds.length} record(s) and their media files (verified=true)`);
+    expect(said).not.toMatch(/cryptographic/iu); // no key is destroyed
+    expect(said).toContain("Vault blobs erased:   1");
+
+    // 4. the erase cascades to vault blob
     const c4 = captureIo();
     expect(
       await memoryMultimodalCommand(

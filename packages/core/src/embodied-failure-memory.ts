@@ -156,7 +156,7 @@ function normalize(text: string): string {
 /** Truncate with an ellipsis marker so a recalled lesson stays compact. */
 function clamp(text: string, max: number): string {
   if (text.length <= max) return text;
-  return `${text.slice(0, max - 1).trimEnd()}…`;
+  return `${textStart(text, max - 1).trimEnd()}…`;
 }
 
 /**
@@ -367,3 +367,4 @@ export function lessonsFromToolResults(
   }
   return lessons;
 }
+import { textStart } from "./society-text-cut.js";

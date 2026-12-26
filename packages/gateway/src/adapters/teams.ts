@@ -223,13 +223,15 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
     })().finally(() => { pending = undefined; });
     return pending;
   };
+  /** A connection that failed before Teams answered: the send is tried again, as after a server error. */
+  const unanswered = (error: unknown): never => { throw Object.assign(new Error("Teams delivery failed", { cause: error }), { unanswered: true }); };
   const activity = async (method: "POST" | "PUT" | "DELETE", chatId: string, activityId: string | undefined, body?: Record<string, unknown>): Promise<SendResult> => {
     try {
       if (!chatId || !activityId) throw new Error("Teams delivery failed");
       const url = new URL(`v3/conversations/${pathSegment(chatId)}/activities/${pathSegment(activityId)}`, base);
       const token = await getToken();
       const response = await doFetch(url.href, { method, redirect: "error", signal: AbortSignal.timeout(60_000),
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }) });
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }) }).catch(unanswered);
       if (!response.ok) {
         if (response.status === 401) cached = undefined;
         await response.body?.cancel();
@@ -241,7 +243,7 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
       const value = record(await response.json());
       if (!nonempty(value?.id)) throw new Error("Teams delivery failed");
       return { success: true, messageId: value.id };
-    } catch { return { success: false, error: "Teams delivery failed", retryable: false }; }
+    } catch (error) { return { success: false, error: "Teams delivery failed", retryable: error instanceof Error && "unanswered" in error }; }
   };
   const streamActivity = async (chatId: string, body: Record<string, unknown>): Promise<SendResult> => {
     try {

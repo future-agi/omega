@@ -25,14 +25,15 @@ import { crashHookContext } from "./crash-hook.js";
 import { buildScrubbedCrashReport, type CrashScrubOptions } from "./crash-scrub.js";
 import {
   postTelemetryBatch,
+  queueTelemetryEvents,
   spawnDetachedFlush,
   type SpawnDetachedFlushOptions,
 } from "./detached-flush.js";
 import {
-  appendToTelemetryQueue,
-  loadTelemetryQueue,
+  deleteTelemetryQueueFiles,
   MAX_TELEMETRY_QUEUE_EVENTS,
   removeFromTelemetryQueue,
+  takeTelemetryQueue,
   type QueuedTelemetryEvent,
 } from "./queue.js";
 import { sanitizeTelemetryProperties, type TelemetryEventName } from "./schema.js";
@@ -255,7 +256,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     if (item === undefined) return;
     // Persist crashes synchronously to the bounded disk queue so abrupt process exit
     // (e.g. after uncaughtExceptionMonitor) never drops the scrubbed crash report.
-    appendToTelemetryQueue([item], env, now());
+    queueTelemetryEvents([item], env, now());
     ensureTimer();
   };
 
@@ -285,7 +286,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       // The disk queue belongs to the detached flusher: a sent crash (persisted when captured) leaves it, and
       // a failed batch joins it for the flusher to send.
       if (ok) removeFromTelemetryQueue(toSend, env, now());
-      else appendToTelemetryQueue(toSend, env, now());
+      else queueTelemetryEvents(toSend, env, now());
       return ok;
     } finally {
       flushing = false;
@@ -299,18 +300,25 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       buffer = [];
       return false;
     }
+    queueTelemetryEvents(buffer, env, now());
+    buffer = [];
     // As a container's main process (pid 1, or the child of an init such as tini) or a service under systemd,
     // this exit takes the whole process tree down, the detached flusher with it: send here, bounded, instead,
-    // with the offline queue (crash reports, earlier failed sends) included.
+    // with the offline queue (crash reports, earlier failed sends) included. The files stay until the reply is here:
+    // after an uncaught crash the process ends before that, and the next command sends them. The flusher lock does not
+    // matter here: a flusher outside this process tree may be sending the same files, and a repeat has the same id.
     const ids = options.processIds ?? { pid: process.pid, ppid: process.ppid };
     if (ids.pid === 1 || ids.ppid === 1) {
-      appendToTelemetryQueue(buffer, env, now());
-      buffer = loadTelemetryQueue(env, now());
-      await flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      if (typeof fetchImpl !== "function") return false;
+      const { files, events } = takeTelemetryQueue(env, now());
+      if (
+        events.length === 0 ||
+        (await postTelemetryBatch(cfg, events, DEFAULT_EXIT_FLUSH_TIMEOUT_MS, fetchImpl))
+      ) {
+        deleteTelemetryQueueFiles(files);
+      }
       return false;
     }
-    appendToTelemetryQueue(buffer, env, now());
-    buffer = [];
     return await (options.spawnDetachedFlush ?? spawnDetachedFlush)({ env, nowMs: now() });
   };
 

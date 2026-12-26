@@ -6,7 +6,7 @@ import { runAgent } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { getInvoice, main } from "./output-schema.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const CALL = replyExchange(MODEL, {
   id: "01",
   toolCalls: [{ id: "call_01", name: "get_invoice", arguments: { invoiceId: "INV-7" } }]

@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./durable-tool-journal.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const CHARGE = { name: "charge_card", arguments: { orderId: "42", amount: 30 } };
 
 /** Both runs ask for the same charge, then confirm it. */

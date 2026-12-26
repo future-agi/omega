@@ -41,7 +41,7 @@ const OPEN = "('pending', 'resolving')";
 async function event(sql: Transact, kind: StudioInterruptEventKind, row: StudioInterruptRow, at: string): Promise<StudioInterruptChange> {
   await sql(EVENTS_LOCK);
   const inserted = (await sql("INSERT INTO studio_interrupt_events (kind, interrupt_id, at, row_json) VALUES ($1, $2, $3, $4) RETURNING seq",
-    [kind, row.id, at, JSON.stringify(row)])).rows[0];
+    [kind, row.id, at, wellFormedJson(row)])).rows[0];
   return { seq: Number(inserted?.seq), kind, row };
 }
 
@@ -251,3 +251,4 @@ export class PostgresStudioInterruptStore {
 export function publicEventOf(stored: StoredInterruptEvent, publicOf: (row: StudioInterruptRow) => StudioInterruptEvent["interrupt"]): StudioInterruptEvent {
   return { kind: stored.kind, at: stored.at, interrupt: publicOf(stored.row) };
 }
+import { wellFormedJson } from "../whole-text.js";

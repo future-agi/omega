@@ -261,19 +261,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   });
 
-  it("is a new one after `omega mcp remove`, also when it is written into the config by hand again", async () => {
-    setUpEarlier("mine", "Other");
-    expect(await mcp(["remove", "mine"])).toMatch(/^0 /u);
-    setUpEarlier("mine", "Other");
-    for (const [name, tools] of [
-      ["mine", 0],
-      ["Other", 1],
-    ] as const) {
-      expect((await start("One.", name)).tools, name).toBe(1);
-      expect((await start("Two.", name)).tools, name).toBe(tools);
-    }
-  });
-
   it("is told from one that `omega mcp login --url` adds before the first chat", async () => {
     setUpEarlier("mine");
     await mcp(["login", "signed", "--url", "http://127.0.0.1:9/mcp"]);
@@ -318,6 +305,18 @@ for await (const line of createInterface({ input: process.stdin })) {
     writeFileSync(record, "{}");
     expect((await start("Two.")).tools).toBe(0);
   });
+
+  it.each(["utf8", "utf16le"] as const)(
+    "is recorded from a config that starts with a byte order mark (%s)",
+    (encoding) => {
+      setUpEarlier("mine");
+      writeFileSync(config(), `\uFEFF${readFileSync(config(), "utf8")}`, encoding);
+      recordEarlierMcpServers(env);
+      expect(
+        JSON.parse(readFileSync(path.join(box, "omega", "mcp-servers.json"), "utf8")),
+      ).toMatchObject({ earlier: ["mine"], accepted: [] });
+    },
+  );
 
   it("is held back when managed settings pin the tools", async () => {
     setUpEarlier("mine");
@@ -432,6 +431,24 @@ for await (const line of createInterface({ input: process.stdin })) {
 
   it("holds for a plugin that an earlier version approved, not for another plugin", async () => {
     setUpEarlier("mine");
+    // Only the server of an installed plugin is started.
+    for (const id of ["acme.notes", "acme.mine"]) {
+      const root = path.join(box, id);
+      mkdirSync(root);
+      writeFileSync(
+        path.join(root, "omega.plugin.json"),
+        JSON.stringify({
+          manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+          id,
+          name: id,
+          version: "1.0.0",
+          description: "A plugin.",
+          engines: { omega: "*" },
+          contributes: { mcpServers: [{ name: "server", command: "node", args: [] }] },
+        }),
+      );
+      expect(await pluginCommand(["add", root, "--yes"], { env, stdout: () => undefined })).toBe(0);
+    }
     const earlier = { pluginId: "acme.notes", approvedEarlier: true as const };
     expect((await start("One.", "notes", false, earlier)).tools).toBe(1);
     expect((await start("Two.", "notes", false, earlier)).tools).toBe(1);

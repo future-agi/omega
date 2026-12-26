@@ -215,7 +215,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-milvus.ts:393-395`, `packages/memory/src/backends/memory-milvus.ts:433-476`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-milvus.ts:393-395`, `packages/memory/src/backends/memory-milvus.ts:433-476`.
 
 </details>
 
@@ -418,7 +418,7 @@ A non-2xx answer throws `milvus POST <path> -> <status>: <body>`. Milvus reports
 
 <details><summary>Source</summary>
 
-The fetch client, its default URL, its header and the `code` check are `packages/memory/src/backends/memory-milvus.ts:117-150`, and the option types are `packages/memory/src/backends/memory-milvus.ts:101-114` and `packages/memory/src/backends/memory-milvus.ts:153-176`. The load wait is `packages/memory/src/backends/memory-milvus.ts:300-321`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-milvus.ts:227-253`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The fetch client, its default URL, its header and the `code` check are `packages/memory/src/backends/memory-milvus.ts:117-150`, and the option types are `packages/memory/src/backends/memory-milvus.ts:101-114` and `packages/memory/src/backends/memory-milvus.ts:153-176`. The load wait is `packages/memory/src/backends/memory-milvus.ts:300-321`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-milvus.ts:227-253`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

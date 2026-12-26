@@ -1,4 +1,4 @@
-# 77 · Living memory dreaming and O(1) rollback
+# 77 · Omega Memory dreaming and O(1) rollback
 <!-- page: type=recipe status=ready evidence=ci backed-by=examples/cookbook/77-dreaming-rollback/index.test.mjs applies-to=sdk -->
 
 Demonstrates: [Memory concepts](../../../docs/public-docs/memory/concepts.md) · [Time-travel and expiring lessons](../32-time-travel-and-expiring-lessons/README.md)
@@ -12,7 +12,7 @@ This recipe runs Omega Memory's governed 4-phase sleep consolidation (`DreamingE
 
 ## When not to use
 
-- **You need permanent cryptographic erasure of user data (GDPR).** Use [30 · GDPR erasure](../30-gdpr-erasure/README.md).
+- **You need permanent erasure of user data (GDPR).** Use [30 · GDPR erasure](../30-gdpr-erasure/README.md).
 - **You only want causal quarantine of individual poisoned records.** Use [76 · BAR-Mem multi-hop retrieval and causal credit](../76-bar-mem-causal-credit/README.md).
 
 ## Run it
@@ -37,7 +37,7 @@ rollback restored: true | byteExact: true | shaMatchesPreDream: true | records r
 
 <!-- include: examples/cookbook/77-dreaming-rollback/index.mjs#L1-L79 -->
 ```js
-// Cookbook 77: Living Memory 4-phase Dreaming consolidation + byte-exact O(1) rollback.
+// Cookbook 77: Omega Memory 4-phase Dreaming consolidation + byte-exact O(1) rollback.
 // Keyless and deterministic: run with `node examples/cookbook/77-dreaming-rollback/index.mjs`.
 import { InMemoryMemoryStore, recordOperationalLesson } from "@omega/memory";
 import {

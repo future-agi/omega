@@ -42,7 +42,7 @@ Run agents on models that Groq hosts by writing `groq:<model>` as the agent's mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:7050`. Temperature and the output cap: `packages/core/src/runtime.ts:5473-5475`, `packages/core/src/runtime.ts:5449-5456`, `packages/core/src/models.ts:1714-1719`. The provider the prefix builds: `packages/core/src/models.ts:7333-7351`. What the provider supports and how it bills: `packages/core/src/models.ts:1142-1147`. Tool names: `packages/core/src/models.ts:8216-8236`. Images: `packages/core/src/models.ts:7807-7816`. Declines: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. Usage: `packages/core/src/models.ts:8765-8833`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1654-1722`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:7053`. Temperature and the output cap: `packages/core/src/runtime.ts:5447-5449`, `packages/core/src/runtime.ts:5423-5430`, `packages/core/src/models.ts:1712-1717`. The provider the prefix builds: `packages/core/src/models.ts:7346-7364`. What the provider supports and how it bills: `packages/core/src/models.ts:1124-1129`. Tool names: `packages/core/src/models.ts:8294-8314`. Images: `packages/core/src/models.ts:7881-7890`. Declines: `packages/core/src/models.ts:1311-1318`, `packages/core/src/models.ts:9187-9196`. Usage: `packages/core/src/models.ts:8843-8911`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1652-1720`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -98,7 +98,7 @@ stand-in saw: POST /openai/v1/chat/completions, model openai/gpt-oss-120b, the k
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7310-7311`, `packages/core/src/models.ts:1263-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7323-7324`, `packages/core/src/models.ts:1245-1248`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -224,7 +224,7 @@ GROQ_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mode
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7301-7306`, `packages/core/src/models.ts:7251-7257`.
+`packages/core/src/models.ts:7285-7308`, `packages/core/src/models.ts:7314-7319`, `packages/core/src/models.ts:7264-7270`.
 
 </details>
 
@@ -271,7 +271,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:7064-7193`, `packages/core/src/models.ts:7046-7056`, `packages/core/src/models.ts:7310-7311`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:826-830`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10209-10255`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:7067-7196`, `packages/core/src/models.ts:7049-7059`, `packages/core/src/models.ts:7323-7324`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:808-812`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10308-10354`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -337,7 +337,7 @@ The test checks that `temperature: 0.2`, `max_tokens: 512` and `reasoning_effort
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1654-1722`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5449-5486`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1024`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1652-1720`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5423-5460`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1712-1717`. The idle limit and the wall clock: `packages/core/src/models.ts:285`, `packages/core/src/model-call-deadline.ts:78-330`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1074-1081`.
 
 </details>
 
@@ -356,7 +356,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`. The retry: `packages/core/src/models.ts:7225`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:81`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The decline: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. The budget: `packages/core/src/spend-budget.ts:1017-1024`. The modality check: `packages/core/src/runtime.ts:10564-10567`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1288-1290`, `packages/core/src/models.ts:1417-1419`. The retry: `packages/core/src/models.ts:7238`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:90`. The idle limit and the wall clock: `packages/core/src/models.ts:285`, `packages/core/src/model-call-deadline.ts:78-330`. The decline: `packages/core/src/models.ts:1311-1318`, `packages/core/src/models.ts:9187-9196`. The budget: `packages/core/src/spend-budget.ts:1074-1081`. The modality check: `packages/core/src/runtime.ts:10637-10640`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-error-words.ts:6-11`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -368,7 +368,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 > - The `groq:` prefix sets no request fields. Reasoning effort and headers need `chatCompletionsModel`.
 > - Without a spend budget, a run's `modelSettings.maxOutputTokens` or `pidBudgetController`, or `defaultMaxOutputTokens` on `chatCompletionsModel`, no `max_tokens` is sent, so the length of an answer is Groq's default for the model.
 > - `openai/gpt-oss-*` models sometimes call a tool Groq then refuses with a `400`: any tool under `tool_choice: "none"` (the runtime's forced final answer), or, after a tool result, a tool the request did not offer (often `json`, when a structured answer is wanted; `tool_use_failed`). The direct `groq:` route and the direct Groq routes in `omega chat` and `--backend groq` send such a turn once more (with tools allowed after a `none` refusal, with `tool_choice: "none"` after a tool it was not offered) and take the reply's text; the refused call is not run. If that reply has no text, one more request asks for the answer with the tool history written as text, so a recovered turn costs one or two extra calls.
-> - Omega has no price for Groq models: a spend budget needs your price for each model id.
+> - Omega has no built-in price for Groq models: a spend budget needs your price for each model id. `omega chat` has [list prices](index.md#vendor-list-prices) for some.
 > - Reasoning text is not returned. `usage` carries input, output and total tokens, and `cacheReadInputTokens` for `prompt_tokens_details.cached_tokens`.
 > - The runtime sends `top_p` only from a run's `modelSettings.topP`, and sets no stop sequences, seeds or log probabilities; a vendor's JSON mode and its server-side tools are not sent. [Structured output](../../components/structured-output.md) checks a reply after the call.
 > - No option adds a top-level body field of your choice: `extraBody` is sent as one field named `extra_body`.
@@ -376,7 +376,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7220-7222`, `packages/cli/src/connect/backend.ts:1848-1858`, `packages/cli/src/providers/resolve-selection.ts:471-481`. The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5449-5456`, `packages/core/src/runtime.ts:5492-5494`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5476`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8950-9056`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
+The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7233-7235`, `packages/cli/src/connect/backend.ts:1833-1843`, `packages/cli/src/providers/resolve-selection.ts:482-492`. The body fields the provider can send: `packages/core/src/models.ts:1652-1720`; `max_tokens` from the request's limit or `defaultMaxOutputTokens`: `packages/core/src/models.ts:1712-1717`, the limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5423-5430`, `packages/core/src/runtime.ts:5467-5469`; `top_p` from `modelSettings.topP`: `packages/core/src/runtime.ts:5450`, `packages/core/src/chat-completions-sampling.ts:18-50`. What it reads from a reply: `packages/core/src/models.ts:1302-1360`, `packages/core/src/models.ts:9028-9138`. The error: `packages/core/src/models.ts:1288-1290`, `packages/core/src/models.ts:1417-1419`.
 
 </details>
 

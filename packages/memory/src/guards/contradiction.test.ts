@@ -110,4 +110,32 @@ describe("detectContradictions", () => {
     log.append({ kind: "redact", scope, producer, targetEventId: ids[0]!, reason: "r" });
     expect(detectContradictions({ scope, content: { text: "api rate limit is 5 per minute" } }, log.list().filter((e) => e.kind !== "claim"))).toEqual([]);
   });
+
+  it("the notes an agent saves after its steps do not contradict each other; two notes about one step still do", () => {
+    const note = (taskId: string, stepIndex: number, text: string) => ({ text, data: { taskId, stepIndex } });
+    const { log, ids } = logWith([
+      note("t1", 4, "tool grep (step 4): passed"),
+      note("t1", 5, "tool grep (step 5): passed"),
+      note("t1", 6, "step 6: passed"),
+      note("t1", 7, "workspace file a.txt recorded as a run artifact (step 7): passed"),
+      note("t1", 8, "promotion write failed for step 8: disk full")
+    ]);
+    const found = (content: { text: string; data: Record<string, unknown> }) =>
+      detectContradictions({ scope, content: content as never }, log.list()).map((c) => c.existingEventId);
+    expect(found(note("t1", 9, "tool grep (step 9): passed"))).toEqual([]);
+    expect(found(note("t1", 9, "step 9: passed"))).toEqual([]);
+    expect(found(note("t1", 9, "workspace file b.txt recorded as a run artifact (step 9): passed"))).toEqual([]);
+    expect(found(note("t1", 9, "promotion write failed for step 9: disk full"))).toEqual([]);
+    expect(found(note("t2", 5, "tool grep (step 5): failed"))).toEqual([]); // the same number in another run
+    expect(found(note("t1", 5, "tool grep (step 5): failed"))).toEqual([ids[1]]); // one step cannot have passed and failed
+  });
+
+  it("a claim that only looks like a step note is compared as before", () => {
+    const step = { taskId: "t1", stepIndex: 4 };
+    const { log, ids } = logWith([{ text: "api rate limit is 100 per minute", data: step }, { text: "tool grep (step 4): passed", data: step }]);
+    const found = (content: Record<string, unknown>) => detectContradictions({ scope, content: content as never }, log.list()).map((c) => c.existingEventId);
+    expect(found({ text: "api rate limit is 500 per minute", data: { taskId: "t2", stepIndex: 9 } })).toEqual([ids[0]]); // names no step
+    expect(found({ text: "tool grep (step 9): passed" })).toEqual([ids[1]]); // no run and no step in its data
+    expect(found({ text: "tool grep (step 9): passed", data: { taskId: "t1", stepIndex: 8 } })).toEqual([ids[1]]); // names another step than its data
+  });
 });

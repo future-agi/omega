@@ -9,6 +9,7 @@
  * where a single real command repairs it, a `fixCommand`; auto-repairs are DATA-only descriptors —
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
+import { resolveWebFetchProvider, webFetchProviderById } from "@omega/core";
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
 import { LIFECYCLE_HOOK_EVENTS, lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
@@ -54,6 +55,7 @@ export interface DoctorCheckResult {
 export const DOCTOR_CHECK_IDS = [
   "node",
   "windows-prerequisites",
+  "web-fetch",
   "update-cache",
   "credentials",
   "chat-backend",
@@ -65,9 +67,9 @@ export const DOCTOR_CHECK_IDS = [
   "user-config", "browser"
 ] as const;
 
-/** The CURRENT default model for a vendor, derived from `VENDOR_PROFILES` at call time. */
-export function vendorDefaultModel(vendor: string): string | undefined {
-  return (VENDOR_PROFILES as Record<string, { readonly defaultModel: string } | undefined>)[vendor]?.defaultModel;
+/** The model a chat on this vendor uses NOW when nobody names one (`defaultAtStart`), derived at call time. */
+export function vendorDefaultModel(vendor: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return CONNECT_VENDORS.filter((known) => known === vendor).map((known) => defaultAtStart(known, VENDOR_PROFILES[known].defaultModel, env))[0];
 }
 
 // ── core ────────────────────────────────────────────────────────────────────────────────────────
@@ -91,30 +93,52 @@ export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheck
   return { ...base, status: "ok", measured: `Node ${version}` };
 }
 
-/** Windows needs Git and a Bash-capable environment until the chat shell can honor the user's shell. */
+/** The shell chat starts, or why it has none and what to do. */
+export type DoctorShell =
+  | { readonly executable: string }
+  | { readonly error: string; readonly fixHint: string };
+
+/** On Windows, chat runs command lines with bash and reads the project with Git. Both only warn: the rest works without them. */
 export function checkWindowsPrerequisites(
   platform: NodeJS.Platform | undefined,
-  commandOnPath: (command: string) => boolean
-): DoctorCheckResult {
+  commandOnPath: (command: string) => boolean,
+  shell: DoctorShell
+): DoctorCheckResult | undefined {
   const base = {
     id: "windows-prerequisites",
     group: "core" as const,
     label: "Windows shell prerequisites",
-    expected: "Windows: Git plus Git Bash or WSL; other platforms: no Windows prerequisites"
+    expected: "Git on PATH, and a bash that chat finds"
   };
-  if (platform !== "win32") return { ...base, status: "ok", measured: "not applicable" };
+  if (platform !== "win32") return undefined; // no row: the report of 1.x counts its rows
   const git = commandOnPath("git");
-  const bash = commandOnPath("bash");
-  const wsl = commandOnPath("wsl");
-  const shell = bash ? "Git Bash" : wsl ? "WSL" : undefined;
-  if (git && shell !== undefined) return { ...base, status: "ok", measured: `Git and ${shell} found on PATH` };
-  const missing = [!git ? "Git" : undefined, shell === undefined ? "Git Bash or WSL" : undefined]
-    .filter((item): item is string => item !== undefined);
+  if (!("error" in shell)) {
+    if (!git) return { ...base, status: "warn", measured: "Git is not on PATH", fixHint: "install Git for Windows" };
+    return { ...base, status: "ok", measured: `Git and ${shell.executable} found` };
+  }
+  const why = `${shell.error}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
+  return { ...base, status: "warn", measured: why, fixHint: shell.fixHint };
+}
+
+/** Report the web_fetch provider selected without contacting the provider or reading its key value. */
+export function checkWebFetchProvider(
+  env: Record<string, string | undefined>,
+  preferred?: string
+): DoctorCheckResult {
+  const resolved = resolveWebFetchProvider({
+    env,
+    ...(preferred === undefined ? {} : { preferred })
+  });
+  const label = webFetchProviderById(resolved.providerId)?.label ?? resolved.providerId;
   return {
-    ...base,
-    status: "fail",
-    measured: `missing ${missing.join(" and ")}; install Git for Windows and use Git Bash, or install WSL`,
-    fixHint: "see the Windows prerequisites in the installation guide"
+    id: "web-fetch",
+    group: "core",
+    label: "web fetch provider",
+    status: resolved.fallback === true ? "warn" : "ok",
+    measured: resolved.fallback === true
+      ? resolved.note.replace(/^web_fetch: using /u, "active: ")
+      : `active: ${label}`,
+    expected: "web_fetch uses Native HTTP by default or Firecrawl when selected; Firecrawl falls back to Native HTTP on errors"
   };
 }
 
@@ -142,8 +166,14 @@ export function checkUpdateCache(file: DoctorJsonFile, now: number): DoctorCheck
   if (behind !== undefined && (typeof behind !== "number" || behind < 0)) {
     return { ...base, status: "warn", measured: `behind=${String(behind)} isn't a count`, fixCommand: "omega update --check" };
   }
-  const when = typeof lastCheck === "number" ? `checked ${describeAgo(now - lastCheck)}` : "never checked";
-  return { ...base, status: "ok", measured: `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}` };
+  const { notChecked } = notCheckedOf(file.parsed["notChecked"]);
+  const answered = file.parsed["answered"];
+  const checked = lastAnswer({ ...(typeof lastCheck === "number" ? { lastCheck } : {}), ...(notChecked === undefined ? {} : { notChecked }), ...(typeof answered === "number" ? { answered } : {}) });
+  const when = typeof checked === "number" ? `checked ${describeAgo(now - checked)}` : "never checked";
+  const measured = `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}`;
+  if (notChecked === undefined) return { ...base, status: "ok", measured };
+  const { what, ...fix } = NOT_CHECKED[notChecked.why];
+  return { ...base, status: "ok", measured: `${measured} · the last try could not check: ${what}`, ...fix };
 }
 
 function describeAgo(ms: number): string {
@@ -212,20 +242,23 @@ export function checkCredentials(
 
 export interface DoctorChatConfig {
   readonly backend?: string;
-  readonly model?: string;
+  readonly model?: string; readonly refused?: { readonly why: string; readonly fixCommand: string }; /** `omega chat` does not start on this backend. */ readonly added?: boolean; // a provider the person added
+  /** Omega's own backend that the id of the provider the person added is also a name of: `omega chat` starts on that one. */
+  readonly alsoNameOf?: string;
+  readonly fetchProvider?: string;
 }
 
 /**
  * The echo-trap check: chat pinned to the offline "echo" model. When an AI is connected that's the
  * bug that makes Omega look broken (fake replies) → offer the data fix; the fix descriptor carries
- * only the vendor — fixes.ts resolves the CURRENT default model at write time.
+ * only the vendor — fixes.ts decides at write time whether the CURRENT default model has to be saved.
  */
 export function checkChatBackend(config: DoctorChatConfig | undefined, connectedVendor: string | undefined): DoctorCheckResult {
   const base = { id: "chat-backend", group: "model" as const, label: "chat default model", expected: "a real vendor backend (echo is the offline stub)" };
   if (config === undefined) {
     return { ...base, status: "ok", measured: "no user or project chat config — connect defaults apply" };
   }
-  const isEcho = config.backend === "echo" || config.model === "echo";
+  if (config.refused !== undefined) return { ...base, status: "warn", measured: `omega chat does not start on backend=${config.backend} · model=${config.model ?? "(default)"}: ${config.refused.why}`, fixCommand: config.refused.fixCommand }; const isEcho = config.backend === "echo" || config.model === "echo";
   if (!isEcho) {
     return { ...base, status: "ok", measured: `backend=${config.backend ?? "(default)"} · model=${config.model ?? "(default)"}` };
   }
@@ -256,9 +289,17 @@ export function checkBackendVendor(config: DoctorChatConfig | undefined): Doctor
   if (backend === "echo" || backend === "gateway" || backend === "vertex") {
     return { ...base, status: "ok", measured: `${backend} (built-in)` };
   }
-  const vendor = vendorForBackend(backend);
+  if (config?.alsoNameOf !== undefined) {
+    return {
+      ...base,
+      status: "warn",
+      measured: `"${backend}" is also a name of Omega's own backend ${config.alsoNameOf}, and omega chat starts on that one, not on the provider you added`,
+      fixCommand: "omega providers add --openai-compatible <url> --id <another-name>"
+    };
+  }
+  const vendor = vendorForBackend(backend); if (vendor === undefined && config?.added === true) return { ...base, status: "ok", measured: `${backend} (a provider you added)` };
   if (vendor === undefined) {
-    return { ...base, status: "warn", measured: `backend "${backend}" isn't a vendor Connect knows`, fixCommand: "omega login" };
+    return { ...base, status: "warn", measured: `backend "${backend}" isn't a vendor Connect knows`, fixCommand: config?.refused?.fixCommand ?? "omega login" };
   }
   return { ...base, status: "ok", measured: `${backend} → ${vendor}` };
 }
@@ -400,8 +441,9 @@ export interface DoctorContext {
   /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
   readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
-  readonly commandOnPath: (command: string) => boolean;
+  readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
+  readonly env?: Record<string, string | undefined>;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;
 }
@@ -412,7 +454,8 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
     (ctx.configWarnings ?? []).filter((warning) => warning.source === source).map((warning) => warning.message);
   return [
     checkNodeVersion(ctx.nodeVersion),
-    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath),
+    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath, ctx.shell),
+    checkWebFetchProvider(ctx.env ?? {}, ctx.chatConfig?.fetchProvider),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
     checkCredentials(
       ctx.configuredVendors,
@@ -428,7 +471,7 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
     checkChatConfigFile(ctx.chatConfigFile, warningsOf("project")),
     checkUserConfigFile(ctx.userConfigFile, warningsOf("user")),
     checkBrowser(ctx.browser)
-  ];
+  ].filter((row) => row !== undefined);
 }
 
 // ── what `omega init` recorded for the project in the current directory (RC walk R8) ───────────
@@ -639,8 +682,8 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     if (value === undefined) continue;
     const field = prefix ? `${prefix}.${key}` : key;
     if (key === "mcpServers") {
-      if (!Array.isArray(value)) {
-        issues.push(`${field} (expected array)`);
+      if (value === null || typeof value !== "object") {
+        issues.push(`${field} (expected a list or a map of servers)`);
       }
       continue;
     }
@@ -718,3 +761,43 @@ export function checkBrowser(probe: DoctorBrowserProbe | undefined): DoctorCheck
   }
   return { ...base, status: "ok", measured: `ready: playwright ${probe.playwrightVersion} · ${executable}` };
 }
+
+// ── the model registry files (models.json) ───────────────────────────────────────────────────────
+
+/** A models.json with an error, of which nothing applies; undefined when every one is valid. Chat starts without it, so it is a warning. */
+export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCheckResult | undefined {
+  const broken = files.filter((file) => file.errors.length > 0);
+  if (broken.length === 0) return undefined;
+  return {
+    id: "model-registry",
+    group: "model",
+    label: "models.json",
+    status: "warn",
+    measured: broken.map((file) => `nothing in ${file.path} applies: ${registryFileErrors(file)}`).join(" · "),
+    expected: "every models.json is valid",
+    fixHint: "correct the file, then check it with omega models validate"
+  };
+}
+
+import type { OverlayFileState } from "../connect/model-registry-overlay.js";
+import { registryFileErrors } from "../connect/model-registry-problem.js";
+import { defaultAtStart } from "../chat/start-default-model.js";
+
+/** What stopped the last try to check for updates, and what helps. The row stays ok: Omega itself works. */
+const NOT_CHECKED: Readonly<Record<NotCheckedWhy, { readonly what: string } & Pick<DoctorCheckResult, "fixCommand" | "fixHint">>> = {
+  "no-branch": {
+    what: "the source checkout is not on a branch",
+    fixHint: "in the checkout, switch to a branch (git switch main), then run omega update --check"
+  },
+  "no-upstream": {
+    what: "the branch of the source checkout has no upstream",
+    fixHint: "in the checkout, run git branch --set-upstream-to=origin/<branch>, then omega update --check"
+  },
+  "no-server": { what: "no release server is configured", fixHint: "omega update --check says how to update or name one" },
+  settings: { what: "a release server setting cannot be used", fixHint: "omega update --check says which one" },
+  version: { what: "the version of this install could not be read", fixHint: "omega update --check says how to update" },
+  unreachable: { what: "the update server gave no usable answer", fixCommand: "omega update --check" }
+};
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { lastAnswer, notCheckedOf, type NotCheckedWhy } from "../update/start-notice.js";

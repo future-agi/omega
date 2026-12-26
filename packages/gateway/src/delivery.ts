@@ -41,8 +41,8 @@ export interface DeliverStreamingOptions {
    */
   readonly progress?: { readonly start: number; readonly onSent: (count: number) => void };
   /**
-   * Retry a final send that fails with `retryable: true` (see {@link sendWithRetry}). Off when absent, so a caller opts in;
-   * only the failed chunk is sent again, so a chunk the platform took before the failure (a lost answer) can arrive twice.
+   * How a final send that fails with `retryable: true` is tried again (see {@link sendWithRetry}). Default: three attempts in
+   * all. Only the failed chunk is sent again, so a chunk the platform took before the failure (a lost answer) can arrive twice.
    */
   readonly retry?: SendRetryOptions;
 }
@@ -125,7 +125,7 @@ export async function deliverStreaming(options: DeliverStreamingOptions): Promis
   // Sends chunk `index` (0-based); false when the platform refused it, which ends the reply.
   const sendChunk = async (chunk: string, index: number): Promise<boolean> => {
     if (index < resumeAt) return true; // accepted before a restart
-    const sent = await (options.retry === undefined ? send(chunk) : sendWithRetry(() => send(chunk), options.retry));
+    const sent = await sendWithRetry(() => send(chunk), options.retry);
     if (sent.success !== true) {
       delivered = false;
       deliveryError ??= sent.error ?? "the platform did not accept the message";

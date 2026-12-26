@@ -11,7 +11,7 @@ const memory = {
 export async function main() {
   const store = new InMemoryMemoryStore();
   const planner = (policy: MemoryPolicy) =>
-    agent({ name: "Planner", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini", memory: policy });
+    agent({ name: "Planner", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna", memory: policy });
   const run = { userId: "ada" };
   const withUser = await runAgent(planner(memory), "What is next?", { memory: store, run });
   const sessionOnly = await runAgent(planner({ ...memory, scopes: ["session"] }), "What is next?", { memory: store, run });

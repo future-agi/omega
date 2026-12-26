@@ -13,12 +13,15 @@
  * are reported as `unresolvable_shell_construct` — and every word that could still be the program is
  * checked against the denylist anyway.
  */
+import { regExpTest } from "./own-fields.js";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
+import { EMPTY_QUOTES, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { powerShellAsShellLine } from "./shell-line-powershell-text.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isPowerShell, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -78,7 +81,11 @@ export interface ShellProgramHost {
   readonly denylist: readonly string[];
   deniedProgram(program: string): boolean;
   isDenied(): boolean;
+  /** Whether nothing in the whole line can hand a program input ({@link givesNoInput}). */
+  readonly noInput?: boolean;
   deny(program: string, via?: string): void;
+  /** A pattern with a group such as `@(a|b)` may name a denied program, or not. */
+  patternMayFind(): void;
   unresolve(factor: SandboxCommandUnresolved["factor"], detail: string): void;
   /** Names the line defines as functions. */
   functionNames(): ReadonlySet<string>;
@@ -88,7 +95,9 @@ export interface ShellProgramHost {
    */
   readonly gitTargetsProtectedRepository?: ((target: GitRepositoryTarget) => Promise<boolean>) | undefined;
   /** Analyse a command line built from `words` (not static when any is undefined); always reported. */
-  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string): Promise<void>;
+  nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string, namesAsWritten?: boolean): Promise<void>;
+  /** The line is one for PowerShell, which starts a program by its name as written: no glob. */
+  readonly namesAsWritten?: boolean;
   /**
    * A program the line starts, with its words from the program word on. `wrapped`: reached through a wrapper
    * (`env`, `xargs`, `find -exec`…), so looked up as a program even when its name is a shell builtin.
@@ -96,10 +105,30 @@ export interface ShellProgramHost {
   program?(words: readonly (string | undefined)[], wrapped: boolean): void;
 }
 
+const SIGNAL_NAME = /^(?:[A-Z][A-Z0-9]*(?:[+-]\d+)?|\d+)$/i;
+
+/**
+ * Whether a command, as the line writes it, only ignores signals: `trap "" TERM` runs nothing, now or later. The words
+ * are read as written and not by their values, because what is empty here can be a command line for another shell
+ * (`$'…'`, braces) or in a variable that the shell fills in itself. After an empty action only signals follow, so a
+ * variable there (`trap "" $S`) can name another signal but nothing to run.
+ */
+export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
+  const written = (word: ShellWord | undefined): string | undefined => {
+    const part = word?.parts.length === 1 ? word.parts[0] : undefined;
+    return part?.kind === "text" && !part.quoted ? part.text : undefined;
+  };
+  const namesSignal = ({ parts: [part, ...rest] }: ShellWord): boolean =>
+    rest.length === 0 && (part?.kind === "param" || (part?.kind === "text" && regExpTest(SIGNAL_NAME, part.text)));
+  const [name, action, ...signals] = words;
+  return written(name) === "trap" && action?.parts.length === 1 && action.parts[0] === EMPTY_QUOTES
+    && signals.length > 0 && signals.every(namesSignal);
+}
+
 /**
  * Check the program(s) a simple command starts. `stdin`: a here-document/here-string feeding it.
  * `fed`: its remaining arguments come from `xargs` input, so a wrapper left without a program
- * (`xargs env`, `xargs nice`) runs whatever the input names.
+ * (`xargs env`, `xargs nice`) runs whatever the input names. `ignoresSignals`: see `onlyIgnoresSignals`.
  */
 export async function checkShellPrograms(
   host: ShellProgramHost,
@@ -107,7 +136,8 @@ export async function checkShellPrograms(
   start: number,
   stdin: string | undefined,
   fed = false,
-  wrapped = false
+  wrapped = false,
+  ignoresSignals = false
 ): Promise<void> {
   const words = fields.map((entry) => entry.literal);
   let i = start;
@@ -142,6 +172,7 @@ export async function checkShellPrograms(
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
+    if (name === "trap" && ignoresSignals && i === start) return;
     if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
@@ -236,17 +267,20 @@ async function shell(
     await denyAny(host, fields.slice(at + 1));
     return;
   }
-  if (fed && scan.command === undefined && scan.inlineCommand === undefined) {
+  if (fed && scan.command === undefined && scan.inlineCommand === undefined && scan.fixedScript !== true) {
     host.unresolve("unresolvable_shell_construct", "xargs hands a shell options and commands from its input");
   }
   if (scan.inlineCommand !== undefined) { await host.nestedText([scan.inlineCommand], undefined, "a nested shell runs a command line"); return; }
   if (scan.command !== undefined) {
     const rest = words.slice(scan.command + 1);
     const positional = rest.every((word) => word !== undefined) ? (rest as string[]) : undefined;
-    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line");
+    const inPowerShell = isPowerShell(shellProgramName(words[at]!));
+    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", inPowerShell);
+    const text = inPowerShell ? words[scan.command] : undefined;
+    if (text !== undefined && !host.isDenied()) await host.nestedText([powerShellAsShellLine(text).line], positional, "a nested shell runs a command line", true);
     return;
   }
-  if (scan.stdin || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
+  if ((scan.stdin && (scan.idle !== true || stdin !== undefined || at !== 0 || host.noInput !== true)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
     host.unresolve("unresolvable_shell_construct", "a shell reading its commands from its input");
     if (stdin !== undefined) await host.nestedText([stdin], undefined, "a shell reading its commands from its input");
   }
@@ -304,6 +338,8 @@ async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[]
  * rule) and an allowlist refuses it: nobody graded what those programs are.
  */
 export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+/** The same for a line with a part whose end is not certain. It counts only where a rule may name what was not read. */
+export const UNREAD_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past an end that is not certain>"]);
 
 /** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
 const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();
@@ -320,12 +356,13 @@ function startsProgramsOfItsOwn(host: ShellProgramHost, word: string): boolean {
 
 /** `/bin/r?` names `rm` if the glob can match a denylisted name. */
 function globProgram(host: ShellProgramHost, field: ShellFieldInfo): void {
+  if (host.namesAsWritten === true) return;
   const glob = fieldGlobSegments(field.field.pieces);
   const last = glob?.segments[glob.segments.length - 1];
   if (last === undefined) return;
   for (const rule of host.denylist) {
     if (rule.includes("*")) { host.unresolve("unresolvable_shell_construct", "a program glob against a wildcard denylist rule"); continue; }
-    if (matchGlobSegment(last, rule, false, true)) { host.deny(rule); return; }
+    if (matchGlobSegment(last, rule, false, true)) { if (glob?.groups === undefined) host.deny(rule); else host.patternMayFind(); return; }
   }
 }
 
@@ -333,11 +370,14 @@ function denyIfNamed(host: ShellProgramHost, field: ShellFieldInfo | undefined):
   if (field?.literal !== undefined && field.literal.length > 0 && host.deniedProgram(field.literal)) host.deny(field.literal);
 }
 
+/** Why the text of such a word is read. */
+export const MAY_BE_RUN = "a word holding a command line may be run";
+
 /** When the program cannot be pinned down: any word naming a denied program, or holding a command line, counts. */
 async function denyAny(host: ShellProgramHost, fields: readonly ShellFieldInfo[]): Promise<void> {
   for (const field of fields) {
     denyIfNamed(host, field);
-    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, "a word holding a command line may be run");
+    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, MAY_BE_RUN);
   }
 }
 

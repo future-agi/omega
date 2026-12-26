@@ -101,7 +101,7 @@ export interface OssTelemetryConfigOptions {
 }
 
 // @public
-export type OssTelemetryDecisionSource = "env:OMEGA_TELEMETRY" | "env:DO_NOT_TRACK" | "env:CI" | "env:test" | "config" | "default";
+export type OssTelemetryDecisionSource = "env:OMEGA_TELEMETRY" | "env:DO_NOT_TRACK" | "env:OMEGA_OFFLINE" | "managed" | "env:CI" | "env:test" | "config" | "host" | "default";
 
 // @public
 export type OssTelemetryEventName = "studio_opened" | "studio_view_changed" | "studio_run_inspected" | "studio_trace_forked" | "studio_feature_used" | "studio_server_started" | "studio_server_stopped" | "server_started" | "server_stopped" | "sdk_initialized" | "sdk_run_completed" | "vscode_activated" | "vscode_command_used" | "$exception";
@@ -167,7 +167,7 @@ export function resolvePostHogApiKey(options?: OssTelemetryConfigOptions): strin
 export function resolvePostHogHost(options?: OssTelemetryConfigOptions): string;
 
 // @public
-export function sanitizeOssTelemetryProperties(event: string, rawProperties: Readonly<Record<string, unknown>> | undefined, envelope: Readonly<Record<string, OssTelemetryPrimitive | undefined>>, scrubOptions?: OssTelemetryScrubOptions): Record<string, OssTelemetryPrimitive> | undefined;
+export function sanitizeOssTelemetryProperties(event: string, rawProperties: Readonly<Record<string, unknown>> | undefined, envelope: Readonly<Record<string, OssTelemetryPrimitive | undefined>>, _scrubOptions?: OssTelemetryScrubOptions): Record<string, OssTelemetryPrimitive> | undefined;
 
 // @public
 export interface ScrubbedExceptionInput {

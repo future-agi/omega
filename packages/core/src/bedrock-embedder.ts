@@ -204,15 +204,16 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
       if (response.status === 401 || response.status === 403) resolvedAuth = undefined;
       const type = (response.headers.get("x-amzn-errortype") ?? "").split(":")[0];
       const body = await response.text().catch(() => "");
-      throw new Error(`${label} failed: ${response.status} ${type ? `${type} ` : ""}${body.slice(0, 200)}`);
+      const shown = (text: string): string => sentHeadersMasked(response, text);
+      throw new Error(`${label} failed: ${response.status} ${type ? `${shown(type)} ` : ""}${shown(body).slice(0, 200)}`);
     }
-    return (await response.json()) as Record<string, unknown>;
+    return (await readModelJson(response)) as Record<string, unknown>;
   }
 
   async function embedOne(text: string, url: string, at: string, signer: BedrockAuth, call?: EmbedCallOptions): Promise<number[]> {
     const observation = observeEmbeddingRequest("bedrock", model, 1, call);
     try {
-      const json = await invoke(JSON.stringify({ inputText: text, ...(sendDimensions ? { dimensions } : {}) }), url, at, signer, observation.call);
+      const json = await invoke(wellFormedJson({ inputText: text, ...(sendDimensions ? { dimensions } : {}) }), url, at, signer, observation.call);
       const vector = embeddingField(json, "embedding");
       if (!Array.isArray(vector) || vector.length !== dimensions || !vector.every((value) => typeof value === "number" && Number.isFinite(value))) {
         throw new Error(`${label}: the response has no valid embedding`);
@@ -224,7 +225,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
   /** Cohere Embed: all texts in one call; the answer is a list of vectors, or `{ float: [...] }` when typed. */
   async function embedCohere(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, url: string, at: string, signer: BedrockAuth, call?: EmbedCallOptions): Promise<number[][]> {
-    const payload = JSON.stringify({
+    const payload = wellFormedJson({
       texts,
       input_type: kind === "document" ? "search_document" : "search_query",
       ...(sendDimensions ? { output_dimension: dimensions } : {})
@@ -273,3 +274,5 @@ function collectBedrockEmbeddings(requests: readonly Promise<number[]>[], call: 
     return vectors;
   });
 }
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

@@ -3,7 +3,7 @@
 import { agent, createOmega, createProviderFromModel, ProviderRegistry } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)], // (1)
     agents: [

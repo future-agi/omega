@@ -54,7 +54,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/20-measure-before-trust-tools/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/20-measure-before-trust-tools/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/20-measure-before-trust-tools/index.mjs
 ```
 
@@ -63,7 +63,7 @@ Only the agent step goes to the live model. It gives the model one tool turn (`m
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6194-6206`). The temporary directories are removed on exit: `examples/cookbook/_shared/fixtures.mjs:39-49`. The demo key: `examples/cookbook/20-measure-before-trust-tools/index.mjs:206`.
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6185-6197`). The temporary directories are removed on exit: `examples/cookbook/_shared/fixtures.mjs:39-49`. The demo key: `examples/cookbook/20-measure-before-trust-tools/index.mjs:206`.
 
 </details>
 

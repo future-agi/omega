@@ -17,6 +17,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLiveTuiController, mergeAutomaticContinuationOutput } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * The TUI tells the user when a turn's memory writes were masked (lead ruling 193 (1), masking is never silent).

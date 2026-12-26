@@ -69,6 +69,14 @@ const SHAPES: Readonly<Record<string, (bytes: number) => string>> = {
     fill(bytes, "", "a=$b; b=$c; c=$d; ", "d=x; $a $b"),
   "a loop over many words": (bytes) =>
     fillDistinct(bytes, "for f in", (k) => ` w${k}`, "; do echo $f $f; done"),
+  "commands in two loops": (bytes) =>
+    fillDistinct(
+      bytes,
+      "for a in 1 2 3 4 5 6 7 8; do for b in 1 2 3 4 5 6 7 8; do",
+      (k) => ` $C${k} $a $b;`,
+      " done; done",
+    ),
+  "one value cut in many ways": (bytes) => fillDistinct(bytes, "a=1; $x", (k) => ` \${a%${k}}`),
   "one word of brace groups": (bytes) => fill(bytes, "echo ", "{a,b}"),
   "nested brace groups": (bytes) => fill(bytes, "echo ", "{a,"),
   "open brackets in one word": (bytes) => fill(bytes, "echo ", "["),
@@ -148,9 +156,11 @@ describe("grading a line built to be slow", () => {
     });
     expect(approval.decision).toBe("requires_approval");
     expect(approval.matchedRule).toEqual({ kind: "require_approval", rule: "git push" });
+    // Windows reads each wrapper by its Windows names too.
+    const wrappers = process.platform === "win32" ? 100 : 300;
     expect(
       createOmegaWorkerCommandApproval({
-        command: `${"env ".repeat(300)}git push`,
+        command: `${"env ".repeat(wrappers)}git push`,
         policy: { deny: ["git push"] },
       }).matchedRule,
     ).toEqual({ kind: "deny", rule: "git push" });
@@ -404,7 +414,9 @@ describe("a line past the guard's limits, with paths to protect", () => {
     "%s, then a protected file: refused",
     async (name) => {
       const sandbox = local(protectedPaths);
-      const refusal = /forbids command referencing protected path/u;
+      // Either the file is found, or the line is not run because a part of it was not checked.
+      const refusal =
+        /forbids command referencing protected path|names more paths or directories than can be checked/u;
       await expect(sandbox.run(command(lines[name]!))).rejects.toThrow(refusal);
       expect((await sandbox.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
       const docker = new DockerSandbox({
@@ -428,9 +440,14 @@ describe("a line past the guard's limits, with paths to protect", () => {
     60_000,
   );
 
-  it("a git write after more directory changes than are followed is refused too", async () => {
-    const line = `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`;
-    expect((await local([".git"]).inspectCommand(command(line))).refusal).toBeDefined();
+  it("a git write after many directory changes gets the answer of one after a single change", async () => {
+    // Twelve changes are followed to the end: nothing of the line is left out that could be a reason to refuse it.
+    const refusal = async (line: string) =>
+      (await local([".git"]).inspectCommand(command(line))).refusal;
+    const back = deep.map(() => "..").join("/");
+    expect(await refusal(`${into}; git -C ${back} commit -m x`)).toBe(
+      await refusal("cd d0; git -C .. commit -m x"),
+    );
   }, 60_000);
 
   it.each([

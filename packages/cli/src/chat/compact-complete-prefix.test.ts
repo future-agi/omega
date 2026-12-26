@@ -55,3 +55,36 @@ it.each(["fits", "oversize"] as const)("automatic summary handles the complete s
     expect(receipt).toMatchObject({ status: "compacted", summaryUsage: { inputTokens: 71, outputTokens: 3 } });
   }
 }, 30_000);
+
+it.each([true, false])("the receipt of a summary shows the price that /cost counts for it (json: %s)", async (json) => {
+  const workspace = mkdtempSync(path.join(tmpdir(), "omega-compact-price-"));
+  onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
+  vi.stubEnv("OMEGA_HOME", workspace);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const provider: ModelProvider = {
+    id: "vertex:gemini-3.5-flash", supports: ["text"],
+    async generate(request) {
+      const last = request.messages.filter(m => m.role === "user").at(-1)?.content;
+      const summary = typeof last === "string" && last.startsWith("Summarize the conversation");
+      return { content: summary ? "short" : "cobalt ".repeat(1000), usage: summary ? { inputTokens: 20_000, outputTokens: 300 } : { inputTokens: 32, outputTokens: 2 } };
+    }
+  };
+  const out = captureOutput();
+  await chatCommand([...(json ? ["--json"] : []), "--no-tui", "--model", provider.id, "--session", "price-proof"], {
+    stdout: out.stdout, provider, workspace, env: { OMEGA_HOME: workspace }, isTty: false,
+    memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(),
+    stdin: scriptedLines(["one", "two", "three", "/compact --keep-recent 1", "/cost --json", "/exit"])
+  });
+  const lines = out.text().split("\n");
+  const { cost } = JSON.parse(lines.find(line => line.startsWith('{"cost":'))!);
+  const summaries = cost.children.filter((row: { id: string }) => row.id === "compaction");
+  expect(summaries).toHaveLength(1);
+  expect(summaries[0].usd).toBeGreaterThan(0);
+  if (!json) {
+    expect(lines).toContain(`  Summary cost: ~$${summaries[0].usd.toFixed(4)}`);
+    return;
+  }
+  const receipt = lines.filter(line => line.startsWith('{"compact":')).map(line => JSON.parse(line).compact).at(-1);
+  expect(receipt.status).toBe("compacted");
+  expect(receipt.summaryUsage.costUsd).toBeCloseTo(summaries[0].usd, 12);
+}, 30_000);

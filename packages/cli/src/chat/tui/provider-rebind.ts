@@ -10,7 +10,9 @@ import {
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../../connect/backend.js";
-import type { ConnectVendor } from "../../connect/store.js";
+import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
+import { resolveDefaultConnectBackend } from "../previous-default-model.js"; import { defaultAtStart } from "../start-default-model.js";
 import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
 import {
   resolveCustomProviderBackend,
@@ -30,9 +32,11 @@ import {
 } from "../vertex-backend.js";
 import { resolveBedrockModel } from "../bedrock-model-switch.js";
 import { loadChatConfig } from "../config.js";
-import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
+import { dropRefusedEnvKeys } from "../unnamed-model.js";
+import { createGatewayChatProvider, gatewayCredential, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import type { ManagedLoginMethod } from "../managed-settings.js";
+import { withProviderCredential } from "../../connect/provider-credential.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -41,6 +45,10 @@ export interface TuiResolvedProviderRebind {
   readonly provider: ModelProvider;
   readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
   readonly loginMethod?: ManagedLoginMethod;
+  /** What to say when a key answers because the managed settings forbid the saved sign-in. */
+  readonly keyInsteadOfSignIn?: string;
+  /** The `--model <provider>/<model>` this route was built from; absent for every other route. */
+  readonly modelRoute?: ChatModelRoute | undefined;
 }
 
 export type TuiProviderRebindResolution =
@@ -50,8 +58,15 @@ export type TuiProviderRebindResolution =
 export interface ResolveTuiConnectProviderRebindOptions {
   readonly vendor: string;
   readonly model: string;
+  /**
+   * The `--model <provider>/<model>` the session's route was started with, when the same route is built again (a key
+   * changed). The provider's name then does not go out as part of the model's, and the credential is chosen as at the start.
+   */
+  readonly modelRoute?: ChatModelRoute | undefined;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** The home of the vendor's saved key (key-homes.ts), when it is not the one that `env` names. */
+  readonly keyHome?: string;
   readonly fetch?: typeof fetch;
   /** The session's `--max-retries`, for a route that retries by itself (Bedrock). */
   readonly maxRetries?: number | undefined;
@@ -61,6 +76,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly resolveVertexBackend?: (options: ResolveVertexChatBackendOptions) => Promise<VertexChatBackendResolution>;
   readonly resolveClaudeCodeBackend?: (options: ResolveClaudeCodeChatBackendOptions) => Promise<ClaudeCodeChatBackendResolution>;
   readonly cwd?: string;
+  /** Set when nobody named `model`, the provider's default: where to say that the provider refused it for this account. */
+  readonly onUnnamedNotice?: (line: string) => void;
 }
 
 export interface ApplyTuiProviderRebindOptions {
@@ -125,13 +142,22 @@ export async function resolveTuiConnectProviderRebind(
       reason: `provider is not a built-in Connect provider: ${options.vendor}`,
     };
   }
-  const resolveBackend = options.resolveBackend ?? resolveConnectBackend;
-  const resolved = await resolveBackend({
+  let keyInstead: string | undefined;
+  const request: ResolveConnectBackendOptions = {
     vendor: options.vendor,
-    model: options.model,
+    onKeyInsteadOfSignIn: (line) => {
+      keyInstead = line;
+    },
     ...(options.env !== undefined ? { env: options.env } : {}),
+    ...(options.keyHome !== undefined ? { store: new OmegaConnectStore({ dir: options.keyHome }) } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
-  });
+  };
+  const { defaultModel, modelEnv } = VENDOR_PROFILES[options.vendor];
+  const unnamed = options.onUnnamedNotice !== undefined && (options.env ?? process.env)[modelEnv] === undefined &&
+    [defaultModel, defaultAtStart(options.vendor, defaultModel, options.env ?? process.env)].includes(options.model);
+  const resolved = unnamed
+    ? await resolveDefaultConnectBackend(request, options.onUnnamedNotice!)
+    : await (options.resolveBackend ?? resolveConnectBackend)({ ...request, model: options.model });
   if (!resolved.ok) {
     const env = options.env ?? process.env;
     const oneKeyEnv = withOneKeyGatewayUrl(env);
@@ -173,6 +199,7 @@ export async function resolveTuiConnectProviderRebind(
       provider: resolved.provider,
       source: "connect",
       loginMethod: connectLoginMethod,
+      ...(keyInstead !== undefined ? { keyInsteadOfSignIn: keyInstead } : {}),
     },
   };
 }
@@ -226,11 +253,28 @@ export async function resolveTuiClaudeCodeProviderRebind(
 }
 
 export async function resolveTuiProviderRebind(
-  options: ResolveTuiConnectProviderRebindOptions,
+  request: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
+  let options = request;
+  await dropRefusedEnvKeys(options.env ?? process.env); // a key saved in this chat answers from here on
   if (options.vendor === "echo") {
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
+  }
+  if (options.modelRoute !== undefined) {
+    const env = options.env ?? process.env;
+    const io = { env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) };
+    const again = await resolveCanonicalModelSelection(options.modelRoute.named, io, undefined, {}, options.maxRetries, options.keyHome);
+    if (again?.ok === true) {
+      const { provider, loginMethod } = again;
+      const { vendor, model, modelRoute } = options;
+      return {
+        ok: true,
+        rebind: { vendor, model, modelRoute, providerId: provider.id, provider, source: "builtin", ...(loginMethod !== undefined ? { loginMethod } : {}) },
+      };
+    }
+    // Its credential is gone. Another one the person has may serve the model, asked for by its own id.
+    options = { ...options, model: options.modelRoute.modelId };
   }
   // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL, stored gateway auth, or AGENTCC_API_KEY one-key gateway).
   if (options.vendor === "gateway") {
@@ -262,10 +306,11 @@ export async function resolveTuiProviderRebind(
       options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
         ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
         : undefined;
-    const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
+    const provider = withProviderCredential(createGatewayChatProvider(effectiveEnv, resolvedModel, {
+      futureAgi: effectiveEnv !== gatewayEnv,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
-    });
+    }), gatewayCredential(storedGateway, gatewayEnv));
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }
   if (isTuiConnectVendor(options.vendor)) {
@@ -344,3 +389,4 @@ export function applyTuiProviderRebind(
     liveRebound: options.registerProvider !== undefined && options.registerAgent !== undefined,
   };
 }
+import { resolveCanonicalModelSelection, type ChatModelRoute } from "../backend-resolution.js";

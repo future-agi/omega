@@ -1,4 +1,5 @@
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +10,8 @@ import {
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
   installTuiUnhandledRejectionHandler,
+  RESTART_SHUTDOWN_TIMEOUT_MS,
+  TUI_SHUTDOWN_TIMEOUT_MS,
   setTuiStdoutNonBlocking,
   isManagedTuiDaemonAvailable,
   isManagedTuiLoopbackHostname,
@@ -24,6 +27,7 @@ import {
   TUI_TERMINAL_BENCH_TURN_DIAGNOSTIC_SUFFIX,
   TUI_SIM_LIFECYCLE_DIAGNOSTIC_KIND,
 } from "./entry.js";
+import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import type { ManagedTuiClient } from "./managed-controller.js";
 import {
   persistOnboardingDismissal,
@@ -76,7 +80,7 @@ describe("local TUI production composition entry", () => {
     expect(app).toContain("<TuiCrashBoundary\n      recoverOnce\n      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}");
     expect(entry).toContain("onRenderCrash: exitOnCrash");
     expect(entry).toContain("if (recoverable)");
-    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash}>");
+    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>");
     expect(fastBoot).toContain("{...prepared.appProps}");
   });
 });
@@ -243,6 +247,38 @@ describe("shouldOnboard (first-run onboarding)", () => {
   it("explicit --onboarding/--getstarted still open the wizard over a persisted dismissal", () => {
     expect(shouldOnboard(["--onboarding"], noCreds, false, false, true)).toBe(true);
     expect(shouldOnboard(["--getstarted"], withKey, false, false, true)).toBe(true);
+  });
+
+  it("counts a provider the user added, and a saved route or resumed session that is ready to answer", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-added-provider-"));
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home, ADDED_KEY: "present" };
+    try {
+      writeFileSync(path.join(home, "models.json"), JSON.stringify({
+        version: 1,
+        providers: { added: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "ADDED_KEY" }, defaultModel: "added-model" } },
+        models: [{ id: "added-model", provider: "added" }],
+      }));
+      const saved = { backend: "added", model: "added-model" };
+      const launch = (args: string[], over: NodeJS.ProcessEnv, completed: boolean, route?: { backend?: string; model?: string }): boolean =>
+        shouldOnboard(args, over, false, completed, false, false, false, route);
+      // Setup finished with the added provider: the next launch goes straight to the composer.
+      expect(launch([], env, true, saved)).toBe(false);
+      // `/model` saved the route and setup never ran.
+      expect(launch([], env, false, saved)).toBe(false);
+      expect(launch([], env, false, { ...saved, backend: "Added" })).toBe(false);
+      expect(launch([], withKey, false, { backend: "anthropic" })).toBe(false);
+      // A resumed session is not a first run.
+      expect(launch(["--continue"], env, false)).toBe(false);
+      expect(launch(["--session", "chat-1"], withKey, false)).toBe(false);
+      // Controls: a new project, a saved route with no key, and a resume with nothing usable still get setup.
+      expect(launch([], env, false)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, false, saved)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, true, saved)).toBe(true);
+      expect(launch(["--continue"], noCreds, false)).toBe(true);
+      expect(launch(["--onboarding"], env, true, saved)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("does not block remote workspace mode on local provider onboarding", () => {
@@ -417,11 +453,15 @@ describe("managed TUI transport selection", () => {
 describe("TUI terminal lifecycle cleanup", () => {
   function lifecycleFixture(options: {
     readonly shutdown?: () => Promise<void>;
-    readonly shutdownTimeoutMs?: number;
-    readonly output?: { readonly fd?: number; write(value: string): unknown };
+    readonly shutdownTimeoutMs?: number | (() => number | undefined);
+    readonly beforeTerminate?: () => void;
+    readonly output?: { readonly fd?: number; readonly writableLength?: number; write(value: string, written?: () => void): unknown };
     readonly freezeRenderer?: () => void;
+    readonly alternateScreen?: boolean;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
+    readonly process?: EventEmitter;
+    readonly runningSaves?: () => Promise<void> | undefined;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -445,14 +485,17 @@ describe("TUI terminal lifecycle cleanup", () => {
         setRawMode: (value) => { expect(value).toBe(false); rawModeCalls += 1; },
         pause: () => { pauses += 1; }
       },
-      alternateScreen: true,
-      process: {
+      alternateScreen: options.alternateScreen ?? true,
+      process: options.process ?? {
+        on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
       },
       terminate: (code) => { exits.push(code); },
+      ...(options.runningSaves !== undefined ? { runningSaves: options.runningSaves, onSaveWait: () => { writes.push("saving"); } } : {}),
       ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
+      ...(options.beforeTerminate !== undefined ? { beforeTerminate: options.beforeTerminate } : {}),
       ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
       ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {})
     });
@@ -465,6 +508,50 @@ describe("TUI terminal lifecycle cleanup", () => {
       counts: () => ({ stops, shutdowns, rawModeCalls, pauses })
     };
   }
+
+  it("lets a frame that is still on its way reach a slow terminal before it gives the terminal back", async () => {
+    const order: string[] = [];
+    let written: (() => void) | undefined;
+    const fixture = lifecycleFixture({
+      freezeRenderer: () => { order.push("renderer stops"); },
+      output: {
+        writableLength: 900,
+        write: (value, done) => {
+          if (done !== undefined) written = done;
+          else order.push(value.includes("[?1049l") ? "terminal is given back" : value);
+        }
+      }
+    });
+    fixture.cleanup.exitProcess(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual([]);
+    written?.();
+    await vi.waitFor(() => { expect(fixture.exits).toEqual([0]); });
+    expect(order).toEqual(["renderer stops", "terminal is given back"]);
+  });
+
+  it("does not wait for ever for a terminal that takes nothing", async () => {
+    const fixture = lifecycleFixture({ shutdownTimeoutMs: 20, output: { writableLength: 900, write: () => false } });
+    fixture.listeners.get("SIGTERM")?.();
+    await vi.waitFor(() => { expect(fixture.exits).toEqual([143]); });
+  });
+
+  it("gives the shell a new line when the rest of the output is dropped", async () => {
+    const target = path.join(mkdtempSync(path.join(os.tmpdir(), "omega-tui-dropped-")), "fd.out");
+    const fd = openSync(target, "w");
+    try {
+      const fixture = lifecycleFixture({
+        alternateScreen: false,
+        shutdownTimeoutMs: 20,
+        output: { fd, writableLength: 900, write: () => false },
+      });
+      fixture.cleanup.exitProcess(0);
+      await vi.waitFor(() => { expect(fixture.exits).toEqual([0]); });
+      expect(readFileSync(target, "utf8")).toBe("\r\n\x1b[J");
+    } finally {
+      closeSync(fd);
+    }
+  });
 
   // GATE-CT-007 / TM-DRIVE-SH — the alternate-screen restore was intermittently written and then
   // thrown away. The live TUI runs stdout NON-BLOCKING so a PTY flood cannot stall stdin and timers;
@@ -487,6 +574,55 @@ describe("TUI terminal lifecycle cleanup", () => {
 
     expect(readFileSync(target, "utf8")).toBe("\u001B[?1049l");
     expect(writes).toEqual([]);
+  });
+
+  // Ink's signal-exit re-raises a signal the moment its own listener is the only one left, which ended the process
+  // while the running turn was still being saved. The chat's listener has to stay registered until shutdown is done.
+  it.each(["SIGTERM", "SIGHUP"] as const)("keeps its %s listener until shutdown has finished", async (signal) => {
+    const processRef = new EventEmitter();
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }) },
+      output: { write: () => {} },
+      input: {},
+      alternateScreen: false,
+      process: processRef,
+      terminate: (code) => { exits.push(code); },
+    });
+    const seenByOthers: number[] = [];
+    processRef.on(signal, () => { seenByOthers.push(processRef.listenerCount(signal)); });
+    processRef.emit(signal);
+    expect(seenByOthers).toEqual([2]);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([signal === "SIGTERM" ? 143 : 129]));
+    expect(processRef.listenerCount(signal)).toBe(1);
+    lifecycle.dispose();
+  });
+
+  // A closed terminal fails the chat's reads, often before the hang-up signal and sometimes without one.
+  it("finishes shutdown when a read on the closed terminal fails", async () => {
+    const input = Object.assign(new EventEmitter(), { isTTY: true }) as unknown as NodeJS.ReadStream;
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    let shutdowns = 0;
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => { shutdowns += 1; return new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }); } },
+      output: { write: () => {} },
+      input,
+      alternateScreen: false,
+      process: new EventEmitter(),
+      terminate: (code) => { exits.push(code); },
+    });
+    const gone = Object.assign(new Error("EIO"), { code: "EIO" });
+    for (let i = 0; i < 3; i += 1) input.emit("error", gone);
+    expect(shutdowns).toBe(1);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([129]));
+    expect(input.listenerCount("error")).toBe(0);
+    lifecycle.dispose();
   });
 
   it("falls back to the stream when the output has no file descriptor", () => {
@@ -521,6 +657,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     expect(written).toContain("\x1b[>4;0m");
     expect(written.indexOf("\x1b[<u")).toBeLessThan(written.indexOf("\x1b[>4;0m"));
     expect(written).toContain("\x1b[?2004l");
+    expect(written).toContain("\x1b[?7h"); // a frame cut in two leaves the wrapping of long lines off
     expect(written).toContain("\x1b[?1049l");
     expect(TUI_INPUT_MODES_RESTORE).toContain("\x1b[<u\x1b[>4;0m");
   });
@@ -617,6 +754,20 @@ describe("TUI terminal lifecycle cleanup", () => {
     await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
   });
 
+  it.each([["SIGTERM", 143], ["SIGHUP", 129]] as const)("finishes the shutdown after %s although the renderer's signal hook ends a process nobody else holds", async (signal, code) => {
+    const host = new EventEmitter();
+    let endedByHook = false;
+    // What signal-exit does: when no other listener is left, it ends the process itself.
+    host.on(signal, () => { endedByHook ||= host.listenerCount(signal) === 1; });
+    const fixture = lifecycleFixture({ process: host });
+    host.emit(signal);
+    host.emit(signal);
+    expect(endedByHook).toBe(false);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
+    expect(host.listenerCount(signal)).toBe(1);
+    expect(fixture.counts().shutdowns).toBe(1);
+  });
+
   it("waits for feasible teardown after terminal restoration, then terminates", async () => {
     let releaseShutdown: () => void = () => {};
     const fixture = lifecycleFixture({
@@ -640,6 +791,82 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.listeners.get("SIGHUP")!();
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
+  });
+
+  it("/cd waits for what the old chat still runs, longer than /exit does", async () => {
+    let releaseShutdown: () => void = () => {};
+    const shutdown = () => new Promise<void>((resolve) => { releaseShutdown = resolve; });
+    requestChatRelaunch({ args: [], cwd: "/" });
+    try {
+      const fixture = lifecycleFixture({ shutdown, shutdownTimeoutMs: 0 });
+      fixture.cleanup.exitProcess(0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fixture.exits).toEqual([]);
+      releaseShutdown();
+      await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    } finally {
+      takeChatRelaunch();
+    }
+  });
+
+  it("gives a chat that restarts longer to save itself than one that closes", async () => {
+    vi.useFakeTimers();
+    try {
+      const closing = lifecycleFixture({ shutdown: () => new Promise<void>(() => {}) });
+      closing.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
+      expect(closing.exits).toEqual([0]);
+      requestChatRelaunch({ args: [], cwd: "/", restart: { command: "/omega", note: "x" } });
+      const restarting = lifecycleFixture({ shutdown: () => new Promise<void>(() => {}) });
+      restarting.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - 1);
+      expect(restarting.exits).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(restarting.exits).toEqual([0]);
+    } finally {
+      takeChatRelaunch();
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a save that still runs more time, and says so to a person", async () => {
+    vi.useFakeTimers();
+    try {
+      let saved = (): void => {};
+      const save = new Promise<void>((resolve) => { saved = resolve; });
+      const stuck = () => new Promise<void>(() => {});
+      const closing = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      closing.cleanup.exitProcess(0);
+      const hangUp = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      hangUp.listeners.get("SIGHUP")!();
+      const never = lifecycleFixture({ shutdown: stuck, runningSaves: stuck });
+      never.cleanup.exitProcess(0);
+      const done = lifecycleFixture({ shutdown: stuck, runningSaves: () => undefined });
+      done.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
+      expect([closing.exits, hangUp.exits, never.exits, done.exits]).toEqual([[], [], [], [0]]);
+      expect([closing, hangUp, done].map(({ writes }) => writes.includes("saving"))).toEqual([true, false, false]);
+      saved();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([closing.exits, hangUp.exits, never.exits]).toEqual([[0], [129], []]);
+      await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - TUI_SHUTDOWN_TIMEOUT_MS);
+      expect(never.exits).toEqual([0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for the limit once teardown has started, and calls beforeTerminate at its end", async () => {
+    const order: string[] = [];
+    const fixture = lifecycleFixture({
+      shutdown: () => { order.push("shutdown"); return new Promise<void>(() => {}); },
+      shutdownTimeoutMs: () => { order.push("limit"); return 0; },
+      beforeTerminate: () => { order.push(`end ${fixture.exits.length}`); }
+    });
+
+    fixture.cleanup.exitProcess(0);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    expect(order).toEqual(["shutdown", "limit", "end 0"]);
   });
 
   it("/exit reuses the bounded teardown then terminates 0 (busy-turn sockets must not pin the process)", async () => {
@@ -678,6 +905,8 @@ describe("installTuiUnhandledRejectionHandler (audit: no Node default crash on a
     expect(written).toHaveLength(1);
     expect(written[0]).toContain("internal error");
     expect(written[0]).toContain("palette import failed");
+    expect(written[0]).toContain("The chat goes on."); // it stays open
+    expect(written[0]).not.toMatch(/had to exit|start omega again/u);
     expect(written[0]).toContain("[TUI-CRASH-001]");
     expect(written[0]).not.toContain("sk-ant-rejection-secret");
 

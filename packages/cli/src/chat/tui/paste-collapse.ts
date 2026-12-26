@@ -129,6 +129,12 @@ export function placeholderSpanAfter(value: string, cursor: number): PastePlaceh
   return pastePlaceholderSpans(value).find((s) => s.start <= cursor && cursor < s.end);
 }
 
+/** Text without its last character. A paste token at its end goes as a whole, as Backspace takes it in the message box. */
+export function withoutLastCharacter(text: string): string {
+  const token = placeholderSpanBefore(text, text.length);
+  return token !== undefined ? text.slice(0, token.start) : Array.from(text).slice(0, -1).join("");
+}
+
 /** One render run of composer text: either plain text or a whole paste token (tinted as one object). */
 export interface PasteRenderSegment {
   readonly text: string;
@@ -264,4 +270,38 @@ export function expandPastePlaceholders(text: string, ledger: readonly Collapsed
   }
   out += text.slice(at);
   return { text: out, expanded };
+}
+
+/** A message with every collapsed paste taken out of the way, and the way back. */
+export interface TypedText {
+  /** The message with each paste replaced by one opaque word: what the person typed around it. */
+  readonly typed: string;
+  /** Put the pasted text back into `typed`, or into text cut from it. */
+  readonly restore: (text: string) => string;
+}
+
+/** Cannot occur in a message: the composer and the paste decoder both drop control characters. */
+const PASTE_MARK = "\u0000";
+
+/**
+ * Set the collapsed pastes in `text` aside. A collapsed paste shows as one token, so nobody saw an `@path` or an
+ * image path in it before sending: it is data, and only `typed` is read for attachments.
+ */
+export function typedTextOf(text: string, pasted: readonly string[]): TypedText {
+  // A message is trimmed on its way here, so a paste at either end may have lost its outer blank space.
+  const payloads = [...new Set(pasted.map((payload) => payload.trim()))]
+    .filter((payload) => payload.length > 0)
+    .sort((a, b) => b.length - a.length);
+  let typed = text;
+  const found: string[] = [];
+  for (const payload of payloads) {
+    if (!typed.includes(payload)) continue;
+    typed = typed.split(payload).join(`${PASTE_MARK}${found.length}${PASTE_MARK}`);
+    found.push(payload);
+  }
+  return {
+    typed,
+    restore: (cut) => found.reduceRight(
+      (value, payload, index) => value.split(`${PASTE_MARK}${index}${PASTE_MARK}`).join(payload), cut)
+  };
 }

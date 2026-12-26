@@ -24,14 +24,14 @@ const asker = {
   id: "asker",
   name: "Asker",
   instructions: "Write one short question that asks the customer for the detail you need.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 const resolver = {
   id: "resolver",
   name: "Resolver",
   instructions: "Tell the customer what happens next, in two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 
@@ -60,7 +60,7 @@ export const support = defineWorkflow({
 
 // Step 2: run until the wait step, then save the waiting run.
 export async function startTicket(storePath: string, ticket: { id: string; text: string }) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(support, ticket);
   const store = new FileWorkflowRunStore(storePath); // (1)
   const record = await store.save({ workflow: support.workflow, input: { input: ticket }, run });
@@ -78,7 +78,7 @@ export async function deliverReply(storePath: string, runId: string, reply: stri
       ...record.input,
       metadata: { ...record.input.metadata, workflowResumes: { "customer-reply": reply } }
     };
-    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
     const runner = new AgentWorkflowRunner({ runtime: app.runtime });
     const run = await runner.resume(record.workflow, input, {
       checkpoint,

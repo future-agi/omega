@@ -192,6 +192,7 @@ describe("onboarding wizard", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start"));
     stdin.write("2"); // guided → welcome
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/"));
     for (const next of ["step 2/", "step 3/", "step 4/", "step 5/"]) {
       stdin.write("S");
@@ -217,7 +218,7 @@ describe("typed /model and the model switch", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic claude-next-preview");
     await vi.waitFor(() => expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-next-preview"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-next-preview"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → anthropic/claude-next-preview"));
     expect(lastFrame() ?? "").not.toContain("pick a model"); // no picker round-trip
   });
 
@@ -294,14 +295,14 @@ describe("quick help (?)", () => {
 describe("quick help after a /keymap rebind", () => {
   it("the `?` sheet shows the chords the active keymap gives, not the defaults", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
-    const keymapStore = { load: () => ({ palette: "ctrl+o", "history-search": "meta+h" }), save: () => {} };
+    const keymapStore = { load: () => ({ palette: "ctrl+n", "history-search": "meta+h" }), save: () => {} };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} keymapStore={keymapStore} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("?");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick help"));
     const frame = lastFrame() ?? "";
     const line = (label: string): string => frame.split("\n").find((row) => row.includes(label)) ?? "";
-    expect(line("command palette")).toContain("⌃O");
+    expect(line("command palette")).toContain("⌃N");
     expect(line("command palette")).not.toContain("⌃P");
     expect(line("recall or search")).toContain("⌥H");
     expect(line("recall or search")).not.toContain("⌃R");

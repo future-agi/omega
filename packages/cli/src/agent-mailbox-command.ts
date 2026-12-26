@@ -918,7 +918,7 @@ function jsonValue(value: unknown): JsonValue {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega mailbox");
 }
 
 async function readStdin(): Promise<string> {
@@ -936,3 +936,6 @@ function uniqueStrings(values: readonly string[]): string[] {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

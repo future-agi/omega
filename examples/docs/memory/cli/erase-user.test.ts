@@ -52,15 +52,15 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.equal(eraseCopy?.status, 0);
   assert.match(eraseCopy!.stdout, /verified ✓/);
   assert.equal(recheck?.status, 0);
-  assert.match(recheck!.stdout, /not found \(already absent\) — verified erased/);
+  assert.match(recheck!.stdout, /not found \(already absent\) — nothing found under this id/);
 
-  assert.equal(eraseGus?.status, 0, "the copy the request held in another form verifies on the re-check");
+  assert.equal(eraseGus?.status, 0, "the copy the request held inside a longer text verifies with the set");
   assert.match(eraseGus!.stdout, /^erase: 2 records match \(workspace gus\) in memory\.json: 1 chat turn, 1 remembered fact\n/);
-  assert.match(eraseGus!.stdout, /\nre-checked 1 receipt\(s\) after the set: 1 verified\n/);
+  assert.doesNotMatch(eraseGus!.stdout, /re-checked/);
   assert.match(eraseGus!.stdout, /\n2 erased, 2 verified · 2 receipts in \.omega\/erase-receipts\//);
   assert.doesNotMatch(eraseGus!.stdout, /read verified=false|bay 12/);
   const gusFact = afterRecheck.receipts.find((file) => file.name === `${ids.gus[0]}.json`)?.receipt;
-  assert.deepEqual({ verified: gusFact?.verified, recheck: gusFact?.recheck }, { verified: true, recheck: true }, "the re-check receipt replaces the first");
+  assert.deepEqual({ verified: gusFact?.verified, setErase: gusFact?.setErase }, { verified: true, setErase: true }, "the set erase verified the fact again");
   assert.equal(afterRecheck.receipts.length, afterRecheck.before + 2);
   assert.deepEqual(afterRecheck.store.records.map((record) => record.id), [ids.ezra]);
   // S8: a later process re-checks the receipt folder against the store as it reads at that call.
@@ -69,11 +69,12 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.match(verifyStale!.stdout, /\n6 receipts re-checked: 5 verified /);
   assert.equal(rewrite?.status, 0);
   assert.equal(verifyAll?.status, 0, "every receipt in the folder verifies after the restart");
-  assert.equal(verifyAll!.stdout, "6 receipts re-checked: 6 verified (.omega/erase-receipts/ against memory.json)\n");
+  assert.match(rewrite!.stdout, /\nthe receipt there had failed\. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for\n/);
+  assert.match(verifyAll!.stdout, /^6 receipts re-checked: 6 verified \(\.omega\/erase-receipts\/ against memory\.json\)\nOnly the id was checked for [^\n]*is not looked for, neither whole nor inside a longer text\n$/);
   assert.equal(putBack?.status, 0);
   assert.equal(verifyPutBack?.status, 3, "the receipt whose text is held again fails");
   assert.equal(verifyPutBack!.stdout.split("\n")[0], `  memory ${ids.dana[2]}: a copy is held by record ${ids.putBack}; 1 operation-log entry holds its text · VERIFY FAILED ✗`);
-  assert.match(verifyPutBack!.stdout, /\n6 receipts re-checked: 5 verified \(\.omega\/erase-receipts\/ against memory\.json\)\nNext: /);
+  assert.match(verifyPutBack!.stdout, /\n6 receipts re-checked: 5 verified \(\.omega\/erase-receipts\/ against memory\.json\)\nOnly the id was checked for [^\n]+\nNext: /);
   assert.doesNotMatch(verifyPutBack!.stdout, /Tuesdays/, "no record text on the screen");
   assert.deepEqual(store.records.map((record) => record.id), [ids.ezra, ids.putBack]);
 });

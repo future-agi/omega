@@ -26,12 +26,14 @@ beforeEach(() => {
   crashes.length = 0;
   errors.length = 0;
   dir = mkdtempSync(path.join(tmpdir(), "omega-spec-refusal-"));
+  vi.stubEnv("OMEGA_HOME", path.join(dir, "home")); // the home the test run started with is not written
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 });
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   process.exitCode = undefined;
   rmSync(dir, { recursive: true, force: true });
 });
@@ -44,6 +46,11 @@ it.each([
     "a spec that names a tool nothing provides",
     { ...spec, tools: ["search_docs"] },
     "Agent contract blocked:\n",
+  ],
+  [
+    "a block guardrail that nothing checks",
+    { ...spec, guardrails: [{ id: "no_secrets", description: "No secrets.", severity: "block" }] },
+    'Agent "demo" declares block guardrail "no_secrets" with no check',
   ],
 ])("omega run refuses %s and records no crash", async (_name, value, message) => {
   const file = path.join(dir, "agent.json");
@@ -101,6 +108,52 @@ it.each([
   await expect(runMain(inDir)).rejects.toThrow("Invalid AgentSpec:\n");
   expect(crashes).toEqual([]);
 });
+
+it.each([
+  ["worker", "an endpoint", ["--provider", "chat-completions"]],
+  ["worker", "a model", ["--provider", "chat-completions", "--base-url", "http://127.0.0.1:1/v1"]],
+  ["worker", "a key", ["--provider", "anthropic", "--model", "demo"]],
+  ["model smoke", "an endpoint", ["--provider", "chat-completions"]],
+  ["model smoke", "a model", ["--provider", "responses", "--base-url", "http://127.0.0.1:1/v1"]],
+])(
+  "omega %s without %s refuses and records no crash",
+  async (command, _missing, flags) => {
+    for (const name of [
+      "OMEGA_MODEL_BASE_URL",
+      "MODEL_SERVING_BASE_URL",
+      "MODEL_SERVING_URL",
+      "OMEGA_MODEL",
+      "TURING_SMALL_MODEL",
+      "TURING_MODEL",
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+    ])
+      vi.stubEnv(name, undefined);
+    await expect(runMain([...command.split(" "), ...flags])).rejects.toThrow(
+      /^Missing (?:--(?:base-url|model) or OMEGA_MODEL|ANTHROPIC_API_KEY)/u,
+    );
+    expect(crashes).toEqual([]);
+  },
+  30_000,
+);
+
+it.each([
+  ["feedback-from-trace", "for demo-trace in "],
+  ["feedback-from-trace-trend", "in "],
+])(
+  "omega learning %s refuses a trace file without the trace and records no crash",
+  async (command, place) => {
+    const file = path.join(dir, "agent.json");
+    const traces = path.join(dir, "traces.json");
+    writeFileSync(file, JSON.stringify(spec));
+    writeFileSync(traces, "[]");
+    const args = ["learning", command, "demo-trace", "--spec", file, "--trace-file", traces];
+    await expect(runMain([...args, "--store", path.join(dir, "learning.json")])).rejects.toThrow(
+      `No trace events found ${place}`,
+    );
+    expect(crashes).toEqual([]);
+  },
+);
 
 it("omega worker records a crash when the server's run record holds an invalid spec", async () => {
   vi.stubGlobal(

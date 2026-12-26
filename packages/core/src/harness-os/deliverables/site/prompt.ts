@@ -4,9 +4,10 @@
  * The site-generation prompt. It steers the house model (Gemini) to emit a STRUCTURED website as strict JSON
  * that matches the {@link SiteSpec} shape — a hero, feature grid, gallery, CTA band, prose, and a footer —
  * rather than a wall of HTML. The normalizer (`./normalize.ts`) is the safety net that repairs any drift, so
- * this prompt optimizes for depth and real, specific content, not perfect schema compliance.
+ * this prompt optimizes for good copy around the given facts, not perfect schema compliance.
  */
 
+import { BUSINESS_RULE, EXAMPLE_RULE, FACTS_RULE, factsTurn } from "../facts.js";
 import { SITE_PALETTE_PRESETS } from "./themes.js";
 import type { SiteGenerationInput } from "./types.js";
 
@@ -22,14 +23,15 @@ export function siteSystemPrompt(): string {
     '  "tagline": string,                    // one-line positioning',
     '  "theme": { "preset": string, "mode": "dark" | "light" },',
     `                                        // preset is one of: ${SITE_PALETTE_PRESETS.join(", ")}`,
-    '  "nav": [ { "label": string, "href": string } ],   // 3-5 items; href is an in-page anchor like "#features"',
+    '  "nav": [ { "label": string, "href": string } ],   // 3-5 items; href is "#" and the "id" of a section, like "#features"',
     '  "pages": [ { "path": "/", "sections": Section[] } ]  // usually ONE page at path "/"',
     "}",
     "",
-    "Each Section is one of these shapes (set \"kind\" accordingly):",
+    "Each Section is one of these shapes (set \"kind\" accordingly). Every section also has",
+    '  "id": string   // its name for links: one or two lower-case words like "features" or "opening-hours", used once',
     '  hero:     { "kind": "hero", "eyebrow"?: string, "headline": string, "subhead": string,',
     '              "primaryCta": { "label": string, "href": string }, "secondaryCta"?: {...},',
-    '              "highlights"?: string[] }   // 2-3 short trust chips',
+    '              "highlights"?: string[] }   // up to 3 short chips',
     '  features: { "kind": "features", "title": string, "subtitle"?: string,',
     '              "features": [ { "icon": string /* one emoji */, "title": string, "description": string } ] }',
     '  gallery:  { "kind": "gallery", "title": string, "subtitle"?: string,',
@@ -42,15 +44,19 @@ export function siteSystemPrompt(): string {
     "",
     "Design rules — this is a real, shippable site, not an outline:",
     "- The home page's FIRST section is a \"hero\" and its LAST section is a \"footer\".",
-    "- Between them use a VARIETY of sections: a \"features\" grid (3-6 cards, each with a fitting emoji icon),",
+    "- Between them use a VARIETY of sections: a \"features\" grid (up to 9 cards, each with a fitting emoji icon),",
     "  and where the topic fits a \"gallery\", a prose \"text\" block, and a \"cta\" band. Do not repeat one kind.",
-    "- Write REAL, specific copy grounded in the brief — invent plausible specifics (hours, offerings, names,",
-    "  differentiators) rather than leaving placeholders like \"Lorem\" or \"Your text here\".",
+    "- Write finished copy, without fillers like \"Lorem\" or \"Your text here\".",
     "- Headlines are benefit-led and human, not labels: \"Your new favorite morning\" beats \"Coffee\".",
     "- Feature descriptions are one tight sentence. Gallery captions are a few words.",
     "- Pick a \"theme.preset\" whose mood matches the brief (warm food/hospitality → sunset; SaaS/product →",
     "  aurora or slate; craft/wellness → forest; creative/events → grape; editorial/agency → mono).",
-    "- nav items should anchor to the sections you include (e.g. \"#features\", \"#gallery\", \"#contact\")."
+    "- Every link inside the site (nav, buttons, footer) is \"#\" and the \"id\" of a section you include (e.g.",
+    "  \"#features\", \"#gallery\", \"#contact\"), or \"#/path\" for another page. Never link to a section that is not there.",
+    "",
+    FACTS_RULE,
+    BUSINESS_RULE,
+    EXAMPLE_RULE
   ].join("\n");
 }
 
@@ -62,7 +68,7 @@ export function siteUserPrompt(input: SiteGenerationInput): string {
   lines.push(
     pages > 1
       ? `Produce ${pages} pages (home at path "/", plus others); each page is a full set of sections.`
-      : "Produce a single rich landing page at path \"/\" with several sections."
+      : "Produce a single landing page at path \"/\"."
   );
   if (input.style !== undefined && input.style.trim().length > 0) {
     lines.push(`Tone / style: ${input.style.trim()}.`);
@@ -73,6 +79,7 @@ export function siteUserPrompt(input: SiteGenerationInput): string {
   if (input.mode !== undefined) {
     lines.push(`Prefer a ${input.mode} appearance.`);
   }
+  lines.push(...factsTurn(input));
   lines.push("");
   lines.push("Return ONLY the JSON object.");
   return lines.join("\n");

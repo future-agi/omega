@@ -20,7 +20,7 @@
  *       having never run, and it was gone from the composer too.
  */
 import { describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent, type ToolCall } from "@omega/core";
@@ -28,6 +28,9 @@ import { createLiveTuiController } from "./live-controller.js";
 import { listGovernedShellChildren } from "../kill-tree.js";
 import { tuiSteerOf } from "../steer-delivery.js";
 import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /** A provider whose turn stays in flight until the test releases it (no network, no timers). */
 class HeldProvider implements ModelProvider {
@@ -112,45 +115,52 @@ describe.skipIf(process.platform === "win32")("Esc ends everything the turn's sh
     const dir = await mkdtemp(path.join(tmpdir(), "omega-cancel-detached-"));
     const c = collector();
     const script = path.join(dir, "parent.cjs");
-    const pidFile = path.join(dir, "child.pid");
+    // The child is watched by the file it writes, not by its process number: the command may run in a process namespace of
+    // its own, and there the number it is told belongs to nobody, or to somebody else's process, out here.
+    const beat = path.join(dir, "child.beat");
+    const stop = path.join(dir, "child.stop");
+    await writeFile(
+      path.join(dir, "child.cjs"),
+      [
+        'const { appendFileSync, existsSync } = require("node:fs");',
+        'setInterval(() => { appendFileSync(process.argv[2], "."); if (existsSync(process.argv[3])) process.exit(); }, 25);'
+      ].join("\n"),
+      "utf8"
+    );
     await writeFile(
       script,
       [
         'const { spawn } = require("node:child_process");',
-        'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], { detached: true, stdio: "ignore" });',
-        'require("node:fs").writeFileSync(process.argv[2], String(child.pid));',
+        'spawn(process.execPath, process.argv.slice(2), { detached: true, stdio: "ignore" });',
         'setInterval(() => {}, 60_000);'
       ].join("\n"),
       "utf8"
     );
+    const beats = async (): Promise<number> => (await stat(beat)).size;
     const controller = createLiveTuiController({
-      io: { provider: new ShellCommandProvider(`${process.execPath} ${script} ${pidFile}`), memory: new InMemoryMemoryStore(), workspace: dir },
+      io: { provider: new ShellCommandProvider(`${process.execPath} ${script} ${path.join(dir, "child.cjs")} ${beat} ${stop}`), memory: new InMemoryMemoryStore(), workspace: dir },
       args: ["--model", "fixture", "--dangerously-allow-all-tools"],
       workspaceRoot: dir
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
-    let child = 0;
     try {
       await controller.start(c.handlers);
       controller.setWorkflowMode?.("direct");
       controller.submit("run the command");
-      await vi.waitFor(async () => {
-        child = Number(await readFile(pidFile, "utf8"));
-        expect(child).toBeGreaterThan(0);
-      }, { timeout: 30000 });
+      await vi.waitFor(async () => { expect(await beats()).toBeGreaterThan(0); }, { timeout: 30000 });
 
       controller.interrupt();
 
-      await vi.waitFor(() => {
-        expect(() => process.kill(child, 0), "the child outlived the turn").toThrow();
-      }, { timeout: 5000 });
+      await vi.waitFor(async () => {
+        const before = await beats();
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        expect(await beats(), "the child outlived the turn").toBe(before);
+      }, { timeout: 8000 });
       await vi.waitFor(() => {
         expect(c.messages.map((m) => m.text).join("\n")).toMatch(/⊘ interrupted — killed [23] processes/u);
       }, { timeout: 5000 });
     } finally {
-      if (child > 0) {
-        try { process.kill(child, "SIGKILL"); } catch { /* already ended */ }
-      }
+      await writeFile(stop, "", "utf8"); // a child that is still there ends itself
       await controller.shutdown?.();
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }

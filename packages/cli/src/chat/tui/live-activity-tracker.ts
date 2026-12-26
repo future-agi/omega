@@ -11,12 +11,13 @@
  *
  * Mutable by design and React-free: the App keeps one instance in a ref.
  */
-import type { TuiToolState } from "./types.js";
+import type { TuiStatus, TuiToolState } from "./types.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
 import {
   appendedChars,
   isStatusNotice,
   parseFailoverNotice,
+  TURN_LIMIT_NOTICE,
   turnFailureReason,
   type FailoverNotice,
   type TurnSettle,
@@ -45,7 +46,12 @@ export interface LiveActivityTracker {
    * ended (undefined when there is nothing worth reporting). A changed label counts as activity.
    */
   status(
-    patch: { readonly busy?: boolean; readonly statusLabel?: string },
+    patch: {
+      readonly busy?: boolean;
+      readonly statusLabel?: string;
+      /** How the `!` command this frame settles ended ({@link TuiStatus.commandEnd}). */
+      readonly commandEnd?: string;
+    },
     now: number,
   ): TurnSettle | undefined;
   /** Streamed answer text. */
@@ -73,6 +79,9 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
   let outputChars = 0;
   let thinkingSeen = "";
   let failureReason: string | undefined;
+  let hitTurnLimit = false;
+  /** The line on screen says a `!` command failed. */
+  let commandFailed = false;
   let failover: (FailoverNotice & { at: number }) | undefined;
   let reasoningLabel: string | undefined;
   let phaseLabel = "";
@@ -88,6 +97,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     outputChars = 0;
     thinkingSeen = "";
     failureReason = undefined;
+    hitTurnLimit = false;
     failover = undefined;
     reasoningLabel = undefined;
     statusNotice = undefined;
@@ -95,13 +105,18 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     toolIds.clear();
   };
 
-  const end = (at: number, closingLabel: string): TurnSettle | undefined => {
+  const end = (
+    at: number,
+    closingLabel: string,
+    commandEnd: string | undefined,
+  ): TurnSettle | undefined => {
     busy = false;
     const elapsedMs = Math.max(0, at - busySince);
     const tools = toolIds.size;
     toolStarts.clear();
     const closing = closingLabel.trim().toLowerCase();
-    if (closing === "interrupted") return { outcome: "interrupted", elapsedMs, tools, outputChars };
+    if (closing === "interrupted" || commandEnd === "stopped")
+      return { outcome: "interrupted", elapsedMs, tools, outputChars };
     if (failureReason !== undefined || closing === "failed" || closing === "error") {
       return {
         outcome: "failed",
@@ -111,9 +126,22 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
         ...(failureReason !== undefined ? { reason: failureReason } : {}),
       };
     }
+    if (commandEnd !== undefined && commandEnd !== "ok") {
+      const reason = commandEnd === "failed" ? {} : { reason: commandEnd };
+      return { outcome: "failed", elapsedMs, tools, outputChars, ...reason };
+    }
+    if (hitTurnLimit)
+      return { outcome: "interrupted", elapsedMs, tools, outputChars, reason: "turn limit" };
     // Booting the session is not a turn, and a blink-fast command has nothing to report.
     if (/^(?:starting|compacting\b)/iu.test(firstLabel.trim())) return undefined;
-    if (tools === 0 && outputChars === 0 && elapsedMs < SETTLE_REPORT_MIN_MS) return undefined;
+    // A quick command after a failed one is reported, or the failure on screen would look like its own.
+    if (
+      tools === 0 &&
+      outputChars === 0 &&
+      elapsedMs < SETTLE_REPORT_MIN_MS &&
+      !(commandFailed && commandEnd === "ok")
+    )
+      return undefined;
     return { outcome: "done", elapsedMs, tools, outputChars };
   };
 
@@ -143,7 +171,10 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
         return undefined;
       }
       if (patch.busy === false && busy) {
-        return end(at, label);
+        const ended = end(at, label, patch.commandEnd);
+        if (ended !== undefined)
+          commandFailed = ended.outcome === "failed" && patch.commandEnd !== undefined;
+        return ended;
       }
       return undefined;
     },
@@ -174,6 +205,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     message(role, text, at) {
       lastDataAt = at;
       if (role !== "system") return;
+      if (busy && text === TURN_LIMIT_NOTICE) hitTurnLimit = true;
       const reason = turnFailureReason(text);
       if (reason !== undefined && busy) failureReason = reason;
       const switched = parseFailoverNotice(text);

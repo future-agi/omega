@@ -12,8 +12,19 @@
  * A request is left to Fetch only when it can be seen to carry no key: no header that may hold one, and a `fetch` that
  * is the runtime's own. Its query counts as private: when a redirect to another host repeats it, that stops as well.
  *
- * Internal to the package: not exported from it.
+ * It is also the one sender of local-only mode (`OMEGA_LOCAL_ONLY=1`). With the setting on, each request is checked
+ * first: an address outside this machine and its private network is refused before anything is sent, and so is every
+ * redirect. {@link localOnlyFetch} is the same check for a request that needs no rule for redirects. With the setting
+ * off, neither the check nor its wrapper changes a request.
+ *
+ * Internal to the package: not exported from it, except {@link localOnlyFetch}.
  */
+import {
+  LocalOnlyError,
+  localOnlyBlockReason,
+  localOnlyEnabled,
+  localOnlyRedirectError,
+} from "./local-only-rule.js";
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 /** As many as Fetch follows: a service may answer a long call with a redirect to itself until the result is there. */
@@ -64,9 +75,9 @@ function refusal(from: URL | undefined, to: URL | undefined): RedirectRefusedErr
   return undefined;
 }
 
-/** `failure` with the refusal's reason added when a redirect caused it: a client's own errors keep their type and code. */
+/** `failure` with the refusal's reason added when a redirect or local-only mode caused it: a client's own errors keep their type and code. */
 export function withRedirectReason<E extends Error>(failure: E, cause: unknown): E {
-  if (cause instanceof RedirectRefusedError) {
+  if (cause instanceof RedirectRefusedError || cause instanceof LocalOnlyError) {
     Object.defineProperty(failure, "message", {
       value: `${failure.message.replace(/[.:]$/, "")}: ${cause.message}`,
       enumerable: false,
@@ -175,6 +186,77 @@ export interface SameHostFetchOptions {
   };
   /** Told the caller's options and the ones sent in their place, just before the first send. */
   readonly onFirstSend?: (asked: RequestInit | undefined, sent: RequestInit) => void;
+  /** What the request sends, for a person ("Web search"): the refusal of local-only mode names it. Without it, a model. */
+  readonly what?: string;
+  /**
+   * Why local-only mode does not check this request here. A check its fetch already has stays.
+   * `packages/cli/src/local-only-senders.exceptions.json` lists each file that uses this.
+   */
+  readonly unchecked?: string;
+}
+
+type Env = Readonly<Record<string, string | undefined>>;
+/** The check that {@link localOnlyFetch} put on a fetch. */
+interface LocalOnlyCheck {
+  readonly send: object;
+  readonly what: string | undefined;
+  readonly env: Env | undefined;
+}
+
+/**
+ * The checked fetches of this process and what they send with, so that a second wrapper sees through the check to the
+ * fetch itself. One list for every copy of this file: a package may wrap what another one passes on.
+ */
+const CHECKED = Symbol.for("omega.localOnlyFetch.v1");
+function checkedFetches(): WeakMap<object, LocalOnlyCheck> {
+  const shared = globalThis as { [CHECKED]?: WeakMap<object, LocalOnlyCheck> };
+  if (shared[CHECKED] === undefined)
+    Object.defineProperty(shared, CHECKED, { value: new WeakMap<object, LocalOnlyCheck>() });
+  return shared[CHECKED] as unknown as WeakMap<object, LocalOnlyCheck>;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a parameter of any type is what lets each fetch shape in.
+type AnyFetch = (input: any, init?: any) => Promise<any>;
+
+/**
+ * `send`, checked by local-only mode and by nothing else. `what` names what is sent, for a person; without it the
+ * refusal is the one for a model. The setting is read at each call. With it off, `send` gets the same arguments.
+ */
+export function localOnlyFetch<F extends AnyFetch>(send: F, what?: string, env?: Env): F {
+  if (typeof send !== "function") return send;
+  const checked = function (this: unknown, ...args: Parameters<F>): Promise<unknown> {
+    if (!localOnlyEnabled(env)) return Reflect.apply(send, this, args);
+    return sendLocalOnly((...sent) => Reflect.apply(send, this, sent), args[0], args[1], what, env);
+  } as unknown as F;
+  checkedFetches().set(checked, { send, what, env });
+  return checked;
+}
+
+/**
+ * One send of local-only mode. A redirect is refused, unless the caller reads redirects itself (`redirect: "manual"`)
+ * or refuses them (`"error"`): each request it then sends passes here again.
+ */
+async function sendLocalOnly(
+  send: AnyFetch,
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+  what: string | undefined,
+  env: Env | undefined,
+  onFirstSend?: SameHostFetchOptions["onFirstSend"],
+): Promise<Response> {
+  const reason = localOnlyBlockReason(
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    what,
+    env,
+  );
+  if (reason !== undefined) throw new LocalOnlyError(reason);
+  if (hasOwnRule(input, init)) return send(input, init);
+  const manual: RequestInit = { ...init, redirect: "manual" };
+  onFirstSend?.(init, manual);
+  const response: Response = await send(input, manual);
+  if (!REDIRECTS.has(response?.status)) return response;
+  void response.body?.cancel().catch(() => undefined);
+  throw localOnlyRedirectError();
 }
 
 /** Fetches that already keep to the host, with what their callers told, so a second wrapper does not follow for them. */
@@ -197,9 +279,10 @@ export function sendsAsIs<F extends object>(wrapper: F, inner: unknown): F {
 
 /** Whether every key a request carries can be seen before it is sent: a `fetch` of someone else's may add one. */
 export function showsEveryKey(fetchImpl: unknown): boolean {
-  return (
-    typeof fetchImpl === "function" && (fetchImpl === globalThis.fetch || addsNoKey.has(fetchImpl))
-  );
+  if (typeof fetchImpl !== "function") return false;
+  if (fetchImpl === globalThis.fetch || addsNoKey.has(fetchImpl)) return true;
+  const checked = checkedFetches().get(fetchImpl);
+  return checked !== undefined && showsEveryKey(checked.send);
 }
 
 /** A redirect rule the caller chose (`"error"` or `"manual"`) stays the caller's. */
@@ -234,24 +317,41 @@ function canResend(body: unknown): boolean {
 /**
  * `fetchImpl`, following redirects of a request that may carry a key only on the request's own host. The first send
  * happens before this returns, as with `fetchImpl` itself. A request with an `init.redirect` of `"error"` or
- * `"manual"` is sent as it is, and so is one that carries neither a key nor a query.
+ * `"manual"` is sent as it is, and so is one that carries neither a key nor a query. Local-only mode comes first and
+ * then decides alone: what it lets through stays on this machine and its private network, and it follows no redirect.
  *
  * @param fetchImpl - The fetch that sends each request. It is given `redirect: "manual"`. Any other than the runtime's
  * own (or a wrapper marked with {@link sendsAsIs}) may add a key itself, so its requests always keep to their host.
  */
 export function sameHostFetch<F>(fetchImpl: F, options: SameHostFetchOptions = {}): F {
   if (typeof fetchImpl !== "function") return fetchImpl;
-  const inner = keepsToHost.get(fetchImpl);
+  const check = checkedFetches().get(fetchImpl);
+  const inner = keepsToHost.get(check?.send ?? fetchImpl);
   if (
     inner !== undefined &&
     (inner.keyInBody === true || options.keyInBody !== true) &&
     (inner.download === undefined || options.download !== undefined)
   )
-    return fetchImpl;
-  const send = fetchImpl as unknown as typeof fetch;
-  const showsAll = showsEveryKey(fetchImpl);
+    // One that says why it goes unchecked gets the check here, unless this caller says so too.
+    return check === undefined && inner.unchecked !== undefined && options.unchecked === undefined
+      ? localOnlyFetch(fetchImpl as unknown as F & AnyFetch, options.what)
+      : fetchImpl;
+  const send = (check?.send ?? fetchImpl) as unknown as typeof fetch;
+  const showsAll = showsEveryKey(send);
   const always = options.keyInBody === true || !showsAll;
   const kept = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    if ((check !== undefined || options.unchecked === undefined) && localOnlyEnabled(check?.env))
+      return sendLocalOnly(
+        send,
+        input,
+        init,
+        check?.what ?? options.what,
+        check?.env,
+        (...told) => {
+          inner?.onFirstSend?.(...told);
+          options.onFirstSend?.(...told);
+        },
+      );
     if (hasOwnRule(input, init)) return send(input, init);
     const strict = always || mayCarryKey(input, init);
     if (!strict && !hasQuery(input) && options.download === undefined) return send(input, init);

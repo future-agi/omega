@@ -411,7 +411,7 @@ export function MonitorSheet({ close, narrow = false }: { readonly close: () => 
           <p data-testid="monitor-subtitle" className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
             {previousRange === undefined ? range : `Figures shown: ${previousRange}`}</p>
         </div>
-        <button ref={closeButton} type="button" className="button" data-variant="secondary" data-testid="monitor-close" style={{ ...tall, flex: "none" }}
+        <button ref={closeButton} type="button" className="button monitor-close" data-variant="secondary" data-testid="monitor-close" style={{ ...(narrow ? tall : undefined), flex: "none" }}
           onClick={close}>Close</button>
       </div>
       <MonitorControls query={query} onChange={changeQuery} now={() => new Date()} busy={loading} narrow={narrow}

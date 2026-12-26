@@ -412,6 +412,30 @@ describe("studio export lock: owner record authority", () => {
     sim.signal = "ESRCH";
     assertAutomatic(f, acquireReplacement(f));
   });
+  // A reused PID may belong to another user: EPERM says only that it is in use, the start identity says by whom.
+  it("ST4 Darwin: a PID that another user's process has now does not hold the lock", () => {
+    darwin();
+    const f = hold();
+    sim.signal = "EPERM";
+    sim.start = "Mon Nov 2 11:00:00 2026";
+    assertAutomatic(f, acquireReplacement(f));
+  });
+  for (const [name, code, start] of [
+    ["the holder still runs", "EPERM", "Mon Nov 2 10:00:00 2026"],
+    ["the start identity cannot be read", "EPERM", ""],
+    ["the signal fails in another way", "EINVAL", "Mon Nov 2 11:00:00 2026"],
+  ] as const)
+    it(`ST4 Darwin: the lock stays held when ${name}`, () => {
+      darwin();
+      const f = hold();
+      const raw = record(f.lock).raw;
+      sim.signal = code;
+      sim.start = start;
+      const result = acquireReplacement(f);
+      expect(
+        result.release === undefined && result.probes === 1 && record(f.lock).raw === raw,
+      ).toBe(true);
+    });
   // Every consumed field: valid inherited data and inherited accessors are equally non-authoritative.
   for (const [id, field, accessor] of [
     ["ST4-D143", "machineId", false],

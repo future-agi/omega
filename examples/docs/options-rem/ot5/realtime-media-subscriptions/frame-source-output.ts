@@ -14,7 +14,7 @@ export async function main() {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room: quietRoom(),
     allowedParticipantIdentities: ["caller-ana"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   await playVoicemail(adapter, recording());
   const events = await adapter.bridge.session.events();

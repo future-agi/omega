@@ -103,7 +103,7 @@ describe("delegate_to_society fan-out admission is on by default", () => {
     expect((tool.annotations?.metadata as JsonObject)["maxPeerRounds"]).toBeUndefined();
   });
 
-  it("a task-only call runs the society exactly as with fanOutAdmission false and leaves the one delegation unused", async () => {
+  it("a task-only call runs the society exactly as with fanOutAdmission false and does not count as a proposal", async () => {
     const defaultRan: string[] = [];
     const offRan: string[] = [];
     const byDefault = createDelegateSocietyTool(options(defaultRan));
@@ -119,7 +119,6 @@ describe("delegate_to_society fan-out admission is on by default", () => {
     expect(defaultRan).toEqual(offRan);
     expect(new Set(defaultRan)).toEqual(new Set(["subtask-1", "subtask-2"]));
 
-    // The task-only run did not spend the tool's one admitted delegation.
     const proposal = await call(byDefault, { task: TASK, children: [child(0), child(1)] });
     expect(admissionOf(proposal)).toMatchObject({ decision: "fan_out", reason: "accepted", admittedChildCount: 2 });
   });
@@ -171,16 +170,19 @@ describe("delegate_to_society fan-out admission is on by default", () => {
     expect(executed).toEqual([]);
   });
 
-  it("the default admits one proposal per tool: a second is refused, and task-only calls still run", async () => {
+  it("the default admits each new proposal once, and task-only calls still run", async () => {
     const executed: string[] = [];
     const tool = createDelegateSocietyTool(options(executed));
 
     const first = await call(tool, { task: TASK, children: [child(0), child(3)] });
     expect(admissionOf(first)).toMatchObject({ decision: "fan_out" });
 
+    const again = await call(tool, { task: TASK, children: [child(0), child(3)] });
+    expect(again).toMatchObject({ ok: false, control: "return_to_root" });
+    expect(admissionOf(again)).toMatchObject({ decision: "rejected", reason: "delegation-limit" });
+
     const second = await call(tool, { task: TASK, children: [child(4), child(7)] });
-    expect(second).toMatchObject({ ok: false, control: "return_to_root" });
-    expect(admissionOf(second)).toMatchObject({ decision: "rejected", reason: "delegation-limit" });
+    expect(admissionOf(second)).toMatchObject({ decision: "fan_out" });
 
     executed.length = 0;
     const taskOnly = await call(tool, { task: TASK });

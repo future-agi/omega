@@ -126,7 +126,7 @@ The agent and the app come next. `createDesk` is the one place the app is built,
 
 <!-- include: examples/docs/tutorials/ship-to-production/desk.ts#L56-L96 -->
 ```ts
-export const deskModel = (env = process.env) => env.DESK_MODEL ?? "openai:gpt-4o-mini"; // (1)
+export const deskModel = (env = process.env) => env.DESK_MODEL ?? "openai:gpt-6-luna"; // (1)
 
 export function supportDesk(model = deskModel()) {
   return agent({
@@ -170,7 +170,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2]);
 ```
 
 <!-- annotations -->
-1. The model is a `vendor:model` id from `DESK_MODEL`, or OpenAI's `gpt-4o-mini` when it is unset. It is read each time an app is built, so the same code runs on any vendor: [Run it on a real model](#run-it-on-a-real-model) sets it.
+1. The model is a `vendor:model` id from `DESK_MODEL`, or OpenAI's `gpt-6-luna` when it is unset. It is read each time an app is built, so the same code runs on any vendor: [Run it on a real model](#run-it-on-a-real-model) sets it.
 2. The agent runs no commands, but the release contract policy in step 7 accepts only an agent that declares a `local` or `docker` sandbox.
 3. Refunds up to $50 go through; anything larger is refused with a reason, and the model tells the customer. In your desk this could page a person instead.
 4. Everything else the app takes: the spend budget of step 3, the trace sink of step 4.
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2462-2506`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:432-439`, `packages/core/src/spend-budget.ts:835-885`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2460-2504`, `packages/core/src/spend-budget.ts:275-291`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1723-1741`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1074-1082`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:110-139`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:143-149`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1063-1065`.
 
 </details>
 
@@ -452,14 +452,14 @@ answer: Order C-300 has shipped.
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
 service: service.name=support-desk, service.version=1.4.0
-spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, execute_tool lookup_order, chat gpt-4o-mini
+spans: invoke_agent support-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, execute_tool lookup_order, chat gpt-6-luna
 ```
 
 A root span for the run, one span per model call and per tool call, and point spans for two other events. [What leaves the process](../production/observability.md#what-leaves-the-process) lists which attributes are exported and which are kept back.
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2382-2384`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2361-2363`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
 
 </details>
 
@@ -478,7 +478,7 @@ import { createTraceExporter } from "./tracing.ts";
 
 async function readMessage(req: IncomingMessage) {
   let body = "";
-  for await (const chunk of req) {
+  for await (const chunk of req.setEncoding("utf8")) {
     body += chunk;
     if (body.length > 16_384) return undefined; // (1)
   }
@@ -554,7 +554,7 @@ The test also checks that `stop()` delivers a trace the exporter was still holdi
 
 <details><summary>Source</summary>
 
-The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:510-518`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1027-1030`.
+The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:510-518`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1084-1087`.
 
 </details>
 

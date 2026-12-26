@@ -427,7 +427,7 @@ const ROLES: Record<string, string> = {
   cost: "You are the cost reviewer in a design review. Reply in one sentence."
 };
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const person = (id: string, kind: "agent" | "human" = "agent"): InteractionParticipant => ({
     id, kind, displayName: id, permissions: { canSpeak: true, canHear: true, canAddress: true }
   });
@@ -558,7 +558,7 @@ To run it on a real model, set `OMEGA_LIVE_MODEL` to any `vendor:model` id and t
 <!-- tab: OpenAI -->
 ```text title="Not run by CI: calls OpenAI"
 export OPENAI_API_KEY="<your OpenAI API key>"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx examples/docs/gaps/gap-talk/rooms/design-review.ts
+OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx examples/docs/gaps/gap-talk/rooms/design-review.ts
 ```
 <!-- tab: Anthropic -->
 ```text title="Not run by CI: calls Anthropic"
@@ -590,7 +590,7 @@ An Omega room gives you routing, permissions, the floor, the mailbox and a repla
 
 <details><summary>Source</summary>
 
-`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:4091-4107`, `packages/core/src/society-runtime.ts:4825-4861`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2548`).
+`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:4184-4200`, `packages/core/src/society-runtime.ts:4925-4961`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2664`).
 
 </details>
 

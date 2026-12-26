@@ -63,10 +63,8 @@ const SENTENCE_STARTER_AFTER_INITIAL =
 const LOWER_OR_TITLE_CONSONANT_ABBR = /^[A-Z]?[a-z]{1,4}$/u;
 const KEY_VALUE_LINE_START = /^[\p{L}\p{N}_ -]{1,32}:\s/u;
 
+/** `part` is the end of a statement: its last 16 characters, more than any pattern here looks at. */
 function isAmbiguousBoundary(part: string, next: string): boolean {
-  // A lead-in fragment with no letters (e.g. a bullet, symbol or list marker) is not a
-  // standalone statement; keep it attached to the sentence that follows it.
-  if (!/\p{L}/u.test(part)) return true;
   if (LISTED_ABBREVIATION.test(part)) return true;
   // Soft-wrapped prose line joined across a newline: Intl.Segmenter treats "\n" as a boundary,
   // so keep a non-terminated fragment attached when the next line continues in lowercase.
@@ -86,12 +84,20 @@ function splitLineIntoSentences(line: string, lineStart: number): Array<{ text: 
   const out: Array<{ text: string; charStart: number; charEnd: number }> = [];
   const trimmedEndLen = line.trimEnd().length;
   let segStart = 0;
+  let hasLetter = false;
+  let textEnd = 0;
+  let nextStart = 0;
 
   for (const { index, segment } of sentenceSegmenter.segment(line)) {
     const partEnd = index + segment.trimEnd().length;
-    const part = line.slice(segStart, partEnd);
-    const remaining = line.slice(partEnd);
-    if (partEnd < trimmedEndLen && isAmbiguousBoundary(part.trim(), remaining)) {
+    hasLetter ||= /\p{L}/u.test(segment);
+    if (partEnd > index) textEnd = partEnd;
+    nextStart = Math.max(nextStart, partEnd);
+    while (nextStart < trimmedEndLen && /\s/u.test(line.charAt(nextStart))) nextStart += 1;
+    // A lead-in fragment with no letters (e.g. a bullet, symbol or list marker) is not a
+    // standalone statement; keep it attached to the sentence that follows it.
+    if (partEnd < trimmedEndLen &&
+      (!hasLetter || isAmbiguousBoundary(line.slice(Math.max(segStart, textEnd - 16), textEnd), line.slice(nextStart)))) {
       continue;
     }
     const raw = line.slice(segStart, partEnd);
@@ -105,6 +111,7 @@ function splitLineIntoSentences(line: string, lineStart: number): Array<{ text: 
       });
     }
     segStart = index + segment.length;
+    hasLetter = false;
   }
 
   if (segStart < trimmedEndLen) {
@@ -141,11 +148,11 @@ export function splitAtomicStatements(text: string, options: AtomicSplitOptions 
   const blocks: Array<{ text: string; start: number }> = [];
   let cursor = 0;
   const rawLines = text.split(/(\r?\n)/);
-  let pending: { text: string; start: number } | undefined;
+  let pending: { parts: string[]; lastLine: string; start: number } | undefined;
 
   const flush = (): void => {
-    if (pending !== undefined && pending.text.trim().length > 0) {
-      blocks.push(pending);
+    if (pending !== undefined) {
+      blocks.push({ text: pending.parts.join(""), start: pending.start });
     }
     pending = undefined;
   };
@@ -162,14 +169,15 @@ export function splitAtomicStatements(text: string, options: AtomicSplitOptions 
     }
     const softWrap =
       pending !== undefined &&
-      !/[.!?。！？;:]\s*$/u.test(pending.text.trimEnd()) &&
+      !/[.!?。！？;:]\s*$/u.test(pending.lastLine.trimEnd()) &&
       /^\p{Ll}/u.test(trimmed) &&
       !KEY_VALUE_LINE_START.test(trimmed);
     if (softWrap && pending !== undefined) {
-      pending = { text: `${pending.text}${rawLines[i - 1] ?? "\n"}${line}`, start: pending.start };
+      pending.parts.push(rawLines[i - 1] ?? "\n", line);
+      pending.lastLine = line;
     } else {
       flush();
-      pending = { text: line, start: lineStart };
+      pending = { parts: [line], lastLine: line, start: lineStart };
     }
   }
   flush();

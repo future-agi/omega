@@ -12,10 +12,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
@@ -57,7 +57,9 @@ export interface LiveSessionEntry {
   /** False when this surface asks its approvals inline and does not count them (line mode). */
   readonly approvalsTracked?: false;
   /** True only when this chat explicitly opted in to local cross-session messaging. */
-  readonly messaging?: true;
+  readonly messaging?: true; readonly messagingRefused?: string; // why it takes no message all the same
+  /** This window adds its turns to a session that another one saves too; one without this can write over them. */
+  readonly mergesSaves?: true;
   /** The latest user input, bounded before it is written to disk. */
   readonly lastPrompt?: string;
   /** The latest settled assistant output, bounded before it is written to disk. */
@@ -99,7 +101,7 @@ export function liveSessionsDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectHomeDir(env), "live-sessions");
 }
 
-function liveSessionMessagesDir(pid: number, env: NodeJS.ProcessEnv): string {
+export function liveSessionMessagesDir(pid: number, env: NodeJS.ProcessEnv): string {
   return path.join(connectHomeDir(env), "live-session-messages", String(pid));
 }
 
@@ -114,6 +116,9 @@ export function sendLiveSessionMessage(input: SendLiveSessionMessageInput): Live
   }
   if (path.resolve(input.workspace) !== path.resolve(input.target.workspace)) {
     throw new Error("Cross-session messages are limited to chats in the same workspace.");
+  }
+  if (input.target.messagingRefused !== undefined) {
+    throw new Error(`Session ${input.target.sessionId} takes no messages: ${input.target.messagingRefused}.`);
   }
   const env = input.env ?? process.env;
   const message: LiveSessionMessage = {
@@ -147,6 +152,8 @@ export interface RegisterLiveSessionInput {
   readonly worktree?: string;
   readonly approvalsTracked?: boolean;
   readonly messaging?: boolean;
+  /** Why this chat takes no message, asked before the first one; null until that is known. The sender is told. */
+  readonly messageRefusal?: () => string | null | undefined;
 }
 
 /**
@@ -173,6 +180,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     costUsd: 0,
     costPriced: false,
     pendingApprovals: 0,
+    mergesSaves: true,
     ...(input.controlSocket !== undefined ? { controlSocket: input.controlSocket } : {}),
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -180,12 +188,23 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     ...(input.messaging === true ? { messaging: true as const } : {})
   };
   let closed = false;
+  let open = false;
   const messageHandlers = new Set<(message: LiveSessionMessage) => void>();
   const pollMessages = (): void => {
     if (closed || input.messaging !== true) return;
+    if (!open && entry.messagingRefused === undefined) {
+      const refusal = input.messageRefusal?.();
+      if (refusal === null) return; // the messages wait
+      open = refusal === undefined;
+      if (refusal !== undefined) {
+        entry = { ...entry, messagingRefused: refusal };
+        write();
+      }
+    }
+    if (!open) return; // a command could have put a link here, so nothing is read and nothing is deleted
     const messageDir = liveSessionMessagesDir(pid, env);
     let names: string[];
-    try { names = readdirSync(messageDir); } catch { return; }
+    try { if (!lstatSync(messageDir).isDirectory()) return; names = readdirSync(messageDir); } catch { return; }
     for (const name of names.sort()) {
       if (!name.endsWith(".json")) continue;
       const filePath = path.join(messageDir, name);
@@ -225,7 +244,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
   };
   // Prompt and reply text is kept only for a chat that opted in to messaging, with secrets masked.
   const liveText = (text: string | undefined): string | undefined =>
-    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(redactSecretsInText(text, { values: environmentSecretValues(env) }));
+    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(shapesAcrossHidden(maskKnownValues(text), (known) => redactSecretsInText(known, { values: credentialEnvironmentValues(env) })));
   const apply = (change: LiveSessionUpdate): void => {
     const changedSessionId = ownField(change, "sessionId");
     const lastPrompt = liveText(change.lastPrompt);
@@ -266,7 +285,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
       if (messageTimer !== undefined) clearInterval(messageTimer);
       messageHandlers.clear();
       try { rmSync(file, { force: true }); } catch { /* already gone */ }
-      try { rmSync(liveSessionMessagesDir(pid, env), { recursive: true, force: true }); } catch { /* already gone */ }
+      if (open) try { rmSync(liveSessionMessagesDir(pid, env), { recursive: true, force: true }); } catch { /* already gone */ }
     }
   };
 }
@@ -280,7 +299,7 @@ function sameEntry(left: LiveSessionEntry, right: LiveSessionEntry): boolean {
 function boundedLiveText(text: string): string {
   if (text.length <= LIVE_SESSION_TEXT_LIMIT) return text;
   const marker = "[truncated]\n";
-  return `${marker}${text.slice(-(LIVE_SESSION_TEXT_LIMIT - marker.length))}`;
+  return `${marker}${textEnd(text, LIVE_SESSION_TEXT_LIMIT - marker.length)}`;
 }
 
 /** True when a process with this pid is running (a permission error still means it exists). */
@@ -296,35 +315,71 @@ export function processIsAlive(pid: number): boolean {
 
 /**
  * The running chat sessions on this machine, newest first. Entries whose process is gone are removed
- * (unless `prune` is false) and never listed.
+ * (unless `prune` is false) and never listed. The file name tells the process. One that cannot be read, or that names another
+ * process, stays while its process runs: it is the only sign of that chat, which may not write it again for long.
  */
 export function listLiveSessions(options: {
   readonly env?: NodeJS.ProcessEnv;
   readonly isAlive?: (pid: number) => boolean;
   readonly prune?: boolean;
+  /** Told of the folder, and of the entry of each running process, that is there and cannot be read: a chat may be open that is not listed. */
+  readonly onUnread?: (file: string, code: string) => void;
 } = {}): LiveSessionEntry[] {
   const dir = liveSessionsDir(options.env ?? process.env);
   const isAlive = options.isAlive ?? processIsAlive;
   let names: string[];
   try {
     names = readdirSync(dir);
-  } catch {
+  } catch (error) {
+    const code = systemCode(error);
+    if (code !== "ENOENT") options.onUnread?.(dir, code);
     return [];
   }
   const out: LiveSessionEntry[] = [];
   for (const name of names) {
     if (!/^\d+\.json$/.test(name)) continue;
     const file = path.join(dir, name);
-    const entry = readEntry(file);
-    if (entry === undefined || !isAlive(entry.pid)) {
+    const pid = Number.parseInt(name, 10);
+    if (!isAlive(pid)) {
       if (options.prune !== false) {
         try { rmSync(file, { force: true }); } catch { /* another reader removed it */ }
       }
       continue;
     }
-    out.push(entry);
+    const entry = readEntry(file);
+    if (entry?.pid === pid) {
+      out.push(entry);
+    } else if (options.onUnread !== undefined) {
+      const code = whyUnread(file);
+      if (code !== undefined) options.onUnread(file, code);
+    }
   }
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
+}
+
+function olderWindowOf(sessionId: string, env: NodeJS.ProcessEnv): LiveSessionEntry | undefined {
+  return listLiveSessions({ env, prune: false }).find(
+    (entry) => entry.sessionId === sessionId && entry.pid !== process.pid && entry.mergesSaves !== true,
+  );
+}
+
+/** The line under "session saved" while a window that can still write over the session is open. */
+export function olderWindowExitNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
+  const older = olderWindowOf(sessionId, env);
+  return older === undefined
+    ? ""
+    : `An older version of Omega still has this session open (process ${older.pid}). Close it without sending a message there: its next save can remove the turns of this window.\n`;
+}
+
+/** Said when a chat opens a session that another running chat has open; undefined when none has. */
+export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const older = olderWindowOf(sessionId, env);
+  if (older !== undefined)
+    return `An older version of Omega has this session open too (process ${older.pid}). When it saves, it can remove the turns of this window. A /rewind or /compact there does not hold while this window is open. Close it first, or continue here on your own with /fork <name>.`;
+  const other = listLiveSessions({ env, prune: false }).find((entry) => entry.sessionId === sessionId && entry.pid !== process.pid);
+  return other === undefined
+    ? undefined
+    : `This session is also open in another window (process ${other.pid}). Turns from both are saved, but neither chat sees the other's until it reopens the session. /fork <name> continues here on its own.`;
 }
 
 /**
@@ -341,16 +396,18 @@ export function anotherChatNotice(
   options: {
     readonly env?: NodeJS.ProcessEnv;
     readonly pid?: number;
+    /** The session this chat opened: a window that has it open too is named by `sessionOpenElsewhereNote`. */
+    readonly ownSession?: string | undefined;
     readonly isAlive?: (pid: number) => boolean;
     readonly processStartedAt?: (pid: number) => number | undefined;
   } = {}
 ): string | undefined {
-  const { pid = process.pid, processStartedAt = processStartTime, ...listOptions } = options;
+  const { pid = process.pid, ownSession, processStartedAt = processStartTime, ...listOptions } = options;
   const folder = realFolder(workspace);
   const checkout = checkoutRoot(folder);
   let above = false;
   const other = listLiveSessions(listOptions).find((entry) => {
-    if (entry.pid === pid) return false;
+    if (entry.pid === pid || entry.sessionId === ownSession) return false;
     const theirs = realFolder(entry.workspace);
     above = !isWithin(folder, theirs);
     return (!above || isWithin(theirs, folder)) && checkoutRoot(theirs) === checkout && !pidWasReused(entry, processStartedAt);
@@ -358,6 +415,19 @@ export function anotherChatNotice(
   if (other === undefined) return undefined;
   return `Another chat is open in ${above ? "a folder above this one" : "this folder"}. Both can change the same files.` +
     (checkout === undefined ? "" : " To give a chat its own copy, start it with omega chat --worktree <name>.");
+}
+
+/**
+ * The sessions open in other running chats, by id. Nothing here removes the saved record of one: that chat
+ * still writes to it.
+ */
+export function sessionsOpenElsewhere(options: {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly pid?: number;
+  readonly isAlive?: (pid: number) => boolean;
+} = {}): ReadonlyMap<string, LiveSessionEntry> {
+  const { pid = process.pid, ...listOptions } = options;
+  return new Map(listLiveSessions({ ...listOptions, prune: false }).filter((entry) => entry.pid !== pid).map((entry) => [entry.sessionId, entry]));
 }
 
 function isWithin(root: string, candidate: string): boolean {
@@ -374,15 +444,20 @@ function realFolder(folder: string): string {
 }
 
 /** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
-function checkoutRoot(folder: string): string | undefined {
+export function checkoutRoot(folder: string): string | undefined {
   for (let at = folder; ; at = path.dirname(at)) {
     if (existsSync(path.join(at, ".git"))) return at;
     if (path.dirname(at) === at) return undefined;
   }
 }
 
+/** True when the process that registered itself under this pid at `startedAt` has ended. */
+export function processIsGone(entry: Pick<LiveSessionEntry, "pid" | "startedAt">): boolean {
+  return !processIsAlive(entry.pid) || pidWasReused(entry, processStartTime);
+}
+
 /** A chat registers itself after its process starts, so a process that started later only has the pid of a chat that is gone. */
-function pidWasReused(entry: LiveSessionEntry, processStartedAt: (pid: number) => number | undefined): boolean {
+function pidWasReused(entry: Pick<LiveSessionEntry, "pid" | "startedAt">, processStartedAt: (pid: number) => number | undefined): boolean {
   const registeredAt = Date.parse(entry.startedAt);
   const startedAt = processStartedAt(entry.pid);
   return startedAt !== undefined && startedAt > registeredAt + PROCESS_START_SLACK_MS;
@@ -413,6 +488,21 @@ function processStartTime(pid: number): number | undefined {
   return undefined;
 }
 
+function systemCode(error: unknown): string {
+  return (error as NodeJS.ErrnoException | undefined)?.code ?? "UNKNOWN";
+}
+
+/** Why {@link readEntry} gave nothing: `INVALID` for a file that is no entry. Undefined when the file is gone by now, because that chat closed. */
+function whyUnread(file: string): string | undefined {
+  try {
+    readFileSync(file);
+    return "INVALID";
+  } catch (error) {
+    const code = systemCode(error);
+    return code === "ENOENT" ? undefined : code;
+  }
+}
+
 function readEntry(file: string): LiveSessionEntry | undefined {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -439,6 +529,8 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
       ...(parsed.messaging === true ? { messaging: true as const } : {}),
+      ...(typeof parsed.messagingRefused === "string" ? { messagingRefused: parsed.messagingRefused.replace(/\p{Cc}/gu, " ").slice(0, 500) } : {}),
+      ...(parsed.mergesSaves === true ? { mergesSaves: true as const } : {}),
       ...(typeof parsed.lastPrompt === "string" ? { lastPrompt: boundedLiveText(parsed.lastPrompt) } : {}),
       ...(typeof parsed.lastReply === "string" ? { lastReply: boundedLiveText(parsed.lastReply) } : {})
     };
@@ -488,3 +580,7 @@ function since(iso: string, now: Date): string {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";
+import { textEnd } from "../society/text-start.js";

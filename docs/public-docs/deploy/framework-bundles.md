@@ -38,7 +38,7 @@ import { agent, createOmega } from "@omega/core";
 export const support = agent({
   name: "Support",
   instructions: "Answer questions about the refund policy in one or two sentences.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const app = createOmega({ agents: [support] });
@@ -117,7 +117,7 @@ omega framework status .omega/framework/support-desk/omega.framework.json --requ
 
 <details><summary>Source</summary>
 
-`prepareFramework` builds the bundle, turns it into files unless `files` is `false`, and checks them when there is a manifest (`packages/core/src/framework.ts:2620-2650`). Agent specs retain their ids (`packages/core/src/framework.ts:3938`); agent file paths and the default manifest name are set at `packages/core/src/framework.ts:4000-4007` and `packages/core/src/framework.ts:4046`. The check compares each listed file's fingerprint with the manifest (`packages/core/src/framework.ts:4232-4241`). The plan's commands and their receipt paths: `packages/core/src/framework.ts:6333-6463`, `packages/core/src/framework.ts:6718-6720`. `status` exits 1 on a failed receipt, and with `--require-complete` on an unfinished plan (`packages/cli/src/framework-command.ts:172`).
+`prepareFramework` builds the bundle, turns it into files unless `files` is `false`, and checks them when there is a manifest (`packages/core/src/framework.ts:2620-2650`). Agent specs retain their ids (`packages/core/src/framework.ts:3938`); agent file paths and the default manifest name are set at `packages/core/src/framework.ts:4000-4007` and `packages/core/src/framework.ts:4046`. The check compares each listed file's fingerprint with the manifest (`packages/core/src/framework.ts:4232-4241`). The plan's commands and their receipt paths: `packages/core/src/framework.ts:6362-6492`, `packages/core/src/framework.ts:6718-6720`. `status` exits 1 on a failed receipt, and with `--require-complete` on an unfinished plan (`packages/cli/src/framework-command.ts:172`).
 
 </details>
 
@@ -166,7 +166,7 @@ For an agent kept in a spec file, `omega framework bundle` does the three code s
   "id": "support",
   "name": "Support",
   "instructions": "Answer questions about the refund policy in one or two sentences.",
-  "model": "openai:gpt-4o-mini"
+  "model": "openai:gpt-6-luna"
 }
 ```
 
@@ -247,7 +247,7 @@ The release plan names its receipt files after the bundle id, under `.omega/fram
 
 <details><summary>Source</summary>
 
-The id: `packages/core/src/framework.ts:3926`, with the slug rule at `packages/core/src/framework.ts:7771-7774`. Metadata merging: `packages/core/src/framework.ts:7590-7597`.
+The id: `packages/core/src/framework.ts:3926`, with the slug rule at `packages/core/src/framework.ts:7771-7774`. Metadata merging: `packages/core/src/framework.ts:7619-7626`.
 
 </details>
 
@@ -335,7 +335,7 @@ The generated suites add their own judges on top of yours: every agent run must 
 
 <details><summary>Source</summary>
 
-Default and validated cases: `packages/core/src/framework.ts:6833-6851`. The agent suite and its judges: `packages/core/src/framework.ts:6853-6908`. The workflow case judges: `packages/core/src/framework.ts:6943-6970`.
+Default and validated cases: `packages/core/src/framework.ts:6833-6851`. The agent suite and its judges: `packages/core/src/framework.ts:6853-6908`. The workflow case judges: `packages/core/src/framework.ts:6972-6999`.
 
 </details>
 
@@ -424,7 +424,7 @@ A bundle profile does not change what a run records: a run records the society t
 
 <details><summary>Source</summary>
 
-Which profile applies: `packages/core/src/framework.ts:6743-6755`. The profile becomes judges of the workflow suite: `packages/core/src/framework.ts:6910-6941`. The efficiency check's budget (`packages/core/src/framework.ts:7091-7096`) adds the records a governed run writes (`packages/core/src/workflow-deliberation-records.ts:69-79`).
+Which profile applies: `packages/core/src/framework.ts:6772-6784`. The profile becomes judges of the workflow suite: `packages/core/src/framework.ts:6939-6970`. The efficiency check's budget (`packages/core/src/framework.ts:7120-7125`) adds the records a governed run writes (`packages/core/src/workflow-deliberation-records.ts:69-79`).
 
 </details>
 
@@ -484,7 +484,7 @@ export async function main() {
   const support = agent({
     name: "Support",
     instructions: "Answer questions about the refund policy in one or two sentences.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const app = createOmega({
     agents: [support],
@@ -538,7 +538,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The proof runs after the bundle is built (`packages/core/src/framework.ts:2636-2638`), with the bundle's workflow suites added when the plan has none (`packages/core/src/framework.ts:3679-3701`). The evidence: `packages/core/src/framework.ts:3703-3739`. An empty plan: `packages/core/src/framework.ts:2543-2545`.
+The proof runs after the bundle is built (`packages/core/src/framework.ts:2636-2638`), with the bundle's workflow suites added when the plan has none (`packages/core/src/framework.ts:3689-3711`). The evidence: `packages/core/src/framework.ts:3713-3749`. An empty plan: `packages/core/src/framework.ts:2553-2555`.
 
 </details>
 
@@ -591,7 +591,7 @@ Receipts of the release plan go under `.omega/framework/`, whatever `basePath` i
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:3994-4059` and `packages/core/src/framework.ts:6757-6770`. Receipt paths: `packages/core/src/framework.ts:6718-6720`.
+`packages/core/src/framework.ts:4004-4069` and `packages/core/src/framework.ts:6757-6770`. Receipt paths: `packages/core/src/framework.ts:6718-6720`.
 
 </details>
 

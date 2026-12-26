@@ -8,7 +8,7 @@
 import { ownField, regExpTest } from "../own-fields.js";
 import { isUserAgentSpecRefusal } from "./agent-spec-refusal.js";
 
-import { isOwnStreamGone } from "./crash-hook.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
+import { isOwnStreamGone } from "./crash-hook.js"; import { declaredExitReason, EXIT_REASONS } from "./exit-reason.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -52,7 +52,7 @@ export const COMMON_TELEMETRY_PROPERTIES: readonly string[] = Object.freeze([
 
 export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, readonly string[]>> =
   Object.freeze({
-    cli_invoked: ["subcommand", "exit_code", "duration_bucket", "duration_ms", "is_json"],
+    cli_invoked: ["subcommand", "exit_code", "duration_bucket", "duration_ms", "is_json", "failure_reason", "http_status"],
     tui_session_started: [
       "backend",
       "model",
@@ -246,6 +246,14 @@ export const KNOWN_CLI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "personal",
   "subagent",
   "mailbox",
+  // The rest of what main() answers (cli-crash-filter.test.ts compares): a command missing here counts as "unknown".
+  "project", "schema", "first-run", "firstrun", "export", "contract", "prompt", "prompts", "context", "contexts",
+  "releases", "deployment", "deployments", "framework", "frameworks", "prototype", "prototypes", "speech-provider",
+  "speech-providers", "speech", "trace", "traces", "proof", "proofs", "portable", "pcl", "realtime", "os",
+  "runtime-adapter", "runtime-adapters", "runtime-session", "runtime-sessions", "worker-runtime", "worker-runtimes",
+  "worker-engine", "codeworker", "coder", "gateway", "account", "onboarding", "onboard", "web-chat", "gui",
+  "agent-mailbox", "mailboxes", "agent-bus", "delegated", "learn", "blueprint", "capability-packs", "skillpacks",
+  "a2a", "channels", "fleet", "permissions", "ide", "acp", "learning", "receipt", "receipts", "swarm",
 ]);
 
 export function sanitizeCliSubcommand(raw: string | undefined): string {
@@ -383,6 +391,10 @@ const EXPECTED_CLI_USER_ERROR_PATTERNS: readonly RegExp[] = [
   /\b(?:Invalid|Missing|Unknown)\s+(?:flag|option|argument|subcommand|provider|model|backend)\b/iu,
   // code-worker's missing provider key refusal (code-worker-refusal-names.ts): "Missing NAME. Set it, pass --api-key-env, ..."
   /^Missing (?:[A-Z_][A-Z0-9_]*|the environment variable --api-key-env names\b[^.]*)\. Set it, pass --api-key-env\b/u,
+  // a worker or `omega model smoke` without an endpoint, a model or a key; the last form is an --api-key-env that is no name
+  /^Missing (?:--(?:base-url|model) or )?(?:[A-Za-z_]\w*(?: or [A-Za-z_]\w*)*|\(the value given [^)]*\)) for (?:the )?[a-z0-9-]+ provider\b/u,
+  /^Missing a (?:service account|Google Cloud project) for the vertex provider:/u,
+  /^No trace events found (?:for|in)\b/u, // omega learning: the trace file holds none of the traces
   /^A2A public origin must be an absolute HTTPS origin\b/u, // omega serve's invalid A2A public origin refusal (front-server.ts)
 ];
 
@@ -415,6 +427,7 @@ export function isExpectedCliUserError(error: unknown, command?: string): boolea
     // Expected when Omega's own terminal or pipe is gone; the same code from a child process or a socket is a fault.
     if (rawCode === "EPIPE" || rawCode === "EIO") return isOwnStreamGone(error);
   }
+  if (declaredExitReason(error) !== undefined) return true;
   if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
     return true;
   }
@@ -511,6 +524,7 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   // Commands.
   ["subcommand", oneOf([...KNOWN_CLI_SUBCOMMANDS, "unknown"])],
   ["is_json", YES_NO],
+  ["failure_reason", oneOf(EXIT_REASONS)],
   [
     "verb",
     oneOf(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect", "other"]),

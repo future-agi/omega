@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9793-9806`
+- `packages/core/src/runtime.ts:9856-9869`
 - `packages/core/src/contexts.ts:242-254`
-- `packages/core/src/runtime.ts:9827-9842`
-- `packages/core/src/runtime.ts:9768`
+- `packages/core/src/runtime.ts:9890-9905`
+- `packages/core/src/runtime.ts:9831`
 
 </details>
 
@@ -165,10 +165,10 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 <details><summary>Source</summary>
 
 Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writes
-(`packages/core/src/runtime.ts:9793-9806`, `packages/core/src/runtime.ts:9827-9842`) and the
-`enabled` gate on them (`packages/core/src/runtime.ts:9768`); the session match on recall
-(`packages/memory/src/stores/memory.ts:13208-13218`); the fresh session id
-(`packages/core/src/runtime.ts:2763`).
+(`packages/core/src/runtime.ts:9856-9869`, `packages/core/src/runtime.ts:9890-9905`) and the
+`enabled` gate on them (`packages/core/src/runtime.ts:9831`); the session match on recall
+(`packages/memory/src/stores/memory.ts:12248-12258`); the fresh session id
+(`packages/core/src/runtime.ts:2794`).
 
 </details>
 
@@ -198,9 +198,9 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9765`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
+(`packages/core/src/runtime.ts:9828`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12010-12012`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:713`) and the block binding rules
-(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:206`).
+(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:216-217`).
 
 </details>
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13189-13190`
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:12260-12261`
+- `packages/memory/src/stores/memory.ts:12202-12210`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:12247-12299`
 - `packages/core/src/contexts.ts:713`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13176-13228`
+- `packages/memory/src/stores/memory.ts:12247-12299`
 
 </details>
 
@@ -320,7 +320,7 @@ only rejected on object *literals*, not on a variable you pass in.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:273-276`
+`packages/memory/src/stores/memory.ts:322-329`
 
 </details>
 
@@ -375,7 +375,7 @@ there anything there?".
 To be fair to the library, this is deliberate and stated: `@omega/memory`'s own test
 (`packages/memory/src/memory-deletion.test.ts`) is named *"treats an absent record as
 already-erased (found:false, verified:true)"*, and `omega memory delete --verify` prints
-`not found (already absent) — verified erased`, which tells you the truth in the order you need it.
+`not found (already absent)` first, then that a copy of the text in another record may not show in that check.
 The hazard is on the reader's side: if you consume the **receipt** from `verifiablyDeleteMemory`
 in your own erasure flow, `verified` is named after the
 guarantee and is therefore the field you are most likely to check, and on a mistyped or stale id it
@@ -384,7 +384,7 @@ builds a full erasure flow.
 
 <details><summary>Source</summary>
 
-The receipt comes from `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:125`).
+The receipt comes from `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:238`).
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:243-253`, `packages/memory/src/stores/memory.ts:268-294`
+`packages/core/src/sqlite.ts:243-253`, `packages/memory/src/stores/memory.ts:321-346`
 
 </details>
 

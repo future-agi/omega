@@ -9,6 +9,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { isNewerVersion } from "./release-source.js";
 
 export interface UpdateCheckState {
   readonly lastCheck?: number;
@@ -18,14 +19,25 @@ export interface UpdateCheckState {
   readonly latestVersion?: string;
   readonly updateAvailable?: boolean;
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
-  /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
+  /** The newest version the user rolled back from. An update that runs by itself never installs it again. */
   readonly skippedVersion?: string;
   /** An optional package npm left out of `latestVersion`, so the background npm update did not install it. */
   readonly missingPackage?: string;
   /** The background update keeps the installed version: it cannot tell whether another Omega is open. "told" once a launch said so. */
   readonly sessionsUnclear?: "new" | "told";
+  /** The other versions the user rolled back from. An older Omega reads only `skippedVersion`. */
+  readonly alsoSkipped?: readonly string[];
+  /**
+   * A version the background update will not put in use by itself here: it does not start on this computer ("start"),
+   * or older windows could not read the data it writes ("data", update/data-version.ts). A newer version clears it.
+   */
+  readonly notReady?: { readonly version: string; readonly why: "start" | "data" };
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
+  /** Set when `lastCheck` only stands for the day's try: why it got no answer, and when a check last got one. */
+  readonly notChecked?: { readonly why: NotCheckedWhy; readonly last?: number };
+  /** When an `omega update` last read the newest version and then went on to install it. It does not use up the day. */
+  readonly answered?: number;
 }
 
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -64,7 +76,11 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
       ...(typeof record["missingPackage"] === "string" && record["missingPackage"].length > 0 ? { missingPackage: record["missingPackage"] } : {}),
       ...(record["sessionsUnclear"] === "new" || record["sessionsUnclear"] === "told" ? { sessionsUnclear: record["sessionsUnclear"] } : {}),
-      ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
+      ...alsoSkippedOf(record["alsoSkipped"]),
+      ...notReadyOf(record["notReady"]),
+      ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {}),
+      ...notCheckedOf(record["notChecked"]),
+      ...(typeof record["answered"] === "number" ? { answered: record["answered"] } : {})
     };
   } catch {
     quarantineCorruptCache(file);
@@ -72,8 +88,43 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
   }
 }
 
-/** Atomic (0600 tmp + rename) write of the per-user cache. Fail-soft: returns false, never throws. */
+function alsoSkippedOf(value: unknown): Pick<UpdateCheckState, "alsoSkipped"> {
+  const versions = Array.isArray(value) ? value.filter((version): version is string => typeof version === "string") : [];
+  return versions.length > 0 ? { alsoSkipped: versions } : {};
+}
+
+function notReadyOf(value: unknown): Pick<UpdateCheckState, "notReady"> {
+  const { version, why } = (value ?? {}) as { readonly version?: unknown; readonly why?: unknown };
+  return typeof version === "string" && (why === "start" || why === "data") ? { notReady: { version, why } } : {};
+}
+
+/** Did the user roll back from `version`? Only the versions left are skipped: a repaired one can have a lower number. */
+export function isSkippedVersion(state: UpdateCheckState | undefined, version: string): boolean {
+  return version === state?.skippedVersion || state?.alsoSkipped?.includes(version) === true;
+}
+
+/** Skip a version the user rolls back from. Returns what takes it back when the rollback does not happen. */
+export function skipVersion(version: string, env: NodeJS.ProcessEnv = process.env): () => void {
+  const before = readUpdateCheckState(env) ?? {};
+  if (isSkippedVersion(before, version)) return () => {};
+  const { skippedVersion, alsoSkipped = [] } = before;
+  const newest = skippedVersion !== undefined && isNewerVersion(version, skippedVersion) ? skippedVersion : version;
+  const others = [...alsoSkipped, ...(skippedVersion === undefined ? [] : [skippedVersion]), version].filter((one) => one !== newest);
+  writeState({ ...before, skippedVersion: newest, ...(others.length > 0 ? { alsoSkipped: others } : {}) }, env);
+  return () => void writeState(before, env);
+}
+
+/**
+ * Write what is known now. The versions the user rolled back from stay: `omega update` and npm do not ask for them, so
+ * the user can still install one. Fail-soft: returns false, never throws.
+ */
 export function persistUpdateCheckState(state: UpdateCheckState, env: NodeJS.ProcessEnv = process.env): boolean {
+  const { skippedVersion, alsoSkipped } = readUpdateCheckState(env) ?? {};
+  return writeState({ ...(skippedVersion === undefined ? {} : { skippedVersion }), ...(alsoSkipped === undefined ? {} : { alsoSkipped }), ...state }, env);
+}
+
+/** Atomic (0600 tmp + rename) write of the per-user cache. */
+function writeState(state: UpdateCheckState, env: NodeJS.ProcessEnv): boolean {
   try {
     const file = updateCheckCachePath(env);
     mkdirSync(path.dirname(file), { recursive: true });
@@ -179,10 +230,38 @@ export function cachedUpdateNotice(state: UpdateCheckState | undefined): string 
   );
 }
 
-/** Is a background refresh due (never checked, or older than the interval)? Pure. */
+/** Is a background refresh due (never checked, older than the interval, or stamped by a clock that was set back)? Pure. */
 export function updateCheckDue(state: UpdateCheckState | undefined, now: number, intervalMs: number = DEFAULT_INTERVAL_MS): boolean {
   if (state?.lastCheck === undefined) {
     return true;
   }
-  return now - state.lastCheck >= intervalMs;
+  return now - state.lastCheck >= intervalMs || state.lastCheck > now;
+}
+
+const NOT_CHECKED_WHYS = ["no-branch", "no-upstream", "no-server", "settings", "version", "unreachable"] as const;
+/** Why a try to check got no answer. `omega doctor` has the words for each. */
+export type NotCheckedWhy = (typeof NOT_CHECKED_WHYS)[number];
+
+export function notCheckedOf(value: unknown): Pick<UpdateCheckState, "notChecked"> {
+  const { why, last } = (value ?? {}) as { readonly why?: unknown; readonly last?: unknown };
+  const known = NOT_CHECKED_WHYS.find((one) => one === why);
+  return known === undefined ? {} : { notChecked: { why: known, ...(typeof last === "number" ? { last } : {}) } };
+}
+
+/** When a check last got an answer: the day's own check, or one `omega update` made after it. */
+export function lastAnswer({ lastCheck, notChecked, answered }: UpdateCheckState): number | undefined {
+  const own = notChecked === undefined ? lastCheck : notChecked.last;
+  return own === undefined || answered === undefined ? own ?? answered : Math.max(own, answered);
+}
+
+/** The stamp of a try that got no answer: the day counts as used ({@link updateCheckDue}), and `omega doctor` says what is true. */
+export function stampNotChecked(why: NotCheckedWhy, env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked"> {
+  const last = lastAnswer(readUpdateCheckState(env) ?? {});
+  return { lastCheck: Date.now(), notChecked: { why, ...(last === undefined ? {} : { last }) } };
+}
+
+/** The stamp already there, for a rollback: it asks no server, so it is no check. */
+export function keptCheckStamp(env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked" | "answered"> {
+  const { lastCheck, notChecked, answered } = readUpdateCheckState(env) ?? {};
+  return { ...(lastCheck === undefined ? {} : { lastCheck }), ...(notChecked === undefined ? {} : { notChecked }), ...(answered === undefined ? {} : { answered }) };
 }

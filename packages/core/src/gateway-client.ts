@@ -877,9 +877,9 @@ export function createGatewayClient(options: GatewayClientOptions = {}): Gateway
   if (customFetch !== undefined && typeof customFetch !== "function") {
     throw new GatewayClientError({ code: "invalid_input", message: "fetch must be a function." });
   }
-  const fetcher: GatewayClientFetch = customFetch !== undefined
+  const fetcher: GatewayClientFetch = localOnlyFetch(customFetch !== undefined
     ? (customFetch as GatewayClientFetch)
-    : (input, init) => globalThis.fetch(input, init);
+    : (input, init) => globalThis.fetch(input, init), "The Future AGI Gateway");
 
   const isSignalAborted = (sig: AbortSignal | undefined): boolean => sig?.aborted === true;
 
@@ -923,7 +923,8 @@ export function createGatewayClient(options: GatewayClientOptions = {}): Gateway
         signal,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof LocalOnlyError) throw error;
       if (isSignalAborted(callerSignal)) {
         throw new GatewayClientError({
           code: "aborted",
@@ -1116,3 +1117,4 @@ export function createGatewayClient(options: GatewayClientOptions = {}): Gateway
     }
   };
 }
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";

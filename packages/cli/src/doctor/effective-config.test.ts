@@ -76,7 +76,7 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
   }
   const cases: MergeCase[] = [
     { name: "project overrides both user echo settings", user: { backend: "echo", model: "echo" }, project: { backend: "openai", model: "project-model" }, backend: "openai", model: "project-model", backendSource: "project", modelSource: "project", status: "ok" },
-    { name: "project backend keeps inherited echo model", user: { backend: "echo", model: "echo" }, project: { backend: "openai" }, backend: "openai", model: "echo", backendSource: "project", modelSource: "user", status: "warn" },
+    { name: "project backend equal to the user's keeps the user's model", user: { backend: "openai", model: "user-model" }, project: { backend: "openai" }, backend: "openai", model: "user-model", backendSource: "project", modelSource: "user", status: "ok" },
     { name: "project model keeps inherited echo backend", user: { backend: "echo", model: "echo" }, project: { model: "project-model" }, backend: "echo", model: "project-model", backendSource: "user", modelSource: "project", status: "warn" },
     { name: "nested project echo overrides user vendor", user: { chat: { backend: "openai", model: "user-model" } }, project: { backend: "openai", chat: { backend: "echo", model: "echo" } }, backend: "echo", model: "echo", backendSource: "project", modelSource: "project", status: "warn" },
     { name: "nested project section ignores flat pins", user: { chat: { backend: "openai", model: "user-model" } }, project: { backend: "echo", model: "echo", chat: { plain: true } }, backend: "openai", model: "user-model", backendSource: "user", modelSource: "user", status: "ok" },
@@ -98,6 +98,33 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
       expect(row.measured).toContain(`model=${loaded.model}`);
       expect(row.fix).toBeUndefined();
     }
+  });
+
+  it.each([
+    { user: { backend: "echo", model: "echo" }, backend: "openai" },
+    { user: { chat: { backend: "openai", model: "user-model" } }, backend: "groq" }
+  ])("names no file for a model the project's other backend leaves out (%j)", async ({ user, backend }) => {
+    writeConfig(userPath, user);
+    // First-run setup wrote this project file: it leaves the model out when that is the provider's default.
+    writeConfig(projectPath, { backend, setup: { completedAt: "2026-12-01T00:00:00.000Z" } });
+    const row = backendCheck();
+    expect(row).toMatchObject({ status: "ok", configSources: { backend: projectPath } });
+    expect(row.configSources).not.toHaveProperty("model");
+    expect(row.measured).toContain(`backend=${backend} · model=(default)`);
+    expect((await command([])).text).not.toContain("model from");
+    const loaded = loadChatConfig(workspace, env);
+    expect(loaded.backend).toBe(backend);
+    expect(loaded).not.toHaveProperty("model");
+  });
+
+  it("names the user's file for a model that a hand-written project file does not name", () => {
+    writeConfig(userPath, { chat: { backend: "openai", model: "user-model" } });
+    writeConfig(projectPath, { backend: "groq" });
+    expect(loadChatConfig(workspace, env)).toMatchObject({ backend: "groq", model: "user-model" });
+    expect(backendCheck()).toMatchObject({
+      status: "ok",
+      configSources: { backend: projectPath, model: userPath }
+    });
   });
 
   it.each(["{broken-json", "[]"])("reports an invalid project file separately while diagnosing the user echo pin (%s)", (raw) => {
@@ -174,6 +201,25 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     expect(result.text).toContain(projectPath);
     expect(result.text).not.toContain("backed up");
     expect(existsSync(`${projectPath}.bak`)).toBe(false);
+  });
+
+  it("--fix saves no default model when the person's settings name none, and says so", async () => {
+    writeConfig(projectPath, { backend: "echo", model: "echo" });
+    const result = await command(["--fix"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(readFileSync(projectPath, "utf8"))).toEqual({ backend: "openai" });
+    expect(loadChatConfig(workspace, env).model).toBeUndefined(); // chat starts on the vendor's default, also a later one
+    expect(result.text).toContain("→ wrote openai, no model saved (backed up to ");
+    expect(backendCheck()).toMatchObject({ status: "ok", configSources: { backend: projectPath } });
+    expect(backendCheck().measured).toContain("backend=openai · model=(default)");
+  });
+
+  it("--fix leaves the model a person set for the connected vendor in use", async () => {
+    writeConfig(userPath, { backend: "openai", model: "person-model" });
+    writeConfig(projectPath, { backend: "echo", model: "echo" });
+    expect((await command(["--fix"])).code).toBe(0);
+    expect(JSON.parse(readFileSync(projectPath, "utf8"))).toEqual({ backend: "openai" });
+    expect(loadChatConfig(workspace, env)).toMatchObject({ backend: "openai", model: "person-model" });
   });
 
   it("--fix changes only the existing project section and backs up its exact prior bytes", async () => {

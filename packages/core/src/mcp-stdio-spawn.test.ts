@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
+  ambientMcpStdioNames,
   mcpStdioSpawnPlan,
   resolveWindowsCommand,
   terminateMcpStdioChild,
@@ -19,6 +20,30 @@ function windowsHost(files: readonly string[]): McpStdioSpawnHost {
     isFile: (candidate) => files.some((file) => file.toLowerCase() === candidate.toLowerCase()),
   };
 }
+
+describe("ambientMcpStdioNames", () => {
+  const names = ["PATH", "HTTPS_PROXY", "ALL_PROXY", "https_proxy", "all_proxy"];
+
+  it("takes both spellings where they are two variables, and leaves out a granted one", () => {
+    expect(ambientMcpStdioNames(names, undefined, "linux")).toEqual(names);
+    expect(ambientMcpStdioNames(names, { https_proxy: "http://granted.test" }, "linux")).toEqual([
+      "PATH",
+      "HTTPS_PROXY",
+      "ALL_PROXY",
+      "all_proxy",
+    ]);
+  });
+
+  it("on Windows takes each variable once, and not at all when the server grants it in any spelling", () => {
+    expect(ambientMcpStdioNames(names, undefined, "win32")).toEqual([
+      "PATH",
+      "HTTPS_PROXY",
+      "ALL_PROXY",
+    ]);
+    const granted = { Path: "C:\\tools", https_proxy: "http://granted.test" };
+    expect(ambientMcpStdioNames(names, granted, "win32")).toEqual(["ALL_PROXY"]);
+  });
+});
 
 describe("mcpStdioSpawnPlan", () => {
   it("spawns directly off Windows, with arguments unchanged", () => {
@@ -155,5 +180,22 @@ describe.skipIf(process.platform === "win32")("terminateMcpStdioChild", () => {
     await once(child.stdout, "data");
     terminateMcpStdioChild(child);
     expect(await once(child, "exit")).toEqual(exit);
+  });
+
+  it("does not wait for standard error that a process the server started still holds", {
+    timeout: 30_000,
+  }, async () => {
+    const pipes = () =>
+      process.getActiveResourcesInfo().filter((name) => name === "PipeWrap").length;
+    const before = pipes();
+    const child = spawn("sh", ["-c", "sleep 5 & echo up >&2; wait"], {
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    await once(child.stderr, "data");
+    child.stderr.resume();
+    terminateMcpStdioChild(child);
+    await once(child, "exit");
+    expect(pipes()).toBeLessThanOrEqual(before);
+    child.stderr.destroy();
   });
 });

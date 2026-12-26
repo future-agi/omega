@@ -173,7 +173,7 @@ export function salientToolDetail(args: unknown, max = 60): string {
   const command = asString(obj.command) ?? asString(obj.cmd);
   if (command !== undefined) {
     const extra = Array.isArray(obj.args) ? obj.args.filter((a): a is string => typeof a === "string") : [];
-    return cap(extra.length > 0 ? `${command} ${extra.join(" ")}` : command, max);
+    return cap(withLineMarks(extra.length > 0 ? `${command} ${extra.join(" ")}` : command), max);
   }
   for (const key of SALIENT_KEYS) {
     const val = asString(obj[key]);
@@ -248,8 +248,8 @@ export function toolDisplayName(raw: string | undefined): string {
   if (key.length === 0) return "Tool";
   // A delegated member's tool arrives lane-prefixed (`society:file_read`, `elastic:find_files`, see
   // elastic-member-tool-events.ts). The lane is protocol; the operator sees a helper agent's action.
-  const lane = /^(?:society|elastic):(.+)$/u.exec(key);
-  if (lane !== null) return `Team ${toolDisplayName(lane[1]).toLowerCase()}`;
+  const lane = /^(society|elastic|reviewer):(.+)$/u.exec(key);
+  if (lane !== null) return `${lane[1] === "reviewer" ? "Reviewer" : "Team"} ${toolDisplayName(lane[2]).toLowerCase()}`;
   const mapped = TOOL_DISPLAY_NAMES[key];
   if (mapped !== undefined) return mapped;
   // Browser action set (built-in + the Playwright MCP `*_browser_*` namespacing) → "Browser: click".
@@ -259,4 +259,9 @@ export function toolDisplayName(raw: string | undefined): string {
     return action.length > 0 ? `Browser: ${action}` : "Browser";
   }
   return titleizeToolName(raw);
+}
+
+/** A new line in a command starts another command, so the one-line form keeps a mark for it. */
+function withLineMarks(command: string): string {
+  return command.trim().replace(/\s*[\r\n]\s*/gu, " \u23ce ");
 }

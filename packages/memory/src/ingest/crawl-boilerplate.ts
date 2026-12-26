@@ -142,7 +142,7 @@ export function detectBoilerplate(pages: readonly PageSegments[], options: Boile
         if (set === undefined) {
           set = new Set<string>();
           pagesByKey.set(key, set);
-          sampleByKey.set(key, block.slice(0, 160));
+          sampleByKey.set(key, textStart(block, 160));
         }
         set.add(page.url);
       }
@@ -155,7 +155,7 @@ export function detectBoilerplate(pages: readonly PageSegments[], options: Boile
   for (const [key, set] of pagesByKey.entries()) {
     if (pages.length >= minPages && set.size >= required) {
       templateKeys.add(key);
-      evidence.push({ sample: sampleByKey.get(key) ?? key.slice(0, 160), pages: set.size });
+      evidence.push({ sample: sampleByKey.get(key) ?? textStart(key, 160), pages: set.size });
     }
   }
   evidence.sort((a, b) => b.pages - a.pages || a.sample.localeCompare(b.sample));
@@ -207,3 +207,4 @@ export function stripBoilerplate(segments: readonly MemorySourceSegment[], verdi
   }
   return { kept, removed };
 }
+import { textStart } from "../internal/whole-text.js";

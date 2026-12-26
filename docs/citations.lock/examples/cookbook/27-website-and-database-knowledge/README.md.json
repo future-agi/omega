@@ -4,16 +4,16 @@
   "docs": {
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
       "packages/core/src/contexts.ts:215-254": [{ "text": "const searchLimit = () => {", "sha": "e60d2e1c07fd" }],
-      "packages/core/src/runtime.ts:10181-10183": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
-      "packages/core/src/runtime.ts:10217": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
-      "packages/core/src/runtime.ts:11163": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:10251-10254": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "7d00f8d9fefc" }],
+      "packages/core/src/runtime.ts:10288": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse && savesTurnNotes()) {", "sha": "37bd93556dfe" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
       "packages/memory/src/ingest/connector-crawl.ts:105-109": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
       "packages/memory/src/ingest/connector-crawl.ts:117-119": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
       "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],
       "packages/memory/src/ingest/connector-crawl.ts:188-285": [{ "text": "export async function crawlSite(options: MemoryCrawlOptions): Promise<{ pages: CrawledPage[]; log: CrawlLog }> {", "sha": "e5087572c882" }],
       "packages/memory/src/ingest/connector-crawl.ts:199": [{ "text": "const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));", "sha": "7f3694dbb48c" }],
       "packages/memory/src/ingest/connector-crawl.ts:267-283": [{ "text": "let response: MemoryCrawlResponse;", "sha": "9d37a5cd299c" }],
-      "packages/memory/src/ingest/connector-crawl.ts:432-481": [{ "text": "/**", "sha": "d02eb3eabff4" }],
+      "packages/memory/src/ingest/connector-crawl.ts:432-521": [{ "text": "/**", "sha": "62238b5a5a16" }],
       "packages/memory/src/ingest/connector-crawl.ts:62-66": [{ "text": "export interface MemoryCrawlOptions extends CrawlScope {", "sha": "61d76451058b" }],
       "packages/memory/src/ingest/connector-database.ts:118-133": [{ "text": "/**", "sha": "1391d5f70522" }],
       "packages/memory/src/ingest/connector-database.ts:246-290": [{ "text": "const excluded = new Set((spec.excludeColumns ?? []).map((name) => name.toLowerCase()));", "sha": "15dbfd90e151" }],
@@ -24,14 +24,14 @@
       "packages/memory/src/ingest/pipeline.ts:314-321": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
       "packages/memory/src/ingest/pipeline.ts:452-491": [{ "text": "await previous;", "sha": "047e73f7564a" }],
       "packages/memory/src/ingest/puller-database.ts:105": [{ "text": "export function nodeSqliteClient(db: NodeSqliteLike, database = \"sqlite\"): MemoryDatabaseClient {", "sha": "44a366fa8a42" }],
-      "packages/memory/src/ingest/puller-database.ts:47-82": [{ "text": "export function databasePuller(options: MemoryDatabasePullOptions): MemorySourcePuller {", "sha": "1e887f344bfc" }],
+      "packages/memory/src/ingest/puller-database.ts:47-82": [{ "text": "export function databasePuller(options: MemoryDatabasePullOptions): MemorySourcePuller {", "sha": "f02eac5df911" }],
       "packages/memory/src/ingest/source-pull.ts:128": [{ "text": "export const DEFAULT_FEED_MAX_DOCUMENTS = 500;", "sha": "41e31bc7b12e" }],
       "packages/memory/src/ingest/source-pull.ts:175-178": [{ "text": "/** `<feedId>::<key>` — the document id a pulled source lands under. */", "sha": "e4747cb9ed05" }],
       "packages/memory/src/ingest/source-pull.ts:185-202": [{ "text": "export async function ingestMemoryFeed(", "sha": "eeabffe68d55" }],
       "packages/memory/src/ingest/source-pull.ts:218-278": [{ "text": "for await (const pulled of puller.pull()) {", "sha": "16487dea1aae" }],
       "packages/memory/src/ingest/source-pull.ts:273-283": [{ "text": "} catch (error) {", "sha": "d89518af5f78" }],
       "packages/memory/src/ingest/source-pull.ts:280-292": [{ "text": "if (truncated) {", "sha": "d032fb4f6a7b" }],
-      "packages/memory/src/stores/memory.ts:6247-6264": [{ "text": "function renderLabelledContextMemory({ citation, record }: Pick<ContextPackEntry, \"citation\" | \"record\">, label = \"\", times = false, forms: ContextPackForms = {}, showSeq = false): string {", "sha": "a7e4ba78564e" }]
+      "packages/memory/src/stores/memory.ts:5287-5304": [{ "text": "function renderLabelledContextMemory({ citation, record }: Pick<ContextPackEntry, \"citation\" | \"record\">, label = \"\", times = false, forms: ContextPackForms = {}, showSeq = false): string {", "sha": "a7e4ba78564e" }]
     }
   }
 }

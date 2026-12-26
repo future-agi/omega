@@ -9,12 +9,12 @@
  * store, and the module survives the W2-10 store-v2 migration under the same metadata contract.
  */
 import { withBuiltInToolIdentity, type DurableRunRecord, type JsonObject, type JsonValue, type Message, type ToolDefinition } from "@omega/core";
-import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { sessionMayBeOfProject } from "./session-project.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL } from "./workflow-turn-receipt.js";
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn } from "./transcript-turns.js";
+import { countTranscriptTurns, isCompactionSummaryMessage, isNoteFromOmega, opensTranscriptTurn } from "./transcript-turns.js";
 
 export const SESSION_SEARCH_PROTOCOL = "omega-chat-session-search/v1" as const;
 
@@ -42,6 +42,8 @@ export interface SessionSearchMatch {
   readonly role?: string;
   /** True when the match is in a `/compact` summary row; the snippet then reads its decoded text. */
   readonly summary?: true;
+  /** True when the match is in a row Omega wrote to the model; its role is `user`, but they are not the user's words. */
+  readonly note?: true;
 }
 
 /** Durable proof references stored on the matched session's own record. */
@@ -104,7 +106,7 @@ export function searchChatSessions(
       if (metadataString(record, CHAT_SESSION_METADATA_KEY) === undefined) {
         return false;
       }
-      return (options.projectId === undefined || metadataString(record, "projectId") === options.projectId) &&
+      return (options.projectId === undefined || sessionMayBeOfProject(record, options.projectId)) &&
         sessionUserMatches(metadataString(record, CHAT_SESSION_USER_METADATA_KEY), options.userId);
     })
     .slice()
@@ -165,7 +167,8 @@ function searchOneSession(
         messageIndex: index + 1,
         turn: Math.floor(index / 2) + 1,
         role: message.role,
-        ...(readable !== undefined ? { summary: true as const } : {})
+        ...(readable !== undefined ? { summary: true as const } : {}),
+        ...(isNoteFromOmega(message) ? { note: true as const } : {})
       });
     }
   });
@@ -472,7 +475,7 @@ export function recentChatSessions(records: readonly DurableRunRecord[], options
     .filter((record) => {
       const sessionId = metadataString(record, CHAT_SESSION_METADATA_KEY);
       if (sessionId === undefined || (options.currentSessionId !== undefined && sessionId === options.currentSessionId)) return false;
-      return (options.projectId === undefined || metadataString(record, "projectId") === options.projectId) &&
+      return (options.projectId === undefined || sessionMayBeOfProject(record, options.projectId)) &&
         sessionUserMatches(metadataString(record, CHAT_SESSION_USER_METADATA_KEY), options.userId);
     })
     .slice()

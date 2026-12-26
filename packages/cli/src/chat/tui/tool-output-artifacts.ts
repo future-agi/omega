@@ -39,7 +39,7 @@ export interface StoredToolOutputArtifact {
 }
 
 function safeSegment(value: string): string {
-  const normalized = value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  const normalized = value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|(?<!-)-+$/g, "");
   const readable = normalized.length > 0 ? normalized.slice(0, 64) : "item";
   const digest = createHash("sha256").update(value).digest("hex").slice(0, 8);
   return `${readable}-${digest}`;

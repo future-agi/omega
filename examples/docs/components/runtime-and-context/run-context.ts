@@ -25,7 +25,7 @@ export async function main(deps: RunDeps) {
     {
       name: "Orders",
       instructions: "Use open_orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [openOrdersTool] // (2)
     },
     "What orders do I have open?",

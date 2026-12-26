@@ -219,40 +219,21 @@ describe("chat approval gate", () => {
     expect(confirmCalls).toBe(1);
   });
 
-  // GATE-CT-018 (/undo) — a write that never happened must leave nothing to revert.
-  it("records NO undo entry for a declined file_write", async () => {
-    const edits: string[] = [];
+  it("says that the operator declined a file_write", async () => {
     const approve = makeChatApproveTool(
       { confirm: async () => false },
       false,
       fakeSandbox({ "hello.txt": "before" }),
       true,
-      () => [],
-      (editPath) => { edits.push(editPath); }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "hello.txt", content: "after" }));
 
     expect(decision.approved).toBe(false);
-    expect(edits).toEqual([]);
     // GATE-CT-009's residual: the reason now opens the way every other decline does, so the TUI
     // renders it as a decline instead of "couldn't complete — check the connection".
     expect(decision.reason).toBe("Declined: the operator did not confirm the write to hello.txt.");
-  });
-
-  it("records the undo entry for an APPROVED file_write, unchanged", async () => {
-    const edits: Array<{ path: string; before: string | null; after: string }> = [];
-    const approve = makeChatApproveTool(
-      { confirm: async () => true },
-      false,
-      fakeSandbox({ "hello.txt": "before" }),
-      true,
-      () => [],
-      (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
-    );
-
-    expect((await approve(approval("file_write", { path: "hello.txt", content: "after" }))).approved).toBe(true);
-    expect(edits).toEqual([{ path: "hello.txt", before: "before", after: "after" }]);
   });
 
   it("gates classifier-LOW opaque/egress shapes (inline interpreter eval, raw sockets, remote copy)", async () => {
@@ -348,7 +329,7 @@ describe("chat approval gate", () => {
 
     const decision = await approve(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
 
-    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod" }]);
+    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod", grants: [] }]);
     expect(decision).toEqual({
       approved: false,
       reason: "Declined: high-risk command not confirmed (world_writable_chmod).",
@@ -370,7 +351,7 @@ describe("chat approval gate", () => {
 
     expect(looksUnclassifiedDestructive("find . -delete")).toBe(true);
     expect(looksUnclassifiedDestructive("find . -name note.txt")).toBe(false);
-    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete" }]);
+    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete", grants: [] }]);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
@@ -896,7 +877,8 @@ describe("chat approval gate", () => {
     expect(out.text()).toContain("| command: delete note.txt");
     expect(out.text()).toContain("| risk   : high");
     expect(out.text()).toContain("| factor : file_delete");
-    expect(out.text()).toContain("deleting a file is irreversible");
+    expect(out.text()).toContain("deletes it from the disk");
+    expect(out.text()).toContain("/undo cannot bring it back");
     expect(out.text()).toContain("| sandbox: /workspace/project");
     expect(out.text()).toContain("| choices: [o] once / [d] deny");
   });
@@ -966,17 +948,13 @@ describe("chat approval gate", () => {
   });
 
   it.each([[false, "non-interactive"], [true, "JSON"]] as const)("fails closed for file_write without explicit confirmation (tty: %s)", async (isTty, surface) => {
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
     const readControlLine = vi.fn(async () => "yes");
     const approve = makeChatApproveTool(
       { readControlLine },
       isTty,
       fakeSandbox({ "note.txt": "before\n" }),
       true,
-      () => [],
-      (path, before, after) => {
-        deltas.push({ path, before, after });
-      }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "note.txt", content: "after\n" }));
@@ -986,22 +964,17 @@ describe("chat approval gate", () => {
       reason: `File write to note.txt requires review; ${surface} sessions need an explicit confirmation handler.`,
       reviewerId: "operator"
     });
-    expect(deltas).toEqual([]);
     expect(readControlLine).not.toHaveBeenCalled();
   });
 
-  it("applies non-interactive file_write only after explicit confirmation and records edit deltas", async () => {
+  it("applies non-interactive file_write only after explicit confirmation", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
     const approve = makeChatApproveTool(
       { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
       false,
       fakeSandbox({ "note.txt": "before\n" }),
       true,
-      () => [],
-      (path, before, after) => {
-        deltas.push({ path, before, after });
-      }
+      () => []
     );
 
     const decision = await approve(approval("file_write", { path: "note.txt", content: "after\n" }));
@@ -1013,7 +986,6 @@ describe("chat approval gate", () => {
       reason: "Edit applied to note.txt (operator-approved).",
       reviewerId: "operator"
     });
-    expect(deltas).toEqual([{ path: "note.txt", before: "before\n", after: "after\n" }]);
   });
 });
 
@@ -1281,7 +1253,7 @@ describe("DX8-CORE-01 delete grants", () => {
     }, true, fakeSandbox(), false, () => []);
     const result = await approve(approval("file_delete", { path: "note.txt" }));
     expect(result.approved).toBe(answer);
-    expect(prompts).toEqual([{ command: "delete note.txt", risk: "high", factor: "file_delete", grants: [] }]);
+    expect(prompts).toEqual([{ command: "delete note.txt", risk: "high", factor: "file_delete", detail: "/undo cannot bring it back", grants: [] }]);
   });
 });
 

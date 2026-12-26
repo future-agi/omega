@@ -7,7 +7,7 @@ export async function main() {
     id: "triage",
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     version: "2026-09",
     tools: ["lookup_order"]
   });

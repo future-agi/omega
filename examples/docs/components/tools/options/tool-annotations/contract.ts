@@ -25,7 +25,7 @@ export async function main(contractPolicy: AgentContractPolicy) {
     {
       name: "Billing agent",
       instructions: "Charge the card when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [chargeCard]
     },
     "Charge $20.",

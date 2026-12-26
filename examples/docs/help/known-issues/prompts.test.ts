@@ -49,7 +49,7 @@ test("some vendor models should take the schema natively; today an array root, G
     responseFormat
   });
 
-  await createProviderFromModel("openai:gpt-4o-mini", { apiKey: "k", fetch: recording }).generate(request(arrayFormat));
+  await createProviderFromModel("openai:gpt-6-luna", { apiKey: "k", fetch: recording }).generate(request(arrayFormat));
   assert.equal(bodies[0]!.text, undefined, "an array contract is not sent natively");
 
   await createProviderFromModel("openai:gpt-4-turbo", { apiKey: "k", fetch: recording }).generate(request(objectFormat));

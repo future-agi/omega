@@ -253,8 +253,8 @@ const COMMIT_SHA_PATTERN = /^[0-9a-f]{40}$/i;
 export async function resolveSessionHandoffRepository(workspaceRoot: string): Promise<SessionHandoffRepository | undefined> {
   try {
     const [shaResult, remoteResult] = await Promise.all([
-      execFile("git", ["rev-parse", "HEAD"], { cwd: workspaceRoot, maxBuffer: 4096 }),
-      execFile("git", ["remote", "get-url", "origin"], { cwd: workspaceRoot, maxBuffer: 4096 })
+      execFile("git", [...NO_GIT_PROGRAMS, "rev-parse", "HEAD"], { cwd: workspaceRoot, maxBuffer: 4096 }),
+      execFile("git", [...NO_GIT_PROGRAMS, "remote", "get-url", "origin"], { cwd: workspaceRoot, maxBuffer: 4096 })
     ]);
     const commitSha = shaResult.stdout.trim();
     const remote = remoteResult.stdout.trim();
@@ -372,7 +372,7 @@ function writeFileAtomic(file: string, content: string): void {
   } catch {
     // best-effort: the write itself succeeded
   }
-  renameSync(tmp, file);
+  replaceFileSync(tmp, file);
 }
 
 function quarantineStore(file: string, workspaceRoot: string, at: Date): string {
@@ -634,3 +634,6 @@ export function sessionHandoffReturnReview(record: SessionHandoffRecord): ChatBa
 }
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
 import { ownField, regExpTest } from "../own-fields.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+import { NO_GIT_PROGRAMS } from "./git-programs.js";

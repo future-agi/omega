@@ -1,7 +1,6 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactToolLineText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
-import { currentHeldSecretValues, currentHeldStoreSecretValues } from "../../connect/known-secret-values.js";
 import { sanitizeApprovalText } from "../approval-visible-text.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
 
@@ -33,7 +32,7 @@ export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MA
  * {@link safeTuiErrorDetail} keeps its own contract unchanged: it labels a thrown value, always.
  */
 export function safeTuiDetailText(text: string, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
-  const detail = safeTuiText(text).replace(/\s+/g, " ").trim();
+  const detail = safeTuiText(maskExternalText(boundedErrorText(text), { mayBeCut: true, onScreen: true, shapes: (known) => known })).replace(/\s+/g, " ").trim();
   if (detail.length === 0) return "no cause reported";
   if (detail.length <= maxChars) return detail;
   // The ellipsis counts against `maxChars` too — a caller sizing a box asked about the TOTAL that
@@ -81,125 +80,16 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   // A STRING cause is an already-rendered failure message (a `ToolResult.error`); a thrown value gets the
   // `name: message` labelling. Both take the identical redaction, collapse, and cap.
   const detail = typeof cause === "string" ? safeTuiDetailText(cause) : safeTuiErrorDetail(cause);
-  return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
+  const message = cause instanceof Error ? cause.message : String(cause); // a local-only refusal ends with its own next step
+  return `${head} ${detail}${message.includes("OMEGA_LOCAL_ONLY") ? "" : `\n${managedRefusalAdvice(message) ?? tail}`}`;
 }
 
-const CREDENTIAL_QUERY_PARAM_RE = /^(?:access_?token|api_?key|auth|key|passwd|password|secret|sig|signature|token)$/iu;
+/** Whether a text is what a person or the model wrote, and then whether a {@link knownValueStream} has hidden the known values in it already. */
+type AnswerText = boolean | "known values hidden";
 
-function looksLikeFilesystemPath(value: string): boolean {
-  if (/^(?:\.\.?\/|~\/|[A-Za-z]:[\\/]|\\\\)/u.test(value)) return true;
-  if (value.startsWith("/") && !/[+=\s]/u.test(value)) {
-    const segments = value.slice(1).split("/").filter((s) => s.length > 0);
-    if (segments.length >= 2 && segments.every((seg) => /^[A-Za-z0-9._-]+$/u.test(seg))) {
-      // Distinguish Unix paths (`/home/dev/.ssh/id_ed25519`) from random mixed-case tokens.
-      const hasFileExtension = /\.[A-Za-z0-9]{1,8}$/u.test(segments[segments.length - 1] ?? "");
-      const mostlyLowercase = segments.every((seg) => seg === seg.toLowerCase());
-      if (hasFileExtension || mostlyLowercase) return true;
-    }
-  }
-  return false;
-}
-
-function looksLikeCredentialFreeUrl(value: string): boolean {
-  if (!/^https?:\/\/\S+$/iu.test(value)) return false;
-  try {
-    const parsed = new URL(value);
-    if (parsed.username.length > 0 || parsed.password.length > 0) return false;
-    for (const [param] of parsed.searchParams.entries()) {
-      if (CREDENTIAL_QUERY_PARAM_RE.test(param)) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether an ambient environment secret value is safe to string-replace in live terminal prose and
- * approval cards without corrupting ordinary words, filesystem paths, credential-free URLs, or
- * plain development identifiers (for example `POSTGRES_PASSWORD=postgres`,
- * `TLS_PRIVATE_KEY=./certs/server-key.pem`, `SSH_PRIVATE_KEY=/home/dev/.ssh/id_ed25519`,
- * `OAUTH_TOKEN=https://auth.example.com/oauth/token`, `DB_PASSWORD=my-local-development-db`,
- * `REDIS_PASSWORD=redis_dev_01`).
- */
-export function isSafeForLiveTerminalMasking(value: string): boolean {
-  const trimmed = value.trim();
-  if (trimmed.length < 12) return false;
-  if (/^[0-9]+$/u.test(trimmed)) return false;
-  if (looksLikeFilesystemPath(trimmed)) return false;
-  if (looksLikeCredentialFreeUrl(trimmed)) return false;
-  if (/^[A-Za-z]+$/u.test(trimmed)) {
-    if (trimmed.length < 24) return false;
-    // Allow high-entropy random mixed-case alpha tokens, never ordinary words or TitleCase.
-    let transitions = 0;
-    for (let i = 1; i < trimmed.length; i += 1) {
-      const prevUpper = trimmed.charCodeAt(i - 1) >= 65 && trimmed.charCodeAt(i - 1) <= 90;
-      const currUpper = trimmed.charCodeAt(i) >= 65 && trimmed.charCodeAt(i) <= 90;
-      if (prevUpper !== currUpper) transitions += 1;
-    }
-    return transitions >= 4;
-  }
-  // Plain lowercase hyphen/underscore labels (e.g. `my-local-development-db`) or short
-  // lowercase labels with a small numeric suffix (e.g. `redis_dev_01`).
-  if (/^[a-z]+(?:[-_][a-z]+)+$/u.test(trimmed)) return false;
-  if (trimmed.length < 24 && /^[a-z]+(?:[-_][a-z]+)+(?:[-_][0-9]{1,3})$/u.test(trimmed)) return false;
-  const hasLower = /[a-z]/u.test(trimmed);
-  const hasUpper = /[A-Z]/u.test(trimmed);
-  const hasDigit = /[0-9]/u.test(trimmed);
-  const hasSymbol = /[^A-Za-z0-9]/u.test(trimmed);
-  const classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSymbol ? 1 : 0);
-  if (classes < 2) return false;
-  if (!hasDigit && !hasSymbol && /^[A-Z][a-z]+$/u.test(trimmed)) return false;
-  return true;
-}
-
-function liveMaskedSecretValues(): readonly string[] {
-  const storeSecrets = new Set(currentHeldStoreSecretValues());
-  return currentHeldSecretValues().filter(
-    (value) => (storeSecrets.has(value) && value.trim().length >= 12) || isSafeForLiveTerminalMasking(value)
-  );
-}
-
-function maskHeldSecretValues(value: string, heldValues: readonly string[]): string {
-  if (heldValues.length === 0 || value.length < 12) return value;
-  const sorted = heldValues.length > 1 ? [...heldValues].sort((a, b) => b.length - a.length) : heldValues;
-  let out = value;
-  for (const secret of sorted) {
-    if (secret.length >= 12 && out.includes(secret)) {
-      out = out.split(secret).join("[redacted-key]");
-    }
-  }
-  return out;
-}
-
-/**
- * If `text` ends with a non-empty strict prefix of any held secret value, return the earliest index
- * where such a prefix starts so chunked streaming waits before emitting a split credential.
- */
-function incompleteHeldSecretTailStart(text: string, heldValues: readonly string[]): number {
-  const n = text.length;
-  if (n === 0 || heldValues.length === 0) return n;
-  let earliest = n;
-  for (const secret of heldValues) {
-    if (secret.length < 12) continue;
-    const maxLen = Math.min(secret.length - 1, n);
-    for (let len = maxLen; len >= 1; len -= 1) {
-      const start = n - len;
-      if (start >= earliest) break;
-      if (text.endsWith(secret.slice(0, len))) {
-        earliest = start;
-        break;
-      }
-    }
-  }
-  return earliest;
-}
-
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const shaped = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
-  const text = maskHeldSecretValues(shaped, liveMaskedSecretValues());
-  const counted = countAddedRedactionSpans(value, text);
-  return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
+function redactVisibleTextWithCount(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
+  if (isAnswer === "known values hidden") return { text: shapesAcrossHidden(sanitizedTerminalText(value), shapes), maskedSpans: 0 };
+  return externalTextWithCount(value, shapes, { isAnswer, onScreen: true });
 }
 
 /**
@@ -213,7 +103,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -221,39 +111,39 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value, maskLocalPaths);
+    const next = redactVisibleTextWithCount(value, shapes, isAnswer);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths));
+    return value.map((item) => redactJsonValue(item, key, masked, shapes, isAnswer));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
+        redactJsonValue(entryValue, entryKey, masked, shapes, isAnswer)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, shapes, isAnswer), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(sanitized, maskLocalPaths);
+  return redactVisibleTextWithCount(value, shapes, isAnswer);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
@@ -261,22 +151,80 @@ export function safeTuiText(value: string): string {
   return safeTuiTextDetailed(value).text;
 }
 
+/** {@link safeTuiText} for what a person or the model wrote: a saved value under 16 characters stays (it can be an ordinary word). */
+function safeAnswerText(value: string): string {
+  return safeTuiTextDetailed(value, undefined, true).text;
+}
+
+/** {@link safeAnswerText} for text a {@link knownValueStream} let through. */
+function safeStreamedText(value: string): string {
+  return safeTuiTextDetailed(value, undefined, "known values hidden").text;
+}
+
+/** On thinking text that came through {@link createThinkingText}. A symbol: no message from another process can carry it. */
+const KNOWN_VALUES_HIDDEN: unique symbol = Symbol("known values hidden");
+
+export interface ThinkingText {
+  /** Takes the next piece; gives what can be shown now. */
+  add(piece: string): TuiThinking;
+  /** The model's reply is complete: the end that waited is added, and the known values are read again for the next one. */
+  settle(): void;
+  /** What {@link add} gave last, and the end that waited once it was added. */
+  shown(): string;
+  clear(): void;
+}
+
+/** The last {@link THINKING_MAX} characters of a turn's thinking. Each piece is looked at once, not the whole text again. */
+export function createThinkingText(): ThinkingText {
+  const pieces = createStreamTerminalSanitizer((text) => text);
+  let shown = "";
+  const append = (text: string): void => {
+    shown = (shown + text).slice(-THINKING_MAX);
+  };
+  return {
+    add(piece) {
+      append(pieces.push(piece));
+      return { text: shown, streaming: true, [KNOWN_VALUES_HIDDEN]: true } as TuiThinking;
+    },
+    settle() {
+      append(pieces.flush());
+    },
+    shown: () => shown,
+    clear() {
+      pieces.reset();
+      shown = "";
+    }
+  };
+}
+
+const THINKING_MAX = 4000;
+
+function safeThinking({ text, streaming, ...thinking }: TuiThinking & { readonly [KNOWN_VALUES_HIDDEN]?: true }): TuiThinking {
+  if (thinking[KNOWN_VALUES_HIDDEN] === true) return { text: safeStreamedText(text), streaming };
+  return { ...thinking, text: safeAnswerText(streaming ? growingTextMasked(text, { onScreen: true }) : text), streaming };
+}
+
 function safeMessage(message: TuiMessage): TuiMessage {
-  return { ...message, text: safeTuiText(message.text) };
+  const isAnswer = message.failedTurn === undefined && (message.role === "assistant" || message.role === "user");
+  return {
+    ...message,
+    text: isAnswer ? safeAnswerText(message.text) : safeTuiText(message.text),
+    ...(message.reasoning !== undefined ? { reasoning: safeAnswerText(message.reasoning) } : {})
+  };
 }
 
 function safeTool(tool: TuiTool): TuiTool {
   return {
     ...tool,
-    ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
+    ...(tool.detail !== undefined ? { detail: safeToolLineText(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
-    ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: safeToolLineText(tool.executionTarget) } : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
     ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {})
   };
 }
 
-const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), false);
+const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), redactApprovalVisibleText);
 
 function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   // Approval prompts must mask credential values only, never target or home file paths.
@@ -287,7 +235,7 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   const kind = request.kind !== undefined ? safeApprovalText(request.kind) : undefined;
   const origin = request.origin !== undefined
     ? (request.decisionDisplay !== undefined
-        ? redactVisibleTextWithCount(request.origin, false)
+        ? externalTextWithCount(request.origin, redactApprovalVisibleText, { keepHidden: true, onScreen: true }) // its card marks hidden characters
         : safeApprovalText(request.origin))
     : undefined;
   const executionTarget = request.executionTarget !== undefined ? safeApprovalText(request.executionTarget) : undefined;
@@ -340,6 +288,8 @@ const MAX_PENDING_STRING_SEQ_LEN = 256;
 
 export interface StreamTerminalSanitizer {
   push(chunk: string): string;
+  /** What to show when no piece has come for a while: a waiting end of up to three characters. A longer one keeps waiting. */
+  pause(): string;
   flush(): string;
   reset(): void;
 }
@@ -419,30 +369,67 @@ function incompleteEscapeTailStart(text: string): number {
   return n;
 }
 
-export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
+/** The end of a text that a pause let through. It is checked again with what follows it, and then not shown twice. */
+function createShownEnd(): { show(end: string): string; rest(text: string): string; forget(): void } {
+  let shown = "";
+  return {
+    show(end) {
+      if (end === "") return "";
+      const more = end.slice(shown.length);
+      shown = end;
+      return more;
+    },
+    rest(text) {
+      if (shown.startsWith(text)) {
+        shown = shown.slice(text.length);
+        return "";
+      }
+      const more = text.startsWith(shown) ? text.slice(shown.length) : text;
+      shown = "";
+      return more;
+    },
+    forget() {
+      shown = "";
+    }
+  };
+}
+
+export function createStreamTerminalSanitizer(safe: (text: string) => string = safeStreamedText): StreamTerminalSanitizer {
   let pending = "";
+  let known = knownValueStream({ onScreen: true }); // the end of the text waits while it can be the start of a known value
+  const afterPause = createShownEnd();
   return {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
       const combined = pending + chunk;
-      const escCut = incompleteEscapeTailStart(combined);
-      const secretCut = incompleteHeldSecretTailStart(combined, liveMaskedSecretValues());
-      const cut = Math.min(escCut, secretCut);
+      const cut = incompleteEscapeTailStart(combined);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
-      return ready.length > 0 ? safeTuiText(ready) : "";
+      const released = known.push(sanitizeExternalTerminalText(ready));
+      return released.length > 0 ? afterPause.rest(safe(released)) : "";
+    },
+    pause(): string {
+      // An escape sequence that has not arrived whole keeps waiting, and the text before it too.
+      const end = known.waiting();
+      return pending.length > 0 || end.length > 3 ? "" : afterPause.show(end);
     },
     flush(): string {
-      if (pending.length === 0) return "";
-      const tail = pending;
+      const tail = known.push(sanitizeExternalTerminalText(pending)) + known.end();
       pending = "";
-      return safeTuiText(tail);
+      const rest = tail.length > 0 ? afterPause.rest(safe(tail)) : "";
+      afterPause.forget();
+      return rest;
     },
     reset(): void {
       pending = "";
+      afterPause.forget();
+      known = knownValueStream({ onScreen: true });
     }
   };
 }
+
+/** After this long without a new piece, a short end that waited is shown: the model can pause for minutes, for example while it writes a tool call. */
+const STREAM_PAUSE_MS = 250;
 
 /** Wrap an event sink once so every controller-originated render path receives the same treatment. */
 export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
@@ -453,6 +440,7 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       handlers.onStreamDelta(tail);
     }
   };
+  let pause: ReturnType<typeof setTimeout> | undefined;
   return {
     ...handlers,
     onMessage: (message) => {
@@ -469,6 +457,12 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       if (safe.length > 0) {
         handlers.onStreamDelta(safe);
       }
+      clearTimeout(pause);
+      pause = setTimeout(() => {
+        const end = streamSanitizer.pause();
+        if (end.length > 0) handlers.onStreamDelta(end);
+      }, STREAM_PAUSE_MS);
+      pause.unref();
     },
     onStreamEnd: () => {
       flushPendingStream();
@@ -478,7 +472,7 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       flushPendingStream();
       handlers.onTool(safeTool(tool));
     },
-    onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
+    onThinking: (thinking: TuiThinking) => handlers.onThinking(safeThinking(thinking)),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),
     onExit: () => {
@@ -487,5 +481,21 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
     }
   };
 }
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { managedRefusalAdvice } from "../managed-settings.js";
+import { boundedErrorText, growingTextMasked, knownValueStream, maskExternalText, sanitizedTerminalText, shapesAcrossHidden } from "../../environment-variable-name.js";
+import { externalTextWithCount } from "../external-text.js";
+import { readsLikeOrdinaryText } from "../../readable-value.js";
+
+/** Whether the value of an environment variable is hidden in live text as an exact value (see {@link readsLikeOrdinaryText}); one saved by Omega always is. */
+export function isSafeForLiveTerminalMasking(value: string): boolean {
+  return value.trim().length >= 12 && !readsLikeOrdinaryText(value);
+}
+
+/** {@link safeTuiText} for a line that names what a tool runs: a hidden value ends where the shell ends the word. */
+export function safeToolLineText(value: string): string {
+  return safeTuiTextDetailed(value, redactToolLineText).text;
+}
+
+type ShapeRule = (text: string) => string;

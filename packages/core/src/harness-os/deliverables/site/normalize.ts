@@ -11,6 +11,7 @@
  * so the content hash (`./content-id.ts`) is stable and the rendered HTML is reproducible.
  */
 
+import { capped, factsTitle, normalizeFacts, type DeliverableFactsInput } from "../facts.js";
 import { SITE_SPEC_VERSION } from "./types.js";
 import type {
   SiteFeature,
@@ -34,14 +35,16 @@ export const MAX_FEATURES = 9;
 export const MAX_GALLERY_ITEMS = 12;
 export const MAX_TEXT_BLOCKS = 8;
 export const MAX_FOOTER_COLUMNS = 4;
+const MAX_HIGHLIGHTS = 4;
+const MAX_NAV_ITEMS = 6;
 
 /** Extra context threaded through normalization (input brief, generator identity) for metadata. */
 export interface NormalizeSiteContext {
-  readonly input?: { readonly prompt?: string; readonly preset?: SitePalettePreset; readonly mode?: SiteThemeMode };
+  readonly input?: { readonly prompt?: string; readonly preset?: SitePalettePreset; readonly mode?: SiteThemeMode } & DeliverableFactsInput;
   readonly generator?: string;
 }
 
-/** Stable DOM id for a section — shared by the renderer (anchors) and nav derivation so they always agree. */
+/** The DOM id of a section without a name of its own, unless a link names it (`./links.ts`); the derived nav links to it. */
 export function sectionDomId(pageIndex: number, sectionIndex: number): string {
   return `sec-${pageIndex}-${sectionIndex}`;
 }
@@ -56,18 +59,21 @@ export function normalizeSiteSpec(raw: unknown, ctx: NormalizeSiteContext = {}):
   const mode = normalizeMode(obj.theme, ctx.input?.mode);
   const theme = resolveSiteTheme(preset, mode);
 
-  const pages = normalizePages(obj, name, tagline);
-  const nav = normalizeNav(obj.nav, pages);
+  const cut: string[] = [];
+  const pages = normalizePages(obj, name, tagline, cut);
+  const nav = normalizeNav(obj.nav, pages, cut);
 
   const metadata = buildMetadata(ctx, obj);
+  const facts = normalizeFacts(obj, ctx.input, cut);
   return {
     version: SITE_SPEC_VERSION,
-    name,
+    name: factsTitle(name, facts),
     ...(tagline !== undefined ? { tagline } : {}),
     theme,
     nav,
     pages,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
@@ -88,12 +94,12 @@ function normalizeMode(themeRaw: unknown, fallback?: SiteThemeMode): SiteThemeMo
 
 // --- pages + sections -------------------------------------------------------
 
-function normalizePages(obj: Record<string, unknown>, name: string, tagline: string | undefined): SitePage[] {
+function normalizePages(obj: Record<string, unknown>, name: string, tagline: string | undefined, cut: string[]): SitePage[] {
   const rawPages = Array.isArray(obj.pages) ? obj.pages : undefined;
   // Tolerate a flattened site where sections sit at the top level (no `pages` wrapper).
   const source: unknown[] =
     rawPages !== undefined && rawPages.length > 0
-      ? rawPages.slice(0, MAX_PAGES)
+      ? capped(rawPages, MAX_PAGES, "pages", cut)
       : [{ path: "/", sections: Array.isArray(obj.sections) ? obj.sections : [] }];
 
   const pages: SitePage[] = source.map((p, index) => {
@@ -103,7 +109,8 @@ function normalizePages(obj: Record<string, unknown>, name: string, tagline: str
       pageIndex: index,
       siteName: name,
       tagline,
-      isHome: index === 0
+      isHome: index === 0,
+      cut
     });
     const title = optStr(rec.title);
     return { path, ...(title !== undefined ? { title } : {}), sections };
@@ -113,7 +120,7 @@ function normalizePages(obj: Record<string, unknown>, name: string, tagline: str
   if (pages.length === 0 || pages[0]!.path !== "/") {
     pages.unshift({
       path: "/",
-      sections: normalizeSections([], { pageIndex: 0, siteName: name, tagline, isHome: true })
+      sections: normalizeSections([], { pageIndex: 0, siteName: name, tagline, isHome: true, cut })
     });
   }
   return pages;
@@ -124,27 +131,32 @@ interface SectionCtx {
   readonly siteName: string;
   readonly tagline: string | undefined;
   readonly isHome: boolean;
+  readonly cut: string[];
 }
 
 function normalizeSections(rawSections: unknown[], ctx: SectionCtx): SiteSection[] {
-  const coerced: SiteSection[] = [];
-  for (const raw of rawSections.slice(0, MAX_SECTIONS_PER_PAGE)) {
-    const section = coerceSection(raw);
-    // Footers are hoisted to the end below; drop mid-body footers so there is exactly one.
-    if (section !== undefined && section.kind !== "footer") coerced.push(section);
-  }
+  const all = rawSections.map((raw) => withName(coerceSection(raw, ctx.cut), raw)).filter((s): s is SiteSection => s !== undefined);
+  // Footers are hoisted to the end below; drop mid-body footers so there is exactly one.
+  const body: SiteSection[] = all.filter((section) => section.kind !== "footer");
+  const coerced = capped(body, MAX_SECTIONS_PER_PAGE, "sections of a page", ctx.cut);
 
-  // The home page opens with a hero; inject a plausible one when the model omitted it.
+  // The home page opens with a hero; one is made from the name and the tagline when the model omitted it.
   if (ctx.isHome && (coerced.length === 0 || coerced[0]!.kind !== "hero")) {
     coerced.unshift(defaultHero(ctx.siteName, ctx.tagline));
   }
   // Every page closes with a footer (use the one the model gave, else a sensible default).
-  const modelFooter = rawSections.map(coerceSection).find((s): s is Extract<SiteSection, { kind: "footer" }> => s?.kind === "footer");
+  const modelFooter = all.find((s): s is Extract<SiteSection, { kind: "footer" }> => s.kind === "footer");
   coerced.push(modelFooter ?? defaultFooter(ctx.siteName, ctx.tagline));
   return coerced;
 }
 
-function coerceSection(raw: unknown): SiteSection | undefined {
+/** A section keeps the name that the model gave it, so the links to that name find it. */
+function withName(section: SiteSection | undefined, raw: unknown): SiteSection | undefined {
+  const id = isRecord(raw) ? optStr(raw.id) ?? optStr(raw.anchor) : undefined;
+  return section === undefined || id === undefined ? section : { ...section, id };
+}
+
+function coerceSection(raw: unknown, cut: string[]): SiteSection | undefined {
   if (!isRecord(raw)) return undefined;
   const kind = inferKind(raw);
   switch (kind) {
@@ -156,10 +168,10 @@ function coerceSection(raw: unknown): SiteSection | undefined {
         ...opt("subhead", optStr(raw.subhead) ?? optStr(raw.subtitle) ?? optStr(raw.description)),
         ...opt("primaryCta", coerceLink(raw.primaryCta ?? raw.cta)),
         ...opt("secondaryCta", coerceLink(raw.secondaryCta)),
-        ...opt("highlights", coerceStringList(raw.highlights ?? raw.chips, 4))
+        ...opt("highlights", coerceStringList(raw.highlights ?? raw.chips, MAX_HIGHLIGHTS, "highlights of the first section", cut))
       };
     case "features": {
-      const features = coerceFeatures(raw.features ?? raw.items ?? raw.cards);
+      const features = coerceFeatures(raw.features ?? raw.items ?? raw.cards, cut);
       return {
         kind: "features",
         ...opt("eyebrow", optStr(raw.eyebrow)),
@@ -176,7 +188,7 @@ function coerceSection(raw: unknown): SiteSection | undefined {
         ...opt("cta", coerceLink(raw.cta ?? raw.primaryCta ?? raw.button))
       };
     case "gallery": {
-      const items = coerceGallery(raw.items ?? raw.images ?? raw.tiles ?? raw.gallery);
+      const items = coerceGallery(raw.items ?? raw.images ?? raw.tiles ?? raw.gallery, cut);
       return {
         kind: "gallery",
         ...opt("eyebrow", optStr(raw.eyebrow)),
@@ -186,14 +198,14 @@ function coerceSection(raw: unknown): SiteSection | undefined {
       };
     }
     case "footer":
-      return coerceFooter(raw);
+      return coerceFooter(raw, cut);
     case "text":
     default:
       return {
         kind: "text",
         ...opt("eyebrow", optStr(raw.eyebrow)),
         ...opt("title", optStr(raw.title) ?? optStr(raw.heading)),
-        blocks: coerceTextBlocks(raw.blocks ?? raw.body ?? raw.paragraphs ?? raw.content)
+        blocks: coerceTextBlocks(raw.blocks ?? raw.body ?? raw.paragraphs ?? raw.content, cut)
       };
   }
 }
@@ -213,7 +225,7 @@ function inferKind(raw: Record<string, unknown>): SiteSection["kind"] {
   return "text";
 }
 
-function coerceFeatures(raw: unknown): SiteFeature[] {
+function coerceFeatures(raw: unknown, cut: string[]): SiteFeature[] {
   const arr = Array.isArray(raw) ? raw : [];
   const out = arr
     .map((f): SiteFeature | undefined => {
@@ -226,27 +238,23 @@ function coerceFeatures(raw: unknown): SiteFeature[] {
         ...opt("icon", optStr(rec.icon) ?? optStr(rec.emoji))
       };
     })
-    .filter((f): f is SiteFeature => f !== undefined)
-    .slice(0, MAX_FEATURES);
-  // A features section with no cards is meaningless — seed one so the layout is never blank.
-  return out.length > 0 ? out : [{ title: "Made with care", description: "A detail worth mentioning." }];
+    .filter((f): f is SiteFeature => f !== undefined);
+  return capped(out, MAX_FEATURES, "cards of a feature section", cut);
 }
 
-function coerceGallery(raw: unknown): SiteGalleryItem[] {
+function coerceGallery(raw: unknown, cut: string[]): SiteGalleryItem[] {
   const arr = Array.isArray(raw) ? raw : [];
-  const out = arr
-    .map((g): SiteGalleryItem => {
-      const rec = isRecord(g) ? g : { title: typeof g === "string" ? g : undefined };
-      return {
-        ...opt("title", optStr(rec.title) ?? optStr(rec.name) ?? optStr(rec.label)),
-        ...opt("caption", optStr(rec.caption) ?? optStr(rec.description))
-      };
-    })
-    .slice(0, MAX_GALLERY_ITEMS);
-  return out.length > 0 ? out : [{ title: "Gallery" }];
+  const out = arr.map((g): SiteGalleryItem => {
+    const rec = isRecord(g) ? g : { title: typeof g === "string" ? g : undefined };
+    return {
+      ...opt("title", optStr(rec.title) ?? optStr(rec.name) ?? optStr(rec.label)),
+      ...opt("caption", optStr(rec.caption) ?? optStr(rec.description))
+    };
+  });
+  return out.length > 0 ? capped(out, MAX_GALLERY_ITEMS, "gallery tiles", cut) : [{ title: "Gallery" }];
 }
 
-function coerceTextBlocks(raw: unknown): SiteTextBlock[] {
+function coerceTextBlocks(raw: unknown, cut: string[]): SiteTextBlock[] {
   if (typeof raw === "string") return [{ body: raw }];
   const arr = Array.isArray(raw) ? raw : [];
   const out = arr
@@ -257,12 +265,11 @@ function coerceTextBlocks(raw: unknown): SiteTextBlock[] {
       if (body === undefined) return undefined;
       return { ...opt("heading", optStr(rec.heading) ?? optStr(rec.title)), body };
     })
-    .filter((b): b is SiteTextBlock => b !== undefined)
-    .slice(0, MAX_TEXT_BLOCKS);
-  return out.length > 0 ? out : [{ body: "" }];
+    .filter((b): b is SiteTextBlock => b !== undefined);
+  return out.length > 0 ? capped(out, MAX_TEXT_BLOCKS, "text blocks of a section", cut) : [{ body: "" }];
 }
 
-function coerceFooter(raw: Record<string, unknown>): Extract<SiteSection, { kind: "footer" }> {
+function coerceFooter(raw: Record<string, unknown>, cut: string[]): Extract<SiteSection, { kind: "footer" }> {
   const columns = (Array.isArray(raw.columns) ? raw.columns : [])
     .map((c): SiteFooterColumn | undefined => {
       const rec = isRecord(c) ? c : {};
@@ -270,13 +277,12 @@ function coerceFooter(raw: Record<string, unknown>): Extract<SiteSection, { kind
       if (links.length === 0) return undefined;
       return { ...opt("heading", optStr(rec.heading) ?? optStr(rec.title)), links };
     })
-    .filter((c): c is SiteFooterColumn => c !== undefined)
-    .slice(0, MAX_FOOTER_COLUMNS);
+    .filter((c): c is SiteFooterColumn => c !== undefined);
   return {
     kind: "footer",
     ...opt("brand", optStr(raw.brand) ?? optStr(raw.name)),
     ...opt("tagline", optStr(raw.tagline) ?? optStr(raw.description)),
-    ...(columns.length > 0 ? { columns } : {}),
+    ...(columns.length > 0 ? { columns: capped(columns, MAX_FOOTER_COLUMNS, "footer columns", cut) } : {}),
     ...opt("copyright", optStr(raw.copyright))
   };
 }
@@ -302,18 +308,18 @@ function defaultFooter(name: string, tagline: string | undefined): Extract<SiteS
 
 // --- nav --------------------------------------------------------------------
 
-function normalizeNav(raw: unknown, pages: SitePage[]): SiteNavItem[] {
+function normalizeNav(raw: unknown, pages: SitePage[], cut: string[]): SiteNavItem[] {
   const provided = coerceLinks(raw)
     .filter((l): l is SiteNavItem => l.href !== undefined && l.href.length > 0)
     .map((l) => ({ label: l.label, href: l.href! }));
-  if (provided.length > 0) return provided.slice(0, 6);
+  if (provided.length > 0) return capped(provided, MAX_NAV_ITEMS, "links of the navigation", cut);
   return deriveNav(pages);
 }
 
 /** Build a nav bar when the model omitted one: page routes for a multi-page site, anchors for a single page. */
 function deriveNav(pages: SitePage[]): SiteNavItem[] {
   if (pages.length > 1) {
-    return pages.slice(0, 6).map((p) => ({ label: p.title ?? prettifyPath(p.path), href: `#${p.path}` }));
+    return pages.slice(0, MAX_NAV_ITEMS).map((p) => ({ label: p.title ?? prettifyPath(p.path), href: `#${p.path}` }));
   }
   const home = pages[0]!;
   const items: SiteNavItem[] = [];
@@ -322,7 +328,7 @@ function deriveNav(pages: SitePage[]): SiteNavItem[] {
     const label = navLabelFor(section);
     if (label !== undefined) items.push({ label, href: `#${sectionDomId(0, index)}` });
   });
-  return items.slice(0, 6);
+  return items.slice(0, MAX_NAV_ITEMS);
 }
 
 function navLabelFor(section: SiteSection): string | undefined {
@@ -355,10 +361,10 @@ function coerceLinks(raw: unknown): SiteLink[] {
   return arr.map(coerceLink).filter((l): l is SiteLink => l !== undefined);
 }
 
-function coerceStringList(raw: unknown, max: number): readonly string[] | undefined {
+function coerceStringList(raw: unknown, max: number, what: string, cut: string[]): readonly string[] | undefined {
   const arr = Array.isArray(raw) ? raw : [];
-  const out = arr.map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length > 0).slice(0, max);
-  return out.length > 0 ? out : undefined;
+  const out = arr.map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length > 0);
+  return out.length > 0 ? capped(out, max, what, cut) : undefined;
 }
 
 function buildMetadata(ctx: NormalizeSiteContext, obj: Record<string, unknown>): SiteSpec["metadata"] {

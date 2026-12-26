@@ -104,7 +104,7 @@ export async function benchOfficialCampaignCommand(
       ? await prepareTerminalBenchOfficialCampaignExecution(campaignArgs)
       : undefined;
     const env = dependencies.env ?? process.env;
-    const store = dependencies.store ?? new OmegaConnectStore({ env });
+    const store = dependencies.store ?? keyStoreFor("openai", env);
     const loadedBinding = requireOpenAiOauthBinding(await store.load());
     binding = loadedBinding;
 
@@ -296,3 +296,4 @@ function renderCampaignExecution(value: Record<string, unknown>, json: boolean):
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves

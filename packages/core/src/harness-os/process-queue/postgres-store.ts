@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { WorkQueueError } from "./errors.js";
-import { isWorkQueueEvent, type WorkQueueEvent } from "./events.js";
+import { isWorkQueueEvent, type WorkQueueLogEvent } from "./events.js";
 import type { WorkQueueAppendIfCurrentResult, WorkQueueEventStore } from "./types.js";
 import { PostgresQueryTimeoutError, runPsqlStatement } from "../runtime/psql-bridge.js";
 
@@ -33,6 +33,8 @@ export interface WorkQueuePostgresEventStoreOptions {
   readonly table?: string;
   /** `psql` binary path/name. Defaults to `psql`. */
   readonly psqlCommand?: string;
+  /** Logical shard stream filtered within the shared event table. */
+  readonly streamId?: string;
   /**
    * How long the default client waits for one statement. The queue's caller waits that long, so a
    * stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`.
@@ -59,20 +61,23 @@ export function createWorkQueuePostgresEventStore(
 class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   private readonly client: WorkQueuePostgresQueryClient;
   private readonly tableRef: string;
+  private readonly streamId: string;
   /**
    * Present only on the default client, which returns the one-line answer of a `WITH … INSERT` statement.
    * An injected client keeps the two-statement path (`loadAfter` then `append`): it may return rows only
    * for statements that start with `SELECT`.
    */
-  readonly appendIfCurrent?: (event: WorkQueueEvent, expectedLastSeq: number) => WorkQueueAppendIfCurrentResult;
+  readonly appendIfCurrent?: (event: WorkQueueLogEvent, expectedLastSeq: number) => WorkQueueAppendIfCurrentResult;
 
   private constructor(input: {
     readonly client: WorkQueuePostgresQueryClient;
     readonly tableRef: string;
+    readonly streamId: string;
     readonly singleRoundTrip: boolean;
   }) {
     this.client = input.client;
     this.tableRef = input.tableRef;
+    this.streamId = input.streamId;
     if (input.singleRoundTrip) {
       this.appendIfCurrent = (event, expectedLastSeq) => this.appendIfNoNewer(event, expectedLastSeq);
     }
@@ -81,6 +86,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   static open(options: WorkQueuePostgresEventStoreOptions): WorkQueuePostgresEventStore {
     const schema = postgresIdent(options.schema ?? "public", "schema");
     const table = postgresIdent(options.table ?? "omega_work_queue_events", "table");
+    const streamId = requireNonEmptyText(options.streamId ?? "default", "streamId");
     const client = options.client ?? new PsqlWorkQueueClient({
       connectionString: requireNonEmptyText(options.connectionString ?? "", "connectionString"),
       command: options.psqlCommand ?? "psql",
@@ -91,28 +97,29 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
     const store = new WorkQueuePostgresEventStore({
       client,
       tableRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(table)}`,
+      streamId,
       singleRoundTrip: options.client === undefined
     });
     store.setup();
     return store;
   }
 
-  load(): readonly WorkQueueEvent[] {
-    const sql = `SELECT payload_json::text AS payload_json FROM ${this.tableRef} ORDER BY event_seq ASC`;
+  load(): readonly WorkQueueLogEvent[] {
+    const sql = `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE stream_id = $1 ORDER BY event_seq ASC`;
     // The start-up read of the whole log can be large, so the default client gives it at least the
     // bridge's 60 s instead of the per-operation `queryTimeoutMs`.
-    return this.parse(this.client instanceof PsqlWorkQueueClient ? this.client.query(sql, [], WHOLE_LOG_READ_TIMEOUT_MS) : this.client.query(sql));
+    return this.parse(this.client instanceof PsqlWorkQueueClient ? this.client.query(sql, [this.streamId], WHOLE_LOG_READ_TIMEOUT_MS) : this.client.query(sql, [this.streamId]));
   }
 
-  loadAfter(seq: number): readonly WorkQueueEvent[] {
+  loadAfter(seq: number): readonly WorkQueueLogEvent[] {
     return this.parse(this.client.query(
-      `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE event_seq > $1 ORDER BY event_seq ASC`,
-      [seq]
+      `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq > $2 ORDER BY event_seq ASC`,
+      [this.streamId, seq]
     ));
   }
 
-  private parse(rows: readonly Record<string, unknown>[]): readonly WorkQueueEvent[] {
-    const events: WorkQueueEvent[] = [];
+  private parse(rows: readonly Record<string, unknown>[]): readonly WorkQueueLogEvent[] {
+    const events: WorkQueueLogEvent[] = [];
     for (const [index, row] of rows.entries()) {
       const raw = String(row["payload_json"] ?? "");
       let parsed: unknown;
@@ -126,18 +133,45 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
     return events;
   }
 
-  private checked(parsed: unknown, index: number): WorkQueueEvent {
+  private checked(parsed: unknown, index: number): WorkQueueLogEvent {
     if (!isWorkQueueEvent(parsed)) {
       throw this.corrupt(index, "payload is not a well-formed WorkQueueEvent");
     }
     return parsed;
   }
 
-  append(event: WorkQueueEvent): void {
+  append(event: WorkQueueLogEvent): void {
+    this.appendBatch([event]);
+  }
+
+  appendBatch(events: readonly WorkQueueLogEvent[]): void {
+    if (events.length === 0) return;
+    const params: unknown[] = [];
+    const values = events.map((event) => {
+      const offset = params.length;
+      params.push(...insertParams(event, this.streamId));
+      return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
+    });
     try {
-      this.client.query(`INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES (${INSERT_VALUES})`, insertParams(event));
+      // One statement: it is atomic by itself, and a client that prepares statements refuses several in one query.
+      this.client.query(`INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}`, params);
     } catch (error) {
-      throw this.conflictOr(error, event);
+      throw this.conflictOr(error, events[0]!);
+    }
+  }
+
+  replace(events: readonly WorkQueueLogEvent[]): void {
+    const params: unknown[] = [this.streamId, events[0]?.seq ?? Number.MAX_SAFE_INTEGER];
+    const values = events.map((event) => {
+      const offset = params.length;
+      params.push(...insertParams(event, this.streamId));
+      return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
+    });
+    const drop = `DELETE FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq < $2`;
+    try {
+      this.client.query(values.length === 0 ? drop : `WITH dropped AS (${drop}) INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}`, params);
+    } catch (error) {
+      throw events[0] === undefined ? error : this.conflictOr(error, events[0]);
     }
   }
 
@@ -147,14 +181,15 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
    * part of a statement reads one snapshot, so two writers can both see no newer event; the second insert
    * then hits the primary key and this throws `append_conflict`, as `append` does.
    */
-  private appendIfNoNewer(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult {
-    const params = [...insertParams(event), expectedLastSeq];
+  private appendIfNoNewer(event: WorkQueueLogEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult {
+    const params = [...insertParams(event, this.streamId), this.streamId, expectedLastSeq];
+    const streamParam = `$${params.length - 1}`;
     const after = `$${params.length}`;
     let rows: readonly Record<string, unknown>[];
     try {
       rows = this.client.query(
         `WITH newer AS (
-           SELECT event_seq, payload_json FROM ${this.tableRef} WHERE event_seq > ${after}
+           SELECT event_seq, payload_json FROM ${this.tableRef} WHERE stream_id = ${streamParam} AND event_seq > ${after}
          ), inserted AS (
            INSERT INTO ${this.tableRef} (${INSERT_COLUMNS})
            SELECT ${INSERT_VALUES} WHERE NOT EXISTS (SELECT 1 FROM newer)
@@ -190,7 +225,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
     return { appended: false, newer: newer.map((value, index) => this.checked(value, index)) };
   }
 
-  private conflictOr(error: unknown, event: WorkQueueEvent): unknown {
+  private conflictOr(error: unknown, event: WorkQueueLogEvent): unknown {
     if (/duplicate key value violates unique constraint/i.test(error instanceof Error ? error.message : String(error))) {
       return new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
     }
@@ -211,7 +246,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
       SELECT pg_advisory_xact_lock(hashtext('${this.tableRef.replace(/'/g, "''")}'));
       CREATE SCHEMA IF NOT EXISTS ${schema};
       CREATE TABLE IF NOT EXISTS ${this.tableRef} (
-        event_seq BIGINT PRIMARY KEY,
+        event_seq BIGINT NOT NULL,
         event_type TEXT NOT NULL,
         event_at DOUBLE PRECISION NOT NULL,
         item_id TEXT NOT NULL,
@@ -225,8 +260,34 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
         lease_id TEXT,
         reason TEXT,
         error TEXT,
-        payload_json JSONB NOT NULL
+        payload_json JSONB NOT NULL,
+        stream_id TEXT NOT NULL DEFAULT 'default',
+        PRIMARY KEY (stream_id, event_seq)
       );
+      ALTER TABLE ${this.tableRef} ADD COLUMN IF NOT EXISTS stream_id TEXT NOT NULL DEFAULT 'default';
+      DO $$
+      DECLARE old_primary_key TEXT;
+      BEGIN
+        SELECT c.conname INTO old_primary_key
+        FROM pg_constraint c
+        WHERE c.conrelid = '${this.tableRef}'::regclass
+          AND c.contype = 'p'
+          AND pg_get_constraintdef(c.oid) <> 'PRIMARY KEY (stream_id, event_seq)'
+        LIMIT 1;
+        IF old_primary_key IS NOT NULL THEN
+          EXECUTE format('ALTER TABLE ${this.tableRef} DROP CONSTRAINT %I', old_primary_key);
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_constraint c
+          WHERE c.conrelid = '${this.tableRef}'::regclass
+            AND c.contype = 'p'
+            AND pg_get_constraintdef(c.oid) = 'PRIMARY KEY (stream_id, event_seq)'
+        ) THEN
+          ALTER TABLE ${this.tableRef} ADD PRIMARY KEY (stream_id, event_seq);
+        END IF;
+      END $$;
+      CREATE INDEX IF NOT EXISTS ${this.indexName("stream")} ON ${this.tableRef}(stream_id);
       CREATE INDEX IF NOT EXISTS ${this.indexName("type")} ON ${this.tableRef}(event_type);
       CREATE INDEX IF NOT EXISTS ${this.indexName("at")} ON ${this.tableRef}(event_at);
       CREATE INDEX IF NOT EXISTS ${this.indexName("item")} ON ${this.tableRef}(item_id);
@@ -273,27 +334,30 @@ const INSERT_COLUMNS = [
   "lease_id",
   "reason",
   "error",
-  "payload_json"
+  "payload_json",
+  "stream_id"
 ].join(", ");
-const INSERT_VALUES = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb";
+const INSERT_VALUES = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16";
 
-function insertParams(event: WorkQueueEvent): unknown[] {
+function insertParams(event: WorkQueueLogEvent, streamId: string): unknown[] {
+  const item = event.type === "checkpoint" ? event.items[0] : event.item;
   return [
     event.seq,
     event.type,
     event.at,
-    event.itemId,
-    event.item.state,
-    event.item.idempotencyKey,
-    event.item.kind,
-    ownField(event.item, "tenantId") ?? null,
-    ownField(event.item, "processId") ?? null,
-    event.item.priority,
-    event.workerId ?? null,
-    event.leaseId ?? null,
-    event.reason ?? null,
-    event.error ?? null,
-    JSON.stringify(event)
+    event.type === "checkpoint" ? "" : event.itemId,
+    item?.state ?? "checkpoint",
+    item?.idempotencyKey ?? "",
+    item?.kind ?? "",
+    item === undefined ? null : ownField(item, "tenantId") ?? null,
+    item === undefined ? null : ownField(item, "processId") ?? null,
+    item?.priority ?? "low",
+    event.type === "checkpoint" ? null : event.workerId ?? null,
+    event.type === "checkpoint" ? null : event.leaseId ?? null,
+    event.type === "checkpoint" ? null : event.reason ?? null,
+    event.type === "checkpoint" ? null : event.error ?? null,
+    wellFormedJson(event),
+    streamId
   ];
 }
 
@@ -396,3 +460,4 @@ function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 import { ownField } from "../../own-fields.js";
+import { wellFormedJson } from "../../well-formed-json.js";

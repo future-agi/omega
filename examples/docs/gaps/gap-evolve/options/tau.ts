@@ -12,7 +12,7 @@ const RESULTS = fileURLToPath(new URL("../fixtures/tau-retail/", import.meta.url
 
 export async function main() {
   const manifest = createTauBenchReferenceRunManifest({ // (1)
-    domains: ["airline"], agentLlm: "openai/gpt-4o-mini", userLlm: "openai/gpt-4o-mini",
+    domains: ["airline"], agentLlm: "openai/gpt-6-luna", userLlm: "openai/gpt-6-luna",
     numTrials: 2, maxConcurrency: 4, seed: 7, taskIds: ["t-1", "t-2"], saveToPrefix: "nightly"
   });
   const command = manifest.commands[0]!.command.join(" ");

@@ -41,7 +41,7 @@ export interface ReplayExpectation {
   readonly stream?: boolean;
   /** The tool names offered to the model, in order. `[]` means none. */
   readonly tools?: readonly string[];
-  /** The system prompt (Responses `instructions`, Anthropic `system`, Chat Completions system turns). */
+  /** The system prompt (Responses `instructions` or the first `developer` messages, Anthropic `system`, Chat Completions system turns). */
   readonly system?: string;
   /** Each string must appear in some user message. */
   readonly userIncludes?: readonly string[];
@@ -205,12 +205,12 @@ export function viewRequest(url: string, body: Readonly<Record<string, unknown>>
   const messages: { role: string; text: string }[] = [];
   const toolResults: { callId: string; output: string }[] = [];
   if (path.endsWith("/responses")) {
-    for (const item of list(body.input)) {
+    for (const item of responsesPrompt(url, body).input) {
       if (item.type === "function_call_output") toolResults.push({ callId: String(item.call_id), output: text(item.output) });
       else if (typeof item.role === "string") messages.push({ role: item.role, text: text(item.content) });
     }
     const tools = list(body.tools).map((tool) => String(tool.name));
-    return { wire: "responses", ...base, system: text(body.instructions), tools, messages, toolResults };
+    return { wire: "responses", ...base, system: responsesPrompt(url, body).system, tools, messages, toolResults };
   }
   if (path.endsWith("/chat/completions")) {
     const system: string[] = [];
@@ -406,3 +406,22 @@ export async function withReplay<T>(
   handle.assertDone();
   return { result, requests: handle.requests };
 }
+
+/**
+ * The system prompt of a Responses request and the rest of its input. GPT-6.2 and later get the system prompt as the
+ * developer messages at the start of `input`, and a fixed sentence as `instructions`.
+ */
+function responsesPrompt(url: string, body: Readonly<Record<string, unknown>>): { readonly system: string; readonly input: readonly Record<string, unknown>[] } {
+  const input = list(body.input);
+  const system = text(body.instructions);
+  const promptInInput = defaultCacheSystemInInput(url.slice(0, url.lastIndexOf("/responses")), String(body.model ?? ""));
+  // With `cacheSystemInInput: true` a chained request carries only what is new: its system prompt is in an earlier one.
+  if (!promptInInput || system !== SYSTEM_IN_INPUT_INSTRUCTIONS || body.previous_response_id !== undefined) return { system, input };
+  const start = input.findIndex((item) => item.role !== "developer");
+  const prompt = start === -1 ? input : input.slice(0, start);
+  if (prompt.length === 0) return { system, input };
+  return { system: prompt.map((item) => text(item.content)).join("\n\n"), input: input.slice(prompt.length) };
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { defaultCacheSystemInInput, SYSTEM_IN_INPUT_INSTRUCTIONS } from "../openai-responses-state.js";

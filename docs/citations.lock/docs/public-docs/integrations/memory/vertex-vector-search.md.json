@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/vertex-vector-search.md": {
-      "packages/core/src/memory-vertex-vector-search-client.ts:52-105": [{ "text": "export interface VertexVectorSearchFetchTransportOptions {", "sha": "9b85d0715b29" }],
+      "packages/core/src/memory-vertex-vector-search-client.ts:52-105": [{ "text": "export interface VertexVectorSearchFetchTransportOptions {", "sha": "4f46fa54f34b" }],
       "packages/core/src/memory-vertex-vector-search.live.test.ts:43-73": [{ "text": "const INDEX = process.env.OMEGA_TEST_VVS_INDEX;", "sha": "5d13ffd76a24" }],
       "packages/core/src/memory-vertex-vector-search.ts:100-137": [{ "text": "export interface VertexVectorSearchStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "a3845565a528" }],
       "packages/core/src/memory-vertex-vector-search.ts:146-148": [{ "text": "export function vertexVectorSearchDatapointId(prefix: string, kind: \"record\" | \"vector\" | \"manifest\", key: string): string {", "sha": "341cd6aa65fa" }],
@@ -24,13 +24,13 @@
       "packages/core/src/memory-vertex-vector-search.ts:524-544": [{ "text": "private async annCandidates(queryEmbedding: readonly number[], request: MemoryVectorSearchRequest): Promise<VertexDatapoint[]> {", "sha": "43212c941095" }],
       "packages/core/src/memory-vertex-vector-search.ts:578-584": [{ "text": "function deriveControlBaseUrl(indexName: string): string {", "sha": "38591b44d8d8" }],
       "packages/core/src/memory-vertex-vector-search.ts:87-98": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "0e0523b56e25" }],
-      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],
+      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "3dac3890c75c" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
-      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
-      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:1057-1060": [{ "text": "* Admit only records of these kinds (a record with no kind is then excluded). When omitted or", "sha": "7f7af2e3ae1c" }],
+      "packages/memory/src/types.ts:1098-1101": [{ "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }, { "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }]
     }
   }
 }

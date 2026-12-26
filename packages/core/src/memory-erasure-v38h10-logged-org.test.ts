@@ -11,6 +11,7 @@ import {
   type MemoryTenancy,
 } from "@omega/memory";
 import { SqliteMemoryStore } from "./sqlite.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // v3.8 writer H10 (#19183), fi-security H9 ruling 3 (FISEC-H9-RULINGS-1-3): the entries a store logs carry the organization of the record they
 // log, stamped store-side at log time and held beside the entry (a file store's document key `loggedEntryOrgs`, SqliteMemoryStore's `logged_org`
@@ -63,6 +64,7 @@ for (const kind of ["file", "sqlite"] as const)
     describe(`H10 ruling 3 ${kind} ${tenancy}: the restored same-owner record's own earlier entries`, () => {
       for (const shape of ["stamped", "legacy"] as const) {
         it(`h10 r3 ${shape === "stamped" ? "RED stamped log: the erase redacts the record's own earlier entries (count > 0)" : "control legacy log (known limit, fi-sec f3235d83 #3): nothing redacted, the foreign delete audit entry byte for byte"}`, async () => {
+          if (shape !== "stamped") restoreEntriesHoldTheBundle();
           const dir = await mkdtemp(path.join(tmpdir(), "omega-h10-logged-org-"));
           const file = path.join(dir, kind === "sqlite" ? "memory.db" : "memory.json");
           const make = async () =>

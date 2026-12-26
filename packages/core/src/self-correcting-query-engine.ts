@@ -213,7 +213,7 @@ function contentText(content: unknown): string {
 }
 
 function cut(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text;
+  return text.length > max ? textStart(text, max) : text;
 }
 
 interface Settings {
@@ -501,3 +501,4 @@ export function createSelfCorrectingQueryEngine(options: SelfCorrectingQueryEngi
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

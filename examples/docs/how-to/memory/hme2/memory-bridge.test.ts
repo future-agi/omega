@@ -13,7 +13,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { call } from "./memory-bridge-check.ts";
 import { DEMO_CALLERS, bearerTokens, createMemoryServer, main, readJson, scopeFor } from "./memory-bridge.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RULE = "Acme refunds purchases within 30 days.";
 
 async function listen(store: MemoryStore): Promise<{ server: Server; base: string }> {

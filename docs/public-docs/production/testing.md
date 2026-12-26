@@ -31,7 +31,7 @@ A keyless test replaces the model with a stand-in you control, then asserts what
 
 ## Smallest working example
 
-The code under test is an agent with one tool. It names `openai:gpt-4o-mini` and knows nothing about tests:
+The code under test is an agent with one tool. It names `openai:gpt-6-luna` and knows nothing about tests:
 
 <!-- include: examples/docs/production/testing/weather-agent.ts#L3-L25 -->
 ```ts
@@ -51,7 +51,7 @@ export const getWeather = tool({
 export const weatherAgent = agent({
   name: "Weather helper",
   instructions: "Call get_weather, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getWeather]
 });
 
@@ -71,7 +71,7 @@ import { main } from "./weather-agent.ts";
 
 test("calls get_weather for Lisbon, then answers from what it returned", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       { toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }] }, // (1)
       (request) => {
@@ -232,7 +232,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2521-2527`.
+`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2531-2537`.
 
 </details>
 
@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:881-967`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:584-621`, `packages/core/src/framework.ts:4340-4352`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1820-1827`, `packages/core/src/runtime.ts:10582`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:881-967`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:566-603`, `packages/core/src/framework.ts:4340-4352`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1793-1800`, `packages/core/src/runtime.ts:10655`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 
@@ -275,7 +275,7 @@ The agent names its model once. A test replaces what that name resolves to, and 
 
 <details><summary>Source</summary>
 
-`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2991-2995`.
+`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2992-3020`.
 
 </details>
 
@@ -292,12 +292,12 @@ import { main } from "./weather-agent.ts";
 
 test("the OpenAI request carries the tool, then the tool's result", async () => {
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", {
+    replyExchange("openai:gpt-6-luna", {
       id: "01",
       toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }]
     }), // (1)
     replyExchange(
-      "openai:gpt-4o-mini",
+      "openai:gpt-6-luna",
       { id: "02", text: "In Lisbon today it is sunny, 24 °C." },
       { toolResultIncludes: ["sunny, 24 °C"] } // (2)
     )
@@ -327,7 +327,7 @@ The same agent file runs on the real vendor with its key set, and on recorded re
 
 <details><summary>Source</summary>
 
-`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1177`, `packages/core/src/models.ts:2460`, `packages/core/src/models.ts:4617`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
+`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1159`, `packages/core/src/models.ts:2458`, `packages/core/src/models.ts:4544`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
 
 </details>
 
@@ -356,9 +356,9 @@ a tool body that throws -> failed tool result "orders database is down", then th
 an empty answer, twice -> throws OmegaFinalResponseRequiredError: The model returned no user-visible content during turn 1.
 a tool call on every turn, maxTurns 2 -> throws OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.
 a model call that throws -> throws Error: upstream returned 503
-fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-4o-mini": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.
+fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-6-luna": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.
 the vendor answers 401 -> throws Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
-the vendor answers 429 -> throws Error: Model provider openai:gpt-4o-mini failed: 429
+the vendor answers 429 -> throws Error: Model provider openai:gpt-6-luna failed: 429
 a run whose signal is already aborted -> throws AbortError: This operation was aborted
 ```
 
@@ -366,7 +366,7 @@ A failed tool result does not end the run: the model reads the error and decides
 
 <details><summary>Source</summary>
 
-The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7182`. A tool error becomes a failed result: `packages/core/src/tools.ts:941-971`.
+The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:638-661`. The allowlist refusal: `packages/core/src/runtime.ts:7217`. A tool error becomes a failed result: `packages/core/src/tools.ts:955-991`.
 
 </details>
 
@@ -378,12 +378,12 @@ A simulation plays a fixed list of user turns against an agent, all in one sessi
 ```ts
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer billing questions in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (1)
       })
     ]
@@ -431,7 +431,7 @@ In its test, the second request holds only "How long does the refund take?", and
 
 ## Test a workflow
 
-A workflow test gives each agent its own scripted model, under the id the agent names. This [workflow](../orchestration/workflows.md) sends a ticket to a triage agent on `openai:gpt-4o-mini`, then to a writer on `anthropic:claude-sonnet-4-6`, with the triage answer in the writer's input:
+A workflow test gives each agent its own scripted model, under the id the agent names. This [workflow](../orchestration/workflows.md) sends a ticket to a triage agent on `openai:gpt-6-luna`, then to a writer on `anthropic:claude-sonnet-4-6`, with the triage answer in the writer's input:
 
 <!-- include: examples/docs/production/testing/support-flow.ts#L28-L36 -->
 ```ts
@@ -460,7 +460,7 @@ const userText = (request: ModelRequest) =>
   request.messages.filter((m) => m.role === "user").map(messageToText).join("\n");
 
 test("triage runs first, and the writer is sent its class", async () => {
-  const triage = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["billing"] }); // (1)
+  const triage = scriptedModel({ id: "openai:gpt-6-luna", turns: ["billing"] }); // (1)
   const writer = scriptedModel({
     id: "anthropic:claude-sonnet-4-6",
     turns: ["Sorry for the double charge on A-100: we have refunded one of them."]
@@ -482,7 +482,7 @@ test("triage runs first, and the writer is sent its class", async () => {
 
 test("a failed model call fails the run, and the writer never runs", async () => {
   const triage = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [new Error("upstream returned 503")]
   });
   const writer = scriptedModel({ id: "anthropic:claude-sonnet-4-6", turns: ["Never sent."] });
@@ -597,7 +597,7 @@ Name a model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's k
 > A live run bills the account of the key you set. Keep `maxCalls` low.
 
 ```text title="Not run by CI"
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs
 OMEGA_LIVE_VERTEX=1 OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 ```
 
@@ -634,7 +634,7 @@ mis-cased sequence mode: throws: $.turns[0].judges[0].params.mode must be one of
 
 <details><summary>Source</summary>
 
-The scenario check is `assertSimulationScenario` (`packages/core/src/simulation.ts:415-438`). It checks each judge list with the same function as an eval suite: `packages/core/src/eval-judge-validation.ts:12-30`.
+The scenario check is `assertSimulationScenario` (`packages/core/src/simulation.ts:435-458`). It checks each judge list with the same function as an eval suite: `packages/core/src/eval-judge-validation.ts:12-30`.
 
 </details>
 

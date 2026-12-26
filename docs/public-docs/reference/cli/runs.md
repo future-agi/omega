@@ -69,6 +69,8 @@ acb752b9  waiting_approval  demo-workflow  2m ago   0      unknown
 dcb15801  done              demo           2m ago   0      unknown
 ```
 
+The Runs page of the server's Studio shows the same runs. It filters them by status and project and, under `More filters`, by when they started, agent, model and feedback. The filters are part of the page's address, so a link opens the same list.
+
 `get` prints the run's full id, status, entry and `updated <time>` on one line, then, when the server answers `GET /studio/v1/runs/<runId>/totals`, a `totals:` line with tokens, cost and call counts, and an `answer:` line with the run's output:
 
 <!-- verified-by: packages/cli/src/runs-remote.test.ts -->
@@ -281,8 +283,8 @@ For a missing run, `join`, `stream`, `cancel` and `rerun` name the run (`No run 
 
 <details><summary>Source</summary>
 
-- `packages/cli/src/runs-remote.ts:566-877`: Connection order, the verbs `create`, `cancel`, `rerun`, `join` and `stream`, their messages and exit codes.
-- `packages/cli/src/runs-remote.ts:878-1043`: `list` and `get` lines, the 50-row cut and the error exit codes.
+- `packages/cli/src/runs-remote.ts:569-880`: Connection order, the verbs `create`, `cancel`, `rerun`, `join` and `stream`, their messages and exit codes.
+- `packages/cli/src/runs-remote.ts:881-1046`: `list` and `get` lines, the 50-row cut and the error exit codes.
 - `packages/cli/src/runs-watch.ts`: `watch` events, summary and `--fail-on`.
 - `packages/cli/src/runs-command.ts`: the local-store verbs.
 

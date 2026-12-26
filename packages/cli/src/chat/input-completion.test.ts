@@ -14,10 +14,10 @@ import {
   completeMentionPathEntries,
   completeMentionPathFromEntries,
   completeSlashCommand,
-  createChatCompletionSource,
-  listMentionPathEntries
+  createChatCompletionSource
 } from "./input-completion.js";
 import { resolveFileMentions } from "./input-workflow.js";
+import { createMentionFolderLister } from "./mention-folder.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 
 function listFilesFromTree(tree: Record<string, readonly string[]>, denied: readonly string[] = []) {
@@ -649,58 +649,6 @@ describe("chat input completion", () => {
   });
 });
 
-describe("listMentionPathEntries (I4 @-mention dropdown)", () => {
-  it("classifies files vs directories from a sandbox listing", async () => {
-    const listFiles = listFilesFromTree({
-      ".": ["src", "readme.md"],
-      src: ["app.ts"]
-    });
-    await expect(listMentionPathEntries(".", listFiles)).resolves.toEqual([
-      { name: "readme.md", kind: "file" },
-      { name: "src", kind: "directory" }
-    ]);
-  });
-
-  it("drops sandbox-denied entries so the picker never surfaces a forbidden path", async () => {
-    const listFiles = listFilesFromTree(
-      { ".": [".env", "ok.ts"] },
-      [".env"] // anti-leak denied
-    );
-    await expect(listMentionPathEntries(".", listFiles)).resolves.toEqual([
-      { name: "ok.ts", kind: "file" }
-    ]);
-  });
-
-  it("propagates a throw when the directory itself is denied/missing (caller shows no menu)", async () => {
-    const listFiles = listFilesFromTree({ ".": ["a.ts"] }, ["secret"]);
-    await expect(listMentionPathEntries("secret", listFiles)).rejects.toThrow(/denied/);
-  });
-
-  it("classifies entries CONCURRENTLY (bounded), keeping sorted order, the limit and the denied filter", async () => {
-    // The per-entry probe used to run strictly one after another: up to a thousand sequential
-    // directory reads before the dropdown could appear at a repo root or inside node_modules/.
-    const names = Array.from({ length: 100 }, (_, i) => `f${String(i).padStart(3, "0")}.ts`);
-    let inFlight = 0;
-    let peak = 0;
-    const listFiles = async (dir: string): Promise<readonly string[]> => {
-      if (dir === ".") { return [...names].reverse(); }
-      inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      inFlight -= 1;
-      if (dir === "f001.ts") { throw new Error("anti-leak: denied"); }
-      throw new Error("ENOTDIR: not a directory");
-    };
-    const entries = await listMentionPathEntries(".", listFiles, 50);
-    expect(peak).toBeGreaterThan(1);
-    expect(peak).toBeLessThanOrEqual(32);
-    expect(entries).toHaveLength(50);
-    expect(entries[0]).toEqual({ name: "f000.ts", kind: "file" });
-    expect(entries[1]).toEqual({ name: "f002.ts", kind: "file" }); // f001 was denied and dropped
-    expect(entries.map((e) => e.name)).toEqual([...entries.map((e) => e.name)].sort());
-  });
-});
-
 describe("@-mention completion → submit round-trip (anti-theater, I4)", () => {
   it("leaves social handles literal while explicit missing paths still report an inclusion failure", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-mention-handle-"));
@@ -709,6 +657,29 @@ describe("@-mention completion → submit round-trip (anti-theater, I4)", () => 
       const prompt = "Originally posted by @Hardy7cc in https://github.com/pytest-dev/pytest.";
       await expect(resolveFileMentions(prompt, sandbox)).resolves.toEqual({ input: prompt, notices: [] });
 
+      // `npx -y @scope/name` names a package: no "could not include …" note, while the same words without npx still get one.
+      for (const install of [
+        "/mcp add memory npx -y @modelcontextprotocol/server-memory",
+        "run `npm i @scope/pkg` please",
+        "npm install -D typescript @types/node @scope/pkg",
+        "pnpm dlx @scope/pkg",
+      ]) {
+        await expect(resolveFileMentions(install, sandbox)).resolves.toEqual({ input: install, notices: [] });
+      }
+      // The same words in a sentence: a file that is not there is reported, or the person believes it was sent.
+      for (const [sentence, notes] of [
+        ["npm test fails, look at @src/none.ts", 1],
+        ["npm test fails, look at @src/none.ts and @src/helper", 2],
+        ["npx vitest fails, look at @src/helper", 1],
+        ["npm install fails, look at @src/helper", 1],
+        ["npm install fails look at @src/none.ts", 1],
+        ["npm install breaks in @src/helper", 1],
+        ["npx @src/none.ts", 1],
+      ] as const) {
+        expect((await resolveFileMentions(sentence, sandbox)).notices, sentence).toHaveLength(notes);
+      }
+      expect((await resolveFileMentions("read @scope/pkg", sandbox)).notices).toHaveLength(1);
+      expect((await resolveFileMentions("use npm test, then\nread @scope/pkg", sandbox)).notices).toHaveLength(1);
       const missingPath = await resolveFileMentions("inspect @src/missing.ts", sandbox);
       expect(missingPath.input).toBe("inspect @src/missing.ts");
       expect(missingPath.notices).toHaveLength(1);
@@ -727,10 +698,9 @@ describe("@-mention completion → submit round-trip (anti-theater, I4)", () => 
       writeFileSync(path.join(root, "notes.md"), "# Project notes\nthe-secret-marker-42\n");
       mkdirSync(path.join(root, "src"));
       const sandbox = new LocalSandbox(chatSandboxPolicy(root));
-      const listFiles = (relPath: string): Promise<readonly string[]> => sandbox.listFiles(relPath);
 
       // 1) The dropdown lists the dir and offers a candidate for the typed prefix `@not`.
-      const entries = await listMentionPathEntries(".", listFiles);
+      const entries = await createMentionFolderLister(sandbox, async () => new Set())(".");
       const mention = activeMentionToken("explain @not");
       expect(mention).toBeDefined();
       const [candidates] = completeMentionPathEntries(mention!, entries);

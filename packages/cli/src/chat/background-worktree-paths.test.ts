@@ -53,7 +53,7 @@ describe("background worktree paths stay in the worktree area", () => {
       expect(
         await removeBackgroundWorktree({
           workspaceRoot: repo,
-          worktree: { path: target, branch: "omega/chat/x" },
+          worktree: { path: target, branch: "omega/chat/x", baseRef: "HEAD" },
         }),
       ).toBe(false);
     }
@@ -67,7 +67,7 @@ describe("background worktree paths stay in the worktree area", () => {
       expect(
         await removeBackgroundWorktree({
           workspaceRoot: repo,
-          worktree: { path: other, branch: "omega/chat/x" },
+          worktree: { path: other, branch: "omega/chat/x", baseRef: "HEAD" },
         }),
       ).toBe(false);
       expect(existsSync(other)).toBe(true);

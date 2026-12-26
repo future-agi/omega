@@ -101,7 +101,7 @@ export function createUpstashVectorFetchClient(options: UpstashVectorFetchClient
   if (base.length === 0) {
     throw new Error("upstash-vector: a REST url is required (the UPSTASH_VECTOR_REST_URL value from the console)");
   }
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {

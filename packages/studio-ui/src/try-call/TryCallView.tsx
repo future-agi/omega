@@ -13,6 +13,7 @@
 // tab stop), Run, and after a try the two choices; "Call k of N" is one select when the step made several calls.
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import { getPrices, tryRunCall, type StudioCallTryResult, type StudioTraceModelCall } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
@@ -96,7 +97,8 @@ export function TryCallView(props: TryCallViewProps): ReactElement {
   latest.current = { close, runTry, playground };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      // A sheet over it keeps its keys: Esc is its own, and no call is sent behind it.
+      if (event.defaultPrevented || !keysReach(document.querySelector('[data-testid="try-call-title"]'))) return;
       if (event.key === "Escape") { event.preventDefault(); latest.current.close(); }
       else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !latest.current.playground) { event.preventDefault(); latest.current.runTry(); }
     };
@@ -116,16 +118,11 @@ export function TryCallView(props: TryCallViewProps): ReactElement {
     <section className="try-call" data-testid="try-call" data-node-id={nodeId} aria-label={`Try this call of ${stepName}`}>
       <header className="step-view-head">
         <button type="button" className="text-button" onClick={close} data-testid="try-call-back">← {stepName}</button>
-        <div className="try-call-mode-tabs" role="tablist" aria-label="Try call mode">
-          <button type="button" role="tab" aria-selected={!playground} className="text-button try-call-mode-tab"
-            onClick={() => setPlayground(false)} data-testid="try-call-mode-try">
-            Try call
-          </button>
-          <button type="button" role="tab" aria-selected={playground} className="text-button try-call-mode-tab"
-            onClick={() => setPlayground(true)} data-testid="try-call-mode-playground">
-            Prompt Playground
-          </button>
-        </div>
+        {/* One button to the other way to try the call: the page itself says which one is open. */}
+        <button type="button" className="text-button try-call-mode-tab" onClick={() => setPlayground(!playground)}
+          data-testid={playground ? "try-call-mode-try" : "try-call-mode-playground"}>
+          {playground ? "Try call" : "Prompt Playground"}
+        </button>
         {place !== undefined && (
           <select className="try-call-pick" aria-label="Which call of this step" value={index} onChange={(event) => props.pick(Number(event.target.value))}
             data-testid="try-call-pick">

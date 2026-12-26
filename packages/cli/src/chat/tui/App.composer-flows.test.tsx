@@ -1,9 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bindLiveChatSession } from "../session-switch.js";
+import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { applyKeymapCommand } from "./keymap.js";
 import { createMockTuiController } from "./mock-controller.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -100,6 +103,106 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
   });
 });
 
+describe("two pastes of the same size", () => {
+  const log = (name: string, lines = 12): string => Array.from({ length: lines }, (_, i) => `${name} line ${String(i).padStart(2, "0")}`).join("\n");
+  const draftOf = (frame: () => string | undefined) => composerDraft(frame() ?? "");
+  type View = ReturnType<typeof render>;
+  const send = async ({ stdin }: View, submitted: readonly string[]): Promise<void> => {
+    const before = submitted.length;
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(before + 1));
+  };
+  const paste = async ({ stdin, lastFrame }: View, text: string): Promise<void> => {
+    stdin.write(text);
+    await vi.waitFor(() => expect(draftOf(lastFrame)).toMatch(/\[pasted 12 lines(?: #\d+)? — sent in full\]$/u));
+  };
+  const mount = async (clipboard?: () => string) => {
+    const { controller, submitted } = recordingController();
+    const view = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+        {...(clipboard !== undefined ? { readClipboard: () => ({ kind: "text" as const, text: clipboard() }) } : {})} />
+    );
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    return { view, submitted };
+  };
+
+  it("sends the second paste, and ↑ gives back each line with its own text", async () => {
+    const { view, submitted } = await mount();
+    await paste(view, log("first"));
+    await send(view, submitted);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    await paste(view, log("second"));
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first"), log("second")]);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+
+    view.stdin.write(UP);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]"));
+    view.stdin.write(UP);
+    await pause(); // both lines read the same; what is sent tells them apart
+    await send(view, submitted);
+    expect(submitted[2]).toBe(log("first"));
+  });
+
+  it("keeps them apart when both come from the clipboard key", async () => {
+    let clip = log("first");
+    const { view, submitted } = await mount(() => clip);
+    for (const name of ["first", "second"]) {
+      clip = log(name);
+      await paste(view, "\u0016");
+      await send(view, submitted);
+      await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    }
+    view.stdin.write(UP);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toContain("[pasted 12 lines"));
+    view.stdin.write(UP);
+    await pause();
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first"), log("second"), log("first")]);
+  });
+
+  it("⌃⇧Z after a cleared paste and a new one brings back the first one's text", async () => {
+    const { view, submitted } = await mount();
+    await paste(view, log("first"));
+    view.stdin.write("\u0015");
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    await paste(view, log("second"));
+    for (let step = 0; step < 2; step += 1) { // both pastes show the same token: back over the second, then over the cut
+      view.stdin.write(CTRL_SHIFT_Z);
+      await pause();
+    }
+    expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]");
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first")]);
+  });
+
+  it("tells the controller which part of the line was pasted, before the line is sent", async () => {
+    const { controller, submitted } = recordingController();
+    const noted: string[][] = [];
+    controller.notePastedText = (payloads) => { noted.push([...payloads]); expect(submitted).toHaveLength(noted.length - 1); };
+    const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    view.stdin.write("why: ");
+    await pause();
+    await paste(view, log("first"));
+    await send(view, submitted);
+    expect(noted).toEqual([[log("first")]]);
+    expect(submitted).toEqual([`why: ${log("first")}`]);
+  });
+
+  it("pasting the same text again keeps the plain token", async () => {
+    const { view, submitted } = await mount();
+    for (let turn = 0; turn < 2; turn += 1) {
+      await paste(view, log("same"));
+      expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]");
+      await send(view, submitted);
+      await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    }
+    expect(submitted).toEqual([log("same"), log("same")]);
+  });
+});
+
 describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits, f0028)", () => {
   const DRAFT = "refactor the parser so that it handles nested quotes";
 
@@ -189,6 +292,188 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
   });
 });
 
+
+/** A chat of the session `work` whose saved record is `recordId`; it opens when `open` is called. */
+function chatOfWork(home: string, env: NodeJS.ProcessEnv): { readonly open: (recordId: string) => void; readonly frame: () => string; readonly type: (text: string) => void } {
+  const { controller } = recordingController();
+  controller.currentSessionId = () => "work";
+  let opened: ((sessionId: string, recordId: string) => void) | undefined;
+  const start = controller.start.bind(controller);
+  controller.start = (handlers) => { opened = handlers.onSessionId?.bind(handlers); return start(handlers); };
+  const { lastFrame, stdin } = render(
+    <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} workspaceRoot={home} env={env} />
+  );
+  return { open: (recordId) => opened!("work", recordId), frame: () => lastFrame() ?? "", type: (text) => { stdin.write(text); } };
+}
+
+// Before the tests that open a session of this process: until one is open, the text is on the screen only.
+it("keeps text typed before the chat has a saved record on the screen only, and then under that record", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-early-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    const folder = path.join(home, "omega-home", "composer-drafts");
+    const files = () => (existsSync(folder) ? readdirSync(folder) : []);
+    fileComposerDraftStore(env).save("rec-work", { text: "the waiting plan", pastes: [] });
+    fileComposerDraftStore(env).save("rec-other", { text: "the plan of another user", pastes: [] });
+    const before = files();
+    const chat = chatOfWork(home, env);
+    await vi.waitFor(() => expect(chat.frame()).toContain("type a task"));
+    chat.type("typed early");
+    await vi.waitFor(() => expect(composerDraft(chat.frame())).toBe("typed early"));
+    expect(files()).toEqual(before);
+    chat.open("rec-work");
+    await vi.waitFor(() => expect(fileComposerDraftStore(env).load("rec-work")?.text).toBe("the waiting plan\ntyped early"));
+    expect(files()).toEqual(before);
+    expect(composerDraft(chat.frame())).toBe("the waiting plan\ntyped early");
+    expect(fileComposerDraftStore(env).load("rec-other")?.text).toBe("the plan of another user");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it("shows no text that was kept under the name of the session alone, whose it is not known", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-name-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    fileComposerDraftStore(env).save("work", { text: "the plan of another user", pastes: [] });
+    const chat = chatOfWork(home, env);
+    await vi.waitFor(() => expect(chat.frame()).toContain("type a task"));
+    chat.open("rec-mine");
+    await pause(50);
+    expect(chat.frame()).not.toContain("the plan of another user");
+    // It is not taken away either: `/delete` names the file.
+    expect(existsSync(tuiComposerDraftFilePath("work", env))).toBe(true);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it("a draft found again when the chat opens is kept once, and does not come back after it was sent", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-again-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    const folder = path.join(home, "omega-home", "composer-drafts");
+    fileComposerDraftStore(env).save("rec-work", { text: "the unsent plan", pastes: [] });
+    // A chat opened with `--session work`: its record is known only after the start.
+    const open = async () => {
+      const { controller, submitted } = recordingController();
+      const start = controller.start.bind(controller);
+      let opened = false;
+      controller.currentSessionId = () => "work";
+      controller.start = async (handlers) => {
+        await start(handlers);
+        handlers.onSessionId?.("work", "rec-work");
+        bindLiveChatSession({}, { sessionId: "work", recordId: "rec-work" });
+        opened = true;
+      };
+      const chat = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} workspaceRoot={home} env={env} />
+      );
+      await vi.waitFor(() => expect(opened).toBe(true));
+      await vi.waitFor(() => expect(chat.lastFrame() ?? "").toMatch(/type a task|the unsent plan/u));
+      return { ...chat, submitted };
+    };
+    const first = await open();
+    await vi.waitFor(() => expect(composerDraft(first.lastFrame() ?? "")).toBe("the unsent plan"));
+    expect(readdirSync(folder)).toEqual([path.basename(tuiComposerDraftFilePath("rec-work", env))]);
+    await pause(1_000); // an Enter right after the text came back does not send it
+    first.stdin.write("\r");
+    await vi.waitFor(() => expect(first.submitted).toEqual(["the unsent plan"]));
+    first.unmount();
+    expect(readdirSync(folder)).toEqual([]);
+    const second = await open();
+    await pause(50);
+    expect(composerDraft(second.lastFrame() ?? "")).toBe("");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+describe("a prompt in the durable input history names the chat session it was typed in", () => {
+  it("so that deleting the session finds it when the transcript no longer holds it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-history-session-"));
+    try {
+      const { controller, submitted } = recordingController();
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      for (const [sessionId, line] of [["chat-first", "the first plan"], ["chat-second", "the second plan"]] as const) {
+        bindLiveChatSession({}, { sessionId, recordId: `rec-${sessionId}` });
+        const sent = submitted.length;
+        stdin.write(line);
+        await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+        // The unsent text too: under the saved record, and only there.
+        await vi.waitFor(() => expect(readdirSync(path.join(home, "omega-home", "composer-drafts"))).toEqual([path.basename(tuiComposerDraftFilePath(`rec-${sessionId}`, {}))]));
+        await pause(COMPOSER_ALT_ENTER_MS + 20);
+        stdin.write("\r");
+        await vi.waitFor(() => expect(submitted.length).toBe(sent + 1));
+      }
+      const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
+      expect(saved).toEqual([
+        expect.objectContaining({ text: "the first plan", session: "rec-chat-first" }),
+        expect.objectContaining({ text: "the second plan", session: "rec-chat-second" })
+      ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the unsent draft of an incognito chat", () => {
+  it("is not saved, and a draft saved before incognito was switched on is removed", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-draft-"));
+    try {
+      const { controller } = recordingController();
+      let incognito = false;
+      controller.isIncognito = () => incognito;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      const folder = path.join(home, "omega-home", "composer-drafts");
+      const drafts = () => (existsSync(folder) ? readdirSync(folder) : []).map((name) => readFileSync(path.join(folder, name), "utf8")).join("");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      bindLiveChatSession({}, { sessionId: "chat-private", recordId: "rec-chat-private" });
+      stdin.write("the open");
+      await vi.waitFor(() => expect(drafts()).toContain("the open"));
+      incognito = true;
+      stdin.write(" and the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the open and the private plan"));
+      expect(drafts()).toBe("");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("an incognito chat keeps its prompts out of the durable input history", () => {
+  it("a prompt sent while incognito never reaches the history file", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-history-"));
+    try {
+      const { controller, submitted } = recordingController();
+      controller.isIncognito = () => true;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      stdin.write("the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
+      await pause(COMPOSER_ALT_ENTER_MS + 20);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(submitted).toEqual(["the private plan"]));
+      const file = path.join(home, "omega-home", "chat-input-history.jsonl");
+      expect(existsSync(file) ? readFileSync(file, "utf8") : "").not.toContain("the private plan");
+      stdin.write(UP);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys f0005, flow-operator-knobs f0026)", () => {
   function effortController(): { readonly controller: ChatTuiController; readonly dispatched: string[] } {
     const dispatched: string[] = [];
@@ -238,7 +523,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
   }
 
-  it("after `/keymap set palette ctrl+o`, /keys names ⌃O for the palette and lists ⌃T", async () => {
+  it("after `/keymap set palette ctrl+n`, /keys names ⌃N for the palette and lists ⌃T", async () => {
     const { controller } = recordingController();
     let saved: Readonly<Record<string, string>> = {};
     const keymapStore = { load: () => saved, save: (next: Readonly<Record<string, string>>) => { saved = next; } };
@@ -246,12 +531,44 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={keymapStore} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+o");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+o/u));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+n");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+n/u));
     await runSlash(stdin, lastFrame, "/keys");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃O\s+command palette/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃N\s+command palette/u));
     expect(lastFrame() ?? "").not.toMatch(/⌃P\s+command palette/u);
     expect(lastFrame() ?? "").toMatch(/⌃T\s+transcript pager/u);
+  });
+
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"].flatMap((letter) => [`ctrl+${letter}`, `meta+${letter}`]);
+  const accepted = letters.filter((chord) => applyKeymapCommand({}, "set", "palette", chord).ok);
+  it.each(accepted)("every key it accepts for the palette opens it and nothing else: %s", async (chord) => {
+    const { controller } = recordingController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({ palette: chord }), save: () => {} }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await pause(150);
+    const letter = chord.at(-1)!;
+    stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("←/→ groups"));
+    expect(lastFrame() ?? "").not.toContain("details:");
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("←/→ groups"));
+    expect(composerDraft(lastFrame() ?? "")).toBe("");
+  });
+
+  it("refuses ⌃O, which goes on switching the details view", async () => {
+    const { controller } = recordingController();
+    const save = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({}), save }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+o");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+o is reserved (switches the details view). Free: ctrl+n, ctrl+f"));
+    expect(save).not.toHaveBeenCalled();
+    stdin.write("\u000f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("details: expanded"));
   });
 });
 
@@ -310,6 +627,31 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
 });
 
 describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to-end", () => {
+  it("switches paste and keyboard reporting on only when the terminal has the whole first frame", async () => {
+    const written: string[] = [];
+    const own = { isTTY: true, fd: undefined, writableLength: 900 };
+    const before = Object.keys(own).map((key) => [key, Object.getOwnPropertyDescriptor(process.stdout, key)] as const);
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => { written.push(String(chunk)); return true; });
+    for (const [key, value] of Object.entries(own)) Object.defineProperty(process.stdout, key, { value, configurable: true });
+    vi.stubEnv("TERM", "dumb"); // the chat asks any other terminal for its colors and pictures too, before this
+    try {
+      const { controller } = recordingController();
+      const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      expect(written.join("")).not.toContain("\x1b[?2004h");
+      Object.defineProperty(process.stdout, "writableLength", { value: 0, configurable: true });
+      await vi.waitFor(() => expect(written.join("")).toContain(`\x1b[?2004h${KEYBOARD_ENHANCE_ENABLE}`));
+      view.unmount();
+    } finally {
+      vi.unstubAllEnvs();
+      writeSpy.mockRestore();
+      for (const [key, descriptor] of before) {
+        Reflect.deleteProperty(process.stdout, key);
+        if (descriptor !== undefined) Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+  });
+
   it("enables enhanced keyboard modes on TTY mount and disables them on unmount (balanced 1:1 push/pop)", async () => {
     const originalIsTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
     const originalFd = Object.getOwnPropertyDescriptor(process.stdout, "fd");
@@ -391,5 +733,33 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     expect(stop).not.toHaveBeenCalled();
     stdin.write("\x1b[99;5:1u");
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("keys that arrive together in one read", () => {
+  it("Backspace and typing in one read edit the draft, and Enter behind a Backspace sends the edited text", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("fix teh discount bgu");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount bgu"));
+    stdin.write("\u007f\u007f\u007f");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount"));
+    stdin.write("bg\u007fug in cart\u007f");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount bug in car"));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\u007f\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["fix teh discount bug in ca"]));
+  });
+
+  it("two Ctrl-C bytes in one read exit an empty prompt", async () => {
+    const { controller } = recordingController();
+    const stop = vi.fn();
+    const originalStop = controller.stop.bind(controller);
+    controller.stop = () => { stop(); originalStop(); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(CTRL_C + CTRL_C);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   });
 });

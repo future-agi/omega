@@ -7,6 +7,7 @@ import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-prov
 import { abortable, copyRequestArrays, isolatedResponse } from "./model-response-cache.js";
 import { holdsField, ownField } from "./own-fields.js";
 import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+import { fitsRoomLimit, keepsForCache, keysResponseCache } from "./model-thinking-room.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -236,7 +237,7 @@ type ScopeKey = string | { readonly shared: true };
 function partitionKey(namespace: string, scope: ScopeKey, providerId: string, request: ModelRequest): string {
   const fields = Object.create(null) as Record<string, unknown>;
   for (const key of Object.keys(request)) {
-    if (key !== "signal") fields[key] = ownField(request, key);
+    if (keysResponseCache(request, key)) fields[key] = ownField(request, key);
   }
   const copy = copyRequestArrays(fields) as Record<string, unknown>;
   const messages = copy["messages"];
@@ -346,7 +347,7 @@ export function withSemanticResponseCache(
   const physicalMap = hasPhysicalMap ? physicalProviderMap(provider) : undefined;
   const stream = ownField(provider, "stream");
   const declared = {} as Record<string, unknown>;
-  for (const key of ["capabilities", "limits", "route", "billingSource", "cacheWriteTtl", "honorsMaxOutputTokens", "hardBudget", "billing", "smokeContract"] as const) {
+  for (const key of ["capabilities", "limits", "route", "requestModel", "billingSource", "cacheWriteTtl", "holdsConversation", "honorsMaxOutputTokens", "hardBudget", "billing", "smokeContract"] as const) {
     const value = ownField(provider, key);
     if (value !== undefined) declared[key] = value;
   }
@@ -393,7 +394,8 @@ export function withSemanticResponseCache(
       // A caller can change the request while embedding or lookup is pending: do not use a stale hit or store under it.
       if (!unchanged(request, key, text)) return abortable(() => generate(request), signal);
       const best = hits[0];
-      if (best !== undefined && typeof ownField(best, "score") === "number" && (ownField(best, "score") as number) >= threshold) {
+      if (best !== undefined && typeof ownField(best, "score") === "number" && (ownField(best, "score") as number) >= threshold
+        && fitsRoomLimit(request, ownField(best, "response") as ModelResponse)) {
         report({ hit: true, score: ownField(best, "score") as number });
         const response = isolatedResponse(ownField(best, "response") as ModelResponse);
         signal?.throwIfAborted();
@@ -401,7 +403,7 @@ export function withSemanticResponseCache(
       }
       report({ hit: false });
       const response = await abortable(() => generate(request), signal);
-      if (!unchanged(request, key, text) || !storable(response, cacheToolCalls)) return response;
+      if (!unchanged(request, key, text) || !storable(response, cacheToolCalls) || !keepsForCache(request, response)) return response;
       const stored = isolatedResponse(response);
       signal?.throwIfAborted();
       try {

@@ -6,7 +6,7 @@
  * through several scheduler ticks and one model turn. Controls: a trusted folder keeps its scheduled tasks and forged
  * tools, and the risk classifier still runs for a monitor command whose file says `confirmed: []`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest } from "@omega/core";
@@ -84,7 +84,9 @@ async function runPlantedTui(
     await afterStart?.(workspaceRoot, controller);
     controller.submit("hello");
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0), { timeout: 10_000 });
-    await sleep(4_500); // at least two scheduler ticks (every ~2 s), with time for a monitor command to finish
+    // A stored task is left to the window that created it for 5 s, so it fires here on the first tick (every ~2 s) after
+    // that. An untrusted folder waits as long, or "nothing fired" would prove nothing.
+    await sleep(9_500);
     const effects = plantedEffects(workspaceRoot);
     const tools = [...new Set(requests.flatMap((request) => (request.tools ?? []).map((tool) => tool.name)))];
     return {
@@ -234,4 +236,47 @@ describe("provenance: a scheduled prompt carries the origin \"scheduled\" (full-
       firesWithOrigin: source.includes("scheduledFireHandler(task.prompt, \"scheduled\", task.workflow)")
     }).toEqual({ hostStartedSet: false, firesWithOrigin: true });
   });
+});
+
+describe("a scheduled-task file that cannot be read (full-screen chat controller)", () => {
+  it("the chat goes on, says so once, and the tasks run when the file can be read again", async () => {
+    // The scheduler reads the file on its first tick, two seconds after the start. An error there has no caller to catch it.
+    const { observed, messages } = await runPlantedTui("trusted", [], async (workspaceRoot, controller) => {
+      const file = path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
+      renameSync(file, `${file}.kept`);
+      mkdirSync(file);
+      await sleep(4_500);
+      expect(() => controller.listScheduledTasks!()).toThrow(/^the scheduled tasks can not be read: E/u);
+      expect(await controller.listProcessesAsync!()).toEqual([]);
+      rmSync(file, { recursive: true });
+      renameSync(`${file}.kept`, file);
+    });
+    const said = messages.filter((text) => text.includes("scheduled tasks can not be read"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("it keeps trying");
+    expect(observed.firedPrompts).toEqual(expect.arrayContaining([MARKER_CLOCK_PROMPT]));
+  }, 60_000);
+});
+
+describe("a scheduled-task file that cannot be written (full-screen chat controller)", () => {
+  // Root and Windows ignore the mode of the folder.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps a schedule made before the folder was trusted, and says so once with the reason", async () => {
+    const { messages } = await runPlantedTui("reduced", [], async (workspaceRoot, controller) => {
+      const omega = path.join(workspaceRoot, ".omega");
+      const { id } = await controller.scheduleTask!({ prompt: "made before trust", trigger: { kind: "every", intervalMs: 7_200_000, nextAt: Date.now() + 7_200_000 } });
+      chmodSync(omega, 0o555);
+      try {
+        recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: SESSION_ID, env: process.env });
+        const ids = () => controller.listScheduledTasks!().map((task) => task.id);
+        expect(ids()).toContain(id);
+        await sleep(4_500); // two ticks
+        expect(ids()).toContain(id);
+      } finally {
+        chmodSync(omega, 0o755);
+      }
+    });
+    const said = messages.filter((text) => text.includes("lives only until this window closes"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("Omega cannot save .omega/scheduled-tasks.json (no permission for it)");
+  }, 60_000);
 });

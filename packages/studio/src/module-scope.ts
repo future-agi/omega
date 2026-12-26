@@ -4,7 +4,7 @@
 // module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs)
 // refuses, at run time, any bare name a file of omega's package would resolve outside that package.
 //
-// Seven sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand), and nothing else:
+// Ten sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, installed omega command, published core bridge, hubNodeCommand, confinedSourceNodeCommand, confinedScriptNodeCommand), and nothing else:
 //   - omega's own files: inside the installed package that holds the calling module, found from the
 //     caller's import.meta.url by its nearest package.json (MAX_HOPS levels at most), never by walking the
 //     user's directories; symlinks are resolved and a path that leaves the package is refused (a script of
@@ -35,14 +35,14 @@ import {
   execFile, execFileSync, fork, spawn, spawnSync,
   type ChildProcess, type ExecFileException, type ExecFileOptions, type ExecFileSyncOptions, type ForkOptions, type SpawnOptions, type SpawnSyncOptions
 } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, type WorkerOptions } from "node:worker_threads";
 import { refusePublicHelperInWorker, requireBootstrapCapability } from "./boundary/private-runtime-bridge.js";
 import type { BootstrapCapability } from "./boundary/contracts.js";
-import { admittedProjectCoreRoot } from "./worker/project-core-entry-scope.js";
+import { admittedProjectCoreRoot } from "./worker/project-core-admission.js";
 import type { StudioWorkerStartup } from "./worker/ipc.js";
 import type { RegisteredWorkerCore } from "./worker/core-origin.js";
 import { resolutionNeutralStartupToken } from "./worker/launch-policy.js";
@@ -712,7 +712,7 @@ function publishedProjectCore(root: string, slot: string): { readonly root: stri
   // Exactly one slot-to-store link. Any intermediate symlink, even one re-entering the store,
   // is outside this Q3 grammar. Both resolved identities must still be under the project root.
   const resolved = projectCorePath(store, destination, false);
-  if (!lstatSync(resolved).isDirectory() || realpathSync(slot) !== resolved ||
+  if (!lstatSync(resolved).isDirectory() || realpathSync.native(slot) !== resolved ||
       !insideProjectCoreTarget(root, realpathSync(store))) throw new Error();
   return { root: resolved, version };
 }
@@ -793,7 +793,7 @@ async function projectDependencyNamespaces(
   try {
     const url = new URL(fromEntryUrl);
     if (url.protocol !== "file:" || url.host !== "" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new Error();
-    const file = realpathSync(fileURLToPath(url));
+    const file = realpathSync.native(path.resolve(fileURLToPath(url))); // native on both sides: on Windows a typed c: and a junction that says C: are one folder; resolve: below a hidden folder new URL can keep `/dir/..`
     const root = admittedProjectCoreRoot(pathToFileURL(file).href);
     if (root === undefined || !inside(root, file) || !lstatSync(file).isFile()) throw new Error();
     // After admission: Studio's tsx pair is recomputed from this root and entry. Never throws; undefined refuses
@@ -810,7 +810,7 @@ async function projectDependencyNamespaces(
         if (insideProjectCoreTarget(root, destination)) {
           let candidateRoot: string | undefined;
           try { candidateRoot = projectCorePath(root, destination, false); } catch { candidateRoot = undefined; }
-          if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync(slot) === candidateRoot) {
+          if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync.native(slot) === candidateRoot) {
             const manifestFile = projectCorePath(candidateRoot, path.join(candidateRoot, "package.json"), false);
             const manifest: unknown = JSON.parse(readFileSync(manifestFile, "utf8"));
             if (manifest !== null && typeof manifest === "object" && !Array.isArray(manifest) &&
@@ -859,4 +859,81 @@ async function projectDependencyNamespaces(
   } catch {
     throw new ModuleScopeError("Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.");
   }
+}
+
+// Last, so that no line above moves: release checks name the reviewed call sites of this file by line.
+const INSTALLED_SCRIPT = /\.[cm]?js$/u;
+
+/**
+ * End this process and become `command`, the `omega` command of the install this process runs from: what the person's
+ * next `omega` would start. `/restart` calls it after the chat has closed. The process id and the terminal stay; every
+ * `exit` handler runs first, because a replaced process never emits `exit`. Node stops the process when the
+ * replacement fails, so the caller checks the file before it closes anything.
+ *
+ * `command` is JavaScript (npm's link, a bundle's launcher) and runs on this Node, or a wrapper script and runs as it
+ * is. Where a process cannot be replaced (Windows), the command runs as a child and its exit code is returned.
+ */
+export function becomeInstalledCommand(
+  command: string, args: readonly string[], options: { readonly env: NodeJS.ProcessEnv; readonly cwd: string }
+): number {
+  refusePublicHelperInWorker("becomeInstalledCommand");
+  if (!path.isAbsolute(command) || command.includes("\0")) throw new ModuleScopeError("A restart needs the absolute path of the omega command.");
+  const script = INSTALLED_SCRIPT.test(realpathSync(command));
+  const argv = script ? [process.execPath, ...process.execArgv, command, ...args] : [command, ...args];
+  if (process.platform !== "win32" && typeof process.execve === "function") {
+    process.chdir(options.cwd);
+    process.emit("exit", 0);
+    const env = Object.fromEntries(Object.entries(options.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+    process.execve(argv[0]!, argv, env);
+  }
+  const run = spawnSync(argv[0]!, argv.slice(1), { cwd: options.cwd, env: options.env, stdio: "inherit", shell: false });
+  if (run.error !== undefined) process.stderr.write(`omega could not start again: ${run.error.message}\n`);
+  return run.status ?? 1;
+}
+
+/** Why {@link becomeInstalledCommand} could not start `command`, or undefined. */
+export function installedCommandProblem(command: string): string | undefined {
+  for (const file of [process.execPath, command]) {
+    try {
+      if (!statSync(file).isFile()) return `${file} is not a file`;
+      // Node runs a script it can read; a wrapper script and Node itself must be executable.
+      accessSync(file, INSTALLED_SCRIPT.test(realpathSync(file)) ? constants.R_OK : constants.X_OK);
+    } catch {
+      return `${file} is missing or cannot be run`;
+    }
+  }
+  return undefined;
+}
+
+/** The options that only limit a program, in {@link confinedSourceNodeCommand} and {@link confinedScriptNodeCommand}. */
+const LIMITS: readonly string[] = ["--permission", "--disallow-code-generation-from-strings", "--no-expose-wasm", "--jitless"];
+const confinedOption = (option: string): boolean => LIMITS.includes(option) || option.startsWith("--allow-fs-read=");
+/**
+ * The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. It names no file: before
+ * `-e` stand only the options that limit the program and `--import` with a `data:` URL; anything else is refused.
+ */
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("confinedSourceNodeCommand");
+  let at = 0;
+  while (args[at] !== "-e") {
+    const option = args[at];
+    const preload = option === "--import" && args[at + 1]?.startsWith("data:text/javascript,") === true;
+    if (option === undefined || (!preload && !confinedOption(option))) throw new ModuleScopeError("confinedSourceNodeCommand runs source given with -e, and takes no script and no other option.");
+    at += preload ? 2 : 1;
+  }
+  if (typeof args[at + 1] !== "string") throw new ModuleScopeError("confinedSourceNodeCommand needs the source after -e.");
+  return { command: process.execPath, args: [...args] };
+}
+/**
+ * The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. Before the
+ * script stand only the options that limit the program, with `--permission` among them; the caller answers for the folder
+ * `--allow-fs-read` names. The script is a path inside the sandbox's folder: not an absolute one, not one of a Windows
+ * drive (`C:a.js`) and not one with `..`. Anything else is refused.
+ */
+export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("confinedScriptNodeCommand");
+  const given = [...args], script = given.at(-1), options = given.slice(0, -1);
+  if (script === undefined || script === "" || script.startsWith("-") || path.isAbsolute(script) || path.win32.parse(script).root !== "" || script.split(/[\\/]/).includes("..") || !options.every(confinedOption) || !options.includes("--permission"))
+    throw new ModuleScopeError("confinedScriptNodeCommand runs one script by its path inside the sandbox's folder, under --permission and other limits, and takes no other option.");
+  return { command: process.execPath, args: given };
 }

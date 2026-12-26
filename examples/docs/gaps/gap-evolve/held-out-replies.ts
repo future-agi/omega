@@ -1,7 +1,7 @@
 // The recorded solver turns of the held-out example: two right answers and one wrong one.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 const ANSWERS: Record<string, string> = {
   "What is the capital of Australia?": "Canberra.",
   "How many sides does a hexagon have?": "6",

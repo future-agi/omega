@@ -158,7 +158,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-The runtime passes the run's `userId` as the search query's `ownerId`, with its `orgId`, `workspaceId` and `sessionId` (`packages/core/src/contexts.ts:242-254`), and the user-scope gate checks that `ownerId` (`packages/memory/src/stores/memory.ts:13220-13221`). With memory and the respective write flags enabled, automatic conversation writes use `session` scope (`packages/core/src/runtime.ts:9789-9803`, `packages/core/src/runtime.ts:9824-9839`). A tool's context carries the run's `userId` (`packages/core/src/types.ts:1721-1722`, `packages/core/src/types.ts:1531`) and a `remember` function that resolves with the stored record, rejecting blocked writes (`packages/core/src/types.ts:1776-1781`). Record validation checks persistence, required fields and finite importance (`packages/memory/src/stores/memory.ts:11198-11215`, `packages/memory/src/stores/memory.ts:11233-11252`, `packages/memory/src/stores/memory.ts:13351-13372`); tenant-bound scopes require their own non-empty binding id (`packages/memory/src/stores/memory.ts:11380-11407`). `createMemoryRecord` assigns the id and timestamps (`packages/memory/src/stores/memory.ts:11157-11165`).
+The runtime passes the run's `userId` as the search query's `ownerId`, with its `orgId`, `workspaceId` and `sessionId` (`packages/core/src/contexts.ts:242-254`), and the user-scope gate checks that `ownerId` (`packages/memory/src/stores/memory.ts:12260-12261`). With memory and the respective write flags enabled, automatic conversation writes use `session` scope (`packages/core/src/runtime.ts:9852-9866`, `packages/core/src/runtime.ts:9887-9902`). A tool's context carries the run's `userId` (`packages/core/src/types.ts:1721-1722`, `packages/core/src/types.ts:1531`) and a `remember` function that resolves with the stored record, rejecting blocked writes (`packages/core/src/types.ts:1776-1781`). Record validation checks persistence, required fields and finite importance (`packages/memory/src/stores/memory.ts:10238-10255`, `packages/memory/src/stores/memory.ts:10273-10292`, `packages/memory/src/stores/memory.ts:12391-12412`); tenant-bound scopes require their own non-empty binding id (`packages/memory/src/stores/memory.ts:10420-10447`). `createMemoryRecord` assigns the id and timestamps (`packages/memory/src/stores/memory.ts:10197-10205`).
 
 </details>
 
@@ -223,7 +223,7 @@ export async function askAboutLunch(memory: MemoryStore) {
   const concierge = agent({
     name: "Travel concierge",
     instructions: "Apply the traveller's preferences in the memory context. Reply in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user"] }
   });
   const question = "What should I order for lunch on the train?"; // (1)
@@ -237,7 +237,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The test asserts no recall with `embedder: null`; this question shares no word with the stored fact.
-2. `topics` needs no embedding account. This variation's `openai:gpt-4o-mini` needs provider setup; CI uses keyless `withReplay`. See [Embeddings](../../memory/embeddings.md).
+2. `topics` needs no embedding account. This variation's `openai:gpt-6-luna` needs provider setup; CI uses keyless `withReplay`. See [Embeddings](../../memory/embeddings.md).
 
 The embedder changes the ranking, not which records a run may see. See [The embedding leg](../../memory/retrieval.md#the-embedding-leg).
 
@@ -292,7 +292,7 @@ Write shared `org` records without an `ownerId`. Recall withholds a record whose
 
 <details><summary>Source</summary>
 
-The embedding score is added before the score filter, so a record with no shared word can still be returned, and a record whose combined score is zero is not (`packages/memory/src/stores/memory.ts:12123-12129`, `packages/memory/src/stores/memory.ts:12174`). A record the scope and tenant gates refuse is skipped before it is scored (`packages/memory/src/stores/memory.ts:12106-12109`). `put` assigns a new id to every record, and `list()` without an `identity` applies no tenant rule, and a `"multi-tenant"` store refuses it (`packages/memory/src/stores/memory.ts:269-289`). The policy's `sharedBlockIds` are read from the agent (`packages/core/src/contexts.ts:4103`, `packages/core/src/contexts.ts:345`, `packages/core/src/contexts.ts:701-714`), and a block bound to another `ownerId` is left out of the run (`packages/core/src/contexts.ts:715-722`). An `org` record matches only a query with the same `orgId` (`packages/memory/src/stores/memory.ts:13193-13198`), and a record that names a different owner from the query is withheld in any scope (`packages/memory/src/stores/memory.ts:13161-13174`).
+The embedding score is added before the score filter, so a record with no shared word can still be returned, and a record whose combined score is zero is not (`packages/memory/src/stores/memory.ts:11192-11198`, `packages/memory/src/stores/memory.ts:11223-11236`). A record the scope and tenant gates refuse is skipped before it is scored (`packages/memory/src/stores/memory.ts:11175-11178`). `put` assigns a new id to every record, and `list()` without an `identity` applies no tenant rule, and a `"multi-tenant"` store refuses it (`packages/memory/src/stores/memory.ts:321-341`). The policy's `sharedBlockIds` are read from the agent (`packages/core/src/contexts.ts:4103`, `packages/core/src/contexts.ts:345`, `packages/core/src/contexts.ts:701-714`), and a block bound to another `ownerId` is left out of the run (`packages/core/src/contexts.ts:715-722`). An `org` record matches only a query with the same `orgId` (`packages/memory/src/stores/memory.ts:12264-12270`), and a record that names a different owner from the query is withheld in any scope (`packages/memory/src/stores/memory.ts:12232-12245`).
 
 </details>
 

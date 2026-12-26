@@ -7,4 +7,4 @@ Fixed: plugins approved with an earlier version keep starting after an update. A
 
 Added: `omegaPluginIntegrity` takes `emptyCommands: true`, to check a record made by a build that hashed an empty `commands` list. New records do not need it.
 
-Upgrade: a plugin that already declared prompt commands when 1.9.0 or earlier approved it keeps its MCP servers. Its commands are listed as declared and not loaded until you run `omega plugins add <dir>` again.
+Upgrade: a plugin that already declared prompt commands when a version before 1.10.0 approved it keeps its MCP servers. Its commands are listed as declared and not loaded until you run `omega plugins add <dir>` again.

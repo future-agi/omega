@@ -30,7 +30,7 @@ answer: Espresso machine earns the most, $747 of revenue from pending and shippe
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run sql-analyst --live openai:gpt-4o-mini
+omega hub run sql-analyst --live openai:gpt-6-luna
 ```
 
 The live model makes the decisions the scripted one replays. A live run makes at most 8 model calls, billed to your account. Anthropic and Vertex AI work the same way with `ANTHROPIC_API_KEY` or `OMEGA_VERTEX_CREDS`.

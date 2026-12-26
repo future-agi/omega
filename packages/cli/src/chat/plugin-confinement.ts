@@ -351,14 +351,48 @@ async function trialStartProblem(config: PluginSandboxConfig): Promise<string | 
   }
 }
 
+/** The first trial start of each kind of sandbox, for all plugins of one command or of one chat start. */
+export interface SharedTrialStarts {
+  readonly first: Map<string, Promise<string | undefined>>;
+  /** Only a text depends on the answer, not how a server runs. */
+  readonly forAdvice: boolean;
+}
+export const sharedTrialStarts = (forAdvice = false): SharedTrialStarts => ({
+  first: new Map(),
+  forAdvice,
+});
+
+/**
+ * One trial start tells for every plugin that gets the same kind of sandbox that it works, or that this computer has none.
+ * Another cause may be one of that plugin's folder, and it can let a server run without limits, so each plugin then has its
+ * own trial start.
+ */
+async function sharedTrialStartProblem(
+  config: PluginSandboxConfig,
+  { first, forAdvice }: SharedTrialStarts,
+): Promise<string | undefined> {
+  const start = (): Promise<string | undefined> => trialStartProblem(config).catch(() => undefined);
+  const showsItsFolder = config.pluginRoot !== undefined && liesInOmegaHome(config.pluginRoot);
+  const kind = [config.network.length > 0, showsItsFolder].join();
+  const earlier = first.get(kind);
+  if (earlier === undefined) {
+    const own = start();
+    first.set(kind, own);
+    return own;
+  }
+  const problem = await earlier;
+  const holdsForAll = problem === undefined || problem === "" || (forAdvice && !showsItsFolder);
+  return holdsForAll ? problem : start();
+}
+
 /** Why this server cannot be confined: "" for a computer without a sandbox, `undefined` when it can be. Never throws. */
 async function cannotConfine(
   config: PluginSandboxConfig,
   env: NodeJS.ProcessEnv,
+  trials: SharedTrialStarts,
 ): Promise<string | undefined> {
   const problem =
-    confinedPluginServerProblem(config, env) ??
-    (await trialStartProblem(config).catch(() => undefined));
+    confinedPluginServerProblem(config, env) ?? (await sharedTrialStartProblem(config, trials));
   // Not the computer's fault, and no reason to drop the limits: the start itself refuses it.
   if (pluginFolderProblem(config) !== undefined) return undefined;
   return problem === undefined || problem === ""
@@ -366,10 +400,11 @@ async function cannotConfine(
     : printableName(maskForDisplay(problem)).replace(/[.\s]+$/u, "");
 }
 
-/** One trial start for each plugin and kind of network: its servers get the same sandbox, each with a folder of its own. */
+/** One answer for each plugin and kind of network: its servers get the same sandbox, each with a folder of its own. */
 async function hostProblems(
   servers: readonly ChatMcpServerConfig[],
   env: NodeJS.ProcessEnv,
+  trials = sharedTrialStarts(),
 ): Promise<(server: ChatMcpServerConfig) => string | undefined> {
   const keyOf = (server: ChatMcpServerConfig): string =>
     [
@@ -382,7 +417,9 @@ async function hostProblems(
       first.set(keyOf(server), server.pluginSandbox);
   const found = new Map(
     await Promise.all(
-      [...first].map(async ([key, config]) => [key, await cannotConfine(config, env)] as const),
+      [...first].map(
+        async ([key, config]) => [key, await cannotConfine(config, env, trials)] as const,
+      ),
     ),
   );
   return (server) => found.get(keyOf(server));
@@ -585,9 +622,10 @@ export const pluginServerOutlooks = (
 export const computerCannotConfine = (
   servers: readonly ChatMcpServerConfig[],
   env: NodeJS.ProcessEnv,
+  trials: SharedTrialStarts,
 ): Promise<string | undefined> =>
   withStateFolders(servers, async () => {
-    const problemOf = await hostProblems(servers, env);
+    const problemOf = await hostProblems(servers, env, trials);
     return servers.map(problemOf).find((problem) => problem !== undefined);
   });
 

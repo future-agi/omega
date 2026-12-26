@@ -639,7 +639,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function textOf(value: unknown, max = MAX_PROJECTED_TEXT): string | undefined {
-  return typeof value === "string" ? (value.length > max ? value.slice(0, max) : value) : undefined;
+  return typeof value === "string" ? (value.length > max ? textStart(value, max) : value) : undefined;
 }
 
 function put(out: Record<string, JsonValue>, key: string, value: JsonValue | undefined): void {
@@ -675,3 +675,4 @@ function projectItem(value: unknown): JsonObject {
   put(out, "parentId", textOf(field(parent, "id"), MIRO_MAX_ID_LENGTH));
   return out;
 }
+import { textStart } from "../society-text-cut.js";

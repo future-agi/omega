@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSpec, Message } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { maskChatAhead, type ChatActivity } from "./mask-ahead.js";
 import { persistTranscriptToRecord, persistWorkflowReceipt } from "./session-controls.js";
 import {
   ChatSessionStoreV2,
@@ -114,7 +115,8 @@ describe("the cost of saving one turn", () => {
   it("scans only the new strings, however long the chat is", async () => {
     const short = await turnCost(20);
     const long = await turnCost(600);
-    expect(long.strings).toBe(short.strings);
+    // The save's three times are scanned as well, and times of the same millisecond are one string.
+    expect(Math.abs(long.strings - short.strings)).toBeLessThanOrEqual(2);
     expect(long.strings).toBeLessThan(20);
   });
 
@@ -228,5 +230,186 @@ describe("what the saved work must not weaken", () => {
     await persistTranscriptToRecord(open(), id, history(9));
     await first.update(id, { metadata: { dispatched: "next" } });
     expect(((await first.get(id))?.metadata?.["transcript"] as unknown[]).length).toBe(18);
+  });
+});
+
+describe("masking an opened chat before its first save", () => {
+  const always = async (): Promise<boolean> => true;
+  const texts = (messages: readonly Message[]) =>
+    messages.map((message) => String(message.content));
+  /** A chat with a masked key on disk, and the bytes a first save writes when nothing was done ahead. */
+  async function savedChat(): Promise<{ id: string; messages: Message[] }> {
+    const messages: Message[] = [
+      { role: "user", content: `Use sk-${"a1B2".repeat(8)} for the build` },
+      ...history(300),
+    ];
+    const id = await start(open());
+    await persistTranscriptToRecord(open(), id, messages);
+    return { id, messages };
+  }
+  const withoutTime = (text: string) =>
+    text.replace(/"(?:updatedAt|chatSavedAt|lastMessageAt)": "[^"]*"/g, "");
+
+  it("leaves only the new strings to the first save, which writes the same bytes", async () => {
+    const { id, messages } = await savedChat();
+    await persistTranscriptToRecord(open(), id, [...messages, ...history(1)]);
+    const plain = await recordText(id);
+    const store = open();
+    await store.maskAhead(texts(messages), always);
+    work.strings = 0;
+    await persistTranscriptToRecord(store, id, [...messages, ...history(1)]);
+    expect(work.strings).toBeLessThan(40);
+    expect(withoutTime(await recordText(id))).toBe(withoutTime(plain));
+    expect(plain).not.toContain("a1B2a1B2");
+  });
+
+  it("keeps the work for the first save of a chat of more than a million characters", async () => {
+    const store = open();
+    const id = await start(store);
+    const messages = history(40).map((message) => ({
+      ...message,
+      content: `${message.content} ${"word ".repeat(6_000)}`,
+    }));
+    await store.maskAhead(texts(messages), always);
+    work.strings = 0;
+    await persistTranscriptToRecord(store, id, messages);
+    expect(work.strings).toBeLessThan(40);
+  });
+
+  it("masks a key that is learned after the work was done", async () => {
+    const learned = "Hq8Nc3Wz6Ts1Vk9Gb4Yx7Lp2Dm5Rf0Ja";
+    const store = open();
+    const id = await start(store);
+    const messages: Message[] = [
+      { role: "user", content: `The queue uses ${learned}.` },
+      ...history(3),
+    ];
+    await store.maskAhead(texts(messages), always);
+    registerHeldSecretValues([learned]);
+    await persistTranscriptToRecord(store, id, messages);
+    expect(await recordText(id)).toContain("The queue uses [redacted].");
+  });
+
+  it("ends when a save that knows another key comes in between, and leaves that save's work alone", async () => {
+    const learned = "Zr4Jt7Bv2Mw9Fs6Kc1Xg8Qn3Ph5Ud0Le";
+    const store = open();
+    const id = await start(store);
+    const messages: Message[] = [
+      ...history(30).map((message) => ({
+        ...message,
+        content: `${message.content} ${"word ".repeat(4_000)}`,
+      })),
+      { role: "user", content: `The cache uses ${learned}.` },
+    ];
+    let slices = 0;
+    await store.maskAhead(texts(messages), async () => {
+      slices += 1;
+      if (slices === 2) {
+        registerHeldSecretValues([learned]);
+        await persistTranscriptToRecord(store, id, messages);
+      }
+      return slices < 100;
+    });
+    expect(slices).toBe(2);
+    work.strings = 0;
+    await persistTranscriptToRecord(store, id, messages);
+    expect(work.strings).toBeLessThan(20);
+    expect(await recordText(id)).not.toContain(learned);
+  });
+
+  it("masks a message that another window changed or added after the work was done", async () => {
+    const key = `sk-${"c3D4".repeat(8)}`;
+    const store = open();
+    const id = await start(store);
+    const messages: Message[] = [{ role: "user", content: "The first question" }, ...history(3)];
+    await persistTranscriptToRecord(open(), id, messages);
+    await store.maskAhead(texts(messages), always);
+    const changed: Message[] = [
+      { role: "user", content: `The first question ${key}` },
+      ...history(3),
+    ];
+    await persistTranscriptToRecord(open(), id, changed);
+    // This window saves something else: it writes the record as the other window left it.
+    await store.update(id, { metadata: { dispatched: "next" } });
+    const saved = (await store.get(id))?.metadata?.["transcript"] as unknown as Message[];
+    expect(saved[0]?.content).toBe("The first question [redacted]");
+    expect(await recordText(id)).not.toContain(key);
+  });
+
+  it("leaves a very long message or word to the save, and does nothing before it may start", async () => {
+    const store = open();
+    const id = await start(store);
+    const long = `start ${"word ".repeat(20_000)}`;
+    work.strings = 0;
+    const oneWord = `after ${"secret_token_key.".repeat(59)}`;
+    const manyFlags = `run ${"--password ".repeat(600)}`;
+    await store.maskAhead([long, oneWord, manyFlags], always);
+    await store.maskAhead(["a short one"], async () => false);
+    expect(work.strings).toBe(0);
+    await store.maskAhead(
+      [`after ${"secret_token_key.".repeat(58)}`, `run ${"--password ".repeat(400)}`],
+      always,
+    );
+    expect(work.strings).toBe(2);
+    await persistTranscriptToRecord(store, id, [
+      { role: "user", content: long },
+      { role: "user", content: oneWord },
+    ]);
+    expect(await recordText(id)).toContain(long);
+    expect(await recordText(id)).toContain(oneWord);
+  });
+
+  it.each([
+    ["a zero-width space", "\u200b"],
+    ["a no-break space", "\u00a0"],
+    ["an escape sequence", "\u001b[0m"],
+    ["a JSON escape", "\\u200b"],
+  ])("leaves a long message with %s to the save", async (_name, hidden) => {
+    const store = open();
+    const id = await start(store);
+    const long = `start ${hidden} ${"word ".repeat(1_700)}`;
+    work.strings = 0;
+    await store.maskAhead([long], always);
+    expect(work.strings).toBe(0);
+    await store.maskAhead([long.slice(0, 7_900)], always);
+    expect(work.strings).toBeGreaterThan(0);
+    work.strings = 0;
+    await store.maskAhead([`start\t\r\n ${"wörter — 日本 ".repeat(1_700)}`], always);
+    expect(work.strings).toBeGreaterThan(0);
+    await persistTranscriptToRecord(store, id, [{ role: "user", content: long }]);
+    const saved = (await store.get(id))?.metadata?.["transcript"] as unknown as Message[];
+    expect(saved[0]?.content).toContain("word word");
+  });
+
+  it("masks nothing while a command runs, goes on after it, and stops for good when a turn begins", async () => {
+    const answers: ChatActivity[] = [
+      "busy",
+      "busy",
+      "idle",
+      "idle",
+      "busy",
+      "idle",
+      "over",
+      "idle",
+    ];
+    const masked: number[] = [];
+    const long = Array.from(
+      { length: 400 },
+      (_, at): Message => ({ role: "user", content: `${at} ${"word ".repeat(6_000)}` }),
+    );
+    work.strings = 0;
+    await maskChatAhead(open(), long, () => {
+      masked.push(work.strings);
+      return answers[masked.length - 1]!;
+    });
+    // One answer before the known values are read and one before each slice; the last "idle" is never asked for.
+    expect(masked).toHaveLength(7);
+    const [first, second, third, fourth, fifth, sixth, atTurn] = masked;
+    expect([first, second, third, fourth]).toEqual([0, 0, 0, 0]);
+    expect(fifth).toBeGreaterThan(0);
+    expect(sixth).toBe(fifth);
+    expect(atTurn).toBeGreaterThan(sixth!);
+    expect(work.strings).toBe(atTurn);
+    expect(atTurn).toBeLessThan(long.length);
   });
 });

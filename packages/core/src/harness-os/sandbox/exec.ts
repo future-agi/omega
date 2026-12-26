@@ -345,7 +345,7 @@ export function ownExecInput<T extends SandboxExecInput>(input: T, extraFields: 
 }
 
 /** Every field of {@link SandboxWorkspaceSpec}; a provider's `createWorkspace` reads each as the caller set it. */
-export const SANDBOX_WORKSPACE_SPEC_FIELDS = ["label", "prefix", "baseDir", "files", "fileModes", "ownershipScope"] as const satisfies readonly (keyof SandboxWorkspaceSpec)[];
+export const SANDBOX_WORKSPACE_SPEC_FIELDS = ["label", "prefix", "baseDir", "files", "fileModes", "directoryModes", "modifiedTimes", "links", "ownershipScope"] as const satisfies readonly (keyof SandboxWorkspaceSpec)[];
 const workspaceSpecFieldsComplete: EveryField<SandboxWorkspaceSpec, typeof SANDBOX_WORKSPACE_SPEC_FIELDS> = true;
 void workspaceSpecFieldsComplete;
 

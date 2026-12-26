@@ -15,6 +15,7 @@ import { createNonCanonicalOmegaExecutionCompositionAttestation } from "@omega/c
 import { ChatApp } from "./App.js";
 import { Markdown } from "./components/Markdown.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { createStreamTerminalSanitizer, safeTuiHandlers } from "./error-safety.js";
 import {
   isMatchingFenceClose,
@@ -103,6 +104,79 @@ describe("1. stateful streaming terminal-escape sanitizer", () => {
     expect(deltas.join("")).toBe("before green after");
     expect(ended).toBe(1);
     expect(messages).toEqual([]);
+  });
+});
+
+describe("1b. the end of an answer that can be the start of a known value", () => {
+  const VALUE = "Fixture7Value9Without3Prefix5Here"; // made up
+  /** The most characters in a row of VALUE that `text` shows. */
+  const longest = (text: string): number => {
+    let most = 0;
+    for (let from = 0; from < VALUE.length; from += 1)
+      while (from + most < VALUE.length && text.includes(VALUE.slice(from, from + most + 1))) most += 1;
+    return most;
+  };
+
+  it("shows up to three characters after a pause, and hides a value that goes on after them", () => {
+    registerHeldSecretValues([VALUE]);
+    for (let length = 1; length < VALUE.length; length += 1) {
+      const stream = createStreamTerminalSanitizer();
+      let out = stream.push(`The word ${VALUE.slice(0, length)}`) + stream.pause();
+      expect(out, `${length}`).toBe(`The word ${length < 4 ? VALUE.slice(0, length) : ""}`);
+      expect(stream.pause(), `${length}`).toBe("");
+      for (const letter of VALUE.slice(length)) {
+        out += stream.push(letter) + stream.pause();
+        expect(longest(out), `${length}`).toBeLessThan(4);
+      }
+      out += stream.push(" ok") + stream.flush();
+      expect(out.endsWith("[redacted] ok"), out).toBe(true);
+      expect(longest(out), `${length}`).toBeLessThan(4);
+    }
+  });
+
+  it("does not show an end twice", () => {
+    registerHeldSecretValues([VALUE]);
+    for (const [rest, whole] of [["es it", "Fixes it"], ["", "Fix"], ["ture", "Fixture"], ["Fix it", "FixFix it"]] as const) {
+      const stream = createStreamTerminalSanitizer();
+      const out = stream.push("The word Fix") + stream.pause() + stream.push(rest) + stream.pause();
+      expect(out + stream.flush()).toBe(`The word ${whole}`);
+    }
+  });
+
+  it("hides a key that is not saved when a pause showed the start it shares with a saved one", () => {
+    registerHeldSecretValues(["sk-ant-api03-Saved8Key6Fixture4Body2Here"]);
+    const stream = createStreamTerminalSanitizer();
+    const out = stream.push("Use sk-") + stream.pause() + stream.push("ant-api03-Fixture7Value9Shaped3Body5Here now") + stream.flush();
+    expect(out).not.toContain("Fixture7");
+    expect(out.startsWith("Use sk-"), out).toBe(true);
+    expect(out.endsWith(" now"), out).toBe(true);
+  });
+
+  it("keeps an escape sequence that has not arrived whole", () => {
+    const stream = createStreamTerminalSanitizer();
+    expect(stream.push("red \x1b[") + stream.pause() + stream.push("31m now") + stream.flush()).toBe("red  now");
+  });
+
+  it("shows the last letter of an answer when the model pauses", () => {
+    registerHeldSecretValues([VALUE]);
+    vi.useFakeTimers();
+    try {
+      let seen = "";
+      const handlers = safeTuiHandlers({
+        onStreamDelta: (text: string) => { seen += text; },
+        onStreamEnd: () => {},
+      } as unknown as Parameters<typeof safeTuiHandlers>[0]);
+      for (const letter of "I read F") handlers.onStreamDelta(letter);
+      expect(seen).toBe("I read ");
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read F");
+      handlers.onStreamDelta("iles");
+      handlers.onStreamEnd();
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read Files");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

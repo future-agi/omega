@@ -1,13 +1,13 @@
 # Product telemetry and crash reporting
 <!-- page: type=reference status=ready -->
 
-Omega's open-source surfaces (Omega Studio, Agent Server, TypeScript SDK, Python client, and VS Code extension) send privacy-first, anonymous product analytics and scrubbed crash reports to PostHog. The CLI and TUI are described in [Telemetry and crash reporting](../chat/telemetry.md).
+Omega's open-source surfaces (Omega Studio, Agent Server, TypeScript SDK, Python client, and VS Code extension) send privacy-first, anonymous product analytics and crash reports without the text of the error to PostHog. The CLI and TUI are described in [Telemetry and crash reporting](../chat/telemetry.md).
 
 Telemetry is **on by default**, **anonymous**, **strictly non-blocking** and **strictly allow-listed**. It never asks a question. When any off control below is set, Omega makes **zero outbound network requests** and writes nothing to disk.
 
 ## Privacy guarantees
 
-Omega enforces a strict per-event property allow-list and scrubs every outbound string and crash stack trace before serialization.
+Omega enforces a strict per-event property allow-list. Every property has a declared kind: true or false, a number, a word from a fixed list, or a fixed shape such as a version. A value of another kind is not sent.
 
 **Never collected:**
 
@@ -24,8 +24,8 @@ Omega enforces a strict per-event property allow-list and scrubs every outbound 
 
 **What a crash report holds:**
 
-- Crash events (`$exception`) from Studio, Agent Server and the TypeScript SDK never include the message of the error: `$exception_message` holds the fixed words `message not sent`, with the error code when it is a known one. They include the error class name when it is one of Omega's, Node's or JavaScript's own (else `Error`), the stack frames that lie in Omega's own packages (package name, file and line), the number of other frames, a deterministic grouping fingerprint, and the component slug. The Python client and the VS Code extension still send a length-capped, scrubbed message and stack trace.
-- Secrets, URLs, emails, IP addresses, home directories, and workspace paths are stripped from what those two send before it is queued.
+- Crash events (`$exception`) never include the message of the error: `$exception_message` holds the fixed words `message not sent`, with the error code when it is a known one. They include the error class name when it is one of Omega's or the language's own (else `Error`, or `Exception` in Python), the stack frames that lie in Omega's own packages (package name, file and line), the number of other frames, a deterministic grouping fingerprint, and the component slug.
+- No line of source code and no name of a file outside Omega's own packages is in a crash report.
 
 ## Turning it off
 
@@ -35,9 +35,12 @@ Any of the following immediately disables telemetry with zero outbound network r
 | --- | --- |
 | `OMEGA_TELEMETRY=0` (or `false`, `off`, `no`, `disabled`) | All Omega surfaces in the process |
 | `DO_NOT_TRACK=1` (or `true`, `yes`, `on`) | All Omega surfaces in the process |
+| `OMEGA_OFFLINE=1` (any truthy value) | All Omega surfaces in the process |
+| `"telemetry": { "enabled": false }` in [managed settings](../chat/managed-settings.md) | All Omega surfaces on the machine |
 | `CI=true` (any truthy `CI` value) | Disabled automatically in CI |
 | `NODE_ENV=test`, `VITEST`, `JEST_WORKER_ID`, `PYTEST_CURRENT_TEST` | Disabled automatically in tests |
 | `~/.omega/telemetry.json` (`{"telemetry": false}`) | Persistent opt-out across local Omega surfaces (respects `OMEGA_HOME`) |
+| `"telemetry": false` in `~/.omega/config.json`, or in the `.omega/chat.config.json` of the folder the process runs in or that `omega serve` or `omega dev` names with `--project` (read once, at the start) | All Omega surfaces in that project; the VS Code extension reads the file of every open folder. A settings file that is there but cannot be read counts as off. A deployed container holds no `.omega` folder, so `omega deploy` sends `OMEGA_TELEMETRY=0` with such a project. `--env OMEGA_TELEMETRY=1`, given with the deploy, turns telemetry on there. In a container you start yourself, or deploy with `--image-uri`, set it by hand |
 | Omega Studio UI (`?` -> **Help** -> **Privacy & telemetry**) | Reads and updates `~/.omega/telemetry.json` via `/api/telemetry/toggle` |
 | VS Code global telemetry (`telemetry.telemetryLevel: off`) or `omega.telemetry.enabled: false` | Omega VS Code extension |
 
@@ -48,7 +51,7 @@ Any of the following immediately disables telemetry with zero outbound network r
 | `OMEGA_TELEMETRY` | enabled | Set to `0`, `false`, `off`, `no`, or `disabled` to turn telemetry off. |
 | `DO_NOT_TRACK` | unset | Set to `1` to turn telemetry off across all surfaces. |
 | `OMEGA_POSTHOG_KEY` | Omega's project | Public PostHog project ingest key. Set it to send to your own project instead. With no key, telemetry is a safe no-op with zero network traffic. |
-| `OMEGA_POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingest base URL (override for EU cloud or self-hosted PostHog). |
+| `OMEGA_POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingest base URL (override for EU cloud or self-hosted PostHog). It must be a full `http://` or `https://` address without a user name or password. With any other value telemetry is off: nothing goes to the default host instead. |
 | `OMEGA_HOME` | `~/.omega` | Directory storing `telemetry.json`. |
 
 ## Local Studio & Agent Server API
@@ -57,7 +60,7 @@ Both `omega dev` (`packages/studio`) and `omega serve` (`packages/agent-server`)
 
 - `GET /api/telemetry/status` — returns `{ enabled, userEnabled, configured, source }`.
 - `POST /api/telemetry/toggle` — accepts `{ "enabled": boolean }`, persists the preference to `~/.omega/telemetry.json`, and returns updated status. Under project authentication on `omega serve`, only operator principals may toggle telemetry.
-- `POST /api/telemetry/events` — accepts allow-listed Studio UI events and scrubbed `$exception` payloads, re-validates them against the server-side allow-list and scrubber, and batches them when enabled.
+- `POST /api/telemetry/events` — accepts allow-listed Studio UI events and `$exception` payloads, checks them again against the server-side allow-list and kinds, and batches them when enabled.
 
 ## Event catalog
 
@@ -70,28 +73,28 @@ Every event includes only anonymous runtime envelope fields (`surface`, `omega_v
 - `studio_run_inspected`: `inspect_kind`, `run_status`
 - `studio_trace_forked`: `fork_kind`, `has_patch`, `has_breakpoints`, `outcome`
 - `studio_feature_used`: `feature`, `action`
-- `$exception`: React `ErrorBoundary`, `window.onerror`, and `window.onunhandledrejection` scrubbed crashes
+- `$exception`: React `ErrorBoundary`, `window.onerror`, and `window.onunhandledrejection` crashes
 
 ### Omega Studio Server (`studio`)
 
 - `studio_server_started`: `server_mode`, `store_kind`, `entry_count`, `has_worker`, `has_embedders`
 - `studio_server_stopped`: `server_mode`, `uptime_ms`
-- `$exception`: scrubbed server exceptions
+- `$exception`: server exceptions
 
 ### Agent Server (`agent-server`)
 
 - `server_started`: `mode`, `studio_enabled`, `mcp_enabled`, `a2a_enabled`, `langgraph_enabled`, `channel_count`, `mount_count`, `entry_count`, `adapter_count`, `auth_enabled`, `store_kind`
 - `server_stopped`: `mode`, `uptime_ms`, `graceful`
-- `$exception`: `uncaughtExceptionMonitor`, `unhandledRejection`, and unexpected HTTP request exceptions (scrubbed, fingerprinted)
+- `$exception`: `uncaughtExceptionMonitor`, `unhandledRejection`, and unexpected HTTP request exceptions (fingerprinted)
 
 ### TypeScript SDK (`sdk-ts`) & Python client (`sdk-python`)
 
 - `sdk_initialized`: `sdk_client`, `has_custom_fetch`, `has_hooks`, `has_custom_headers`, `has_connect_timeout`
 - `sdk_run_completed`: `sdk_client`, `operation`, `outcome`, `duration_ms`, `error_class`
-- `$exception`: scrubbed SDK run errors (never throws or blocks offline; exit flush capped at 500 ms)
+- `$exception`: SDK run errors (never throws or blocks offline; exit flush capped at 500 ms)
 
 ### VS Code Extension (`vscode`)
 
 - `vscode_activated`: `acp_mode`, `has_custom_command`, `has_workspace`
 - `vscode_command_used`: `command`, `outcome`
-- `$exception`: scrubbed extension and ACP command exceptions
+- `$exception`: extension and ACP command exceptions

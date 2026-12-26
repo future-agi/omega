@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import {
   createBackgroundLaneSlashCommands,
   createFollowLineBuffer,
@@ -86,6 +87,7 @@ function createHarness(
   globalJson = false,
   lastWorkflowReceipt?: ChatWorkflowTurnReceipt,
   subagents?: readonly ChatSubAgentDescriptor[],
+  tasks: readonly ChatBackgroundTask[] = [doneTask()],
 ): {
   readonly ctx: BackgroundLaneSlashContext;
   readonly out: ReturnType<typeof capture>;
@@ -109,7 +111,6 @@ function createHarness(
     cancels: [] as Array<{ readonly id: string; readonly json: boolean }>,
     routes: [] as string[],
   };
-  const tasks = [doneTask()];
   const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
     io: { stdout: out.stdout },
     json: globalJson,
@@ -516,6 +517,18 @@ describe("background lane slash surface", () => {
     );
   });
 
+  it("names the work of each attempt when /task shows a cancelled best-of task", async () => {
+    const bestOf = { groupId: "bg-1", tries: 2, verifyCommand: "true" } as const;
+    const { artifact: _artifact, result: _result, ...task } = doneTask();
+    const recoveryPatch = { path: "/ws/.omega/background-recovery/bg-2.patch", createdAt: task.startedAt, files: 1, bytes: 9 };
+    const h = createHarness(false, undefined, undefined, [
+      { ...task, status: "cancelled", bestOf: { ...bestOf, role: "group" } },
+      { ...task, id: "bg-2", status: "cancelled", bestOf: { ...bestOf, role: "attempt", attempt: 1 }, recoveryPatch },
+    ]);
+    await h.run("/task bg-1");
+    expect(h.out.text()).toContain(`attempt 1 (bg-2): recovery patch ${recoveryPatch.path} (1 file)`);
+  });
+
   it("opens a lane worktree in a shell or editor without losing the exact path", async () => {
     const out = capture();
     const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
@@ -873,6 +886,35 @@ describe("/merge-task from a subfolder workspace", () => {
 });
 
 describe("/task --follow", () => {
+  it("hides a saved value that arrives in two pieces, and shows the end of the text", async () => {
+    const saved = "Fixture3Lane7Value2Saved";
+    registerHeldSecretValues([saved]);
+    for (const own of [true, false]) {
+      const out = capture();
+      const streamed: string[] = [];
+      const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+        io: { stdout: out.stdout },
+        json: false,
+        getBackgroundTasks: () => [],
+        waitForRunningBackgroundTasks: async () => undefined,
+        startBackgroundTask: async () => undefined,
+        resumeBackgroundTask: async () => "",
+        cancelBackgroundTask: async () => "",
+        routeMergeTask: () => ({ id: "bg-1" }),
+        followBackgroundTask: async (_id, onOutput) => {
+          onOutput(`it is ${saved.slice(0, 9)}`);
+          onOutput(`${saved.slice(9)} and then Fix`);
+          return { ok: true, id: "bg-1", status: "done" };
+        },
+        ...(own ? { onFollowOutput: (text: string) => streamed.push(text) } : {}),
+      });
+      await commands
+        .find((command) => command.name === "/task")!
+        .run("/task bg-1 --follow", { pendingTurnInput: undefined });
+      expect(own ? streamed.join("") : out.text()).toContain("it is [redacted] and then Fix");
+    }
+  });
+
   it("streams lane output and returns a settled receipt", async () => {
     const out = capture();
     const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };

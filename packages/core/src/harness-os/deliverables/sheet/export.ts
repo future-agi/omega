@@ -11,6 +11,7 @@ import { sheetToCsv } from "./csv.js";
 import { sheetToXlsx } from "./xlsx.js";
 import { SheetError } from "./errors.js";
 import type { SheetSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** A produced export payload — bytes plus how a client should save/serve them. */
 export interface SheetExport {
@@ -25,7 +26,7 @@ export type SheetExportFormat = (typeof SHEET_EXPORT_FORMATS)[number];
 
 /** Export a workbook to `csv` | `xlsx` | `json` | `html`. Throws {@link SheetError} `unsupported_format` otherwise. */
 export async function exportSheet(spec: SheetSpec, format: string): Promise<SheetExport> {
-  const slug = slugify(spec.title);
+  const slug = fileSlug(spec.title, "sheet");
   const fmt = format.toLowerCase();
   switch (fmt) {
     case "csv":
@@ -49,10 +50,4 @@ export async function exportSheet(spec: SheetSpec, format: string): Promise<Shee
 
 function encode(text: string): Uint8Array {
   return new TextEncoder().encode(text);
-}
-
-/** A filesystem-safe slug from a title (lowercased, non-alnum → single dash). */
-function slugify(title: string): string {
-  const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug.slice(0, 60) : "sheet";
 }

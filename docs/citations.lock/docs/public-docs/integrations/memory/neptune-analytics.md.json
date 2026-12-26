@@ -6,7 +6,7 @@
       "packages/memory/src/backends/aws-sigv4.ts:30-38": [{ "text": "/** Long-lived or STS credentials. `sessionToken` is present only for STS/role credentials. */", "sha": "7596391d0224" }],
       "packages/memory/src/backends/memory-neptune-analytics.live.test.ts:34-57": [{ "text": "const GRAPH_ID = process.env.OMEGA_TEST_NEPTUNE_GRAPH_ID;", "sha": "2b26422928b3" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:104-127": [{ "text": "export interface NeptuneAnalyticsFetchClientOptions {", "sha": "9bc1a2ce4235" }],
-      "packages/memory/src/backends/memory-neptune-analytics.ts:130-175": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "f2387129b8d1" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:130-175": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "837d18b7d110" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:145-156": [{ "text": "const signed = signAwsRequestV4({", "sha": "789b72d5ab2c" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:182-213": [{ "text": "export const NEPTUNE_ANALYTICS_STATEMENTS = {", "sha": "5f5a455bd9af" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:188": [{ "text": "loadRecords: \"MATCH (n:OmegaMemoryRecord {partition: $partition}) RETURN n.id AS id, n.seq AS seq, n.record AS record\",", "sha": "876c1e7dd37d" }],
@@ -25,9 +25,9 @@
       "packages/memory/src/backends/memory-neptune-analytics.ts:511-525": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.dimension) {", "sha": "64cd33ba876c" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:548-550": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:78-84": [{ "text": "*  - **`graphIdentifier` is documented two contradictory ways**: the API reference shows it on a", "sha": "d69c71da3db5" }],
-      "packages/memory/src/stores/memory.ts:11128-11136": [{ "text": "} else {", "sha": "e8a3e7275104" }],
-      "packages/memory/src/stores/memory.ts:285-294": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:337-346": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
       "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
     }

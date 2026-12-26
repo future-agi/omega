@@ -7,6 +7,7 @@ import { ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root }
 
 const fixture = vi.hoisted(() => ({ current: [] as string[], unreadable: false }));
 vi.mock("../connect/store.js", () => ({
+  savedProfileHomeDir: () => undefined, // never the profile saved on the machine of the test runner
   OmegaConnectStore: class {
     async load() {
       if (fixture.unreadable) throw new Error("synthetic store unavailable");

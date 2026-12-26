@@ -103,6 +103,28 @@ describe("e2b provider against the fake server", () => {
     }
   });
 
+  it("uploads files as the user that commands run as, not as the template's default user", async () => {
+    const calls: { url: URL; headers: Headers }[] = [];
+    const provider = make({
+      template: "tpl",
+      fetch: (input: string | URL, init?: RequestInit) => {
+        calls.push({ url: new URL(input), headers: new Headers(init?.headers) });
+        return fetch(input, init);
+      }
+    });
+    try {
+      const ws = await provider.createWorkspace({ files: { "run.sh": "echo hi" } });
+      expect((await provider.exec(ws, { command: "sh", args: ["run.sh"] })).stdout).toBe("hi\n");
+      const upload = calls.find((call) => call.url.pathname.endsWith("/files"))!;
+      const command = calls.find((call) => call.url.pathname.endsWith("/process.Process/Start"))!;
+      expect(command.headers.get("authorization")).toBe(`Basic ${Buffer.from("user:").toString("base64")}`);
+      expect(upload.url.searchParams.get("path")).toBe(`${ws.rootDir}/run.sh`);
+      expect(upload.url.searchParams.get("username")).toBe("user");
+    } finally {
+      await provider.close();
+    }
+  });
+
   it.each([
     [401, "unauthorized", /E2B_API_KEY/],
     [429, "rate_limited", /rate limiting/],

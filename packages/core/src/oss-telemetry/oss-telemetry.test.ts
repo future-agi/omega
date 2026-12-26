@@ -2,11 +2,11 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COMMON_ENVELOPE_PROPERTIES,
   OSS_TELEMETRY_EVENT_ALLOWLIST,
@@ -145,6 +145,75 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
     } finally {
       await sink.close();
     }
+  });
+
+  it("one off in any settings file wins, and a file that cannot be read counts as off", async () => {
+    const loopback = await startLoopbackPostHog();
+    const project = makeConfigDir();
+    mkdirSync(path.join(project, ".omega"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(project);
+    const OFF = '{"telemetry":false}';
+    const ON = '{"telemetry":true}';
+    const FOLDER = "a folder in place of the file";
+    // telemetry.json, config.json and the project's settings; undefined: no such file.
+    const cases: ReadonlyArray<readonly [boolean, string?, string?, string?]> = [
+      [true],
+      [true, ON, ON, ON],
+      [true, undefined, "{}", '{"chat":{"backend":"echo"}}'],
+      [false, ON, ON, OFF],
+      [false, ON, ON, '{"chat":{"telemetry":false}}'],
+      [false, ON, OFF, ON],
+      [false, ON, '{"chat":{"telemetry":false}}'],
+      [false, OFF, ON, ON],
+      [false, '{"enabled":false}'],
+      [false, '{"telemetry":"false"}'],
+      [false, '{"telemetry":fal'],
+      [false, ON, '{"telemetry":fal'],
+      [false, ON, ON, '{"telemetry":fal'],
+      [false, FOLDER],
+      [false, ON, FOLDER],
+      [false, ON, ON, FOLDER],
+      [false, ON, ON, "[]"]
+    ];
+    try {
+      for (const [on, state, user, own] of cases) {
+        const configDir = makeConfigDir();
+        const files = [path.join(configDir, "telemetry.json"), path.join(configDir, "config.json"), path.join(project, ".omega", "chat.config.json")];
+        [state, user, own].forEach((text, index) => {
+          if (text === FOLDER) mkdirSync(files[index]!);
+          else if (text !== undefined) writeFileSync(files[index]!, text);
+        });
+        const label = JSON.stringify([state, user, own]);
+        const before = readdirSync(configDir);
+        const options = { env: {}, configDir, apiKey: FIXTURE_KEY, host: loopback.url, allowInTest: true };
+        expect(readOssTelemetryStatus(options).enabled, label).toBe(on);
+        const client = createOssTelemetryClient({ ...options, surface: "sdk-ts" });
+        const sentBefore = loopback.requests.length;
+        expect(client.capture("sdk_initialized", { sdk_client: "client" }), label).toBe(on);
+        expect(client.captureException(new Error("stop")), label).toBe(on);
+        await client.shutdown();
+        expect(loopback.requests.length > sentBefore, label).toBe(on);
+        if (!on) expect(readdirSync(configDir), label).toEqual(before);
+        rmSync(files[2]!, { recursive: true, force: true });
+      }
+    } finally {
+      cwd.mockRestore();
+      await loopback.close();
+    }
+  });
+
+  it("keeps a state file that cannot be read, until the person chooses again", () => {
+    const configDir = makeConfigDir();
+    const file = path.join(configDir, "telemetry.json");
+    const options = { env: {}, configDir, apiKey: FIXTURE_KEY, allowInTest: true };
+    writeFileSync(file, '{"telemetry":fal');
+    getOrCreateOssInstallId(options);
+    expect(readFileSync(file, "utf8")).toBe('{"telemetry":fal');
+    expect(setOssTelemetryEnabled(true, options).enabled).toBe(true);
+    // The CLI's own switch in the same file follows the choice made in Studio.
+    writeFileSync(file, '{"telemetry":false,"enabled":false}');
+    expect(setOssTelemetryEnabled(true, options).enabled).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ telemetry: true, enabled: true });
   });
 
   it("STRICT ALLOW-LIST PRIVACY GATE: drops unknown events, strips non-allow-listed keys, and scrubs secrets/PII", async () => {
@@ -326,6 +395,34 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(elapsed).toBeLessThan(900);
     } finally {
       await slowSink.close();
+    }
+  });
+
+  it("does not wait for the rest of a reply that never ends", async () => {
+    let closed = false;
+    const server = createServer((req, res) => {
+      req.resume();
+      res.on("close", () => (closed = true));
+      res.writeHead(200).write("{");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const configDir = mkdtempSync(path.join(tmpdir(), "omega-oss-endless-"));
+    try {
+      const client = createOssTelemetryClient({
+        surface: "sdk-ts",
+        configDir,
+        env: {},
+        apiKey: "test-fixture-public-project-key",
+        host: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        allowInTest: true
+      });
+      client.captureException(new Error("placeholder crash"));
+      expect(await client.flush()).toBe(true);
+      await expect.poll(() => closed).toBe(true);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(configDir, { recursive: true, force: true });
     }
   });
 

@@ -195,7 +195,7 @@ function describeMiss(bodyLines: readonly string[], patternLines: readonly strin
   if (bestScore < 0.5 || bestLine === 0) return "";
   onNearest?.(bestLine); // Capture the selection before trim/clip/JSON encoding.
   const nearest = (bodyLines[bestLine - 1] ?? "").trim();
-  const shown = nearest.length > 160 ? `${nearest.slice(0, 160)}…` : nearest;
+  const shown = nearest.length > 160 ? `${textStart(nearest, 160)}…` : nearest;
   return ` Closest text in the file is line ${bestLine}: ${JSON.stringify(shown)}.`;
 }
 
@@ -260,6 +260,7 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
 
   const planned: { readonly range: MatchRange; readonly editIndex: number; readonly strictness: FileEditStrictness }[] = [];
   const applied: AppliedFileEdit[] = [], skipped: number[] = []; // skipped: indexes of no-op edits
+  const missingDiagnostics: { readonly index: number; readonly error: string; readonly parts: CoreReviewPart[] }[] = [];
   for (let index = 0; index < edits.length; index += 1) {
     const edit = edits[index] as FileEditRequest;
     if (canonicalizeFilePattern(edit.oldString).length === 0) {
@@ -272,7 +273,9 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
     const located = locate(body, bodyLines, starts, edit);
     if (located === undefined) {
       let nearestLine = 0;
-      const hint = describeMiss(bodyLines, canonicalizeFilePattern(edit.oldString).split("\n"), review ? (line) => { nearestLine = line; } : undefined);
+      const canonicalOld = canonicalizeFilePattern(edit.oldString);
+      const hint = describeMiss(bodyLines, canonicalOld.split("\n"), review ? (line) => { nearestLine = line; } : undefined);
+      const closestWindow = closestLineWindow(bodyLines, canonicalOld);
       const prefix = `edit ${index + 1}: oldString not found. Tried exact, trailing-whitespace-insensitive, ` +
         `indentation-insensitive, punctuation-folded and constrained quote-escape matching against ${bodyLines.length} lines.`;
       const parts: CoreReviewPart[] = [{ kind: "literal", text: prefix }];
@@ -284,8 +287,14 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
         parts.push({ kind: "literal", text: ` Closest text in the file is line ${nearestLine}: ` },
           { kind: "source", span: fullLine, quote: "json" }, { kind: "literal", text: "." });
       }
-      return fail({ ok: false, error: prefix + hint, editIndex: index }, parts);
+      missingDiagnostics.push({
+        index,
+        error: `${prefix}${hint}${closestWindow !== undefined ? `\n${closestWindow}` : ""}`,
+        parts
+      });
+      continue;
     }
+    if (missingDiagnostics.length > 0) continue;
     const { matches, strictness } = located;
     if (matches.length > 1 && declaredField(edit, "replaceAll") !== true) { // the edit's flag: one only Object.prototype holds is not set
       const lines = matches.slice(0, 8).map((match) => match.line).join(", ");
@@ -300,6 +309,12 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
     const chosen = declaredField(edit, "replaceAll") === true ? matches : [matches[0] as MatchRange];
     for (const range of chosen) planned.push({ range, editIndex: index, strictness });
     applied.push({ index, replacements: chosen.length, strictness, lines: chosen.map((match) => match.line) });
+  }
+  if (missingDiagnostics.length > 0) {
+    const first = missingDiagnostics[0]!;
+    const bodyText = missingDiagnostics.map((d) => d.error).join("\n");
+    const combinedError = bodyText.includes("\n") ? `${bodyText}\nNo edit was applied; the file is unchanged.` : `${bodyText} No edit was applied; the file is unchanged.`;
+    return fail({ ok: false, error: combinedError, editIndex: first.index }, first.parts);
   }
 
   planned.sort((a, b) => a.range.start - b.range.start);
@@ -365,6 +380,43 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   if (!append(raw.slice(cursor), false)) return boundaryError(previousEditIndex);
   if (review && cursor < raw.length) review.parents.push({ fieldId: "f1", start: cursor, end: raw.length });
   return { ok: true, updated, applied, editRanges: raw.includes("\r") || updated.includes("\r") ? [] : editRanges, ...(skipped.length > 0 ? { skipped } : {}) };
+}
+
+function closestLineWindow(bodyLines: readonly string[], oldText: string, maxLines = 12): string | undefined {
+  const lineKey = (line: string): string => line.trim().replace(/\s+/gu, " ");
+  const want = oldText.replace(/\n$/u, "").split("\n");
+  const keys = want.map(lineKey);
+  const anchor = keys.findIndex((k) => k.length >= 3);
+  if (anchor === -1) return undefined;
+  let best = -1;
+  let bestScore = 0;
+  for (let i = 0; i < bodyLines.length; i += 1) {
+    if (lineKey(bodyLines[i] ?? "") !== keys[anchor]) continue;
+    const start = i - anchor;
+    let score = 0;
+    for (let j = 0; j < keys.length; j += 1) {
+      if (start + j >= 0 && start + j < bodyLines.length && lineKey(bodyLines[start + j] ?? "") === keys[j]) score += 1;
+    }
+    if (score > bestScore) {
+      best = start;
+      bestScore = score;
+    }
+  }
+  if (best === -1) {
+    const needle = keys[anchor]!.slice(0, 40);
+    const at = bodyLines.findIndex((line) => lineKey(line).includes(needle));
+    if (at === -1) return undefined;
+    best = Math.max(0, at - anchor);
+  }
+  const from = Math.max(0, best);
+  const to = Math.min(bodyLines.length, from + Math.min(Math.max(want.length, 3), maxLines));
+  const width = String(to).length;
+  const shown = bodyLines.slice(from, to).map((line, k) => `${String(from + k + 1).padStart(width, " ")}| ${line.replace(/\t/gu, "→\t")}`);
+  const sameOnTrim = bestScore === keys.length && bestScore > 0;
+  const why = sameOnTrim
+    ? "The same lines exist with different indentation or spacing"
+    : `Closest lines (${bestScore}/${keys.length} lines match ignoring whitespace)`;
+  return `${why}, lines ${from + 1}-${to} (tabs shown as →):\n${shown.join("\n")}`;
 }
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
@@ -510,3 +562,4 @@ export function applyFileEditsForReview(raw: string, edits: readonly FileEditReq
     return unavailable("source-map");
   }
 }
+import { textStart } from "./society-text-cut.js";

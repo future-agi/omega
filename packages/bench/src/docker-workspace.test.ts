@@ -35,7 +35,7 @@ import {
 } from "./docker-workspace.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const testTempBase = path.join(repositoryRoot, ".omega", "experiments", "terminal-bench", "temp", "docker-workspace-tests");
+const testTempBase = path.join(repositoryRoot, ".omega", "experiments", "terminal-bench", "temp", `docker-workspace-tests-${process.pid}`);
 const imageId = `sha256:${"a".repeat(64)}`;
 const containerId = "b".repeat(64);
 const lateContainerId = "c".repeat(64);
@@ -82,6 +82,23 @@ describe("container-loss detection", () => {
   it("does not classify ordinary command failures as container loss", () => {
     expect(isContainerLostResult(result(1, "bash: command not found"))).toBe(false);
     expect(isContainerLostResult(result(0, "no such container", "no such container"))).toBe(false);
+  });
+});
+
+describe("writing a file into a container that is gone", () => {
+  it("reports what docker said when docker ends without reading the file", async () => {
+    const root = await mkdtemp(path.join(testTempBase, "closed-pipe-"));
+    try {
+      const dockerExecutable = path.join(root, "docker");
+      await writeFile(dockerExecutable, "#!/bin/sh\nexec 0<&-\necho 'No such container: gone' >&2\nexit 1\n", "utf8");
+      await chmod(dockerExecutable, 0o755);
+      const sandbox = new TerminalBenchDockerExecSandbox({ containerName: "gone", dockerExecutable, initialCwd: "/app" });
+
+      await expect(sandbox.run({ command: "cat", stdin: "x".repeat(4 * 1024 * 1024) }))
+        .resolves.toMatchObject({ exitCode: 1, stderr: expect.stringContaining("No such container: gone") });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

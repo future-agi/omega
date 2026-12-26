@@ -14,6 +14,9 @@ import { restoreChatUsageAccounting } from "../session-controls.js";
 import type { ChatHardBudgetController } from "../hard-budget.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const caps = vi.hoisted(() => ({ made: [] as { spentUsd: () => number }[] }));
 vi.mock("../hard-budget.js", async (importOriginal) => {
@@ -52,7 +55,7 @@ interface Wire {
   /** The same reply to a request that did not ask for a stream. */
   readonly whole: (text: string, usage: Record<string, unknown>) => Record<string, unknown>;
   /** What happens to a reply whose stream is cut, and whether it can have reported its usage by then. */
-  readonly cut: "fails" | "sent again" | "sent again after usage" | "always sent again after usage";
+  readonly cut: "sent again" | "whole after usage" | "always sent again after usage";
 }
 interface WireReply {
   readonly text: string;
@@ -263,7 +266,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: anthropicEvents,
     whole: anthropicMessage,
-    cut: "fails",
+    cut: "always sent again after usage",
   },
   {
     name: "Anthropic, a model that gets no vendor tools",
@@ -311,7 +314,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: anthropicEvents,
     whole: anthropicMessage,
-    cut: "fails",
+    cut: "always sent again after usage",
   },
   {
     name: "OpenAI Responses with cache reads and reasoning",
@@ -343,7 +346,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "Gemini with reasoning",
@@ -359,7 +362,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
   {
     name: "OpenRouter with a billed cost",
@@ -381,7 +384,7 @@ const WIRES: readonly Wire[] = [
     }),
     events: chatEvents,
     whole: chatCompletion,
-    cut: "sent again after usage",
+    cut: "whole after usage",
   },
 ];
 
@@ -754,15 +757,15 @@ const RESENT_AFTER_USAGE_THEN_ESC: Case = {
   stop: true,
   answered: 2,
 };
-/** The chat offers Claude 4.5 and later their own shell and editor tools, and core sends no request with a vendor's tools again. */
-const CUT_AND_FAILED: readonly Case[] = [
-  { name: "a stream cut before it reported usage", steps: ["tool", "start-then-cut"], answered: 1 },
-  { name: "a stream cut after it reported usage", steps: ["tool", "usage-then-cut"], answered: 2 },
-];
+/** On Chat Completions the finish reason and the usage come last: a connection that breaks behind them breaks no answer. */
+const CUT_ONCE_WHOLE: Case = {
+  name: "a stream cut after the finish reason and the usage",
+  steps: ["tool", "usage-then-cut"],
+  answered: 2,
+};
 const CUTS: Record<Wire["cut"], readonly Case[]> = {
-  fails: CUT_AND_FAILED,
   "sent again": RESENT,
-  "sent again after usage": [...RESENT, RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
+  "whole after usage": [...RESENT, CUT_ONCE_WHOLE],
   "always sent again after usage": [RESENT_AFTER_USAGE, RESENT_AFTER_USAGE_THEN_ESC],
 };
 

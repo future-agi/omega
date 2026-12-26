@@ -121,7 +121,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
   const a = ["mailbox-run", "--to", "agent:a", "--claimer", "agent:a"];
   const watch = ["--watch", "--max-idle-polls", "2", "--poll-ms", "20"];
   const says =
-    'the question "which one? this or that?" of delivery a1 was not completely answered, so this run will end with exit code 1. ' +
+    'the question "which one? this or that?" of delivery a1 was not completely answered. ' +
     "worker event delivered, but answering it failed: Worker control answer command ";
 
   it.each([
@@ -135,11 +135,11 @@ describe("a queue of deliveries when the first question gets no answer", () => {
       "max-idle-polls",
     ],
   ] as const)(
-    "mailbox-run %s does all the work and exits with 1 when the first answer command %s",
+    "mailbox-run %s does all the work, says what is missing and exits with 0 when the first answer command %s",
     async (_flags, how, flags, stoppedReason) => {
       await queue("a", 3);
       const result = await run([...a, ...flags], worker(dir), firstFails(dir, how));
-      expect(result).toMatchObject({ code: 1, runs: 3, left: [] });
+      expect(result).toMatchObject({ code: 0, runs: 3, left: [] });
       const json = JSON.parse(result.out);
       expect(json).toMatchObject({ processed: 3, stoppedReason });
       expect(
@@ -157,13 +157,17 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     ["--continue-on-failure", ["--continue-on-failure"]],
     ["--max-retries 2", ["--max-retries", "2"]],
   ])(
-    "worker-pool %s does the work of both workers once and exits with 1",
+    "worker-pool %s does the work of both workers once, says what is missing and exits with 0",
     async (_name, flags) => {
       await queue("a", 3);
       await queue("b", 3);
       const pool = ["worker-pool", "--worker", "agent:a", "--worker", "agent:b", ...flags];
       const result = await run(pool, worker(dir), "process.exitCode=3");
-      expect(result).toMatchObject({ code: 1, runs: 6, left: [] });
+      expect(result).toMatchObject({ code: 0, runs: 6, left: [] });
+      expect(workersOf(result.out).receipt).toMatchObject([
+        { status: "failed", exitCode: 1 },
+        { status: "failed", exitCode: 1 },
+      ]);
       for (const id of ["a1", "a2", "a3", "b1", "b2", "b3"]) {
         expect(result.err).toContain(`of delivery ${id} was not completely answered`);
       }
@@ -187,11 +191,11 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     ["", []],
     ["--continue-on-failure", ["--continue-on-failure"]],
   ])(
-    "worker-pool --max-retries 2 %s still exits with 1 when the retry of another delivery succeeds",
+    "worker-pool --max-retries 2 %s exits with 0 when the retry of another delivery succeeds, and its receipt still names the unanswered one",
     async (_name, flags) => {
       await queue("a", 2);
       const result = await run([...poolOfA, ...flags], failsInRun(2), firstFails(dir, "fails"));
-      expect(result).toMatchObject({ code: 1, runs: 3, left: ["a2"] });
+      expect(result).toMatchObject({ code: 0, runs: 3, left: ["a2"] });
       const { exitCodes, receipt } = workersOf(result.out);
       expect(exitCodes).toEqual([1, 0]);
       expect(receipt).toMatchObject([{ status: "failed", failed: 1, exitCode: 1, attempts: 2 }]);
@@ -199,7 +203,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     60_000,
   );
 
-  it("worker-pool --max-retries 2 still exits with 1 when the mailbox refused a turn and the retry of another delivery succeeds", async () => {
+  it("worker-pool --max-retries 2 exits with 0 when the mailbox refused a turn and the retry of another delivery succeeds", async () => {
     await queue("a", 2);
     const append = FileAgentMailboxStore.prototype.appendDelivery;
     let refused = 0;
@@ -213,7 +217,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     try {
       const flags = [...poolOfA, "--continue-on-failure"];
       const result = await run(flags, failsInRun(2), "console.log('this one')");
-      expect(result).toMatchObject({ code: 1, runs: 3, left: ["a2"] });
+      expect(result).toMatchObject({ code: 0, runs: 3, left: ["a2"] });
       expect(workersOf(result.out).exitCodes).toEqual([1, 0]);
     } finally {
       spy.mockRestore();
@@ -253,7 +257,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     60_000,
   );
 
-  it("dispatch-run does the work of both workers and exits with 1", async () => {
+  it("dispatch-run does the work of both workers, says what is missing and exits with 0", async () => {
     const plan = {
       protocol: "omega-delegated-work-dispatch-plan/v0",
       id: "failed-answer-plan",
@@ -269,7 +273,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     };
     await writeFile(path.join(dir, "plan.json"), JSON.stringify(plan));
     const result = await run(["dispatch-run"], worker(dir), "process.exitCode=3");
-    expect(result).toMatchObject({ code: 1, runs: 3 });
+    expect(result).toMatchObject({ code: 0, runs: 3 });
     expect(JSON.parse(result.out)).toMatchObject({ dispatched: 3, processed: 3, acknowledged: 3 });
     expect(result.err.split("was not completely answered")).toHaveLength(4);
   }, 60_000);
@@ -286,6 +290,38 @@ describe("a queue of deliveries when the first question gets no answer", () => {
       vi.unstubAllEnvs();
     }
   }, 30_000);
+
+  it("worker-pool runs every worker when the server refuses the sign-in of their events", async () => {
+    await queue("a", 1);
+    await queue("b", 1);
+    const append = FileAgentMailboxStore.prototype.appendDelivery;
+    const spy = vi
+      .spyOn(FileAgentMailboxStore.prototype, "appendDelivery")
+      .mockImplementation(function (this: FileAgentMailboxStore, input) {
+        return input.message.metadata?.workerTurnKind !== undefined
+          ? Promise.reject(Object.assign(new Error("not signed in"), { status: 401 }))
+          : append.call(this, input);
+      });
+    try {
+      const pool = ["worker-pool", "--worker", "agent:a", "--worker", "agent:b"];
+      const result = await run(pool, worker(dir), "console.log('this one')");
+      expect(result).toMatchObject({ code: 0, runs: 2, left: [] });
+      expect(result.err).not.toContain("stopped before");
+      expect(result.err).toContain("the server refused this worker's events (401 or 403)");
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
+  it("worker-pool exits with 1 when a worker failed, also when another one delivered", async () => {
+    await queue("a", 1);
+    await queue("b", 1);
+    const pool = ["worker-pool", "--worker", "agent:a", "--worker", "agent:b"];
+    const flags = ["--continue-on-failure"];
+    const result = await run([...pool, ...flags], failsInRun(1), "console.log('this one')");
+    expect(result).toMatchObject({ code: 1, runs: 2 });
+    expect(workersOf(result.out).exitCodes).toEqual([1, 0]);
+  }, 60_000);
 
   it("still stops at a worker that failed", async () => {
     await queue("a", 2);
@@ -305,6 +341,6 @@ describe("a queue of deliveries when the first question gets no answer", () => {
         ended.push(existsSync(path.join(dir, "ended")));
     });
     expect(ended).toEqual([false]);
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(0);
   }, 30_000);
 });

@@ -24,6 +24,9 @@
       "@future-agi/omega-agent-harness/agents": [
         "../../packages/agent-harness/dist/agents/index.d.ts"
       ],
+      "@future-agi/omega-agent-harness/pasted-input": [
+        "../../packages/agent-harness/dist/pasted-input.d.ts"
+      ],
       "@future-agi/omega-agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
@@ -350,6 +353,9 @@
       ],
       "@future-agi/omega-memory/living": [
         "../../packages/memory/dist/living-exports.d.ts"
+      ],
+      "@future-agi/omega-memory/local-only": [
+        "../../packages/memory/dist/local-only.d.ts"
       ],
       "@future-agi/omega-memory/machinery": [
         "../../packages/memory/dist/machinery.d.ts"

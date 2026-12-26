@@ -137,9 +137,9 @@ async function omega(argv: readonly string[]): Promise<Ran> {
 }
 
 const connectStore = (): string => path.join(home, ".omega", "connect.json");
-const login = (vendor: ConnectVendor): string => `omega login ${vendor} --api-key --key <key>`;
+const login = (vendor: ConnectVendor): string => `omega login ${vendor} --api-key --key-stdin`;
 const noTerminal = (vendor: ConnectVendor): string =>
-  `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. Store it with: ${login(vendor)}\n`;
+  `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. Pipe it in to: ${login(vendor)}\n`;
 /** Where each local model server is started and found, as constants (provider-local-server-and-providerless.test.ts pins them). */
 const START: Partial<Record<ConnectVendor, string>> = {
   ollama: "Start the Ollama server (ollama serve), which omega chat looks for at OLLAMA_HOST or else http://localhost:11434/v1, then run: omega chat --backend ollama",
@@ -181,7 +181,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["exits 0 for a ready vendor and for `ollama` and `lmstudio` (nothing is stored)"],
         "ready-exit-0": ["exits 0 for a ready vendor"],
-        "keyed-exit-2": ["exits 2 for any other vendor", "`omega login <vendor> --api-key --key <key>`"],
+        "keyed-exit-2": ["exits 2 for any other vendor", "`omega login <vendor> --api-key --key-stdin`"],
         "add-force-exit-2": ["and for every vendor with `--add` or `--force`"],
         "local-add-force-exit-2": ["and for `ollama` and `lmstudio` start the server and leave out `--add` and `--force`"],
         "headless-exit-2": []
@@ -193,7 +193,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, which need no key, with nothing stored"],
         "ready-exit-0": ["With no terminal, a ready vendor exits 0"],
-        "keyed-exit-2": ["any other vendor exits 2 naming `omega login <vendor> --api-key --key <key>`"],
+        "keyed-exit-2": ["any other vendor exits 2 naming `omega login <vendor> --api-key --key-stdin`"],
         "add-force-exit-2": ["and so does every vendor that needs a key with `--add` or `--force`"],
         "local-add-force-exit-2": ["while `ollama` and `lmstudio` with either exit 2 naming how to start their server"],
         "headless-exit-2": ["With `--json` or a headless flag, `--provider` is refused with exit 2"]
@@ -207,6 +207,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, which need no key, with nothing stored."],
         "ready-exit-0": ["With no terminal, a ready vendor exits 0"],
+        // The changelog keeps the words of its release; what the code says now is in the other surfaces.
         "keyed-exit-2": ["Any other vendor exits 2 naming `omega login <vendor> --api-key --key <key>`"],
         "add-force-exit-2": ["and so does every vendor that needs a key with `--add` or `--force`."],
         "local-add-force-exit-2": ["with `--add` or `--force` and no terminal still exit 2, now saying how to start that local server"],
@@ -219,7 +220,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal: exit 0 for a ready vendor, and for `ollama` and `lmstudio`, which need no key, with nothing stored"],
         "ready-exit-0": ["With no terminal: exit 0 for a ready vendor"],
-        "keyed-exit-2": ["exit 2 naming `omega login <vendor> --api-key --key <key>` for any other vendor"],
+        "keyed-exit-2": ["exit 2 naming `omega login <vendor> --api-key --key-stdin` for any other vendor"],
         "add-force-exit-2": ["and for every vendor that needs a key with `--add` or `--force`"],
         "local-add-force-exit-2": ["exit 2 naming how to start the server for `ollama` and `lmstudio` with either"],
         "headless-exit-2": ["`--json` or a headless flag: exit 2"]
@@ -231,7 +232,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["and so do `ollama` and `lmstudio`, with nothing stored."],
         "ready-exit-0": ["With no terminal, a ready vendor exits 0"],
-        "keyed-exit-2": ["Any other vendor exits 2, naming `omega login <vendor> --api-key --key <key>`"],
+        "keyed-exit-2": ["Any other vendor exits 2, naming `omega login <vendor> --api-key --key-stdin`"],
         "add-force-exit-2": ["and so does every vendor that needs a key with `--add` or `--force`."],
         "local-add-force-exit-2": ["With either flag, `ollama` and `lmstudio` exit 2 and say how to start their server."],
         "headless-exit-2": ["Checked first, `--json` or a headless flag such as `--answers` exits 2"]
@@ -243,7 +244,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal, a ready vendor, `ollama` and `lmstudio` exit 0"],
         "ready-exit-0": ["With no terminal, a ready vendor"],
-        "keyed-exit-2": ["any other vendor exits 2 naming `omega login <vendor> --api-key --key <key>`"],
+        "keyed-exit-2": ["any other vendor exits 2 naming `omega login <vendor> --api-key --key-stdin`"],
         "add-force-exit-2": ["and so does every vendor that needs a key with `--add` or `--force`"],
         "local-add-force-exit-2": ["with either, `ollama` and `lmstudio` exit 2 naming how to start their server."],
         "headless-exit-2": ["Checked first, `--json` or a headless flag such as `--answers` exits 2"]
@@ -255,7 +256,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal, ollama and lmstudio exit 0 with nothing stored"],
         "ready-exit-0": ["a ready vendor exits 0"],
-        "keyed-exit-2": ["any other vendor exits 2 naming omega login <vendor> --api-key --key <key>"],
+        "keyed-exit-2": ["any other vendor exits 2 naming omega login <vendor> --api-key --key-stdin"],
         "add-force-exit-2": ["as every vendor that needs a key does with --add or --force"],
         "local-add-force-exit-2": ["with either, ollama and lmstudio exit 2 naming how to start their server."],
         "headless-exit-2": ["Before all of this, --json and the headless flags refuse --provider with exit 2"]
@@ -267,7 +268,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
       says: {
         "local-exit-0": ["With no terminal and neither flag, a ready vendor, `ollama` and `lmstudio` exit 0.", "`ollama` and `lmstudio`, which need no key, exit 0 with nothing stored"],
         "ready-exit-0": ["a vendor whose key is stored or set is reported ready and exits 0"],
-        "keyed-exit-2": ["which is a vendor that needs a key and has none stored or set", "(the message names `omega login <vendor> --api-key --key <key>`)"],
+        "keyed-exit-2": ["which is a vendor that needs a key and has none stored or set", "(the message names `omega login <vendor> --api-key --key-stdin`)"],
         "add-force-exit-2": ["or any vendor that needs a key with `--add` or `--force`", "with `--add` or `--force`, every vendor that needs a key exits 2 this way"],
         "local-add-force-exit-2": ["`ollama` and `lmstudio` with `--add` or `--force` and no terminal (the message says how to start the server"],
         "headless-exit-2": ["checked first, with `--json` or a headless flag (the message names the answers' `backend`)"]
@@ -417,7 +418,7 @@ describe("lead ruling 497 (a): omega models --provider with no id after it exits
     const far = ["qvxlmor", "tzwpka", "jbyhudse"].join("-");
     const ran = await omega(["models", "--provider", far]);
     expect([ran.exit, ran.network]).toEqual([2, []]);
-    expect(ran.stdout).toMatch(/^No provider: the --provider name given \(not shown\)\. None of the known names is close\. Known: anthropic, openai, /);
+    expect(ran.stdout).toMatch(/^No provider "qvxlmor-tzwpka-jbyhudse"\. None of the known names is close\. Known: anthropic, openai, /);
   }, 60_000);
 });
 

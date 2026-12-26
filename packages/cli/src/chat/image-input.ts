@@ -1,3 +1,4 @@
+import { typedTextOf } from "./tui/paste-collapse.js";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { basename } from "node:path";
@@ -349,14 +350,27 @@ function detectRefs(
   return { refs, cleanedText };
 }
 
-/** Detect every supported image, audio, video, PDF, or document attachment. */
-export function detectAttachmentRefs(text: string): { refs: AttachmentRef[]; cleanedText: string } {
-  return detectRefs(text, () => true);
+/**
+ * Detect every supported image, audio, video, PDF, or document attachment. `pasted` are the collapsed pastes in
+ * `text`: nothing in them is an attachment, and they come back unchanged.
+ */
+export function detectAttachmentRefs(text: string, pasted: readonly string[] = []): { refs: AttachmentRef[]; cleanedText: string } {
+  return detectTypedRefs(text, pasted, () => true);
 }
 
 /** Detect image attachments only, retained for image-specific callers. */
-export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
-  return detectRefs(text, (descriptor) => descriptor.modality === "image");
+export function detectImageRefs(text: string, pasted: readonly string[] = []): { refs: ImageRef[]; cleanedText: string } {
+  return detectTypedRefs(text, pasted, (descriptor) => descriptor.modality === "image");
+}
+
+function detectTypedRefs(
+  text: string,
+  pasted: readonly string[],
+  include: Parameters<typeof detectRefs>[1],
+): { refs: AttachmentRef[]; cleanedText: string } {
+  const message = typedTextOf(text, pasted);
+  const found = detectRefs(message.typed, include);
+  return { refs: found.refs, cleanedText: message.restore(found.cleanedText) };
 }
 
 export function detectLocalAttachmentRefs(text: string): readonly AttachmentRef[] {
@@ -530,7 +544,7 @@ async function loadPreparedLocalImagePart(
       `extension declares ${prepared.mimeType}, bytes are ${mimeType}`
     );
   }
-  return { type: "image", mimeType, data: bytes.toString("base64"), imageDetail: "original" };
+  const scaled = await maybeDownscaleVisionImage(bytes, mimeType); return { type: "image", mimeType: scaled.mimeType, data: scaled.bytes.toString("base64"), imageDetail: "original" };
 }
 
 /**
@@ -678,3 +692,4 @@ export async function buildMultimodalInput(
 
   return { parts, loaded, errors, localFiles };
 }
+import { maybeDownscaleVisionImage } from "./image-downscale.js";

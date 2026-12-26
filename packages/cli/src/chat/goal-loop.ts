@@ -13,6 +13,9 @@
  * turnEpoch + settledTurn), and calls `recordSettledIteration()` on each genuine settle.
  */
 
+import { createHash } from "node:crypto";
+import { canonicalJson } from "@omega/core";
+
 export const GOAL_LOOP_PROTOCOL = "omega-chat-goal-loop/v0";
 /** Iteration cap applied when the operator names none — small, and always announced in the receipt. */
 export const GOAL_LOOP_DEFAULT_MAX_ITERATIONS = 5;
@@ -20,6 +23,8 @@ export const GOAL_LOOP_DEFAULT_MAX_ITERATIONS = 5;
 export const GOAL_LOOP_MAX_ITERATIONS = 50;
 /** Consecutive no-tool iterations that prove a loop is not making operational progress. */
 export const GOAL_LOOP_STALL_ITERATIONS = 2;
+/** Most finished calls one loop remembers, 22 characters each. */
+const MAX_REMEMBERED_CALLS = 10_000;
 /** Sentinels the iteration prompt asks the model to end with; detection is tolerant (also plain phrases). */
 export const GOAL_LOOP_DONE_SENTINEL = "[[goal-met]]";
 export const GOAL_LOOP_BLOCKED_SENTINEL = "[[goal-blocked]]";
@@ -69,6 +74,8 @@ export interface GoalLoopSettleInput {
   readonly assistantText: string;
   /** Number of tool calls made by this turn; omitted means the caller cannot assess no-work stalls. */
   readonly toolCalls?: number;
+  /** The tool calls of this turn that succeeded. One the loop did not make before is progress, also when the reply reads the same. */
+  readonly finishedCalls?: readonly { readonly name: string; readonly arguments: unknown }[];
   /** Session-cumulative token total now — delta from the baseline is the loop's spend. */
   readonly tokensNow: number;
   /** True when the iteration's turn errored — the loop stops rather than re-fail into the budget. */
@@ -153,6 +160,12 @@ export interface GoalLoop {
    * organism task tree (whose approval card an unattended loop would auto-deny every iteration).
    */
   readonly workflowRouteTextFor: (text: string) => string | undefined;
+  /**
+   * What a saved note may hold of a submitted turn: the objective, as the operator typed it, when `text` is the prompt
+   * of this loop's first iteration, and nothing ("") for a later one, whose prompt only repeats it. Undefined when
+   * `text` is not the loop's. An iteration that was stopped and is sent again counts as well.
+   */
+  readonly noteTextFor: (text: string) => string | undefined;
   /** Feed a settled iteration back: record it, decide continue/stop, return the receipt + next step. */
   readonly recordSettledIteration: (input: GoalLoopSettleInput) => GoalLoopSettleResult | undefined;
   /** Manual/Esc stop; the receipt when a loop was running, else undefined (a no-op stop). */
@@ -283,7 +296,7 @@ export function detectGoalOutcome(assistantText: string): GoalIterationOutcome {
   let quotedParagraph = false;
   for (const line of lines) {
     quotedParagraph = line.trim() === "" ? false : quotedParagraph || /^ {0,3}>/.test(line);
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const fence = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/.exec(line);
     if (fence !== null) {
       if (openFence === "" && (fence[1]![0] === "~" || !fence[2]!.includes("`"))) {
         openFence = fence[1]!;
@@ -311,6 +324,8 @@ interface MutableGoalState {
   tokensBaseline: number;
   tokensSpent: number;
   consecutiveZeroToolCalls: number;
+  /** Hashes of the calls that succeeded in this loop. */
+  readonly finishedCalls: Set<string>;
   previousReply?: string;
   stopReason?: GoalLoopStopReason;
 }
@@ -332,6 +347,18 @@ function nearIdenticalReplies(previous: string | undefined, current: string): bo
   return union > 0 && overlap / union >= 0.92;
 }
 
+/** Records the calls by name and arguments (the order of keys does not matter). True when one of them is new, or the memory is full. */
+function addNewCalls(seen: Set<string>, calls: readonly { readonly name: string; readonly arguments: unknown }[]): boolean {
+  let isNew = false;
+  for (const call of calls) {
+    const key = createHash("sha256").update(canonicalJson([call.name, call.arguments ?? {}])).digest("base64").slice(0, 22);
+    if (seen.has(key)) continue;
+    isNew = true;
+    if (seen.size < MAX_REMEMBERED_CALLS) seen.add(key);
+  }
+  return isNew;
+}
+
 export function createGoalLoop(): GoalLoop {
   let state: MutableGoalState | undefined;
 
@@ -346,6 +373,9 @@ export function createGoalLoop(): GoalLoop {
           tokensSpent: state.tokensSpent,
           ...(state.stopReason !== undefined ? { stopReason: state.stopReason } : {})
         };
+
+  const pendingPrompt = (s: MutableGoalState): string =>
+    goalIterationPrompt({ objective: s.objective, iteration: s.iterationsCompleted + 1, maxIterations: s.budget.maxIterations });
 
   const stopReceipt = (s: MutableGoalState, reason: GoalLoopStopReason): GoalLoopStopReceipt => ({
     protocol: GOAL_LOOP_PROTOCOL,
@@ -366,7 +396,8 @@ export function createGoalLoop(): GoalLoop {
         iterationsCompleted: 0,
         tokensBaseline: input.tokensAtStart,
         tokensSpent: 0,
-        consecutiveZeroToolCalls: 0
+        consecutiveZeroToolCalls: 0,
+        finishedCalls: new Set()
       };
       return { protocol: GOAL_LOOP_PROTOCOL, kind: "start", objective: input.objective, budget: input.budget };
     },
@@ -374,14 +405,14 @@ export function createGoalLoop(): GoalLoop {
       if (state === undefined || state.stopReason !== undefined) {
         return undefined;
       }
-      return goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
+      return pendingPrompt(state);
     },
     workflowRouteTextFor(text) {
-      if (state === undefined || state.stopReason !== undefined) {
-        return undefined;
-      }
-      const pending = goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
-      return text === pending ? state.objective : undefined;
+      return state !== undefined && state.stopReason === undefined && text === pendingPrompt(state) ? state.objective : undefined;
+    },
+    noteTextFor(text) {
+      if (state === undefined || text !== pendingPrompt(state)) return undefined;
+      return state.iterationsCompleted === 0 ? state.objective : "";
     },
     recordSettledIteration(input) {
       if (state === undefined || state.stopReason !== undefined) {
@@ -393,7 +424,8 @@ export function createGoalLoop(): GoalLoop {
       // Provider-reported delta since the loop started; never negative (a reset/echo backend ⇒ 0).
       s.tokensSpent = Math.max(previousSpent, input.tokensNow - s.tokensBaseline);
       const tokensThisIteration = Math.max(0, s.tokensSpent - previousSpent);
-      const repeatedReply = input.turnFailed !== true && input.toolCalls !== undefined
+      const madeNewCall = addNewCalls(s.finishedCalls, input.finishedCalls ?? []);
+      const repeatedReply = input.turnFailed !== true && input.toolCalls !== undefined && !madeNewCall
         && nearIdenticalReplies(s.previousReply, input.assistantText);
       const normalizedReply = normalizeStallReply(input.assistantText);
       if (normalizedReply.length > 0) s.previousReply = normalizedReply;
@@ -476,6 +508,18 @@ export function decideGoalStop(input: {
   if (input.iterationsCompleted >= input.maxIterations) return "max-iterations";
   if (input.maxTokens !== undefined && input.tokensSpent >= input.maxTokens) return "token-budget";
   return undefined;
+}
+
+/** True for the prompt of one loop iteration (`goalIterationPrompt`), which Omega writes and the user does not. */
+export function isGoalIterationPrompt(text: string): boolean {
+  return /^(?:Standing objective|Continue the standing objective): [\s\S]*\n\nThis is autonomous iteration \d+ of at most \d+\. Take the single most useful next step /u.test(text);
+}
+
+/** Whether a text is such a prompt and nothing more, also of a loop that has ended: `/retry` can wait in the queue until then. */
+export function isExactGoalIterationPrompt(text: string): boolean {
+  const parts = /^(?:Standing objective|Continue the standing objective): ([\s\S]*)\n\nThis is autonomous iteration (\d+) of at most (\d+)\. /u.exec(text.trim());
+  return parts !== null
+    && goalIterationPrompt({ objective: parts[1]!, iteration: Number(parts[2]), maxIterations: Number(parts[3]) }).trim() === text.trim();
 }
 
 // The prompt for one iteration — a real user turn toward the objective. Restates the objective

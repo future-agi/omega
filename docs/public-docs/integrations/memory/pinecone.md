@@ -165,7 +165,7 @@ The namespaces and the vector id are `packages/memory/src/backends/memory-pineco
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-pinecone.ts:375-377`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-pinecone.ts:375-377`.
 
 </details>
 
@@ -401,7 +401,7 @@ A request that Pinecone answers with a non-2xx status throws `pinecone <METHOD> 
 
 <details><summary>Source</summary>
 
-The fetch client and its headers are `packages/memory/src/backends/memory-pinecone.ts:113-140`, and the option types are `packages/memory/src/backends/memory-pinecone.ts:94-110` and `packages/memory/src/backends/memory-pinecone.ts:143-176`. `open` refuses a store with no transport at `packages/memory/src/backends/memory-pinecone.ts:259-272`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-pinecone.ts:226-254`). The `ann` query and its width check are `packages/memory/src/backends/memory-pinecone.ts:550-565`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The fetch client and its headers are `packages/memory/src/backends/memory-pinecone.ts:113-140`, and the option types are `packages/memory/src/backends/memory-pinecone.ts:94-110` and `packages/memory/src/backends/memory-pinecone.ts:143-176`. `open` refuses a store with no transport at `packages/memory/src/backends/memory-pinecone.ts:259-272`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-pinecone.ts:226-254`). The `ann` query and its width check are `packages/memory/src/backends/memory-pinecone.ts:550-565`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

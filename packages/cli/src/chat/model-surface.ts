@@ -19,8 +19,10 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
+import { contextWindowSourceLabel } from "./model-registry-config.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -48,7 +50,7 @@ export interface ChatModelReceipt {
     readonly authHint: string;
   };
   readonly current: {
-    /** The id the session runs (`claude-fable-5-1`). */
+    /** The id the session runs (`claude-fable-5-2`). */
     readonly model: string;
     /** The name typed for it when that name is another one (`fable` for `--model fable` or `/model fable`); else absent. */
     readonly requestedModel?: string;
@@ -118,7 +120,7 @@ export type ChatModelSwitchResult =
 
 /**
  * Where a session keeps the name typed for its model and the id it resolved to. A `/model <name>`
- * switch sets it; `/model` and `/status` read it to show `claude-fable-5-1 (from fable)`.
+ * switch sets it; `/model` and `/status` read it to show `claude-fable-5-2 (from fable)`.
  */
 export interface ChatRequestedModelSlot {
   readonly get: () => ChatRequestedModel | undefined;
@@ -135,6 +137,8 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  /** The other provider the typed name belongs to, on a surface that can switch providers (line mode); absent keeps the session's. */
+  readonly otherRoute?: (target: string) => { readonly vendor: string; readonly model: string } | undefined;
   readonly getContextWindow?: () => { readonly tokens: number; readonly source: string };
   readonly autoModel?: {
     readonly get: () => boolean;
@@ -207,7 +211,8 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        if (!input.isSwitchable()) {
+        const otherRoute = input.otherRoute?.(parsed.target);
+        if (!input.isSwitchable() && otherRoute === undefined) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
             reason: "This chat process was not started with a Connect backend."
@@ -215,8 +220,8 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
-        const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
+        const canonicalTarget = canonicalManagedModelTarget(otherRoute?.model ?? parsed.target, otherRoute?.vendor ?? input.getBackend());
+        const managedModelCheck = checkNamedModel(managed, canonicalTarget, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -224,11 +229,11 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        const switched = await input.switchModel(parsed.target);
+        const switched = await input.switchModel(otherRoute !== undefined ? parsed.target : modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
         if (switched.ok) {
           input.autoModel?.set(false);
-          // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
-          input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
+          // `/model fable` switches to claude-fable-5-2: the name typed stays beside that id, as at launch.
+          input.requestedModel?.set(chatRequestedModel(otherRoute?.model ?? parsed.target, switched.model));
         }
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
           requestedModel: parsed.target,
@@ -389,7 +394,7 @@ function modelCatalogRows(
       entry.credential === "service-account";
     const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
-    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(toolServerVariable(env, entry.apiKeyEnv)?.trim()) : true);
     const loginCommand = isLocal
       ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
@@ -499,7 +504,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
-    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
+    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${contextWindowSourceLabel(receipt.current.contextWindowSource ?? "default")})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}${receipt.result.savedForProject === true ? " (saved for this project)" : ""}`] : []),
@@ -522,6 +527,8 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
 function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
   const vendor = vendorForBackend(backend);
   if (vendor === undefined) return backend === "echo" ? { model: target } : { model: target, provider: backend };
+  const named = modelIdTypedForBackend(vendor, target); // the id line mode sends for it
+  if (named !== undefined) return { model: named, provider: vendor };
   const separator = target.search(/[/:]/u);
   if (separator > 0 && separator < target.length - 1) {
     const prefix = target.slice(0, separator);
@@ -628,3 +635,19 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
   return true;
 }
+
+/**
+ * The company's rules for a typed `/model <name>`. `gpt` means another model with a key than with a ChatGPT sign-in, so it is
+ * refused here only when the rules allow neither; the model the switch resolved is checked before it is used.
+ */
+function checkNamedModel(
+  managed: ReturnType<typeof loadManagedSettings>,
+  target: ReturnType<typeof canonicalManagedModelTarget>,
+  typed: string,
+): ReturnType<typeof checkLoadedModelPolicy> {
+  const models = namesTheDefault(target.provider ?? "", typed) ? shortNameModels("openai", typed) : [target.model];
+  const checks = models.map((model) => checkLoadedModelPolicy(managed, model, target.provider, undefined, typed));
+  return checks.find((check) => check.allowed) ?? checks[0]!;
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { toolServerVariable } from "./taken-env-keys.js";

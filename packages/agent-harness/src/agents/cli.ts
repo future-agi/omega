@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "../pasted-input.js";
 import { createOmegaAgent } from "./create.js";
 import { wrapAgentText } from "./terminal-layout.js";
 import { createOmegaAgentMemoryGate } from "./memory.js";
@@ -105,12 +105,10 @@ async function promptWrite(request: Parameters<OmegaAgentApprovalHandler>[0], co
     process.stderr.write(`omega-agents: Denied ${JSON.stringify(request.toolName)}.\nRun in an interactive terminal to answer the prompt.\n`);
     return false;
   }
-  const terminal = createInterface({ input: process.stdin, output: process.stderr });
-  try {
-    // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
-    const answer = await terminal.question(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `, { signal: context.signal });
-    return answer.trim().toLowerCase() === "y";
-  } finally { terminal.close(); }
+  // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
+  const answer = await readTypedAnswer(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `,
+    { output: process.stderr, ...(context.signal !== undefined ? { signal: context.signal } : {}) });
+  return answer.trim().toLowerCase() === "y";
 }
 
 async function runPurgeCli(argv: readonly string[]): Promise<number> {
@@ -173,9 +171,18 @@ function contextualHelp(command: string | undefined): string {
     : command === "purge" ? purgeHelp + run + memoryHelp + ending : OMEGA_AGENTS_HELP);
 }
 
+type Explained = { readonly line: string; readonly failure?: { readonly [key: string]: string } };
+
+/** The program that hosts this command line may word its messages: a function under this symbol on `argv`. No argument, so the published signature stays. */
+function hostExplain(argv: readonly string[]): (message: string) => Explained {
+  const explain: unknown = Reflect.get(argv, Symbol.for("omega.agents-cli.explain"));
+  return typeof explain === "function" ? (explain as (message: string) => Explained) : (message) => ({ line: message });
+}
+
 /** Shared CLI entry point; neither CLI owns another execution loop. */
 export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number> {
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(contextualHelp(argv[0])); return 0; }
+  const explain = hostExplain(argv);
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h") || (argv.length === 1 && argv[0] === "help")) { process.stdout.write(contextualHelp(argv[0])); return 0; }
   if (argv[0] === "memory") return runMemoryListCli(argv.slice(1));
   const command = argv[0] === "run" || argv[0] === "purge" ? argv[0] : "run";
   if (command === "purge") return runPurgeCli(argv.slice(1));
@@ -243,11 +250,11 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
           process.stderr.write("omega-agents: Starting run.\n");
         }
         result = await handle.run(input);
-        const deniedCount = deniedActions(result);
-        process.stdout.write(flags.has("--json") ? JSON.stringify(deniedCount > 0 ? { ...result, denied: deniedCount } : result) + "\n" : result.output + "\n");
+        const deniedCount = deniedActions(result), failure = result.error ? explain(result.error).failure : undefined;
+        process.stdout.write(flags.has("--json") ? JSON.stringify({ ...result, ...(deniedCount > 0 ? { denied: deniedCount } : {}), ...(failure !== undefined ? { failure } : {}) }) + "\n" : result.output + "\n");
       }
       if (!result) throw new Error("Run did not produce a final result");
-      process.stderr.write(`omega-agents: ${result.status}${result.error ? ` (${result.error})` : ""}\n`);
+      process.stderr.write(`omega-agents: ${result.status}${result.error ? ` (${explain(result.error).line})` : ""}\n`);
       const denied = deniedActions(result);
       if (denied > 0) {
         process.stderr.write(`omega-agents: ${denied} ${denied === 1 ? "action was" : "actions were"} denied (${approvalFlag === undefined ? "default " : ""}--approval ${approval})`
@@ -260,7 +267,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       }
       const cut = result.outputTruncation;
       if (cut?.reason === "byte_limit") process.stderr.write(`omega-agents: Output cut at ${cut.limitBytes} bytes (of ${cut.originalBytes})\n`);
-      else if (cut) process.stderr.write(`omega-agents: truncated: output limit (${cut.providerStopReason})\n`);
+      else if (cut) process.stderr.write(`omega-agents: truncated: output limit (${cut.providerStopReason}). This answer is not complete: ask for less at a time to get the rest.\n`);
       if (result.session) {
         const s = result.session;
         process.stderr.write(`omega-agents: session ${s.id} ${s.durable ? "persisted" : "NOT persisted"} (revision ${s.revision}, ${s.messages} messages, ${s.restoredMessages} restored, ${s.execution})\n`);
@@ -270,7 +277,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       if (result.status === "completed" && denied > 0 && approval === "deny" && approvalFlag === undefined) return 3;
       return result.status === "completed" ? 0 : result.status === "canceled" ? 130 : 1;
     } finally { process.off("SIGINT", cancel); process.off("SIGTERM", cancel); await handle.close(); }
-  } catch (error) { process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`); return 2; }
+  } catch (error) { process.stderr.write(`omega-agents: ${explain(error instanceof Error ? error.message : String(error)).line}\n`); return 2; }
 }
 
 /** JSON for a terminal question: C1 controls, text-direction controls and characters a terminal draws as nothing are JSON-escaped too. */

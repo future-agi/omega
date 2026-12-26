@@ -9,7 +9,7 @@ import { createTraceExporter } from "./tracing.ts";
 
 async function readMessage(req: IncomingMessage) {
   let body = "";
-  for await (const chunk of req) {
+  for await (const chunk of req.setEncoding("utf8")) {
     body += chunk;
     if (body.length > 16_384) return undefined; // (1)
   }

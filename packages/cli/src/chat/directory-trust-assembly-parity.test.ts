@@ -736,7 +736,7 @@ describe("GATE-CMP-019 — the TUI assembly agrees (live-controller.ts)", () => 
       () => expect(status.filter((item) => item.settledTurn === true).length).toBeGreaterThanOrEqual(1),
       { timeout: 20_000 }
     );
-    controller.stop();
+    await controller.shutdown?.(); // the session is saved after the turn settles; the folders go only after that
     return { approvals, mode: statSync(target).mode & 0o777, before };
   }
 

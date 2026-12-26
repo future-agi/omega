@@ -43,7 +43,7 @@ describe("direct surfaces stay default-off and byte-identical", () => {
   it("pins reviewed CLI search and web lookup source bytes", async () => {
     // Guards one behaviour: CLI `memory search` and the web GET /api/memory lookup run without answer-time selection.
     // Reviewed on the tree: memorySearch calls store.search(queryInput) with one argument (in multi-tenant
-    // tenancy, the memoryCallerQuery copy of it) and no selection; the `search` dispatch only adds the
+    // tenancy, the memoryCallerQuery copy of it) and no selection, and counts what it left out from store.list(); the `search` dispatch only adds the
     // selector aliases; GET /api/memory calls handleMemory -> memory.list(). The pin hashes those four spans, cut by
     // their own opening line and closing brace, so an edit elsewhere in either file (another subcommand, an import)
     // leaves it green, while an edit to a span fails here and the span is reviewed again and re-pinned.
@@ -61,9 +61,9 @@ describe("direct surfaces stay default-off and byte-identical", () => {
     };
     const pinned: Record<string, string> = {
       "memory-command.ts: if (command === \"search\") {": "39dca63d4ffa09a390754df5859a3ef7d9d43f6cbc3c939c0fa0e89f41725af7",
-      "memory-command.ts: async function memorySearch(": "452850804936744244bc5a0a99019c2b7d69f95c81d4f2553c542ec998a792c4",
+      "memory-command.ts: async function memorySearch(": "2a99369b850dfb2463ed5591f80a1c93efbe8d855bfd287796f36ae5918b0071",
       "web-command.ts: if (req.method === \"GET\" && url.pathname === \"/api/memory\") {": "681281945011b892689a21f5d70822c38c2dbe9f371b08c8abc652169f589ee1",
-      "web-command.ts: async function handleMemory(": "952c52f83702365afc06eca634c062b4bff55116ce4d19de9cb0240bbe8572b1"
+      "web-command.ts: async function handleMemory(": "0fc15b0c11734fe07cd2e2ebc4497cc55d874026e26320bd12f083a334b7588e"
     };
     const actual: Record<string, string> = {};
     for (const file of ["memory-command.ts", "web-command.ts"]) {

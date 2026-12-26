@@ -15,7 +15,9 @@ import {
   type ReviewScope
 } from "./git-diff.js";
 import { CHAT_DIFF_LEFT_OUT, chatDiffPathspecs } from "./diff-exclusions.js";
+import { isTypedAtTerminal } from "./terminal-io.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
+import { textStart } from "../society/text-start.js";
 
 /** Cap the diff embedded in the review prompt so a huge diff cannot blow the model context. */
 const REVIEW_DIFF_PROMPT_CHAR_CAP = 24_000;
@@ -58,6 +60,13 @@ function withScopedReview(
   return scoped instanceof Promise ? scoped.then(then) : then(scoped);
 }
 
+/** A line for the person, not for the model. A script gets it on stderr: its stdout holds what it held in 1.9.0. */
+function tellNewFilesLeftOut(io: ChatCommandIo, line: string | undefined): void {
+  if (line === undefined) return;
+  if (isTypedAtTerminal(io)) writeOut(io, `  ${line}\n`);
+  else (io.stderr ?? process.stderr).write(`${line}\n`);
+}
+
 async function buildDiffScopedReview(
   io: ChatCommandIo,
   json: boolean,
@@ -72,6 +81,7 @@ async function buildDiffScopedReview(
       const why = result.ok ? "the diff is empty" : (result.reason ?? "git diff unavailable");
       writeOut(io, `\n  /review ${scopeLabel}: ${why}; reviewing the freeform scope instead.\n`);
     }
+    tellNewFilesLeftOut(io, result.leftOut);
     const fallbackScope = scope.rest.length > 0 ? scope.rest : `the ${scopeLabel} changes`;
     return { prompt: builder(fallbackScope), args: scopeLabel };
   }
@@ -89,9 +99,10 @@ async function buildDiffScopedReview(
       writeOut(io, `  …  (${renderLines.length - REVIEW_DIFF_RENDER_LINE_CAP} more diff lines hidden — the review still sees the full diff)\n`);
     }
   }
+  tellNewFilesLeftOut(io, result.leftOut);
   const focus = scope.rest.length > 0 ? `${scope.rest} (scope: ${scopeLabel})` : `the ${scopeLabel} diff below`;
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
-    ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
+    ? `${textStart(result.diff, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
     : result.diff;
   const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
   return { prompt, args: `${scopeLabel} (${statLabel})` };
@@ -451,13 +462,23 @@ async function runIndependentReviewCommand<Ctx extends PromptWorkflowSlashContex
     return;
   }
   const independentArgs = extractIndependentRubric(parsed.body);
+  if (!parsed.json) {
+    writeOut(surfaceInput.io, `\n  ${opts.command} --independent: one separate reviewer reads the change now; this can take a few minutes.\n`);
+  }
   const result = await surfaceInput.independentReviewer({
     scope: independentArgs.scope,
     json: parsed.json,
     ...(independentArgs.rubric !== undefined ? { rubric: independentArgs.rubric } : {})
   });
   if (!result.ok) {
-    writeOut(surfaceInput.io, formatIndependentNoDiff(opts.command, result.reason));
+    writeOut(
+      surfaceInput.io,
+      result.noVerdict !== true
+        ? formatIndependentNoDiff(opts.command, result.reason)
+        : parsed.json
+          ? `${JSON.stringify({ independentReview: { verdict: null, passed: false, reason: result.reason ?? "", ...(result.answer !== undefined ? { answer: result.answer } : {}) } })}\n`
+          : formatIndependentNoVerdict(opts.command, result.reason, result.answer)
+    );
     return;
   }
   writeOut(
@@ -469,14 +490,13 @@ async function runIndependentReviewCommand<Ctx extends PromptWorkflowSlashContex
 }
 
 /**
- * No live surface injects `independentReviewer` yet, so this note is what every user sees. It used to
- * send an interactive-chat user to "interactive chat" — the surface they were on. It now says what is
- * true: the fresh-context reviewer is not in this build, and what runs instead is not independent.
+ * What a surface without a reviewer says (line mode, `-p`): there is none here, and what runs instead is not
+ * independent.
  */
 function formatIndependentUnavailable(command: string): string {
   return [
     "",
-    `  note: ${command} --independent asks a fresh-context reviewer for a second opinion, and the fresh-context reviewer isn't part of this build.`,
+    `  note: ${command} --independent asks a fresh-context reviewer for a second opinion, and the fresh-context reviewer runs only in the full-screen chat.`,
     "  queued a normal review in this conversation's context instead — useful, but not an independent verdict.",
     ""
   ].join("\n");
@@ -487,6 +507,18 @@ function formatIndependentNoDiff(command: string, reason: string | undefined): s
     "",
     `  ${command} --independent: ${reason ?? "no diff to review"}; nothing sent to the reviewer.`,
     "  Try a scope: /review --independent --uncommitted (or --staged | --base [ref] | --commit <ref>).",
+    ""
+  ].join("\n");
+}
+
+function formatIndependentNoVerdict(command: string, reason: string | undefined, answer: string | undefined): string {
+  const why = (reason ?? "the reviewer gave none").replace(/[.\s]+$/u, "");
+  const said = (answer ?? "").trim();
+  return [
+    "",
+    `  ${command} --independent: no verdict. ${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
+    "  This is not an approval, and no receipt was stored.",
+    ...(said.length > 0 ? ["  What the reviewer said:", ...textStart(said, 4_000).split("\n").map((line) => `    ${line}`)] : []),
     ""
   ].join("\n");
 }
@@ -718,12 +750,15 @@ function promptWorkflowCockpit(input: PromptWorkflowSlashCommandInput): ChatWork
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
+/** The line only a `/review` prompt has; the getting-started checklist finds an answered review by it. */
+export const REVIEW_PROMPT_RULE = "Use the available read/search/shell tools as needed, but do not modify files.";
+
 export function buildReviewPrompt(scope: string): string {
   const target = scope.length > 0 ? scope : "the current working tree and recent session changes";
   return [
     `Review ${target}.`,
     "",
-    "Use the available read/search/shell tools as needed, but do not modify files.",
+    REVIEW_PROMPT_RULE,
     "Return findings first, ordered by severity, with file/line references where available.",
     "Focus on correctness bugs, behavioral regressions, safety issues, and missing tests.",
     "If there are no findings, say that clearly and call out any residual test gap."

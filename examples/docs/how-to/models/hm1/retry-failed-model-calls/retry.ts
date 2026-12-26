@@ -28,7 +28,7 @@ export function withRetry(model: string) {
 // Step 3: run the agent as it is, with the wrapper.
 export async function main() {
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     { providerFromModel: withRetry } // (1)
   );
@@ -41,9 +41,9 @@ export function retryingApp() {
   const helper = agent({
     name: "Helper",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini" // (1)
+    model: "openai:gpt-6-luna" // (1)
   });
-  return createOmega({ providers: [withRetry("openai:gpt-4o-mini")], agents: [helper] });
+  return createOmega({ providers: [withRetry("openai:gpt-6-luna")], agents: [helper] });
 }
 
 // Variation: a slower schedule, with waits of 1, 2, then 3 seconds.

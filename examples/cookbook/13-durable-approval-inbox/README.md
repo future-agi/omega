@@ -83,7 +83,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/13-durable-approval-inbox/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/13-durable-approval-inbox/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/13-durable-approval-inbox/index.mjs
 ```
 
@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6194-6206`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6185-6197`).
 
 </details>
 
@@ -315,7 +315,7 @@ The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller
 
 <details><summary>Source</summary>
 
-Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:649`. `revokeGrant`: `packages/core/src/permissions.ts:719`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:604-628`.
+Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:649`. `revokeGrant`: `packages/core/src/permissions.ts:737`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:604-628`.
 
 </details>
 

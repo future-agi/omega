@@ -265,10 +265,20 @@ function startedProgram(words: readonly (string | undefined)[]): number {
 }
 
 /** The rows of {@link PROGRAMS} for a command, and where its own words begin. */
-function rowsOf(words: readonly (string | undefined)[]): {
+interface CommandRows {
   readonly rows: readonly ProgramWords[];
   readonly from: number;
-} {
+}
+/** The rows of a command, for the questions below that are asked of the same words. */
+const rowsKnown = new WeakMap<readonly (string | undefined)[], CommandRows>();
+function rowsOf(words: readonly (string | undefined)[]): CommandRows {
+  let known = rowsKnown.get(words);
+  if (known === undefined) rowsKnown.set(words, (known = readRows(words)));
+  return known;
+}
+/** The names read last, and their rows: a line often runs one program many times. */
+let last: { readonly key: string; readonly rows: readonly ProgramWords[] } | undefined;
+function readRows(words: readonly (string | undefined)[]): CommandRows {
   const from = startedProgram(words) + 1;
   const names = [(words[from - 1] ?? "").replace(/^(?:\/usr)?\/bin\//, "")];
   const git = names[0] === "git";
@@ -281,7 +291,9 @@ function rowsOf(words: readonly (string | undefined)[]): {
       index += 1;
   }
   const key = `${names.join(" ")} `;
-  return { rows: PROGRAMS.filter((row) => regExpTest(row.program, key)), from };
+  if (last?.key !== key)
+    last = { key, rows: PROGRAMS.filter((row) => regExpTest(row.program, key)) };
+  return { rows: last.rows, from };
 }
 
 /** Where the values of an option stand: the next word, or the same one after `=`. A `--` ends the options, but for a script's. */
@@ -422,6 +434,7 @@ function settingsFiles(all: readonly (string | undefined)[]): readonly number[] 
     }
     return []; // it runs what it is piped
   }
+  if (/^(?:uv|deno)$/.test(program) && words[1] === "run") return scriptSettings(words, skip);
   if (/^(?:docker|podman|docker-compose)$/.test(program)) {
     const compose = program === "docker-compose" || words[1] === "compose";
     if (!compose && !/^(?:run|create|exec)$/.test(words[1] ?? "")) return [];
@@ -446,6 +459,23 @@ function settingsFiles(all: readonly (string | undefined)[]): readonly number[] 
   return optionValues(words, 1, option).map((index) => index + skip);
 }
 
+/** The same for `uv run --env-file FILE app.py` and `deno run --env-file=FILE app.ts`, when the command starts a script file. */
+function scriptSettings(words: readonly (string | undefined)[], skip: number): readonly number[] {
+  const isUv = words[0] === "uv";
+  const files: number[] = [];
+  for (let index = 2; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined) return [];
+    if (/^--env-file=/.test(word)) files.push(index + skip);
+    else if (isUv && word === "--env-file") files.push(++index + skip);
+    else if (word === "--env-file" || word === "-") return [];
+    else if (!word.startsWith("-") && !(isUv && /^python3?$/.test(word)))
+      return (isUv ? /^[\w./-]+\.py$/ : /^[\w./-]+\.[cm]?[jt]sx?$/).test(word) ? files : [];
+    else if (isUv && /^-(?:\w*[cmis]|-script|-module|-with)/.test(word)) return [];
+  }
+  return [];
+}
+
 /** What a person can do in place of a command that was refused for a protected file. */
 export function insteadOfReading(words: readonly (string | undefined)[]): string | undefined {
   const name = words[0]?.replace(/^.*\//, "") ?? "";
@@ -468,6 +498,10 @@ export function insteadOfPattern(matched: string): string {
   return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
 }
 
+/** The same for a pattern with a bracket expression that shells may read in different ways. */
+export const INSTEAD_OF_BRACKETS =
+  "A part of this pattern in brackets, such as `[[=a=]]`, counts as any name, because shells read it in different ways. Write its characters one by one, as in `[abc]`, or give the names of the files. That works in a script too.";
+
 /** Programs that open the files they are given only to read them, whatever their options. Some print the names too (`wc`). */
 const READERS =
   /^(?:cat|cksum|cmp|comm|cut|diff|head|hexdump|jq|md5sum|nl|od|sha1sum|sha256sum|strings|tac|tail|wc)$/;
@@ -477,7 +511,9 @@ const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
 const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
 const SED_READS =
   /^(?:(?:(?:\d+|\$)(?:,(?:\d+|\$))?|\/[^/\\\n]*\/)[dpq]|s([/#,|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[Ig\dp]*)$/;
-const COPY_ONLY = /^(?:-[LPRTadfinprv]+|--(?:archive|force|no-clobber|recursive|update|verbose))$/;
+/** Options of `cp` that copy what is in a file. `-a`, `-d` and `-P` copy a link as a link, which still leads to the file, and so do `-r` and `-R` without `-L`. */
+const COPY_ONLY = /^(?:-[LRTfinprv]+|--(?:force|no-clobber|recursive|update|verbose))$/;
+const COPIES_FOLDERS = /^(?:-\w*[Rr]|--recursive$)/;
 const GIT_READS =
   /^(?:blame|cat-file|describe|diff|for-each-ref|grep|log|ls-files|ls-tree|rev-list|rev-parse|shortlog|show|show-ref|status)$/;
 const GIT_CONFIG_READS = /^(?:-l|--(?:get|get-all|get-regexp|list))$/;
@@ -539,7 +575,9 @@ export function readWords(
     }
     case "cp":
       return writesLast(known) &&
-        known.every((word) => !word.startsWith("-") || COPY_ONLY.test(word))
+        known.every((word) => !word.startsWith("-") || COPY_ONLY.test(word)) &&
+        (known.some((word) => /^-\w*L/.test(word)) ||
+          !known.some((word) => COPIES_FOLDERS.test(word)))
         ? new Set([...all()].slice(0, -1))
         : none;
     default:
@@ -566,19 +604,19 @@ function gitReads(args: readonly string[]): boolean {
 const CHANGERS =
   /^(?:chattr|chgrp|chown|dd|ed|ex|install|ln|mkdir|mkfifo|mv|patch|rm|rmdir|setfacl|shred|split|tee|truncate|unlink|unzip)$/;
 /** The same behind `xargs`, for the names a command prints. */
-const CHANGES_NAMES =
+export const CHANGES_NAMES =
   /\bxargs\b[^|;&\n]*\b(?:chgrp|chown|ln|mv|rm|rmdir|sed\s+-\w*i|shred|tee|truncate|unlink)\b/;
 const GIT_CHANGES =
   /^(?:add|am|apply|checkout|cherry-pick|clean|commit|fetch|filter-branch|gc|init|merge|mv|prune|pull|push|read-tree|rebase|repack|reset|restore|revert|rm|switch|update-index|update-ref)$/;
 
 /**
- * Whether a command is known to change files it names, or to have their names (`line` is the whole line) changed. `reads` is what
+ * Whether a command is known to change files it names, or to have their names changed (`handed`: {@link CHANGES_NAMES} is in the whole line). `reads` is what
  * {@link readWords} says of it. A program that is not known, or whose use here is not, is neither: it may do both.
  */
 export function changesFiles(
   words: readonly (string | undefined)[],
   reads: ReadonlySet<number>,
-  line = "",
+  handed = false,
 ): boolean {
   if (reads.size > 0) return false;
   const at = startedProgram(words);
@@ -595,7 +633,7 @@ export function changesFiles(
         args.some(
           (word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? ""),
         ) ||
-        regExpTest(CHANGES_NAMES, line)
+        handed
       );
     case "git":
       return gitChanges(args);
@@ -608,7 +646,7 @@ export function changesFiles(
     case "mawk":
       return some(/^(?:-i|--include)|[>|]\s*"|\bsystem\b/);
     default:
-      return regExpTest(CHANGES_NAMES, line);
+      return handed;
   }
 }
 

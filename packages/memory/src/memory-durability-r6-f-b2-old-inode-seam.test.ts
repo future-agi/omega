@@ -70,7 +70,8 @@ const outcome = (receipt: Receipt) => ({ verified: receipt.verified, residual: r
 const HARDLINKED = { verified: false, residual: true, reason: "hardlinked_store_file" };
 
 describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the receipt unverified", () => {
-  it("a link to the sidecar made right before the erase unlinks it (its last parked copy) gives hardlinked_store_file", async () => {
+  // Windows does not replace an open file, so the erase cannot see a name that is linked after its last look: known-issues.md, "Store-file cases an erase receipt does not report".
+  it.skipIf(process.platform === "win32")("a link to the sidecar made right before the erase unlinks it (its last parked copy) gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.tombstone(at.ana.id, { reason: "decay-eviction" });
     expect(readFileSync(at.sidecar, "utf8"), "the state under test: the sidecar parks Ana's text").toContain(CANARY);
@@ -81,7 +82,7 @@ describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the re
     expect(outcome(receipt as Receipt)).toEqual(HARDLINKED);
   });
 
-  it("a link to the sidecar made right before the erase renames a new sidecar over it gives hardlinked_store_file", async () => {
+  it.skipIf(process.platform === "win32")("a link to the sidecar made right before the erase renames a new sidecar over it gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.tombstone(at.bo.id, { reason: "decay-eviction" });
     await at.store.tombstone(at.ana.id, { reason: "decay-eviction" });
@@ -113,7 +114,7 @@ describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the re
     expect(outcome(receipt as Receipt)).toEqual(HARDLINKED);
   });
 
-  it("a link to the read log made right before the erase's scrub renames over it gives hardlinked_store_file", async () => {
+  it.skipIf(process.platform === "win32")("a link to the read log made right before the erase's scrub renames over it gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.get(at.ana.id);
     Object.assign(inject, { watch: at.readLog, linkName: path.join(at.dir, "held-reads.jsonl"), op: "rename" });

@@ -2,7 +2,7 @@ import { Box, Text, useInput, type Key } from "ink";
 import { useEffect, useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
@@ -99,7 +99,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "gateway",
     label: "Future AGI AI Gateway",
-    hint: "one Future AGI Gateway login for 39 frontier models (`omega login --device` or `--api-key <key> --gateway-url <url>`)"
+    hint: "one Future AGI Gateway login for 39 frontier models (`omega login --device` or `omega login gateway --key-stdin --gateway-url <url>`)"
   },
   {
     method: "reuse",
@@ -206,6 +206,13 @@ export interface AuthOverlayProps extends WithTheme {
   readonly detectedReusables?: readonly ReusableLoginEntry[];
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace or Delete: drop the last character of that same text. */
+  readonly onStrayErase?: () => void;
+  /**
+   * The person opened this menu to sign in, so what is typed at it may be the key: all of it goes here and is never shown.
+   * Then `onStrayInput` gets nothing.
+   */
+  readonly onHeldText?: (text: string) => void;
   /**
    * The menu opened without being asked for (first run, or a sign-in that ended), so the person may be typing a
    * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
@@ -220,7 +227,7 @@ export interface AuthOverlayProps extends WithTheme {
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
   /** Terminal width used to keep the bordered menu readable in narrow windows. */
-  readonly columns?: number;
+  readonly columns?: number; /** The home of a saved profile, when keys are stored there. */ readonly keyHome?: string;
 }
 
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
@@ -231,11 +238,13 @@ export function AuthOverlay({
   reusableOffer,
   detectedReusables,
   onStrayInput,
+  onStrayErase,
+  onHeldText,
   onKeyText,
   openedItself = false,
   typedBefore = false,
   initialStep = "main",
-  columns
+  columns, keyHome
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
@@ -252,7 +261,7 @@ export function AuthOverlay({
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   /** The person moved with the arrows after the menu was on screen. */
   const navigatedRef = useRef(false);
-  /** A digit or Enter that chooses when nothing follows it. `text`: the digit and what came right behind it. */
+  /** What waits for a pause: a digit or Enter that chooses when nothing follows it, or a read of several characters. `text`: with what came right behind. */
   const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string; readonly choice: AuthOverlayAction } | undefined>(undefined);
   /** The API-key field opens: what still comes here belongs to it. */
   const keyFieldRef = useRef(false);
@@ -265,8 +274,8 @@ export function AuthOverlay({
     return text;
   };
   useEffect(() => () => {
-    const text = stopWaiting();
-    if (text.length === 1) { strayRef.current?.(text); }
+    const choice = waitingRef.current?.choice, text = stopWaiting();
+    if (text.length === 1 || (choice?.kind === "stray" && !mayHoldKey(choice, text))) { strayRef.current?.(text); }
   }, []);
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
   const act = useRef<(action: AuthOverlayAction) => void>(() => undefined);
@@ -284,7 +293,7 @@ export function AuthOverlay({
     else { setTyped(true); }
   };
   const wait = (choice: AuthOverlayAction, text: string): void => {
-    stopWaiting();
+    stopWaiting(); if (mayHoldKey(choice, text)) { setLeftOut(true); }
     const waiting = {
       choice,
       text,
@@ -292,6 +301,27 @@ export function AuthOverlay({
       timer: setTimeout(() => { setImmediate(() => { if (waitingRef.current === waiting) { settle.current(false); } }); }, TYPING_PAUSE_MS),
     };
     waitingRef.current = waiting;
+    if (wordIsOver(choice, text)) { settle.current(true); }
+  };
+  /** Backspace: a digit that has not chosen yet is gone, and nothing is chosen. Of text, it takes the last character. */
+  const takeBack = (held: typeof waitingRef.current, erase: { readonly erased: number; readonly text: string }): void => {
+    const waiting = held?.text ?? "";
+    const typedHere = typedRef.current;
+    if (held !== undefined && waiting.length === 0) { settle.current(true); }
+    const rest = waiting.slice(0, Math.max(0, waiting.length - erase.erased)) + erase.text;
+    if (waiting.length > 0) {
+      stopWaiting();
+      // It may still be a key, so it waits on. A digit that is left is no choice any more, but for the row of the key
+      // field: what comes next may be the key, which the message box would show.
+      const keyRow = held?.choice.kind === "choose" && held.choice.method === "apikey";
+      if (held !== undefined && rest.length > (keyRow ? 0 : 1)) { wait(held.choice, rest); return; }
+    } else if (typedHere) {
+      for (let left = erase.erased; left > 0; left -= 1) { onStrayErase?.(); }
+    }
+    if (rest.length > 0) {
+      navigatedRef.current = false;
+      act.current({ kind: "stray", text: rest });
+    }
   };
   handleKey.current = (ch, key) => {
     const marker = carriesPasteMarker(ch);
@@ -308,9 +338,13 @@ export function AuthOverlay({
       return;
     }
     const held = waitingRef.current;
+    const erase = pastePayload ? undefined : keptTextErase(ch, key);
+    if (erase !== undefined) {
+      takeBack(held, erase);
+      return;
+    }
     if (held !== undefined && held.text.length > 0 && text !== undefined) {
       wait(held.choice, held.text + text);
-      if (/\s/u.test(text)) { settle.current(true); }
       return;
     }
     if (held !== undefined) {
@@ -330,7 +364,7 @@ export function AuthOverlay({
     }
     const early = openedItself && !(navigatedRef.current && onScreen);
     if (pressed.kind === "move" && onScreen) { navigatedRef.current = true; }
-    if (pressed.kind === "stray") { navigatedRef.current = false; }
+    if (pressed.kind === "stray") { navigatedRef.current = false; if (pressed.text.length > 1) { wait(pressed, pressed.text); return; } }
     act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
   };
   act.current = (action) => {
@@ -368,6 +402,7 @@ export function AuthOverlay({
         onCancel?.();
       }
     } else if (action.kind === "stray") {
+      if (onHeldText !== undefined) { setTyped(true); onHeldText(action.text); return; }
       // The message box shows its text. A word this long may be a key, so it does not go there.
       if (regExpTest(MAY_HOLD_A_KEY, action.text)) { setLeftOut(true); return; }
       setTyped(true);
@@ -387,8 +422,8 @@ export function AuthOverlay({
   const coverageLines = selected.coverage === undefined
     ? []
     : [
-        `connects: ${selected.coverage.connection}`,
-        `works: ${selected.coverage.works}`,
+        `connects: ${selected.coverage.connection} · models: ${selected.coverage.modelList}`,
+        `works: chat · tools: ${selected.coverage.tools} · images: ${selected.coverage.images}`,
         `limits: ${selected.coverage.limits}`
       ];
   const width = boundedOverlayWidth(columns, 114);
@@ -429,7 +464,7 @@ export function AuthOverlay({
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip(keyHome === undefined ? "stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it" : `stored ${keyHome}/connect.json (0600) · /logout drops it`)}</Text>
         <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
       {leftOut ? (
@@ -440,7 +475,9 @@ export function AuthOverlay({
         <Box marginTop={1}>
           <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"
-            : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
+            : onHeldText !== undefined
+              ? "what you typed is not shown · ↑/↓, then \"Use an API key\" puts it into the key field"
+              : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
         </Box>
       ) : null}
       <Box marginTop={1}>
@@ -475,7 +512,7 @@ export interface SubscriptionTermsCardProps extends WithTheme {
   /** The vendor-specific terms notice, one unwrapped paragraph; the card wraps it. */
   readonly notice: string;
   /** Optional vendor id so the card heading names the exact provider whose terms are shown. */
-  readonly vendor?: string;
+  readonly vendor?: string; /** The home of a saved profile, when the acknowledgment is saved there. */ readonly keyHome?: string;
   readonly onAccept: () => void;
   readonly onDecline: () => void;
 }
@@ -484,7 +521,7 @@ export interface SubscriptionTermsCardProps extends WithTheme {
  * Subscription/OAuth terms card asked inside the TUI before opening the browser or device flow.
  * Shows ONLY the selected vendor's own terms notice. One answer per card.
  */
-export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecline }: SubscriptionTermsCardProps) {
+export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept, onDecline }: SubscriptionTermsCardProps) {
   const answered = useRef(false);
   const shownAtRef = useRef(Date.now());
   useInput((ch, inkKey) => {
@@ -509,11 +546,21 @@ export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecli
         <Text color={theme.text}>{`⚠ ${notice}`}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again"}</Text>
+        <Text color={theme.muted}>{`your acknowledgment is saved in ${keyHome === undefined ? "~/.omega/connect.json (or $OMEGA_HOME)" : `${keyHome}/connect.json`}; later logins for this vendor do not ask again`}</Text>
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"y acknowledge and continue · n or esc go back"}</Text>
       </Box>
     </Box>
   );
+}
+
+/** Text that waits and has a word that may be a key: it is said at once that it is left out. */
+function mayHoldKey(choice: AuthOverlayAction, text: string): boolean {
+  return choice.kind === "stray" && regExpTest(MAY_HOLD_A_KEY, text);
+}
+
+/** Behind a digit, any space says that a message is typed. Other text waits for the end of its last word, which may come in parts. */
+function wordIsOver(choice: AuthOverlayAction, text: string): boolean {
+  return regExpTest(choice.kind === "stray" ? /\s$/u : /\s/u, text);
 }

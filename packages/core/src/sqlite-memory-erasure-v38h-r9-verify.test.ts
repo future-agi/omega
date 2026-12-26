@@ -11,6 +11,7 @@ import {
   type MemorySnapshotBundle,
 } from "@omega/memory";
 import { SqliteMemoryStore } from "./index.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // v3.8h (review #18314 R-9), adversarial verify of the restore fix: the restore reduces only what it lands itself (its own
 // snapshot.restore row and a listed id's own entries it carries in). (a) another organization's rows, and a row of the erased id whose
@@ -56,6 +57,7 @@ const rawRows = (store: SqliteMemoryStore): Map<string, string> =>
 describe("v3.8h R-9 verify (a): rows the store held before the restore, of another or an unproven organization, stay byte-identical and counted", () => {
   for (const replaceOperations of [false, true]) {
     it(`multi-tenant, replaceOperations ${replaceOperations}: Bo's globex rows citing Ana and an org-less legacy row of Ana's id are left whole; Bo's carried row lands as the bundle holds it`, async () => {
+      restoreEntriesHoldTheBundle();
       const dir = await freshDir();
       const store = await SqliteMemoryStore.open(join(dir, "mem.db"), { tenancy: "multi-tenant" });
       const a1 = await store.put({

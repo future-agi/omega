@@ -20,7 +20,16 @@ export function isRetryableHttpStatus(status: number): boolean {
 }
 
 /** A 429 that waiting cannot cure: the account is out of quota or credit, not briefly over a rate. */
-const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+/** Gemini says this of its limit per minute too: with a wait of at most five minutes and no day named, it passes. */
+const UNCLEAR_QUOTA = /exceeded your current quota|plan and billing/i;
+const PER_DAY = /per[ _-]?(?:day|week|month)/i;
+const SHORT_WAIT_MS = 5 * 60 * 1000;
+function isSpentQuota(message: string, retryAfterMs: number | undefined): boolean {
+  if (SPENT_QUOTA.test(message)) return true;
+  const passes = retryAfterMs !== undefined && retryAfterMs <= SHORT_WAIT_MS && !PER_DAY.test(message);
+  return UNCLEAR_QUOTA.test(message) && !passes;
+}
 
 /** Header-derived dispatch state. A missing field on an explicit metadata object is unknown. */
 export interface ModelProviderDispatchMetadata {
@@ -78,7 +87,7 @@ export class ModelProviderHttpError extends Error {
     }
     const identity = readGatewayAdmissionRefusal(admissionRefusal);
     if (identity !== undefined && identity.httpStatus === status) this.admissionRefusal = Object.freeze(identity);
-    this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));
+    this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));
   }
 }
 
@@ -130,8 +139,11 @@ export function isRefusedModelRequest(error: unknown): boolean {
   return error instanceof ModelProviderHttpError && error.refused && (dispatched === undefined || dispatched === false);
 }
 
-/** Builds the error for a non-2xx `response`, reading its body once. `detail` goes between status and body. */
-export async function modelProviderHttpError(providerId: string, response: Response, detail = ""): Promise<ModelProviderHttpError> {
+/**
+ * Builds the error for a non-2xx `response`, reading its body once. `detail` goes between status and body. `mask` is a
+ * route's own: it goes first, because it knows longer values that hold the key.
+ */
+export async function modelProviderHttpError(providerId: string, response: Response, detail = "", mask?: (text: string) => string): Promise<ModelProviderHttpError> {
   const gatewayEvidence = oneKeyGatewayEvidenceOf(response);
   // The Core-built gateway fetch wrapper captures this response before body consumption. Its
   // per-response snapshot is the transport provenance: a direct vendor's identically named header
@@ -140,7 +152,8 @@ export async function modelProviderHttpError(providerId: string, response: Respo
   const retryAfterMs = retryAfterMsFromHeaders(response.headers);
   const errorType = response.headers.get("x-amzn-errortype")?.split(":")[0] || undefined;
   const rateLimit = modelProviderRateLimitFromHeaders(response.headers, Date.now(), retryAfterMs);
-  return withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
+  // The status, the wait and the class come from the body as it is; only what is shown is masked.
+  return withMaskedText(withNamedWait(response.headers, withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
     `Model provider ${providerId} failed: ${response.status} ${detail}${body}`,
     response.status,
     retryAfterMs,
@@ -149,7 +162,29 @@ export async function modelProviderHttpError(providerId: string, response: Respo
     gatewayEvidence,
     undefined,
     rateLimit
-  ));
+  ))), (text) => maskSentHeaders(response, mask?.(text) ?? text));
+}
+
+/** `error` with what it shows of the server's words masked. A mask that refuses withholds the words, and nothing else. */
+function withMaskedText(error: ModelProviderHttpError, mask: (text: string) => string): ModelProviderHttpError {
+  const masked = (text: string, withheld: string): string => {
+    try {
+      return mask(text);
+    } catch {
+      return withheld;
+    }
+  };
+  const withheld = `Model provider failed: ${error.status} [diagnostic withheld].`;
+  error.message = masked(error.message, withheld);
+  if (error.stack !== undefined) error.stack = masked(error.stack, withheld);
+  if (error.errorType !== undefined) Object.defineProperty(error, "errorType", { value: masked(error.errorType, "[withheld]") });
+  // `capRef` is free text of the body.
+  const refusal = error.admissionRefusal;
+  if (refusal !== undefined) {
+    const capRef = masked(refusal.capRef, "[withheld]");
+    Object.defineProperty(error, "admissionRefusal", { value: Object.freeze({ ...refusal, capRef }) });
+  }
+  return error;
 }
 
 /**
@@ -284,6 +319,7 @@ function withheldGatewayHttpError(error: unknown, evidence: OneKeyGatewayEvidenc
 import { registerWithheldGatewayHttpError } from "./one-key-gateway-evidence.js";
 import { ownField } from "./own-fields.js";
 import { maskSentBearerTokens } from "./vertex-token-guard.js";
+import { maskSentHeaders } from "./sent-key-mask.js";
 import { markModelHttpAnswerBodyCut } from "./model-gateway-error-resend.js";
 
 // After the imports it reads: compiled to CommonJS, an import runs where it stands (scripts/check-late-imports.mjs).
@@ -292,5 +328,20 @@ registerWithheldGatewayHttpError(withheldGatewayHttpError);
 /** Marks the error for an answer whose body failed while it was read (a reset mid-body): it was not received whole. */
 function withAnswerBodyCut(cut: boolean, error: ModelProviderHttpError): ModelProviderHttpError {
   if (cut) markModelHttpAnswerBodyCut(error);
+  return error;
+}
+
+/**
+ * Notes the wait on the error when `Retry-After` itself named it. `retryAfterMs` can also be the soonest reset of several
+ * limits, which is good enough to try again and not a time to tell a person. The CLI reads it (chat/asked-wait.ts).
+ */
+function withNamedWait(headers: Headers, error: ModelProviderHttpError): ModelProviderHttpError {
+  const named = new Headers();
+  for (const name of ["retry-after-ms", "retry-after"]) {
+    const value = headers.get(name);
+    if (value !== null) named.set(name, value);
+  }
+  const value = retryAfterMsFromHeaders(named);
+  if (value !== undefined) Object.defineProperty(error, Symbol.for("omega.model-error.named-wait"), { value });
   return error;
 }

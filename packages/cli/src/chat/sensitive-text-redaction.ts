@@ -1,5 +1,7 @@
 import { regExpReplace } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
+import { hideCredentialValues } from "./credential-spans.js";
+import { hideWrittenCredentials } from "./written-credentials.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
 
@@ -118,23 +120,67 @@ export function redactSensitiveText(text: string): string {
 const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi;
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
   /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
+/** The same places after a drive letter or with a backslash, also doubled as in JSON. */
+const SENSITIVE_WINDOWS_PATH_REDACT_RE =
+  /(?:~(?=\\|\/AppData\/|\/[^\s:"'\\/]+\\(?![nrt"]))|(?<![a-z\d])[a-z]:(?:~|[\\/]{1,2}Users[\\/]{1,2}[^\\/\s]+))[\\/]{1,2}(?:AppData[\\/]{1,2}Roaming[\\/]{1,2}(?:gcloud|GitHub CLI)|\.(?:omega|config|ssh|aws)|config|credentials)(?:[\\/][^\s:"']*|(?![\w.-]))/gi;
 
 /** Non-approval screen redaction: credentials, home paths, URL userinfo, and sensitive local paths. */
 export function redactVisibleCredentialAndPathText(value: string): string {
   return regExpReplace(
-    regExpReplace(redactSensitiveText(value), URL_USERINFO_REDACT_RE, "$1://[redacted]@"),
-    SENSITIVE_LOCAL_PATH_REDACT_RE,
+    regExpReplace(
+      regExpReplace(redactSensitiveText(value), URL_USERINFO_REDACT_RE, "$1://[redacted]@"),
+      SENSITIVE_LOCAL_PATH_REDACT_RE,
+      "[redacted-local-path]",
+    ),
+    SENSITIVE_WINDOWS_PATH_REDACT_RE,
     "[redacted-local-path]",
   );
 }
 
-/** Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. */
-export function redactApprovalVisibleText(value: string): string {
-  return regExpReplace(
-    applyRedactionRules(value, CREDENTIAL_REDACTION_RULES),
-    URL_USERINFO_REDACT_RE,
-    "$1://[redacted]@",
+const TOKEN_SHAPE_RULES = CREDENTIAL_REDACTION_RULES.filter(
+  (rule) => rule.valueGated !== true && rule.name !== "bearer-token",
+);
+/** In text that a person approves only a value on the same line belongs to the word, which stays as it is written. */
+const APPROVAL_BEARER_RE = /\b(Bearer[^\S\r\n]+)([A-Za-z0-9._~+/-]+=*)/gi;
+
+function hideBearerValues(text: string): string {
+  return regExpReplace(text, APPROVAL_BEARER_RE, (match: string, lead: string, value: string) =>
+    credentialValueMustBeHidden(value) ? `${lead}[redacted]` : match,
   );
+}
+
+/**
+ * Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. A masked value ends
+ * where the shell ends the word (credential-spans.ts), so the card shows every command.
+ */
+export function redactApprovalVisibleText(value: string): string {
+  return hideCredentialValues(applyRedactionRules(hideBearerValues(value), TOKEN_SHAPE_RULES));
+}
+
+/** The path rules of the screen, where a path ends at the latest where the shell ends the word. */
+const COMMAND_PATH_RULES: readonly RedactionRule[] = [
+  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"';&|()<>`$]+/g, replace: "~" },
+  {
+    name: "home-path-windows",
+    pattern: /[A-Za-z]:\\Users\\[^\\/\s:"';&|()<>`$]+/g,
+    replace: "~",
+  },
+  {
+    name: "sensitive-local-path",
+    pattern:
+      /~\/(?:\.?(?:aws|config|credentials)|(?:\.omega|\.config|\.ssh)\/[^\s:"';&|()<>`$]+)/g,
+    replace: "[redacted-local-path]",
+  },
+];
+
+/** Tool lines: what the approval card hides, and home and sensitive local paths. Every command stays readable. */
+export function redactToolLineText(value: string): string {
+  return applyRedactionRules(redactApprovalVisibleText(value), COMMAND_PATH_RULES);
+}
+
+/** What a tool printed: key shapes, URL passwords and written-out credential values. Code that only names one stays. */
+export function redactToolOutputText(value: string): string {
+  return hideWrittenCredentials(applyRedactionRules(value, TOKEN_SHAPE_RULES));
 }
 
 /** Redact `value` for approval-card display and return how many spans were newly masked. */

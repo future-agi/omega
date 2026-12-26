@@ -45,6 +45,10 @@
           "tier": "experimental",
           "note": "No ready docs page imports it yet."
         },
+        "./local-only": {
+          "tier": "experimental",
+          "note": "For the Omega packages that send requests. A program takes these names from @omega/core."
+        },
         "./mgmt": {
           "tier": "experimental",
           "note": "No ready docs page imports it yet."
@@ -524,6 +528,10 @@
           "tier": "experimental",
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
           "docsAllowed": true
+        },
+        "./pasted-input": {
+          "tier": "experimental",
+          "note": "Shared by the omega and omega-agents programs to read a typed answer and to keep a pasted block whole. For their use, not a library feature."
         }
       }
     },

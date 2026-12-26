@@ -444,4 +444,33 @@ describe("context-overflow guard: a run is not lost to a request longer than the
     expect(again.content).toMatchObject({ count: 250 });
     expect(again.metadata?.repeatSuppressed).toBeUndefined();
   });
+
+  it("runs a repeated find_files again when the retry after a refusal went out without its result", async () => {
+    const tree = join(root, "refused-tree");
+    for (let dir = 0; dir < 12; dir += 1) {
+      mkdirSync(join(tree, `area-${dir}`, "src", "deeply", "nested", "module"), { recursive: true });
+      for (let file = 0; file < 250; file += 1) writeFileSync(join(tree, `area-${dir}`, "src", "deeply", "nested", "module", `component-${file}.ts`), "");
+    }
+    let asked = false;
+    const provider: WindowedProvider = new WindowedProvider((call) => {
+      if (asked) return { content: "Found them." };
+      // The first answer to the request that was sent once more after the refusal repeats the first call.
+      asked = provider.refused.length > 0;
+      return { content: "", toolCalls: [{ id: `f${call}`, name: "find_files", arguments: { name: "**/*.ts", path: `area-${asked ? 0 : call}` } }] };
+    });
+    const trace = new InMemoryTraceSink();
+    const findFiles = createBaselineBashTools({ cwd: tree, loginShell: false }).find((tool) => tool.name === "find_files")!;
+    const output = await runtimeFor(provider, trace, { tools: [findFiles] }).run(
+      { ...agent(["find_files"]), sandbox: { mode: "local", root: tree } },
+      { input: "List the TypeScript files of every area.", sessionId: "refused-repeat" }
+    );
+    expect(output.content).toBe("Found them.");
+    expect(provider.refused).toHaveLength(1);
+    const listed = (request: ModelRequest) => request.messages.some((m) => m.toolCallId === "f0" && text(m).includes("component-1.ts"));
+    expect(listed(provider.requests[provider.refused[0]!]!)).toBe(true);
+    expect(listed(provider.requests[provider.refused[0]! + 1]!)).toBe(false);
+    const again = output.toolResults.at(-1)!;
+    expect(again.content).toMatchObject({ count: 250 });
+    expect(again.metadata?.repeatSuppressed).toBeUndefined();
+  });
 });

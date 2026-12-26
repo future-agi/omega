@@ -122,11 +122,11 @@ test("step 2: a failed lane fails the delegation, and the runtime flags the lead
   assert.equal(result.delegation?.executionSucceeded, false);
   assert.match((call!.content as { answerConstraint: string }).answerConstraint, /1 member lane failed: schedule/);
   const content = String(result.result.content);
-  assert.ok(content.startsWith("_Verification notice — derived by the Omega runtime"), content.slice(0, 80));
+  assert.match(content, /^_Note: these parts were not finished: ".+" \(Schedule checker\) and "Recommend the cheapest supplier.+", so they may be missing from this answer\._\n\n/i);
   assert.ok(content.endsWith(LEAD_UNFINISHED));
 });
 
-test("checkpoint 3: only a well-formed proposal runs, once per tool, and each lane is told its scope", async (t) => {
+test("checkpoint 3: only a well-formed proposal runs, the same one once, and each lane is told its scope", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { result, requests } = await checkpoint("3");
   assert.deepEqual(lines(log), [
@@ -149,10 +149,10 @@ test("checkpoint 3: only a well-formed proposal runs, once per tool, and each la
   assert.deepEqual([admitted.admission.parallel, admitted.admission.concurrency], [true, 2]);
   assert.equal(admitted.mergedArtifact, `${ADMITTED_ANSWERS.acme}\n---\n${ADMITTED_ANSWERS.bolt}`);
   // A proposal admission rejects (3 and 5) returns ok: false, which counts as a delegation that did
-  // not succeed, so the lead's answer is flagged. Admission's `single` answer (1) returns ok: true.
+  // not succeed, so the lead's answer is flagged, and the sentence counts the one with a wrong input (2) too. Admission's `single` answer (1) returns ok: true.
   const inner = run.toolResults.map((each) => (each.content as { ok?: boolean } | undefined)?.ok);
   assert.deepEqual(inner, [true, undefined, false, true, false]);
-  assert.ok(String(run.content).startsWith("_Verification notice"));
+  assert.ok(String(run.content).startsWith("_Note: 3 hand-offs to a team were refused and did no work"));
   // No verifier is configured, so no criterion verification receipt is issued: a quoted exact criterion is
   // only checked, literally, against the member's own artifact (checkQuotedCriteria).
   assert.equal("criterionVerificationReceipts" in (run.toolResults[3]!.content as object), false);

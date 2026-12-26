@@ -117,7 +117,7 @@ function extractCanonicalEntitiesFromText(text: string, maxPerRecord = 12): read
 
 function conciseSnippet(text: string, maxLen = 220): string {
   const flat = text.replace(/\s+/gu, " ").trim();
-  return flat.length <= maxLen ? flat : `${flat.slice(0, maxLen - 3).trim()}...`;
+  return flat.length <= maxLen ? flat : `${textStart(flat, maxLen - 3).trim()}...`;
 }
 
 /**
@@ -470,3 +470,4 @@ export function buildBarMemEntityHubs(
     renderTimelines
   };
 }
+import { textStart } from "../internal/whole-text.js";

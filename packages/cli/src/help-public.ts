@@ -19,6 +19,8 @@
 
 import { hiddenOptionFilter } from "./help-option-sources.js";
 import { HOSTED_HELP_TITLE, hostedDeployLine } from "./hosted-help.js";
+import { VENDOR_PROFILES, vendorForBackend } from "./connect/vendor-metadata.js";
+import { typedShapeHint, typedWordHint } from "./typed-command.js";
 
 /** No help line printed to a user is longer than this. */
 export const HELP_LINE_LIMIT = 160;
@@ -117,6 +119,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
       every("interrupts"),
       every("approvals"),
       every("worker"),
+      every("swarm"),
       every("durable-task"),
       every("agent-mailbox"),
       every("delegated-work"),
@@ -422,19 +425,36 @@ function editDistance(a: string, b: string): number {
   return rows[a.length]![b.length]!;
 }
 
+/** The model provider a word names (`gemini` is google), and whether it is a local server that needs no key. */
+function namedVendor(word: string): { readonly vendor: string; readonly keyless: boolean } | undefined {
+  const vendor = vendorForBackend(word);
+  return vendor === undefined ? undefined : { vendor, keyless: VENDOR_PROFILES[vendor]?.keyless === true };
+}
+
+/** `Unknown command: <word>` with the next step after it; any other error unchanged. `args` is what the person typed. */
+export function explainUnknownCommand(error: unknown, args: readonly string[]): unknown {
+  const message = error instanceof Error ? error.message : "";
+  if (!message.startsWith("Unknown command: ")) return error;
+  return new Error(`${message}. ${unknownCommandHint(message.slice("Unknown command: ".length), args.slice(1))}`);
+}
+
 /**
- * What to add to "Unknown command: <word>": the nearest public command when one is a plausible typo (an edit
- * distance of 2 or less, 1 for words of four letters or fewer), and where the commands are listed.
+ * What to add to "Unknown command: <word>": the command for a word that is common elsewhere (`typedWordHint`), else the
+ * nearest public command when one is a plausible typo (an edit distance of 2 or less with the same first letter, 1 for
+ * words of four letters or fewer), and where the commands are listed.
  */
-export function unknownCommandHint(word: string): string {
-  const typed = word.trim().toLowerCase();
+export function unknownCommandHint(word: string, rest: readonly string[] = []): string {
+  const known = typedWordHint(word, rest, namedVendor);
+  if (known !== undefined) return known;
+  // `--chat` and `setup/model` begin with a command's name.
+  const typed = word.trim().toLowerCase().replace(/^-+(?=[a-z])/u, "").replace(/^([a-z-]+)\/[a-z-]+$/u, "$1");
   const list = "Run omega --help for the common commands, or omega help --all for every command.";
   if (typed === "studio") return `Did you mean omega dev? ${list}`;
   const limit = typed.length <= 4 ? 1 : 2;
   let best: { readonly family: string; readonly distance: number } | undefined;
   for (const family of publicHelpFamilies()) {
     const distance = editDistance(typed, family);
-    if (distance <= limit && (best === undefined || distance < best.distance)) best = { family, distance };
+    if (distance <= limit && (distance < 2 || family[0] === typed[0]) && (typed.length > 2 || distance === 0) && (best === undefined || distance < best.distance)) best = { family, distance };
   }
-  return best === undefined ? list : `Did you mean omega ${best.family}? ${list}`;
+  return best === undefined ? typedShapeHint(word, rest) ?? list : `Did you mean omega ${best.family}? ${list}`;
 }

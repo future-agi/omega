@@ -39,6 +39,7 @@
 
 import type { JsonObject, JsonValue, TraceEvent, TraceEventKind, TraceSink } from "../../../types.js";
 import { createId } from "../../../id.js";
+import { ownField } from "../../../own-fields.js";
 import { redactActivityPayload } from "./activity.js";
 import { readGatewayAdmissionRefusal } from "../../../gateway-admission-refusal.js";
 import {
@@ -310,7 +311,9 @@ export function createManagedObservationTrace(
     // `content` is replaced by it, so both must be lifted before `boundData` runs.
     const callId = readString(data, "callId");
     const textChars = readTextChars(data);
-    const target = callId === undefined ? undefined : targets.get(callId);
+    // A replayed call that a person had edited did not act on the target its plan registered: unknown, not a guess.
+    const replayedEdit = kind === "tool.replayed" && ownField(data, "argumentsEdited") === true;
+    const target = callId === undefined || replayedEdit ? undefined : targets.get(callId);
     const bounded = boundData(data, maxDataBytes, kind);
     const turn = readTurn(data);
     deliver({
@@ -357,7 +360,7 @@ export function createManagedObservationTrace(
         const oldest = targets.keys().next();
         if (oldest.done !== true) targets.delete(oldest.value);
       }
-      targets.set(callId, target.slice(0, MAX_TARGET_CHARS));
+      targets.set(callId, textStart(target, MAX_TARGET_CHARS));
     },
     finish(): void {
       if (finished) return;
@@ -426,7 +429,7 @@ export function observationErrorChain(error: unknown, maxDepth = 4): JsonObject 
     const frame: JsonObject = {};
     if (current instanceof Error) {
       frame["name"] = current.name;
-      frame["message"] = current.message.slice(0, 1_000);
+      frame["message"] = textStart(current.message, 1_000);
       const code = (current as { code?: unknown }).code;
       // `errorKind`, not `code`: the shared activity redactor treats ANY `*code` key as a source-code
       // payload and replaces it. Renaming the field is the honest fix — a second, laxer redactor for
@@ -437,7 +440,7 @@ export function observationErrorChain(error: unknown, maxDepth = 4): JsonObject 
       continue;
     }
     frame["name"] = typeof current;
-    frame["message"] = String(current).slice(0, 1_000);
+    frame["message"] = textStart(String(current), 1_000);
     chain.push(frame);
     break;
   }
@@ -522,3 +525,4 @@ function boundData(data: JsonObject, maxBytes: number, kind: TraceEventKind): { 
   summary["omittedKeys"] = omitted as unknown as JsonValue;
   return { data: summary, truncated: true };
 }
+import { textStart } from "../../../society-text-cut.js";

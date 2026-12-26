@@ -1040,6 +1040,23 @@ describe("a provider that an earlier version already used", () => {
     await refused();
   });
 
+  it("nor on a home known by its chats alone, when the file came after the update", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    const chats = path.join(String(env["OMEGA_HOME"]), "trajectories");
+    mkdirSync(chats, { recursive: true });
+    const turn = { id: "trj-1", workspace: "/elsewhere", timestamp: "2026-01-01T00:00:00.000Z" };
+    writeFileSync(path.join(chats, "trajectories.jsonl"), `${JSON.stringify(turn)}\n`);
+    await later();
+    rmSync(firstStartPath(env), { force: true });
+    noteFirstStart(env, { installedAt: 0 });
+    await later();
+    expect((await send("team")).sent).toHaveLength(2);
+    writeProject({ providers: { team } });
+    forgetProjectProviders(project, env);
+    expect((await send("team")).sent).toEqual([]);
+  });
+
   it("nor when this release made the home, also after its next update", async () => {
     writeProject({ providers: { team: { ...team, auth: { env: "OPENAI_API_KEY" } } } });
     env = { ...env, OMEGA_HOME: path.join(root, "new-home") };
@@ -1064,10 +1081,12 @@ describe("a provider that an earlier version already used", () => {
       [false, { models: [{ ...model, compaction: { fastModel: "m2" } }] }],
       [false, { compaction: { fastModel: "m2" } }],
       [false, { providers: { team: { ...team, capabilities: { tools: true } } } }],
-      [false, undefined],
+      [false, "utf8"],
+      [false, "utf16le"],
     ] as const) {
-      writeProject({ providers: { team }, ...text });
-      if (text === undefined) writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+      writeProject({ providers: { team }, ...(typeof text === "string" ? {} : text) });
+      if (typeof text === "string")
+        writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`, text);
       await update();
       expect((await send("team")).sent, JSON.stringify(text)).toHaveLength(kept ? 2 : 0);
       forgetProjectProviders(project, env);
@@ -1150,7 +1169,12 @@ describe("a provider that an earlier version already used", () => {
   it("so does one whose variable only looks like Omega's own, but none that reads a secret of Omega's", async () => {
     const reads = (name: string) => ({ ...team, auth: { env: name } });
     const kept = ["OMEGA_TEAM_KEY", "OMEGA_API_KEY", "OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"];
-    const refused = ["OMEGA_STORE_KEY", "OMEGA_SERVE_TOKEN", "omega_memory_file_key"];
+    const refused = [
+      "OMEGA_STORE_KEY",
+      "OMEGA_SERVE_TOKEN",
+      "OMEGA_SWARM_TOKEN",
+      "omega_memory_file_key",
+    ];
     env = Object.fromEntries([
       ...Object.entries(env),
       ...[...kept, ...refused].map((name) => [name, `placeholder-${name}`]),
@@ -1167,7 +1191,7 @@ describe("a provider that an earlier version already used", () => {
       expect((await send(id)).sent, id).toHaveLength(2);
     for (const answered of [false, true]) {
       if (answered) trustAsShown();
-      for (const id of ["refused0", "refused1", "refused2", "header"]) {
+      for (const id of Object.keys(providers).filter((name) => !name.startsWith("kept"))) {
         const { sent, said } = await send(id);
         expect(sent, id).toEqual([]);
         expect(said, id).toContain("Omega keeps names like that for its own secrets");

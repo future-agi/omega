@@ -50,17 +50,21 @@ const SHARED_FOLDERS = [
   ..."/etc /var /run /tmp /opt /mnt /srv /media /snap /home".split(" "),
   ..."/var/tmp /var/lib /run/dbus".split(" "),
 ];
+const PACKAGE_PROGRAMS = /\/node_modules\/\.bin\/*$/u;
 const USER_RUNTIME_FOLDER = /^\/run\/user(?:\/[^/]+(?:\/gnupg)?)?$/u;
 function contains(outer: string, inner: string): boolean {
   return (
     inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : `${outer}${path.sep}`)
   );
 }
-/** The folders on `PATH`, as real paths: a place that holds one would take programs away from every command. */
+/**
+ * The folders on `PATH`, as real paths: a place that holds one would take programs away from every command. Not the ones that
+ * `npm run` and `npx` add: they hold one package's programs, and a package could keep a store off the list with such a folder.
+ */
 function programFolders(): string[] {
   const listed = Object.hasOwn(process.env, "PATH") ? (process.env.PATH ?? "") : "";
   return listed.split(path.delimiter).flatMap((folder) => {
-    if (!path.isAbsolute(folder)) return [];
+    if (!path.isAbsolute(folder) || PACKAGE_PROGRAMS.test(folder)) return [];
     try {
       return [realpathSync(folder)];
     } catch {

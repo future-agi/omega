@@ -1,9 +1,8 @@
-import { execFile } from "node:child_process";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
+import { sidesOf } from "./edit-history-recorder.js";
 import type { ChatEditDelta, ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -12,8 +11,8 @@ import {
   type ChatWorkflowCockpitSummary,
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { execGit } from "./git-exec.js";
 
-const execFileAsync = promisify(execFile);
 const RUN_SUMMARY_PROTOCOL = "omega-chat-run-summary/v0" as const;
 const MAX_DISPLAY_ITEMS = 50;
 
@@ -80,7 +79,7 @@ export function createRunSummarySlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/run-summary",
-    summary: "review this run's edits, commits, lanes, and extra files",
+    summary: "review this run's edits, commits, background tasks, and extra files",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/run-summary",
@@ -106,7 +105,12 @@ export function createRunSummarySlashCommand<Ctx>(
 }
 
 export async function buildRunSummary(input: RunSummarySlashCommandInput): Promise<ChatRunSummary> {
-  const edited = unique(input.getDeltas().map((delta) => delta.path));
+  const edited = unique(
+    input
+      .getDeltas()
+      .flatMap(sidesOf)
+      .map((side) => side.path),
+  );
   const startedAt = input.getSessionStartedAt?.();
   const git = await readGitSnapshot(input.workspaceRoot, startedAt);
   const generated = await readGeneratedFiles(input.workspaceRoot, startedAt);
@@ -207,15 +211,12 @@ async function readGitSnapshot(
 
 async function readGitFiles(workspaceRoot: string): Promise<readonly RunSummaryGitFile[]> {
   try {
-    const result = await execFileAsync(
-      "git",
-      ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-      {
-        cwd: workspaceRoot,
-        maxBuffer: 1024 * 1024,
-      },
-    );
-    return parsePorcelainZ(result.stdout);
+    const stdout = await execGit(["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
+      cwd: workspaceRoot,
+      timeoutMs: 60_000,
+      maxBufferBytes: 1024 * 1024,
+    });
+    return parsePorcelainZ(stdout);
   } catch {
     return [];
   }
@@ -283,8 +284,12 @@ async function readGitCommits(
   const args = ["log", "--format=%H%x09%s"];
   if (startedAt !== undefined) args.push(`--since=${startedAt}`);
   try {
-    const result = await execFileAsync("git", args, { cwd: workspaceRoot, maxBuffer: 1024 * 1024 });
-    return result.stdout
+    const stdout = await execGit(args, {
+      cwd: workspaceRoot,
+      timeoutMs: 60_000,
+      maxBufferBytes: 1024 * 1024,
+    });
+    return stdout
       .split("\n")
       .filter((line) => line.length > 0)
       .map((line) => {

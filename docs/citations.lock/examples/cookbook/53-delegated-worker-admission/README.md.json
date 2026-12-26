@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/53-delegated-worker-admission/README.md": {
-      "packages/cli/src/code-worker-patch-capture-persistence.ts:374-380": [{ "text": "const inside = await runGitCapture(cwd, [\"rev-parse\", \"--is-inside-work-tree\"]);", "sha": "f7537aee8733" }],
+      "packages/cli/src/code-worker-patch-capture-persistence.ts:375-381": [{ "text": "const inside = await runGitCapture(cwd, [\"rev-parse\", \"--is-inside-work-tree\"]);", "sha": "f7537aee8733" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:113-125": [{ "text": "// The redaction values the kit's no_forbidden_substrings gate checks at the end. A manifest that carries one", "sha": "7cbe1491c5bb" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:208-234": [{ "text": "const beforeRecords = await withDelegatedWorkArtifactStore(delegatedWorkStorePathValue, (store) => store.list());", "sha": "c924db66395b" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:296": [{ "text": "const minimumScore = optionalFloat(args, \"--minimum-score\") ?? optionalFloat(args, \"--min-score\") ?? 0.9;", "sha": "c8d6ac6801b2" }],
@@ -36,8 +36,8 @@
       "packages/core/src/delegated-work.ts:6369-6378": [{ "text": "function reviewStatusFromEvidence(", "sha": "a5a61211316a" }],
       "packages/core/src/delegated-work.ts:6393-6413": [{ "text": "function mergeStatusFromEvidence(input: {", "sha": "23fdcacb529c" }],
       "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
-      "packages/core/src/delegated-worker-adapters.ts:187-200": [{ "text": "", "sha": "769b431ac11b" }],
-      "packages/core/src/sandbox.ts:751": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
+      "packages/core/src/delegated-worker-adapters.ts:188-201": [{ "text": "export function delegatedWorkerAdapterEnvironment(", "sha": "81965d91fcfd" }],
+      "packages/core/src/sandbox.ts:753": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
     }
   }
 }

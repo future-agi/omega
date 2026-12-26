@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   OmegaRuntime,
   ProviderRegistry,
@@ -131,6 +131,11 @@ describe("createToolRateLimiter", () => {
 
   it("waits the Retry-After a 429 asks for, holds back other calls on the key meanwhile, then retries", async () => {
     const clock = manualClock();
+    // A 429's Retry-After is stamped and read with Date.now (markToolCallRateLimited, toolRateLimitReading). Date runs
+    // on the manual clock here too, so the wait reads exactly 2000 ms. On the real clock, a millisecond that passed
+    // between the stamp and the read (a loaded machine) made it 1999, and b started at +1999 instead of +2000.
+    const dateNow = vi.spyOn(Date, "now").mockImplementation(clock.now);
+    onTestFinished(() => dateNow.mockRestore());
     const limiter = createToolRateLimiter({
       perServer: { s: 4 },
       now: clock.now,
@@ -156,6 +161,10 @@ describe("createToolRateLimiter", () => {
       starts.push({ call: "b", at: clock.now() });
       return "b-ok";
     });
+    await tick();
+    // b is held from the start of the window: it and a's retry each wait the whole 2000 ms.
+    expect(starts.map((s) => s.call)).toEqual(["a"]);
+    expect(clock.sleeps).toEqual([2_000, 2_000]);
     await clock.advance(1_999);
     expect(starts.map((s) => s.call)).toEqual(["a"]);
     await clock.advance(1);

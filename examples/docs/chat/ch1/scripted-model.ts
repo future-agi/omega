@@ -35,16 +35,21 @@ export function textOf(content: unknown): string {
   return "";
 }
 
+/** A message's text without the reminders the chat puts behind it, such as recalled memory. */
+export function withoutReminders(text: string): string {
+  return text.replace(/\n\n<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
+}
+
 function isInlineReminderMessage(message: { role?: string; content?: unknown }): boolean {
   if (message.role !== "user") return false;
   const text = textOf(message.content).trim();
   return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
 }
 
-/** The last user message of a request. */
+/** The last user message of a request, without the reminders that stand behind the user's words. */
 export function lastUser(request: SeenRequest): string {
   const users = request.messages.filter((message) => message.role === "user" && !isInlineReminderMessage(message));
-  return textOf(users.at(-1)?.content);
+  return withoutReminders(textOf(users.at(-1)?.content));
 }
 
 function nextStep(request: SeenRequest, plans: Record<string, readonly Step[]>): Step {

@@ -101,7 +101,7 @@ export async function benchDockerSmokeCommand(args: string[]): Promise<number> {
       json: hasFlag(args, "--json")
     });
 
-    return validation.passed && proof.roundTripPassed ? 0 : 1;
+    return verdictCode(validation.passed && proof.roundTripPassed ? 0 : 1);
   } finally {
     if (workspace !== undefined && !keepSandbox) {
       await workspace.dispose();
@@ -399,3 +399,4 @@ function shellQuoteCli(value: string): string {
 function writeJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
+import { verdictCode } from "./telemetry/exit-reason.js";

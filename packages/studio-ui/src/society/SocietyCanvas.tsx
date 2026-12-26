@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
-import { memberStateWord, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
+import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
 import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
@@ -32,6 +32,7 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
     () => [...fold.nodes].sort((a, b) => (a.nodeId === fold.rootNodeId ? -1 : b.nodeId === fold.rootNodeId ? 1 : a.firstFrame - b.firstFrame)),
     [fold.nodes, fold.rootNodeId],
   );
+  const folded = useMemo(() => new Map(fold.members.map((member) => [member.memberId, member])), [fold.members]);
   const blank = fold.nodes.length === 0 && fold.members.length === 0 && board.rows.length === 0;
   return (
     <div className="canvas society-canvas" data-testid="society-canvas" data-society={fold.society ?? ""} data-frames={fold.frames}
@@ -48,10 +49,10 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
               <span className="society-board-spend" data-testid="society-board-spend">{spendWords(board)}</span>
             </header>
             <div className="society-board-columns">
-              <NeedsYouRail board={board} selectedMemberId={selectedMemberId} onSelect={onSelect} />
+              <NeedsYouRail board={board} folded={folded} selectedMemberId={selectedMemberId} onSelect={onSelect} />
               <main className="society-board-main">
-                <RoleRollups board={board} />
-                <SocietyMemberTable board={visibleBoard} selectedMemberId={selectedMemberId} onSelect={onSelect}
+                <RoleRollups board={board} members={allMembers} folded={folded} ended={fold.ended} />
+                <SocietyMemberTable board={visibleBoard} folded={folded} ended={fold.ended} selectedMemberId={selectedMemberId} onSelect={onSelect}
                   onPage={(next) => setOffset(next)} />
               </main>
             </div>
@@ -77,14 +78,15 @@ export function laneMembers(fold: StudioSocietyFold): Array<{ readonly role: str
 /** The most Needs-you rows the rail draws; the rest are counted in one "+N more" line (the member table pages them all). */
 export const NEEDS_YOU_RAIL_ROWS = 20;
 
-function NeedsYouRail({ board, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
-  const more = board.needsYouRows.length - NEEDS_YOU_RAIL_ROWS;
+function NeedsYouRail({ board, folded, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly folded: ReadonlyMap<string, StudioSocietyMemberFold>; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
+  const rows = board.needsYouRows.filter((member) => !neverHadTask(member, folded.get(member.id)));
+  const more = rows.length - NEEDS_YOU_RAIL_ROWS;
   return (
     <aside className="society-needs" data-testid="society-needs-you" aria-label="Needs you">
-      <h2>Needs you <span>{board.needsYouRows.length}</span></h2>
-      {board.needsYouRows.length === 0
+      <h2>Needs you <span>{rows.length}</span></h2>
+      {rows.length === 0
         ? <p className="muted">Nothing needs attention.</p>
-        : <ul>{board.needsYouRows.slice(0, NEEDS_YOU_RAIL_ROWS).map((member) => (
+        : <ul>{rows.slice(0, NEEDS_YOU_RAIL_ROWS).map((member) => (
           <li key={member.id}>
             <button type="button" className="society-needs-item" data-selected={member.id === selectedMemberId} onClick={() => onSelect(member.id)}>
               <strong>{member.id}</strong><span>{member.needsYouReasons.join(" · ")}</span>
@@ -95,17 +97,33 @@ function NeedsYouRail({ board, selectedMemberId, onSelect }: { readonly board: S
   );
 }
 
-function RoleRollups({ board }: { readonly board: SocietyBoardView }): ReactElement {
+function RoleRollups({ board, members, folded, ended }: {
+  readonly board: SocietyBoardView; readonly members: readonly SocietyBoardMember[];
+  readonly folded: ReadonlyMap<string, StudioSocietyMemberFold>; readonly ended: boolean;
+}): ReactElement {
+  const counts = useMemo(() => teamCounts(members, folded, ended), [members, folded, ended]);
   return (
     <div className="society-rollups" data-testid="society-rollups" aria-label="Team rollups">
       {board.rollups.byRole.map((rollup) => (
         <div className="society-rollup" key={rollup.key}>
           <strong>{rollup.key}</strong><span>{rollup.total} members</span>
-          <small>{Object.entries(rollup.statuses).map(([status, count]) => `${count} ${status}`).join(" · ")}</small>
+          <small>{[...counts.get(rollup.key) ?? []].map(([word, count]) => `${count} ${word}`).join(" · ")}</small>
         </div>
       ))}
     </div>
   );
+}
+
+/** Each team's members counted by the same word their table row shows. */
+function teamCounts(members: readonly SocietyBoardMember[], folded: ReadonlyMap<string, StudioSocietyMemberFold>, ended: boolean): Map<string, Map<string, number>> {
+  const teams = new Map<string, Map<string, number>>();
+  for (const member of members) {
+    const key = member.role ?? "unassigned";
+    const words = teams.get(key) ?? new Map<string, number>();
+    const word = boardMemberWord(member, folded.get(member.id), ended).toLowerCase();
+    teams.set(key, words.set(word, (words.get(word) ?? 0) + 1));
+  }
+  return teams;
 }
 
 function NodeChip({ node, root }: { readonly node: StudioSocietyNodeFold; readonly root: boolean }): ReactElement {

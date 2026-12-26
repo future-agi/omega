@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 35,
+  "maxEntries": 18,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -11,64 +11,6 @@
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/chat-user-id.test.ts",
-      "tests": [
-        "chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript",
-        "(iv) dedupe and erase-user on a sealed FileMemoryStore (iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass"
-      ],
-      "reason": "Fails on main (2 of 41 tests fail). First failure: chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript: AssertionError: expected '[[{\"role\":\"system\",\"content\":\"# Who y…' not to cont...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/config-surface.test.ts",
-      "platforms": [
-        "linux"
-      ],
-      "tests": [
-        "config and permissions chat surface states what shell execution actually honours instead of implying the file-tool roots cover it",
-        "config and permissions chat surface prints the shell gap in the human-readable sandbox status, not only in JSON",
-        "config and permissions chat surface /permissions says which layer holds the protected paths — the kernel, or the text guard alone"
-      ],
-      "reason": "Fails on Linux (3 of 14 tests fail): Linux Landlock confinement profile has undefined secretPaths and differs from seatbelt protected-path output assumptions.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-named-views.test.ts",
-      "tests": [
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh)",
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /verify target (fresh)",
-        "(a) the views a session reaches after an edit, through the setup wizard, and once it is ready the /setup wizard result names only offered acceptance steps and drops its release-seq line; with the variable it is TUI-B09's",
-        "(a) the startup screen: its command list names no maintainer command without the variable /home",
-        "(a) full screen: the same views through the live controller /workflows help",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help --release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help runbook --json (fresh)"
-      ],
-      "reason": "Fails on main (8 of 111 tests fail). First failure: (a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh): AssertionError: line fresh /workflows help: expected 'bd89bde7a308543ce9cb829e209da930e3fca…' to be '65f8f...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-views.test.ts",
-      "tests": [
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's",
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=1: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's"
-      ],
-      "reason": "Fails on main (2 of 24 tests fail). First failure: NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's: AssertionError: /help...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     },
     {
@@ -105,70 +47,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/route-society-user-plan.test.ts",
-      "tests": [
-        "SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request"
-      ],
-      "reason": "Fails on main (1 of 69 tests fail). First failure: SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request: AssertionError: requests whose messages carry organism_sta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/selector-chat-capability.test.ts",
-      "tests": [
-        "answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim",
-        "answer-time selection through Connect and line-mode Chat does not invoke a capabilities accessor to discover effort support",
-        "answer-time selection through Connect and line-mode Chat does not invoke a reasoningEffort accessor to discover effort support",
-        "answer-time selection through Connect and line-mode Chat does not invoke a value accessor to discover effort support"
-      ],
-      "reason": "Fails on main (4 of 9 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/slash-command-composition.test.ts",
-      "tests": [
-        "fullscreen /help and the command registry agree /help all names every registered command once, and every name it lists runs",
-        "catalog and registry agree (GATE-TUI-001..004) every registered command the operator can discover is in the menu's entry list"
-      ],
-      "reason": "Fails on main (2 of 138 tests fail): /permission-profile is registered in the command registry without matching entries in /help or the menu list.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui-self-awareness.test.ts",
-      "tests": [
-        "Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes: AssertionError: expected 25221 to be less than 25000",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/tui/golive-g3-input.test.tsx",
       "tests": [
         "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
       ],
       "reason": "Fails on main (1 of 13 tests fails): CT-26 /exit after denied-card typing fails its retained-draft assertion.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/live-activity.pty.test.ts",
-      "tests": [
-        "live activity in a real terminal slow, quiet, stalled, held, unreachable and rate-limited turns each say what is happening"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the slow, quiet, stalled, held, unreachable and rate-limited turns case at live-activity.pty.test.ts:311.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -186,46 +69,24 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/tui/live-controller-tool-surface.test.ts",
-      "tests": [
-        "chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The button does not render in the browser; fix src/Button.tsx so it shows its label.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Fix the lexer bug in packages/cli/src/chat/task-tree-direct/run.ts that drops the last token.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Rename the subagent class in src/agents/subagent.ts to Worker and update its imports.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The worker runs in the background and leaks memory; find the leak in src/worker.ts.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Run the task tree tests and fix what fails.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Use the browser API to detect dark mode in src/theme.ts.\"",
-        "chat tool surface on the real TUI assembly sends a tool found with a free-text tool_search on the next request, and it executes",
-        "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
-      ],
-      "reason": "Fails on main (9 of 12 tests fail). First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected [ 'edit_file', 'file_delete', …(12) ] to deeply equal [ 'edit_file', 'file_delete', …(13) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/tui/live-controller.test.ts",
-      "reason": "Fails on main and terminates its own process group (`process.kill(-pid)`) on Linux, so it runs isolated in quarantine until fixed.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/login-first-screen.pty.test.ts",
-      "reason": "Fails on main (4 of 4 tests fail). First failure: the first screen's login menu in a real terminal (X03, s11-tour-80) 80x24: 'Use an API key' is row 1 and highlighted; Enter opens the key entry and no browser: AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/model-binds.pty.test.ts",
+      "flaky": true,
       "tests": [
-        "the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it"
+        "live TUI controller (real runtime turn) counts the accepted memory a candidate-resolution turn writes in its masked-memory line (the R1-memory-c verify's M2)",
+        "live TUI controller (real runtime turn) does not turn an ambiguous leading structural row into a seventh output obligation",
+        "live TUI controller (real runtime turn) labels a mapping mismatch when the one repair pass leaves it unresolved",
+        "live TUI controller (real runtime turn) keeps an exhausted tool-call budget across an automatic source-diversity continuation",
+        "live TUI controller (real runtime turn) preserves the candidate when an automatic continuation returns no replacement answer",
+        "live TUI controller (real runtime turn) can disable internal automatic continuations without discarding the completed draft",
+        "live TUI controller (real runtime turn) publishes a fast read-only sibling at physical settlement and does not repaint it on interrupt",
+        "live TUI controller — permission persistence (Phase Y2 bug-fix) a 'session'-approved terminal command is NOT re-prompted on the next identical issue",
+        "live TUI controller — agent-callable task-tree runner persists typo-heavy owner full chat-OS goals with full organism lane evidence",
+        "live TUI controller — agent-callable task-tree runner restores the normal and background tool surfaces after a restricted repository review",
+        "live TUI controller — agent-callable task-tree runner continues a frontier task tree from background completion into elastic society without replanning",
+        "live TUI controller — agent-callable task-tree runner continues the typo-heavy owner organism goal into elastic society without replanning",
+        "live TUI controller — agent-callable background task tool (task distribution) fires scheduled task-tree continuation through drive_task_tree instead of replanning"
       ],
-      "reason": "Fails on main (1 of 9 tests fails). First failure: the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it",
+      "reason": "Fails on main (12 of 346 tests fail in every run, the scheduled task-tree continuation only in some). First failure: counts the accepted memory a candidate-resolution turn writes in its masked-memory line: AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -254,18 +115,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/code-worker-reference-docs.test.ts",
-      "tests": [
-        "the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat",
-        "the page's shell confinement, against the code (D4, audit L05-F18) confines only where the host can: elsewhere auto runs unconfined and required refuses the command (incapable-host controls)"
-      ],
-      "reason": "Depends on unshipped files absent from the public checkout (2/14 fail). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/display-cut-census-rule.test.ts",
       "tests": [
         "the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone",
@@ -275,36 +124,6 @@
         "the display-cut census rule (cli + core) control (ratchet): a second copy of an OPEN line fails as a count mismatch"
       ],
       "reason": "Fails on main (5 of 14 tests fail). First failure: the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone: AssertionError: expected [ …(74) ] to deeply equal []",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/display-cut.test.ts",
-      "tests": [
-        "the generative bare-cut census every candidate is classified, with its count; none is new"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail): the census lists 8 bare cuts of typed or read text that reach output without the display helper (chat-command.ts failed-turn lesson, connect/model-registry-import.ts x3, models-registry-command.ts --header, startup-fast-path.ts x3); each needs cutForDisplay or a masked sink before it can be classified.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/hub/hub-check.test.ts",
-      "reason": "Fails/times out (>600s) on main and triggers the home-write guard (~/.omega created under started HOME) in the serial Hub group.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-nothing-of-a-value-stored.test.ts",
-      "tests": [
-        "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft"
-      ],
-      "reason": "Fails on main (1 of 23 tests fails): every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -335,17 +154,6 @@
       "reviewBy": "2027-03-16"
     },
     {
-      "package": "packages/cli",
-      "file": "src/serve-after-init.e2e.test.ts",
-      "tests": [
-        "omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200: AssertionError: init printed no omega serve step:",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
       "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
@@ -357,17 +165,6 @@
       "package": "packages/core",
       "file": "src/memory-suite-health.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '<repo>/docs/programs/memory-eval/parity/suite-run.mjs' imported from '<repo>/packages/core/src/memory...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-http-fetch.test.ts",
-      "tests": [
-        "createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch: AssertionError: expected [ Array(6) ] to deeply equal [ Array(6) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -393,18 +190,32 @@
     },
     {
       "package": "packages/studio",
-      "file": "e2e/page-token.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail). First failure: the Studio page with this start's key (real Chromium, built CLI, function model (deterministic)) strips the key from the address bar, sends it only as a header, and streams a live run: AssertionError: expected true to be false // Object....",
+      "file": "e2e/project-manifest.test.ts",
+      "reason": "Fails on main (both the shape suite check and the captured omega dev env leak check fail in studio).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
     },
     {
-      "package": "packages/studio",
-      "file": "e2e/project-manifest.test.ts",
-      "reason": "Fails on main (both the shape suite check and the captured omega dev env leak check fail in studio).",
+      "package": "packages/cli",
+      "file": "src/chat/selector-chat-capability.test.ts",
+      "tests": [
+        "answer-time selection through Connect and line-mode Chat does not invoke a capabilities accessor to discover effort support"
+      ],
+      "reason": "Fails on main: the chat's effort wrapper reads a provider's capabilities once to pass them on, also when they are an accessor; whether that is wanted is not decided.",
       "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-reference-docs.test.ts",
+      "tests": [
+        "the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat"
+      ],
+      "reason": "Depends on unshipped files absent from the public checkout (1/14 fails). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     }
   ]

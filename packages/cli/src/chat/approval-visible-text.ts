@@ -1,4 +1,5 @@
 import { regExpMatchAll, regExpReplace, regExpTest } from "../own-fields.js";
+import { maskExternalText } from "../environment-variable-name.js";
 import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
 import {
   characterCode,
@@ -84,4 +85,18 @@ export function sanitizeApprovalText(text: string): string {
   const plain = sanitizeExternalTerminalText(text);
   const shown = sanitizeTerminalTextShowingDirection(text);
   return shown === plain || redactApprovalVisibleText(plain) !== plain ? plain : shown;
+}
+
+/** `text` with credentials hidden, also with hidden characters inside; every other hidden character stays. */
+const withSecretsHidden = (text: string): string =>
+  maskExternalText(text, { shapes: redactApprovalVisibleText, keepHidden: true, onScreen: true });
+
+/**
+ * {@link drawnApprovalText} of {@link sanitizeApprovalText}, for text that is masked only after it is drawn: credentials
+ * are hidden first, because a code or two spaces inside one would keep it from being found.
+ */
+export function drawnApprovalSource(text: string): string {
+  const plain = sanitizeApprovalText(text);
+  const drawn = drawnApprovalText(plain);
+  return drawn === plain ? plain : drawnApprovalText(withSecretsHidden(plain));
 }

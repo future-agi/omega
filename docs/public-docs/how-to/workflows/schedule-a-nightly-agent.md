@@ -54,7 +54,7 @@ export const digest = {
   id: "nightly-digest",
   name: "Nightly digest",
   instructions: "Read the alerts with read_alerts, then summarize them in three bullet points.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["read_alerts"]
 };
 export const schedule: OmegaDurableTaskSchedule = {
@@ -82,7 +82,7 @@ export async function tick(dir: string, now = new Date().toISOString()) {
   const store = await SqliteDurableRunStore.open(join(dir, "runs.sqlite"));
   try {
     const app = createOmega({
-      providers: [createProviderFromModel("openai:gpt-4o-mini")],
+      providers: [createProviderFromModel("openai:gpt-6-luna")],
       tools: [readAlerts]
     });
     const controller = new DurableRunController({ runtime: app.runtime, store });
@@ -171,7 +171,7 @@ Compile all four blocks into `tick.js`; it ticks once at the current time. No te
 
 <details><summary>Source</summary>
 
-The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2616`. Due or not: `packages/core/src/durable-task.ts:1184-1248`. The drain: `packages/core/src/durable-task.ts:1257-1343`. The key and the duplicate check: `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1705-1775`. What a queued run carries: `packages/core/src/runs.ts:2186-2213`.
+The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2616`. Due or not: `packages/core/src/durable-task.ts:1184-1248`. The drain: `packages/core/src/durable-task.ts:1257-1343`. The key and the duplicate check: `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1705-1775`. What a queued run carries: `packages/core/src/runs.ts:2204-2231`.
 
 </details>
 
@@ -229,7 +229,7 @@ Pass `force: true` to `runDueOmegaDurableTaskSchedules` (`--force` on `due-run`)
 
 <details><summary>Source</summary>
 
-A night that stays queued: `packages/core/src/runs.ts:1736-1774`. A running run is recovered only by a worker with `recoverStaleAfterMs`: `packages/core/src/runs.ts:1325-1328`. Due once per interval, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. `force`: `packages/core/src/durable-task.ts:1196-1204`. The cadences: `packages/core/src/durable-task.ts:70`.
+A night that stays queued: `packages/core/src/runs.ts:1736-1774`. A running run is recovered only by a worker with `recoverStaleAfterMs`: `packages/core/src/runs.ts:1329`. Due once per interval, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. `force`: `packages/core/src/durable-task.ts:1196-1204`. The cadences: `packages/core/src/durable-task.ts:70`.
 
 </details>
 

@@ -9,6 +9,7 @@ const MASK_HELPER_FILE = "known-value-error-text.ts";
 const MASK_HELPER_NAME = "maskedEventErrorText";
 const MASK_HELPERS = new Set(["maskedEventErrorText", "maskedErrorText", "maskedToolResult", "maskedToolErrorText"]);
 const MASK_PRESERVING_METHODS = new Set(["slice", "trim", "trimStart", "trimEnd", "replace", "toString"]);
+const MASK_PRESERVING_FUNCTIONS = new Set(["toolErrorForTrace", "textStart", "textEnd"]);
 const STORE_SINK_METHODS = new Set(["save", "update", "fail", "finish"]);
 const FAIL_CALL_METHODS = new Set(["fail", "failRun", "finishRetryAttempt"]);
 const RECORD_BUILDER_RE = /^[A-Za-z0-9_]+Record$/;
@@ -45,14 +46,17 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "harness-os/managed/agent-loop/nested-runtime.ts", count: 1, summary: "executeAndCommitNestedRun failed child checkpoint error" },
   { file: "harness-os/runtime/society-dispatch.ts", count: 3, summary: "createSocietyDispatch failLeaseForRetry and completeDispatch queue.fail error" },
   { file: "model-route-drift-worker.ts", count: 2, summary: "runModelRoutePolicyDriftWorkerCycle failed-cycle run record error and summary error" },
+  { file: "named-team-lead.ts", count: 1, summary: "plainTeamText: a member's error or last words in the team's answer and in what the joining member reads" },
   { file: "online-eval-worker.ts", count: 2, summary: "runAgentReleaseOnlineEvalWorkerCycle failed-cycle run record error and summary error" },
   { file: "realtime.ts", count: 1, summary: "realtime.response.cancelled and realtime.response.failed event error" },
   { file: "runs.ts", count: 2, summary: "executeClaim durable run failure message passed to finishRetryAttempt and failRun, and the public fail entry's caller text" },
   { file: "runtime-memory-write-screen.ts", count: 1, summary: "putLearnedMemory MEMORY_WRITE_BLOCKED refusal reason on memory.write.rejected" },
-  { file: "runtime.ts", count: 3, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal record of a middleware-supplied tool result" },
-  { file: "shell-background-jobs.ts", count: 1, summary: "launch rejected background job error" },
+  { file: "runtime.ts", count: 4, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal records of a middleware-supplied tool result and of a tool hook's failure before the tool ran" },
+  { file: "shell-background-jobs.ts", count: 2, summary: "launch rejected background job error; job text a host shows" },
+  { file: "simulation.ts", count: 1, summary: "recordError error of the simulation.finished event a thrown simulation ends with" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
+  { file: "swarm-dispatch-executor.ts", count: 3, summary: "settle error text of a swarm hub subtask that did not finish or could not be read, and the reason onRefused gives" },
   { file: "workflow.ts", count: 3, summary: "state update errorText, executeWorkflow errorText, and runNode errorMessage" }
 ];
 
@@ -432,7 +436,7 @@ function isDirectMasked(expr: ts.Expression, selfVarName: string | undefined = u
   if (ts.isCallExpression(u)) {
     if (isMaskHelperCall(u)) return true;
     const callee = unwrapExpr(u.expression);
-    if (ts.isIdentifier(callee) && callee.text === "toolErrorForTrace") {
+    if (ts.isIdentifier(callee) && MASK_PRESERVING_FUNCTIONS.has(callee.text)) {
       const arg0 = u.arguments[0];
       if (arg0 !== undefined && !ts.isSpreadElement(arg0)) return isDirectMasked(arg0, selfVarName, selfInitIsConstant);
     }
@@ -899,8 +903,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 31 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(31);
+  it("counts all 38 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(38);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });
@@ -941,6 +945,8 @@ describe("event error text masking census", () => {
     const cases: readonly { readonly name: string; readonly source: string; readonly field: string; readonly masked: boolean }[] = [
       { name: "dotted event unmasked", field: "reason", masked: false, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: err.message } }; }` },
       { name: "dotted event masked", field: "reason", masked: true, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: maskedEventErrorText(err.message) } }; }` },
+      { name: "dotted event cut unmasked", field: "reason", masked: false, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: textStart(err.message, 200) } }; }` },
+      { name: "dotted event cut masked", field: "reason", masked: true, source: `function f(err: Error) { return { kind: "run.failed", data: { reason: textStart(maskedEventErrorText(err.message), 200) } }; }` },
       { name: "this.trace unmasked", field: "error", masked: false, source: `class C { run(err: Error) { this.trace("step.failed", { data: { error: err.message } }); } }` },
       { name: "traceEvent masked via const", field: "error", masked: true, source: `function f(t: string, r: string, err: Error) { const msg = maskedErrorText(err); return traceEvent(t, r, "run.failed", { error: msg }); }` },
       { name: "store.save unmasked", field: "error", masked: false, source: `async function f(store: { save: (x: unknown) => Promise<void> }, err: Error) { await store.save({ error: err.message }); }` },

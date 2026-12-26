@@ -43,7 +43,7 @@ describe("the key card names its server", () => {
         "The token is in the file omega serve reads with --token-file: .omega/serve/token when omega serve token created it. " +
         "OMEGA_SERVE_TOKEN can hold it too, when it holds the token and not its sha256: digest. " +
         "To print the token, run this where you ran omega serve token: cat .omega/serve/token " +
-        "Paste the token here, not the sha256: digest that omega serve token prints. The access token Open"
+        "Paste the token here, not the sha256: digest that omega serve token prints. The access token Show Open"
       );
       expect(html).toContain('<code data-testid="token-command">cat .omega/serve/token</code>');
       expect(html).toContain('data-testid="copy-token-command"');
@@ -62,7 +62,7 @@ describe("the key card names its server", () => {
   it("under omega dev (its gate refuses /health with a 401): the key file and link words", async () => {
     const { html } = await rendered(undefined, () => json(401, { error: { code: "unauthorized", message: "no" } }));
     expect(html).toContain('data-server="dev"');
-    expect(text(html)).toContain("This tab lost its connection to omega dev.");
+    expect(text(html)).toContain("Studio needs the Studio key to open.");
     expect(text(html)).toContain(".omega/studio.key");
     expect(text(html)).not.toMatch(/omega serve|access token/);
   });

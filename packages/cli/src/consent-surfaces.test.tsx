@@ -471,6 +471,8 @@ const SURFACES: readonly Surface[] = [
     rows: true,
     show: async (text) => {
       const store = permissionStore(text);
+      vi.stubEnv("OMEGA_HOME", tmp()); // an approval is signed with a key kept there
+      undo.push(() => void vi.unstubAllEnvs());
       const decided = await stdoutOf(() =>
         permissionsCommand(["approve", "perm_1", "--permission-store", store]),
       );
@@ -1422,7 +1424,7 @@ describe("a window of any width shows the same text", () => {
       for (const columns of [57, 64, 80, 100]) {
         terminalOf(columns);
         const shown = withoutColour(await show(text)).replace(/[\n\u21b3│ ]+/gu, "");
-        expect(shown).toContain("[redacted]");
+        expect(shown).toMatch(/\[(redacted|hidden)\]/);
         expect(
           PIECES.filter((piece) => shown.includes(piece)),
           `${columns} columns`,

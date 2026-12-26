@@ -61,7 +61,7 @@ Both come with `@omega/core`. Echo is registered in every app; `scriptedModel` i
 
 ### Pick the model id
 
-An agent with no `model` runs on echo. To run an agent that names a vendor model on a stand-in instead, register the stand-in under that id: `echoModel("openai:gpt-4o-mini")`, or `scriptedModel({ id: "openai:gpt-4o-mini", turns })`.
+An agent with no `model` runs on echo. To run an agent that names a vendor model on a stand-in instead, register the stand-in under that id: `echoModel("openai:gpt-6-luna")`, or `scriptedModel({ id: "openai:gpt-6-luna", turns })`.
 <!-- /steps -->
 
 ## Minimal example
@@ -110,7 +110,7 @@ Echo: What is the capital of Portugal?
 
 <details><summary>Source</summary>
 
-`EchoModelProvider`: `packages/core/src/models.ts:580-621`. The cut: `packages/core/src/models.ts:989-999`. `echoModel`: `packages/core/src/framework.ts:4335-4352`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3295`. Every app registers echo first: `packages/core/src/framework.ts:5501-5513`. The modality refusal: `packages/core/src/runtime.ts:10564-10567`.
+`EchoModelProvider`: `packages/core/src/models.ts:562-603`. The cut: `packages/core/src/models.ts:971-981`. `echoModel`: `packages/core/src/framework.ts:4335-4352`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3295`. Every app registers echo first: `packages/core/src/framework.ts:5501-5513`. The modality refusal: `packages/core/src/runtime.ts:10637-10640`.
 
 </details>
 
@@ -187,7 +187,7 @@ Turns can also be functions of the request or errors to throw, and `stream: true
 | `id` | `string` | `"echo"` | The id agents name in `model`. |
 
 - **`id`** is the id the provider registers under. Omitted, it is `echo`, and the result is the `EchoModelProvider` itself. Any other id returns a provider with the same `supports`, `billing`, output-cap behaviour and budget estimate, so a spend budget treats it like echo.
-- Registering it under a vendor's model string, such as `echoModel("openai:gpt-4o-mini")` in `providers`, replaces the provider `runAgent` would build from that string, so an agent's code runs as written with no key. [Test without a key](../../components/models-and-providers.md#test-without-a-key) shows it.
+- Registering it under a vendor's model string, such as `echoModel("openai:gpt-6-luna")` in `providers`, replaces the provider `runAgent` would build from that string, so an agent's code runs as written with no key. [Test without a key](../../components/models-and-providers.md#test-without-a-key) shows it.
 
 The test checks the id, the declarations a custom id keeps, and that echo has no `stream()`.
 

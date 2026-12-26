@@ -3,7 +3,7 @@
  * digests and bundle hashes, and every digest a maintainer blocked on its own.
  *
  * - **Cache.** `$XDG_CACHE_HOME/omega/hub/blocklist.json` keeps, per registry, the document exactly as
- *   the registry sent it, its SHA-256 and its `ETag`. Every read re-hashes the document and checks its
+ *   the registry sent it (your Hub token masked), its SHA-256 and its `ETag`. Every read re-hashes the document and checks its
  *   shape, so a cached copy that changed on disk is reported as damaged instead of trusted.
  * - **Refresh.** Only inside commands that already contact the registry, with `If-None-Match`:
  *   `add hub:`, `run hub:` on a cache miss, `outdated`, `new --from hub:` and the publish of a
@@ -18,7 +18,7 @@
  *   and prints the category again. A user's copy is never deleted or edited.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { entryDigest, type HubManifest } from "@omega/hub";
 import { RegistryError, type RegistryClient } from "./client.js";
@@ -152,7 +152,7 @@ function writeCached(env: NodeJS.ProcessEnv, registry: string, item: CachedList)
   mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ schema: CACHE_SCHEMA, registries }, null, 2)}\n`);
-  renameSync(temp, file);
+  replaceFileSync(temp, file);
 }
 
 /** A fresh (or good cached) list, or why there is none; `cause` is the registry's refusal, for registry/rollout.ts. */
@@ -299,3 +299,5 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../../replace-file.js";

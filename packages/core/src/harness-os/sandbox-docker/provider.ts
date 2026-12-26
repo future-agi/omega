@@ -259,7 +259,7 @@ export class ContainerSandboxProvider
   private readonly allocationCheckpoint: ((cut: ContainerWorkspaceAllocationCut) => Promise<void>) | undefined;
   get workspaceCleanupBaseDir(): string { return this.baseDir; }
   readonly workspaceCleanupOwnershipScope = "container";
-  private readonly serviceManager: ContainerServiceManager;
+  private readonly serviceManager: ContainerServiceManager; private imageBuildFolderEnv: readonly string[] | undefined = undefined; // unset until the image has said once what it sets
   private readonly providerId: string;
   private readonly baseDir: string;
   /** The container CLI, not checked yet: start it as `binaryPath`. */
@@ -520,13 +520,14 @@ export class ContainerSandboxProvider
         await this.allocationCheckpoint?.("after-registered");
         this.created.set(record.id, record);
         this.workspaceAdmissions.set(record.id, new WorkspaceAdmission());
-        let index = 0;
-        for (const [name, content] of Object.entries(ownCopy(spec.files ?? {}))) {
-          state = await ledger.assertOwner(state);
-          await seedHostWorkspace(workspace, { [name]: content });
-          await this.allocationCheckpoint?.(`after-seed:${String(index)}` as `after-seed:${number}`);
-          index += 1;
-        }
+        await seedHostWorkspace(workspace, ownCopy(spec.files ?? {}), {
+          fileModes: spec.fileModes,
+          directoryModes: spec.directoryModes,
+          modifiedTimes: spec.modifiedTimes,
+          links: spec.links,
+          beforeFile: async () => { state = await ledger.assertOwner(state); },
+          afterFile: async (index) => { await this.allocationCheckpoint?.(`after-seed:${String(index)}` as `after-seed:${number}`); }
+        });
         state = await ledger.append(state, { kind: "returned" });
         // Durable returned does not assert delivery. In particular a SIGKILL here leaves a recoverable returned row.
         await this.allocationCheckpoint?.("after-returned");
@@ -893,7 +894,7 @@ export class ContainerSandboxProvider
         {
           network: "none",
           containerWorkdir: workdir,
-          envArgs: [...imageEnvArgs, ...verifierEnvironment.args],
+          envArgs: [...imageEnvArgs, ...(this.policy.readOnlyRootfs ? buildFolderEnvArgs([], verifierEnvironment.args, {}) : []), ...verifierEnvironment.args],
           cliEnvKeys: verifierEnvironment.cliEnvKeys,
           allowExtraRunArgs: false
         }
@@ -975,9 +976,10 @@ export class ContainerSandboxProvider
           args: [...ordinaryEnvironment.args, ...projectSensitiveEnvArgs(options.sensitiveEnvironment)],
           cliEnvKeys: ordinaryEnvironment.cliEnvKeys
         };
-    const { policy: launchPolicy, daemonUserMode } = await this.launchPolicy();
+    const { policy: launchPolicy, daemonUserMode } = await this.launchPolicy(), cliEnv = buildCliEnv(environment.cliEnvKeys, options.sensitiveEnvironment);
     const containerName = containerNameFor(workspace.id, (this.execSeq += 1));
     const launchNonce = createId("csbx-launch");
+    const imageEnv = options.envArgs === undefined ? (this.imageBuildFolderEnv ??= await imageBuildFolderEnv(this.binaryPath, launchPolicy, timeoutMs, input.signal)) : undefined;
     const launchIdFile = await createContainerLaunchIdFile();
     try {
       const runArgs = buildRunArgs(launchPolicy, ownCopy<BuildRunArgsParams>({
@@ -990,7 +992,7 @@ export class ContainerSandboxProvider
       workspaceHostRoot: rootDir,
       containerWorkdir: workdir,
       network,
-      envArgs: environment.args,
+      envArgs: [...(imageEnv === undefined ? [] : buildFolderEnvArgs(imageEnv, environment.args, cliEnv)), ...environment.args],
       // Keep this exact container long enough to inspect its runtime-issued identity, timestamps,
       // image ID, and applied limits. It is explicitly reaped and absence-checked below.
       removeOnExit: false,
@@ -1002,7 +1004,6 @@ export class ContainerSandboxProvider
       }));
 
       const startedAt = Date.now();
-      const cliEnv = buildCliEnv(environment.cliEnvKeys, options.sensitiveEnvironment);
       const lifecycleCliEnv = options.sensitiveEnvironment === undefined
         ? cliEnv
         : buildCliEnv(environment.cliEnvKeys);
@@ -2371,7 +2372,7 @@ async function throwAfterVerificationCleanup(primaryError: unknown, cleanup: () 
 function truncateTail(text: string): string {
   const trimmed = text.trim();
   const max = 4_000;
-  return trimmed.length > max ? `...[truncated]${trimmed.slice(trimmed.length - max)}` : trimmed;
+  return trimmed.length > max ? `...[truncated]${textEnd(trimmed, max)}` : trimmed;
 }
 
 function observedLifecycleFields(container: InspectedContainer): {
@@ -3016,3 +3017,7 @@ export function createPooledContainerSandboxProvider(
   recordContainerSandboxPool(provider, scope);
   return provider;
 }
+
+import { buildFolderEnvArgs } from "./build-folder.js";
+import { imageBuildFolderEnv } from "./container-exec.js";
+import { textEnd } from "../../society-text-cut.js";

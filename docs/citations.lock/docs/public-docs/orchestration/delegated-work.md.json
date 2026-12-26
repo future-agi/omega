@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/delegated-work.md": {
-      "packages/cli/src/delegated-work-dispatch-command.ts:296-315": [{ "text": "const worktreeScopeConflictEvaluatedAt =", "sha": "f70923e7520d" }],
-      "packages/core/src/code-merge-back.ts:173-219": [{ "text": "export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment {", "sha": "e7465628ff19" }],
+      "packages/cli/src/delegated-work-dispatch-command.ts:297-316": [{ "text": "const worktreeScopeConflictEvaluatedAt =", "sha": "f70923e7520d" }],
+      "packages/core/src/code-merge-back.ts:173-219": [{ "text": "export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment {", "sha": "38d2d932bd61" }],
       "packages/core/src/code-merge-back.ts:96-159": [{ "text": "export async function mergeBackForgedCode(", "sha": "caaca071acaa" }],
       "packages/core/src/code-worker-patch-release-gate.ts:113-123": [{ "text": "const TRANSITIONS: ReadonlyArray<{", "sha": "f14428e2411b" }],
       "packages/core/src/delegated-work.ts:1601-1629": [{ "text": "export function createOmegaWorktreeLease(input: CreateOmegaWorktreeLeaseInput): OmegaWorktreeLease {", "sha": "5262e8ec3d8d" }],

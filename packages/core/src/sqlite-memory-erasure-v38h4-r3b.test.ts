@@ -7,6 +7,7 @@ import {
   type MemoryStore,
 } from "@omega/memory";
 import { SqliteMemoryStore } from "./sqlite.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.fixture.js";
 
 // v3.8 writer H4 (#18446), fi-security 57657cd9 R3(b): MEASURE sqlite-memory-audit-mark-restore against an ORDINARY own round trip. The cell
 // restores, with replaceOperations, a log holding ONE forged entry (another store's tombstone audit delete of the live id, its actor and identity
@@ -101,6 +102,7 @@ describe("57657cd9 R3(b) (v3.8 H4): the ordinary own round trip on the audit-mar
 describe("57657cd9 R3(b) (v3.8 H4): a carried delete of the live id that the store did not write fails closed (known limit, P3)", () => {
   for (const forged of [true, false])
     it(`h4 r3b known limit [${forged ? "forged: another store's tombstone delete, actor and identity rewritten (the audit-mark-restore cell)" : "another store's tombstone delete, carried as written"}]: erased, nothing written to another holder, verified:false`, async () => {
+      restoreEntriesHoldTheBundle();
       const raw = await SqliteMemoryStore.open(":memory:", { tenancy: "single-org" });
       try {
         const record = await raw.put({

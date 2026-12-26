@@ -587,11 +587,11 @@ const store = await FalkorDbMemoryStore.open({
 
 The connection goes under `redis` (FalkorDB speaks RESP), or pass a ready `client`. There is no
 `falkordb` option: an unknown key is ignored and the store connects to `127.0.0.1:6379`
-(`packages/memory/src/backends/memory-falkordb.ts:197-222`, `packages/memory/src/backends/memory-redis-client.ts`).
+(`packages/memory/src/backends/memory-falkordb.ts:198-229`, `packages/memory/src/backends/memory-redis-client.ts`).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/backends/memory-redis-client.ts:34-56`.
+`packages/memory/src/backends/memory-redis-client.ts:44-79`.
 
 </details>
 

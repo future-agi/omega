@@ -368,14 +368,14 @@ export interface CogneeCompatOptions {
 
 // @public
 export interface CogneePruneResult {
-    // (undocumented)
-    readonly cryptographicErasure: true;
+    readonly cryptographicErasure: boolean;
     // (undocumented)
     readonly datasetName: string;
-    // (undocumented)
     readonly erasedCount: number;
     // (undocumented)
     readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -904,6 +904,12 @@ interface DreamUndoSnapshot {
 }
 
 // @public
+export function eraseOwnedMemories(store: MemoryStore, identity: MemoryScopeIdentity, select: readonly string[] | ((record: MemoryRecord) => boolean), options?: {
+    readonly remote?: boolean;
+    readonly copyLeft?: MemoryCopyLeft;
+}): Promise<OwnedMemoryErasure[]>;
+
+// @public
 export function evaluatePlaybookLifecycle(metrics: PlaybookUtilityMetrics, policy?: PlaybookLifecyclePolicy): PlaybookLifecycleStatus;
 
 // @public
@@ -1322,6 +1328,7 @@ export interface LivingReconciliationOptions {
     };
     // (undocumented)
     readonly dryRun?: boolean;
+    readonly episodeIds?: readonly string[];
     // (undocumented)
     readonly now?: () => string;
     // (undocumented)
@@ -1512,6 +1519,13 @@ interface MemoryCompactionReport {
 }
 
 // @public
+export type MemoryCopyLeft = (erased: {
+    readonly id: string;
+    readonly content?: string;
+    readonly owner: MemoryScopeIdentity;
+}) => string | undefined | Promise<string | undefined>;
+
+// @public
 interface MemoryDeleteOptions extends MemoryStoreMutationOptions, MemoryIdentityOptions, MemoryAllTenantsOption {
 }
 
@@ -1578,6 +1592,14 @@ export interface MemoryDoctorReport {
 
 // @public
 export type MemoryDoctorSeverity = "info" | "warning" | "error";
+
+// @public
+export interface MemoryErasureUnfinished {
+    readonly reason: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+}
 
 // @public
 interface MemoryEvent {
@@ -2348,6 +2370,7 @@ export class OmegaMemoryMcpServer {
 
 // @public
 export interface OmegaMemoryMcpServerOptions {
+    readonly copyLeft?: MemoryCopyLeft;
     readonly defaultTenant?: LivingTenantBinding;
     readonly maxContentBytes?: number;
     readonly maxHttpBodyBytes?: number;
@@ -2415,6 +2438,19 @@ export interface OutcomeFeedbackEvent {
     readonly recordId: string;
     // (undocumented)
     readonly timestamp?: string;
+}
+
+// @public
+export interface OwnedMemoryErasure {
+    readonly erased: boolean;
+    readonly reason?: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly remoteDetail?: string;
+    readonly remoteResidual?: boolean;
+    readonly verified: boolean;
 }
 
 // @public
@@ -2580,12 +2616,42 @@ interface PromotionBlastRadius {
 type PromotionBlastRadiusScope = "process" | "tenant" | "org" | "global";
 
 // @public
+interface PromotionCandidateVerdict {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta: number;
+    readonly score: number;
+    readonly summary: string;
+    readonly won: boolean;
+}
+
+// @public
+interface PromotionCandidateVerdictBaseline {
+    readonly id: string;
+    readonly score: number;
+}
+
+// @public
+interface PromotionCandidateVerdictInput {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta?: number;
+    readonly score: number;
+    readonly summary?: string;
+    readonly won: boolean;
+}
+
+// @public
 interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "protocol" | "id" | "decision" | "subject" | "decidedAt" | "reason">> {
+    readonly candidateVerdict?: PromotionCandidateVerdict;
     // (undocumented)
     readonly decidedBy?: string;
     // (undocumented)
     readonly groundTruthReceipts: readonly GroundTruthReceipt[];
-    // (undocumented)
     readonly metadata?: JsonObject;
     // (undocumented)
     readonly obligations?: PromotionObligations;
@@ -2597,6 +2663,7 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
 
 // @public
 interface PromotionDecisionInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedAt?: string;
     readonly decidedBy?: string;
     readonly decision: PromotionDecisionKind;
@@ -2974,12 +3041,12 @@ export interface SupermemoryForgetInput {
 export interface SupermemoryForgetResult {
     // (undocumented)
     readonly containerTag: string;
-    // (undocumented)
-    readonly cryptographicErasure: true;
-    // (undocumented)
+    readonly cryptographicErasure: boolean;
     readonly erased: boolean;
-    // (undocumented)
     readonly erasedCount: number;
+    readonly reason?: string;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -3083,6 +3150,9 @@ export function toPageSlug(name: string): string;
 
 // @public
 export function toSkillSlug(input: string): string;
+
+// @public
+export function unfinishedErasures(erasures: readonly OwnedMemoryErasure[]): MemoryErasureUnfinished[];
 
 // (No @packageDocumentation comment for this package)
 

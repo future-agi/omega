@@ -4,6 +4,8 @@
 // connection that delivered anything starts the count again, and a few drops in a row with nothing delivered end the
 // stream. The run stream ends at `studio.end`; `studio.error` ends it with an error. Each event is capped at 1 MiB.
 
+import { LocalOnlyError } from "./local-only-rule.js"; import { localOnlyFetch } from "./same-host-fetch.js";
+
 /** One SSE frame: `id` is undefined when the frame had none. */
 export interface RunStreamFrame { readonly id: string | undefined; readonly event: string; readonly data: string }
 
@@ -144,11 +146,14 @@ export async function readRunStream(options: RunStreamOptions): Promise<RunStrea
       arm();
       let response: Response;
       try {
-        response = await fetch(options.url, {
+        response = await localOnlyFetch(fetch, "A remote Omega server")(options.url, {
           method: "GET", redirect: "manual", signal: controller.signal,
           headers: { ...options.headers, authorization: `Bearer ${options.token}`, accept: "text/event-stream", ...(last === undefined ? {} : { "last-event-id": last }) }
         });
-      } catch { throw new StreamDrop(); }
+      } catch (error) {
+        if (error instanceof LocalOnlyError) throw options.fail(error.message);
+        throw new StreamDrop();
+      }
       if (response.status !== 200) {
         await response.body?.cancel().catch(() => undefined);
         if (reconnect && SERVER_AWAY.has(response.status)) throw new StreamDrop();

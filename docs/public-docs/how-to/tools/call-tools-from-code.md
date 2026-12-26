@@ -89,7 +89,7 @@ export async function main(workspace: string, providers?: ModelProvider[]) {
 
 <details><summary>Source</summary>
 
-The code tool is annotated destructive, high risk and `always` unless `approval` is set (`packages/core/src/code-act.ts:271-279`). Each inner call goes through `runNestedToolCall` (`packages/core/src/code-act.ts:246`), and a sandbox of mode `none` throws `no_sandbox` before anything is written (`packages/core/src/code-act.ts:284`). The code runs as `node --disallow-code-generation-from-strings` (`packages/core/src/code-act.ts:315`).
+The code tool is annotated destructive, high risk and `always` unless `approval` is set (`packages/core/src/code-act.ts:271-279`). Each inner call goes through `runNestedToolCall` (`packages/core/src/code-act.ts:249`), and a sandbox of mode `none` throws `no_sandbox` before anything is written (`packages/core/src/code-act.ts:288`). The code runs as `node --disallow-code-generation-from-strings` (`packages/core/src/code-act.ts:315`).
 
 </details>
 

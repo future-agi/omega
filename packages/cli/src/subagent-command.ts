@@ -21,7 +21,7 @@ import {
   teeWithDefaultTraceEgress
 } from "@omega/core";
 import { ownField } from "./own-fields.js";
-import { redactingSubagentSessionStore, subagentRedactionSecrets, subagentSandboxFromArgs } from "./subagent-env-policy.js";
+import { redactingSubagentSessionStore, subagentRedactionSecrets, subagentSandboxFromArgs } from "./subagent-env-policy.js"; import { withExitReason } from "./telemetry/exit-reason.js";
 import { readStdinBounded } from "./stdin-input.js";
 
 export async function subagentCommand(args: string[]): Promise<number> {
@@ -385,7 +385,7 @@ async function subagentReplay(args: string[]): Promise<number> {
   const store = new FileSubagentSessionStore(storePath);
   const session = await store.get(sessionId);
   if (!session) {
-    throw new Error(`Unknown subagent session: ${sessionId}`);
+    throw withExitReason(new Error(`Unknown subagent session: ${sessionId}`), "usage");
   }
   const replay = createSubagentSessionReplay(session, previewChars !== undefined ? { previewChars } : {});
   const payload = {

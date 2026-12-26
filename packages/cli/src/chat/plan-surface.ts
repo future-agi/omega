@@ -1,4 +1,4 @@
-import type { Message, RunOutput } from "@omega/core";
+import type { Message, OmegaRuntimeRunOptions, RunOutput } from "@omega/core";
 import {
   ChatPlanParseError,
   chatPlanPrompt,
@@ -32,7 +32,10 @@ export interface PlanSlashCommandInput {
   readonly json: boolean;
   readonly getHistory: () => Message[];
   readonly appendHistory?: (...messages: Message[]) => void;
-  readonly runModel: (input: string, history: readonly Message[]) => Promise<RunOutput>;
+  /** `notes` says what the automatic notes of this run may hold: the goal as it was typed, once, and no prompt made from it. */
+  readonly runModel: (input: string, history: readonly Message[], notes?: Pick<OmegaRuntimeRunOptions, "typedInput" | "saveTurnNotes">) => Promise<RunOutput>;
+  /** How often something was erased from memory in this chat. Once it was, the rest of a running plan leaves no notes. */
+  readonly getMemoryErasures?: () => number;
   readonly confirmStep: (request: ChatPlanStepConfirm, json: boolean) => Promise<ChatPlanStepDecision>;
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -67,7 +70,7 @@ interface ParsedPlanCommand {
 }
 
 export function createPlanSlashCommand<Ctx>(
-  input: PlanSlashCommandInput
+  command: PlanSlashCommandInput
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/plan",
@@ -75,6 +78,12 @@ export function createPlanSlashCommand<Ctx>(
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {
+      const erasures = command.getMemoryErasures?.();
+      const saveTurnNotes = (): boolean => command.getMemoryErasures?.() === erasures;
+      const input: PlanSlashCommandInput = {
+        ...command,
+        runModel: (prompt, history, notes) => command.runModel(prompt, history, { typedInput: "", ...notes, saveTurnNotes })
+      };
       const parsed = parsePlanCommand(input, line);
       if (parsed.subcommand !== undefined && input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
         await runSavedPlanCommand(input, parsed.subcommand, parsed.json, parsed.retryStepIds, parsed.adoptSessionId);
@@ -105,7 +114,7 @@ export async function runPlanCommand(
 
   let planText: string;
   try {
-    const planRun = await input.runModel(workflowAwarePlanPrompt(goal, workflow), input.getHistory());
+    const planRun = await input.runModel(workflowAwarePlanPrompt(goal, workflow), input.getHistory(), { typedInput: goal });
     planText = contentToText(planRun.content);
   } catch (error) {
     const detail = (error instanceof Error ? error.message : String(error)).slice(0, 160);
@@ -208,10 +217,10 @@ async function executeReviewedPlan(
       return /\bDeclined:\s|operator chose deny|not confirmed|did not confirm/iu.test(combined);
     });
     if (toolDenied) {
-      return { status: "denied", detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "denied by operator" };
+      return { status: "denied", detail: text.length > 0 ? textStart(text.split("\n")[0]!, 200) : "denied by operator" };
     }
     return {
-      detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "(no reply)",
+      detail: text.length > 0 ? textStart(text.split("\n")[0]!, 200) : "(no reply)",
       toolCallsOk: toolResults.filter(planToolCallSucceeded).length,
       toolCallsFailed: toolResults.filter((result) => !planToolCallSucceeded(result)).length
     };
@@ -435,3 +444,4 @@ function planToolCallSucceeded(result: RunOutput["toolResults"][number]): boolea
   if (Object.hasOwn(record, "exitCode") && typeof record["exitCode"] === "number" && record["exitCode"] !== 0) return false;
   return true;
 }
+import { textStart } from "../society/text-start.js";

@@ -7,13 +7,13 @@ import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareTool
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
-import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
+import { isReportedFailureBody, toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
-import { bidiVisualText } from "../bidi.js";
+import { bidiVisualText } from "../bidi.js"; import { TerminalPictureRows } from "./TerminalPictureRows.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -160,12 +160,15 @@ export interface MessageLineProps extends WithTheme {
  *    carry their stable `[TUI-<AREA>-<NNN>]` code on the first line;
  *  - the live controller's settle notes for a call that never returned ("Tool was not executed because the provider
  *    failed before execution; retrying the turn."), a failed card with neither a receipt (`raw`) nor a summary.
+ * A tool that reports its failure in its own content (`{ ok: false, error }`) and returned nothing else shows that
+ * reason as its whole body, which is the same kind of prose.
  * Tool OUTPUT keeps the single-row cut: aligned listings, logs and diffs read row by row.
  */
 const TUI_CARD_CODE_RE = /\[TUI-[A-Z]+-\d{3}\]/u;
 function isProseFailureCard(failed: boolean, tool: { readonly name?: string | undefined; readonly raw?: string | undefined; readonly summary?: string | undefined }, text: string): boolean {
   if (!failed) return false;
   const firstLine = text.split("\n", 1)[0] ?? "";
+  if (tool.raw !== undefined && isReportedFailureBody(tool.raw, text)) return true;
   return TUI_CARD_CODE_RE.test(firstLine) || isRefusalOrOrchestrationProseCard(tool, firstLine) || (tool.raw === undefined && tool.summary === undefined);
 }
 
@@ -294,6 +297,17 @@ function ThoughtRow({ theme, text, durationMs, expanded }: WithTheme & { readonl
   );
 }
 
+/** Whether a reply names a web address or a file, so the `/links` hint is worth a row. */
+export function messageHasReference(text: string): boolean {
+  if (/https?:\/\/|\w-*\.(?:md|tsx?|jsx?|py|json)\b/iu.test(text)) return true;
+  // A folder, a slash, and later in the same path a dot with an ending. The first slash decides.
+  for (const [run] of text.matchAll(/[\w./-]+/giu)) {
+    const folderEnd = run.search(/[\w.-]\//iu);
+    if (folderEnd !== -1 && /\.\w/iu.test(run.slice(folderEnd + 3))) return true;
+  }
+  return false;
+}
+
 export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
@@ -325,7 +339,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               expanded={fullscreen}
             />
           ) : null}
-          {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
+          {messageHasReference(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
             <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
@@ -484,7 +498,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
-          {hasBody ? <Text> </Text> : null}
+          {hasBody || message.tool.picture !== undefined ? <Text> </Text> : null}<TerminalPictureRows picture={message.tool.picture} columns={columns} indent={BODY_INDENT + CARD_FRAME} />
           {refusal !== undefined ? (
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>
@@ -561,7 +575,16 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
-  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+  const receipt = <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+  if (message.picture === undefined) return receipt;
+  return (
+    <Box flexDirection="column">
+      {receipt}
+      <Box paddingLeft={BODY_INDENT}>
+        <TerminalPictureRows picture={message.picture} columns={columns} indent={BODY_INDENT} />
+      </Box>
+    </Box>
+  );
 });
 
 // sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
@@ -573,3 +596,6 @@ function isRefusalOrOrchestrationProseCard(tool: { readonly name?: string | unde
   return GATE_REFUSAL_HEADLINE_RE.test(firstLine)
     || (tool.name === ORCHESTRATION_OUTCOME_TOOL_NAME && ORCHESTRATION_OUTCOME_HEAD_RE.test(firstLine));
 }
+
+/** Columns the border and the padding of a tool card take. */
+const CARD_FRAME = 4;

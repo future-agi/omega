@@ -49,6 +49,7 @@ import { MemoryWriteGateOptions } from '@omega/memory';
 import type { MemoryWriteMasked } from '@omega/memory';
 import { OmegaMemoryBackend } from '@omega/memory/machinery';
 import { OmegaMemoryScopeRef } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -1197,6 +1198,7 @@ export function clearTranscriptCheckpoint(workspaceRootDir: string): void;
 interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -2089,6 +2091,7 @@ interface CuriosityObserveResult {
 
 // @public
 interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -2597,6 +2600,7 @@ export type ExecOutputSink = (stream: "stdout" | "stderr", data: string) => void
 
 // @public
 interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";
@@ -3936,6 +3940,9 @@ export interface ManagedModelSpendReservation {
 
 // @public
 export interface ManagedModelSpendSettlement {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     // (undocumented)
     readonly conservative: boolean;
     // (undocumented)
@@ -3963,6 +3970,9 @@ export function managedModelUsageComponentTotal(usage: {
 // @public
 export interface ManagedModelUsageRecord {
     readonly accountingStatus: "reported" | "missing" | "invalid";
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     readonly costUsd?: number;
     // (undocumented)
     readonly inputTokens?: number;
@@ -5295,6 +5305,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -6528,10 +6539,13 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -7754,6 +7768,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -8048,13 +8067,31 @@ interface SandboxWorkspace {
 }
 
 // @public
+interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -8425,6 +8462,7 @@ export const SOCIETY_TRACE_MAX_BYTES: number;
 
 // @public
 interface SocietyAnswerQualification {
+    readonly answerNotice?: string;
     readonly enumerationTruncated: boolean;
     readonly failedDelegations: number;
     readonly notice: string;
@@ -8432,6 +8470,7 @@ interface SocietyAnswerQualification {
     readonly protocol: typeof OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL;
     // (undocumented)
     readonly totalCriteria: number;
+    readonly uncheckedCriteria?: number;
     readonly unverifiedCriteria: number;
     readonly verifiedCriteria: number;
 }
@@ -8596,6 +8635,7 @@ interface SocietyDurableDispatchRuntimeOptions {
     readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
+    readonly replan?: boolean;
     readonly resume?: boolean;
     readonly workerId?: string;
 }
@@ -8716,6 +8756,7 @@ type SocietyMemberEvent = {
     readonly subtaskId: string;
     readonly ok: boolean;
     readonly summary: string;
+    readonly checked?: false;
     readonly spend?: SocietySpend;
 };
 
@@ -8841,7 +8882,7 @@ interface SocietyRole {
 // @public
 interface SocietyRunLimiter {
     readonly active: () => number;
-    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined, startsTeam?: boolean) => Promise<T>;
     readonly size: number;
     readonly waiting: () => number;
 }
@@ -8952,6 +8993,7 @@ interface SocietyRuntimeOptions {
         readonly subtaskId: string;
         readonly objective: string;
         readonly assignee: string;
+        readonly nodeId?: string;
         readonly societyId: string;
         readonly meshInbox: string;
         readonly context: SocietyWorkerExecutorContext;
@@ -9073,6 +9115,7 @@ type SocietyWorker = NonNullable<SocietyRuntimeOptions["workerExecutor"]>;
 
 // @public
 interface SocietyWorkerCriterionDecision {
+    readonly checked?: boolean;
     readonly evidence: readonly SocietyCriterionToolEvidence[];
     readonly reason: string;
     readonly satisfied: boolean;
@@ -9891,6 +9934,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 export function toolDidNotRun(result: ToolResult): boolean;
 
 // @public
@@ -10243,10 +10291,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -10254,6 +10304,7 @@ interface ToolRegistryExecutionOptions {
 // @public
 interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }

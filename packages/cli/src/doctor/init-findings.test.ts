@@ -1,10 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DOCTOR_CHECK_IDS } from "./checks.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
+
+/** The Windows row is only there on Windows. */
+const CHECK_IDS_HERE = DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites" || process.platform === "win32");
 
 /**
  * RC walk R8 (UX grade 3.6): in an `omega init` project, `omega doctor` says what init found about the sandbox (a row
@@ -60,8 +63,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-init-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-init-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-init-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-init-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });
@@ -105,7 +108,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
         "",
         "  core",
         `    ✓ Node.js · Node ${process.version}`,
-        "    ✓ Windows shell prerequisites · not applicable",
+        "    ✓ web fetch provider · active: Native HTTP",
         "    ✓ update cache · none yet",
         "    ✓ browser tools · not checked",
         "  model",
@@ -185,8 +188,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const report = JSON.parse(out) as { protocol: string; ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
       expect(report.protocol).toBe("omega-doctor-report/v1");
       expect(report.ok).toBe(true);
-      expect(report.summary).toEqual({ ok: 11, warn: 2, fail: 0 });
-      expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS, "init-sandbox"]);
+      expect(report.summary).toEqual({ ok: CHECK_IDS_HERE.length - 1, warn: 2, fail: 0 });
+      expect(report.checks.map((r) => r.id)).toEqual([...CHECK_IDS_HERE, "init-sandbox"]);
       const row = report.checks[report.checks.length - 1]!;
       expect(row).toMatchObject({
         id: "init-sandbox",
@@ -245,7 +248,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       it(name, async () => {
         arrange();
         expect(() => collectDoctorChecks(env(), workspace)).not.toThrow();
-        expect(ids()).toEqual([...DOCTOR_CHECK_IDS]);
+        expect(ids()).toEqual([...CHECK_IDS_HERE]);
         const { code, out } = await run([]);
         expect(code).toBe(0);
         expect(out).not.toContain("▲ sandbox");
@@ -258,7 +261,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const child = path.join(workspace, "child");
       mkdirSync(child);
       writeSpec("echo", child);
-      expect(ids(child)).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(ids(child)).toEqual([...CHECK_IDS_HERE]);
       expect((await run([], {}, child)).out).not.toContain("▲ sandbox");
     });
   });
@@ -282,8 +285,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     it("--json carries the same measured text, and the summary counts are unchanged", async () => {
       writeSpec("echo");
       const report = JSON.parse((await run(["--json"])).out) as { summary: Record<string, number>; checks: Array<Record<string, unknown>> };
-      expect(report.summary).toEqual({ ok: 11, warn: 1, fail: 0 });
-      expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(report.summary).toEqual({ ok: CHECK_IDS_HERE.length - 1, warn: 1, fail: 0 });
+      expect(report.checks.map((r) => r.id)).toEqual([...CHECK_IDS_HERE]);
       expect(report.checks.find((r) => r.id === "credentials")).toMatchObject({
         status: "warn",
         measured: "none connected (this project's echo model needs none)",
@@ -320,7 +323,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       writeSpec("echo");
       const { out } = await run([], { ANTHROPIC_API_KEY: "sk-ant-doctor-fixture-only-0000" });
       expect(out.split("\n")).toContain(
-        "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live"
+        "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live"
       );
       expect(out).not.toContain("echo model needs none");
     });
@@ -335,7 +338,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
 
   describe("guard: everything else keeps its bytes", () => {
     it("a plain directory: the registry ids, the rows and the footer are today's", async () => {
-      expect(ids()).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(ids()).toEqual([...CHECK_IDS_HERE]);
       const { code, out } = await run([]);
       expect(code).toBe(0);
       const lines = out.split("\n");

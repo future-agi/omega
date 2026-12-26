@@ -73,7 +73,7 @@ export function commaSeparatedListParser(): OutputParser<string[]> {
  * fence, and return [] for empty input or input with no matching lines.
  */
 export function numberedListParser(): OutputParser<string[]> {
-  return lineListParser(/^\s*\d+[.)][\t ]+(.*)$/u, "Return a numbered list, with one item per line using 1. or 1) markers.");
+  return lineListParser(/^\s*\d+[.)][\t ]+(?![\t ])(.*)$/u, "Return a numbered list, with one item per line using 1. or 1) markers.");
 }
 
 /**
@@ -82,7 +82,7 @@ export function numberedListParser(): OutputParser<string[]> {
  * return [] for empty input or input with no matching lines.
  */
 export function markdownListParser(): OutputParser<string[]> {
-  return lineListParser(/^\s*[-*][\t ]+(.*)$/u, "Return a Markdown list, with one item per line using - or * markers.");
+  return lineListParser(/^\s*[-*][\t ]+(?![\t ])(.*)$/u, "Return a Markdown list, with one item per line using - or * markers.");
 }
 
 /**

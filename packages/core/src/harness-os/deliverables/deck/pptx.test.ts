@@ -110,6 +110,21 @@ describe("deckToPptx", () => {
     expect(all).not.toMatch(/val="#/); // colors are normalized to bare 6-hex, never CSS "#rrggbb"
   });
 
+  it("draws every phase of a roadmap, also the sixth", () => {
+    const roadmap = Array.from({ length: 6 }, (_, i) => ({ marker: `Q${i}`, title: `Phase number ${i}` }));
+    const deck = normalizeDeckSpec({ title: "Plan", slides: [{ layout: "roadmap", title: "Plan", roadmap }] });
+    expect(new TextDecoder().decode(deckToPptx(deck))).toContain("Phase number 5");
+  });
+
+  it("writes a long list of notes on the cover in a smaller type, so that it stays on the slide", () => {
+    const sizes = [1, 40].map((n) => {
+      const missing = Array.from({ length: n }, (_, i) => `the figure number ${i} of the quarter`);
+      const pptx = new TextDecoder().decode(deckToPptx(normalizeDeckSpec({ ...SAMPLE_DECK, missing })));
+      return /sz="(\d+)"[^>]*>(?:(?!<a:t>).)*<a:t>Not given: /s.exec(pptx)?.[1];
+    });
+    expect(sizes).toEqual(["1200", "700"]);
+  });
+
   it("sets a 16:9 slide size and a themed background", () => {
     expect(text(parts, "ppt/presentation.xml")).toContain('type="screen16x9"');
     expect(text(parts, "ppt/slides/slide1.xml")).toContain("<p:bg>");

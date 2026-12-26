@@ -125,7 +125,7 @@ test("checkpoint 5: after fb-06 fails, the resume runs only the items that did n
   const run = await runStep("5");
   assert.deepEqual(run.printed, [
     "failed: Map step summaries failed at item 5 (child workflow summarize-and-escalate-one-item): " +
-      'Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"The server is overloaded. ' +
+      'Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"The server is overloaded. ' +
       'Try again later.","type":"server_error"}}',
     "saved: the failed checkpoint of round 1",
     "waiting after resume",
@@ -167,7 +167,7 @@ test("step 5: the saved file holds the input and the latest checkpoint, written 
 
 test("steps 1 to 4: a run the vendor fails stops with the run's own error, before any output is read", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const vendor = /^Error: The workflow run failed: .*Model provider openai:gpt-4o-mini failed: 503 .*overloaded/;
+  const vendor = /^Error: The workflow run failed: .*Model provider openai:gpt-6-luna failed: 503 .*overloaded/;
   await assert.rejects(withModel(1, () => step1(), { failFirst: ["fb-03"] }), (error) => vendor.test(String(error)));
   for (const step of [step2, step3, step4] as (() => Promise<unknown>)[]) {
     await assert.rejects(withModel(12, step, { failAlways: ["fb-01"] }), (error) => vendor.test(String(error)));

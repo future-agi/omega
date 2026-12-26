@@ -81,13 +81,22 @@ async function lineChat(
   args: readonly string[] = [],
   between?: (line: string) => void,
   stdinIsTty = true,
-): Promise<{ readonly code: number; readonly all: string; readonly said: string[] }> {
+): Promise<{
+  readonly code: number;
+  readonly all: string;
+  readonly said: string[];
+  readonly stderr: string;
+}> {
   const pieces: string[] = [""];
+  let stderr = "";
   const show = (text: string | Uint8Array): boolean => {
     pieces[pieces.length - 1] += String(text);
     return true;
   };
-  const spy = vi.spyOn(process.stderr, "write").mockImplementation(show);
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+    stderr += String(text);
+    return show(text);
+  });
   try {
     const code = await chatCommand(
       ["--backend", "gateway", "--project", "project", "--no-tui", "--no-onboarding", ...args],
@@ -107,7 +116,7 @@ async function lineChat(
         env: { ...chat.env, ...chat.model.env, CI: "" },
       },
     );
-    return { code, all: pieces.join(""), said: pieces.slice(1) };
+    return { code, all: pieces.join(""), said: pieces.slice(1), stderr };
   } finally {
     spy.mockRestore();
   }
@@ -208,6 +217,67 @@ describe("line mode", () => {
       expect(code).toBe(1);
     }, 120_000);
   }
+  for (const [state, why] of [
+    ["held", HELD],
+    ["damaged", DAMAGED],
+    ["no folder", "its folder, its file or its key could not be opened"],
+  ] as const)
+    it(`a script: what went on in 1.9.0 prints the same and exits 0, and stderr says why nothing was saved or read (${state})`, async () => {
+      const chat = await project(state === "no folder" ? "held" : state);
+      const args =
+        state === "no folder" ? ["--memory-store", path.join(chat.file, "a", "m.json")] : [];
+      const stored = "Not stored: memory store rejected the write.";
+      const search = "memory search failed for the current chat store";
+      const missing = "Command not run: ";
+      const usage = "erase a remembered fact";
+      const audited = state === "held";
+      for (const [line, code, text, nothing] of [
+        ["/remember The build runs at noon.", 0, stored, "/remember saved nothing: "],
+        ["/recall deploy", 0, search, "/recall read nothing: "],
+        ["/memory search deploy", 0, search, "/memory read nothing: "],
+        ["/audit", 0, missing, "/audit read nothing: "],
+        ["/forget", 0, usage, "/forget read nothing: "],
+        ["/rollback", 0, missing, "/rollback read nothing: "],
+        ["/recall", 1, "/recall: ", undefined],
+        audited
+          ? ([
+              "/audit some-id",
+              0,
+              "not found in project project",
+              "/audit read nothing: ",
+            ] as const)
+          : (["/audit some-id", 1, "/audit: ", undefined] as const),
+        ["/memory", 1, "/memory: ", undefined],
+        ["/learned", 1, "/learned: ", undefined],
+        ["/forget some-id", 1, "/forget: ", undefined],
+        ["/rollback some-id", 1, "/rollback: ", undefined],
+      ] as const) {
+        const once = await lineChat(chat, [], [...args, line]);
+        const piped = await lineChat(chat, [line, QUESTION], args, undefined, false);
+        for (const run of [once, piped]) {
+          expect(run.code, line).toBe(code);
+          expect(run.all, line).toContain(text);
+          expect(run.all, line).not.toContain(FACT);
+          // Damaged is only what is in the file: a command without its argument does not open it.
+          if (nothing === undefined || ([missing, usage].includes(text) && state === "damaged"))
+            expect(run.stderr, line).not.toContain(" nothing: ");
+          else {
+            const said = run.stderr.split("\n").filter((part) => part.includes(" nothing: "));
+            expect(said, line).toHaveLength(1);
+            expect(said[0], line).toContain(`omega chat: ${nothing}`);
+            expect(said[0], line).toContain(why);
+          }
+        }
+        expect(piped.said[1], line).toContain("done");
+      }
+      const { code, all, stderr } = await lineChat(chat, [], [...args, "--json", "/recall deploy"]);
+      expect([code, all.includes(search), stderr.includes("/recall read nothing: ")]).toEqual([
+        0,
+        true,
+        true,
+      ]);
+      expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+    }, 240_000);
   it("on a memory file that is fine only a command that failed ends a one shot with exit 1", async () => {
     const chat = await project("held");
     chat.trust();

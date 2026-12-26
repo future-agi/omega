@@ -10,7 +10,7 @@ import {
   planWorkflowCommunicationPolicyPromotion
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const drafter = { id: "drafter", name: "Drafter", instructions: "Draft a reply.", model };
   const reviewer = { id: "reviewer", name: "Reviewer", instructions: "Tighten the draft.", model };
   const direct = defineWorkflow({

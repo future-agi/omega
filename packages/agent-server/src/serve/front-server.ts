@@ -17,7 +17,7 @@ import type { AddressInfo } from "node:net";
 import { studioTokenFromAuthorization, findOperation, isJsonObject, parseStudioBulkCancelRequest, parseStudioDatasetRowRequest, parseStudioPresetDefault, parseStudioThreadCreate, STUDIO_DEFAULT_MAX_BODY_BYTES, StudioProtocolError, STUDIO_RECEIPT_HEADER } from "@omega/studio-protocol";
 import { createDeploymentTokenCheck } from "./revision-control.js";
 import { credentialPresented, serveRefusal401 } from "./auth/credential-refusal.js";
-import { checkPlatformCredentialDigest, PLATFORM_CREDENTIAL_DIGEST_ENV } from "./token.js";
+import { checkPlatformCredentialDigest, PLATFORM_CREDENTIAL_DIGEST_ENV, servePlatformTokenDigest } from "./token.js";
 import type { ServeAdmission } from "./revision-staging.js";
 import { REVISION_STRIP_HEADERS, REVISION_TICKET_HEADER } from "@omega/studio";
 import { decideServeRequest, SERVE_ALLOW_ALL, SERVE_PROJECT_COUNT_OPERATIONS, serveActionOf, serveSecondActionOf, serveSecondScopeOf, serveRunAnalyticsReadRefusal, serveHasRunAnalyticsHandler, serveHasHandlers, serveLoopbackPriceAllowance, serveHasPriceHandler, serveWithPriceWriteAllowance, serveThreadScopeOf, serveProjectScopeOf, serveNameRunProjects, serveThreadRunOperation, servePresetReadable, serveThreadStampOf, serveStampsNewThread, SERVE_ENTRY_FILTER_REASON, serveStampSatisfiesFilter, SERVE_UNSTAMPED_SCOPE_REASON, type ServeAuthDecision, type ServeAuthenticate, type ServeAuthHandlers, type ServePrincipal, type ServeUserPrincipal } from "./auth/actions.js";
@@ -193,7 +193,7 @@ const OWN_HEADERS = { "cache-control": "no-store", "x-content-type-options": "no
 
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
 
-function trustedPublicOrigin(value: string | undefined): string | undefined {
+function trustedPublicOrigin(value: string | undefined, setting: string): string | undefined {
   if (value === undefined) return undefined;
   try {
     const url = new URL(value);
@@ -201,7 +201,7 @@ function trustedPublicOrigin(value: string | undefined): string | undefined {
     const loopback = url.protocol === "http:" && /^http:\/\/[^/?#\\\s]+\/?$/i.test(value) && LOOPBACK_HOST.test(url.hostname);
     if ((secure || loopback) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash) return url.origin;
   } catch { /* Reject configuration without echoing its value. */ }
-  throw new Error("A2A public origin must be an absolute HTTPS origin (http only on a loopback host) without credentials, path, query or fragment.");
+  throw new Error("A2A public origin must be an absolute HTTPS origin (http only on a loopback host) without credentials, path, query or fragment. " + `Set ${setting} to https:// and your public host name, nothing after it, or leave it out: the server then runs without one.`);
 }
 
 const LOOPBACK_HOST_HEADER = /^(localhost|(127)\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})|\[::1\]):(\d{1,5})$/i;
@@ -234,18 +234,18 @@ function boundLoopbackOrigin(address: AddressInfo): string | undefined {
 }
 
 export async function startFrontServer(options: FrontServerOptions): Promise<FrontServer> {
-  // Snapshot and validate operator configuration once, before opening the listener.
+  // Snapshot and validate operator configuration once, before opening the listener. An empty variable is not set.
   // Precedence: the option, OMEGA_SERVE_PUBLIC_ORIGIN, the deploy-set OMEGA_DEPLOY_PUBLIC_ORIGIN, then (after listen) the
   // socket's bound loopback address. Never a request header. The deploy-set origin is pinned: an environment-supplied
   // origin on another host cannot redirect the cards of a deployed runtime, so it is ignored with one warning.
   const originEnv = options.env ?? process.env;
-  const deployed = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_DEPLOY_PUBLIC_ORIGIN") ? originEnv.OMEGA_DEPLOY_PUBLIC_ORIGIN : undefined);
-  let served = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_SERVE_PUBLIC_ORIGIN") ? originEnv.OMEGA_SERVE_PUBLIC_ORIGIN : undefined);
+  const deployed = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_DEPLOY_PUBLIC_ORIGIN") ? originEnv.OMEGA_DEPLOY_PUBLIC_ORIGIN || undefined : undefined, "OMEGA_DEPLOY_PUBLIC_ORIGIN");
+  let served = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_SERVE_PUBLIC_ORIGIN") ? originEnv.OMEGA_SERVE_PUBLIC_ORIGIN || undefined : undefined, "OMEGA_SERVE_PUBLIC_ORIGIN");
   if (options.publicOrigin === undefined && deployed !== undefined && served !== undefined && new URL(served).hostname !== new URL(deployed).hostname) {
     process.stderr.write("omega serve: OMEGA_SERVE_PUBLIC_ORIGIN names a different host than the deployment's origin and is ignored.\n");
     served = undefined;
   }
-  const fromOption = trustedPublicOrigin(options.publicOrigin);
+  const fromOption = trustedPublicOrigin(options.publicOrigin, "--public-origin");
   let advertised = fromOption ?? served ?? deployed;
   let source: FrontServer["publicOriginSource"] = fromOption !== undefined ? "option" : served !== undefined ? "env" : deployed !== undefined ? "deploy" : undefined;
   options = { ...options, publicOrigin: advertised, publicOriginHostGated: false };
@@ -253,6 +253,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   const tokenAccepted = createDeploymentTokenCheck(tokenDigest);
   // Validated before anything starts: an invalid platform digest refuses to start, as an invalid serve digest does.
   const platformAccepted = platformCredentialCheck(options, options.env ?? process.env);
+  const platformTokenAccepted = platformTokenCheck(options, options.env ?? process.env);
   // createDeploymentTokenCheck validated the digest; the MCP continuation key is derived from it.
   const digest = Buffer.from(tokenDigest.replace(/^sha256:/i, ""), "hex");
   const runtimeMetrics = createRuntimeMetrics(options);
@@ -307,7 +308,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
         // Fall through to full handler on unexpected error.
       }
     }
-    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
+    void handle(req, res, options, tokenAccepted, platformAccepted, platformTokenAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
@@ -350,7 +351,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
 
 async function handle(
   req: IncomingMessage, res: ServerResponse, options: FrontServerOptions, tokenAccepted: (header: string | undefined) => boolean,
-  platformAccepted: ((header: string) => boolean) | undefined,
+  platformAccepted: ((header: string) => boolean) | undefined, platformTokenAccepted: ((header: string | undefined) => boolean) | undefined,
   runtimeMetrics: ReturnType<typeof createRuntimeMetrics>, mcpContinuation: ReturnType<typeof createMcpContinuationStore>,
   threadCreates: Map<string, Set<() => void>>,
   overloadGate: ServeOverloadGate
@@ -475,6 +476,13 @@ async function handle(
   const presented = credential === undefined ? (typeof req.headers.authorization === "string" ? req.headers.authorization : undefined)
     : credential === "refused" ? undefined : credential.authorization;
   const bearer = langgraph ? undefined : studioTokenFromAuthorization(req.headers.authorization);
+  const hasCredential = credentialPresented(req.headers, langgraph);
+  // The bearer decides here, once: the serve token is `token`, the platform's own token is `service`. The platform's token is
+  // then removed from the request, so no hook, mount or project code receives it.
+  const platformCaller = platformTokenAccepted?.(presented) === true && (req.headersDistinct.authorization?.length ?? 1) === 1;
+  const bearerPrincipal: ServePrincipal | undefined = tokenAccepted(presented) ? { kind: "token" } : platformCaller ? { kind: "service" } : undefined;
+  const serveBearer = req.headersDistinct.authorization?.length === 1 && (platformCaller || tokenAccepted(req.headersDistinct.authorization[0]));
+  if (platformTokenAccepted !== undefined) dropPlatformToken(req, platformTokenAccepted);
   const dispatchError = (status: number) => {
     req.resume();
     const code = status === 400 ? "invalid_request" : status === 413 ? "body_too_large" : status === 409 ? "dispatch_credential_used" : status === 403 ? "dispatch_credential_scope" : "invalid_dispatch_credential";
@@ -491,9 +499,9 @@ async function handle(
   // Dispatch is server-to-server (EE ingress forwards it): a browser-originated dispatch request is refused before anything is consumed.
   if (dispatch !== undefined && Object.hasOwn(req.headers, "origin")) { dispatchError(403); return; }
   if (access === "public") {
-    // `/health` stays public: only a valid serve token (a digest check, not logged) adds its activity count, and a
+    // `/health` stays public: only a valid serve or platform token (a digest check, not logged) adds its activity count, and a
     // missing, wrong or expired token gets the same anonymous body (fi-security ruling on #9465).
-    const healthPrincipal: ServePrincipal | undefined = mount.name === "health" && dispatch === undefined && tokenAccepted(presented) ? { kind: "token" } : undefined;
+    const healthPrincipal = mount.name === "health" && dispatch === undefined ? bearerPrincipal : undefined;
     await mount.handle(context({}, healthPrincipal)); return;
   }
   const decision = options.origins.decide(req);
@@ -514,11 +522,11 @@ async function handle(
     batchBody = dispatch.body;
   }
   const principal: ServePrincipal | undefined = credential === "refused" ? undefined : dispatch?.principal ?? (options.authenticate === undefined
-    ? (tokenAccepted(presented) ? { kind: "token" } : undefined)
-    : (access === "token" ? await projectPrincipal(options.authenticate, { method, pathname, headers: req.headers }, req, tokenAccepted, platformAccepted, platformHeader) : undefined));
+    ? bearerPrincipal
+    : (access === "token" ? await projectPrincipal(options.authenticate, { method, pathname, headers: req.headers }, req, serveBearer, platformAccepted, platformHeader) : undefined));
   if (access === "token" && principal === undefined) {
     req.resume();
-    const refusal = serveRefusal401(credentialPresented(req.headers, langgraph), options.authenticate !== undefined);
+    const refusal = serveRefusal401(hasCredential, options.authenticate !== undefined);
     sendAdmissionError(401, refusal.code, refusal.message, { ...cors, "www-authenticate": refusal.challenge });
     return;
   }
@@ -1447,13 +1455,33 @@ async function authDecision(
  * serve token's digest, refuses to start without echoing it.
  */
 function platformCredentialCheck(options: FrontServerOptions, env: Readonly<NodeJS.ProcessEnv>): ((header: string) => boolean) | undefined {
-  const given = Object.hasOwn(options, "platformCredentialDigest") && options.platformCredentialDigest !== undefined ? options.platformCredentialDigest
-    : Object.hasOwn(env, PLATFORM_CREDENTIAL_DIGEST_ENV) ? env[PLATFORM_CREDENTIAL_DIGEST_ENV] : undefined;
+  const given = givenPlatformCredentialDigest(options, env);
   const digest = typeof given === "string" ? given.trim().toLowerCase() : "";
   if (digest === "") return undefined;
   checkPlatformCredentialDigest(digest, [Object.hasOwn(options, "tokenDigest") ? options.tokenDigest : ""]);
   const accepted = createDeploymentTokenCheck(digest);
   return (header) => accepted(header);
+}
+
+/** The platform credential's digest as it was given: the option, else the variable. */
+function givenPlatformCredentialDigest(options: FrontServerOptions, env: Readonly<NodeJS.ProcessEnv>): string | undefined {
+  return Object.hasOwn(options, "platformCredentialDigest") && options.platformCredentialDigest !== undefined ? options.platformCredentialDigest
+    : Object.hasOwn(env, PLATFORM_CREDENTIAL_DIGEST_ENV) ? env[PLATFORM_CREDENTIAL_DIGEST_ENV] : undefined;
+}
+
+/**
+ * The check of the platform's own token (OMEGA_SERVE_PLATFORM_TOKEN_DIGEST), the same constant-time one the serve token has, or
+ * undefined when the variable is not set. A digest that is empty, invalid or another credential's refuses to start.
+ */
+function platformTokenCheck(options: FrontServerOptions, env: Readonly<NodeJS.ProcessEnv>): ((header: string | undefined) => boolean) | undefined {
+  const digest = servePlatformTokenDigest(env, [Object.hasOwn(options, "tokenDigest") ? options.tokenDigest : "", givenPlatformCredentialDigest(options, env)]);
+  return digest === undefined ? undefined : createDeploymentTokenCheck(digest);
+}
+
+/** Removes the Authorization and x-api-key headers that carry the platform's own token, on any mount and however often they were sent. */
+function dropPlatformToken(req: IncomingMessage, accepted: (header: string | undefined) => boolean): void {
+  if (req.headersDistinct.authorization?.some((value) => accepted(value))) takeCredentialHeader(req, "authorization");
+  if (req.headersDistinct["x-api-key"]?.some((value) => accepted(`Bearer ${value.trim()}`))) takeCredentialHeader(req, "x-api-key");
 }
 
 /**
@@ -1480,8 +1508,9 @@ function takeCredentialHeader(req: IncomingMessage, name: string): string | null
 
 /**
  * A protected request's principal with project authentication (fi-security GAP16 ruling r2). The serve bearer proves only
- * that the request came through the platform endpoint; it grants no principal by itself. `{ kind: "service" }` needs all
- * of: one raw Authorization header that passes the serve-token check (a LangGraph x-api-key does not count), a configured
+ * that the request came through the platform endpoint; it grants no principal by itself, and neither does the platform's
+ * own token, which stands in the same place (`serveBearer` is either of the two). `{ kind: "service" }` needs all
+ * of: one raw Authorization header that passes the check of one of them (a LangGraph x-api-key does not count), a configured
  * platform credential digest, one `x-omega-platform-authorization` that matches it (both compares are constant time), and
  * no `x-omega-project-authorization`. A platform header with anything less is the no-identity 401 (undefined) and
  * `authenticate` is not asked. Without a platform header, `authenticate` decides as before; next to the serve bearer, a
@@ -1489,11 +1518,8 @@ function takeCredentialHeader(req: IncomingMessage, name: string): string | null
  */
 async function projectPrincipal(
   authenticate: ServeAuthenticate, request: Parameters<ServeAuthenticate>[0], req: IncomingMessage,
-  tokenAccepted: (header: string | undefined) => boolean, platformAccepted: ((header: string) => boolean) | undefined,
-  platformHeader: string | null | undefined
+  serveBearer: boolean, platformAccepted: ((header: string) => boolean) | undefined, platformHeader: string | null | undefined
 ): Promise<ServePrincipal | undefined> {
-  const authorization = req.headersDistinct.authorization;
-  const serveBearer = authorization?.length === 1 && tokenAccepted(authorization[0]);
   const projectHeader = credentialHeader(req, PROJECT_AUTHORIZATION_HEADER);
   if (platformHeader !== undefined) {
     const platform = typeof platformHeader === "string" && platformAccepted !== undefined && platformAccepted(platformHeader);

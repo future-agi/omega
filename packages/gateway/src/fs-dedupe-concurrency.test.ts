@@ -225,6 +225,16 @@ describe("a message whose process ended while answering it", () => {
     last.finish!(id);
     expect(rows()).toEqual([{ key: id, claimedAt: expect.any(Number), gaveUp: true }]);
     expect(start().begin!(id)).toBe("answered");
+
+    const refused = start();
+    expect(refused.begin!("telegram:42:20")).toBe("started");
+    refused.finish!("telegram:42:20", true); // its reply could not be delivered
+    expect(rows()[1]).toEqual({
+      key: "telegram:42:20",
+      claimedAt: expect.any(Number),
+      gaveUp: true,
+    });
+    expect(start().begin!("telegram:42:20")).toBe("answered");
   });
 
   it("is answered for good once finished, and stays its process's own until then", () => {

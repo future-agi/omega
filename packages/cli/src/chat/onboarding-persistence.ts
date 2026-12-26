@@ -1,4 +1,6 @@
+import { recordConfigWrite } from "./config-forensics.js";
 import {
+  pickChatConfig,
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
@@ -6,6 +8,9 @@ import {
   withChatConfigFileLock,
   writeChatConfigFileAtomicallyWhileLocked,
 } from "./config.js";
+import { modelTypedFor } from "./named-setup-model.js";
+import { chatProviderBackendId } from "./provider-catalog.js";
+import { oldDefaultModel } from "./old-default-models.js";
 
 export interface OnboardingProviderChoicePersistence {
   readonly backend: string;
@@ -34,6 +39,10 @@ interface PersistOnboardingProviderChoiceInput {
   readonly workspaceRoot: string;
   readonly backend: string;
   readonly model: string;
+  /** Somebody named `model` for this chat: it is used and not saved, and what the settings name for `backend` stays. */
+  readonly modelNamed?: boolean;
+  /** The person picked `model` here. Without this and `modelNamed`, an earlier default is not saved like a choice. */
+  readonly modelPicked?: boolean;
   readonly now?: () => Date;
   /**
    * Whether the chosen provider actually has a usable credential (env key or stored login).
@@ -62,10 +71,26 @@ export function persistOnboardingProviderChoice(
     // A corrupt config file REFUSES the write (quarantined by the reader) — persisting a provider
     // choice must never rebuild the whole project config from `{}` over one bad byte.
     const raw = readChatConfigFileForWrite(file);
+    const before = pickChatConfig(raw);
     const target = chatSectionOf(raw);
     const currentSetup = setupSectionOf(target);
+    const saved = typeof target.backend === "string" ? target.backend : undefined;
+    const save = (): void => {
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      // The pick replaces what the project ran on, so the config history says so, as for a `/model` pick.
+      recordConfigWrite(input.workspaceRoot, { before, after: input.modelNamed === true ? pickChatConfig(raw) : { ...before, backend, model: input.model }, actor: "model-pick" });
+    };
     target.backend = backend;
-    setModelUnlessDefault(target, backend, input.model);
+    if (input.modelNamed === true) {
+      if (saved === undefined || chatProviderBackendId(saved) !== chatProviderBackendId(backend)) {
+        // The saved model stays only when it is one of `backend`: without a saved provider its own name says so.
+        const model = saved === undefined && typeof target.model === "string" ? modelTypedFor(backend, target.model) : undefined;
+        if (model === undefined) delete target.model;
+        else target.model = model;
+      }
+    } // Nobody chose an earlier default: it is used at an address of one's own, or because the provider refused the one of now.
+    else if (input.modelPicked !== true && oldDefaultModel(backend, input.model) !== undefined) delete target.model;
+    else setModelUnlessDefault(target, backend, input.model);
     if (configured) {
       const completedAt = typeof currentSetup.completedAt === "string" && currentSetup.completedAt.length > 0
         ? currentSetup.completedAt
@@ -75,7 +100,7 @@ export function persistOnboardingProviderChoice(
         ...restSetup,
         completedAt,
       };
-      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      save();
       return {
         backend,
         model: input.model,
@@ -89,7 +114,7 @@ export function persistOnboardingProviderChoice(
       ...restSetup,
       pendingProvider: backend,
     };
-    writeChatConfigFileAtomicallyWhileLocked(file, raw);
+    save();
     return {
       backend,
       model: input.model,

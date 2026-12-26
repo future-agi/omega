@@ -1,16 +1,83 @@
-// Text a person typed on Home's agent card and then carried into the agent's conversation by Open (one concern): held for
-// that agent until its composer is drawn, given once, and forgotten. Page lifetime only.
+// Text typed for an agent and not sent yet (one concern). It belongs to the agent and to one conversation of it, or to a new
+// one (no thread), not to the box it was typed in: a card on Home, Chat's box (chat/Composer.tsx) and the workspace's
+// (input/Composer.tsx) take it as they open and hand it back as they close, so Open, Back, Forward and Chat | Graph keep it.
+// Page lifetime only, and never given to another connection, project or signed-in user (home/send-identity.ts).
 
-const carried = new Map<string, string>();
+import { useCallback, useEffect, useRef } from "react";
+import type { JsonValue } from "@omega/studio-protocol";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { captureSendIdentity, type SendIdentity } from "../home/send-identity.js";
 
-/** Holds `text` for `entryId`'s composer; blank text carries nothing. */
-export function carryText(entryId: string, text: string): void {
-  if (text.trim() === "") carried.delete(entryId); else carried.set(entryId, text);
+export interface Unsent {
+  /** The words, for a card and a message box; empty when the input holds more than words. */
+  readonly text: string;
+  /** The run's input it stands for: what a form shows. */
+  readonly input: JsonValue;
+  /** The JSON box's own text, when it was typed there. */
+  readonly raw?: string | undefined;
+}
+export interface HeldText extends Unsent {
+  readonly entry: { readonly id: string; readonly label: string };
+  readonly identity: SendIdentity;
+  readonly thread: string | undefined;
 }
 
-/** The text carried for `entryId`, once. */
-export function takeCarried(entryId: string): string | undefined {
-  const text = carried.get(entryId);
-  carried.delete(entryId);
-  return text;
+const held = new WeakMap<object, HeldText[]>();
+/** What is held on this page for a connection; Home shows it on the cards (home/HomeScreen.tsx). */
+export function heldText(connection: object): HeldText[] {
+  let list = held.get(connection);
+  if (list === undefined) { list = []; held.set(connection, list); }
+  return list;
+}
+
+const indexOf = (list: readonly HeldText[], identity: SendIdentity, entryId: string, thread: string | undefined) =>
+  list.findIndex((item) => item.identity === identity && item.entry.id === entryId && item.thread === thread);
+
+/** Holds `unsent` in the place of what was held for that agent and conversation; undefined forgets it. */
+export function holdText(connection: object, identity: SendIdentity, entry: HeldText["entry"], thread: string | undefined, unsent: Unsent | undefined): void {
+  const list = heldText(connection), at = indexOf(list, identity, entry.id, thread);
+  const items = unsent === undefined ? [] : [{ entry, identity, thread, ...unsent }];
+  if (at >= 0) list.splice(at, 1, ...items); else list.push(...items);
+}
+
+/** What is held for that agent and conversation, once. `wordsOnly`: a box that shows nothing else leaves other input where it is. */
+export function takeText(connection: object, identity: SendIdentity, entryId: string, thread: string | undefined, wordsOnly = false): Unsent | undefined {
+  const list = heldText(connection), at = indexOf(list, identity, entryId, thread);
+  if (at < 0 || (wordsOnly && list[at]!.text === "")) return undefined;
+  return list.splice(at, 1)[0];
+}
+
+export interface UnsentBox {
+  readonly thread: string | undefined;
+  readonly wordsOnly?: boolean;
+  /** Puts what is held in the box, which has just opened. */
+  readonly show: (unsent: Unsent) => void;
+  /** What the box holds and has not sent, as it closes. */
+  readonly left: () => Unsent | undefined;
+}
+
+/**
+ * A box's part: it takes what is held as it opens and hands back what is left as it closes. Returns what a send calls when the
+ * message did not go: a box that has closed meanwhile hands it back then.
+ */
+export function useUnsentText(entryId: string | undefined, label: string, box: UnsentBox): (unsent: Unsent) => void {
+  const connection = useOptionalConnection()?.connection;
+  const latest = useRef(box);
+  latest.current = box;
+  const closed = useRef<((unsent: Unsent) => void) | undefined>();
+  useEffect(() => {
+    if (connection === undefined || entryId === undefined) return;
+    const identity = captureSendIdentity(connection);
+    const hold = (unsent: Unsent) => holdText(connection, identity, { id: entryId, label }, latest.current.thread, unsent);
+    closed.current = undefined;
+    const found = takeText(connection, identity, entryId, latest.current.thread, latest.current.wordsOnly);
+    if (found !== undefined) latest.current.show(found);
+    return () => {
+      closed.current = hold;
+      const left = latest.current.left();
+      if (left !== undefined) hold(left);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the box opens for one agent of one connection; its label and conversation are read as it closes
+  }, [connection, entryId]);
+  return useCallback((unsent) => { closed.current?.(unsent); }, []);
 }

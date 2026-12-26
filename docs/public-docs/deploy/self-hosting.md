@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1593-1607`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7873-7939`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1551-1565`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7967-8033`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -128,7 +128,7 @@ For an unattended assistant, run `omega gateway` [under a supervisor](gateway-bo
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:786-789`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:745-748`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
@@ -155,9 +155,9 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/connect.json` | `omega login`, `omega setup`, `omega auth` | A secret: stored model credentials, mode `0600` in a `0700` directory |
 | `~/.omega/store.key` | the first save of a run, session or approval file store when `OMEGA_STORE_KEY` is unset | A secret: the key that encrypts those stores, mode `0600`. Back it up with the stores; hosts or containers that share a store set the same `OMEGA_STORE_KEY` instead. It does not separate processes of one user ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
 | `~/.omega/config.json`, `~/.omega/providers.json` | `omega mcp`, you | Configuration; custom providers can hold keys |
-| `~/.omega/update-check.json`, `~/.omega/models-dev.json` | the update check, full-screen `omega chat` | Caches |
+| `~/.omega/update-check.json`, `~/.omega/models-dev.json`, `~/.omega/compile-cache/` | the update check, full-screen `omega chat` | Caches |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
-| `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages the bot answered or is answering, so one Telegram sends again after a restart is not answered twice, and one without a reply is run again. Mode `0600` |
+| `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages the bot answered or is answering, so one Telegram sends again after a restart is not answered twice, and one without a reply is run again; a message the bot gave up is marked `gaveUp`. Mode `0600` |
 
 See [Encrypted stores](encrypted-stores.md).
 
@@ -167,7 +167,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:134-135`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:172-203`. The refusal without a terminal: `packages/cli/src/auth-command.ts:1798-1802`.
+Credential file modes: `packages/cli/src/connect/store.ts:134-135`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:172-203`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2051-2055`.
 
 </details>
 

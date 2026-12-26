@@ -29,7 +29,7 @@ export interface ScenarioOptions {
 }
 
 export async function main({ provider: given, dir }: ScenarioOptions) {
-  const provider = given ?? createProviderFromModel("openai:gpt-4o-mini");
+  const provider = given ?? createProviderFromModel("openai:gpt-6-luna");
   const at = "2026-09-27T09:00:00.000Z";
   const now = () => at;
   const original = analystSpec(provider.id);

@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-149`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-151`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
 
 </details>
 
@@ -78,12 +78,12 @@ import type { GatewayBrain } from "@omega/gateway";
 
 export function createSupportBrain(): GatewayBrain {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });
@@ -190,7 +190,7 @@ flowchart LR
 
 <details><summary>Source</summary>
 
-`createGatewayRunner` is `packages/gateway/src/runner.ts:150-301`: the dedupe key and check (`packages/gateway/src/runner.ts:246-257`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:263-280`), the per-session queue (`packages/gateway/src/runner.ts:291-298`) and the caught brain error (`packages/gateway/src/runner.ts:176-221`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
+`createGatewayRunner` is `packages/gateway/src/runner.ts:154-319`: the dedupe key and check (`packages/gateway/src/runner.ts:264-275`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:281-298`), the per-session queue (`packages/gateway/src/runner.ts:309-316`) and the caught brain error (`packages/gateway/src/runner.ts:183-229`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
 
 </details>
 
@@ -223,13 +223,13 @@ import type { GatewayBrain } from "@omega/gateway";
 
 export function createDurableBrain(file: string): GatewayBrain {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory: new FileMemoryStore(file), // (1)
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]
@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:296-309`, `packages/gateway/src/fs-stores.ts:325-327`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:96-105`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:336-349`, `packages/gateway/src/fs-stores.ts:365-367`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -329,13 +329,13 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 | `gateway-identity.json` | Links from platform users to accounts | `omega gateway approve`, or `createFsIdentityStore(env).link(...)` |
 | `gateway-salt` | The per-install salt | `gatewayPairingSalt`, the first time a file pairing store needs it |
 | `gateway.json` | Per-platform bot token, webhook secret, verify token and phone number id | `omega gateway connect`, or `saveGatewayPlatform` |
-| `gateway-dedupe.json` | The ids of the last 4096 messages that were answered or are being answered, each with its bot's id, and which process is answering | `omega gateway`, through `createFsGatewayDedupeStore` |
+| `gateway-dedupe.json` | The ids of the last 4096 messages that were answered, given up or are being answered, each with its bot's id, and which process is answering | `omega gateway`, through `createFsGatewayDedupeStore` |
 
 Each file is written to a temporary name and renamed, with mode 0600, in a 0700 directory.
 
 <details><summary>Source</summary>
 
-The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:297` and `packages/gateway/src/fs-stores.ts:355`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:303-307`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
+The files are `packages/gateway/src/fs-stores.ts:109`, `packages/gateway/src/fs-stores.ts:151`, `packages/gateway/src/fs-stores.ts:337` and `packages/gateway/src/fs-stores.ts:395`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:85-93` and, for the salt, `packages/gateway/src/fs-stores.ts:343-347`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
 
 </details>
 
@@ -535,7 +535,7 @@ export async function main() {
 
 #### `onEvent`
 
-`onEvent(event)` receives one event per step: `received` for every message, then `duplicate`, `denied`, or `replied` with the reply's length in `chars`, and `error` before `replied` when the brain threw. A challenge emits only `received`. The runner ignores what `onEvent` returns and swallows what it throws, so a broken log sink cannot stop the bot.
+`onEvent(event)` receives one event per step: `received` for every message, then `duplicate`, `denied`, or `replied` with the reply's length in `chars`, and `error` before `replied` when the brain threw. For a message handled with `confirms`, `replied` comes once the platform accepted the reply, or an `error` that starts with `gave up on message` when it could not be delivered. A challenge emits only `received`. The runner ignores what `onEvent` returns and swallows what it throws, so a broken log sink cannot stop the bot.
 
 <!-- include: examples/docs/integrations/channels/options/gateway-runner-options/on-event.ts#L2-L24 -->
 ```ts
@@ -605,7 +605,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults are `packages/gateway/src/runner.ts:151-154` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:24`. The brain's input is `packages/gateway/src/types.ts:158-188`, and the events are `packages/gateway/src/types.ts:231-236`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:269-272`). The ring drops its oldest id at `packages/gateway/src/runner.ts:158-165`.
+The defaults are `packages/gateway/src/runner.ts:155-158` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:24`. The brain's input is `packages/gateway/src/types.ts:158-188`, and the events are `packages/gateway/src/types.ts:231-237`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:287-290`). The ring drops its oldest id at `packages/gateway/src/runner.ts:162-169`.
 
 </details>
 
@@ -690,7 +690,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:195-203`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
+The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:202-210`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
 
 </details>
 
@@ -857,7 +857,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:325-327`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:316-318`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:365-367`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:356-358`).
 
 </details>
 
@@ -972,7 +972,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:337-400`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
+`packages/gateway/src/fs-stores.ts:377-440`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 
@@ -988,7 +988,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 | `runner` | `GatewayRunner` | Yes | — | The runner that handles the message. |
 | `event` | [`MessageEvent`](#messageevent-and-messagesource) | Yes | — | The inbound message. |
 | `progress` | `{ start: number; onSent: (count: number) => void }` | No | — | Resume and report the chunks of the final reply. Chunks before `start` are skipped (recorded as accepted by a caller that stored `onSent`'s count), and `onSent(count)` runs after each chunk the platform accepted, `count` being how many are now accepted; a throwing `onSent` never stops the reply (the caller reports it). The send stops at the first refused chunk. Chunks accepted after the last recorded count (a crash, or failed records) can go again when resumed. |
-| `retry` | `SendRetryOptions` | No | — | Retry a final send that fails with `retryable: true` (see `sendWithRetry`). Off when absent, so a caller opts in; only the failed chunk is sent again, so a chunk the platform took before the failure (a lost answer) can arrive twice. |
+| `retry` | `SendRetryOptions` | No | — | How a final send that fails with `retryable: true` is tried again (see `sendWithRetry`). Default: three attempts in all. Only the failed chunk is sent again, so a chunk the platform took before the failure (a lost answer) can arrive twice. |
 
 <!-- /fields -->
 
@@ -1054,7 +1054,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:238`, `packages/gateway/src/runner.ts:177`, `packages/gateway/src/runner.ts:195-203`).
+`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:256`, `packages/gateway/src/runner.ts:184`, `packages/gateway/src/runner.ts:202-210`).
 
 </details>
 
@@ -1098,7 +1098,7 @@ The webhook registry, the Telegram poller and `deliverStreaming` send replies th
 | `onDeliveryError` | log | Without one, a background failure is written with `console.error` (platform and error message, not the message text). |
 | `replayWindowSec` | `300` for `echo` | `0` or a finite number up to `86400`; anything else makes `register()` throw a `TypeError`. |
 
-Progress delivery is best-effort, retaining `messageId` for edits. Final sends inspect `success` and `error`, setting `delivered` and `deliveryError`; a failed final edit triggers fresh sends. That error can reach non-`ackFirst` webhook responses; `ackFirst` reports background failures through `onDeliveryError`. `retryable` is unused; failed sends are not automatically retried.
+Progress delivery is best-effort, retaining `messageId` for edits. Final sends inspect `success` and `error`, setting `delivered` and `deliveryError`; a failed final edit triggers fresh sends. That error can reach non-`ackFirst` webhook responses; `ackFirst` reports background failures through `onDeliveryError`. A final send that fails with `retryable: true` (a lost connection, a 429 or a 5xx) is tried three times in all, after short waits or the wait the platform asks for; a lost answer can make a chunk arrive twice.
 
 <!-- include: examples/docs/integrations/channels/options/platform-adapter/format.ts#L3-L30 -->
 ```ts
@@ -1140,7 +1140,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:377`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:429-482`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:870` and `packages/agent-server/src/channels/slack-handler.ts:929-931`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:46-57`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:288-291`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
+`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:377`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:429-482`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:870` and `packages/agent-server/src/channels/slack-handler.ts:929-931`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:60-71`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:290-293`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
 
 </details>
 
@@ -1152,7 +1152,7 @@ export async function main() {
 | The brain does not settle | The call stays open, and later messages in that session wait behind it |
 | `authorize`, `gate`, `resolveAccount` or `sessionKey` throws | `handle` rejects; answer 500 in your server. A retry after one of the first three is a `duplicate` |
 | `onEvent` throws | Ignored |
-| The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
+| The platform refuses a `send`, or it fails three times | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error`. `omega gateway` logs `gave up on message` with the reason and does not run the message again |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
 | The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one, a message whose turn had started is a `duplicate`, except in `omega gateway` and in a webhook entry that holds the request open (`ackFirst: false`, or no `adapter`). They record it as answered only once the reply is out, so after a stop, a kill or a crash a message without a reply runs again, tools included. When three kills or crashes cut the same message off, it is not run again: the sender gets a notice, the log says `gave up on message`, and `gateway-dedupe.json` keeps it with `gaveUp`. If the reply had arrived just before, the sender gets a second answer |
@@ -1170,7 +1170,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:158-171`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:182-193`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:140-200`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:156`).
+The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:162-178`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:189-200`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:180-240`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:165`).
 
 </details>
 

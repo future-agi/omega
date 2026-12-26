@@ -1,3 +1,4 @@
+import { isUnfinishedTurnNote } from "./unfinished-turn-steps.js";
 import {
   buildFreshStartBrief,
   type AgentSpec,
@@ -96,7 +97,11 @@ export function createFreshStartSlashCommand<Ctx>(
         lessons: [],
         keepRecent: 0,
       });
-      const seed: Message = { role: "user", content: renderFreshStartSeed(brief) };
+      const seed: Message = {
+        role: "user",
+        content: renderFreshStartSeed(brief),
+        metadata: { omegaSyntheticTurn: "fresh-start" },
+      };
       const fork = await createForkedSession(
         input.sessionStore,
         input.agent,
@@ -123,8 +128,9 @@ export function createFreshStartSlashCommand<Ctx>(
         sessionId: fork.sessionId,
         recordId: fork.durableRunId,
       });
+      const steps = input.history.filter(isUnfinishedTurnNote);
       input.history.length = 0;
-      input.history.push(seed);
+      input.history.push(seed, ...steps);
       await persistTranscript(input.sessionStore, fork.durableRunId, input.history);
       await input.afterFreshStart(1);
       writeOut(
@@ -157,7 +163,7 @@ function transcriptTurns(history: readonly Message[]): OmegaTranscriptTurnInput[
         kind: message.role === "user" ? "question" : "answer",
         intent: message.role === "user" ? "request" : "response",
         status: "acknowledged" as const,
-        contentSummary: message.content.slice(0, 2_000),
+        contentSummary: textStart(message.content, 2_000),
         evidenceRefs: [],
         artifactRefs: [],
       },
@@ -236,3 +242,4 @@ function formatFreshStartError(json: boolean, input: string): string {
   }
   return `\n  Command not run: ${input.split(/\s+/)[0] ?? "/checkpoint-fresh"} only accepts --json.\n`;
 }
+import { textStart } from "../society/text-start.js";

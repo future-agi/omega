@@ -13,7 +13,7 @@
 
 import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provider-secret-mask.js"; import { modelProviderHttpError } from "./model-provider-http-error.js";
 import { globalModelFetch } from "./model-http-fetch.js";
-import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
+import { modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js"; import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelStreamInterruptedError, isStreamTransportCutError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
@@ -170,6 +170,8 @@ export class BedrockConverseProvider implements ModelProvider {
   // ES private fields: unlike TypeScript `private`, they are invisible to JSON.stringify and util.inspect,
   // so the resolved key or credentials cannot leak from a provider that has made a call.
   #resolvedAuth: Promise<BedrockAuth> | undefined;
+  /** Leaves out the thinking blocks Bedrock refused (`anthropic-thinking-binding.ts`); the setting is never sent here. */
+  readonly #thinkingBinding = new ThinkingBinding(false);
   #resolvedRegion: Promise<string> | undefined;
 
   constructor(options: BedrockProviderOptions) {
@@ -192,7 +194,7 @@ export class BedrockConverseProvider implements ModelProvider {
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(endpoint ?? (typeof region === "string" && region.length > 0 && region.length <= 63
       ? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}` : undefined)));
     this.id = options.id ?? `bedrock:${options.model}`;
-    declareToolWireAliasRoute(this, "bedrock", bedrockToolAliasRules);
+    declareToolWireAliasRoute(this, "bedrock", bedrockToolAliasRules); providerAppliedDefaultsReaders.set(this, (request) => this.leftOut(request));
     this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.traits = bedrockModelTraits(options.model);
     this.promptCacheSupport = bedrockPromptCacheSupport(options.model);
@@ -229,8 +231,8 @@ export class BedrockConverseProvider implements ModelProvider {
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse", this.body(providerRequest, false, names), modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS));
     const answer = new BedrockConverseAnswer(names.reverse, this.guardrail !== undefined);
-    answer.acceptResponse((await response.json()) as JsonObject);
-    return withPromptCacheNotes(answer.toResponse(), providerRequest, this.promptCacheSupport, this.cacheWriteTtl);
+    answer.acceptResponse((await readModelJson(response)) as JsonObject);
+    return withPromptCacheNotes(withUnmetToolChoice(answer.toResponse(), providerRequest, this.options.model), providerRequest, this.promptCacheSupport, this.cacheWriteTtl);
   }
 
   /** Makes one ConverseStream call and yields its events; a thinking-only stream (no answer was shown) is retried. */
@@ -254,11 +256,11 @@ export class BedrockConverseProvider implements ModelProvider {
     let stopped = false;
     for await (const message of withNamedCut(readAwsEventStream(response.body, signal), this.id, signal, () => stopped)) {
       const messageType = message.headers[":message-type"];
-      if (messageType === "exception" || messageType === "error") throw this.streamError(message.headers, message.payload);
+      if (messageType === "exception" || messageType === "error") throw this.streamError(response, message.headers, message.payload);
       const eventType = String(message.headers[":event-type"] ?? "");
       if (eventType === "messageStop") stopped = true;
       const text = new TextDecoder().decode(message.payload);
-      const event = (text.length > 0 ? JSON.parse(text) : {}) as JsonObject;
+      const event = (text.length > 0 ? parseModelJson(text) : {}) as JsonObject;
       yield { kind: "model.stream.raw", raw: { [eventType]: this.guardrail !== undefined && Object.hasOwn(event, "trace") ? withoutTrace(event) : event }, metadata: { providerId: this.id, api: API } };
       const { deltas, reasoning } = answer.acceptEvent(eventType, event);
       for (const content of reasoning) yield { kind: "model.stream.reasoning", content, metadata: { providerId: this.id, api: API } };
@@ -268,7 +270,7 @@ export class BedrockConverseProvider implements ModelProvider {
     if (!stopped) throw new ModelStreamInterruptedError(this.id, API, "messageStop");
     let completed: ModelResponse;
     try {
-      completed = withPromptCacheNotes(answer.toResponse(), providerRequest, this.promptCacheSupport, this.cacheWriteTtl);
+      completed = withPromptCacheNotes(withUnmetToolChoice(answer.toResponse(), providerRequest, this.options.model), providerRequest, this.promptCacheSupport, this.cacheWriteTtl);
     } catch (error) {
       // Only thinking arrived, so nothing visible was streamed and the retry cannot repeat text.
       if (attemptsLeft > 1 && error instanceof BedrockThinkingOnlyError) {
@@ -290,7 +292,7 @@ export class BedrockConverseProvider implements ModelProvider {
   }
 
   private body(request: ModelRequest, stream: boolean, names?: ReturnType<typeof bedrockToolNameMaps>): JsonObject {
-    return bedrockConverseBody(request, {
+    const body = bedrockConverseBody(request, {
       providerId: this.id,
       traits: this.traits,
       promptCacheSupport: this.promptCacheSupport,
@@ -298,19 +300,20 @@ export class BedrockConverseProvider implements ModelProvider {
       ...(this.options.maxTokens !== undefined ? { maxTokens: this.options.maxTokens } : {}),
       ...(this.cacheWriteTtl !== undefined ? { promptCacheTtl: this.cacheWriteTtl } : {}),
       ...(this.options.additionalModelRequestFields !== undefined
-        ? { additionalModelRequestFields: this.options.additionalModelRequestFields }
+        ? { additionalModelRequestFields: claudeFieldsOnBedrock(this.options.additionalModelRequestFields, this.options.model)! }
         : {}),
       ...(this.guardrail !== undefined ? { guardrailConfig: bedrockGuardrailConfig(this.guardrail, stream) } : {})
     }, names);
+    return { ...claudeBodyOnBedrock(body, this.options.model), messages: this.#thinkingBinding.withoutRefused(body.messages as JsonValue[]) };
   }
 
   private async send(operation: "converse" | "converse-stream", body: JsonObject, call: ModelCall): Promise<Response> {
     const region = await this.region();
-    const base = ((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
-      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`)
-      .replace(/\/+$/, "");
+    const base = withoutTrailingSlashes(
+      (Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
+      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`);
     const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
-    const payload = JSON.stringify(body);
+    const payload = wellFormedJson(body);
     const headers: Record<string, string> = {
       "content-type": "application/json",
       accept: operation === "converse" ? "application/json" : "application/vnd.amazon.eventstream"
@@ -329,12 +332,16 @@ export class BedrockConverseProvider implements ModelProvider {
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) this.#resolvedAuth = undefined;
       const type = (response.headers.get("x-amzn-errortype") ?? "").split(":")[0];
-      throw await modelProviderHttpError(this.id, response, type ? `${type} ` : "");
+      const failure = await modelProviderHttpError(this.id, response, type ? `${type} ` : "");
+      if (response.status === 400 && this.#thinkingBinding.learn(failure.message, body) && takeModelResend()) {
+        return this.send(operation, { ...body, messages: this.#thinkingBinding.withoutRefused(body.messages as JsonValue[]) }, call);
+      }
+      throw failure;
     }
     return response;
   }
 
-  private streamError(headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {
+  private streamError(response: Response, headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {
     const type = String(headers[":exception-type"] ?? headers[":error-code"] ?? "error");
     let message = String(headers[":error-message"] ?? "");
     try {
@@ -344,8 +351,14 @@ export class BedrockConverseProvider implements ModelProvider {
       // the payload is not JSON; keep the header message
     }
     const status = STREAM_EXCEPTION_STATUS[type.toLowerCase()];
-    const error = new Error(`Model provider ${this.id} failed: ${status !== undefined ? `${status} ` : ""}${type} ${message}`.trim());
+    const error = new Error(`Model provider ${this.id} failed: ${status !== undefined ? `${status} ` : ""}${sentHeadersMasked(response, `${type} ${message}`)}`.trim());
     return status !== undefined ? withStatus(error, status) : error;
+  }
+
+  /** The settings of `request` that the model does not take, for the `model.requested` trace event; undefined when there are none. */
+  private leftOut(request: ModelRequest): ReturnType<ProviderAppliedDefaultsReader> {
+    const notSent = claudeNotSentOnBedrock(request, this.options.model, this.options.additionalModelRequestFields);
+    return notSent.length === 0 ? undefined : { appliedDefaults: { provider: "bedrock", notSent }, toolCount: request.tools?.length ?? 0, serverToolCount: 0 };
   }
 
   /** The region, read once; a failed read is retried on the next request. */
@@ -521,8 +534,10 @@ function withPromptCacheNotes(
 
 // Imported last as well, for the same reason.
 import { promptCacheBreakpoints, requestPromptCache } from "./prompt-cache.js";
+import { ThinkingBinding } from "./anthropic-thinking-binding.js";
+import { takeModelResend } from "./model-resend-allowance.js";
 import { ownField } from "./own-fields.js";
-import { pathSegment } from "./path-segment.js";
+import { pathSegment, withoutTrailingSlashes } from "./path-segment.js";
 
 /** The named points Nova does not place where they were named: a tools point, and a message point its newest message cannot take. */
 function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {
@@ -557,6 +572,7 @@ function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean
   if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }
 import { keepModelFetchOnHost } from "./model-no-send.js";
+import { parseModelJson, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
 /**
  * A connection that drops inside the answer, as the other providers' streams report it: a `ModelStreamInterruptedError`
  * with `transportCut`. After `messageStop` the text is whole and only the usage is missing: that error stays as it is, so
@@ -575,3 +591,5 @@ async function* withNamedCut<T>(messages: AsyncIterable<T>, providerId: string, 
     throw new ModelStreamInterruptedError(providerId, API, "messageStop", message, { eventsReceived, transportCut: true, cause: caught });
   }
 }
+import { claudeBodyOnBedrock, claudeFieldsOnBedrock, claudeNotSentOnBedrock, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { wellFormedJson } from "./well-formed-json.js";

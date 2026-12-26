@@ -358,7 +358,7 @@ The first seven fields are the gate's own, set per node ([Verification](verifica
 
 <!-- include: examples/docs/gaps/gap-verify/certifier-options.ts#L12-L45 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const provider = createProviderFromModel(model);
   const timeouts: (number | undefined)[] = [];
   const execute: ExecutePort = async (_script, opts) => {
@@ -883,7 +883,7 @@ after reset: 0 calls in the window
 
 <details><summary>Source</summary>
 
-The anti-thrash guard (`packages/core/src/anti-thrash-guard.ts:89-191`), the route controller (`packages/core/src/route-control.ts:35-100`), the exploration controller (`packages/core/src/exploration-control.ts:26-162`), the tracker's thresholds (`packages/core/src/tool-repetition.ts:19-29`) and its record loop (`packages/core/src/tool-repetition.ts:1120-1468`).
+The anti-thrash guard (`packages/core/src/anti-thrash-guard.ts:89-191`), the route controller (`packages/core/src/route-control.ts:35-100`), the exploration controller (`packages/core/src/exploration-control.ts:26-162`), the tracker's thresholds (`packages/core/src/tool-repetition.ts:20-30`) and its record loop (`packages/core/src/tool-repetition.ts:1121-1469`).
 
 </details>
 

@@ -91,6 +91,8 @@ async function erase(
   const json = memoryDeletionReceiptToJson(receipt) as Record<string, unknown>;
   delete json["contentSha256"];
   delete json["recordId"]; // the keyed digest and the generated id differ per store; the rest of the receipt is compared byte for byte
+  // So do the keyed marks of the owner: which ones there are is compared, not their digests.
+  if (json["ownerMark"] !== undefined) json["ownerMark"] = Object.keys(json["ownerMark"] as object);
   return { json: JSON.stringify(json), verified: receipt.verified };
 }
 

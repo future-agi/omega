@@ -7,7 +7,7 @@ export async function main() {
   const helper = {
     name: "Helper",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   };
   const result = await runAgent(helper, "What is Omega?");

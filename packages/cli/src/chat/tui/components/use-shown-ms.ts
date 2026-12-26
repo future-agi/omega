@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { subscribeMotion } from "../motion.js";
 import { keyRuns, type KeyRun, type KeyRuns } from "../held-key.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
-import { createReadingClock, type ReadingClock } from "../reading-clock.js";
+import { afterWaitingKeys, createReadingClock, type ReadingClock } from "../reading-clock.js";
 import { APPROVAL_ARRIVAL_BARRIER_MS } from "./approval-keys.js";
 
 /**
@@ -32,6 +32,8 @@ export interface PromptClock {
   shownMs(): number;
   /** The key being handled may be one that was already held down when the prompt could not be answered yet. */
   keyHeld(): boolean;
+  /** The key being handled was pressed before the prompt was drawn: it waited in the terminal meanwhile. */
+  undrawn(): boolean;
   /** Start the wait again: the keys right behind this moment were not aimed at the prompt. */
   restart(): void;
   /**
@@ -66,6 +68,7 @@ export function usePromptClock(
     | {
         clock: ReadingClock;
         drawn: string | undefined;
+        undrawn: boolean;
         runs: KeyRuns | undefined;
         early: KeyRun | undefined;
         choice: string | undefined;
@@ -75,6 +78,7 @@ export function usePromptClock(
   state.current ??= {
     clock: createReadingClock(APPROVAL_ARRIVAL_BARRIER_MS, () => latest.current.now()),
     drawn: undefined,
+    undrawn: true,
     runs: undefined,
     early: undefined,
     choice: undefined,
@@ -97,6 +101,7 @@ export function usePromptClock(
       const run = at.runs?.current();
       return run !== undefined && (run.repeat || run === at.early);
     },
+    undrawn: () => at.undrawn,
     restart: () => {
       at.clock.restart();
       at.early = at.runs?.current();
@@ -124,12 +129,16 @@ export function usePromptClock(
   }, [at, clock, emitter, stdout]);
   useLayoutEffect(() => {
     at.drawn = undefined;
+    at.undrawn = true;
     at.choice = undefined;
     at.clock.stop();
-    if (key === undefined) return;
+    if (key === undefined) return undefined;
     paintPending();
     at.drawn = key;
     clock.restart();
+    return afterWaitingKeys(() => {
+      at.undrawn = false;
+    });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => at.clock.stop(), [at]);
   // Something else may draw over what the person is deciding on: write all of it again every second.

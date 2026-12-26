@@ -2443,6 +2443,62 @@
     },
     {
       "tool": "gitleaks",
+      "fingerprint": "c76f2143fa314a6f9542a873769b76f126b74772ae0613fce484568b0da32154",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/backend-resolution.test.ts",
+      "reason": "A made-up provider key with a test word and a counting run of digits, passed to a stub fetch; never issued.",
+      "reviewed": "2026-12-23 author: read in commit 76cf07dcc8e7 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f6082d65211b1c3aa0ca107736b9d2910c42badde176659508d75b89b6e02c05",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/session-two-windows.test.ts",
+      "reason": "A made-up value of alternating letters and digits, used to prove that a saved chat masks keys of several forms; never issued.",
+      "reviewed": "2026-12-23 author: read in commit eb71c3fa7ce2; second reviewer: a second reader of this batch, in the same commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "28ca0b5d271dd18ecf857fd620de4381183aae33b117f7dd0d6f07398e40de69",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/regexp-boundaries.test.ts",
+      "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts.",
+      "reviewed": "2026-12-23 author: read in commit 7ece215233cf with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1420865d90f6f66299a9f3774cc9df69113c4dab20648b3f6c67bbab2e59c0be",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/anthropic-claude-code-identity.test.ts",
+      "reason": "public OAuth client identifier, not a secret",
+      "reviewed": "2026-12-23 author: read in commit 4b945c0197ef with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1507a0e7e8f8f800e19738756d7b446d6521e46763c213ee221b6ef4c15e53d3",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/chat-regexp-boundaries.test.ts",
+      "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a9b9a0afbb321f818f0e608c0eb90fb84ebd43dc5d8e5c2042a3f306d652d6de",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/regexp-boundaries.test.ts",
+      "reason": "A made-up token built from plain words, used to prove the token check and the masker catch it; the same token is already recorded for regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1d61c98be4b62886d0c05f282bc2a69d39202f3a775c006b90cb31858c5a4dc8",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/regexp-boundaries.test.ts",
+      "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
+    },
+    {
+      "tool": "gitleaks",
       "fingerprint": "9159aa9cba2d6185f9ce99897b5e14ee3af817f0106aedbeeb6359b07d4aa99a",
       "rule": "generic-api-key",
       "file": "packages/cli/src/models-registry-kept-key.test.ts",

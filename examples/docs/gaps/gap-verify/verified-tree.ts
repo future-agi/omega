@@ -25,7 +25,7 @@ export const GOAL =
   "price in cents, and summary.txt states the catalog total in cents.";
 export const CATALOG = [{ sku: "A1", usd: 4.5 }, { sku: "B2", usd: 12 }, { sku: "C3", usd: 0.99 }];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "verified-tree-"));
   writeFileSync(join(root, "catalog.json"), JSON.stringify(CATALOG));
   const sandbox = new LocalSandbox({ mode: "local", root }); // (1)

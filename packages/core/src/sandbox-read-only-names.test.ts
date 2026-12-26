@@ -107,6 +107,8 @@ describe("antiLeak.readOnlyNames", () => {
     "git config -f sub/.git/config --list",
     "git --git-dir=sub/.git rev-parse --git-dir",
     "cp sub/.git/HEAD copy.txt",
+    "cp -p sub/.git/HEAD copy.txt",
+    "cp -rL sub/.git copy",
   ])("runs a command that only reads it, and asks nothing: %s", async (line) => {
     const inspection = await local().inspectCommand(bash(line));
     expect(inspection.refusal).toBeUndefined();
@@ -197,6 +199,13 @@ describe("antiLeak.readOnlyNames", () => {
     "git clone -q sub/.git copy",
     "find sub/.git -name HEAD | xargs cat",
     "n=$(ls sub/.git | wc -l); echo $n",
+    "cp -a sub/.git/HEAD copy.txt",
+    "cp -d sub/.git/HEAD copy.txt",
+    "cp -P sub/.git/HEAD copy.txt",
+    "cp --archive sub/.git copy",
+    "cp -r sub/.git copy",
+    "cp -Rp sub/.git copy",
+    "cp -f --recursive sub/.git copy",
   ])("reports a command that may read or change it, and runs it unasked: %s", async (line) => {
     for (const each of [local(), docker()]) {
       const inspection = await each.inspectCommand(bash(line));
@@ -217,6 +226,20 @@ describe("antiLeak.readOnlyNames", () => {
       "python3 -c \"print(open('.git/HEAD').read(), 'sub/.git/HEAD')\"",
     ])
       expect((await local().inspectCommand(bash(line))).refusal, line).toContain("protected path");
+  });
+
+  it("does not let a question about a closed path open it for another command", async () => {
+    mkdirSync(path.join(root, "sub/.ssh"));
+    const { refusal, unresolved } = await local().inspectCommand(bash("ls sub/.ssh"));
+    expect(refusal).toBeUndefined();
+    expect(unresolved.map((entry) => entry.path)).toContain("sub/.ssh");
+    for (const line of [
+      "ls sub/.ssh; python3 -c \"print(*open('sub/.ssh/id'))\"",
+      "ls sub/.ssh; sed -n 'w sub/.ssh/id' sub/a.txt",
+    ])
+      expect((await local().inspectCommand(bash(line))).refusal, line).toContain(
+        "protected path: sub/.ssh",
+      );
   });
 
   it("says that it may be read", async () => {

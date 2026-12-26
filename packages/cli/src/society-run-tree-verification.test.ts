@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
 import { societyCommand } from "./society-command.js";
-import { createDockerVerifierSandbox, type SocietyModelResolver, type SocietyRunReport } from "./society-run-command.js";
+import { createDockerVerifierSandbox, societyTreeSandboxKind, type SocietyModelResolver, type SocietyRunReport } from "./society-run-command.js";
 
 function capture() {
   let out = "";
@@ -38,7 +38,7 @@ describe("omega society run --route tree verification reporting", () => {
     expect(code).toBe(0);
     expect(io.out()).toContain("OMEGA_SOCIETY_VERIFY_UNCONFINED=1");
     expect(io.out()).toContain("unverified");
-    expect(io.out()).toContain("python runs under the opt-in only on macOS");
+    expect(io.out()).toContain("python locally only on macOS and Linux 5.13+");
     expect(io.out()).not.toContain("macOS seatbelt");
     expect(io.out()).not.toContain("Docker/remote sandbox");
   });
@@ -73,7 +73,7 @@ describe("omega society run --route tree verification reporting", () => {
     expect(report.verification?.reason).toMatch(/not run|cannot confine python|OMEGA_SOCIETY_VERIFY_UNCONFINED=1/i);
     expect(report.verification?.hint).toContain("--sandbox docker");
     expect(report.verification?.hint).toContain("OMEGA_SOCIETY_VERIFY_UNCONFINED=1");
-    expect(report.verification?.hint).toContain("macOS only");
+    expect(report.verification?.hint).toContain("macOS and Linux 5.13+ only");
   }, 30_000);
 
   it("fails non-zero and reports execution failure when a runnable block actually executes and fails", async () => {
@@ -112,7 +112,7 @@ describe("omega society run --route tree verification reporting", () => {
     const report = JSON.parse(jsonIo.out()) as SocietyRunReport;
     expect(report.verification?.executed).toBe(false);
     expect(report.verification?.hint).toContain("--sandbox docker");
-    expect(report.verification?.hint).toContain("macOS only");
+    expect(report.verification?.hint).toContain("macOS and Linux 5.13+ only");
   }, 30_000);
 
   it("default two-image docker verifier wrapper exposes inspectCommand and delegates to the target container", async () => {
@@ -126,6 +126,39 @@ describe("omega society run --route tree verification reporting", () => {
     const nodeCheck = await sandbox.inspectCommand!({ command: "node", args: ["-e", "process.exit(1)"] });
     expect(nodeCheck.refusal).toBeUndefined();
   });
+
+  it("in auto a running Docker is used, unless the person asked for this machine; --sandbox wins over both", () => {
+    const up = () => true;
+    const down = () => false;
+    const optIn = { OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" };
+    expect(societyTreeSandboxKind("auto", {}, up)).toBe("docker");
+    // OMEGA_SOCIETY_VERIFY_UNCONFINED=1 is the person's own choice: a check that needs git or the network passes here.
+    expect(societyTreeSandboxKind("auto", optIn, up)).toBe("local");
+    expect(societyTreeSandboxKind("auto", { OMEGA_SOCIETY_VERIFY_UNCONFINED: "0" }, up)).toBe("docker");
+    expect(societyTreeSandboxKind("docker", optIn, up)).toBe("docker");
+    expect(societyTreeSandboxKind("auto", optIn, down)).toBe("local");
+    expect(societyTreeSandboxKind("local", optIn, up)).toBe("local");
+    expect(societyTreeSandboxKind("auto", { ...optIn, OMEGA_SOCIETY_SANDBOX: "local" }, up)).toBe("local");
+    expect(societyTreeSandboxKind("docker", {}, down)).toBe("docker");
+  });
+
+  it("says on stderr that the opt-in runs an answer's code on this machine, only where it decides", async () => {
+    const says = "OMEGA_SOCIETY_VERIFY_UNCONFINED=1: an answer's code is checked on this machine";
+    const run = async (value: string, ...args: string[]) => {
+      const io = capture();
+      const code = await societyCommand(
+        ["run", "--route", "tree", "--goal", "Reply with a bash block", "--model", "fixture:tree-verifier", "--max-agents", "1", ...args],
+        { stdout: io.stdout, stderr: io.stderr, env: { ...process.env, OMEGA_SOCIETY_VERIFY_UNCONFINED: value }, resolveModel: resolverFor(fixedBlockProvider("```bash\necho checked\n```")) }
+      );
+      return { code, err: io.err() };
+    };
+    const asked = await run("1");
+    expect(asked.code).toBe(0);
+    expect(asked.err.split(says)).toHaveLength(2);
+    expect((await run("1", "--json")).err).not.toContain(says);
+    expect((await run("1", "--sandbox", "local")).err).not.toContain(says);
+    expect((await run("0")).err).not.toContain(says);
+  }, 30_000);
 
   it("refuses an unknown --sandbox mode with exit 2 before any model call", async () => {
     let calls = 0;

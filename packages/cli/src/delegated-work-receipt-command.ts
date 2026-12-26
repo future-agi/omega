@@ -31,7 +31,7 @@ import {
   type OmegaCodeWorkerPatchReleaseGate,
   type RestCycleConsolidationStatus
 } from "@omega/core";
-import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
+import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js"; import { withExitReason } from "./telemetry/exit-reason.js";
 
 export interface DelegatedWorkReceiptCommandDeps {
   readonly normalizeServerUrl: (value: string) => string;
@@ -873,7 +873,7 @@ export async function delegatedWorkFromSubagentCommand(
   const subagentStore = new FileSubagentSessionStore(subagentSessionStorePath);
   const session = await subagentStore.get(sessionId);
   if (session === undefined) {
-    throw new Error(`Unknown subagent session: ${sessionId}`);
+    throw withExitReason(new Error(`Unknown subagent session: ${sessionId}`), "usage");
   }
   const artifact = createDelegatedWorkSessionFromSubagentSession(session, fromSubagentOptions(args));
   const storePath = delegatedWorkStorePath(args);

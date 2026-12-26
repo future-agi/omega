@@ -83,6 +83,9 @@ export type SocietyApprovalStatus = "pending" | "approved" | "rejected" | "expir
 /** Risk tier for an agent action requesting human approval. */
 export type SocietyApprovalRisk = "low" | "medium" | "high" | "critical";
 
+/** Control verbs shared by local collaboration and the remote swarm hub. */
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
 /** A gated action request waiting on (or decided by) a human participant. */
 export interface SocietyApprovalRecord {
   readonly id: string;
@@ -573,7 +576,7 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
         senderId: authorId,
         senderKind: input.authorKind,
         ...(mentions.length > 0 ? { targetIds: mentions } : {}),
-        summary: text.slice(0, 200),
+        summary: textStart(text, 200),
         payload: { messageId: msg.id, channel, authorKind: input.authorKind, mentions: [...mentions] }
       });
       for (const mentionedId of mentions) {
@@ -582,7 +585,7 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
           senderId: authorId,
           senderKind: input.authorKind,
           targetIds: [mentionedId],
-          summary: text.slice(0, 200),
+          summary: textStart(text, 200),
           payload: { messageId: msg.id, channel, authorId, authorKind: input.authorKind }
         });
       }
@@ -590,7 +593,7 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
       scheduler.recordMessage({
         sender: { id: authorId, kind: "agent", societyId },
         ...(mentions.length > 0 ? { recipients: mentions.map((id) => ({ id, kind: "agent" as const, societyId })) } : {}),
-        summary: `[${input.authorKind}:${channel}] ${text.slice(0, 200)}`,
+        summary: `[${input.authorKind}:${channel}] ${textStart(text, 200)}`,
         payload: { messageId: msg.id, channel, authorKind: input.authorKind, mentions: [...mentions] }
       });
 
@@ -782,7 +785,7 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
         senderId: human.userId,
         senderKind: "human",
         targetIds: [agentId],
-        summary: trimmed.slice(0, 200),
+        summary: textStart(trimmed, 200),
         payload: { directiveId: entry.id, priority }
       });
       pushLiveEvent("agent_steered", "human", human.userId, {
@@ -961,3 +964,4 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
     }
   };
 }
+import { textStart } from "../../society-text-cut.js";

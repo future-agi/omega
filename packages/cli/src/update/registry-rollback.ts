@@ -20,8 +20,9 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
-import { withAutoUpdateLock } from "./auto-update.js";
-import { changedInstall, installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, npmPackageDir, type StagedInstallSeams } from "./staged-install.js";
+import { dataVersionOf, OMEGA_DATA_VERSION } from "./data-version.js";
+import { keptCopyOf, npmCopyOf, type KeptCopy } from "./ready-copy.js";
+import { changedInstall, installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, withInstallLock, type Placement, type StagedInstallResult, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -44,7 +45,7 @@ export function registryHistoryPath(env: NodeJS.ProcessEnv): string {
 export function npmPrefixOf(packageRoot: string, packageName: string): string | undefined {
   let real: string;
   try {
-    real = realpathSync(packageRoot);
+    real = npmCopyOf(realpathSync(packageRoot), packageName); // a ready copy belongs to the install that holds it
   } catch {
     return undefined;
   }
@@ -151,7 +152,12 @@ function windowsQuote(arg: string): string {
 
 /** The same command as one line, for printing: each argument quoted for the platform it will be pasted into. */
 export function npmRollbackLine(entry: RegistryInstallEntry, platform: NodeJS.Platform = process.platform): string {
-  return commandLine(["npm", ...npmRollbackArgs(entry)], platform);
+  return commandLine([npmWord(platform), ...npmRollbackArgs(entry)], platform);
+}
+
+/** The word a person types to start npm. PowerShell blocks plain `npm` on a new Windows; `npm.cmd` works in PowerShell, cmd and Git Bash. */
+export function npmWord(platform: NodeJS.Platform): string {
+  return platform === "win32" ? "npm.cmd" : "npm";
 }
 
 /** A command and its arguments as one line to print or paste, each argument quoted for `platform`'s shell. */
@@ -164,12 +170,14 @@ export type RegistryRollbackOutcome =
   /** The history file holds an entry omega will not use; nothing from it is run or printed as a command. */
   | { readonly kind: "bad-record"; readonly file: string; readonly problem: string }
   | { readonly kind: "prefix-mismatch"; readonly recordedPrefix: string }
-  | { readonly kind: "dry-run"; readonly entry: RegistryInstallEntry }
+  /** `kept`: that version is still on this computer, so nothing is downloaded. */
+  | { readonly kind: "dry-run"; readonly entry: RegistryInstallEntry; readonly kept: boolean }
   | { readonly kind: "unsupported-platform"; readonly entry: RegistryInstallEntry }
   | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string; readonly changed?: string }
   /** The new copy was not put in place; `line` says why. */
   | { readonly kind: "refused"; readonly entry: RegistryInstallEntry; readonly line: string; readonly oldCopyKept: boolean; readonly changed?: string }
-  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry; readonly missing?: string; readonly leftover?: string };
+  /** `olderData`: that version stores data in an older way, so it may not read what the newer one stored. */
+  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry; readonly olderData: boolean; readonly missing?: string; readonly leftover?: string };
 
 /** The version a rollback goes back to: the newest recorded one for this package that is not the running version. */
 export function pickRollbackTarget(
@@ -198,6 +206,10 @@ export async function rollbackRegistryInstall(input: {
   readonly runningVersion: string | undefined;
   readonly prefix: string;
   readonly yes: boolean;
+  /** Where the new copy goes (package-manager-update.ts, openWindowsPlace). */
+  readonly place: (copyDir: string) => Placement;
+  /** Let new starts use a copy that is still on this computer; why not, or undefined. */
+  readonly useKept: (copy: KeptCopy) => string | undefined;
   readonly seams?: StagedInstallSeams;
 }): Promise<RegistryRollbackOutcome> {
   const { env, packageName, runningVersion, prefix, yes } = input;
@@ -211,14 +223,28 @@ export async function rollbackRegistryInstall(input: {
     return target.otherPrefix === undefined ? { kind: "nothing-recorded" } : { kind: "prefix-mismatch", recordedPrefix: target.otherPrefix };
   }
   const entry = target.entry;
-  if (!yes) return { kind: "dry-run", entry };
+  const kept = (): KeptCopy | undefined => keptCopyOf(entry.prefix, entry.packageName, entry.version);
+  if (!yes) return { kind: "dry-run", entry, kept: kept() !== undefined };
   if (process.platform === "win32") return { kind: "unsupported-platform", entry };
-  // The lock `omega update` and the background update take, so none of them replaces the copy another one installs.
-  const locked = await withAutoUpdateLock(env, () => installStagedNpm({
+  let olderData = false;
+  const place = (copyDir: string): Placement => {
+    olderData = dataVersionOf(copyDir) < OMEGA_DATA_VERSION;
+    return input.place(copyDir);
+  };
+  const useKeptVersion = (): StagedInstallResult | undefined => {
+    const copy = kept();
+    if (copy === undefined) return undefined;
+    const placement = place(copy.packageDir);
+    if (typeof placement !== "string") return { ok: false, reason: placement.refuse, oldCopyKept: true, npmFailed: false };
+    return input.useKept(copy) === undefined ? { ok: true, version: copy.version, replaced: true } : undefined;
+  };
+  // The locks `omega update` and the background update take, so none of them replaces the copy another one installs.
+  const locked = await withInstallLock(env, entry.prefix, entry.packageName, async () => useKeptVersion() ?? installStagedNpm({
     prefix: entry.prefix,
     packageName: entry.packageName,
     env,
     acceptMissing: true,
+    place,
     ...(input.seams === undefined ? {} : { seams: input.seams }),
     runNpm: (stagingPrefix, npmEnv) => {
       try {
@@ -231,17 +257,17 @@ export async function rollbackRegistryInstall(input: {
     }
   }));
   // Someone may have installed another version while this ran; then say which one, not that nothing changed.
-  const now = runningVersion === undefined ? undefined : changedInstall(npmPackageDir(entry.prefix, entry.packageName), runningVersion);
+  const now = runningVersion === undefined ? undefined : changedInstall(entry.prefix, entry.packageName, runningVersion);
   const changed = now === undefined ? {} : { changed: now };
   if (!locked.acquired) {
-    const line = lockRefusal(env, locked.writeError, () => npmLowSpaceReason(entry.prefix, entry.packageName, env, input.seams?.freeBytes));
+    const line = lockRefusal(env, locked.writeError, () => npmLowSpaceReason(entry.prefix, entry.packageName, env, input.seams?.freeBytes), locked.lock);
     return { kind: "refused", entry, line, oldCopyKept: true, ...changed };
   }
   const result = locked.value;
   if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept, ...changed };
   if (result.version !== entry.version) return { kind: "refused", entry, line: `npm installed ${result.version}, not ${entry.version}`, oldCopyKept: true };
   const { missing, leftover } = result;
-  return { kind: "rolled-back", entry, ...(missing === undefined ? {} : { missing }), ...(leftover === undefined ? {} : { leftover }) };
+  return { kind: "rolled-back", entry, olderData, ...(missing === undefined ? {} : { missing }), ...(leftover === undefined ? {} : { leftover }) };
 }
 
 /** The text and exit code for an outcome. Pure. */
@@ -258,7 +284,8 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "prefix-mismatch":
       return [`omega update rollback — the earlier version was recorded for the npm prefix ${visibleText(outcome.recordedPrefix)}, not the prefix that owns this install, so nothing was run.\n`, 1];
     case "dry-run":
-      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  npm fills a new copy beside the installed one, which it replaces once it starts.\n  dry run: add --yes to run it.\n`, 0];
+      if (outcome.kept) return [`omega update rollback — roll back to ${outcome.entry.version}.\n  it is still on this computer, so nothing is downloaded.\n  dry run: add --yes to run it.\n`, 0];
+      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  npm fills a new copy beside the installed one, which is used once it starts.\n  dry run: add --yes to run it.\n`, 0];
     case "unsupported-platform":
       return [`omega update rollback — running npm from here is not supported on Windows. Run it yourself:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
     case "npm-failed":
@@ -266,6 +293,6 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "refused":
       return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? `  ${outcome.changed ?? "the installed version is unchanged"}.\n` : ""}`, 1];
     case "rolled-back":
-      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", outcome.leftover]))}`}`, 0];
+      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.olderData ? "  This version stores data in an older way, so it may not read what the newer one stored.\n" : ""}${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", outcome.leftover]))}`}`, 0];
   }
 }

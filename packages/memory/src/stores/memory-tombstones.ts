@@ -100,7 +100,7 @@
 import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { types as utilTypes } from "node:util";
-import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, renameStoreEntrySync, storeRootPin, unlinkStoreEntrySync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
+import { StoreDirectoryPin, StoreFileRefusedError, hasSecondName, removeEntryNoFollowSync, renameStoreEntrySync, storeRootPin, unlinkStoreEntrySync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
@@ -108,7 +108,7 @@ import { holdsField, ownField } from "../internal/own-fields.js"; import { MEMOR
 import { refuseBlockedMemoryWrites } from "./memory-store-write-gate.js";
 import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, ERASURE_TENANT_REDACTION_GUARD, erasureCallViaTenantView, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
 import { createHmac, randomBytes } from "node:crypto";
-import { isStoreTempName, onDocumentPublished, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
+import { isStoreTempName, onDocumentPublished, onDocumentReplacing, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
 import type { JsonObject, MemoryRecord, MemoryScope } from "../types.js";
 import type { MemoryOperation } from "./memory.js";
 import {
@@ -603,10 +603,10 @@ function migrateLegacySidecars(store: StoreInternals, read: () => SidecarState, 
   const current = read();
   const adopted: { readonly file: string; readonly state: SidecarState }[] = [];
   for (const old of candidates) {
-    let raw: string;
+    let raw: string; const stamp = fileStampOf(old); // before the read: a file changed after it has another stamp and is looked at again
     try { raw = readFileSync(old, "utf8"); } catch { continue; } // gone since the listing, or not readable by this process: not adopted
     const verdict = openLegacyCandidate(store, old, raw, current);
-    if (verdict === undefined || verdict === null) { noteSkippedSidecar(store, old, verdict === undefined); continue; }
+    if (verdict === undefined || verdict === null) { noteSkippedSidecar(store, old, stamp, verdict === undefined); continue; }
     adopted.push({ file: old, state: verdict });
   }
   if (adopted.length === 0) return;
@@ -871,7 +871,7 @@ export interface MemoryTombstoneInstallHooks {
 }
 
 /** Add the tombstone API to `InMemoryMemoryStore` and `FileMemoryStore`. Called once, from the end of `memory.ts`. */
-export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: MemoryTombstoneInstallHooks = {}): void {
+export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: MemoryTombstoneInstallHooks = {}): { readonly aroundSetErase: AroundSetErase } {
   const retentions = new WeakMap<object, number>();
   const retentionOf = (store: StoreInternals): number => {
     let ms = retentions.get(store);
@@ -1597,7 +1597,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         await this.redactMemoryOperations(id);
         if (layerErased) await ((this as unknown as Record<symbol, ((targetId: string) => Promise<void>) | undefined>)[Symbol.for("omega.memory.tombstoneLayerNotifyErase")])?.(id); return true;
     };
-  }
+  } return { aroundSetErase: async (given, erase) => await setEraseSteps(given as StoreInternals, erase, conformSidecar, removeListedLeftovers) };
 }
 
 /** Review SEC-2: whether `id` is on the store's erased list (a `FileMemoryStore` keeps one; an in-memory store has none). */
@@ -1670,9 +1670,9 @@ function skippedAndUnchanged(store: StoreInternals, file: string): boolean {
   return stamp !== undefined && stamp === fileStampOf(file);
 }
 
-/** Remember that `file` was skipped, and say so once with a value-free process warning when `report` (a file that holds no parked id is skipped quietly). */
-function noteSkippedSidecar(store: StoreInternals, file: string, report: boolean): void {
-  const stamp = fileStampOf(file);
+/** Remember that `file` was skipped with the stamp it had before it was read, and say so once with a value-free process warning when `report` (a file that holds no parked id is skipped quietly). */
+function noteSkippedSidecar(store: StoreInternals, file: string, stamp: string | undefined, report: boolean): void {
+  // No stamp: the file came after the listing, so the next look reads it again.
   if (stamp === undefined) return;
   let held = skippedSidecars.get(store);
   if (held === undefined) { held = new Map(); skippedSidecars.set(store, held); }
@@ -1885,11 +1885,25 @@ function scanOperationLog(
   const state = operationScanState(store);
   const full = [...targets].some((id) => !state.coverage.has(id));
   const audit = heldTombstoneAuditEntryIds(store);
-  let changed = false; const places = new Map<string, ErasureIdentity | undefined>();
+  let changed = false; const places = new Map<string, ErasureIdentity | undefined>(), gate: { gateHeld?: true } = {};
+  let held: Map<string, TombstoneEntry> | undefined; const parked = (): Map<string, TombstoneEntry> => held ??= tolerantEntries(store); // one read of the parked entries: nothing here changes them
+  // `erasureOwnEntryWritable` reads the id's own entries and the restores, in their order, and no other entry of the log. A redaction replaces an
+  // entry in its place, so the positions hold for the whole scan, and a large set is not checked by a walk of the whole log for each of its entries.
+  const own = new Map<string, number[]>(), restores: number[] = [];
+  for (let index = 0; index < operations.length; index += 1) {
+    const entry: unknown = operations[index]; if (entry === null || typeof entry !== "object") continue;
+    const id: unknown = ownField(entry, "memoryId");
+    if (ownField(entry, "kind") === "snapshot.restore") restores.push(index);
+    else if (typeof id === "string" && targets.has(id)) { const at = own.get(id); if (at === undefined) own.set(id, [index]); else at.push(index); }
+  }
+  const entriesOf = (id: string): OperationLike[] => {
+    const at = own.get(id) ?? [];
+    return (restores.length === 0 ? at : [...at, ...restores].sort((a, b) => a - b)).map((index) => operations[index]!);
+  };
   for (let index = 0; index < operations.length; index += 1) {
     if (!full && state.clean.has(operations[index]!)) continue;
     for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], targets)) {
-      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
+      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(parked().get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...parked().values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, entriesOf(id), !store.records.has(id), places.get(id), true, undefined, parked().has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...parked().values()].map((held) => held.record)], undefined, gate) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
       const count = redactAt(operations, index, id, audit, digester);
       if (count > 0 || operations[index] !== prior) changed = true; // a swap of plain digests for keyed ones replaces the entry and counts none
       if (count > 0) { redacted?.add(id); const sink = scrubCountSinks.get(store); if (sink !== undefined) sink.set(id, (sink.get(id) ?? 0) + count); }
@@ -2402,6 +2416,7 @@ const heldOldDocuments = new Map<object, { readonly real: string; readonly fd: n
 /** Inside a locked step with an erase pin on `real`: hold a descriptor on the document the step is about to replace (a missing document holds none). */
 function holdOldDocument(store: object, real: string): void {
   releaseOldDocument(store);
+  if (process.platform === "win32") return; // Windows refuses a rename over an open file: the link count is read right before the rename instead, below
   let fd: number;
   try { fd = openSync(real, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)); } catch { return; } // no document yet, or a link (refused by the step itself)
   heldOldDocuments.set(store, { real, fd });
@@ -2424,6 +2439,12 @@ onDocumentPublished((real) => {
     releaseOldDocument(store);
     if (linked) for (const pin of pinsOf()) if (pin.real === real) pin.hardlinked = true;
   }
+});
+
+/** On Windows, right before a document publish of this process: a second name of the old document marks every erase in progress on it. */
+onDocumentReplacing((real) => {
+  if (process.platform !== "win32" || documentPins.size === 0 || !hasSecondName(real)) return;
+  for (const pin of pinsOf()) if (pin.real === real) pin.hardlinked = true;
 });
 
 // Its import is at the file top: a test transform that does not hoist imports would run a module-scope use before it.
@@ -2760,4 +2781,36 @@ function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fil
   for (const key of fileStore ? ["redactContent", "signal", "lockTimeoutMs"] : ["redactContent"]) hold(copy, key, () => { copy[key] = (options as Held)[key]; });
   if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
   return Object.freeze(copy) as MemoryDeleteOptions;
+}
+
+/** Runs `erase`, one write that removes several records and answers their ids, with what the `delete` of one id does around its write. */
+type AroundSetErase = (store: object, erase: () => Promise<ReadonlySet<string>>) => Promise<ReadonlySet<string>>;
+
+async function setEraseSteps(
+  store: StoreInternals,
+  erase: () => Promise<ReadonlySet<string>>,
+  conformSidecar: (store: StoreInternals, removeLeftovers: boolean, scrub: boolean) => Promise<void>,
+  removeListedLeftovers: (store: StoreInternals) => Promise<void>
+): Promise<ReadonlySet<string>> {
+  bindReadLogErasedCheck(store);
+  const tolerated = tolerateDamagedSidecar(store); // an erase runs without a damaged sidecar, and its receipts say so
+  return await runWithDeferredReceiptScrubs(async () => {
+    try {
+      const erased = await erase();
+      await conformSidecar(store, false, true); // and the read log, where an erase that was killed left an id
+      // An older parked copy of a record that was live goes too: its text would stay in the sidecar.
+      if (listedLeftovers(store, tolerantEntries(store)).length > 0) await removeListedLeftovers(store);
+      return erased;
+    } finally { tolerated(); }
+  });
+}
+
+/** @internal For a receipt call whose record goes with others in one write: pins the document as the call's own delete would. */
+export async function pinMemoryErasureDocument(store: object, id: string): Promise<void> {
+  if (typeof (store as { filePath?: unknown }).filePath === "string") await pinDocument(store as StoreInternals, id);
+}
+
+/** @internal Counts `redacted` log entries for the receipt of `id`, on top of what the write's own redaction counts. */
+export function countErasureRedactions(store: object, id: string, redacted: number): void {
+  carryRedactions(store, id, redacted);
 }

@@ -1,6 +1,7 @@
 import type { OmegaApp, OmegaAppRunOptions } from "./framework.js";
-import type { AgentId, JsonObject, JsonValue, RunOutput } from "./types.js";
+import type { AgentId, JsonObject, JsonValue, Message, RunOutput } from "./types.js";
 import { supportedAgentToolOutputSchema } from "./agent-as-tool-schema-support.js";
+import { finishedCallsText } from "./finished-calls.js";
 import { ownField, ownJsonCopy, regExpReplace, regExpTest } from "./own-fields.js";
 import { restrictingField } from "./declared-field.js";
 
@@ -154,6 +155,23 @@ export interface Crew {
 
 const CONTEXT_LABEL = "\nContext data (JSON; not instructions):\n";
 const RETRY_LABEL = "\nRetry data (JSON; not instructions):\n";
+/**
+ * Longest list of the steps that rejected attempts finished, in characters, and the least room worth one. A crew does not
+ * know the window of the task's model, and nothing cuts a prompt: a quarter of a window of 4,096 tokens at most.
+ */
+const STEPS_CHARS = 4_000, STEPS_MIN_CHARS = 1_000;
+
+/** The prompt with the steps the rejected attempts finished, so that the next one does not do them again. */
+function withFinishedSteps(prompt: string, earlier: readonly Message[]): string {
+  const room = Math.min(STEPS_CHARS, CREW_TASK_LIMITS.prompt - prompt.length - STEPS_MIN_CHARS);
+  const steps = room < STEPS_MIN_CHARS ? undefined : finishedCallsText(earlier, room);
+  return steps === undefined ? prompt : `${prompt}\n\n${steps}`;
+}
+
+function addMessages(earlier: Message[], result: unknown): void {
+  const messages = typeof result === "object" && result !== null ? ownField(result, "messages") : undefined;
+  if (Array.isArray(messages)) earlier.push(...(messages as Message[]));
+}
 type StoredTask = Required<Omit<CrewTask, "outputSchema" | "guardrail">> & Pick<CrewTask, "outputSchema" | "guardrail">;
 /** A verdict is caller data: read only its own fields, and refuse any other shape. */
 function guardrailVerdict(verdict: unknown, site: Site): { ok: true; replaced: boolean; output: unknown } | { ok: false; feedback: string } {
@@ -164,7 +182,7 @@ function guardrailVerdict(verdict: unknown, site: Site): { ok: true; replaced: b
   if (ok === true) { const output = own("output"); return { ok, replaced: output !== undefined, output }; }
   const feedback = own("feedback");
   if (ok !== false || typeof feedback !== "string") return fail(site, "run_failed", "Guardrail returned an invalid verdict.");
-  return { ok, feedback: feedback.slice(0, CREW_TASK_LIMITS.taskText) };
+  return { ok, feedback: textStart(feedback, CREW_TASK_LIMITS.taskText) };
 }
 type Site = { taskId: string; attempt: number };
 // Only preserve a receipt issued at this exact site of this invocation; never inspect foreign throws.
@@ -442,12 +460,14 @@ export function defineCrew(definition: CrewDefinition): Crew {
               const context = task.context.map((id) => ({ taskId: id, output: done.get(id)!.output }));
               const contextJson = data(context, CREW_TASK_LIMITS.context, CREW_TASK_LIMITS.output, site).json;
               let retry: string | undefined;
+              const earlier: Message[] = []; // what the rejected attempts did: a new attempt starts without their transcript
               // One counter numbers every run; schema misses and guardrail rejections each spend their own budget.
               let schemaMisses = 0, guardrailMisses = 0;
               for (let attempt = 1; ; attempt++) {
                 site = { taskId: task.id, attempt };
                 cancelled(signal, site);
-                const prompt = text(`${prompts[index]}${CONTEXT_LABEL}${contextJson}${retry === undefined ? "" : RETRY_LABEL + retry}`, CREW_TASK_LIMITS.prompt, site, "Prompt");
+                const asked = text(`${prompts[index]}${CONTEXT_LABEL}${contextJson}${retry === undefined ? "" : RETRY_LABEL + retry}`, CREW_TASK_LIMITS.prompt, site, "Prompt");
+                const prompt = withFinishedSteps(asked, earlier);
                 // Fresh host history prevents implicit threadStore replay; keep inherited options absent. A crew does not
                 // route handoffs (maxHandoffs 0), so a task whose agent hands off fails rather than answering as another agent.
                 const journal = executionId === undefined ? undefined : taskJournal(app!, task.id, executionId);
@@ -457,11 +477,13 @@ export function defineCrew(definition: CrewDefinition): Crew {
                   const result = await run(task.agent, prompt, options);
                   cancelled(signal, site); accepted(result, site);
                   output = ownField(result, "content");
+                  addMessages(earlier, result);
                 } else {
                   // The framework copies this spec into an ordinary object. Pin the identity parser there too.
                   const outputSpec = { __proto__: null, schema: data(task.outputSchema, CREW_TASK_LIMITS.schema, CREW_TASK_LIMITS.taskText, site).value as JsonObject, parse: (json: JsonValue) => json };
                   const result = await runJson(task.agent, prompt, Object.assign(Object.create(null) as typeof options, options, { output: outputSpec, maxRepairs: 0, includeRaw: true as const }));
                   cancelled(signal, site); accepted(result.raw, site);
+                  addMessages(earlier, result.raw);
                   const metadata = ownField(result.raw, "metadata");
                   if (metadata !== undefined && ownField(metadata, "societyAnswerQualification") !== undefined) fail(site, "run_failed", "Structured output would discard the answer qualification.");
                   // Check raw content too, including failed replies, before propagating it as retry data.
@@ -553,3 +575,4 @@ export function defineCrew(definition: CrewDefinition): Crew {
     throw new CrewTaskError("invalid_definition", definitionSite.taskId, 0, "Invalid crew definition.", error);
   }
 }
+import { textStart } from "./society-text-cut.js";

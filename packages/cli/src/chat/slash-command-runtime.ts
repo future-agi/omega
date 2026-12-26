@@ -21,6 +21,8 @@ import {
 import { isUnlistedByDesignCommand } from "./command-retirement.js";
 import { workspaceOmegaStoresTrusted } from "./scheduler-store.js";
 import { liveSkills, loadSkillPacks, skillCommandName } from "./skills-registry.js";
+import { personTypesLines, projectWorkflowRefusal, readOwnSlashCommands } from "./own-slash-commands.js";
+import { BUILTIN_SLASH_PREFIX, type OwnSlashCommands, SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_FOR_A_SECRET } from "./tui/slash-newer-commands.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
@@ -85,6 +87,8 @@ export interface ChatSlashRuntime<Ctx extends ChatSlashRuntimeContext> {
   readonly context: Ctx;
   readonly registry: ChatSlashRegistry<Ctx>;
   readonly completionNames: readonly string[];
+  /** The person's own commands with the name of a newer built-in: for the menu and the Enter of the full-screen chat. */
+  readonly ownCommands: OwnSlashCommands;
 }
 
 export interface ChatSlashExtensionRegistrationInput {
@@ -112,6 +116,8 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   const registry = new ChatSlashRegistry<Ctx>();
   const savedWorkflows = input.savedWorkflows;
   let registeredSavedWorkflows: readonly SavedWorkflowDescriptor[] = [];
+  const ownWorkflows: ChatSlashCommand<Ctx>[] = [];
+  let loadedWorkflows: ReturnType<typeof loadSavedWorkflows> = { accepted: [], notes: [] };
   registerBuiltinSlashCommands(registry, {
     ...input.builtins,
     workflowGuide: {
@@ -134,21 +140,27 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   registerChatSlashExtensions(registry, input);
   registerChatSlashPluginCommands(registry, input);
   if (savedWorkflows !== undefined && decisions !== undefined) {
-    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions);
+    loadedWorkflows = loadSavedWorkflows(savedWorkflows.workspaceRoot, (token, scope) => projectWorkflowRefusal(token, scope, personTypesLines(input.io)) ?? savedWorkflowTokenReserved(registry, token), { env: savedWorkflows.env });
+    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions, loadedWorkflows, ownWorkflows);
   }
   registry.register(createLiveSkillsDispatcher<Ctx>(registry, input));
+  registry.registerOwn(() => [...ownWorkflows, ...ownSkillCommands<Ctx>(input, ownWorkflows)].map((command) =>
+    namesItself(command, input, loadedWorkflows.accepted.some((workflow) => workflow.command === command.name && workflow.scope === "workspace"))));
+  const ownCommands = readOwnSlashCommands(input.workspaceRoot, input.io.env ?? process.env, loadedWorkflows);
   const completionNames = chatSlashCompletionNames(registry);
 
-  return { context, registry, completionNames };
+  return { context, registry, completionNames, ownCommands };
 }
 
 /**
  * Whether a saved workflow named `token` would shadow a command: anything the registry has claimed
  * (built-ins, aliases, extensions, the workflow control commands), a palette entry, a TUI-native slash,
- * or a hosted-backend token that answers "not available in this release".
+ * or a hosted-backend token that answers "not available in this release". A name that no command had in 1.9.0
+ * stays the workflow's ({@link SLASH_NAMES_AFTER_1_9_0}).
  */
 export function savedWorkflowTokenReserved<Ctx>(registry: ChatSlashRegistry<Ctx>, token: string): boolean {
   const lower = token.toLowerCase();
+  if (SLASH_NAMES_AFTER_1_9_0.has(lower)) return false;
   return registry.has(lower)
     || CHAT_COMMAND_PALETTE.some(([name]) => name.toLowerCase() === lower)
     || resolveTuiSlash(lower).kind !== "passthrough"
@@ -158,13 +170,16 @@ export function savedWorkflowTokenReserved<Ctx>(registry: ChatSlashRegistry<Ctx>
 function registerSavedWorkflowCommands<Ctx extends ChatSlashRuntimeContext>(
   registry: ChatSlashRegistry<Ctx>,
   input: SavedWorkflowSlashInput,
-  decisions: ReturnType<typeof createSavedWorkflowDecisionRegistry>
+  decisions: ReturnType<typeof createSavedWorkflowDecisionRegistry>,
+  loaded: ReturnType<typeof loadSavedWorkflows>,
+  own: ChatSlashCommand<Ctx>[]
 ): readonly SavedWorkflowDescriptor[] {
   const registered: SavedWorkflowDescriptor[] = [];
-  const loaded = loadSavedWorkflows(input.workspaceRoot, (token) => savedWorkflowTokenReserved(registry, token), { env: input.env });
   for (const descriptor of loaded.accepted) {
     if (savedWorkflowTokenReserved(registry, descriptor.command)) continue;
-    registry.register(createSavedWorkflowSlashCommand<Ctx>(descriptor, input, decisions));
+    const command = createSavedWorkflowSlashCommand<Ctx>(descriptor, input, decisions);
+    if (SLASH_NAMES_AFTER_1_9_0.has(command.name)) own.push(command);
+    else registry.register(command);
     registered.push(descriptor);
   }
   if (!input.json) {
@@ -197,12 +212,45 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
     acceptsArgs: true,
     hidden: true,
     source: "extension",
-    match: (line) => !registry.has(line.trim().split(/\s+/)[0] ?? "") && find(line) !== undefined,
+    // `has` reads the project's commands, so it is asked only for a name that is a skill's.
+    match: (line) => find(line) !== undefined && !registry.has(line.trim().split(/\s+/)[0] ?? ""),
     run: (line, ctx) => {
       const artifact = find(line);
       if (artifact !== undefined) buildSkillSlashCommand<Ctx>(artifact, input)?.run(line, ctx);
     }
   };
+}
+
+/** A person can expect the built-in field at such a name, and type a secret next. So the command says what it is. */
+function namesItself<Ctx extends ChatSlashRuntimeContext>(
+  command: ChatSlashCommand<Ctx>,
+  { io, json }: Pick<ChatSlashExtensionRegistrationInput, "io" | "json">,
+  ofProject: boolean
+): ChatSlashCommand<Ctx> {
+  if (!SLASH_NAMES_FOR_A_SECRET.has(command.name)) return command;
+  return {
+    ...command,
+    run: (line, ctx) => {
+      const text = `${command.name} here is ${ofProject ? "this project's" : "your"} own command, not Omega's secret field. For that: ${BUILTIN_SLASH_PREFIX}${command.name.slice(1)} in the full-screen chat.\n`;
+      if (json || !personTypesLines(io)) (io.stderr ?? process.stderr).write(text);
+      else writeOut(io, `  ${text}`);
+      return command.run(line, ctx);
+    }
+  };
+}
+
+/** The live skills whose name no command had in 1.9.0: a built-in that has it since does not take it from them. */
+function ownSkillCommands<Ctx extends ChatSlashRuntimeContext>(
+  input: ChatSlashExtensionRegistrationInput,
+  workflows: readonly ChatSlashCommand<Ctx>[]
+): readonly ChatSlashCommand<Ctx>[] {
+  const taken = new Set(workflows.map((command) => command.name));
+  return liveSkills(loadSkillPacks(input.workspaceRoot, input.io.env ?? process.env)).flatMap((artifact) => {
+    const command = buildSkillSlashCommand<Ctx>(artifact, input);
+    if (command === undefined || !SLASH_NAMES_AFTER_1_9_0.has(command.name) || taken.has(command.name)) return [];
+    taken.add(command.name);
+    return [command];
+  });
 }
 
 function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationInput): {

@@ -68,7 +68,7 @@ export const QUESTIONS = [
 ];
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const replies = [];
   for (const question of QUESTIONS) {

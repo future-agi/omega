@@ -13,7 +13,7 @@ export async function main() {
         const reporter = {
           name: "Reporter",
           instructions: "Write a one-line status report.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         };
         const answer = await runAgent(reporter, "Tickets opened: 42. Tickets closed: 39.");
         ctx.recordSpend({ tokens: answer.usage?.totalTokens ?? 0 }); // throws past maxTokens

@@ -27,8 +27,12 @@ export const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 
 // Explicit account-credit signals only. A bare "quota" or "usage limit" is also how per-minute rate limits read
 // (Gemini's "Quota exceeded for metric ... per minute"), and those must not cool an account down for an hour.
-const QUOTA_TEXT =
-  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|plan[_ -]?limit/iu;
+const NO_CREDIT_TEXT =
+  /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|plan[_ -]?limit/iu;
+// OpenAI says this of an empty account, next to `insufficient_quota`. Gemini says it of its limit per minute too.
+const UNCLEAR_QUOTA_TEXT = /exceeded your current quota/iu;
+/** A limit whose vendor asks to wait no longer than this passes by itself. */
+const SHORT_WAIT_MS = 5 * 60 * 1000;
 // Gemini words its per-minute limit as a spent quota too; the metric it names, or the wait it asks for, tells them apart.
 const PER_MINUTE_TEXT = /per[ _-]?(?:second|minute)/iu;
 const PER_DAY_TEXT = /per[ _-]?(?:day|week|month)/iu;
@@ -67,7 +71,8 @@ function messageOf(entry: object): string {
 export function isCredentialQuotaExhaustion(error: unknown): boolean {
   return errorEntries(error).some(
     (entry) =>
-      QUOTA_TEXT.test(messageOf(entry)) ||
+      NO_CREDIT_TEXT.test(messageOf(entry)) ||
+      UNCLEAR_QUOTA_TEXT.test(messageOf(entry)) ||
       ownField(entry as { status?: unknown }, "status") === 402,
   );
 }
@@ -75,7 +80,8 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
 /**
  * True when the provider says that the account has no credit or quota left, so sending the request again cannot help.
  * Gemini and Qwen give a limit per minute the words of a spent quota, so one that names a minute or a wait passes, unless
- * it names a day too.
+ * it names a day too. A short wait in the answer's headers counts as well, but not against words that only an empty
+ * account gets, such as `insufficient_quota`.
  */
 export function isSpentAccount(error: unknown): boolean {
   if (error === null || typeof error !== "object") return false;
@@ -84,7 +90,9 @@ export function isSpentAccount(error: unknown): boolean {
   if (PER_MINUTE_TEXT.test(text) || PASSES_TEXT.test(text)) return false;
   const refusedForGood =
     error instanceof ModelProviderHttpError && error.status === 429 && !error.refused;
-  return refusedForGood || QUOTA_TEXT.test(text);
+  if (refusedForGood || NO_CREDIT_TEXT.test(text)) return true;
+  const { retryAfterMs: wait } = error as { retryAfterMs?: unknown };
+  return UNCLEAR_QUOTA_TEXT.test(text) && !(typeof wait === "number" && wait <= SHORT_WAIT_MS);
 }
 
 /** The persisted cooldown's end: the provider's own wait, else a minute for a per-minute limit and an hour otherwise. */

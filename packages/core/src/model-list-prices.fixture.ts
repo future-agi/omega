@@ -20,6 +20,7 @@
  * (and their `source.accessed`) until this test passes.
  */
 
+import { PROVIDER_PRICE_PAGES } from "./provider-list-prices.fixture.js";
 export interface VendorPriceRowSnapshot {
   /** Matches `source.row` of the list entries this row prices. */
   readonly row: string;
@@ -74,6 +75,10 @@ export interface VendorPricePageSnapshot {
    * that states its prices in a sentence.
    */
   readonly columns?: readonly string[];
+  /** A regular expression whose first capture is one amount, for a page that does not write `$` before it. */
+  readonly amount?: string;
+  /** True for a page that prints US dollars per token, not per million. */
+  readonly perTokenAmounts?: true;
   /** Where each kind of price is printed in every row of this page. */
   readonly priceCells: Partial<Record<VendorPriceField, VendorPriceCell>>;
   readonly rows: readonly VendorPriceRowSnapshot[];
@@ -449,6 +454,47 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "Anthropic",
+    // The Markdown form of the pricing page.
+    url: "https://platform.claude.com/docs/en/about-claude/pricing.md",
+    accessedAt: "2026-12-23T06:29:46Z",
+    sha256: "04f664dbf11c8bcafb8317f951666f3b4d736c542b754cb82b47c92933d7d5c2",
+    header: "Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens",
+    columns: ["Model", "Base input tokens", "5m cache writes", "1h cache writes", "Cache hits and refreshes", "Output tokens"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Base input tokens" },
+      cacheWritePerMillionUsd: { line: 0, column: "5m cache writes" },
+      cacheReadPerMillionUsd: { line: 0, column: "Cache hits and refreshes" },
+      outputPerMillionUsd: { line: 0, column: "Output tokens" }
+    },
+    rows: [
+      {
+        row: `${ANTHROPIC_ROW}: Claude Fable 5.2`,
+        quote: ["| Claude Fable 5.2 | $8 / MTok | $10 / MTok | $16 / MTok | $0.20 / MTok<sup>1</sup> | $40 / MTok |"],
+        ids: anthropicIds("claude-fable-5-2"),
+        idSource: anthropicModelPage("fable-5-2", "| Claude API | `claude-fable-5-2` |"),
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Mythos 5.2`,
+        quote: ["| Claude Mythos 5.2 ([limited availability](https://support.claude.com/articles/14604842)) | $8 / MTok | $10 / MTok | $16 / MTok | $0.20 / MTok<sup>1</sup> | $40 / MTok |"],
+        ids: anthropicIds("claude-mythos-5-2"),
+        idSource: anthropicModelPage("mythos-5-2", "| Claude API | `claude-mythos-5-2` |"),
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 5.6`,
+        quote: ["Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | $20 / MTok"],
+        ids: anthropicIds("claude-opus-5-6"),
+        idSource: {
+          url: "https://platform.claude.com/docs/en/models/overview.md",
+          quote: "| Claude API ID | `claude-fable-5-2` | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |"
+        },
+        inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2
+      }
+    ]
+  },
+  {
     vendor: "OpenAI",
     url: "https://developers.openai.com/api/docs/pricing",
     requestedUrl: "https://platform.openai.com/docs/pricing",
@@ -479,6 +525,31 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENAI_ROW}: o3`, quote: ["o3 | $2.00 | $8.00 | $0.50"], ids: ["openai:o3"], inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENAI_ROW}: o3-mini`, quote: ["o3-mini | $1.10 | $4.40 | $0.55"], ids: ["openai:o3-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.55 },
       { row: `${OPENAI_ROW}: o4-mini`, quote: ["o4-mini | $1.10 | $4.40 | $0.275"], ids: ["openai:o4-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.275 }
+    ]
+  },
+  {
+    vendor: "OpenAI",
+    url: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+    accessedAt: "2026-12-23T06:43:40Z",
+    // The page's Markdown form, https://developers.openai.com/api/docs/models/gpt-6.2-sol.md. It names the API id
+    // ("Model ID: `gpt-6.2-sol`") and prints one price per line. Above 272,000 input tokens the whole request costs
+    // $4 input, $0.20 cached input and $15 output; the list carries the short-context rates only.
+    sha256: "ebd7db535c5f8c88a11a0dd4cf87f22ab4fa8527d5ce53b0c7c1d8ae33cc7a11",
+    header: "Text tokens | Metric | Price | Unit",
+    columns: ["Metric", "Price", "Unit"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price" },
+      cacheReadPerMillionUsd: { line: 1, column: "Price" },
+      cacheWritePerMillionUsd: { line: 2, column: "Price" },
+      outputPerMillionUsd: { line: 3, column: "Price" }
+    },
+    rows: [
+      {
+        row: "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output",
+        quote: ["| Input | $2 | 1M tokens |", "| Cached input | $0.1 | 1M tokens |", "| Cache writes | $2.5 | 1M tokens |", "| Output | $10 | 1M tokens |"],
+        ids: ["openai:gpt-6.2-sol"],
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1, cacheWritePerMillionUsd: 2.5
+      }
     ]
   },
   {
@@ -770,7 +841,8 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENROUTER_ROW}: deepseek/deepseek-chat`, quote: ["deepseek/deepseek-chat | $0.28 | $0.42 | $0.028"], ids: ["openrouter:deepseek/deepseek-chat"], inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42, cacheReadPerMillionUsd: 0.028 },
       { row: `${OPENROUTER_ROW}: deepseek/deepseek-reasoner`, quote: ["deepseek/deepseek-reasoner | $0.28 | $0.42 | $0.028"], ids: ["openrouter:deepseek/deepseek-reasoner"], inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42, cacheReadPerMillionUsd: 0.028 }
     ]
-  }
+  },
+  ...PROVIDER_PRICE_PAGES
 ];
 
 /**
@@ -819,13 +891,19 @@ export const OPENROUTER_GEMINI_CACHE_STORAGE = {
 export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly fast: readonly string[] } = {
   long: [
     "gpt-6.3-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
+    "gpt-6.2-sol | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 | $4.00 | $15.00 | $0.20 | $5.00 | $10.00",
     "gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 | $2.00 | $7.50 | $0.10 | $2.50 | $5.00",
     "gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50",
     "gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
-    "gpt-5.4 (<272K context length) | $2.50 | $15.00 | $0.25 | - | - | $5.00 | $22.50 | $0.50 | - | -"
+    "gpt-5.4 (<272K context length) | $2.50 | $15.00 | $0.25 | - | - | $5.00 | $22.50 | $0.50 | - | -",
+    "gpt-5.5 (<272K context length) | $5.00 | $30.00 | $0.50 | - | - | $10.00 | $45.00 | $1.00 | - | -",
+    "gpt-5.6-sol | $5.00 | $30.00 | $0.50 | $6.25 | $12.50 | $10.00 | $45.00 | $1.00 | $12.50 | $25.00",
+    "gpt-5.6-terra | $2.00 | $12.00 | $0.20 | $2.50 | $5.00 | $4.00 | $18.00 | $0.40 | $5.00 | $10.00",
+    "gpt-5.6-luna | $0.20 | $1.20 | $0.02 | $0.25 | $0.50 | $0.40 | $1.80 | $0.04 | $0.50 | $1.00"
   ],
   fast: [
     "gpt-6.3-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",
+    "gpt-6.2-sol | $4.00 | $20.00 | $0.20 | $5.00 | $10.00 | $8.00 | $30.00 | $0.40 | $10.00 | $20.00",
     "gpt-6.1-terra | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 | $4.00 | $15.00 | $0.20 | $5.00 | $10.00",
     "gpt-6-luna | $0.20 | $1.00 | $0.02 | $0.25 | $0.50 | $0.40 | $1.50 | $0.04 | $0.50 | $1.00",
     "gpt-6.2-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",
@@ -836,9 +914,26 @@ export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly
     "gpt-4.1 | $3.50 | $14.00 | $0.875",
     "gpt-4.1-mini | $0.70 | $2.80 | $0.175",
     "gpt-4o | $4.25 | $17.00 | $2.125",
-    "gpt-4o-mini | $0.25 | $1.00 | $0.125"
+    "gpt-4o-mini | $0.25 | $1.00 | $0.125",
+    "gpt-5.5 (<272K context length) | $12.50 | $75.00 | $1.25 | - | - | - | - | - | - | -",
+    "gpt-5.6-sol | $10.00 | $60.00 | $1.00 | $12.50 | $25.00 | $20.00 | $90.00 | $2.00 | $25.00 | $50.00",
+    "gpt-5.6-terra | $4.00 | $24.00 | $0.40 | $5.00 | $10.00 | $8.00 | $36.00 | $0.80 | $10.00 | $20.00",
+    "gpt-5.6-luna | $0.40 | $2.40 | $0.04 | $0.50 | $1.00 | $0.80 | $3.60 | $0.08 | $1.00 | $2.00"
   ]
 };
+
+/**
+ * Anthropic's "Fast mode pricing" table: model, input, output. From the pricing page's Markdown form (the same reading as
+ * Claude Fable 5.2's row above: its time and SHA-256), which adds: "Prompt caching multipliers and the data residency
+ * multiplier apply on top of fast mode prices", "across the full context window".
+ */
+export const ANTHROPIC_FAST_MODE_ROWS: readonly string[] = [
+  "| Claude Fable 5.2 | $16 USD / MTok | $80 USD / MTok |",
+  "| Claude Mythos 5.2 | $16 USD / MTok | $80 USD / MTok |",
+  "| Claude Opus 5.6 | $8 USD / MTok | $40 USD / MTok |",
+  "| Claude Opus 5.5 | $8 USD / MTok | $40 USD / MTok |",
+  "| Claude Opus 5 | $10 USD / MTok | $50 USD / MTok |"
+];
 
 /** What each OpenRouter model page prints for prompts from `min_prompt_tokens` on, in US dollars per token. */
 export const OPENROUTER_LONG_PROMPT_OVERRIDES: readonly { readonly model: string; readonly accessedAt: string; readonly sha256: string; readonly overrides: string }[] = [
@@ -851,5 +946,7 @@ export const OPENROUTER_LONG_PROMPT_OVERRIDES: readonly { readonly model: string
   { model: "openai/gpt-6-luna", accessedAt: "2026-12-23T03:07:35Z", sha256: "2b2573d25cf801137afcf21838d62915ef88163859de12dc215eaa2192b9456f",
     overrides: '[{"min_prompt_tokens":272000,"prompt":"0.0000002","completion":"0.00000075","input_cache_read":"0.00000002","input_cache_write":"0.00000025"}]' },
   { model: "openai/gpt-5.4", accessedAt: "2026-12-23T05:30:27Z", sha256: "9101fc4c44507c7db91dd2f540e31bc05847528b766c2ff9237ccfa2a6e47d6e",
-    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000005","completion":"0.0000225","input_cache_read":"0.0000005"}]' }
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000005","completion":"0.0000225","input_cache_read":"0.0000005"}]' },
+  { model: "openai/gpt-6.2-sol", accessedAt: "2026-12-23T16:15:33Z", sha256: "96113caa056032eba25a10e1b442d70a68faeee7adfa4fedb912f8d83ed9da86",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000004","completion":"0.000015","input_cache_read":"0.0000002","input_cache_write":"0.000005"}]' }
 ];

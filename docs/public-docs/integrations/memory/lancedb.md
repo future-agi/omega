@@ -193,7 +193,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-lancedb.ts:298-300`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-lancedb.ts:298-300`.
 
 </details>
 
@@ -330,7 +330,7 @@ Both come with the shared store options. This store is its own vector source, so
 
 <details><summary>Source</summary>
 
-The option type is `packages/memory/src/backends/memory-lancedb.ts:128-144`. `open`, the injected connection and the loader are `packages/memory/src/backends/memory-lancedb.ts:170-175` and `packages/memory/src/backends/memory-lancedb.ts:220-227`; `close` skips an injected connection at `packages/memory/src/backends/memory-lancedb.ts:526-531`. The prefix check is `packages/memory/src/backends/memory-lancedb.ts:150-155`. The error and its two reasons are `packages/memory/src/memory-optional-dependency.ts:69-106` and `packages/memory/src/memory-optional-dependency.ts:151-166`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-lancedb.ts:193-216`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The option type is `packages/memory/src/backends/memory-lancedb.ts:128-144`. `open`, the injected connection and the loader are `packages/memory/src/backends/memory-lancedb.ts:170-175` and `packages/memory/src/backends/memory-lancedb.ts:220-227`; `close` skips an injected connection at `packages/memory/src/backends/memory-lancedb.ts:526-531`. The prefix check is `packages/memory/src/backends/memory-lancedb.ts:150-155`. The error and its two reasons are `packages/memory/src/memory-optional-dependency.ts:69-106` and `packages/memory/src/memory-optional-dependency.ts:151-166`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-lancedb.ts:193-216`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

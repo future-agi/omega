@@ -116,6 +116,7 @@ export interface DockerSandboxBackendOptions {
 
 // @public
 interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyConfigBase {
+    readonly exhaustion?: "fail_closed" | "deliver_refuted";
     readonly isolationUnavailable: "abstain" | "block";
     // (undocumented)
     readonly mode: "executed_spec";
@@ -203,6 +204,7 @@ interface HarnessProfile {
         readonly maxBlocksPerCallSignature?: number;
         readonly maxBlocksPerRun?: number;
         readonly maxOutputTokens?: number;
+        readonly whenCheckFails?: "allow" | "refuse";
     };
     readonly rawStringToolResults?: boolean;
     readonly strictAllowedTools?: boolean;

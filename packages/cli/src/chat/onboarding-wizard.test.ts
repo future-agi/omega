@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { CONNECTOR_CATALOG, WITHDRAWN_CONNECTORS } from "./connector-recipes.gen
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
 import { WIZARD_STEP_COUNT } from "./tui/components/OnboardingWizard.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely } from "./config.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -57,18 +58,18 @@ describe("onboarding provider detection", () => {
     expect(connectConfiguredVendors({} as NodeJS.ProcessEnv, () => '{"credentials":{"groq":{}}}').has("groq")).toBe(true);
   });
 
-  it("advertises the Codex default (gpt-5.6-terra) for openai on the OAuth path, NOT the api-key default gpt-4o", () => {
+  it("advertises the Codex default (gpt-6-luna) for openai on the OAuth path, NOT the api-key default", () => {
     // The user-facing bug: the picker advertised openai's default as gpt-4o even after a Codex login,
     // and switchLiveModel passes that default EXPLICITLY → the ChatGPT-account backend rejects gpt-4o.
     const oauth = detectProviders({} as NodeJS.ProcessEnv, new Set(["openai"]), new Map([["openai", "oauth"]]));
     const openaiOauth = oauth.find((p) => p.vendor === "openai")!;
-    expect(openaiOauth.defaultModel).toBe("gpt-5.6-terra");
+    expect(openaiOauth.defaultModel).toBe("gpt-6-luna");
     expect(openaiOauth.authMode).toBe("oauth");
 
-    // An api-key openai credential keeps the standard gpt-4o default (the Codex default is oauth-only).
+    // An api-key openai credential keeps the standard default (the Codex default is oauth-only).
     const apiKey = detectProviders({ OPENAI_API_KEY: "sk-x" } as NodeJS.ProcessEnv, new Set());
     const openaiKey = apiKey.find((p) => p.vendor === "openai")!;
-    expect(openaiKey.defaultModel).toBe("gpt-4o");
+    expect(openaiKey.defaultModel).toBe("gpt-6.2-sol");
     expect(openaiKey.authMode).toBe("apiKey");
   });
 
@@ -136,17 +137,25 @@ describe("/getstarted wizard", () => {
 
     expect(out.text()).toContain("Getting started");
     expect(out.text()).toContain("✓");
-    expect(out.text()).toContain("/workflow · /delegate");
-    expect(out.text()).toContain("/review · /handoff");
-    expect(out.text()).toContain("/memory · /correct");
+    expect(out.text()).toContain("○ Run work with a team — /delegate · /background");
+    expect(out.text()).toContain("○ Finish and review the unit — /review");
+    expect(out.text()).toContain("○ Keep lessons for the next project — /remember");
     expect(out.text()).toContain("/getstarted skip");
+  });
+
+  it("the done step ticks the rows this chat has done", async () => {
+    const out = capture();
+    await runOnboarding({ ...base, io: out.io, json: false, getProgress: async () => ({ review: true }) }, "/getstarted ready");
+
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("✓ Finish and review the unit");
   });
 
   it("GATE: 'use <vendor>' PERSISTS the provider choice (execute-not-inspect)", async () => {
     const out = capture();
     const persist = vi.fn();
     await runOnboarding({ ...base, io: out.io, json: true, persist }, "/getstarted use anthropic");
-    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-opus-5-5");
+    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-opus-5-6");
     const parsed = JSON.parse(out.text().trim()) as { onboarding: { status: string; backend: string; persisted: boolean; setupCompleted: boolean } };
     expect(parsed.onboarding.status).toBe("provider-set");
     expect(parsed.onboarding.backend).toBe("anthropic");
@@ -296,6 +305,109 @@ describe("/getstarted wizard", () => {
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
+  });
+
+  describe("providers the user added", () => {
+    const withAdded = (extra: Record<string, string> = {}): { readonly env: NodeJS.ProcessEnv; readonly root: string } => {
+      const root = mkdtempSync(path.join(os.tmpdir(), "omega-onboarding-added-"));
+      const file = path.join(root, "providers.json");
+      writeFileSync(file, JSON.stringify({
+        providers: [{ id: "My-Proxy", label: "My proxy", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "MY_PROXY_KEY", defaultModel: "house-large", models: ["house-large", "house-small"] }],
+      }));
+      return { root, env: { OMEGA_HOME: path.join(root, "home"), OMEGA_PROVIDERS_FILE: file, ...extra } as NodeJS.ProcessEnv };
+    };
+
+    it("are listed and counted with the built-in ones", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      try {
+        const step = capture();
+        await runOnboarding({ ...base, env, io: step.io, json: false }, "/getstarted 3");
+        expect(step.text()).toMatch(/● My proxy\s+house-large\s+· ready/);
+        expect(step.text()).toContain(`(1/${CONNECT_VENDORS.length + 2} ready`);
+        const login = capture();
+        await runOnboarding({ ...base, env, io: login.io, json: false }, "/getstarted login");
+        expect(login.text()).toContain("1 provider ready");
+        const json = capture();
+        await runOnboarding({ ...base, env, io: json.io, json: true }, "/getstarted 3");
+        const parsed = JSON.parse(json.text().trim()) as { onboarding: { configuredCount: number; providers: { vendor: string }[] } };
+        expect(parsed.onboarding.configuredCount).toBe(1);
+        expect(parsed.onboarding.providers.map((provider) => provider.vendor)).toContain("My-Proxy");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("can be chosen by id, and an unknown id names them among the choices", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      try {
+        const persist = vi.fn();
+        const chosen = capture();
+        await runOnboarding({ ...base, env, io: chosen.io, json: false, persist }, "/getstarted use my-proxy");
+        expect(persist).toHaveBeenCalledWith("/repo", "My-Proxy", "house-large");
+        expect(chosen.text()).toContain("My proxy set as your provider");
+        const unknown = capture();
+        await runOnboarding({ ...base, env, io: unknown.io, json: false, persist }, "/getstarted use nope");
+        expect(unknown.text()).toContain("My-Proxy");
+        expect(persist).toHaveBeenCalledTimes(1);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("are chosen under a managed rule for their own id, not for the vendor it also names", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      const policy = path.join(root, "managed-settings.json");
+      setManagedSettingsSystemPathForTests(policy);
+      try {
+        const file = env.OMEGA_PROVIDERS_FILE!;
+        writeFileSync(file, readFileSync(file, "utf8").replace("My-Proxy", "claude"));
+        const persist = vi.fn();
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["anthropic/*"] } }));
+        const refused = capture();
+        await runOnboarding({ ...base, env, io: refused.io, json: false, persist }, "/getstarted use claude");
+        expect(refused.text()).toContain("not permitted by managed policy");
+        expect(persist).not.toHaveBeenCalled();
+        writeFileSync(policy, JSON.stringify({ models: { allowlist: ["claude/*"] } }));
+        await runOnboarding({ ...base, env, io: capture().io, json: false, persist }, "/getstarted use claude");
+        expect(persist).toHaveBeenCalledWith("/repo", "claude", "house-large");
+      } finally {
+        setManagedSettingsSystemPathForTests(undefined);
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("without a key say which variable to set", async () => {
+      const { env, root } = withAdded();
+      try {
+        const out = capture();
+        await runOnboarding({ ...base, env, io: out.io, json: false, persist: vi.fn() }, "/getstarted use my-proxy");
+        expect(out.text()).toContain("set MY_PROXY_KEY to your My proxy API key");
+        expect(out.text()).not.toContain("omega login");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("'use <provider> <model>' saves that model, not the provider's default", async () => {
+    const out = capture();
+    const persist = vi.fn();
+    await runOnboarding({ ...base, io: out.io, json: false, persist }, "/getstarted use OpenAI gpt-5.6-Terra");
+    expect(persist).toHaveBeenCalledWith("/repo", "openai", "gpt-5.6-Terra");
+    expect(out.text()).toContain(`This chat stays on ${base.currentModel}.`);
+    expect(out.text()).toContain("(model gpt-5.6-Terra)");
+  });
+
+  it("'use' with words it cannot place saves nothing and says so", async () => {
+    const persist = vi.fn();
+    const out = capture();
+    await runOnboarding({ ...base, io: out.io, json: false, persist }, "/getstarted use openai gpt-4o and groq");
+    expect(out.text()).toContain('nothing was saved: "and groq" is not part of the command');
+    expect(out.text()).toContain("/getstarted use <provider> [model]");
+    const json = capture();
+    await runOnboarding({ ...base, io: json.io, json: true, persist }, "/getstarted use openai gpt-4o and groq");
+    expect(JSON.parse(json.text().trim())).toMatchObject({ onboarding: { status: "usage", unexpected: "and groq" } });
+    expect(persist).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown provider without persisting", async () => {
@@ -632,6 +744,17 @@ describe("setupRecapModelLine (FR-05)", () => {
       .toBe("Groq credential found (saved in Omega), not in use — /model groq to use it.");
     expect(setupRecapModelLine([{ vendor: "ollama", label: "Ollama (local)", configured: true, via: "local" }], { keylessFallback: true }))
       .toBe("Ollama (local) is running, not in use — /model ollama to use it.");
+  });
+
+  it("a key the person said no to is named when they have no other, and never called ready", () => {
+    const refused = { ...openaiEnv, configured: false, via: "none" as const, keyRefused: true as const };
+    const ollama = { vendor: "ollama", label: "Ollama (local)", configured: true, via: "local" as const };
+    const line = "OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.";
+    expect(setupRecapModelLine([refused], { keylessFallback: true }, {})).toBe(line);
+    expect(setupRecapModelLine([ollama, refused], { keylessFallback: true }, {})).toBe(line);
+    expect(setupRecapModelLine([refused, groqEnv], { keylessFallback: true }, {}))
+      .toBe("Groq key found (GROQ_API_KEY), not in use — /model groq to use it.");
+    expect(setupRecapModelLine([refused, ollama], { vendor: "ollama", keylessFallback: false }, {})).toBe("Ollama (local) is ready.");
   });
 
   it("a bound model is ready, and nothing configured asks for a login", () => {

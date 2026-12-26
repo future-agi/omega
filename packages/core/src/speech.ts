@@ -214,7 +214,7 @@ const FORMAT_CONTENT_TYPES: Record<string, string> = {
 export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {
   const id = options.id ?? "openai-speech";
   const baseUrl = options.baseUrl.replace(/\/$/, "");
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = withAddressMaskedInErrors(notingSentHeaders(sameHostFetch(options.fetch ?? fetch, { what: "Hosted speech" })));
   const transcribeModel = options.transcribeModel ?? "whisper-1";
   const speechModel = options.speechModel ?? "gpt-4o-mini-tts";
   const defaultVoice = options.voice ?? "alloy";
@@ -249,7 +249,7 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
       if (!response.ok) {
         throw new Error(`Speech provider ${id} transcribe failed: ${response.status} ${await safeText(response)}`);
       }
-      const raw = (await response.json()) as { text?: unknown };
+      const raw = (await readModelJson(response)) as { text?: unknown };
       return { text: typeof raw.text === "string" ? raw.text : "", raw };
     },
 
@@ -267,7 +267,7 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
       const response = await fetchImpl(`${baseUrl}/audio/speech`, {
         method: "POST",
         headers: headers({ "content-type": "application/json" }),
-        body: JSON.stringify(body),
+        body: wellFormedJson(body),
         ...(input.signal !== undefined ? { signal: input.signal } : {})
       });
       if (!response.ok) {
@@ -292,7 +292,7 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
       const response = await fetchImpl(`${baseUrl}/audio/speech`, {
         method: "POST",
         headers: headers({ "content-type": "application/json" }),
-        body: JSON.stringify(body),
+        body: wellFormedJson(body),
         ...(input.signal !== undefined ? { signal: input.signal } : {})
       });
       if (!response.ok) {
@@ -1234,12 +1234,13 @@ function speechTranscribeInputForAudio(input: OmegaSpeechTranscribeStreamInput, 
 
 async function safeText(response: Response): Promise<string> {
   try {
-    return await response.text();
+    return sentHeadersMasked(response, await response.text());
   } catch {
     return "<unreadable>";
   }
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+import { notingSentHeaders, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
 
 /** The speech models OpenAI's own API stops serving on 2027-01-06 (https://developers.openai.com/api/docs/deprecations, read 2026-12-23). */
 const OPENAI_SPEECH_MODELS_ENDING = /^(?:tts-1|tts-1-hd|gpt-4o-mini-tts(?:-\d{4}-\d{2}-\d{2})?)$/;
@@ -1263,3 +1264,5 @@ function isOpenAiHost(baseUrl: string): boolean {
     return false;
   }
 }
+import { withAddressMaskedInErrors } from "./model-address-mask.js";
+import { wellFormedJson } from "./well-formed-json.js";

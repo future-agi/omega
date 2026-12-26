@@ -8,7 +8,10 @@ import path from "node:path";
 import { autoUpdateLockPath } from "./auto-update.js";
 import { runUpdateCommand, type InstallMethod } from "./update-command.js";
 import { npmRollbackLine } from "./registry-rollback.js";
+import { writeNpmInstall } from "./npm-install.test-helper.js";
 import type { PackageManagerSeams } from "./package-manager-update.js";
+import { npmPackageDir } from "./ready-copy.js";
+import { defaultProbeVersion } from "./staged-install.js";
 
 const PACKAGE = "futureagi-omega";
 const roots: string[] = [];
@@ -107,7 +110,10 @@ describe("registry install: omega update records what it will replace", () => {
 
   it("keeps the last five versions and does not repeat the newest", async () => {
     const f = fixture();
-    for (const version of ["1.0.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]) await run([], f, version);
+    for (const version of ["1.0.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]) {
+      writeFileSync(path.join(f.packageRoot, "package.json"), JSON.stringify({ name: PACKAGE, version })); // what is installed then
+      await run([], f, version);
+    }
     expect(history(f).entries.map((entry) => entry.version)).toEqual(["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]);
   });
 });
@@ -129,7 +135,7 @@ describe("registry install: omega update rollback", () => {
       [
         "omega update rollback — roll back to 1.0.0.",
         "  will run: npm i -g --prefix /usr/local futureagi-omega@1.0.0",
-        "  npm fills a new copy beside the installed one, which it replaces once it starts.",
+        "  npm fills a new copy beside the installed one, which is used once it starts.",
         "  dry run: add --yes to run it.",
         ""
       ].join("\n")
@@ -147,20 +153,96 @@ describe("registry install: omega update rollback", () => {
     expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0", installedBy: "npm" });
   });
 
-  it("names an omega that is still open after it put the earlier version back, and one it cannot see", async () => {
+  it("names an omega that is still open after it replaced the files, and one it cannot see", async () => {
     for (const [others, line] of [
       [[4242], "  ! another omega process runs from this install. Restart it afterwards.\n"],
       [undefined, "  ! omega cannot tell whether another omega runs from this install. If it does, restart it afterwards.\n"],
       [[], ""]
     ] as const) {
       const f = await updated();
-      const sessions = { otherInstallProcesses: () => others };
+      const sessions = { otherInstallProcesses: () => others, writable: () => false }; // so it goes to npm's place
       expect((await run(["rollback"], f, "2.0.0", {}, sessions)).text).not.toContain("another omega");
       expect((await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" }, sessions)).text).not.toContain("another omega");
       const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", {}, sessions);
       expect(code, text).toBe(0);
       expect(text.endsWith(`(omega --version confirms it).\n${line}`), text).toBe(true);
     }
+  });
+
+  it("with other windows open changes only what a new start runs, and going back needs no npm", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "registry-rollback-")));
+    roots.push(root);
+    const prefix = path.join(root, "prefix");
+    writeNpmInstall(prefix, "1.0.0", { packageName: PACKAGE });
+    const f: Fixture = { ...fixture(), prefix, packageRoot: npmPackageDir(prefix, PACKAGE) };
+    const open: PackageManagerSeams = {
+      otherInstallProcesses: () => [4242],
+      runStep: (step) => { if (step.tool === "npm") writeNpmInstall(step.prefix, "2.0.0", { packageName: PACKAGE }); return { status: 0 }; }
+    };
+    const starts = (): string | undefined => defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env);
+    const updated = await run([], f, "1.0.0", {}, open);
+    expect(updated.text).toContain("Open Omega windows keep working on the version they have. Type /restart in each one to move it.");
+    expect(starts()).toBe("2.0.0");
+    expect((await run(["rollback"], f, "2.0.0", {}, open)).text).toContain("it is still on this computer, so nothing is downloaded.");
+    const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" }, open);
+    expect(code, text).toBe(0);
+    expect(text).toContain("Type /restart in each one to move it.");
+    expect(existsSync(f.log)).toBe(false);
+    expect(starts()).toBe("1.0.0");
+    expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0" });
+  });
+
+  it("skips the version before it starts, so a background update in the same moment does not bring it back", async () => {
+    const f = await updated();
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => {
+      during = JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"));
+      return undefined;
+    };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(during).toMatchObject({ skippedVersion: "2.0.0" });
+  });
+
+  it("a second rollback keeps the newer version away: while it runs, when it is stopped, and after it", async () => {
+    const f = await updated();
+    const state = path.join(f.home, "update-check.json");
+    const skipped = (): unknown => (JSON.parse(readFileSync(state, "utf8")) as { skippedVersion?: unknown }).skippedVersion;
+    // 3.0.0 was rolled back to 2.0.0 before; now 2.0.0 is rolled back too.
+    writeFileSync(state, JSON.stringify({ lastCheck: 1, latestVersion: "3.0.0", updateAvailable: true, skippedVersion: "3.0.0", installedBy: "npm" }));
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => { during = skipped(); return undefined; }; // a stop here leaves the file as it is
+    expect((await run(["rollback", "--yes"], f, "2.0.0", { FAKE_OMEGA_VERSION: "0.9.0" }, { publishedSize })).code).toBe(1);
+    expect(during).toBe("3.0.0");
+    expect(skipped()).toBe("3.0.0");
+    expect(readFileSync(state, "utf8")).not.toContain("alsoSkipped"); // 2.0.0 was not left
+    expect((await run(["rollback", "--yes"], f, "2.0.0")).code).toBe(0);
+    // Both stay away, also when 3.0.0 is withdrawn and the registry's `latest` goes back to 2.0.0.
+    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ lastCheck: 1, skippedVersion: "3.0.0", alsoSkipped: ["2.0.0"], latestVersion: "3.0.0" });
+  });
+
+  it("skips the version again after it, when another rollback of the same moment took the skip back meanwhile", async () => {
+    const f = await updated();
+    const state = path.join(f.home, "update-check.json");
+    // The other rollback wrote the skip first, was then refused by the lock, and puts back the file it had found.
+    writeFileSync(state, JSON.stringify({ lastCheck: 1, skippedVersion: "2.0.0", installedBy: "npm" }));
+    const publishedSize = async (): Promise<undefined> => { writeFileSync(state, JSON.stringify({ lastCheck: 1, installedBy: "npm" })); return undefined; };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "2.0.0", latestVersion: "2.0.0" });
+  });
+
+  it("an older skipped version does not stop a rollback from skipping the version it leaves, at once", async () => {
+    const f = await updated();
+    writeFileSync(path.join(f.home, "update-check.json"), JSON.stringify({ lastCheck: 1, skippedVersion: "1.5.0", installedBy: "npm" }));
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => { during = JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8")); return undefined; };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(during).toMatchObject({ skippedVersion: "2.0.0" });
+  });
+
+  it("a rollback that did not happen does not skip the version", async () => {
+    const f = await updated();
+    await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" });
+    expect(readFileSync(path.join(f.home, "update-check.json"), "utf8")).not.toContain("skippedVersion");
   });
 
   it("refuses when the recorded prefix is not the prefix that owns this install", async () => {
@@ -360,7 +442,7 @@ describe("registry install: a history entry omega did not write is refused when 
 describe("npmRollbackLine on Windows", () => {
   it("leaves a plain Windows prefix bare and never single-quotes (cmd.exe has no single quotes)", () => {
     const entry = { packageName: "@omega/cli", version: "1.2.3", prefix: "C:\\Users\\dev\\AppData\\Roaming\\npm", recordedAt: 0 };
-    expect(npmRollbackLine(entry, "win32")).toBe("npm i -g --prefix C:\\Users\\dev\\AppData\\Roaming\\npm @omega/cli@1.2.3");
-    expect(npmRollbackLine({ ...entry, prefix: "C:\\Program Files\\npm" }, "win32")).toBe('npm i -g --prefix "C:\\Program Files\\npm" @omega/cli@1.2.3');
+    expect(npmRollbackLine(entry, "win32")).toBe("npm.cmd i -g --prefix C:\\Users\\dev\\AppData\\Roaming\\npm @omega/cli@1.2.3");
+    expect(npmRollbackLine({ ...entry, prefix: "C:\\Program Files\\npm" }, "win32")).toBe('npm.cmd i -g --prefix "C:\\Program Files\\npm" @omega/cli@1.2.3');
   });
 });

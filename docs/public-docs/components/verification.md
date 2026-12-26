@@ -73,7 +73,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalSandbox, createProviderFromModel, runExecutedRealityGate } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "reality-gate-"));
   writeFileSync(join(root, "invoice.json"), JSON.stringify({ lines: [40, 2.5], total: 45 }));
   const sandbox = new LocalSandbox({ mode: "local", root }); // (1)
@@ -199,7 +199,7 @@ A reply that only hands back the prompt, as a stub's does, is not a verdict: the
 
 <details><summary>Source</summary>
 
-The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-574`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones with the first user message in place of the oldest when it falls outside them, and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:4-8`, `packages/core/src/runtime-adversarial-evidence.ts:61-90`), plus the tool calls (`packages/core/src/runtime.ts:3314-3349`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
+The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-579`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones with the first user message in place of the oldest when it falls outside them, and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:4-8`, `packages/core/src/runtime-adversarial-evidence.ts:61-90`), plus the tool calls (`packages/core/src/runtime.ts:3309-3344`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
 
 </details>
 
@@ -770,7 +770,7 @@ charge_card fails fail_fast; search_orders fails forgiving
 
 <details><summary>Source</summary>
 
-The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3317-3335`) and sets `mutating` (`packages/core/src/runtime.ts:8874-8877`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
+The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3312-3330`) and sets `mutating` (`packages/core/src/runtime.ts:8936-8939`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
 
 </details>
 
@@ -792,7 +792,7 @@ Each node keeps its status, evidence and certificate kind, and an `adversarialVe
 
 - **`runExecutedRealityGate` does not throw.** A model or port error, an empty script, a missing verdict line, a verdict on stderr, a timeout, or `PASS` with a non-zero exit returns `insufficient`, with the reason in `evidence`.
 - **In a tree, `insufficient` does not pass.** The node splits, or is abandoned at the depth limit ([Society](../orchestration/society.md)).
-- **The model skeptic fails open by default:** a throwing `generate` accepts the answer as `abstained` unless `onError: "block"`. Exhausted repairs return it `refuted` (`abstained` if not judged); `exhaustion: "fail_closed"` throws `AdversarialVerificationExhaustedError`.
+- **The model skeptic fails open by default:** a throwing `generate` accepts the answer as `abstained` unless `onError: "block"`. Exhausted repairs return it `refuted`, a missing verdict `abstained`; `exhaustion: "fail_closed"` throws `AdversarialVerificationExhaustedError`.
 - **`createExecutedAdversarialVerifier`** fails open by default, as `abstained`, but refuses when a copy cannot be opened or removed; missing dependencies abstain only with `isolationUnavailable: "abstain"`.
 - **`heldOutGate` fails closed:** a reference that cannot load gives `failure: "missing"`, a scorer that throws `failure: "error"`.
 - **`verifyAcceptance`** counts a constraint that throws as a violation. **`createTreeCertifier`** treats a thrown primary as `insufficient`, but a `structuredVerify` that throws rejects the call. It checks `deadlineMs` before each primary call, not before the fallback.

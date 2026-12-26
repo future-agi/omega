@@ -12,6 +12,7 @@
  * `registry.register(docGenerator)`; the doc lane owns no registry/daemon/index edits.
  */
 
+import { readFacts } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { exportDoc, type DocExportDeps } from "./export.js";
 import { generateDocSpec } from "./spec.js";
@@ -30,7 +31,8 @@ export function docInputFromOptions(prompt: string, options?: Record<string, unk
     ...(docType !== undefined ? { docType } : {}),
     ...(tone !== undefined ? { tone } : {}),
     ...(audience !== undefined ? { audience } : {}),
-    ...(sections !== undefined ? { sections } : {})
+    ...(sections !== undefined ? { sections } : {}),
+    ...readFacts(opts)
   };
 }
 

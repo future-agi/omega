@@ -33,9 +33,9 @@ export const SANDBOX_REFUSED_BEFORE_PROMPT =
 /**
  * The model-facing reason for a confirmation that came back "no". `subject` names the action
  * ("the edit to a.ts", "this high-risk command (recursive_force_remove)"); `legacy` is the gate's
- * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it.
+ * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it, or the way out given here; `startsPowerShell`: the same for a command that starts PowerShell, or another way out for a script, given here.
  */
-export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false): string {
+export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected: boolean | string = false, startsPowerShell: boolean | string = false): string {
   switch (cause) {
     case "denied":
       return `Declined: ${APPROVAL_CHOSE_DENY_MARK} on the approval prompt for ${subject}.${scriptDeniedNextStep(subject)}`;
@@ -47,7 +47,9 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
       const recovery = /^the orchestration script(?: \(sha256 [a-f0-9]{12}\))?$/u.test(subject)
         ? "Rerun the same omega chat command (for example, `omega chat --orchestration-scripts`)"
         : "Rerun `omega chat`";
-      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
+      // First on its line: the chat shows about 100 characters of it.
+      const script = typeof startsPowerShell === "string" ? `${startsPowerShell} ` : startsPowerShell ? "In a script, PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call. " : "";
+      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${script}${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${typeof namesProtected === "string" ? ` ${namesProtected}.` : namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
     }
     default:
       return legacy;
@@ -84,3 +86,19 @@ function scriptDeniedNextStep(subject: string): string {
 export function withoutScriptDeniedNextStep(reason: string): string {
   return reason.endsWith(ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP) ? reason.slice(0, -ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP.length) : reason;
 }
+
+/**
+ * Opens the reason of a tool call a workspace PreToolUse hook refused. The hook's own words alone did not say that
+ * a hook was the cause, so the model and the reader both took a block for a broken tool.
+ */
+export const HOOK_REFUSAL_PREFIX = "Blocked by a PreToolUse hook in .omega/hooks.json";
+
+/** {@link HOOK_REFUSAL_PREFIX} for a hook the managed settings define: it runs in every folder, with or without a hooks file. */
+export const MANAGED_HOOK_REFUSAL_PREFIX = "Blocked by a PreToolUse hook in the managed settings of this computer";
+
+/** On the card of a tool call that a trusted folder could remember: why it offers only "once", and the way to more. */
+export const ASKED_FOR_LACK_OF_TRUST = "this folder is not trusted, so Omega asks each time; /trust changes that";
+
+/** For a call nobody could be asked about, when a saved answer covers it but the folder is not trusted. */
+export const SAVED_ANSWER_NEEDS_TRUST =
+  "Saved answers need a trusted folder: run `omega permissions trust-directory trusted` in it once, at a terminal, then run this again.";

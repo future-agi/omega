@@ -5,14 +5,14 @@
     "docs/public-docs/how-to/models/get-typed-json.md": {
       "packages/core/src/framework.ts:2216-2282": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "1e80bd4858fd" }],
       "packages/core/src/framework.ts:2311-2340": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
-      "packages/core/src/framework.ts:3480-3507": [{ "text": "", "sha": "f58a5067f38e" }],
-      "packages/core/src/framework.ts:3536-3549": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
+      "packages/core/src/framework.ts:3490-3517": [{ "text": "/**", "sha": "20af5b0070c1" }],
+      "packages/core/src/framework.ts:3546-3559": [{ "text": "/**", "sha": "51d40418bea9" }],
       "packages/core/src/framework.ts:5272-5306": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
-      "packages/core/src/framework.ts:5308-5358": [{ "text": "}", "sha": "25d81d598383" }],
+      "packages/core/src/framework.ts:5337-5387": [{ "text": "function schemaFromShorthand(value: OmegaJsonSchemaShorthand): JsonObject {", "sha": "8561ff18bd2e" }],
       "packages/core/src/framework.ts:5438-5475": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
       "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
       "packages/core/src/framework.ts:7925-7938": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
-      "packages/core/src/runtime.ts:908-943": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
+      "packages/core/src/runtime.ts:877-912": [{ "text": "return undefined;", "sha": "d0461bf9e03e" }]
     }
   }
 }

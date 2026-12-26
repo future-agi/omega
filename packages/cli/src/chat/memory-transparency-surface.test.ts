@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { InMemoryMemoryStore, type MemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
+import type { ChatMemoryPolicy } from "./config.js";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -57,6 +58,7 @@ function memorySurface(input: {
   readonly memory?: MemoryStore;
   readonly json?: boolean;
   readonly color?: boolean;
+  readonly memoryPolicy?: ChatMemoryPolicy;
   readonly lastWorkflowReceipt?: ChatWorkflowTurnReceipt;
 } = {}) {
   const out = capture();
@@ -68,6 +70,7 @@ function memorySurface(input: {
       projectId: PROJECT_ID,
       sessionId: SESSION_ID,
       agentId: AGENT_ID,
+      ...(input.memoryPolicy !== undefined ? { memoryPolicy: input.memoryPolicy } : {}),
       json: input.json ?? false,
       io: { stdout: out.stdout, env, ...(input.color !== undefined ? { color: input.color } : {}) },
       ...(input.lastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: () => input.lastWorkflowReceipt } : {})
@@ -208,6 +211,21 @@ describe("memory transparency chat surface", () => {
       "/recall",
       "/forget"
     ]));
+  });
+
+  it("shows the active recall policy through /memory policy", async () => {
+    const surface = memorySurface({
+      json: true,
+      memoryPolicy: { scopes: ["workspace"], kinds: ["semantic", "preference"] }
+    });
+
+    expect(await surface.registry.dispatch("/memory policy --json", undefined)).toBe(true);
+    const json = parseJsonOutput(surface.out) as { command: string; policy: { scopes: string[]; kinds: string[] }; configured: boolean };
+    expect(json).toMatchObject({
+      command: "memory-policy",
+      configured: true,
+      policy: { scopes: ["workspace"], kinds: ["semantic", "preference"] }
+    });
   });
 
   it("adds release status metadata to /memory --json without probing optional memory APIs", async () => {
@@ -1307,6 +1325,15 @@ describe("memory transparency chat surface", () => {
     expect(await surface.registry.dispatch("/remember keep this", undefined)).toBe(true);
     expect(surface.out.text()).toContain("Not stored");
     expect(surface.out.text()).toContain("memory store rejected the write");
+  });
+
+  it("says that the folder refuses the write, and not to try again, when Omega may not write there", async () => {
+    const message = "EPERM: operation not permitted, open 'C:\\p\\.omega\\chat-memory.json.selection-dispatch.lock.0000.tmp'";
+    const memory = { async put(): Promise<never> { throw Object.assign(new Error(message), { code: "EPERM" }); } } as unknown as MemoryStore;
+    const surface = memorySurface({ memory });
+    expect(await surface.registry.dispatch("/remember keep this", undefined)).toBe(true);
+    expect(surface.out.text()).toContain("Not stored: Omega may not write in the folder of this memory file, so nothing was saved or erased. Give your account the right to write there.\n");
+    expect(surface.out.text()).not.toContain("Try again");
   });
 
   it("explains when /remember rejects instruction-shaped content", async () => {

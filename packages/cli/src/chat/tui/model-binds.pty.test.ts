@@ -282,7 +282,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       const key = ["tg", "pty", "0000", "test"].join("");
       await session.type(key);
       await session.send(ENTER);
-      const switched = await session.until(`✓ model → ${model!}`, 60_000);
+      const switched = await session.until(`✓ model → together/${model!}`, 60_000);
       expect(switched).toContain(`✓ together API key saved. Switching to ${model!}…`);
       expect(switched).not.toContain(key);
       expect(switched).not.toContain("Echo:");
@@ -315,7 +315,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await session.until("Ollama (local) — pick a model");
       expect(await session.viewport()).toContain(`1. ${LOCAL_MODEL}`);
       await session.send(ENTER);
-      const bound = await session.until(`✓ model → ${LOCAL_MODEL}`, 60_000);
+      const bound = await session.until(`✓ model → ollama/${LOCAL_MODEL}`, 60_000);
       expect(bound).not.toContain("is not configured");
 
       await session.type("hello there");
@@ -344,7 +344,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     } finally {
       expect(await setup.close(true)).toBe(0);
     }
-    expect(JSON.parse(readFileSync(path.join(machine.omegaHome, "config.json"), "utf8"))).toEqual({ backend: "ollama", model: LOCAL_MODEL });
+    expect(JSON.parse(readFileSync(path.join(machine.omegaHome, "config.json"), "utf8"))).toEqual({ _configVersion: 1, backend: "ollama", model: LOCAL_MODEL });
     expect(existsSync(path.join(machine.omegaHome, "connect.json"))).toBe(false);
 
     // The next plain `omega chat` (the first-run chooser still opens): the status line already names the model,
@@ -390,7 +390,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     const session = await chatAtComposer(machine, cols, rows);
     try {
       await submitSlash(session, "/model ollama");
-      await session.until(`✓ model → ${LOCAL_MODEL}`, 60_000);
+      await session.until(`✓ model → ollama/${LOCAL_MODEL}`, 60_000);
       expect(seen).toContain("GET /api/tags");
       await submitSlash(session, "/model together");
       await session.until("Together AI needs an API key");
@@ -405,13 +405,17 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     }
   }, 600_000);
 
-  it("s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it", async () => {
+  it("s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply says how to connect", async () => {
     // Not secret-shaped: a test value, built from parts.
     const value = ["sk", "dummy", "not", "a", "real", "key", "0000"].join("-");
     const machine = freshMachine({ OPENAI_API_KEY: value });
     const session = new TerminalSession(machine, ["chat", "--trust-directory", "reduced"], 80, 24);
     try {
-      await session.until("how do you want to start?", 240_000);
+      // Before the start card the chat asks about the key it found; Esc says no to it.
+      await session.until("Enter yes, Esc no", 240_000);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await session.send(ESC, 1000);
+      await session.until("how do you want to start?", 60_000);
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await session.send(ESC, 1000);
       const recap = await session.until("not in use — /model openai to use it.");
@@ -419,8 +423,10 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       expect(recap).not.toContain("OpenAI is ready.");
       await session.type("hi");
       await session.send(ENTER);
-      const reply = await session.until("Found OPENAI_API_KEY in the environment", 60_000);
-      expect(reply).toContain("omega chat --backend openai");
+      // The message is kept, and the ways to connect a model open right below it.
+      const reply = await session.until("your message is kept", 60_000);
+      expect(reply).toMatch(/\/login, \/model\); your message is sent as soon as a model is\s+connected/);
+      await session.until("log in / add a provider", 60_000);
       expect(reply).not.toContain(value);
     } finally {
       await session.close();

@@ -1,4 +1,4 @@
-// "No tracing projects yet: create one" beside a project choice is a link to the Projects page for a caller who may create projects. For a
+// "No tracing projects yet: create one" beside the chat's project choice is a link to the Projects page for a caller who may create projects. For a
 // caller whose list refuses creating projects it is not a live link: the words say there are none, and the reason sits on its own
 // line in the one refused style (caller-may.ts, RefusedNote).
 import { renderToStaticMarkup } from "react-dom/server";
@@ -22,9 +22,20 @@ afterEach(() => { host?.unmount(); host = undefined; vi.restoreAllMocks(); });
 const turns = async () => { for (let turn = 0; turn < 4; turn++) { await new Promise((resolve) => setTimeout(resolve, 0)); await host!.settle(); } };
 
 describe("no projects yet, for a caller who may not create one", () => {
+  // A workflow page's choice beside Run stays one control: the empty Projects page says how to make a project.
+  it("a run's project choice is only the choice, whatever the caller may do", async () => {
+    for (may of [[], ["projects:create"]]) {
+      host = new ActionHost(() => <ProjectChoice value="" onChange={vi.fn()} />);
+      await turns();
+      const html = renderToStaticMarkup(host.tree);
+      expect(html).toContain('title="No tracing projects yet. The Projects page makes one."');
+      expect(html).not.toMatch(/<a |refused-note/);
+      host.unmount(); host = undefined;
+    }
+  });
+
   for (const [name, render, testId] of [
-    ["the chat bar's project choice", () => <ChatProject value="" onChange={vi.fn()} />, "chat-project-create"],
-    ["a run's project choice", () => <ProjectChoice value="" onChange={vi.fn()} />, "project-choice-create"]
+    ["the chat bar's project choice", () => <ChatProject value="" onChange={vi.fn()} />, "chat-project-create"]
   ] as const) {
     it(`${name} says so with the reason instead of a live create link`, async () => {
       may = [];

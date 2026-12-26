@@ -40,6 +40,7 @@
  *   `resumeReplaySafe: false`, the journal is NOT threaded into `runtime.run`, and resume stays a
  *   tested-but-dormant path — no live receipt ever claims a resume that did not happen.
  */
+import { isTransientModelError, modelErrorHttpStatus, modelStreamStalledEnvelopeOf } from "@omega/core";
 import type {
   OmegaDurableTaskJournalStore,
   OmegaDurableTaskJournalStatus
@@ -82,7 +83,7 @@ function errorText(error: unknown): string {
     .map((key) => error instanceof Error ? ownField(error, key) : undefined)
     .map((value) => typeof value === "number" || typeof value === "string" ? String(value) : "")
     .join(" ");
-  return `${error instanceof Error ? error.message : String(error)} ${statusText}`;
+  return `${withoutStreamCounts(error instanceof Error ? error.message : String(error))} ${statusText}`;
 }
 
 /**
@@ -275,7 +276,7 @@ export function isLocalChatProvider(option: TuiModelOption | undefined): boolean
 
 /** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
 export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
+  return envFlag(env, "OMEGA_OFFLINE") || localOnlyEnabled(env);
 }
 
 export function remoteFailoverAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -294,10 +295,13 @@ export interface FailoverPolicyInput {
 export function remoteChatRouteBlockReason(input: {
   readonly option?: TuiModelOption;
   readonly env?: NodeJS.ProcessEnv;
+  /** The address a person set for this route: a vendor's client may be set to a server on this machine. */
+  readonly address?: string | undefined;
 }): string | undefined {
   // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
-  if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
+  if (!localOnlyEnabled(input.env ?? process.env)) return undefined;
   if (isLocalChatProvider(input.option)) return undefined;
+  if (input.address !== undefined && isLocalModelBaseUrl(input.address)) return undefined;
   return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 }
 
@@ -322,7 +326,7 @@ function failoverCandidateAllowed(
     || isLocalChatProvider(option);
 }
 
-/** The next configured alternate that cannot violate local-only or managed-provider policy. */
+/** The next configured alternate that cannot violate local-only or managed-provider policy, never one whose key may be for another service. */
 export function pickFailoverProvider(
   input: PickFailoverProviderInput & FailoverPolicyInput & {
     readonly currentOption?: TuiModelOption;
@@ -331,7 +335,8 @@ export function pickFailoverProvider(
 ): TuiModelOption | undefined {
   const tried = new Set([...input.tried].map((vendor) => vendor.trim().toLowerCase()));
   return input.options.find(
-    (option) => failoverCandidateAllowed(input, option)
+    (option) => usableUnasked(option)
+      && failoverCandidateAllowed(input, option)
       && !tried.has(option.vendor.trim().toLowerCase())
       && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );
@@ -597,7 +602,7 @@ import {
   isSafetyRefusalError,
   isStreamStallError,
   isUsageLimitError,
-} from "./auth-error-hint.js";
+} from "./auth-error-hint.js"; import { withoutStreamCounts } from "./stream-counts.js";
 
 /** What to type to put the chat back on `vendor`'s `model`: `/model` reads a vendor id, then a model id. */
 export function modelSwitchCommand(vendor: string, model: string): string {
@@ -616,3 +621,33 @@ export function paidRouteCardDetail(target: string, switchBack: string): string 
 function paidRouteStays(target: string, switchBack: string): string {
   return `every later message also goes to ${target}, which may charge for it; type ${switchBack} to go back to the subscription`;
 }
+
+/**
+ * The error a failed model call is judged by when the chat chooses between ending the turn and asking another vendor.
+ *
+ * A vendor that limits the rate, is overloaded or answers with a server error is asked again first. `said` is that
+ * earlier error of the same call. If the call then ends in another way (the vendor goes silent, the connection drops, a
+ * refusal for another reason), the vendor's trouble is still the reason, and another vendor may answer. An error that is
+ * not the vendor's, such as a spend limit, stays what it is.
+ */
+export function vendorTroubleOf(error: unknown, said: unknown): unknown {
+  if (said === undefined || isVendorBrownout(error) || isModelFamilyFailure(error)) return error;
+  const ofVendor = modelStreamStalledEnvelopeOf(error) !== undefined
+    || isTransientModelError(error)
+    || modelErrorHttpStatus(error) !== undefined;
+  return ofVendor ? said : error;
+}
+
+/**
+ * Whether Omega may move a chat to `option` by itself. A key found only under a name that other services use too
+ * (`GOOGLE_API_KEY`) may not be for this provider, so only a provider the person `chose` is used with it.
+ */
+export function usableUnasked(
+  option: Pick<TuiModelOption, "vendor" | "configured" | "sharedKey">,
+  chose: readonly (string | undefined)[] = [],
+): boolean {
+  return option.configured && (option.sharedKey !== true || chose.includes(option.vendor));
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isLocalModelBaseUrl, localOnlyEnabled } from "../local-only-rule.js";

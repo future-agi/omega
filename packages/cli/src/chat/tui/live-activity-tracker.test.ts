@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatTurnSettle, TURN_LIMIT_NOTICE } from "./live-activity.js";
 import { createLiveActivityTracker, SETTLE_REPORT_MIN_MS } from "./live-activity-tracker.js";
 
 const T0 = 1_700_000_000_000;
@@ -55,6 +56,21 @@ describe("live activity tracker", () => {
     expect(t.status({ busy: false, statusLabel: "interrupted" }, T0 + 9_000)).toMatchObject({
       outcome: "interrupted",
       elapsedMs: 9_000,
+    });
+  });
+
+  it("settles as stopped at the turn limit, and only for the turn that hit it", () => {
+    const t = createLiveActivityTracker(T0);
+    t.status({ busy: true, statusLabel: "thinking" }, T0);
+    t.tool({ id: "a", state: "running" }, T0 + 10);
+    t.message("system", TURN_LIMIT_NOTICE, T0 + 20);
+    const limited = t.status({ busy: false, statusLabel: "ready" }, T0 + 18_000);
+    expect(limited).toMatchObject({ outcome: "interrupted", reason: "turn limit" });
+    expect(formatTurnSettle(limited!)).toBe("■ stopped at the turn limit after 18s");
+    t.status({ busy: true, statusLabel: "thinking" }, T0 + 20_000);
+    t.delta("done", T0 + 21_000);
+    expect(t.status({ busy: false, statusLabel: "ready" }, T0 + 22_000)).toMatchObject({
+      outcome: "done",
     });
   });
 
@@ -135,6 +151,24 @@ describe("live activity tracker", () => {
     expect(
       quick.status({ busy: false, statusLabel: "ready" }, T0 + 10_000 + SETTLE_REPORT_MIN_MS),
     ).toMatchObject({ outcome: "done" });
+  });
+
+  it("a `!` command says how it ended, however quick it was", () => {
+    const t = createLiveActivityTracker(T0);
+    const command = (commandEnd: string, took: number) => {
+      t.status({ busy: true, statusLabel: "shell: make" }, T0);
+      const settle = t.status({ busy: false, statusLabel: "ready", commandEnd }, T0 + took);
+      return settle === undefined ? undefined : formatTurnSettle(settle);
+    };
+    expect(command("ok", 3_000)).toBe("✓ done in 3s");
+    expect(command("ok", 100)).toBeUndefined();
+    expect(command("exit 7", 3_000)).toBe("✗ failed after 3s — exit 7");
+    expect(command("failed", 3_000)).toBe("✗ failed after 3s");
+    expect(command("did not run", 100)).toBe("✗ did not run");
+    // The failure on screen would look like the end of this one.
+    expect(command("ok", 100)).toBe("✓ done in 0s");
+    expect(command("ok", 100)).toBeUndefined();
+    expect(command("stopped", 3_000)).toBe("■ interrupted after 3s");
   });
 
   it("remembers when each running tool started, for the slow-tool note", () => {

@@ -8,7 +8,7 @@ import { CHAT_SPEND_CAP_HOST_COMMAND } from "../chat/spend-cap-guard.js";
  * What was wrong. The chat launch allowlist (`tui-routing.ts`) accepted these flags because the
  * benchmark harness forwarded "the same launch args" to every lane, but no `omega chat` code reads any
  * of them: only `runCodeWorkerChatRuntime` (`code-worker-chat-runtime.ts`), which `omega code-worker`
- * alone calls. `omega chat --tool-timeout-ms 5000` or `--no-command-approval` therefore started and ran
+ * alone calls. `omega chat --max-stdout-chars 4000` or `--no-command-approval` therefore started and ran
  * exactly as without the flag, and said nothing. The harness's own `omega chat` runs pass none of them
  * (its terminal-bench bridges call `omega code-worker chat`, and `live-batch-readiness.mjs` turns
  * `--model-retries` into chat's `--max-retries`).
@@ -16,7 +16,7 @@ import { CHAT_SPEND_CAP_HOST_COMMAND } from "../chat/spend-cap-guard.js";
 
 /** Value flags only `omega code-worker chat` reads. */
 export const CHAT_CODE_WORKER_ONLY_VALUE_FLAGS: readonly string[] = [
-  "--model-retries", "--tool-timeout-ms", "--max-stdout-chars", "--max-stderr-chars",
+  "--model-retries", "--max-stdout-chars", "--max-stderr-chars",
   "--context-compact-fraction", "--context-compaction-input-chars", "--context-compaction-keep-recent",
   "--context-engage-min-tokens", "--context-max-fresh-starts", "--context-stall-turns",
   "--context-stuck-repeats", "--context-window-max",
@@ -86,5 +86,14 @@ export function chatLaunchFlagRedirect(flag: string): string | undefined {
   if (CHAT_TUI_HARNESS_VALUE_FLAGS.includes(flag)) {
     return `${flag} is a TUI simulation harness input: omega chat accepts it only with ${CHAT_TUI_SIM_ENV}=1 set, as the harness does.`;
   }
-  return undefined;
+  return OTHER_CHAT_FLAG_FOR[flag];
 }
+
+/** Flags people bring from other command-line chats, and how omega chat takes the same thing. */
+const OTHER_CHAT_FLAG_FOR: Readonly<Record<string, string>> = {
+  "--print": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--prompt": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--message": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--resume": "--continue opens the most recent session again, --session <id> a certain one.",
+  "--base-url": "Set OMEGA_MODEL_BASE_URL to the address of an OpenAI-compatible server and start with --backend gateway --model <id>.",
+};

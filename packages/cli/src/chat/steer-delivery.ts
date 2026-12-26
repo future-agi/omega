@@ -220,7 +220,7 @@ const TURN_STEER_NOTE =
 
 /** Fold a whole-turn steer into the model's transcript at a tool boundary. */
 export function frameTurnSteer(text: string): string {
-  return [`[steering] ${TURN_STEER_NOTE}`, "", text.trim()].join("\n");
+  return [TURN_STEER_START, "", text.trim()].join("\n");
 }
 
 /** Fold a society-member steer, naming the addressed role so the society routes it. */
@@ -232,6 +232,22 @@ export function frameSocietySteer(role: string, text: string): string {
     "",
     text.trim(),
   ].join("\n");
+}
+
+const TURN_STEER_START = `[steering] ${TURN_STEER_NOTE}`;
+const SOCIETY_STEER_START = /^\[steering → [^\n]*\] The user is redirecting the "/u;
+
+/**
+ * True for a message sent into a running turn (`frameTurnSteer`, `frameSocietySteer`): it belongs to that turn's
+ * question. The message sent after an interrupt (chat-steering.ts) starts with `[steering]` too, but opens a turn.
+ */
+export function isSteerIntoRunningTurn(text: string): boolean {
+  return text.startsWith(TURN_STEER_START) || SOCIETY_STEER_START.test(text);
+}
+
+/** The user's own words of a message sent into a running turn, without the lines Omega puts before them for the model. */
+export function steerWithoutFrame(text: string): string {
+  return isSteerIntoRunningTurn(text) ? text.slice(text.indexOf("\n\n") + 2) : text;
 }
 
 /**

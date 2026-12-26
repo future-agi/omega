@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +78,7 @@ describe("bundleProject", () => {
     const out = path.join(dir, "out");
     await mkdir(out);
     execFileSync("tar", ["-xzf", archive, "-C", out]);
-    expect(execFileSync("cat", [path.join(out, "entries", "greet.ts")], { encoding: "utf8" })).toContain("Hello, ");
+    expect(await readFile(path.join(out, "entries", "greet.ts"), "utf8")).toContain("Hello, ");
   });
 
   it("does not carry private host modes into the project image's ADD archive", async () => {
@@ -266,7 +266,8 @@ describe("bundleProject and the langgraph.json env file", () => {
 
     const fakeKey = ["sk-proj-", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("");
     await writeFile(path.join(root, "entries", "fixture.ts"), `export const k = "${fakeKey}";\n`);
-    expect(() => bundleProject(root)).toThrow(BundleError);
+    expect(() => bundleProject(root)).toThrow(new BundleError(
+      "Refusing to bundle entries/fixture.ts: it appears to contain an API key. Remove the secret from project files and pass it with --secret NAME or --env-file instead."));
     const allowed = bundleProject(root, { allowSecretFiles: ["entries/fixture.ts"] });
     const allowedPaths = readTar(gunzipSync(allowed.archive)).map((file) => file.path);
     expect(allowedPaths).toContain("entries/fixture.ts");

@@ -21,8 +21,8 @@ import { recordedRevisionDigest, REVISION_DIGEST_ENV, revisionCodeDigest } from 
 import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryList } from "@omega/studio-protocol";
 import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
-  mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
-import { bundleProject, type ProjectBundle } from "./bundle.js";
+  mintRevisionControlCredential, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
+import { bundledLine, bundleProject, type ProjectBundle } from "./bundle.js";
 import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./docker-runner.js";
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
 import { CONTAINER_STOP_TIMEOUT_S, MANAGED_REVISION_RUNTIME_CONTRACT, projectServeCommand, SERVE_CONTAINER_PORT, serveGraceMsFor } from "./dockerfile.js";
@@ -257,7 +257,7 @@ export interface LocalDockerDeployOptions {
   /** The host port on 127.0.0.1 (default: the deployment's port, else a free one). */
   readonly port?: number;
   /** Plain settings, passed as container environment. */
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string>>; /** A plain deploy only: settings for the names that neither `env`, `secrets` nor a setting kept from env set gives. */ readonly settingDefaults?: Readonly<Record<string, string>>;
   /** Secret values by name: they reach the container's environment through docker's own, never an argument. */
   readonly secrets?: Readonly<Record<string, string>>;
   /** Keep the effective secret values in the per-user deployment store after a successful change. */
@@ -620,7 +620,7 @@ export async function rollbackLocalDocker(options: LocalDockerDeployOptions & { 
  * The rollback, under the caller's deploy lock. `same` (rotate-token, local-docker-rotate-token.ts) serves the LIVE
  * revision again in a new container, so a fresh `docker run` carries the current token's digest.
  */
-export async function rollbackLocked(config: LocalDockerDeployOptions & { readonly revision: number; readonly carriedPlatformCredentialDigest?: string }, root: string, name: string, same = false): Promise<LocalRollback> {
+export async function rollbackLocked(config: LocalDockerDeployOptions & { readonly revision: number; readonly carriedPlatformDigests?: Readonly<Record<string, string>> }, root: string, name: string, same = false): Promise<LocalRollback> {
     const n = config.revision;
     const record = readLocalRecord(root, name), chosen = record?.revisions.find((item) => item.revision === n);
     if (record === undefined || record.current === null) throw new LocalDeployError(`${name} has no live revision to roll back from; deploy it again.`);
@@ -706,7 +706,7 @@ function detectBridgeProjectRoot(root: string): true | undefined {
   try {
     const manifestPath = path.join(root, STUDIO_PROJECT_MANIFEST_FILE);
     if (!existsSync(manifestPath)) return undefined;
-    const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const parsed: unknown = JSON.parse(decodeProjectText(readFileSync(manifestPath)));
     if (parsed !== null && typeof parsed === "object" && Object.hasOwn(parsed, "bridge")) {
       const bridge = (parsed as { readonly bridge?: unknown }).bridge;
       if (bridge !== undefined && bridge !== null) return true;
@@ -1213,7 +1213,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   if (settings !== undefined && !settings.reset) {
     options = { ...options, env: { ...settings.values, ...options.env } };
     if (managed !== undefined) managed = { ...managed, env: { ...settings.values, ...managed.env } };
-  }
+  } if (back === undefined && reuse === undefined && Object.hasOwn(options, "settingDefaults")) { const defaults = options.settingDefaults; options = withSettingDefaults(options, defaults); if (managed !== undefined) managed = withSettingDefaults(managed, defaults); }
   if (settings !== undefined && (settings.names.length > 0 || settings.damaged === true)) log(settings.damaged === true || settings.reset
     ? resetSettingsDroppedLine(settings, { memory: Object.hasOwn(options, "memory") && options.memory !== undefined, cpus: Object.hasOwn(options, "cpus") && options.cpus !== undefined })
     : `Keeping ${settings.names.join(", ")} from revision ${settings.fromRevision} (set with omega deploy env set); --reset-settings drops ${settings.names.length === 1 ? "it" : "them"}.`);
@@ -1383,8 +1383,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     if (project.source === "init") log(`No omega.studio.json: serving the omega init entries ${project.entries.map((entry) => entry.id).join(", ")}, as omega dev does`);
     options.onPhase?.("bundling");
     bundle = bundled ?? bundleProject(project.root); // a project deploy's, made before its lifecycle lock (deployLocalDocker)
-    log(`Bundled ${bundle.files.length} files (sha256 ${bundle.sha256.slice(0, 12)}); left out ${bundle.excluded.length}: ` +
-      `${bundle.excluded.map((item) => item.path).join(", ") || "nothing"}`);
+    log(bundledLine(bundle));
     options.onPhase?.("building");
     const choice = withBridgeRuntime(chooseRuntime({ ...options, usesBuildKey: project.buildKey, ...(project.build.node === undefined ? {} : { node: project.build.node }) }), project);
     runtime = await ensureRuntime({
@@ -3060,14 +3059,12 @@ function recordReleaseFailure(root: string, record: LocalDeploymentRecord | unde
 }
 
 /**
- * rotate-token only (`same`, local-docker-rotate-token.ts): the live container's platform credential digest, carried to the
- * new container of the same revision unchanged. It is a reserved name, so it is neither a setting nor a secret of the deploy;
- * like a secret it goes on argv by name, its value through docker's own environment. Empty for any other deploy.
+ * rotate-token only (`same`, local-docker-rotate-token.ts): the live container's platform digests by name, carried to the new
+ * container of the same revision unchanged. The names are reserved, so they are neither settings nor secrets of the deploy;
+ * like a secret each goes on argv by name, its value through docker's own environment. Empty for any other deploy.
  */
 function carriedPlatformEnv(options: object, same: boolean): Record<string, string> {
-  const value = same && Object.hasOwn(options, "carriedPlatformCredentialDigest")
-    ? (options as { readonly carriedPlatformCredentialDigest?: unknown }).carriedPlatformCredentialDigest : undefined;
-  return typeof value === "string" ? { [PLATFORM_CREDENTIAL_DIGEST_ENV]: value } : {};
+  return same && Object.hasOwn(options, "carriedPlatformDigests") ? { ...(options as { readonly carriedPlatformDigests?: Readonly<Record<string, string>> }).carriedPlatformDigests } : {};
 }
 
 /**
@@ -3229,3 +3226,14 @@ function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
+
+/** `settingDefaults` joined below what is given: a name that is a setting or a secret already keeps its value. */
+function withSettingDefaults<T extends Pick<LocalDockerDeployOptions, "env" | "secrets">>(given: T, defaults: LocalDockerDeployOptions["settingDefaults"]): T {
+  const missing = Object.entries(defaults ?? {}).filter(([key]) => !Object.hasOwn(given.env ?? {}, key) && !Object.hasOwn(given.secrets ?? {}, key));
+  const problem = missing.map(([key]) => deployEnvNameProblem(key)).find((text) => text !== undefined);
+  if (problem !== undefined) throw new LocalDeployError(problem);
+  return missing.length === 0 ? given : { ...given, env: { ...Object.fromEntries(missing), ...given.env } };
+}
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

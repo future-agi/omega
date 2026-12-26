@@ -1,9 +1,10 @@
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -11,10 +12,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { renderOmegaLauncher } from "./launcher-env-file.mjs";
+import { nodeSupportsEnvProxy } from "../bin/launcher-proxy.mjs";
+import { launcherCommand, renderOmegaLauncher } from "./launcher-env-file.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliDir = path.resolve(here, "..");
@@ -616,6 +619,44 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("in a copy an update made ready, marks npm's own copy too, where an older updater looks", () => {
+    const live = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    const dir = path.join(live, ".omega-ready", "1.1.0-abcdef", "lib", "node_modules", "@future-agi", "omega");
+    try {
+      mkdirSync(dir, { recursive: true });
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { readdirSync } from "node:fs";',
+          `process.stdout.write(JSON.stringify({ pid: process.pid, own: readdirSync(${JSON.stringify(path.join(dir, ".omega-sessions"))}), npm: readdirSync(${JSON.stringify(path.join(live, ".omega-sessions"))}) }));`,
+        ].join("\n"),
+      );
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const result = runCmd(process.execPath, [launcher], { cwd: dir, env });
+      expect(result.status, result.stderr).toBe(0);
+      const { pid, own, npm } = JSON.parse(result.stdout);
+      expect({ own, npm }).toEqual({ own: [String(pid)], npm: [String(pid)] });
+      for (const at of [dir, live]) expect(readdirSync(path.join(at, ".omega-sessions"))).toEqual([]);
+    } finally {
+      rmSync(live, { recursive: true, force: true });
+    }
+  });
+
+  it("the build check starts the launcher with node on Windows, which has no #! line, and directly elsewhere", () => {
+    expect(launcherCommand("omega-launch.cjs", "win32")).toEqual([
+      process.execPath,
+      "omega-launch.cjs",
+    ]);
+    expect(launcherCommand("omega-launch.cjs", "linux")).toEqual(["omega-launch.cjs"]);
+    expect(launcherCommand("omega-launch.cjs", "darwin")).toEqual(["omega-launch.cjs"]);
+  });
+
   it("the launcher that only waits names the process that started it; the Omega below it has an empty marker", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
     try {
@@ -646,3 +687,55 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32" || !nodeSupportsEnvProxy())(
+  "omega-launch.cjs signals behind a proxy",
+  () => {
+    it("passes SIGUSR2 on to the Omega it started and keeps running", async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-usr2-"));
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          "let signals = 0;",
+          'process.on("SIGUSR2", () => { signals += 1; process.stdout.write(`usr2:${signals} from:${process.ppid}\\n`); });',
+          'process.on("SIGTERM", () => process.exit(0));',
+          'process.stdout.write("ready\\n");',
+          "setTimeout(() => process.exit(2), 15_000);",
+        ].join("\n"),
+      );
+      const { NODE_USE_ENV_PROXY: _a, NODE_OPTIONS: _b, ...env } = process.env;
+      const child = spawn(process.execPath, [launcher], {
+        cwd: dir,
+        detached: true,
+        env: { ...env, HTTPS_PROXY: "http://127.0.0.1:9" },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      const closed = new Promise((resolve) => {
+        child.on("close", (code, signal) => resolve({ code, signal }));
+      });
+      try {
+        const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+        expect((await lines.next()).value).toBe("ready");
+        // To the started process only, as `kill -USR2 <pid>` sends it. Twice: the first must not end it.
+        for (const count of [1, 2]) {
+          child.kill("SIGUSR2");
+          expect((await lines.next()).value).toBe(`usr2:${count} from:${child.pid}`);
+        }
+        child.kill("SIGTERM");
+        expect(await closed).toEqual({ code: 0, signal: null });
+      } finally {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // The process group already exited.
+        }
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 20_000);
+  },
+);

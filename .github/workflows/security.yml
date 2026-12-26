@@ -281,7 +281,7 @@ jobs:
   codeql-part:
     # A schedule event's payload may not carry the repository, so a scheduled run asks GitHub.
     if: ${{ github.event_name == 'schedule' || github.event.repository.visibility == 'public' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm # or ubuntu-24.04: this line is all to change (CI-SECURITY.md)
     permissions:
       contents: read
       security-events: write # on main, the python and javascript-rest parts keep the databases in code scanning
@@ -308,9 +308,11 @@ jobs:
 
       - name: Fetch the pinned CodeQL bundle and check its sha256 (tools.lock.json publicOnly.codeql)
         if: steps.visibility.outputs.public == 'true'
+        env:
+          ARTIFACT: ${{ runner.arch == 'ARM64' && 'artifactArm64' || 'artifact' }}
         run: |
-          url=$(jq -r '.publicOnly.codeql.artifact.url' scripts/ci/security/tools.lock.json)
-          sum=$(jq -r '.publicOnly.codeql.artifact.sha256' scripts/ci/security/tools.lock.json)
+          url=$(jq -r --arg a "$ARTIFACT" '.publicOnly.codeql[$a].url' scripts/ci/security/tools.lock.json)
+          sum=$(jq -r --arg a "$ARTIFACT" '.publicOnly.codeql[$a].sha256' scripts/ci/security/tools.lock.json)
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/codeql-bundle.tar.gz" "$url"
           echo "$sum  $RUNNER_TEMP/codeql-bundle.tar.gz" | sha256sum -c -
 

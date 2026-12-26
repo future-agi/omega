@@ -124,18 +124,20 @@ With a `rootDir`, the runtime writes each change as it happens, and the next `st
 
 | Under `rootDir` | What it holds |
 | --- | --- |
-| `process/kernel.snapshot.json` | The process table: every process, its status, budget, spend and events |
+| `process/kernel.snapshot.json` | The process table: every process, its status, budget, spend and events. `kernel.snapshot.json.bak` next to it is the table one change earlier |
 | `memory/events.jsonl` | The memory event log |
 | `promotion/decisions.jsonl` | The promotion ledger |
 | `artifacts/` | Stored files, addressed by SHA-256 |
 | `queue/work.jsonl` | The harness work queue |
 | `society/<name>.jsonl`, `society/<name>.snapshot.json` | A declared society's ledger and state |
 
+If `kernel.snapshot.json` is damaged, the next `start()` uses the `.bak` copy and keeps the damaged file as `kernel.snapshot.json.corrupt-<time>-<id>`. One line on the console says from when the copy is: spending and other changes after that may be missing. Earlier versions of Omega do not update the copy. With no good copy, `start()` throws an error that names the file. Put it back from a backup then, or move it away to start with an empty table, which forgets what the processes have spent.
+
 Call the methods on the handle. The bare `defineAgentProcess`, `defineSociety`, `defineMemoryView` and `runGovernedCommand` exports take the harness's internal dependencies as their first argument, so calling one with only a definition fails.
 
 <details><summary>Source</summary>
 
-`defineHarness` validates the configuration and builds the handle in `packages/core/src/harness-os/sdk/define-harness.ts:75-262`; `stop()` seals it and, with a `rootDir`, waits for running work and then releases the root (`packages/core/src/harness-os/sdk/define-harness.ts:230-252`). The runtime's on-disk paths are set in `packages/core/src/harness-os/runtime/create-harness-os.ts:418`, `:395`, `:417`, `:442`, `:631` and `:236-245`.
+`defineHarness` validates the configuration and builds the handle in `packages/core/src/harness-os/sdk/define-harness.ts:75-262`; `stop()` seals it and, with a `rootDir`, waits for running work and then releases the root (`packages/core/src/harness-os/sdk/define-harness.ts:230-252`). The runtime's on-disk paths are set in `packages/core/src/harness-os/runtime/create-harness-os.ts:418`, `:395`, `:417`, `:442`, `:631` and `:236-245`. The copy of the process table, and a start from it: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:214-326`.
 
 </details>
 
@@ -206,7 +208,7 @@ Spend equal to a limit is still within it. Spend is whatever your code reports: 
 
 <details><summary>Source</summary>
 
-The check compares each dimension with a strict `>` (`packages/core/src/harness-os/process/budget.ts:44-68`). On a breach the kernel records a `pressure` event and kills the process with the category `budget` (`packages/core/src/harness-os/process/kernel.ts:374-388`), and `ctx.recordSpend` throws (`packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`).
+The check compares each dimension with a strict `>` (`packages/core/src/harness-os/process/budget.ts:44-68`). On a breach the kernel records a `pressure` event and kills the process with the category `budget` (`packages/core/src/harness-os/process/kernel.ts:385-399`), and `ctx.recordSpend` throws (`packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`).
 
 </details>
 
@@ -319,7 +321,7 @@ status: stopped
 
 <details><summary>Source</summary>
 
-The process table tells its subscribers about each committed transition (`onTransition`, `packages/core/src/harness-os/process/kernel.ts:488-496`, `packages/core/src/harness-os/process/kernel.ts:546-562`). The harness subscribes once and turns a stop into an abort with a typed reason (`packages/core/src/harness-os/sdk/process-stop.ts:48-66`, `packages/core/src/harness-os/sdk/process-stop.ts:118-200`, `packages/core/src/harness-os/sdk/define-harness.ts:125-127`). `ctx.exec` and `ctx.verify` pass the signal to the provider, `start()` races `main` against the stop, and a stop request is recorded `stopped` (`packages/core/src/harness-os/sdk/define-agent-process.ts:254-277`, `packages/core/src/harness-os/sdk/define-agent-process.ts:312-326`, `packages/core/src/harness-os/sdk/sandbox-command-exec.ts:38`, `packages/core/src/harness-os/sdk/define-agent-process.ts:367-388`, `packages/core/src/harness-os/sdk/define-agent-process.ts:409-417`). On abort, the local provider terminates the process group (`packages/core/src/harness-os/sandbox/exec.ts:107-123`), the container provider signals the verified container (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-141`), and `machine-exec` kills the command's process group inside the machine (`packages/core/src/harness-os/machine/machine-exec-provider.ts:298-303`). The managed provider only stops waiting (`packages/sandbox-hosted-provider/src/provider.ts:23-24`).
+The process table tells its subscribers about each committed transition (`onTransition`, `packages/core/src/harness-os/process/kernel.ts:499-507`, `packages/core/src/harness-os/process/kernel.ts:557-573`). The harness subscribes once and turns a stop into an abort with a typed reason (`packages/core/src/harness-os/sdk/process-stop.ts:48-66`, `packages/core/src/harness-os/sdk/process-stop.ts:118-200`, `packages/core/src/harness-os/sdk/define-harness.ts:125-127`). `ctx.exec` and `ctx.verify` pass the signal to the provider, `start()` races `main` against the stop, and a stop request is recorded `stopped` (`packages/core/src/harness-os/sdk/define-agent-process.ts:254-277`, `packages/core/src/harness-os/sdk/define-agent-process.ts:312-326`, `packages/core/src/harness-os/sdk/sandbox-command-exec.ts:38`, `packages/core/src/harness-os/sdk/define-agent-process.ts:367-388`, `packages/core/src/harness-os/sdk/define-agent-process.ts:409-417`). On abort, the local provider terminates the process group (`packages/core/src/harness-os/sandbox/exec.ts:107-123`), the container provider signals the verified container (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-141`), and `machine-exec` kills the command's process group inside the machine (`packages/core/src/harness-os/machine/machine-exec-provider.ts:298-303`). The managed provider only stops waiting (`packages/sandbox-hosted-provider/src/provider.ts:23-24`).
 
 </details>
 
@@ -538,7 +540,7 @@ The rerun is a new process with a fresh budget; the dead process's spend stays o
 
 <details><summary>Source</summary>
 
-`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:255`, `:358-392`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
+`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:265`, `:368-403`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
 
 </details>
 

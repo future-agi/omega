@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { importUserModule } from "@omega/studio";
-import { bridgeHostConfiguration, startAsgiApplication } from "@omega/studio-adapter-bridge";
+import { ASGI_LAUNCHER_MISSING_MESSAGE, bridgeHostConfiguration, startAsgiApplication } from "@omega/studio-adapter-bridge";
 import { parseStudioProjectManifest } from "@omega/studio-protocol";
 import { LAYOUT_H_CUSTOM_JS_REFUSAL, layoutHChildIdentity, layoutHRefusal } from "../layout-h.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
@@ -186,7 +186,7 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
     const directory = (await stat(projectPath)).isDirectory();
     const root = await realpath(directory ? projectPath : path.dirname(projectPath));
     const manifest = directory ? path.join(root, "omega.studio.json") : projectPath;
-    const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(await readFile(manifest, "utf8")) : { entries: [] }).http ?? {};
+    const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(decodeProjectText(await readFile(manifest))) : { entries: [] }).http ?? {};
     check(shape(http, ["routes", "mounts", "middleware", "lifespan"]));
     const lifespan = Object.hasOwn(http, "lifespan") ? http.lifespan : undefined;
     check(lifespan === undefined || (shape(lifespan, ["module", "export"]) && Object.hasOwn(lifespan, "module") && Object.hasOwn(lifespan, "export")));
@@ -293,7 +293,11 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
         };
       } catch (error) {
         const missing = "uvicorn is not installed; add uvicorn to your project's requirements";
-        const detail = error instanceof Error && error.message === `ASGI application did not become ready: ${missing}` ? missing : "ASGI application failed to start";
+        const detail = error instanceof Error && error.message === `ASGI application did not become ready: ${missing}`
+          ? missing
+          : error instanceof Error && error.message === ASGI_LAUNCHER_MISSING_MESSAGE
+            ? ASGI_LAUNCHER_MISSING_MESSAGE
+            : "ASGI application failed to start";
         startupFailure ??= item === langgraph ? langGraphAppFailure(langgraph, error, detail) : new Error(`Custom ASGI mount ${item.prefix} failed to start: ${detail}`);
         throw startupFailure;
       }
@@ -452,3 +456,6 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
     };
   } catch { await close(); throw startupFailure ?? new Error("Invalid custom HTTP configuration"); }
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../../project-text.js";

@@ -17,7 +17,7 @@ test("the engine adds forge_tool to what the model is offered; with no self-heal
 test("without the engine the model sees only the agent's tools", async () => {
   const lookup = tool({ name: "lookup", description: "Look up.", inputSchema: {}, execute: () => ({}) });
   const { requests } = await withReplay({ exchanges: REPLY }, () =>
-    runAgent({ name: "Builder", instructions: "Use your tools.", model: "openai:gpt-4o-mini", tools: [lookup] }, "Hi")
+    runAgent({ name: "Builder", instructions: "Use your tools.", model: "openai:gpt-6-luna", tools: [lookup] }, "Hi")
   );
   assert.deepEqual(requests[0]!.view.tools, ["lookup"]);
 });

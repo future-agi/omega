@@ -27,7 +27,9 @@ Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one docum
 | Scores identical to `InMemoryMemoryStore` | yes | Conformance suite passed against a real server, by hand |
 | SCRAM-SHA-256 authentication | yes | Verified by the stand-in in CI and by the real server by hand |
 | ANN retrieval mode (Atlas Vector Search) | no | Exact retrieval only |
-| TLS, replica-set discovery, reconnection | no | Pass your own `client` for these |
+| TLS | yes | Supports TLS options, including certificate verification. |
+| Primary discovery | yes, with `mongodb+srv://` only | Resolves SRV/TXT records and can rediscover a writable primary after `NotWritablePrimary`. |
+| Reconnection after a dropped connection | no | Pass your own `client` for automatic reconnection or pooling. |
 
 - **Import:** `import { MongoDbMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Server:** any `mongod` that speaks OP_MSG, version 3.6 or later. The store reads no environment variables.
@@ -127,7 +129,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const supportDesk = agent({
   name: "Support desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -157,7 +159,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11163`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10133-10196`, `packages/core/src/runtime.ts:12360-12372`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:313-331`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11236`, `packages/memory/src/stores/memory.ts:5348-5355`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10203-10267`, `packages/core/src/runtime.ts:12433-12445`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:313-331`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -209,7 +211,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:264-266`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10511-10519`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:264-266`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10197-10205`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -251,7 +253,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-mongodb.ts:264-266`, `packages/memory/src/backends/memory-mongodb.ts:313-331`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-mongodb.ts:264-266`, `packages/memory/src/backends/memory-mongodb.ts:313-331`.
 
 </details>
 
@@ -290,7 +292,7 @@ With `"multi-tenant"`, a `put` also throws `MemoryScopeError` before the store w
 - `tls` (default unset, auto-enabled by `mongodb+srv://` or `?tls=true`) encrypts the connection via `node:tls`; pass `true`, `MemoryTlsOptions`, or `false` to disable TLS (handshake or certificate failures reject `open`).
 - `resolveSrv` and `resolveTxt` (default `node:dns/promises`) override DNS SRV and TXT lookups for `mongodb+srv://`, mainly for custom resolvers or tests; resolver errors fail `open`.
 
-The built-in client has no SCRAM-SHA-1 or X.509, no compression, no replica-set discovery and no reconnection. For any of those, pass `client`: any object with `command(database, document)` that returns the reply document, and an optional `close()`.
+The built-in client has no SCRAM-SHA-1 or X.509, no compression, no replica-set discovery for `mongodb://`, and no reconnection after a dropped connection. For those unsupported features, pass `client`: any object with `command(database, document)` that returns the reply document, and an optional `close()`.
 
 <!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/connection.ts#L3-L23 -->
 ```ts
@@ -352,7 +354,7 @@ export async function main(port = 27017) {
 2. Sees `omega_memory.find` when the store opens, `omega_memory.update` for the record, then `omega_memory.find` for the search.
 3. `mongo` is ignored: port 1 is not dialled.
 
-To reach MongoDB Atlas, which accepts only TLS connections, or any deployment past the built-in client's limits, adapt the official driver. The adapter must reject a reply with `ok: 0`; the store checks `writeErrors` itself. The store follows a cursor only while the reply's `cursor.id` is a `bigint`, so build the driver with `useBigInt64: true`. With any other id type, every read ends after the first 1,000 documents, and `search` silently misses the rest.
+The built-in client supports TLS and MongoDB Atlas SRV discovery. For any deployment past the built-in client's limits, adapt the official driver. The adapter must reject a reply with `ok: 0`; the store checks `writeErrors` itself. The store follows a cursor only while the reply's `cursor.id` is a `bigint`, so build the driver with `useBigInt64: true`. With any other id type, every read ends after the first 1,000 documents, and `search` silently misses the rest.
 
 <!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/driver.ts#L3-L25 -->
 ```ts
@@ -477,7 +479,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-mongodb.ts:74-95`, read by the constructor at `packages/memory/src/backends/memory-mongodb.ts:120-143`. The client options are `packages/memory/src/backends/memory-mongodb-client.ts:59-98`; the connection and the SCRAM exchange are `packages/memory/src/backends/memory-mongodb-client.ts:221` and `packages/memory/src/backends/memory-mongodb-client.ts:283-300`, and the stated limits `packages/memory/src/backends/memory-mongodb-client.ts:32-38`. `indexVectors` is `packages/memory/src/backends/memory-mongodb.ts:386-424`.
+The options are `packages/memory/src/backends/memory-mongodb.ts:74-95`, read by the constructor at `packages/memory/src/backends/memory-mongodb.ts:120-143`. The client options are `packages/memory/src/backends/memory-mongodb-client.ts:59-98`; the connection and the SCRAM exchange are `packages/memory/src/backends/memory-mongodb-client.ts:552-569` and `packages/memory/src/backends/memory-mongodb-client.ts:189-235`, and the stated limits `packages/memory/src/backends/memory-mongodb-client.ts:32-38`. `indexVectors` is `packages/memory/src/backends/memory-mongodb.ts:386-424`.
 
 </details>
 

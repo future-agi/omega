@@ -13,13 +13,13 @@ export const weatherAgent = agent({ // (1)
   id: "weather-agent",
   name: "Weather agent",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [weather]
 });
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [weatherAgent],
     maxTurns: 20 // (2)
   });

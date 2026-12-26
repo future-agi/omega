@@ -46,7 +46,7 @@ export const PASTE_FLUSH_MS = 250;
 
 export type TerminalInputEvent =
   /** Assembled paste payload — insert verbatim, never interpret as keys, never submit. */
-  | { readonly kind: "paste"; readonly text: string }
+  | { readonly kind: "paste"; readonly text: string; /** Several lines without paste markers: a paste, or typed quickly. */ readonly unmarked?: true }
   /** Printable text that arrived alongside a marker or a submit; insert at the cursor. */
   | { readonly kind: "text"; readonly text: string }
   /** The user pressed Enter to send. */
@@ -174,6 +174,29 @@ export function sanitizeStrayPromptText(text: string): string | undefined {
 }
 
 /**
+ * What a read with a Backspace in it does to the text a prompt keeps: how many characters it takes from the end of
+ * that text, and the text it adds after that. Undefined for a read without one. A terminal joins presses that come
+ * close together, and Ink names Backspace (and Delete) as a key only when it is alone in its read.
+ *
+ * What is left as `text` was typed together with a Backspace: it is text, never an answer to the prompt.
+ */
+export function keptTextErase(
+  input: string,
+  key: { readonly backspace?: boolean; readonly delete?: boolean; readonly ctrl?: boolean; readonly meta?: boolean }
+): { readonly erased: number; readonly text: string } | undefined {
+  if (key.ctrl === true || key.meta === true) return undefined;
+  if (key.backspace === true || key.delete === true) return { erased: 1, text: "" };
+  if (input.includes("\u001b") || !(input.includes("\u007f") || input.includes("\b"))) return undefined;
+  const text: string[] = [];
+  let erased = 0;
+  for (const char of input) {
+    if (char !== "\u007f" && char !== "\b") text.push(char);
+    else if (text.pop() === undefined) erased += 1;
+  }
+  return { erased, text: text.join("") };
+}
+
+/**
  * Does this chunk carry a bracketed-paste marker (start or end, with or without the ESC Ink strips)?
  *
  * {@link sanitizeStrayPromptText} erases the markers, which is right for the draft but hides the one
@@ -201,9 +224,9 @@ export function carriesPasteMarker(text: string): boolean {
  *     `before[200~insideinside`. A run that is not the whole chunk can never be `raw`.
  */
 /** Emit a paste, minus the escape sequences and control bytes a draft must never hold. */
-function pasteEvent(text: string): readonly TerminalInputEvent[] {
+function pasteEvent(text: string, unmarked = false): readonly TerminalInputEvent[] {
   const clean = sanitizePastedText(text);
-  return clean.length > 0 ? [{ kind: "paste", text: clean }] : [];
+  return clean.length > 0 ? [{ kind: "paste", text: clean, ...(unmarked ? { unmarked: true } : {}) }] : [];
 }
 
 /** Emit paste-adjacent text under the same rule; an all-escape run emits nothing rather than junk. */
@@ -212,7 +235,18 @@ function textEvent(text: string): readonly TerminalInputEvent[] {
   return clean.length > 0 ? [{ kind: "text", text: clean }] : [];
 }
 
-function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalInputEvent[] {
+/** The most one read of a terminal returns on Linux. */
+const FULL_TTY_READ_BYTES = 4_095;
+
+/** A run typed in a terminal that marks its pastes: every carriage return is Enter, a line feed is ⌃J. */
+function typedLines(run: string): readonly TerminalInputEvent[] {
+  return run.split(/\r\n?/).flatMap((line, index): readonly TerminalInputEvent[] => [
+    ...(index > 0 ? [{ kind: "submit" } as const] : []),
+    ...(line.includes("\n") ? pasteEvent(line) : textEvent(line)),
+  ]);
+}
+
+function decodePlainRun(run: string, nextToMarker: boolean, pastesAreMarked: boolean): readonly TerminalInputEvent[] {
   if (run.length === 0 || isKittyKeyReleaseSequence(run)) {
     return [];
   }
@@ -233,10 +267,15 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
   const body = endsWithBreak ? lines.slice(0, -1) : lines;
 
   if (!endsWithBreak || body.length > 1) {
-    // Interior line breaks ⇒ multi-line content. This is a paste from a terminal that did not
+    // Interior line breaks in a terminal that marks its pastes (paste-markers.ts): each one was typed.
+    if (pastesAreMarked && !nextToMarker) return typedLines(run);
+    // Otherwise they are multi-line content. This can be a paste from a terminal that did not
     // bracket it; inserting it must never submit, or half the paste would be sent as a message.
-    return pasteEvent(normalized);
+    return pasteEvent(normalized, !nextToMarker);
   }
+
+  // A read that is full to the brim is the first part of a long paste that happens to end at a line break.
+  if (!pastesAreMarked && Buffer.byteLength(run) >= FULL_TTY_READ_BYTES) return pasteEvent(normalized, !nextToMarker);
 
   // Exactly one line followed by one break: the user typed a line and pressed Enter, and the
   // terminal coalesced both into one chunk. Send it.
@@ -261,12 +300,17 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
 export const TERMINAL_REPLY_WINDOW_MS = 3_000;
 
 const REPLY_ESC = "\x1b";
-/** A DA1 answer (`ESC [ ? <params> c`): never a key, at any time. */
-const DA1_REPLY_EVENT = /^\x1b\[\?[0-9;]*c$/;
-/** A DA1 answer whose ESC Ink delivered alone (a read split right after it). */
-const DA1_REPLY_STRIPPED = /^\[\?[0-9;]*c$/;
+/** A device attributes answer (DA1 `ESC [ ? <params> c`, DA2 `ESC [ > <params> c`): never a key, at any time. */
+const DA_REPLY_EVENT = /^\x1b\[[?>][0-9;]*c$/;
+/** Such an answer whose ESC Ink delivered alone (a read split right after it). */
+const DA_REPLY_STRIPPED = /^\[[?>][0-9;]*c$/;
 /** The OSC introducer as Ink emits it: its own event, ESC attached. */
 const OSC_OPEN_EVENT = "\x1b]";
+/** The DCS introducer, which opens the terminal's answer to a question for its name (`ESC P >|kitty(0.43.1) ESC \`). */
+const DCS_OPEN_EVENT = "\x1bP";
+/** The start of a name answer, and one whose ESC Ink delivered alone. */
+const NAME_PAYLOAD_START = ">|";
+const NAME_STRIPPED_START = "P>|";
 /** String Terminator (`ESC \`) as Ink emits it: its own event. */
 const ST_EVENT = "\x1b\\";
 /** The start of an OSC reply's payload: the command number and its `;` (`11;` for a background answer). */
@@ -281,6 +325,12 @@ const OSC_REPLY_MAX = 64;
 /** What ends a payload: BEL and the 8-bit String Terminator end the reply; a line break cuts it. */
 const OSC_PAYLOAD_END = /[\x07\x9c\r\n]/;
 
+/** Who asked the terminal for its name, and takes the answer. */
+export interface TerminalNameReply {
+  readonly expected: () => boolean;
+  readonly answered: (name: string) => void;
+}
+
 export interface TerminalReplyFilter {
   /**
    * Feed one key event exactly as Ink's stdin emitter broadcasts it (ESC still attached). Returns the
@@ -292,7 +342,7 @@ export interface TerminalReplyFilter {
 /**
  * Drops a terminal's late answers to the background query before any key handler sees them (X12).
  *
- * - A DA1 answer (`ESC [ ? … c`) is dropped whenever it comes: no key produces it.
+ * - A device attributes answer (`ESC [ ? … c`, `ESC [ > … c`) goes to `onAttributes` whenever it comes: no key produces it.
  * - While armed, an `ESC ]` event opens an OSC reply. Its payload (`11;rgb:…`) and its terminator (BEL
  *   at the end of the payload event, or the `ESC \` event) are dropped with it; anything after a BEL
  *   in the same event is kept. A payload event that arrives with its ESC already split off (`]11;…`),
@@ -309,13 +359,20 @@ export interface TerminalReplyFilter {
  *
  * Pure state machine; `now` is injectable for tests.
  */
-export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number } = {}): TerminalReplyFilter {
+export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number; readonly onAttributes?: (reply: string) => void; readonly nameReply?: TerminalNameReply } = {}): TerminalReplyFilter {
   const now = options.now ?? (() => Date.now());
   const closesAt = now() + (options.windowMs ?? TERMINAL_REPLY_WINDOW_MS);
   /** `open`: `ESC ]` seen, payload not yet; `body`: inside the payload; `esc`: a lone ESC inside it. */
   let state: "idle" | "open" | "body" | "esc" = "idle";
   let swallowed = 0;
   let typed = false;
+  /** The answer to the question for the terminal's name, while it is being read. */
+  let name: string | undefined;
+  const finish = (): void => {
+    state = "idle";
+    if (name !== undefined) options.nameReply?.answered(name.slice(NAME_PAYLOAD_START.length));
+    name = undefined;
+  };
   const armed = (): boolean => !typed || now() < closesAt;
   const deliver = (event: string): string => {
     typed = true;
@@ -330,10 +387,12 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
     const end = event.search(OSC_PAYLOAD_END);
     if (swallowed + (end >= 0 ? end : event.length) > OSC_REPLY_MAX) {
       state = "idle";
+      name = undefined;
       return deliver(event);
     }
+    if (name !== undefined) name += end >= 0 ? event.slice(0, end) : event;
     if (end >= 0) {
-      state = "idle";
+      finish();
       const cut = event[end] === "\r" || event[end] === "\n";
       const rest = event.slice(cut ? end : end + 1);
       return rest.length > 0 ? deliver(rest) : undefined;
@@ -345,10 +404,16 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
 
   return {
     filter(event) {
-      if (DA1_REPLY_EVENT.test(event)) {
-        return undefined;
+      if (DA_REPLY_EVENT.test(event)) {
+        return void options.onAttributes?.(event);
       }
       if (state === "idle") {
+        if (options.nameReply?.expected() === true && (event === DCS_OPEN_EVENT || event.startsWith(NAME_STRIPPED_START))) {
+          name = "";
+          swallowed = 0;
+          state = "open";
+          return event === DCS_OPEN_EVENT ? undefined : payload(event.slice(1));
+        }
         if (!armed()) {
           return deliver(event);
         }
@@ -361,21 +426,22 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
           swallowed = 0;
           return payload(event);
         }
-        return DA1_REPLY_STRIPPED.test(event) ? undefined : deliver(event);
+        return DA_REPLY_STRIPPED.test(event) ? void options.onAttributes?.(event) : deliver(event);
       }
       if (state === "esc") {
-        state = "idle"; // the lone ESC was the first half of a split terminator, or the reply is over
+        finish(); // the lone ESC was the first half of a split terminator, or the reply is over
         return event.startsWith("\\") ? (event.length > 1 ? deliver(event.slice(1)) : undefined) : deliver(event);
       }
       if (event === ST_EVENT) {
-        state = "idle";
+        finish();
         return undefined;
       }
       if (state === "body" && event === REPLY_ESC) {
         state = "esc";
         return undefined;
       }
-      if (event.startsWith(REPLY_ESC) || (state === "open" && !OSC_PAYLOAD_START.test(event))) {
+      if (event.startsWith(REPLY_ESC) || (state === "open" && !(name === undefined ? OSC_PAYLOAD_START.test(event) : event.startsWith(NAME_PAYLOAD_START)))) {
+        name = undefined;
         state = "idle"; // not a reply after all: deliver this event as it is
         return deliver(event);
       }
@@ -384,7 +450,8 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
   };
 }
 
-export function createPasteDecoder(): PasteDecoder {
+/** `markers`: what is known about this terminal's pastes. Without it every unmarked line break may be a paste. */
+export function createPasteDecoder(markers?: { known(): boolean; forget(): void }): PasteDecoder {
   let pasting = false;
   let buffer = "";
 
@@ -409,18 +476,18 @@ export function createPasteDecoder(): PasteDecoder {
         const strayEnd = PASTE_END.exec(rest);
         if (strayEnd !== null && (start === null || strayEnd.index < start.index)) {
           // A marker FOLLOWS this run in the same chunk, so the run is not the whole chunk: `true`.
-          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true));
+          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true, false));
           sawMarker = true;
           rest = rest.slice(strayEnd.index + strayEnd[0].length);
           continue;
         }
         if (start === null) {
-          events.push(...decodePlainRun(rest, sawMarker));
+          events.push(...decodePlainRun(rest, sawMarker, markers?.known() === true));
           rest = "";
           break;
         }
         // Same here: the start marker follows this run inside the same chunk.
-        events.push(...decodePlainRun(rest.slice(0, start.index), true));
+        events.push(...decodePlainRun(rest.slice(0, start.index), true, false));
         pasting = true;
         buffer = "";
         sawMarker = true;
@@ -452,6 +519,7 @@ export function createPasteDecoder(): PasteDecoder {
     const text = normalizeNewlines(buffer);
     pasting = false;
     buffer = "";
+    markers?.forget(); // the rest of this paste can still come, now without a start marker
     return pasteEvent(text);
   };
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { captureProfileRequester, createProfile, profileHome, setActiveProfile, setProfileConnection } from "./chat/profiles.js";
+import { validateAndMergeInterruptEdits } from "./interrupt-edits.js";
 import { EDITED_VALUE_WITHHELD, REVIEWER_NOTE_WITHHELD } from "./interrupt-decision-words.js";
 import { ownField } from "./own-fields.js";
 
@@ -329,5 +330,36 @@ describe("omega interrupts resolve with edited arguments", () => {
     expect(decidedRes.stderr).toMatch(/rcpt-prev/);
     expect(decidedRes.stderr).toMatch(/omega interrupts get int-done-1/);
     expect(decidedFix.seen.filter((s) => s.method === "POST")).toEqual([]);
+  });
+});
+
+describe("omega interrupts resolve --edit on a tool whose schema has patterns", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      code: { type: "string", pattern: "^[a-z]{2}[0-9]$" },
+      slow: { type: "string", pattern: "^(a+)+$" },
+      parts: { type: "array", items: { type: "object", properties: { size: { type: "integer", minimum: 1 } } } }
+    },
+    required: ["code"],
+    additionalProperties: false
+  };
+  const item = (extra: object) => {
+    const waiting = pendingToolInterrupt({ input: { code: "ab1" } });
+    return { ...waiting, tool: { ...waiting.tool, inputSchema: { ...schema, ...extra } } };
+  };
+  const merge = (extra: object, patch: Record<string, unknown>) => validateAndMergeInterruptEdits("int-refund-1", item(extra), patch);
+
+  it("leaves the patterns of an MCP server's tool to the server and checks the rest", () => {
+    const server = { "x-omega-patterns": "server" };
+    for (const patch of [{ code: "nope" }, { code: "nope", slow: `${"a".repeat(32)}b` }])
+      expect(merge(server, patch)).toEqual(patch);
+    expect(() => merge(server, { code: 1 })).toThrow(/ \$\.code must be/);
+    expect(() => merge(server, { parts: [{ size: 0 }] })).toThrow(/ \$\.parts\[0\]\.size must be .*1/);
+  });
+
+  it("checks the patterns of any other tool", () => {
+    expect(() => merge({}, { code: "nope" })).toThrow(/must match pattern/);
+    expect(merge({}, { code: "cd2" })).toEqual({ code: "cd2" });
   });
 });

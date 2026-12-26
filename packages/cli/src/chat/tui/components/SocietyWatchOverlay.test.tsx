@@ -335,3 +335,57 @@ describe("SocietyWatchOverlay", () => {
     expect(out).toContain("worker ignored stop");
   });
 });
+
+describe("500 members fit on one screen, each within reach", () => {
+  const FIVE_HUNDRED: SocietyEvent[] = [
+    { kind: "plan", nodeId: "root", title: "read every note" },
+    ...Array.from({ length: 500 }, (_, i): SocietyEvent => ({ kind: "agent.start", nodeId: "root", agentId: `m${i}`, label: `reader ${i + 1}`, task: `read note ${i + 1}` })),
+  ];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it("the member list shows a window around the selected member", async () => {
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={societyWatchFromTree(foldSocietyTree(FIVE_HUNDRED))} viewportRows={16} onClose={() => {}} />);
+    const first = view.lastFrame() ?? "";
+    expect(first.split("\n").length).toBeLessThanOrEqual(16 + 6);
+    expect(first).toContain("500 members");
+    expect(first).toContain("member 1/500");
+    expect(first).toMatch(/1–\d+ of 500 · PgUp\/PgDn/u);
+    for (let i = 0; i < 6; i += 1) { view.stdin.write("j"); await settle(); }
+    const later = view.lastFrame() ?? "";
+    expect(later).toContain("read note 7");
+    expect(later).not.toContain("member 1/500");
+    expect(later.split("\n").length).toBeLessThanOrEqual(16 + 6);
+    view.unmount();
+  });
+
+  it("the board has a line for every team, not only for those whose members come first", async () => {
+    const board = new SocietyBoardModel({ clock: () => 2_000 });
+    let sequence = 0;
+    for (let team = 1; team <= 50; team += 1) {
+      for (let member = 1; member <= 10; member += 1) {
+        sequence += 1;
+        board.apply({ ...boardEvent(sequence, "agent.task.delegated", `t${team}-m${member}`), nodeId: `team-${String(team).padStart(2, "0")}` });
+      }
+    }
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} viewportRows={16} onClose={() => {}} />);
+    const first = view.lastFrame() ?? "";
+    expect(first).toContain("team team-15");
+    expect(first).toContain("1–15 of 50 · PgUp/PgDn");
+    for (let i = 0; i < 4; i += 1) { view.stdin.write("\u001B[6~"); await settle(); }
+    const last = view.lastFrame() ?? "";
+    expect(last).toContain("team team-50");
+    expect(last).toContain("36–50 of 50");
+    expect(last.split("\n").length).toBeLessThanOrEqual(16 + 8);
+    view.unmount();
+  });
+
+  it("counts the lines a flagged member takes, so the board stays on the screen", () => {
+    const board = new SocietyBoardModel(); // the members last reported long ago: all are flagged as stalled
+    for (let i = 0; i < 500; i += 1) board.apply(boardEvent(i, "agent.task.delegated", `member-${i}`));
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} viewportRows={16} onClose={() => {}} />);
+    const frame = view.lastFrame() ?? "";
+    expect(frame).toMatch(/1–7 of 500 · PgUp\/PgDn/u);
+    expect(frame.split("\n").length).toBeLessThanOrEqual(16 + 8);
+    view.unmount();
+  });
+});

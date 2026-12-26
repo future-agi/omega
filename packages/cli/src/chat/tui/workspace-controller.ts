@@ -3,7 +3,7 @@ import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
 import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../approval-visible-text.js";
+import { drawnApprovalSource, hasUnseenText } from "../approval-visible-text.js";
 import type { TuiEvent } from "./state.js";
 import type {
   ChatTuiController,
@@ -149,6 +149,7 @@ export function resolveWorkspaceTuiControllerSelection(
   if (baseUrl.length === 0) {
     throw new Error("Workspace TUI remote mode requires --workspace-server <url> or OMEGA_WORKSPACE_TUI_SERVER_URL.");
   }
+  assertLocalOnlyUrl(baseUrl, "A remote Omega server", env);
 
   const apiKeyEnv = valueAfter(args, "--workspace-server-api-key-env") ??
     valueAfter(args, "--workspace-api-key-env") ??
@@ -251,7 +252,7 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
         status: {
           ...event.status,
           ...(event.status.model !== undefined ? { model: terminalSafeSingleLine(event.status.model) } : {}),
-          // The HUD prints the name typed beside the model id (`fable-5-1 (from fable)`), so both strings are cleaned too.
+          // The HUD prints the name typed beside the model id (`fable-5-2 (from fable)`), so both strings are cleaned too.
           ...(event.status.requestedModel !== undefined
             ? { requestedModel: { name: terminalSafeSingleLine(event.status.requestedModel.name), model: terminalSafeSingleLine(event.status.requestedModel.model) } }
             : {}),
@@ -275,11 +276,11 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
             || hasHiddenApprovalText(event.request.takeover?.loginUrl, true)
             || [event.request.command, event.request.executionTarget, event.request.detail].some((text) => text !== undefined && hasUnseenText(text))
             ? { hasHiddenControlCharacters: true } : {}),
-          command: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.command))),
+          command: terminalSafeSingleLine(drawnApprovalSource(event.request.command)),
           risk: terminalSafeSingleLine(event.request.risk),
-          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.executionTarget))) } : {}),
+          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalSource(event.request.executionTarget)) } : {}),
           ...(event.request.factor !== undefined ? { factor: terminalSafeSingleLine(event.request.factor) } : {}),
-          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalText(sanitizeApprovalText(event.request.detail))) } : {}),
+          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalSource(event.request.detail)) } : {}),
           ...(event.request.kind !== undefined ? { kind: terminalSafeSingleLine(event.request.kind) } : {}),
           ...(event.request.requestedAt !== undefined ? { requestedAt: terminalSafeSingleLine(event.request.requestedAt) } : {})
         }
@@ -366,7 +367,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#baseUrl = normalizeServerUrl(options.baseUrl);
     this.controllerIdentity = { kind: "remote", origin: displayRemoteOrigin(this.#baseUrl) };
     this.#apiKey = options.apiKey;
-    this.#fetch = options.fetch ?? fetch;
+    this.#fetch = localOnlyFetch(options.fetch ?? fetch, "A remote Omega server");
     this.#conversationId = options.conversationId;
     this.#agentId = options.agentId;
     this.#mode = options.mode;
@@ -2561,3 +2562,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody } from "../../omega-server-client.js";
 import { pathSegment } from "../../path-segment.js";
+import { assertLocalOnlyUrl, localOnlyFetch } from "@omega/core";

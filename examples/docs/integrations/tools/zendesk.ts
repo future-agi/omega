@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Support",
       instructions: "Find the ticket first. Say whether a comment is public or an internal note, and prefer an internal note.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: zendesk
     },
     "Ada reported a printer fire in ticket 35436. Add an internal note that the vendor has been called.",

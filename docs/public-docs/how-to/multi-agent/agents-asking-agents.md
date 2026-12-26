@@ -47,7 +47,7 @@ An app made with `createOmega` is one workspace. Each agent that has another age
     name: "Travel Desk",
     description: "Knows each traveller's seat and train preferences.",
     instructions: "Answer from your notes.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["agent"] }, // (1)
     askPolicy: { from: ["trip-planner"] } // (2)
   });
@@ -97,7 +97,7 @@ reply: Booked: An aisle seat on the 7:40 train to Lisbon.
 
 ## Follow an ask in a Studio thread
 
-In **Conversations**, open the asking turn and read the ask row below its steps.
+In **Graph**, open the asking turn and read the ask row below its steps.
 
 | What you see | What to do |
 | --- | --- |

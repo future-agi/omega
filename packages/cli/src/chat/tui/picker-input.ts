@@ -1,6 +1,6 @@
-import { regExpExec } from "../../own-fields.js";
 import { useReducer, useRef } from "react";
 import { useInput, type Key } from "ink";
+import { regExpExec } from "../../own-fields.js";
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
 import { PASTE_STALE_MS } from "./terminal-input-guard.js";
 
@@ -255,6 +255,13 @@ export type PickerChunkStep =
   | { readonly kind: "enter" }
   | { readonly kind: "erase" };
 
+/** A Ctrl key among other keys, for a caller that names it ({@link splitPickerChunk}). */
+export interface ControlChunkStep {
+  readonly kind: "control";
+  /** The letter: `w` for Ctrl-W. */
+  readonly key: string;
+}
+
 /**
  * Split a chunk that carries Enter or backspaces among other characters into the keys it stands
  * for, in order (pure), or undefined when it is a single key or carries neither. Under load a
@@ -262,27 +269,51 @@ export type PickerChunkStep =
  * `ab` and two backspaces), and Ink hands it to the picker whole, so each part is replayed as the
  * key it was. Only CR is Enter; a line feed stays text. A bracketed paste is never split (the
  * picker does not call this inside one): Enter inside pasted text is text.
+ * `controls`: the letters of the Ctrl keys that are steps of their own too; any other stays in the text.
  */
-export function splitPickerChunk(chunk: string): readonly PickerChunkStep[] | undefined {
-  if (Array.from(chunk).length < 2 || !/[\r\u0008\u007f]/u.test(chunk)) {
-    return undefined;
-  }
-  return chunkSteps(chunk);
+export function splitPickerChunk(chunk: string): readonly PickerChunkStep[] | undefined;
+export function splitPickerChunk(
+  chunk: string,
+  controls: string,
+): readonly (PickerChunkStep | ControlChunkStep)[] | undefined;
+export function splitPickerChunk(
+  chunk: string,
+  controls = "",
+): readonly (PickerChunkStep | ControlChunkStep)[] | undefined {
+  if (Array.from(chunk).length < 2) return undefined;
+  const steps = chunkSteps(chunk, controls);
+  return steps.every((step) => step.kind === "text") ? undefined : steps;
 }
 
-function chunkSteps(chunk: string): readonly PickerChunkStep[] {
-  const steps: PickerChunkStep[] = [];
-  for (const part of chunk.split(/([\r\u0008\u007f])/u)) {
-    if (part.length === 0) {
+function chunkSteps(chunk: string): readonly PickerChunkStep[];
+function chunkSteps(
+  chunk: string,
+  controls: string,
+): readonly (PickerChunkStep | ControlChunkStep)[];
+function chunkSteps(chunk: string, controls = ""): readonly (PickerChunkStep | ControlChunkStep)[] {
+  const steps: (PickerChunkStep | ControlChunkStep)[] = [];
+  let text = "";
+  const addText = (): void => {
+    if (text.length > 0) steps.push({ kind: "text", text });
+    text = "";
+  };
+  for (const char of chunk) {
+    const key = keyStep(char, controls);
+    if (key === undefined) {
+      text += char;
       continue;
     }
-    steps.push(
-      part === "\r"
-        ? { kind: "enter" }
-        : part === "\u0008" || part === "\u007f"
-          ? { kind: "erase" }
-          : { kind: "text", text: part },
-    );
+    addText();
+    steps.push(key);
   }
+  addText();
   return steps;
+}
+
+/** The key that one character of a chunk stands for, or undefined when it is text. */
+function keyStep(char: string, controls: string): PickerChunkStep | ControlChunkStep | undefined {
+  if (char === "\r") return { kind: "enter" };
+  if (char === "\u0008" || char === "\u007f") return { kind: "erase" };
+  const letter = String.fromCharCode(char.charCodeAt(0) + 0x60);
+  return char < " " && controls.includes(letter) ? { kind: "control", key: letter } : undefined;
 }

@@ -118,7 +118,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2291`, `packages/core/src/runtime.ts:9587-9606`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
+`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2264`, `packages/core/src/runtime.ts:9650-9669`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
 
 </details>
 
@@ -143,7 +143,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
-| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count, and right after `<uuid>-` only 15 or 16 digits that start like a card number do |
+| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count, and right after `<uuid>-` only 15 or 16 digits that start like a card number do. A `data` field or key that is one whole SHA-256 digest, or the id Omega gives to a lesson or a trace trend (`lesson-9ed949798632306839857d5d`), is not checked for cards, unless the digits of the id hold no letter |
 
 The list is exported as `SECRET_AND_PII_DETECTORS`, and the poison patterns as `POISON_DETECTOR`.
 
@@ -161,11 +161,30 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 - Personal data is masked in the safe copy, and the write goes ahead.
 - Poison is recorded in the guard metadata, and the write goes ahead with the content kept for review.
 - A contradiction adds `conflicts_with` candidates, and the write goes ahead.
-- The guard metadata block (`result.guardMetadata`, under the `memoryGuard` key) records the verdict, whether anything was masked, every finding and every contradiction. Merge it into the event you append.
+- The guard metadata block (`result.guardMetadata`, under the `memoryGuard` key) records the verdict, whether anything was masked, every finding and the contradictions. It holds at most 20 contradictions, the newest ones, with those matched by a `contentKey` first; when there are more, `contradictionCount` gives the true number. `result.contradictions` holds all of them. Merge the block into the event you append.
 
 <details><summary>Source</summary>
 
 `packages/memory/src/guards/gate.ts:14-19`, `packages/memory/src/guards/gate.ts:332-342`.
+
+</details>
+
+### Ids of records
+
+A program can use plain digits as an id, and an id made from a hash can hold a long run of digits by chance. So the detectors that know personal data only by the shape of its digits (`pii.credit-card`, `pii.phone` and `pii.phone-e164`) leave an id as it is in these fields:
+
+| Where | Fields |
+| --- | --- |
+| The answers of the `omega memory mcp` tools | `id`, `recordId`, `sourceRecordIds` and the other id fields Omega puts in the answer |
+| The `metadata` of an item in a learning store | The fields that point to another record, such as `sourceTraceId`, `sourceRunIds`, `suiteId` and `workflowId`, at the top of the metadata. `evidenceRefs` can hold free text and is checked in full |
+| `metadata.fact` of a conversation fact | The `id` of a participant, and the ids of the conversation, participant, session, turn and record in `subjectId` and `canonicalKey`. The words of the fact in the same fields are checked in full |
+| An episode that `persistTrajectoryEpisode` keeps | `trajectoryId`, `runId`, `agentId` and the receipt ids. The summary text of the episode is scrubbed in full, so an id in it can be masked |
+
+Every other check still runs on an id: a key, a token or an email address used as an id is masked. The text of a memory, its tags and a field called `id` inside your own data are checked in full, and so is an id you give to `omega_forget` when no record has it.
+
+<details><summary>Source</summary>
+
+The list of field names is `RECORD_LINK_FIELDS` in `packages/memory/src/guards/record-id-fields.ts`; the tool answers are built by `toolSuccess` in `packages/memory/src/mcp/memory-mcp-server.ts`, and a learning item is screened by `screenLearningItemWrite` in `packages/memory/src/stores/memory-store-write-gate.ts`.
 
 </details>
 
@@ -208,7 +227,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
+`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:160-162`.
 
 </details>
 

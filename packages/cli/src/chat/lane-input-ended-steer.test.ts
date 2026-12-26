@@ -9,6 +9,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 function text(request: ModelRequest): string {
   return request.messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n");

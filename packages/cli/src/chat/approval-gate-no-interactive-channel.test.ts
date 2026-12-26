@@ -47,6 +47,30 @@ describe("G3: missing interactive approval channel", () => {
     });
   });
 
+  it("tells a script how to write a line held for the variable it sets", async () => {
+    const sandbox = {
+      root: "/work",
+      inspectCommand: async () => ({ unresolved: [] }),
+    } as unknown as LocalSandbox;
+    const approve = makeChatApproveTool({ env: {} }, false, sandbox, false, () => [], undefined, undefined, undefined, undefined, () => true);
+    const reason = async (command: string) => {
+      const decision = await approve(
+        asBuiltInCall({
+          id: "approval-shell",
+          toolName: "shell" as ToolApprovalRequest["toolName"],
+          callId: "call-shell",
+          arguments: { command },
+          reason: "test approval",
+        }),
+      );
+      return decision.approved ? "runs" : decision.reason;
+    };
+    for (const line of ["N=omega-x; make -C ${N%-x} ${N#*-}", "declare N=omega-x; make -C ${N%-x} ${N#*-}"])
+      expect(await reason(line), line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
+    for (const line of ["make -C $PWD/build", "DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"]) expect(await reason(line), line).toBe("runs");
+    expect(await reason("omega deploy")).not.toContain("write the value out");
+  });
+
   it("names the flag that runs a command naming a protected path in a script", async () => {
     const ask = async (path?: string) => {
       const unresolved = [

@@ -20,6 +20,16 @@ export {
   type TelemetryStateFile,
 } from "./config.js";
 export {
+  EXIT_REASONS,
+  exitNoteOf,
+  exitReasonProperties,
+  noteExitError,
+  noteExitReason,
+  takeExitNote,
+  withExitReason,
+  type ExitReason,
+} from "./exit-reason.js";
+export {
   installCrashHook,
   isOwnStreamGone,
   type CrashHookOptions,
@@ -31,6 +41,7 @@ export {
   type CrashScrubOptions,
   type ScrubbedCrashReport,
 } from "./crash-scrub.js";
+export { namedProject, passOnNamedProject } from "./named-project.js";
 export {
   appendToTelemetryQueue,
   clearTelemetryQueue,

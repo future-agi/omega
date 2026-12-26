@@ -1,6 +1,6 @@
 // Follow-up of lead ruling 497 (PROVIDER-UNKNOWN-REFUSE-b-e, approved 2026-10-26). At 44601f5ac8:
 // - A. `omega setup --provider ollama` or `lmstudio` (and `omega connect`, `onboard`, `onboarding`) with `--add` or `--force` and no
-//   terminal exited 2 naming `omega login <vendor> --api-key --key <key>`, though a local model server needs no key. It still exits 2,
+//   terminal exited 2 naming `omega login <vendor> --api-key --key-stdin`, though a local model server needs no key. It still exits 2,
 //   now naming where to start that server and the chat command; with neither flag it exits 0, nothing stored, with the same pointer.
 // - B. `omega code-worker eval` (`evaluate`, `score`) runs no model and never reads `--provider`: it ignored the flag, or read the
 //   name after it as the record id. Now `--provider` in any form is refused with exit 2 before anything runs, naming eval, never
@@ -34,6 +34,7 @@ const VENDOR_KEYS = [...new Set([...Object.values(API_KEY_ENV), "OPENAI_API_KEY"
 
 // ---- the network guard: stand-in DNS and a recording listener on 127.0.0.1 ----------------------------------------
 const attempts: string[] = [];
+const open = new Set<net.Socket>(); // the look-up of a local server's models keeps its connection for a while
 let listener: net.Server;
 let port = 0;
 const realLookup = dns.lookup;
@@ -43,6 +44,7 @@ const realConnect = net.Socket.prototype.connect;
 beforeAll(async () => {
   listener = net.createServer((socket) => {
     attempts.push("received a connection");
+    open.add(socket.once("close", () => open.delete(socket)));
     socket.end("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n");
     socket.on("error", () => undefined);
   });
@@ -70,6 +72,7 @@ afterAll(async () => {
   dns.lookup = realLookup;
   dns.promises.lookup = realPromisesLookup;
   net.Socket.prototype.connect = realConnect;
+  for (const socket of open) socket.destroy();
   await new Promise<void>((resolve) => listener.close(() => resolve()));
 });
 
@@ -184,7 +187,7 @@ const asked = (vendor: (typeof LOCAL)[number], flags: string): string =>
   `${vendor} is a local model server and needs no key. ${START[vendor]}\n`;
 const noTerminal = (vendor: ConnectVendor): string =>
   `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
-  `Store it with: omega login ${vendor} --api-key --key <key>\n`;
+  `Pipe it in to: omega login ${vendor} --api-key --key-stdin\n`;
 const FLAG_SETS = [["--add"], ["--force"], ["--add", "--force"], ["--force", "--add"]];
 
 /** The top-level words `runMain` sends to `setupCommand`, read from its dispatch. */
@@ -244,7 +247,9 @@ describe("A: setup and connect --provider ollama|lmstudio name the local server 
     expect((await omega(["login", vendor, "--api-key", "--key", STAND_IN_KEY])).exit).toBe(0);
     const stored = readFileSync(connectStore(), "utf8");
     const force = await omega(["setup", "--provider", vendor, "--force"]);
-    expect([force.exit, force.stderr, force.network]).toEqual([2, asked(vendor, "--force"), []]);
+    expect([force.exit, force.stderr]).toEqual([2, asked(vendor, "--force")]);
+    // The ready line names an installed model, so the saved server on this machine is asked for its list, and nothing else.
+    expect([...new Set(force.network)].filter((entry) => entry !== "received a connection")).toEqual([`connect localhost:${vendor === "ollama" ? 11434 : 1234}`]);
     expect(force.stdout).toMatch(new RegExp(`^\\u2713 Credentials ready for: ${vendor} \\(apiKey, stored\\)\\.\\n`));
     expect(readFileSync(connectStore(), "utf8")).toBe(stored);
     expect(ready.stdout + force.stdout + force.stderr).not.toContain(STAND_IN_KEY);
@@ -257,7 +262,7 @@ describe("A: setup and connect --provider ollama|lmstudio name the local server 
     const far = ["qvxlmor", "tzwpka"].join("-");
     const unknown = await omega(["setup", "--provider", far, "--add"]);
     expect([unknown.exit, unknown.stdout, unknown.network]).toEqual([2, "", []]);
-    expect(unknown.stderr).toMatch(/^Unsupported vendor: the --provider name given \(not shown\)\./);
+    expect(unknown.stderr).toMatch(/^Unsupported vendor 'qvxlmor-tzwpka'\./);
     const missing = await omega(["setup", "--provider", "--add"]);
     expect([missing.exit, missing.stderr]).toEqual([2, "omega setup: --provider needs a vendor name after it, such as openai, so nothing was run. Leave it out to choose one, or run: omega setup --provider <vendor>\n"]);
     for (const headless of [["--json"], ["--dry-run"], ["--answers", "{}"]]) {

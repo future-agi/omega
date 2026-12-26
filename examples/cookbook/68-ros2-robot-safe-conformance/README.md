@@ -48,7 +48,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs
 ```
 
@@ -349,7 +349,7 @@ The robotics packages do not create agent tools. These are ordinary `tool()`s ov
 
 <details><summary>Source</summary>
 
-The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7199-7226`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
+The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7234-7261`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
 
 </details>
 

@@ -28,7 +28,7 @@ import {
   type StudioAskCollectedBy, type StudioToolCallEventKind
 } from "@omega/studio-protocol";
 import type { StudioProviderLookup } from "../prices/local-model.js";
-import { noteToolCallStep, takeToolCallApproval } from "../tool-approvals/attempt-scope.js";
+import { noteToolCallStep, takeToolCallApproval, takeToolCallEdit } from "../tool-approvals/attempt-scope.js";
 import { askIdOf, isAskCollection, scopedToolCallKey } from "./ask-collections.js";
 import { studioRunNamespace } from "../stream/modes/subgraph-tap.js";
 import { agentToolModelCallRunOptions, DELTA_FLUSH_MS, MAX_CALL_TEXT, modelCallRunOptions, text } from "./model-calls.js";
@@ -82,7 +82,7 @@ export function forgetStudioRunAsks(runId: string): void {
 }
 
 type Kind = StudioToolCallEventKind | typeof STUDIO_MODEL_CALL_EVENT_KIND | typeof STUDIO_MODEL_DELTA_EVENT_KIND | typeof STUDIO_MODEL_GATEWAY_EVENT_KIND;
-type Metadata = { toolCall: StudioToolCall } | { modelCall: StudioModelCall; parentToolCallId?: string }
+type Metadata = { toolCall: StudioToolCall; argumentsEdited?: true } | { modelCall: StudioModelCall; parentToolCallId?: string }
   | { modelDelta: StudioModelDelta } | { gatewayRequest: StudioGatewayRequest };
 
 type StudioCallStepHooks = WorkflowStepHooks & { runWithAgentToolCalls<T>(run: () => Promise<T>): Promise<T> };
@@ -149,7 +149,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     const answer = ask?.status === "done" && kept !== content && isJsonObject(content) && Object.hasOwn(content, "answer") ? content.answer : undefined;
     return {
       ok: result.ok, error: result.ok ? null : result.error ?? "The tool failed.", ...durationMs,
-      result: typeof answer === "string" && isJsonObject(kept) ? { ...kept, answer: answer.slice(0, 200) } : kept,
+      result: typeof answer === "string" && isJsonObject(kept) ? { ...kept, answer: textStart(answer, 200) } : kept,
       ...(ask === undefined ? {} : { ask }), ...(askId === undefined ? {} : { askId }), ...(collected === undefined ? {} : { collects: collected })
     };
   };
@@ -189,10 +189,10 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
         ...daemonLimit,
         onModelStreamEvent: (event, context) => context.ns !== undefined && context.ns.length > 0 ? nested.push(event, context) : models.onModelStreamEvent(event, context),
         onModelResponse: async (response, context) => { await nested.flush(); return models.onModelResponse(response, context); }, onModelFailure: models.onModelFailure,
-        onToolPlan: async (calls) => {
+        onToolPlan: async (calls, context) => {
           await options.fence?.();
           for (const call of calls) {
-            if (!independent) noteToolCallStep(call.id, ctx.node.id);
+            if (!independent) noteToolCallStep(call, ctx.node.id, context?.runId);
             planned.set(call.id, call.name);
           }
         },
@@ -201,10 +201,13 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
           begin(ctx, call.id);
           // A direct call without the runtime's context has no child run to attribute.
           if (context?.runId !== undefined) activeTools.set(toolKey(context.runId, call.id), { ctx });
-          return tool("studio.tool.started", ctx, {
+          const toolCall: StudioToolCall = {
             callId: call.id, toolName: call.name, source: "model", tag: tagOf(call.name), arguments: keptObject(call.arguments), ...approved(call.id),
             ...askWaitOf(call.name, call.arguments), ...collecting(ctx.workflowRunId, call.name, call.arguments)
-          });
+          };
+          // Beside the call, for the chat reply (chat/attempts.ts): the person who approved it changed its arguments. Code that did is not named here.
+          const edited = !independent && takeToolCallEdit(context?.runId, call);
+          return send("studio.tool.started", ctx, { toolCall, ...(edited ? { argumentsEdited: true } : {}) });
         },
         onToolExecutionSettled: async (result, context) => {
           await nested.flush();
@@ -220,7 +223,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
             if (settled.has(callId)) continue;
             settled.add(callId);
             const answer = turn.messages.find((message) => message.role === "tool" && message.toolCallId === callId);
-            const why = answer === undefined ? "The call did not run." : respondedWithInstruction(answer.content) ? RESPONDED_WHY : text(answer.content).slice(0, 2_000);
+            const why = answer === undefined ? "The call did not run." : respondedWithInstruction(answer.content) ? RESPONDED_WHY : textStart(text(answer.content), 2_000);
             await tool("studio.tool.finished", ctx, { callId, toolName, source: "model", tag: tagOf(toolName), ok: false, ran: false, error: why });
           }
         }
@@ -268,7 +271,7 @@ function keepEmitFailure(error: unknown, emitError: unknown): void {
 /** A value as the event keeps it: itself, or, past the size Studio keeps, a note of how big it was. */
 function keptJson(value: JsonValue): JsonValue {
   const json = JSON.stringify(value) ?? "null";
-  return json.length <= MAX_CALL_TEXT ? value : { studioTruncated: true, preview: json.slice(0, 2_000), characters: json.length };
+  return json.length <= MAX_CALL_TEXT ? value : { studioTruncated: true, preview: textStart(json, 2_000), characters: json.length };
 }
 
 /** An ask_agent call's wait and the ask limit: the tool's own askLimits, the call's own numeric timeoutMs winning. */
@@ -347,3 +350,4 @@ function respondedWithInstruction(content: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "approval")
     && (value as { readonly approval?: unknown }).approval === "responded";
 }
+import { textStart } from "../whole-text.js";

@@ -36,6 +36,11 @@ describe("a runtime allowlist refusal names its own cause and next step, with no
     expect(other).toContain("web_fetch is not available in this session: it is not in this session's tool list.");
     expect(other).toContain("Next: /tools lists the tools this session offers.");
 
+    // Without the runtime's mark these are the words of a tool that ran.
+    const said = { ...denied("fx_note"), content: null, metadata: { durationMs: 1 } };
+    expect(renderToolResultCard(said)).not.toContain("was not run");
+    expect(previewToolResult(said).output).toContain("Tool fx_note couldn't complete. [TUI-TOOL-001]");
+
     // The directory-trust refusal for a withheld project skill keeps its own card and code.
     const withheld = previewToolResult({ id: "w", name: "load_skill", ok: false, content: {}, error: `The skill file "x" comes from this project, and this directory runs reduced (or its trust log does not verify), so its text is withheld. ${LOAD_SKILL_TRUST_HINT}` }).output;
     expect(withheld).toContain("[SKILL_WITHHELD_BY_DIRECTORY_TRUST]");

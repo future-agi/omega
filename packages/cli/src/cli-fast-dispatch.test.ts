@@ -12,7 +12,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
 import { cliVersion } from "./cli-version.js";
 import { tryRunFastCommand } from "./cli-fast-dispatch.js";
@@ -21,7 +21,9 @@ import {
   resolveChatWorkspaceFlag,
   shouldStepAsideForChatFastBoot,
 } from "./user-data-migration-probe.js";
+import { resolveChatProfileEnvironment } from "./chat/config.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { createProfile } from "./chat/profiles.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "../dist/index.js");
@@ -220,9 +222,8 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     const otherMem = path.join(otherWs, ".omega", "chat-memory.json");
     await seedLegacyPlaintextMemory(otherMem, "Workspace passed via flag.");
     expect(resolveChatWorkspaceFlag(["--workspace", otherWs], freshWs)).toBe(path.resolve(otherWs));
-    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(
-      path.resolve(otherWs),
-    );
+    // Chat passes over the joined form and works in the current folder, so nothing in the other one is moved.
+    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(path.resolve(freshWs));
     // Its files change only once it is trusted, so until then there is nothing to step aside for.
     expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(false);
     recordDirectoryTrustDecision({ workspaceRoot: otherWs, decision: "trusted", sessionId: "test", env });
@@ -265,6 +266,88 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       { mode: 0o600 },
     );
     expect(shouldStepAsideForChatFastBoot([], env, freshWs)).toBe(false);
+  });
+
+  describe("a project that names a profile", () => {
+    const VERSION = { _configVersion: 1 }; // what the first chat of a trusted project leaves in its file
+    const project = (files: Record<string, unknown>, options: { readonly trusted?: boolean; readonly registered?: boolean } = {}) => {
+      const root = mkTemp("omega-fast-profile-");
+      const ws = path.join(root, "ws");
+      const env: NodeJS.ProcessEnv = { HOME: root, OMEGA_HOME: path.join(root, "home") };
+      mkdirSync(path.join(ws, ".omega"), { recursive: true });
+      for (const [name, value] of Object.entries(files)) {
+        writeFileSync(path.join(ws, ".omega", name), typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value));
+      }
+      if (options.registered !== false) createProfile({ name: "work", env });
+      if (options.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "test", env });
+      return { ws, env };
+    };
+
+    it.each([
+      ["chat.config.json", { "chat.config.json": { ...VERSION, profile: "work" } }],
+      ["chat.config.json, under chat", { "chat.config.json": { chat: { ...VERSION, profile: "work" } } }],
+      ["chat.config.json, in capitals", { "chat.config.json": { ...VERSION, profile: " Work " } }],
+      ["chat.config.json with a byte order mark", { "chat.config.json": `\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}` }],
+      ["chat.config.json in UTF-16", { "chat.config.json": Buffer.from(`\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}`, "utf16le") }],
+      ["config.json", { "config.json": { profile: "work" } }],
+      ["config.json, under chat", { "config.json": { chat: { profile: "work" } } }],
+      ["config.json beside a chat.config.json without one", { "chat.config.json": { ...VERSION, plain: true }, "config.json": { profile: "work" } }],
+      ["config.json beside a damaged chat.config.json", { "chat.config.json": "{", "config.json": { profile: "work" } }],
+    ])("starts in it every time, not only the first (%s)", (_where, files) => {
+      const { ws, env } = project(files);
+      expect(resolveChatProfileEnvironment(ws, env).profile).toEqual({ name: "work", source: "project" });
+      expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+      expect(shouldStepAsideForChatFastBoot(["--workspace", ws], env, path.dirname(ws))).toBe(true);
+    });
+
+    it("reads a config file that is a link, as the chat does", () => {
+      const { ws, env } = project({});
+      const target = path.join(path.dirname(ws), "shared.json");
+      writeFileSync(target, JSON.stringify({ ...VERSION, profile: "work" }));
+      symlinkSync(target, path.join(ws, ".omega", "chat.config.json"));
+      expect(resolveChatProfileEnvironment(ws, env).profile.source).toBe("project");
+      expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+    });
+
+    it("leaves it to the full start to say that the profile does not count", () => {
+      const files = { "chat.config.json": { ...VERSION, profile: "work" } };
+      for (const { ws, env } of [project(files, { trusted: false }), project(files, { registered: false })]) {
+        const { profile, diagnostics } = resolveChatProfileEnvironment(ws, env);
+        expect(profile.source).toBe("default");
+        expect(diagnostics).toHaveLength(1);
+        expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+      }
+    });
+
+    it("keeps the fast start where the project's profile has no part in it", () => {
+      const named = project({ "chat.config.json": { ...VERSION, profile: "work" } });
+      const explicit = { ...named.env, OMEGA_PROFILE: "default" };
+      expect(resolveChatProfileEnvironment(named.ws, explicit).profile).toEqual({ name: "default", source: "environment" });
+      expect(shouldStepAsideForChatFastBoot([], explicit, named.ws)).toBe(false);
+      const outside = path.join(named.ws, "packages");
+      mkdirSync(outside);
+      for (const { ws, env } of [
+        { ws: outside, env: named.env }, // the chat reads no config of a folder above
+        project({}),
+        project({ "chat.config.json": { ...VERSION, plain: true }, "config.json": { mcp: {} } }),
+        project({ "chat.config.json": "{", "config.json": "[" }),
+        project({ "chat.config.json": { ...VERSION, profile: "not a name" } }),
+        project({ "chat.config.json": { ...VERSION, profile: 7 } }),
+        project({ "chat.config.json": { profile: "work", chat: { ...VERSION, plain: true } } }),
+      ]) {
+        expect(resolveChatProfileEnvironment(ws, env)).toMatchObject({ profile: { source: "default" }, diagnostics: [] });
+        expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(false);
+      }
+    });
+  });
+
+  it("leaves omega logout <vendor> to omega auth logout, which removes that vendor's key", async () => {
+    vi.stubEnv("OMEGA_HOME", mkTemp("omega-fast-logout-")); // the first start of a release is noted in the home
+    try {
+      expect(await tryRunFastCommand(["logout", "openai"])).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("routes omega model <sub> --help to full path like models while keeping top-level --help fast", async () => {

@@ -1,4 +1,4 @@
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { createTuiExitLines } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
-import { formatTuiRenderCrash } from "./turn-error-copy.js";
+import { formatChatClosedByCrash, formatTuiBackgroundError, formatTuiRenderCrash, namesResumeCommand } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
   TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV,
@@ -35,10 +35,10 @@ import {
   resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
-import { ciEnvironment } from "../directory-trust-line-card.js";
+import { ciEnvironment } from "../ci-environment.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
-import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
+import { vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
@@ -194,6 +194,16 @@ export function hasManagedTuiDaemonConfiguration(args: readonly string[], env: N
     configuredUrl.trim().length > 0;
 }
 
+/** Whether the chat runs in this process. Only then its controller checks the start, and shows what that finds. */
+export function isChatRunHere(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  if (hasManagedTuiDaemonConfiguration(args, env)) return false;
+  try {
+    return resolveWorkspaceTuiControllerSelection(args, env) === undefined;
+  } catch {
+    return false; // the full screen says what is wrong with the flags
+  }
+}
+
 /**
  * Managed transport is automatic only for an explicitly configured daemon. `--local`/`--in-process`
  * remain an intentional escape hatch to the existing in-process controller.
@@ -205,6 +215,7 @@ export function resolveManagedTuiDaemon(
   if (!hasManagedTuiDaemonConfiguration(args, env)) return undefined;
   const baseUrl = normalizeManagedTuiDaemonUrl(configuredManagedTuiDaemonUrl(env));
   if (baseUrl === undefined) return undefined;
+  assertLocalOnlyUrl(baseUrl, "A remote Omega server", env);
   return { baseUrl };
 }
 
@@ -227,7 +238,7 @@ export async function isManagedTuiDaemonAvailable(
 }
 
 type OmegaSdkModule = {
-  readonly OmegaClient: new (options: { readonly baseUrl: string; readonly bearer?: string }) => ManagedTuiClient;
+  readonly OmegaClient: new (options: { readonly baseUrl: string; readonly bearer?: string; readonly fetch?: typeof fetch }) => ManagedTuiClient;
 };
 
 /**
@@ -239,7 +250,7 @@ export async function createManagedTuiSdkClient(
   bearer: string
 ): Promise<ManagedTuiClient> {
   const sdk = await import("@omega/managed-client") as unknown as OmegaSdkModule;
-  return new sdk.OmegaClient({ baseUrl: config.baseUrl, bearer });
+  return new sdk.OmegaClient({ baseUrl: config.baseUrl, bearer, fetch: localOnlyFetch(globalThis.fetch, "A remote Omega server") });
 }
 
 export interface ManagedTuiClientGateOptions {
@@ -270,21 +281,21 @@ type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
 type TuiLifecycleEvent = TuiTerminationSignal | "exit";
 
 interface TuiLifecycleProcess {
-  once(event: TuiLifecycleEvent, listener: () => void): unknown;
+  on(event: TuiLifecycleEvent, listener: () => void): unknown; once(event: TuiLifecycleEvent, listener: () => void): unknown;
   removeListener(event: TuiLifecycleEvent, listener: () => void): unknown;
 }
 
 /**
  * Input modes the live TUI turns on: SGR mouse reporting, enhanced keyboard reporting (Kitty CSI-u
- * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
+ * + xterm modifyOtherKeys), and bracketed paste, and the wrapping a cut frame left off. Restored synchronously on signal/crash because
  * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?7h\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
   /** Present on a real stdout; absent on the fake outputs the lifecycle tests pass. */
-  readonly fd?: number;
+  readonly fd?: number; readonly writableLength?: number;
 }
 
 /**
@@ -315,7 +326,7 @@ interface TuiLifecycleInput {
   pause?(): unknown; readonly isTTY?: boolean; on?: NodeJS.ReadStream["on"]; removeListener?: NodeJS.ReadStream["removeListener"];
 }
 
-export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
+export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500; /** `/restart` comes back to this chat, so its saving is waited for. */ export const RESTART_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 /**
  * Keep the TUI event loop readable while Ink floods the PTY. A blocking stdout write during a live
@@ -385,14 +396,14 @@ export interface TuiLifecycleCleanupOptions {
   /** Stop Ink while it still owns the alternate screen, before restoring the shell. */
   readonly freezeRenderer?: () => void;
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
-  readonly afterRestore?: () => void;
+  readonly afterRestore?: () => void; /** The last thing before the process ends, after the bounded shutdown when there is time for one. */ readonly beforeExit?: () => void; /** The saves that still run, or undefined. A slow disk gets more time for them than other shutdown work. */ readonly runningSaves?: () => Promise<void> | undefined; /** Called when the exit waits longer for them. */ readonly onSaveWait?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
   /** Test seam; production exits after terminal cleanup has completed. */
   readonly terminate?: (code: number) => void;
-  /** Signal handlers wait only this long for background teardown before process termination. */
-  readonly shutdownTimeoutMs?: number;
+  /** Signal handlers wait only this long for background teardown before process termination. Asked once teardown has started. */
+  readonly shutdownTimeoutMs?: number | (() => number | undefined); /** Called at the end of that wait. */ readonly beforeTerminate?: () => void;
 }
 
 export interface TuiLifecycleCleanup {
@@ -404,7 +415,7 @@ export interface TuiLifecycleCleanup {
    * `/exit` and signal paths: restore the terminal, bound shutdown, then terminate the process so a
    * model socket that ignores abort cannot pin the event loop.
    */
-  exitProcess(code?: number): void;
+  exitProcess(code?: number): number; // returns `code`, or 1 once the UI has crashed
 }
 
 /**
@@ -417,9 +428,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   let terminating = false;
   let shutdownPromise: Promise<void> | undefined;
   const shutdown = (): Promise<void> => {
-    if (shutdownPromise !== undefined) {
-      return shutdownPromise;
-    }
+    if (shutdownPromise !== undefined) return shutdownPromise;
     try {
       shutdownPromise = Promise.resolve(options.controller.shutdown?.()).then(
         () => undefined,
@@ -445,7 +454,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?7h\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -453,22 +462,32 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     try { options.afterRestore?.(); } catch { /* a detached terminal must not prevent shutdown */ }
     void shutdown();
   };
+  const lastWords = (): void => { try { options.beforeExit?.(); } catch { /* the terminal may already be gone */ } };
+  const onExit = (): void => { cleanup(); lastWords(); };
   const dispose = (): void => {
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup); stopWatchingInput();
+    processRef.removeListener("exit", onExit); stopWatchingInput(); endOnClosedTerminal(undefined);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true; leaveExitToShutdown();
-    cleanup();
-    const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
+    terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), typeof options.shutdownTimeoutMs === "number" ? options.shutdownTimeoutMs : TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
+  }; const leave = (code: number): void => { cleanup();
+    const requestedTimeout = (typeof options.shutdownTimeoutMs === "function" ? options.shutdownTimeoutMs() : options.shutdownTimeoutMs) ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
-    void awaitBounded(shutdown(), timeoutMs).then(() => {
-      dispose();
+    const boundMs = pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS);
+    void awaitBounded(shutdown(), boundMs).then(() => waitForSaves(code, RESTART_SHUTDOWN_TIMEOUT_MS - boundMs)).then(() => {
+      dispose(); try { options.beforeTerminate?.(); } catch { /* the process ends all the same */ } lastWords(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
+  };
+  /** The chat is gone from the screen by now, so the person is told what the shell waits for; a hang-up has no reader. */
+  const waitForSaves = (code: number, limitMs: number): Promise<void> | undefined => {
+    const saves = limitMs > 0 ? options.runningSaves?.() : undefined;
+    if (saves === undefined) return undefined;
+    if (code !== 129) try { options.onSaveWait?.(); } catch { /* the terminal may be gone */ }
+    return awaitBounded(saves, limitMs);
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
     SIGTERM: () => terminate(143),
@@ -476,16 +495,16 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     disconnect: () => terminate(1)
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
-    processRef.once(signal, listener);
+    processRef.on(signal, listener); // `once` is gone before the next listener runs, and Ink's exit hook then kills the process mid-save
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP);
+  processRef.once("exit", onExit); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP); endOnClosedTerminal(listeners.SIGHUP); // a failed write can come before the signal, and more follow it
   return {
     cleanup,
     shutdown,
     dispose,
-    exitProcess: (code: number = 0) => terminate(code),
+    exitProcess: (code: number = 0) => { terminate(code); return code; },
   };
 }
 
@@ -506,7 +525,7 @@ export function installTuiUnhandledRejectionHandler(
 ): () => void {
   const listener = (reason: unknown): void => { report(reason);
     try {
-      write(`${formatTuiRenderCrash(reason)}\n`);
+      write(`${formatTuiBackgroundError(reason)}\n`);
     } catch {
       // The fallback reporter must never become the next unhandled failure.
     }
@@ -537,8 +556,8 @@ export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: str
  * `--backend` is also authoritative: the operator asked for a concrete route, so startup goes directly to
  * that route and lets its normal credential/error surface handle an unavailable provider. `--model` alone
  * only refines a route; it must not bypass onboarding when no backend/provider route was resolved. Otherwise
- * FIRST-RUN (no project `setup.completedAt`) auto-onboards even when an API key already exists, so a
- * brand-new `omega chat` greets the user with setup instead of silently bypassing the project-level flow.
+ * FIRST-RUN (no project `setup.completedAt`) auto-onboards even when an API key already exists, so a brand-new
+ * `omega chat` greets the user with setup. A saved route that is ready, or a resumed session, is not a first run.
  * A missing provider credential also opens onboarding to avoid an unusable echo prompt.
  * `--demo`/`--no-onboarding` suppress it. W1-11 — a DECLINE sticks: leaving the wizard without finishing persists
  * `setup.dismissedAt`, and a dismissed setup never auto-opens again (the welcome hint still points
@@ -568,12 +587,12 @@ export function shouldOnboard(
   if (globalCredentialStored) { return false; }
   // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
   if (savedRoute?.backend === "claude-code") { return false; }
-  if (!setupCompleted) { return true; }
+  if (!setupCompleted) { return !savedRouteOrResumeIsReady(args, env, savedRoute); }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
   if ((savedRoute?.backend === "ollama" || savedRoute?.backend === "lmstudio")
     && savedRoute.model !== undefined && savedRoute.model.trim().length > 0) { return false; }
-  return !detectProviders(env).some((p) => p.configured);
+  return !launchProviderOptions(env).some((p) => p.configured);
 }
 
 /**
@@ -588,11 +607,13 @@ export interface PreparedChatTuiLaunch {
   readonly disposeRejectionHandler: () => void;
   readonly bindUnmount: (unmount: () => void) => void;
   readonly openTerminalTitle: () => void;
-  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void;
+  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void; readonly exitText: () => string;
 }
 
 export interface PrepareChatTuiHooks {
   readonly alreadyInAltScreen?: boolean;
+  /** The caller left that screen itself. Leaving it twice moves the cursor back over what was printed since. */
+  readonly leftAltScreen?: () => boolean;
   readonly existingUnmount?: () => void;
   readonly skipOsc11Probe?: boolean;
 }
@@ -650,7 +671,7 @@ export async function prepareChatTuiLaunch(
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
-  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(argsWithNamedProvider(args, config.backend, io.env !== undefined ? { env: io.env } : {}), config, io.env)] : [...args]; const typedOver = config !== undefined ? typedOverSignIn(args, config.backend, { env: io.env ?? process.env }) : undefined;
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
@@ -672,27 +693,29 @@ export async function prepareChatTuiLaunch(
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
   // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
-  // `storedChatChoice` picks among several the one used last, the same one line mode picks, and the
+  // `personChatChoice` picks among several the one used last, the same one line mode picks, and the
   // chat's first line says which. A chat somewhere else (a remote workspace, a managed daemon) keeps
   // the model of that place.
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
   if (savedVendors !== undefined) {
-    globalCredentialStored = savedVendors.size > 0;
+    globalCredentialStored = savedVendors.size > 0 || agreedEnvKey(managedEnv) !== undefined;
     // A provider named without a model runs on its default: show that, not the "echo" placeholder.
     const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
-      model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
+      model = startModel(named, savedVendors.get(named), managedEnv);
     }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
-      storedChoice = await storedChatChoice(cfgArgs, managedEnv);
+      storedChoice = await personChatChoice(cfgArgs, managedEnv);
     }
   }
   if (storedChoice !== undefined) {
     backend = storedChoice.vendor;
-    model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
+    model = startModel(storedChoice.vendor, storedChoice.authMode, managedEnv);
     cfgArgs.push("--backend", storedChoice.vendor);
   }
+  // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
+  const runsOnNoProvider = model === "echo" && (backend === undefined || backend === "echo") && !globalCredentialStored && !chatRouteNamed([], managedEnv);
   const onboarding = shouldOnboard(
     args,
     io.env ?? process.env,
@@ -806,7 +829,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, ...(storedChoice !== undefined ? { storedChoice } : {}),
+        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(typedOver !== undefined ? { typedOver } : {}), ...(config !== undefined ? { leftProvider: savedProviderLeft(args, config.backend) } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -866,45 +889,69 @@ export async function prepareChatTuiLaunch(
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
-  let exitText = "";
-  const lifecycle = installTuiLifecycleCleanup({
-    controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
+  const exitLines = createTuiExitLines(controller, (text) => { out.write(text); }, () => { const live = currentLiveChatSessionRef(); return live !== undefined && (transcriptSaveIsOpen(live.recordId) || olderWindowExitNote(live.sessionId) !== ""); }); const savesOfThisChat = (): Promise<void> | undefined => { const live = currentLiveChatSessionRef(); return live === undefined ? undefined : runningTranscriptSaves(live.recordId); };
+  // Set when the UI has crashed for good. Several paths then ask to exit: the crashed App stops its controller
+  // as it unmounts, and Ink's exit settles. None of them may report success, whichever comes first.
+  // It holds what is printed above the exit lines: nothing where the crash card stays in the terminal.
+  let crashText: string | undefined;
+  const terminalLifecycle = installTuiLifecycleCleanup({
+    controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) }, shutdownTimeoutMs: () => controller.exitLimitMs?.(), beforeTerminate: () => controller.nameLanesLeft?.(),
     freezeRenderer: () => {
       try {
-        exitText = readTuiExitEpilogue(controller);
+        if (pendingChatRelaunch()?.restart === undefined) exitLines.hold(); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: () => {
+      if (crashText) out.write(crashText); // first: it names the resume command below it
+      exitLines.printSettled(); void savesOfThisChat()?.then(exitLines.printSettled);
+    },
+    beforeExit: exitLines.print, runningSaves: savesOfThisChat, onSaveWait: () => { if (out.isTTY === true) out.write("saving the chat…\n"); },
     output: out,
     input: process.stdin,
-    alternateScreen: altScreen,
+    get alternateScreen() { return altScreen && hooks?.leftAltScreen?.() !== true; },
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
+  const lifecycle: TuiLifecycleCleanup = {
+    ...terminalLifecycle,
+    exitProcess: (code = 0) => terminalLifecycle.exitProcess(code === 0 && crashText !== undefined ? 1 : code),
+  };
   let exitArmed = false;
   controller.stop = () => {
     if (exitArmed) return;
-    exitArmed = true;
+    exitArmed = true; leaveErrorsToNode();
     // Stop rendering before controller callbacks can schedule another frame, then restore and
     // print the saved-session epilogue. Bounded shutdown still defeats a stuck model socket.
     lifecycle.exitProcess(0);
   };
 
   const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
-    // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
-    const telemetry = getTelemetryClient({ env: process.env });
-    telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+    if (!recoverable && crashText === undefined) {
+      // The crashed chat is about to be taken down. Its own clean-up calls stop(), which must not end the process before the
+      // report is handed over, and what the chat prints on exit goes with it, so hold that now.
+      exitArmed = true;
+      let exitText = "";
+      try { exitText = exitLines.hold(); } catch { /* the chat cannot say how it is opened again */ }
+      // The card stays in the terminal; the alternate screen takes it along.
+      crashText = altScreen ? `✗ omega chat crashed\n${formatChatClosedByCrash(detail, namesResumeCommand(exitText))}\n` : "";
+    }
+    // Capture scrubbed crash metadata and hand it to the detached flusher. The exit below never depends on it.
+    let reported: Promise<void> = Promise.resolve();
+    try {
+      const telemetry = getTelemetryClient({ env: process.env });
+      telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+      reported = telemetry.flushDetached().then(() => undefined, () => undefined);
+    } catch { /* a report that cannot be made */ }
     if (recoverable) {
-      void telemetry.flushDetached();
       return;
     }
-    void telemetry.flushDetached().finally(() => {
+    void awaitBounded(reported, CRASH_REPORT_WAIT_MS).then(() => {
       // The card is committed by the time this fires; give Ink a tick to flush the frame to the
       // terminal, then take the bounded-exit path with a failure code.
       setTimeout(() => lifecycle.exitProcess(1), 0);
     });
-  };
+  }; const leaveErrorsToNode = closeOnUncaughtError({ atTerminal: out.isTTY === true && process.stdin.isTTY === true, exitText: () => exitLines.hold(), close: (text) => { if (!exitArmed) { exitArmed = true; crashText = text; } lifecycle.exitProcess(1); } });
 
   return {
     ChatAppComponent: ChatApp,
@@ -913,11 +960,11 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding, fromTerminal: true,
+      onboarding, fromTerminal: true, ...(runsOnNoProvider ? { modelListEnv: withoutProviderKeys(managedEnv) } : {}),
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
-        : {}),
+        : {}), ...(initialStatus.keylessFallback === true && remoteWorkspace === undefined && !chatRouteNamed(args, io.env ?? process.env) ? { launchedWithoutModel: true } : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       speechArgs: cfgArgs,
@@ -928,10 +975,10 @@ export async function prepareChatTuiLaunch(
       onRenderCrash: exitOnCrash,
     },
     lifecycle,
-    disposeRejectionHandler,
+    disposeRejectionHandler: () => { disposeRejectionHandler(); leaveErrorsToNode(); },
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
-    exitOnCrash,
+    exitOnCrash, exitText: () => exitLines.hold(),
   };
 }
 
@@ -946,9 +993,9 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(prepared.CrashBoundaryComponent, {
-      onCrash: prepared.exitOnCrash
+      onCrash: prepared.exitOnCrash, exitText: prepared.exitText
     }, createElement(prepared.ChatAppComponent, prepared.appProps)),
-    { exitOnCtrlC: false }
+    { exitOnCtrlC: false, stdout: changedRowsStdout(process.stdout) }
   );
   prepared.bindUnmount(unmount);
   let exitCode = 0;
@@ -965,24 +1012,27 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     }
   } finally {
     prepared.disposeRejectionHandler();
-    prepared.lifecycle.exitProcess(exitCode);
-  }
+    exitCode = prepared.lifecycle.exitProcess(exitCode);
+  } if (commandOwnsProcess() && pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns; a program that calls main() goes on by itself
   return exitCode;
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
+import { runningTranscriptSaves, transcriptSaveIsOpen } from "../session-saves.js";
+import { currentLiveChatSessionRef } from "../session-switch.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
 let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;
 
 /** After a clean exit that `/cd` asked for, run the chat again in its new folder (only when this process owns the terminal). */
 function relaunchChatAfterTuiExit(): number | undefined {
+  if (!commandOwnsProcess()) return undefined; // the request stays for main(), which says how to go on
   const request = takeChatRelaunch();
-  if (request === undefined || !commandOwnsProcess()) return undefined;
+  if (request === undefined) return undefined;
   tuiLiveSession?.close();
   return runChatRelaunchSync(request);
 }
@@ -994,21 +1044,25 @@ function relaunchChatAfterTuiExit(): number | undefined {
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv, sayOtherChat = false): void {
   const controlSocket = operatorSocketPath(env);
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env), messageRefusal: () => controller.externalRefusal?.() });
   live.onMessage((message) => {
     // The path for text from outside the composer: it shows the message in the chat. What it refuses goes to submit, which says why.
     const text = `[message from session ${message.fromSessionId}]\n${message.text}`;
     if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
   });
   tuiLiveSession = live;
-  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env }) : undefined;
+  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env, ownSession: controller.currentSessionId?.() }) : undefined;
   const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
     ? undefined
     : createOperatorChannel({
         env,
         sessionId: () => controller.currentSessionId?.(),
-        submit: (text) => controller.submitExternal!(text)
+        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the chat is not ready for a prompt: it is starting, waits for its setup, or has no working model. Look at its window" : why; }
       });
+  // The text of a deleted session leaves the live entry too, where `omega sessions inspect` reads it.
+  controller.subscribeSessionDeleted?.((event) => {
+    if (event.sessionId === controller.currentSessionId?.()) live.update({ lastPrompt: "", lastReply: "" });
+  });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
     const id = controller.currentSessionId?.();
@@ -1103,6 +1157,34 @@ function launchAutoOpensLoginMenu(input: {
   });
 }
 
+/**
+ * Every provider this launch could use: the built-in vendors plus the ones the user added (`omega providers
+ * add`, `providers.json`). An unreadable provider file leaves the built-in vendors; startup reports the file.
+ */
+function launchProviderOptions(env: NodeJS.ProcessEnv): readonly { readonly vendor: string; readonly configured: boolean }[] {
+  try {
+    return detectAllProviderOptions(env);
+  } catch {
+    return detectProviders(env);
+  }
+}
+
+/**
+ * Whether a project whose setup was never completed can still go straight to the composer: the route saved
+ * by `/model` (or by hand) has its credential, or the launch resumes a session and some provider does.
+ */
+function savedRouteOrResumeIsReady(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  savedRoute: { readonly backend?: string } | undefined,
+): boolean {
+  const resuming = ["--continue", "--session", "--resume"].some((flag) => args.includes(flag));
+  const saved = savedRoute?.backend === undefined ? undefined : chatProviderBackendId(savedRoute.backend);
+  if (!resuming && saved === undefined) return false;
+  return launchProviderOptions(env).some((option) =>
+    option.configured && (resuming || option.vendor.toLowerCase() === saved));
+}
+
 /** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
 function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
   const motionOverride = launchMotionOverride(env, stdoutIsTTY);
@@ -1112,7 +1194,9 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
 import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
-import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js"; import { endOnClosedTerminal } from "../../closed-terminal.js";
+import { detectAllProviderOptions } from "../custom-providers/options.js";
+import { chatProviderBackendId } from "../provider-catalog-data.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
 
 /**
@@ -1132,4 +1216,30 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
     input.removeListener?.("error", onError);
   };
 }
-import { storedChatChoice, storedChatVendors, type StoredChatChoice } from "../unnamed-model.js";
+
+/**
+ * On a slow line the last frame may still be on its way. The restore does not wait in that queue: it would pass the
+ * frame, which then landed on the shell's screen.
+ */
+function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
+  return new Promise((resolve) => {
+    (output.write as (value: string, written: () => void) => unknown).call(output, "", resolve);
+  });
+}
+
+/**
+ * How long a `/cd` waits for the old chat's commands to end; the wait is over as soon as they have. This process then
+ * stands still for as long as the next chat runs, so a command that ignores SIGTERM has to be gone before.
+ */
+const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
+
+import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
+
+import { startModel } from "../start-default-model.js";
+import { closeOnUncaughtError } from "./uncaught-error-exit.js";
+
+/** How long a closing chat waits until its crash report is handed over. */
+const CRASH_REPORT_WAIT_MS = 2_000;
+import { changedRowsStdout } from "./changed-rows-stdout.js";
+import { assertLocalOnlyUrl, localOnlyFetch } from "@omega/core";
+import { argsWithNamedProvider, savedProviderLeft, typedOverSignIn } from "../line-model-target.js";

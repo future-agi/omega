@@ -14,6 +14,7 @@ import {
   createBaselineBashTools,
   LocalSandbox,
   runAgent,
+  type SandboxCommandInspection,
   type SandboxRunCommand,
   type ToolApprovalRequest,
 } from "@omega/core";
@@ -31,15 +32,16 @@ import { handleQuickShell } from "./input-workflow.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 import type { PermissionProfile } from "./permission-profiles.js";
-import { createReadRootSandbox, type ReadRootSandbox } from "./read-root-sandbox.js";
+import { createReadRootSandbox, LaneSandbox, type ReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { admitScheduleTrigger, checkMonitorTick } from "./schedule-monitor-admission.js";
 import type { ChatConfirmRequest } from "./types.js";
+import { startsWithoutQuestion } from "./unfinished-line.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 /** A line the check does not read to its end, though the shell runs it in a moment. */
-const LINE = `touch made; value=${"a".repeat(2_000)}; ${": $value; ".repeat(3_500)}`;
+const LINE = `touch made; value=${"a".repeat(5_000)}; ${": $value; ".repeat(4_000)}`;
 const TOO_LONG = "too long to check";
 const CARD = { risk: "high", factor: "line_not_fully_checked", grants: [] };
 
@@ -64,8 +66,8 @@ const chatSandbox = (): ReadRootSandbox =>
   createReadRootSandbox({ primaryRoot: root, policyOptions: { confineShell: "off" } });
 const ran = (): boolean => existsSync(path.join(root, "made"));
 
-function profile(deny: readonly string[]): PermissionProfile {
-  return { name: "team", description: "", source: "user", mode: "default", tools: { deny } };
+function profile(deny: readonly string[], ask: readonly string[] = []): PermissionProfile {
+  return { name: "team", description: "", source: "user", mode: "default", tools: { deny, ask } };
 }
 
 function manage(settings: Record<string, unknown>): void {
@@ -80,11 +82,24 @@ interface Gate {
   readonly answer: boolean | undefined;
   readonly mode?: ChatPermissionMode;
   readonly deny?: readonly string[];
+  readonly ask?: readonly string[];
+  /** A person is at the terminal, though this gate cannot ask them. */
+  readonly outOfReach?: boolean;
 }
 
-function chatGate({ answer, mode = "default", deny, sandbox: used = sandbox }: Gate) {
+function chatGate({
+  answer,
+  mode = "default",
+  deny,
+  ask,
+  outOfReach,
+  sandbox: used = sandbox,
+}: Gate) {
   const cards: ChatConfirmRequest[] = [];
+  const warnings: string[] = [];
   const io = {
+    stderr: { write: (text: string) => warnings.push(text) > 0 },
+    ...(outOfReach === true ? { operatorOutOfReach: true } : {}),
     ...(answer === undefined
       ? {}
       : {
@@ -93,7 +108,9 @@ function chatGate({ answer, mode = "default", deny, sandbox: used = sandbox }: G
             return answer;
           },
         }),
-    ...(deny === undefined ? {} : { getPermissionProfile: () => profile(deny) }),
+    ...(deny === undefined && ask === undefined
+      ? {}
+      : { getPermissionProfile: () => profile(deny ?? [], ask) }),
   };
   const none = (): readonly never[] => [];
   const approve = makeChatApproveTool(
@@ -108,7 +125,7 @@ function chatGate({ answer, mode = "default", deny, sandbox: used = sandbox }: G
     none,
     () => true,
   );
-  return { approve, cards };
+  return { approve, cards, warnings };
 }
 
 function shell(command: string): ToolApprovalRequest {
@@ -123,7 +140,7 @@ function shell(command: string): ToolApprovalRequest {
 
 /** One turn of an agent whose model calls Omega's own shell tool with each line, then answers. */
 async function turn(gate: Gate, lines: readonly string[] = [LINE]) {
-  const { approve, cards } = chatGate(gate);
+  const { approve, cards, warnings } = chatGate(gate);
   const results: string[] = [];
   const run = await runAgent({ name: "lines", instructions: "Answer.", model: "fixture" }, "go", {
     providers: [
@@ -144,7 +161,7 @@ async function turn(gate: Gate, lines: readonly string[] = [LINE]) {
     },
     approvalRequired: () => "asked",
   });
-  return { cards, results, content: run.content };
+  return { cards, warnings, results, content: run.content };
 }
 
 describe("a line Omega could not check to its end, in the chat", () => {
@@ -244,6 +261,248 @@ describe("a line Omega could not check to its end, in the chat", () => {
       expect(ruled.cards).toEqual([]);
     }
   });
+});
+
+/** `line` inside `levels` shells, each started by the one around it. */
+function nested(line: string, levels: number): string {
+  let text = line;
+  for (let level = 0; level < levels; level += 1) {
+    text = `bash -c ${text.replace(/[^\w/.]/gu, "\\$&")}`;
+  }
+  return text;
+}
+/** Lines with a part that is left unchecked while the rest is read: what the card says of it. */
+const LEFT: ReadonlyArray<readonly [string, string, string]> = [
+  ["levels", nested("touch made", 10), "nested too deeply"],
+  [
+    "values",
+    "for x in {1..60}{1..60}{1..60}; do break; done; touch made",
+    "too large to enumerate",
+  ],
+  [
+    "combinations",
+    `for x in {1..60}{1..60}; do :; done; for y in {1..60}{1..60}; do [[ $x == $y ]]; done; touch made`,
+    "more values",
+  ],
+];
+describe("a line with more levels, words or values than the check follows, in the chat", () => {
+  it.each(["default", "full-access"] as const)(
+    "is asked about in %s mode: the card says where the check stopped, and a yes is one run",
+    async (mode) => {
+      for (const [name, line, part] of LEFT) {
+        const { cards } = await turn({ answer: true, mode }, [line, line]);
+        expect(cards, name).toHaveLength(2);
+        expect(cards[0], name).toMatchObject(CARD);
+        expect(cards[0]?.detail, name).toContain("check stopped: ");
+        expect(cards[0]?.detail, name).toContain(part);
+        expect(ran(), name).toBe(true);
+        rmSync(path.join(root, "made"));
+      }
+    },
+    120_000,
+  );
+  it.each(["default", "full-access"] as const)(
+    "is refused in %s mode with a deny rule for commands, and when nobody can answer a rule that asks",
+    async (mode) => {
+      for (const [name, line] of LEFT) {
+        const nobody: Gate = {
+          answer: undefined,
+          ...(mode === "full-access" ? { ask: ["web_fetch"] } : {}),
+        };
+        for (const gate of [nobody, { answer: true, deny: ["shell:*deploy*"] }]) {
+          const { cards, results, content } = await turn({ ...gate, mode }, [line]);
+          expect(cards, name).toEqual([]);
+          expect(results[0], name).toContain("Save it as a script file");
+          expect(ran(), name).toBe(false);
+          expect(content, name).toBe("done");
+        }
+      }
+    },
+    120_000,
+  );
+  describe("in full access, where nobody can answer", () => {
+    const nobody: Gate = { answer: undefined, mode: "full-access" };
+    /** The command the gate let through, as the tool then runs it. */
+    const letThrough = async (by: LocalSandbox = sandbox): Promise<SandboxRunCommand> => {
+      const inspect = vi.spyOn(by, "inspectCommand");
+      const { approve, warnings } = chatGate({ ...nobody, sandbox: by });
+      expect((await approve(shell(LEFT[0]![1]))).approved).toBe(true);
+      expect(warnings).toHaveLength(1);
+      const command = inspect.mock.calls[0]![0];
+      inspect.mockRestore();
+      return command;
+    };
+    it("runs, and one line on stderr says that a part was not checked", async () => {
+      for (const [name, line, part] of LEFT) {
+        const { results, warnings } = await turn(nobody, [line]);
+        expect(results, name).toEqual(["yes"]);
+        expect(ran(), name).toBe(true);
+        expect(warnings, name).toHaveLength(1);
+        expect(warnings[0], name).toMatch(
+          /^omega chat: warning: .*not checked against the protected paths.*\n$/u,
+        );
+        expect(warnings[0], name).toContain(part);
+        rmSync(path.join(root, "made"));
+      }
+    });
+    it("is refused once a person, a project or a company set a rule or a path of their own", async () => {
+      const line = LEFT[0]![1];
+      const own = createReadRootSandbox({
+        primaryRoot: root,
+        policyOptions: { confineShell: "off", protectIgnoredPaths: true },
+      });
+      const gates: Gate[] = [
+        { ...nobody, deny: ["web_fetch"] },
+        { ...nobody, ask: ["web_fetch"] },
+        { ...nobody, sandbox: own },
+        { ...nobody, outOfReach: true },
+      ];
+      for (const gate of gates) {
+        const { results, warnings } = await turn(gate, [line]);
+        expect(results[0]).toContain("Save it as a script file");
+        expect(warnings).toEqual([]);
+        expect(ran()).toBe(false);
+      }
+      manage({ tools: { ask: ["web_fetch"] } });
+      expect((await turn(nobody, [line])).results[0]).toContain("Save it as a script file");
+      expect(ran()).toBe(false);
+    });
+    it("is asked about with an ask rule when a person is there", async () => {
+      const { cards } = await turn({ answer: true, mode: "full-access", ask: ["web_fetch"] }, [
+        LEFT[0]![1],
+      ]);
+      expect(cards).toHaveLength(1);
+      expect(ran()).toBe(true);
+    });
+    it("is refused when the rest holds a denied program or a protected path", async () => {
+      for (const [name, line] of LEFT) {
+        for (const rest of ["sudo id", "cat .omega/auth.json"]) {
+          const { warnings } = await turn(nobody, [`${line}; ${rest}`]);
+          expect(warnings, name).toEqual([]);
+          expect(ran(), name).toBe(false);
+        }
+      }
+      // Two turns for each long line: about 15 seconds on Linux, about a minute on Windows.
+    }, 180_000);
+    it("is refused when the check stopped before the end of the line", async () => {
+      const { results, warnings } = await turn(nobody);
+      expect(results[0]).toContain(TOO_LONG);
+      expect(warnings).toEqual([]);
+      expect(ran()).toBe(false);
+    });
+    it("is refused when one of two readings of the line stopped before its end", async () => {
+      const starts = async (words: string): Promise<boolean> => {
+        const line = `value=${"a".repeat(5_000)}; for x in {1..60}{1..60}{1..60}; do break; done; : $'\\'' #'${words}`;
+        const inspection = await sandbox.inspectCommand({ command: "dash", args: ["-c", line] });
+        return startsWithoutQuestion(inspection, sandbox, undefined, {}) !== undefined;
+      };
+      expect(await starts("$value")).toBe(true);
+      expect(await starts("$value ".repeat(4_000))).toBe(false);
+    });
+    it("is not started with a program in the rest that is asked about every time", () => {
+      const inspection = (
+        ...more: SandboxCommandInspection["unresolved"]
+      ): SandboxCommandInspection => ({
+        unresolved: [
+          { factor: "line_not_fully_checked", detail: "refused" },
+          { factor: "unresolvable_shell_construct", detail: "command lines nested too deeply" },
+          ...more,
+        ],
+      });
+      const starts = (of: SandboxCommandInspection): boolean =>
+        startsWithoutQuestion(of, sandbox, undefined, {}) !== undefined;
+      expect(starts(inspection())).toBe(true);
+      expect(starts(inspection({ factor: "confined_file_delete", detail: "runs rm" }))).toBe(false);
+    });
+
+    it("does not start when a rule is added after the gate let it through", async () => {
+      const command = await letThrough();
+      manage({ tools: { deny: ["web_fetch"] } });
+      await expect(sandbox.run(command)).rejects.toThrow("Save it as a script file");
+      expect(ran()).toBe(false);
+    });
+
+    it("runs once for each time it passes the gate", async () => {
+      const command = await letThrough();
+      expect((await sandbox.run(command)).exitCode).toBe(0);
+      await expect(sandbox.run(command)).rejects.toThrow("Save it as a script file");
+    });
+
+    it("runs in a background lane, whose gate and runs have a sandbox each", async () => {
+      const asked = { lines: {}, ownPaths: false };
+      const lane = (): LaneSandbox => new LaneSandbox(root, { confineShell: "off" }, asked);
+      const command = await letThrough(lane());
+      expect((await lane().run(command)).exitCode).toBe(0);
+      expect(ran()).toBe(true);
+      await expect(lane().run(command)).rejects.toThrow("Save it as a script file");
+    });
+  });
+
+  it("keeps a deny rule for a command inside nine shells", async () => {
+    const line = nested("npm run deploy", 9);
+    for (const mode of ["default", "full-access"] as const) {
+      const { cards, results } = await turn({ answer: true, mode, deny: ["shell:*deploy*"] }, [
+        line,
+      ]);
+      expect(cards).toEqual([]);
+      expect(results[0]).not.toBe("yes");
+    }
+  });
+  it("says where the check stopped when typed after `!`", async () => {
+    const cards: ChatConfirmRequest[] = [];
+    await handleQuickShell({
+      command: LEFT[0]![1],
+      sandbox,
+      io: {},
+      json: false,
+      escalation: quickShellEscalation,
+      confirm: async (card) => {
+        cards.push(card);
+        return true;
+      },
+    });
+    expect(cards[0]?.detail).toContain("nested too deeply");
+    expect(ran()).toBe(true);
+  });
+});
+describe("a long line that is checked whole, in the chat", () => {
+  const names = Array.from({ length: 3_000 }, (_, index) => `name${index}`);
+  it.each<[string, (list: readonly string[]) => string]>([
+    [
+      "a loop over 3,000 names",
+      (list) => `for x in ${list.join(" ")}; do : "$x"; done; touch made`,
+    ],
+    ["a list of 3,000 names in braces", (list) => `: {${list.join(",")}}; touch made`],
+  ])(
+    "runs %s unasked in full access, and refuses it with a protected path in it",
+    async (_name, line) => {
+      const free = await turn({ answer: undefined, mode: "full-access" }, [line(names)]);
+      expect(free.results).toEqual(["yes"]);
+      expect(ran()).toBe(true);
+      rmSync(path.join(root, "made"));
+      const held = line([...names, ".omega/auth.json"]).replace(": ", "cat ");
+      const { cards } = await turn({ answer: true, mode: "full-access" }, [held]);
+      expect(cards).toEqual([]);
+      expect(ran()).toBe(false);
+    },
+  );
+});
+describe("a line that is nested deeper than the check reads, in the chat", () => {
+  const deep = `: ${"$(echo ".repeat(17)}1${")".repeat(17)}; touch made`;
+
+  it.each(["default", "full-access"] as const)(
+    "is asked about in %s mode, and refused where nobody can answer",
+    async (mode) => {
+      const alone = await turn({ answer: undefined, mode }, [deep]);
+      expect(alone.results[0]).toContain("nested too deeply to check");
+      expect(alone.results[0]).toContain("Save it as a script file");
+      expect(ran()).toBe(false);
+      const { cards } = await turn({ answer: true, mode }, [deep]);
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject(CARD);
+      expect(ran()).toBe(true);
+    },
+  );
 });
 
 describe("a line Omega could not check to its end, elsewhere", () => {

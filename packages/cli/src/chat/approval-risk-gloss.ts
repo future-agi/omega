@@ -52,12 +52,14 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "deletes files (rm / find -delete) — asked every time: the shell is kernel-confined to the workspace and .git is write-protected, so committed work can be restored, but untracked or uncommitted files it deletes cannot";
     case "unresolvable_path_shape":
       return "a path here is settled only when the shell runs the line (a variable the guard cannot follow, a ${…} it cannot evaluate, a quoted pattern under a protected path) or it names a protected path without showing what is in it, so the protected-path check cannot see it in advance";
+    case "policy_prewrite_invariant":
+      return "proposed mutation violates a pre-mutation policy or parameter invariant";
     case "writes_workspace_file":
       return "this command line writes a file, so it is asked the way a file edit is";
     case "file_edit":
       return "a file edit — review the diff before it lands";
     case "file_delete":
-      return "deleting a file is irreversible";
+      return "deletes it from the disk";
     case "orchestration":
       // Deliberately NOT "each lane asks": what a lane's gated call does depends on how that lane's
       // approval handler is wired (see the shell lane's background-runtime hazard). What is true on every
@@ -70,7 +72,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
       // what it does at run time: the script on the card is what runs.
       return "a model-written script, run in a sandbox with the network off; it names no helper agents";
     case "destructive_tool":
-      return "this tool can change or destroy state, so every call is asked";
+      return "this tool can change or destroy state, so it asks first";
     case "mutating_tool":
       return "the tool can change workspace or external state";
     case "open_world_tool":
@@ -91,12 +93,18 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
     case "line_not_fully_checked":
       return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
+    case "omega_folder":
+      return "commands in this workspace can change Omega's own folder, so every command asks";
     case "env_command_injection":
       return "sets a variable, such as PATH, that can make a known name start another program";
     default:
       return undefined;
   }
 }
+
+/** What the card of a `file_delete` says about /undo. */
+export const DELETE_CAN_BE_UNDONE = "/undo can bring this file back while this chat is open";
+export const DELETE_IS_FINAL = "/undo cannot bring it back";
 
 /**
  * The suffix an approval card puts after its headline. A known factor becomes its sentence; an

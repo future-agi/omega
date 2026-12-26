@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { chromiumExecutableAvailable } from "@omega/browser-tools-provider";
 import { afterEach, describe, expect, it } from "vitest";
+import { playwrightBrowsersPath } from "../hub/hub-test-support.js";
 import {
   call,
   freshChatRoot,
@@ -17,6 +18,9 @@ import {
   type ScriptedReply,
   type ScriptedRequest,
 } from "./chat-forge-scripted.test-helper.js";
+
+// The chats run in this process with a fresh HOME, where neither the look for Chromium nor Playwright finds a browser.
+process.env["PLAYWRIGHT_BROWSERS_PATH"] = playwrightBrowsersPath();
 
 const disposers: (() => Promise<void> | void)[] = [];
 afterEach(async () => {

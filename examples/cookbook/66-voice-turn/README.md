@@ -47,7 +47,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/66-voice-turn/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/66-voice-turn/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/66-voice-turn/index.mjs
 ```
 
@@ -58,7 +58,7 @@ The live budget is three calls rather than two because a model sometimes asks fo
 
 <details><summary>Source</summary>
 
-The refused tool call on the answer turn and the one extra turn (`packages/core/src/runtime.ts:5725-5737`); the recipe's call cap (`examples/cookbook/66-voice-turn/index.mjs:78`).
+The refused tool call on the answer turn and the one extra turn (`packages/core/src/runtime.ts:5701-5713`); the recipe's call cap (`examples/cookbook/66-voice-turn/index.mjs:78`).
 
 </details>
 

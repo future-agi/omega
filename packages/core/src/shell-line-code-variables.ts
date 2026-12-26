@@ -6,12 +6,7 @@
  */
 import { regExpTest } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
-import {
-  lexShellLine,
-  type ShellPart,
-  type ShellToken,
-  type ShellWord,
-} from "./shell-line-lexer.js";
+import type { ShellPart, ShellToken, ShellWord } from "./shell-line-lexer.js";
 import { assignmentTargets, collectFunctionNames } from "./shell-line-variables.js";
 import {
   COMMAND_WRAPPERS,
@@ -20,6 +15,7 @@ import {
   scanWrapper,
   shellProgramName,
 } from "./shell-line-wrappers.js";
+import { scriptTokens } from "./worker-command-segments.js";
 
 /** How `$PATH` and any other expansion stand in the text of a word: neither can be written in a line. */
 const KEPT_PATH = "\0";
@@ -50,9 +46,10 @@ const PROJECT_PATH = 8;
 /** A `PATH` that finds the project's own files first: any name may start one of them. */
 const ANY_NAME = 16;
 /** Names the shell answers itself, without looking in `PATH`. */
-const SHELL_BUILTIN =
+export const SHELL_BUILTIN =
   /^(?:alias|bg|bind|break|builtin|caller|cd|command|compgen|complete|compopt|continue|declare|dirs|disown|echo|enable|eval|exec|exit|export|false|fc|fg|getopts|hash|help|history|jobs|kill|let|local|logout|mapfile|popd|printf|pushd|pwd|read|readarray|readonly|return|set|shift|shopt|source|suspend|test|times|trap|true|type|typeset|ulimit|umask|unalias|unset|wait)$/;
-const LOOKED_UP = /^[\w.+@-]*[\w+@-][\w.+@-]*$/;
+/** A name the shell looks up in `PATH`. */
+export const LOOKED_UP = /^[\w.+@-]*[\w+@-][\w.+@-]*$/;
 const REACHES: readonly (readonly [Reach, RegExp])[] = [
   [PLAIN, PLAIN_PROGRAM],
   [STEERED, STEERED_PROGRAM],
@@ -182,14 +179,12 @@ function lastingReach(event: ShellEvent, functions: ReadonlySet<string>, depth =
   while (words[0] === "command" || words[0] === "builtin") words.shift();
   // A setting before a function's name counts for the commands in the function.
   if (event.words.length === 0 || functions.has(words[0] ?? "")) return prefixReach(event);
-  if (words[0] === "eval")
-    return depth > MAX_DEPTH
+  if (words[0] === "eval") {
+    const tokens = depth > MAX_DEPTH ? undefined : scriptTokens(words.slice(1).join(" "));
+    return tokens === undefined
       ? PLAIN | STEERED
-      : joined(
-          parseShellEvents(lexShellLine(words.slice(1).join(" ")).tokens).map((each) =>
-            lastingReach(each, functions, depth + 1),
-          ),
-        );
+      : joined(parseShellEvents(tokens).map((each) => lastingReach(each, functions, depth + 1)));
+  }
   const { targets, aliases } = assignmentTargets({ ...event, assignments: [] }, false);
   // Without another variable a program starts as usual; without `PATH` the shell looks in the folder it is in.
   const removes = words.includes("unset");
@@ -210,10 +205,8 @@ export function hidesStartedCode(line: string): boolean {
 
 /** `given`: how far the variables reach that the shell which runs the line has. */
 function readsLine(line: string, given: Reach, depth: number): boolean {
-  return (
-    depth > MAX_DEPTH ||
-    readsTokens(lexShellLine(line).tokens, given, depth, collectFunctionNames(line))
-  );
+  const tokens = depth > MAX_DEPTH ? undefined : scriptTokens(line);
+  return tokens === undefined || readsTokens(tokens, given, depth, collectFunctionNames(line));
 }
 
 function readsTokens(
@@ -249,7 +242,11 @@ function readsTokens(
     folders |= left[index]! & PROJECT_PATH;
     if ((left[index]! & PROJECT_PATH) !== 0) ran = false;
     // In another folder, a relative `PATH` names other programs.
-    if (/^(?:cd|pushd|popd)$/.test(command[0] ?? "") && !IN_PROJECT.test(command[1] ?? "")) {
+    const moves = /^(?:(?:command|builtin) )?(?:cd|pushd|popd|eval)(?: |$)/.test(command.join(" "));
+    if (
+      moves &&
+      !(command.length === 2 && /^[^-]/.test(command[1]!) && IN_PROJECT.test(command[1]!))
+    ) {
       ran = false;
       lasting |= folders;
     }

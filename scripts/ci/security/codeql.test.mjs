@@ -188,6 +188,24 @@ test("a query and its result in a database have one name", () => {
   assert.equal(queryName(`${name}.bqrs`), name);
 });
 
+test("both bundles are one version of CodeQL, and a part takes the one for its runner", () => {
+  const { codeql } = JSON.parse(
+    readFileSync(join(REPO_ROOT, "scripts/ci/security/tools.lock.json"), "utf8"),
+  ).publicOnly;
+  for (const [artifact, file] of [
+    ["artifact", "codeql-bundle-linux64.tar.gz"],
+    ["artifactArm64", "codeql-bundle-linux-arm64.tar.gz"],
+  ]) {
+    assert.ok(codeql[artifact].url.endsWith(`/codeql-bundle-v${codeql.version}/${file}`), artifact);
+    assert.match(codeql[artifact].sha256, /^[0-9a-f]{64}$/);
+  }
+  const { jobs } = parse(readFileSync(join(REPO_ROOT, ".github/workflows/security.yml"), "utf8"));
+  const { env } = jobs["codeql-part"].steps.find((step) =>
+    step.name.startsWith("Fetch the pinned"),
+  );
+  assert.equal(env.ARTIFACT, "${{ runner.arch == 'ARM64' && 'artifactArm64' || 'artifact' }}");
+});
+
 test("the workflow runs every part, and the required check is green only when each one is", () => {
   const { jobs } = parse(readFileSync(join(REPO_ROOT, ".github/workflows/security.yml"), "utf8"));
   const { "codeql-part": part, codeql: gate } = jobs;

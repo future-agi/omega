@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { lstat, mkdir, readFile as readFileFromDisk, rename, unlink, writeFile as writeFileToDisk } from "node:fs/promises";
+import { lstat, mkdir, readFile as readFileFromDisk, unlink, writeFile as writeFileToDisk } from "node:fs/promises";
 import path from "node:path";
 import type {
   LocalSandbox,
@@ -244,7 +244,7 @@ export async function pinContextPaths(
       }
       added.push({ path: rel, mode: effectiveMode, ...(downgraded ? { readOnlyFallback: true } : {}) });
     } catch (error) {
-      failed.push({ path: rel, error: (error instanceof Error ? error.message : String(error)).slice(0, 120) });
+      failed.push({ path: rel, error: textStart(error instanceof Error ? error.message : String(error), 120) });
     }
   }
   return { added, failed, total: pins.length };
@@ -287,13 +287,14 @@ export function handleDropPinnedContext(
       : `\n  ${trimmed} was not pinned.${workflow}\n`;
 }
 
+/** `input` with the pinned files after it. `pinned` is the added text, for a turn that sends it on its own (pinned-turn.ts). */
 export async function applyPinnedContext(
   input: string,
   pins: readonly ChatPinnedContext[],
   sandbox: LocalSandbox
-): Promise<{ readonly input: string; readonly notices: readonly string[] }> {
+): Promise<{ readonly input: string; readonly pinned: string; readonly notices: readonly string[] }> {
   if (pins.length === 0) {
-    return { input, notices: [] };
+    return { input, pinned: "", notices: [] };
   }
   const blocks: string[] = [];
   const notices: string[] = [];
@@ -301,14 +302,12 @@ export async function applyPinnedContext(
     try {
       blocks.push(await renderPinnedContextBlock(pin, sandbox));
     } catch (error) {
-      blocks.push(`<pinned-error path="${pin.path}" mode="${pin.mode}">${(error instanceof Error ? error.message : String(error)).slice(0, 160)}</pinned-error>`);
+      blocks.push(`<pinned-error path="${pin.path}" mode="${pin.mode}">${textStart(error instanceof Error ? error.message : String(error), 160)}</pinned-error>`);
     }
   }
   notices.push(`  ↳ pinned context: ${pins.length} item${pins.length === 1 ? "" : "s"}`);
-  return {
-    input: `${input}\n\nPinned context:\n${blocks.join("\n\n")}`,
-    notices
-  };
+  const pinned = `\n\nPinned context:\n${blocks.join("\n\n")}`;
+  return { input: `${input}${pinned}`, pinned, notices };
 }
 
 export async function handleListCommand(
@@ -327,7 +326,7 @@ export async function handleListCommand(
     const more = entries.length > shown.length ? `\n    … ${entries.length - shown.length} more` : "";
     writeOut(io, `\n  ${rel} (${entries.length} ${entries.length === 1 ? "entry" : "entries"}):\n    ${shown.join("\n    ")}${more}\n`);
   } catch (error) {
-    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 120);
+    const detail = textStart(error instanceof Error ? error.message : String(error), 120);
     writeOut(io, json
       ? `${JSON.stringify({ ls: { path: rel, error: detail } })}\n`
       : `\n  ⚠ could not list ${rel}: ${detail}\n`);
@@ -509,7 +508,7 @@ async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<v
       // O_EXCL prevents a pre-created temporary symlink from being followed. Renaming the verified
       // temporary file replaces a leaf symlink itself rather than writing through it.
       await writeFileToDisk(temporaryPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
-      await rename(temporaryPath, indexPath);
+      await replaceFile(temporaryPath, indexPath);
     } finally {
       await unlink(temporaryPath).catch(() => undefined);
     }
@@ -1249,7 +1248,7 @@ export async function loadPromptFromFile(rel: string, sandbox: LocalSandbox): Pr
     }
     return { ok: true, prompt: raw, chars: raw.length, lines };
   } catch (error) {
-    return { ok: false, error: `could not load ${rel}: ${(error instanceof Error ? error.message : String(error)).slice(0, 160)}` };
+    return { ok: false, error: `could not load ${rel}: ${textStart(error instanceof Error ? error.message : String(error), 160)}` };
   }
 }
 
@@ -1302,7 +1301,7 @@ export async function handleSaveLatestAssistant(
       ? `${JSON.stringify({ save: { ok: true, path: rel, chars: latestAssistantMessage.length, ...(previousContent !== undefined ? { replaced: true, undoAvailable: options.recordUndo !== undefined } : {}), ...metadata } })}\n`
       : `\n  Saved latest assistant reply to ${rel} (${latestAssistantMessage.length} chars).${previousContent !== undefined && options.recordUndo !== undefined ? " Run /undo to restore the previous file." : ""}${workflow}\n`);
   } catch (error) {
-    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 160);
+    const detail = textStart(error instanceof Error ? error.message : String(error), 160);
     writeOut(io, json
       ? `${JSON.stringify({ save: { ok: false, path: rel, error: detail, ...metadata } })}\n`
       : `\n  ⚠ could not save ${rel}: ${detail}${workflow}\n`);
@@ -1694,7 +1693,7 @@ function workspaceSymbol(
 
 function truncateOneLine(text: string, max: number): string {
   const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? `${one.slice(0, Math.max(0, max - 1))}…` : one;
+  return one.length > max ? `${textStart(one, Math.max(0, max - 1))}…` : one;
 }
 
 function isDirectoryError(error: unknown): boolean {
@@ -1711,3 +1710,6 @@ function countTextLines(value: string): number {
 function writeOut(io: ChatContextIo, value: string): void {
   (io.stdout ?? process.stdout).write(value);
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "../replace-file.js";
+import { textStart } from "../society/text-start.js";

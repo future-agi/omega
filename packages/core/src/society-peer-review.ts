@@ -137,8 +137,8 @@ export function societyInLanePeerWaitMs(leftMs: number): number {
 /** The question a peer receives: it names the subtask and carries the owner's current draft. */
 export function societyPeerReviewQuestion(subtaskId: string, objective: string, draft: string, round: number): string {
   return [
-    `Can you validate my approach for subtask ${subtaskId}${round > 0 ? ` (peer round ${round + 1})` : ""}? The subtask: ${objective.slice(0, 300)}`,
-    `MY DRAFT:\n${draft.slice(0, 6_000)}`,
+    `Can you validate my approach for subtask ${subtaskId}${round > 0 ? ` (peer round ${round + 1})` : ""}? The subtask: ${textStart(objective, 300)}`,
+    `MY DRAFT:\n${textStart(draft, 6_000)}`,
     "Reply with the specific corrections, gaps or risks you see, or say that it is correct.",
   ].join("\n\n");
 }
@@ -235,3 +235,4 @@ export async function runWithinDeadline(
     controller.abort(new Error("The peer-review revision ran out of time."));
   }
 }
+import { textStart } from "./society-text-cut.js";

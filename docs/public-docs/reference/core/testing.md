@@ -93,13 +93,13 @@ createLiveModel(spec: string, options?: { env?, fetch?, toolResultImageBridge?, 
 
 The provider for a live spec, built with no network call. Its id is `liveModelName()`.
 
-- `<vendor>:<model>`: any spec `createProviderFromModel` routes, such as `openai:gpt-4o-mini`, `azure:my-gpt-4o`, `cohere:<model>` or a models.dev vendor. A request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) is sent again, up to three times, because trial and shared accounts hit those limits; `retry: false`, or `OMEGA_MODEL_RETRY=off` in `env`, sends each call once, and `retry: { maxRetries, baseDelayMs, maxDelayMs }` changes the policy. It first checks every variable `describeModelRoute` names for the route, so a missing key fails with `createLiveModel("openai:gpt-4o-mini") needs OPENAI_API_KEY.` instead of the vendor's 401. An unknown vendor fails with `createProviderFromModel`'s message.
+- `<vendor>:<model>`: any spec `createProviderFromModel` routes, such as `openai:gpt-6-luna`, `azure:my-gpt-4o`, `cohere:<model>` or a models.dev vendor. A request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) is sent again, up to three times, because trial and shared accounts hit those limits; `retry: false`, or `OMEGA_MODEL_RETRY=off` in `env`, sends each call once, and `retry: { maxRetries, baseDelayMs, maxDelayMs }` changes the policy. It first checks every variable `describeModelRoute` names for the route, so a missing key fails with `createLiveModel("openai:gpt-6-luna") needs OPENAI_API_KEY.` instead of the vendor's 401. An unknown vendor fails with `createProviderFromModel`'s message.
 - `vertex:<model>`: Gemini on Vertex AI with thinking off. The service-account key file comes from `OMEGA_VERTEX_CREDS`, else `OMEGA_VERTEX_SA`, else `GOOGLE_APPLICATION_CREDENTIALS`. The project is `OMEGA_VERTEX_PROJECT` or the key's `project_id`, and the location is `OMEGA_VERTEX_LOCATION` (default `global`).
 - `openai-compatible:<model>`: a Chat Completions server at `OMEGA_LIVE_BASE_URL`, such as Ollama, LM Studio or vLLM, with `OMEGA_LIVE_API_KEY` as its bearer token when it is set.
 
 On the `openai-compatible:` route, `toolResultImageBridge: "user-message"` sends the images a tool returns, such as a computer-use screenshot, to the model in a user message after the tool results; without it they are dropped. The `vertex:` route sends them this way with or without the option. Other routes ignore it.
 
-A refusal names the variable instead of the call when `liveModelSpec(env)` is the spec, as it is inside `liveOrScripted`: `OMEGA_LIVE_MODEL=openai:gpt-4o-mini needs OPENAI_API_KEY. Set it, or unset OMEGA_LIVE_MODEL to run keyless.` A script with no keyless mode passes `otherwise` instead. With `otherwise: "pass another vendor:model id"`, a missing key or key file ends `Set it, or pass another vendor:model id.` An empty string ends it at the variable's name. `fetch` is captured when the provider is built; pass one in tests.
+A refusal names the variable instead of the call when `liveModelSpec(env)` is the spec, as it is inside `liveOrScripted`: `OMEGA_LIVE_MODEL=openai:gpt-6-luna needs OPENAI_API_KEY. Set it, or unset OMEGA_LIVE_MODEL to run keyless.` A script with no keyless mode passes `otherwise` instead. With `otherwise: "pass another vendor:model id"`, a missing key or key file ends `Set it, or pass another vendor:model id.` An empty string ends it at the variable's name. `fetch` is captured when the provider is built; pass one in tests.
 
 ### `liveModelSpec`
 
@@ -182,12 +182,12 @@ Each `LiveMatrixEntry` has these fields:
 | Field | Type | Description |
 | --- | --- | --- |
 | `vendor` | `string` | The vendor's name in the table, such as `openai` or `sap-ai-core`. |
-| `model` | `string` | The id the model has, which an agent names: `openai:gpt-4o-mini`, or `ollama/qwen2.5:0.5b` for Ollama. |
+| `model` | `string` | The id the model has, which an agent names: `openai:gpt-6-luna`, or `ollama/qwen2.5:0.5b` for Ollama. |
 | `envKeys` | `string[]` | The variables that configure the vendor: the set that is complete, else the set closest to it. |
 | `available` | `boolean` | True when the vendor may run: selected, configured, and opted in when that is required. |
 | `reason` | `string` | Why the vendor does not run, such as `OPENAI_API_KEY missing` or `not in OMEGA_LIVE_VENDORS`. Absent when it is available. |
 | `billed` | `boolean` | False for a server you run, which bills nothing. |
-| `title` | `string` | `openai (openai:gpt-4o-mini)`, plus ` skipped: <reason>` when unavailable, for a `describe` title. |
+| `title` | `string` | `openai (openai:gpt-6-luna)`, plus ` skipped: <reason>` when unavailable, for a `describe` title. |
 | `createModel(options?)` | `(options?: CallBudgetOptions) => CallBudgetedModel` | A new provider behind `withCallBudget`, labelled `live-matrix <vendor>` with the matrix's `maxCalls`; `options` override both. Throws when the vendor is not available. |
 
 For a built-in entry, `entry.createModel({ stream: true, maxCalls: 2 })` keeps the vendor’s configured retry policy. It caps each physical attempt, so a reasoning-only interruption followed by a successful replay uses both calls. The vendor’s output-token limit still applies to both requests. Without `stream: true`, the cap continues to count logical calls.

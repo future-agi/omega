@@ -17,7 +17,7 @@ import {
 } from "@omega/core";
 
 export const CHAT_DENIED_COMMANDS: readonly string[] = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
-export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"]; /** The names protected at any depth. The others count at the root only: a `secrets` folder further down is often ordinary source code, a project loads its other env files (`.env.local`, `packages/api/.env`) in everyday commands, and a package has an `.omega` of its own. */ export const CHAT_FORBIDDEN_NAMES: readonly string[] = [".ssh"]; /** The names that may be read at any depth and never written: a nested repository, a submodule or a worktree has a `.git` of its own. */ export const CHAT_READ_ONLY_NAMES: readonly string[] = [".git"];
+export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"]; /** The names protected at any depth, with the variants of `.env` (`.env.local`) and not its templates (`.env.example`). The others count at the root only: a `secrets` folder further down is often ordinary source code, and a package has an `.omega` of its own. */ export const CHAT_FORBIDDEN_NAMES: readonly string[] = [".env", ".ssh", ".env.*"]; /** The names that may be read at any depth and never written: a nested repository, a submodule or a worktree has a `.git` of its own. */ export const CHAT_READ_ONLY_NAMES: readonly string[] = [".git"];
 
 /** Credential stores (directories and single files) under the user's home that chat never reads or writes (shell and file tools): the list core's kernel denies. */
 export const CHAT_HOME_SECRET_DIRS: readonly string[] = SANDBOX_DEFAULT_HOME_SECRET_PATHS;
@@ -33,7 +33,7 @@ function chatHomeSecretPaths(): string[] {
  * path) so a shell command cannot exfiltrate `auth.json`, `connect.json`, or stored API keys from
  * Omega's own home directory.
  */
-function chatOmegaVaultPaths(
+export function chatOmegaVaultPaths(
   workspaceRoot?: string,
   env: Record<string, string | undefined> = process.env
 ): string[] {
@@ -165,7 +165,7 @@ export interface ChatSandboxPolicyOptions {
   /** Secret protected paths to downgrade to write-only (reads restored). */
   readonly kernelReadableProtectedPaths?: readonly string[];
   /** Treat Git's current ignored paths as protected from writes. */
-  readonly protectIgnoredPaths?: boolean;
+  readonly protectIgnoredPaths?: boolean; /** Set for a script with full access, where nobody can answer: it may use `.env.local` and a `.env` in a subfolder, and each path or command that was let through is given here. */ readonly onEnvFile?: (text: string, cwd?: string) => void;
   /** Explicit credential names to pass to chat shell commands. */
   readonly secretEnv?: readonly string[];
   /** Stable per-lane variables inherited by every command in an isolated lane. */
@@ -199,11 +199,11 @@ export function resolveChatShellEnvironment(
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
-  const containerFullAccess = options.containerFullAccess === true; const antiLeak: SandboxAntiLeakPolicy = {
+  const containerFullAccess = options.containerFullAccess === true; const reads = personAllowedReads(CHAT_FORBIDDEN_PATHS, root, chatOmegaVaultPaths(root), options.env); const antiLeak: SandboxAntiLeakPolicy = {
     forbiddenPaths: containerFullAccess
       ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
       : chatForbiddenPaths(root),
-    forbiddenNames: containerFullAccess ? [] : CHAT_FORBIDDEN_NAMES, readOnlyNames: containerFullAccess ? [] : CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
+    forbiddenNames: containerFullAccess ? [] : options.onEnvFile !== undefined && loadManagedSettings(options.env ?? process.env).settings.sandbox?.disableAllowRead !== true ? namesForFullAccessScript(CHAT_FORBIDDEN_NAMES) : CHAT_FORBIDDEN_NAMES, readOnlyNames: containerFullAccess ? [] : CHAT_READ_ONLY_NAMES, ...reads, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
@@ -243,7 +243,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
-    kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
+    kernelReadableProtectedPaths: [...(options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)), ...kernelReadableReads(reads.allowedReads)]
   };
 }
 
@@ -435,38 +435,43 @@ export function chatForbiddenPaths(workspaceRoot?: string): string[] {
 export { chatSandboxStartLine, chatSessionSandboxStartLine } from "./sandbox-start-line.js";
 
 /**
- * Chat's own shell for the launch line: whether the session's tool runtime runs it on this host, and its Linux mount
- * namespace, read from a sandbox built from the policy `chatSandboxReceipt` uses, the report `omega doctor sandbox`
- * prints as its `chat's shell` row. That probe runs only when the line asks for it. `io.sandboxShellMountNamespace` is
- * the test seam for the answer.
+ * Chat's own shell for the launch line: whether the session's tool runtime runs it on this host, and what confines it
+ * there, read from the sandbox that runs the session's commands, so the line cannot say something else. A runtime without
+ * one is read from the policy `chatSandboxReceipt` uses. That probe runs only when the line asks for it.
+ * `io.sandboxShellMountNamespace` is the test seam for the mount namespace.
  */
 export function chatOwnShell(
   workspaceRoot: string,
-  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean },
-  io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {}
+  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean; readonly mentionSandbox?: Pick<LocalSandbox, "describeConfinement"> },
+  io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {},
+  permissionMode?: ChatPermissionMode
 ): ChatOwnShell {
-  let cachedReport: ReturnType<ChatReceiptSandbox["describeConfinement"]> | undefined;
-  const report = (): ReturnType<ChatReceiptSandbox["describeConfinement"]> => {
+  let cachedReport: SandboxConfinementReport | undefined;
+  const report = (): SandboxConfinementReport => {
     if (cachedReport !== undefined) return cachedReport;
     const root = path.resolve(workspaceRoot);
-    cachedReport = new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement();
+    cachedReport = (runtime.mentionSandbox ?? new ChatReceiptSandbox(chatSandboxPolicy(root), [root])).describeConfinement();
     return cachedReport;
   };
   return {
     onHost: chatOwnShellOnHost(runtime),
+    asks: permissionMode !== "full-access" && permissionMode !== "plan",
     mountNamespace: () => io.sandboxShellMountNamespace !== undefined
       ? io.sandboxShellMountNamespace()
       : report().shell.mountNamespace,
     confinement: () => {
       const current = report();
       const shell = {
+        requested: current.shell.requested,
         writeConfinement: current.shell.writeConfinement,
         ...(current.shell.mountNamespace === undefined ? {} : { mountNamespace: current.shell.mountNamespace })
       };
+      const reported = ownField(current, "network");
+      const network = reported === undefined ? {} : { network: reported };
       const mountNamespace = io.sandboxShellMountNamespace?.();
       return mountNamespace === undefined
-        ? { shell }
-        : { shell: { ...shell, mountNamespace } };
+        ? { shell, ...network }
+        : { shell: { ...shell, mountNamespace }, ...network };
     }
   };
 }
@@ -528,7 +533,8 @@ export function resolveChatSandboxEgressAllowlist(
   return parsed.length > 0 ? parsed : undefined;
 }
 
-function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions): SandboxShellConfinementMode {
+/** The confinement mode a chat launched with `options` really uses: the managed settings, the launch's own, then the variable. */
+export function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions): SandboxShellConfinementMode {
   const env = options.env ?? process.env;
   const managed = loadManagedSettings(env).settings.sandbox?.confineShell;
   if (managed === "required") return "required";
@@ -536,12 +542,13 @@ function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions)
   return options.confineShell ?? resolveChatShellConfinement(env);
 }
 
-function resolveEffectiveChatNetworkFields(
+export function resolveEffectiveChatNetworkFields(
   options: ChatSandboxPolicyOptions
 ): Partial<Pick<LocalSandboxPolicy, "network" | "egressAllowlist">> {
   const env = options.env ?? process.env;
   const network = resolveChatSandboxNetworkPolicy(env, ownField(options, "network"));
-  const egressAllowlist = resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
+  const noHosts = network === "none" && options.egressAllowlist?.length === 0; // a launch that is off whatever list is set
+  const egressAllowlist = noHosts ? undefined : resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
   return {
     ...(network !== undefined ? { network } : {}),
     ...(egressAllowlist !== undefined ? { egressAllowlist } : {})
@@ -549,3 +556,26 @@ function resolveEffectiveChatNetworkFields(
 }
 
 import { ownField, regExpTest } from "../own-fields.js";
+import { namesForFullAccessScript, personAllowedReads } from "./allowed-reads.js";
+
+/** The protected paths that the person's `sandbox.allowRead` also opens for commands, as the operating system's rules name them. */
+export function kernelReadableReads(allowedReads: readonly string[] = []): readonly string[] {
+  return [...CHAT_FORBIDDEN_PATHS.filter((entry) => allowedReads.includes(`./${entry}`)), ...allowedReads.filter(isChatHomeSecretPath)];
+}
+import { maskEchoedSpan } from "../environment-variable-name.js";
+
+/**
+ * The line for a word in `OMEGA_SHELL_CONFINEMENT` that names no mode: the variable, the words it takes and the mode
+ * `inForce`. Undefined for a mode (in any case, with spaces around it) and for an empty or unset variable.
+ */
+export function unknownShellConfinementNotice(
+  inForce: SandboxShellConfinementMode,
+  env: Record<string, string | undefined> = process.env
+): string | undefined {
+  const word = env[CHAT_SHELL_CONFINEMENT_ENV_VAR]?.trim() ?? "";
+  if (word === "" || ["auto", "required", "off"].includes(word.toLowerCase())) return undefined;
+  const shown = maskEchoedSpan(word).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?").slice(0, 60);
+  const used = inForce === "auto" ? "auto is used: commands are confined only where this computer can do it" : `${inForce} is used`;
+  return `${CHAT_SHELL_CONFINEMENT_ENV_VAR}="${shown}" is not one of auto, required or off, so ${used}. Correct the word, or unset the variable.`;
+}
+import type { ChatPermissionMode } from "./operator-state.js";

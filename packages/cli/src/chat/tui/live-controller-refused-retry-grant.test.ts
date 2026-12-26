@@ -10,6 +10,10 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+import { collectStream } from "./streamed-answer.test-helper.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 describe("live chat controller refused-request retry grant", () => {
   let workspace: string | undefined;
@@ -49,9 +53,13 @@ describe("live chat controller refused-request retry grant", () => {
     const deltas: string[] = [];
     const messages: string[] = [];
     const statuses: string[] = [];
+    const stream = collectStream(deltas);
     const handlers: TuiEventHandlers = {
-      onMessage: (message) => messages.push(message.text),
-      onStreamDelta: (text) => deltas.push(text),
+      onMessage: (message) => {
+        messages.push(message.text);
+        stream.finished(message);
+      },
+      onStreamDelta: stream.onStreamDelta,
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},

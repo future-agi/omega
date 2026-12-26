@@ -3,7 +3,8 @@
 //      core accepts): the map is drawn (it went blank), one line for the three, every pill on it, nothing overlapping,
 //      at 1440 and 390, light and dark; after a run the shared line is drawn taken.
 //   L. A failed step whose error is one 900-character line: Show all shows all of it and keeps its title.
-//   F. Draft and review's declared map at 1440 x 900: every step's name and every condition in the pane on first open.
+//   F. Draft and review's declared map at 1440 x 900, before the first run and after one: every step's name and every condition in the
+//      pane on first open, the line about pause points in the map's head.
 // Shots and records go to STUDIO_S2_GRAPH_EVIDENCE (b-*).
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
+import { StudioClient } from "@omega/studio-protocol/client";
 import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import type { L5Workspace } from "./l5-support.js";
 import { evidence, layoutSettled, loopWorkspace, mapOverlaps, type MapOverlaps } from "./s2-graph.js";
@@ -179,8 +181,13 @@ describe.each(e2eEngines())("S2-GRAPH-B in %s (built omega dev)", (engine: Engin
     await watched.context.close();
   }, 180_000);
 
-  it("F. Draft and review's declared map at 1440 x 900: every step's name and every condition in the pane on first open", async () => {
+  it.each(["before the first run", "after a run"] as const)("F. Draft and review's declared map at 1440 x 900, %s: every step's name and every condition in the pane on first open", async (when) => {
+    if (when === "after a run") {
+      const client = new StudioClient({ baseUrl: dev.url, token: dev.token });
+      await client.runOnThread((await client.createThread({ entryId: "draft-review" })).id, { input: { topic: "tea" } });
+    }
     const { watched, page } = await open(SIZES[0], "#/e/draft-review");
+    if (when === "after a run") await page.waitForSelector('[data-testid="map-last-run"]');
     await drawnEdges(page, 9);
     await layoutSettled(page);
     const geometry = await page.evaluate(() => {
@@ -191,9 +198,17 @@ describe.each(e2eEngines())("S2-GRAPH-B in %s (built omega dev)", (engine: Engin
       const pills = [...document.querySelectorAll<HTMLElement>('[data-testid="edge-label"]')].map((pill) => ({ text: pill.textContent ?? "", bottom: pill.getBoundingClientRect().bottom - pane.bottom }));
       return { paneHeight: Math.round(pane.height), names, pills };
     });
+    // The line about pause points stands in the map's head, on at most two lines, clear of the head's own words.
+    const heading = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const head = box(".map-head"), hint = box('[data-testid="pause-hint"]');
+      return { above: hint.top >= head.top && hint.bottom <= head.bottom, clear: hint.left - Math.max(...[...document.querySelectorAll(".map-head > :not(:empty)")].map((part) => part.getBoundingClientRect().right)) };
+    });
+    expect(heading.above, "the line about pause points is inside the head").toBe(true);
+    expect(heading.clear, "between the head's words and the line").toBeGreaterThanOrEqual(8);
     const zoom = await mapZoom(page);
-    out.F = { zoom, ...geometry, page: clean(watched) };
-    await page.screenshot({ path: evidence(`b-${engine}-draft-review-declared-1440-light.png`), caret: "initial" });
+    out[`F ${when}`] = { zoom, ...geometry, page: clean(watched) };
+    await page.screenshot({ path: evidence(`b-${engine}-draft-review-declared-${when === "after a run" ? "ran" : "new"}-1440-light.png`), caret: "initial" });
     expect(zoom).toBeGreaterThanOrEqual(0.85);
     expect(geometry.names.filter((name) => name.bottom > 0), "names past the pane's bottom").toEqual([]);
     expect(geometry.pills.filter((pill) => pill.bottom > 0).length, "pills past the pane's bottom").toBe(0);

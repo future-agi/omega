@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Planner",
       instructions: "List today's tasks with the filter \"today\". Complete only the task the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: todoist
     },
     "Mark \"Pay rent\" as done.",

@@ -26,7 +26,7 @@ import {
   workflowTaskTreeExecutionCapabilitiesFromJsonObjects,
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
-import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
+import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js"; import { ownField } from "../own-fields.js";
 import { releasedWorktreeContinuation } from "./background-continue-presentation.js";
 
 export function handleStreamRender(
@@ -34,7 +34,8 @@ export function handleStreamRender(
   io: ChatCommandIo,
   onText: (text: string) => void,
   rich = false,
-  liveStream = false
+  liveStream = false,
+  answer?: Pick<ReplyStream, "push" | "settled">
 ): void {
   if (event.kind === "model.stream.delta" && event.content !== undefined) {
     const text = contentToText(event.content);
@@ -45,11 +46,12 @@ export function handleStreamRender(
         // QA #13: model-originated deltas are sanitized at the WRITE (not in `onText`, which feeds
         // the transcript accumulator) so raw escape sequences never reach the terminal in line mode.
         const safe = sanitizeExternalTerminalText(text);
-        writeOut(io, rich ? safe.replace(/\n/g, "\n  ") : safe);
+        writeAnswer(io, answer === undefined ? safe : answer.push(safe), rich);
       }
     }
     return;
   }
+  if (answer !== undefined && (event.kind === "model.stream.tool_call" || event.kind === "model.stream.completed" || event.kind === "model.stream.retracted")) writeAnswer(io, answer.settled(event), rich);
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
     writeOut(io, renderToolCallCard(event.toolCall));
   }
@@ -117,7 +119,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
     }
     // Directory trust withheld a project skill: a refusal with its code, cause and next step, not a failure.
     const trust = loadSkillTrustRefusal(result.name, result.error, "line"); if (trust !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} did not load that skill [${trust.code}]`), renderBoundedLine("  │ ", trust.cause), renderBoundedLine("  │ ", `Next: ${trust.next}`)].join("\n") + "\n";
-    const notInSession = toolAllowlistRefusal(result.name, result.error); if (notInSession !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run [${notInSession.code}]`), renderBoundedLine("  │ ", notInSession.cause), renderBoundedLine("  │ ", `Next: ${notInSession.next}`)].join("\n") + "\n";
+    const notInSession = result.metadata != null && ownField(result.metadata, "runtimeToolDenied") === true ? toolAllowlistRefusal(result.name, result.error) : undefined; if (notInSession !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run [${notInSession.code}]`), renderBoundedLine("  │ ", notInSession.cause), renderBoundedLine("  │ ", `Next: ${notInSession.next}`)].join("\n") + "\n";
     return renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
   }
   const content = isJsonObject(result.content) ? result.content : {};
@@ -125,7 +127,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (continuationRefusal !== undefined) return `${renderBoundedLine("\n  ↳ ", continuationRefusal)}\n`;
   const forgeCard = forgeToolCardSummary(result.name, content); if (forgeCard !== undefined) return `${renderBoundedLine("\n  ↳ ", `${result.name} ${forgeCard}`)}\n`; // forge-surface.ts: "not adopted: <reason>", never "ok"
   if (result.name === "file_write") {
-    if (content.ok === false) return renderBoxedResult(`refused, nothing written: ${(stringField(content, "error") ?? "no reason given").replace(/^Not written: /u, "")}`); const bytes = numberField(content, "bytes");
+    if (content.ok === false) { const reason = stringField(content, "error") ?? "no reason given"; return renderBoxedResult(reason.startsWith("Not written: ") ? `refused, nothing written: ${reason.slice(13)}` : `failed: ${reason}`); } const bytes = numberField(content, "bytes");
     return renderBoxedResult(`applied${bytes !== undefined ? ` · ${bytes} bytes` : ""}`);
   }
   if (result.name === "file_delete") {
@@ -184,7 +186,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (isDelegateName(result.name)) {
     const summary = stringField(content, "summary") ?? (content.ok === false ? stringField(content, "message") : undefined);
     const merged = stringField(content, "mergedArtifact");
-    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(merged), 180) : "society completed");
+    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(merged), 180) : delegationNotDone(content) ?? "society completed");
     return renderBoxedResult(detail);
   }
   if (result.name === "continue_task_tree") {
@@ -279,7 +281,7 @@ function boundStrings(value: JsonValue): JsonValue {
   if (typeof value === "string") {
     return value.length <= RECORDED_ARGUMENT_MAX_CHARS
       ? value
-      : `${value.slice(0, RECORDED_ARGUMENT_MAX_CHARS)}… [${value.length - RECORDED_ARGUMENT_MAX_CHARS} more characters]`;
+      : `${textStart(value, RECORDED_ARGUMENT_MAX_CHARS)}… [${value.length - RECORDED_ARGUMENT_MAX_CHARS} more characters]`;
   }
   if (Array.isArray(value)) return value.map(boundStrings);
   if (value !== null && typeof value === "object") {
@@ -331,9 +333,9 @@ function reportedFailure(result: ToolResult): string | undefined {
 const RECORDED_TOOL_ERROR_MAX_CHARS = 512;
 
 function screenAndBoundToolError(text: string): string {
-  const screened = String(screenToolResultSecrets(text).value);
+  const screened = screenedToolText(text);
   return screened.length > RECORDED_TOOL_ERROR_MAX_CHARS
-    ? `${screened.slice(0, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
+    ? `${textStart(screened, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
     : screened;
 }
 
@@ -345,12 +347,14 @@ export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
     error !== undefined && result.error !== undefined ? { ...result, error } : result,
     error
   );
-  const summary = String(screenToolResultSecrets(rawSummary).value);
+  const summary = screenedToolText(rawSummary);
+  const exitCode = shellExitCode(result);
   return {
     id: result.id,
     name: result.name,
     ok: result.ok && reported === undefined,
     summary,
+    ...(exitCode !== undefined ? { exitCode } : {}),
     ...(error !== undefined ? { error } : {}),
     ...withTrustRefusal(result.name, rawError)
   };
@@ -488,6 +492,8 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
   if (statusSummary !== undefined) {
     return statusSummary;
   }
+  const exitCode = shellExitCode(result);
+  if (exitCode !== undefined && exitCode !== 0) return `exit ${exitCode}`; // 0 keeps the summary of 1.9.0
   switch (result.name) {
     case "file_write":
       return `applied${numberField(content, "bytes") !== undefined ? ` ${numberField(content, "bytes")} bytes` : ""}`;
@@ -715,6 +721,13 @@ function isShellCommandName(name: string): boolean {
   return name === "terminal_exec" || name === "shell";
 }
 
+/** A finished shell command's exit code; a background job that is still running has none. */
+function shellExitCode(result: ToolResult): number | undefined {
+  return isShellCommandName(result.name) && isJsonObject(result.content)
+    ? numberField(result.content, "exitCode")
+    : undefined;
+}
+
 function commandTextFromArgs(call: ToolCall): string {
   if (call.name === "terminal_exec") {
     return commandLineFromArgs(call.arguments);
@@ -723,11 +736,11 @@ function commandTextFromArgs(call: ToolCall): string {
 }
 
 function renderBulletLine(body: string): string {
-  return renderBoundedLine("\n  ◦ ", body) + "\n";
+  return renderBoundedLine("\n  ◦ ", body, "", cardText) + "\n";
 }
 
 function renderBoxHeader(kind: string, risk: string, title: string): string {
-  return renderBoundedLine(`\n  ┌─ ${kind} · ${risk} ── `, title.length > 0 ? title : "(no target)", " ─┐") + "\n";
+  return renderBoundedLine(`\n  ┌─ ${kind} · ${risk} ── `, title.length > 0 ? title : "(no target)", " ─┐", cardText) + "\n";
 }
 
 function renderBoxedResult(detail: string): string {
@@ -776,7 +789,7 @@ function excerptCardLines(text: string, maxLines: number): string[] {
     return [];
   }
   // QA #13: tool stdout/stderr is external text — strip escape/control sequences before it is boxed.
-  const lines = sanitizeExternalTerminalText(text)
+  const lines = outputText(text)
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.trimEnd())
@@ -790,11 +803,11 @@ function excerptCardLines(text: string, maxLines: number): string[] {
   ];
 }
 
-function renderBoundedLine(prefix: string, value: string, suffix = ""): string {
+function renderBoundedLine(prefix: string, value: string, suffix = "", shown = outputText): string {
   const budget = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix) - suffix.length);
   // Card bodies can carry tool/model-originated text (error messages, summaries); sanitize the VALUE
   // only — the prefix/suffix are Omega's own card chrome (QA #13).
-  return `${prefix}${truncateToWidth(oneLine(sanitizeExternalTerminalText(value)), budget)}${suffix}`;
+  return `${prefix}${truncateToWidth(oneLine(shown(value)), budget)}${suffix}`;
 }
 
 /**
@@ -805,7 +818,7 @@ function wrapCardText(prefix: string, value: string): string[] {
   const width = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix));
   const rows: string[] = [];
   let row = "";
-  for (const word of oneLine(sanitizeExternalTerminalText(value)).split(" ").filter((part) => part.length > 0)) {
+  for (const word of oneLine(outputText(value)).split(" ").filter((part) => part.length > 0)) {
     let rest = word;
     while (rest.length > 0) {
       const candidate = row.length === 0 ? rest : `${row} ${rest}`;
@@ -860,3 +873,34 @@ function withTrustRefusal(name: string, error: string | undefined): { readonly r
   const refusal = loadSkillTrustRefusal(name, error, "line");
   return refusal !== undefined ? { refusal: { code: refusal.code, cause: refusal.cause, next: refusal.next } } : {};
 }
+
+/** A tool's own words as a record keeps them: the shared order (maskExternalText), then the tool result screen. */
+function screenedToolText(text: string): string {
+  return maskExternalText(text, { shapes: (known) => String(screenToolResultSecrets(known).value) });
+}
+
+/** The command or target on a card: no terminal controls, and known values and credentials hidden by the rule of the approval card, before any cut. */
+function cardText(text: string): string {
+  return maskExternalText(text, { onScreen: true, shapes: redactApprovalVisibleText });
+}
+
+/** A released piece of the streamed answer; nothing is written while the piece is held. */
+export function writeAnswer(io: ChatCommandIo, text: string, rich: boolean): void {
+  if (text !== "") writeOut(io, rich ? text.replace(/\n/g, "\n  ") : text);
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskExternalText } from "../environment-variable-name.js"; import type { ReplyStream } from "./reply-stream.js";
+import { redactApprovalVisibleText, redactToolOutputText } from "./sensitive-text-redaction.js";
+
+/** What a tool printed, on a card: as {@link cardText}, but code that only names a credential stays as it is. */
+function outputText(text: string): string {
+  return maskExternalText(text, { onScreen: true, shapes: redactToolOutputText });
+}
+
+/** Why a delegation did no work (a spent budget, a refused plan), or undefined when it did. */
+function delegationNotDone(content: JsonObject): string | undefined {
+  const error = content.ok === false ? stringField(content, "error") : undefined;
+  return error === undefined ? undefined : `not done · ${truncateText(oneLine(outputText(error)), 180)}`;
+}
+import { textStart } from "../society/text-start.js";

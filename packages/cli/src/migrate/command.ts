@@ -1,7 +1,5 @@
 import path from "node:path";
-import { applyMigrationPlan, listMigrationBackups, rollbackMigration } from "./apply.js";
-import { detectMigrationSources } from "./detect.js";
-import { buildMigrationPlan, formatMigrationPreview } from "./plan.js";
+import { listMigrationBackups } from "./apply.js";
 import { ALL_MIGRATION_SOURCES, type MigrationSourceId } from "./types.js";
 
 export interface MigrateCliIo {
@@ -88,7 +86,8 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
         "Usage: omega migrate [detect|apply|rollback] [options]",
         "",
         "1-Command Zero-Friction Migrations from Claude Code, OpenCode, Codex CLI, Cursor,",
-        "Windsurf, LangGraph, CrewAI, Mem0, and Composio (source files are strictly READ-ONLY):",
+        "Windsurf, Gemini CLI, Claude Desktop, VS Code, LangGraph, CrewAI, Mem0, and Composio",
+        "(source files are strictly READ-ONLY):",
         "",
         "  omega migrate detect [--from <sources>] [--json]    Auto-detect setups & side-by-side preview",
         "  omega migrate apply [--dry-run] [--from <sources>]  Backup target .omega/ and apply atomically",
@@ -153,16 +152,17 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
 
   if (subcommand === "rollback") {
     const backupId = valueAfter(args, "--backup-id");
-    const result = rollbackMigration(workspaceRoot, backupId);
+    const { undoMigration } = await import("./chat-takeover.js");
+    const { rolled: result, notes } = await undoMigration(workspaceRoot, backupId, env);
     if (json) {
-      writeOut(io, `${JSON.stringify(result, null, 2)}\n`);
+      writeOut(io, `${JSON.stringify({ ...result, ...(notes.length > 0 ? { notes } : {}) }, null, 2)}\n`);
       return result.ok ? 0 : 1;
     }
     if (!result.ok) {
       writeErr(io, `Rollback failed: ${result.summary}\n`);
       return 1;
     }
-    writeOut(io, `✓ ${result.summary}\n`);
+    writeOut(io, `${[`✓ ${result.summary}`, ...notes].join("\n")}\n`);
     return 0;
   }
 
@@ -174,6 +174,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
   }
 
   try {
+    const [{ detectMigrationSources }, { buildMigrationPlan, formatMigrationPreview }] = await Promise.all([import("./detect.js"), import("./plan.js")]);
     const report = detectMigrationSources({
       workspaceRoot,
       env,
@@ -187,16 +188,19 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
         return 0;
       }
       writeOut(io, formatMigrationPreview(plan, { dryRun: true }));
+      for (const warning of plan.warnings ?? []) writeOut(io, `⚠ ${warning}\n`);
       if (plan.rows.length > 0) {
+        if (plan.mcpServers.length > 0) writeOut(io, "The MCP servers also go to your own Omega settings, with the keys they use, so the chat can use them.\n");
         writeOut(io, "Run `omega migrate apply --dry-run` to inspect targets, or `omega migrate apply` to import with automatic backup.\n");
       }
       return 0;
     }
 
     // subcommand === "apply"
-    const applied = applyMigrationPlan(plan, { dryRun });
+    const { migrateIntoChat } = await import("./chat-takeover.js");
+    const { applied, notes } = await migrateIntoChat(plan, { env, dryRun });
     if (json) {
-      writeOut(io, `${JSON.stringify(applied, null, 2)}\n`);
+      writeOut(io, `${JSON.stringify({ ...applied, notes }, null, 2)}\n`);
       return applied.ok ? 0 : 1;
     }
 
@@ -205,7 +209,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
       return 1;
     }
     writeOut(io, formatMigrationPreview(plan, { dryRun }));
-    writeOut(io, `${applied.dryRun ? "ℹ" : "✓"} ${applied.summary}\n`);
+    writeOut(io, `${[`${applied.dryRun ? "ℹ" : "✓"} ${applied.summary}`, ...notes.map((note) => `  ${note}`)].join("\n")}\n`);
     return 0;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

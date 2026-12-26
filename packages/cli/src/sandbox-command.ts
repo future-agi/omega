@@ -20,6 +20,7 @@ import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.
 import { cutForDisplay } from "./display-cut.js";
 import { runSandboxShell, SandboxShellError, type SignalEventSource, type TerminalResizeSource } from "./sandbox-shell.js";
 import { isPathSegment } from "./path-segment.js";
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command-usage.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
@@ -31,28 +32,7 @@ export interface SandboxCommandIo {
   readonly apiUrls?: Readonly<Partial<Record<Provider, string>>>;
   readonly timeoutMs?: number;
 }
-export const SANDBOX_COMMAND_USAGE = [
-  "omega sandbox list [--provider omega|modal|e2b|daytona] [--metadata <key=value>]... [--json]",
-  "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
-  "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
-  "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
-  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]",
-  "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
-  "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
-  "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
-  "omega sandbox pause|hibernate|resume <sandboxId> [--provider omega] [--json]",
-  "omega sandbox resize <sandboxId> [--cpu <vcpus>] [--memory <mb>] [--gpu T4|L4|A10G|L40S|A100|H100|none] [--provider omega] [--json]",
-  "omega sandbox fork <sandboxId> [--provider omega] [--snapshot <snapId>] [--count <1..10>] [--name <name>] [--json]",
-  "omega sandbox snapshot create|list|restore|delete <sandboxId> [snapshotId] [--provider omega|modal] [--name <name>] [--json]",
-  "omega sandbox files ls|read|write|upload|download|rm <sandboxId> [path] [destPath] [--provider omega] [--content <text>] [--recursive] [--json]",
-  "omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]",
-  "omega sandbox warm-pool [--provider omega] [--json]",
-  "omega sandbox metrics|logs <sandboxId> [--provider omega] [--cursor <cursor>] [--json]",
-  "omega sandbox templates [--provider omega] [--json]",
-  "omega sandbox ports <sandboxId> [--port <1..65535>] [--provider omega|modal|e2b|daytona] [--json]",
-  "omega sandbox tunnel <sandboxId> --port <1..65535> [--provider omega|modal|e2b|daytona] [--json]",
-  "omega sandbox stop <sandboxId> [--provider omega|modal|e2b|daytona] --yes [--json]"
-];
+export { SANDBOX_COMMAND_USAGE } from "./sandbox-command-usage.js";
 
 class UsageError extends Error {}
 class RemoteError extends Error {
@@ -220,7 +200,7 @@ async function requestExecStream(
   onChunk?: (stream: "stdout" | "stderr", data: string) => void
 ): Promise<{ exitCode: number; stdout: string; stderr: string; streamed: boolean }> {
   try {
-    const response = await fetch(`${config.base}${path}`, {
+    const response = await localOnlyFetch(fetch, "A hosted sandbox")(`${config.base}${path}`, {
       method: "POST",
       headers: {
         ...authHeaders(config),
@@ -343,7 +323,7 @@ async function requestExecStream(
     const stderr = String(field(rec, "stderr") ?? "");
     return { exitCode: typeof code === "number" ? code : 0, stdout, stderr, streamed: false };
   } catch (error) {
-    if (error instanceof RemoteError) throw error;
+    if (error instanceof RemoteError) throw error; if (error instanceof LocalOnlyError) throw new RemoteError(error.message, undefined, error.code);
     throw new RemoteError("Sandbox request failed, timed out, or returned invalid JSON.");
   }
 }
@@ -359,7 +339,7 @@ async function request(
       ...authHeaders(config),
       ...(payload === undefined ? {} : { "Content-Type": "application/json" })
     };
-    const response = await fetch(`${config.base}${path}`, {
+    const response = await localOnlyFetch(fetch, "A hosted sandbox")(`${config.base}${path}`, {
       method,
       headers,
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
@@ -384,7 +364,7 @@ async function request(
       next: response.headers.get("x-next-token")
     };
   } catch (error) {
-    if (error instanceof RemoteError) throw error;
+    if (error instanceof RemoteError) throw error; if (error instanceof LocalOnlyError) throw new RemoteError(error.message, undefined, error.code);
     throw new RemoteError("Sandbox request failed, timed out, or returned invalid JSON.");
   }
 }
@@ -913,7 +893,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
           },
           stdin: stdinStream
         });
-      } catch (error) {
+      } catch (error) { if (error instanceof LocalOnlyError) throw new RemoteError(error.message, undefined, error.code);
         if (error instanceof SandboxShellError) {
           const errStatus = ownField(error, "status");
           const errCode = ownField(error, "code");
@@ -1590,3 +1570,6 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     return error instanceof UsageError ? 2 : 1;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { LocalOnlyError, localOnlyFetch } from "@omega/core";

@@ -54,7 +54,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/12-approval-gated-ops-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/12-approval-gated-ops-agent/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/12-approval-gated-ops-agent/index.mjs
 ```
 
@@ -63,7 +63,7 @@ The live run gives the model one turn to call tools (`maxTurns: 1`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6194-6258`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6185-6272`).
 
 </details>
 
@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11796-11836`). The default threshold: `packages/core/src/runtime.ts:2460`. Validation runs first (`packages/core/src/runtime.ts:7288-7331`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11866-11923`). The default threshold: `packages/core/src/runtime.ts:2460`. Validation runs first (`packages/core/src/runtime.ts:7323-7366`).
 
 </details>
 
@@ -185,7 +185,7 @@ On a denial the tool body does not run. The call becomes a failed tool result wh
 
 <details><summary>Source</summary>
 
-`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2168` and `packages/core/src/types.ts:2188`, with an approval's edited `arguments` at `packages/core/src/types.ts:2836-2843`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11515-11536`.
+`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2168` and `packages/core/src/types.ts:2188`, with an approval's edited `arguments` at `packages/core/src/types.ts:2844-2851`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11985-12006`.
 
 </details>
 
@@ -293,7 +293,7 @@ So a trace store does not collect deploy targets, amounts or message text. Any t
 
 <details><summary>Source</summary>
 
-The default denial when no handler is set: `packages/core/src/runtime.ts:11050`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11851-11861`. The resolved event: `packages/core/src/runtime.ts:11081-11093`.
+The default denial when no handler is set: `packages/core/src/runtime.ts:11123`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11938-11948`. The resolved event: `packages/core/src/runtime.ts:11154-11166`.
 
 </details>
 
@@ -321,7 +321,7 @@ The default denial when no handler is set: `packages/core/src/runtime.ts:11050`.
 
 <details><summary>Source</summary>
 
-The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10918`. The handler is awaited with no catch: `packages/core/src/runtime.ts:11035-11040`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
+The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10991`. The handler is awaited with no catch: `packages/core/src/runtime.ts:11108-11113`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
 
 </details>
 

@@ -35,7 +35,7 @@ export function strictMemory(store: MemoryStore) {
 export const PASSWORD = "My frequent-flyer password is tulip42.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "chatbot-")), "memory.json")
 ) {
   const turn = { sessionId: "maya-wednesday", userId: "maya", text: PASSWORD };

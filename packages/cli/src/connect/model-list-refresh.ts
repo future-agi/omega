@@ -57,6 +57,7 @@ import {
   type ConnectVendor,
 } from "./store.js";
 import { VENDOR_PROFILES, anthropicBaseUrlFromEnv, vendorEnvApiKey } from "./vendor-metadata.js";
+import { onlySharedKeySet } from "../startup-fast-path.js";
 
 /** A refresh at full-screen chat launch runs at most this often (6 hours). */
 export const MODEL_LIST_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;
@@ -403,15 +404,16 @@ async function planProviderListings(
   dir: string,
   trigger: "startup" | "manual",
 ): Promise<readonly { readonly vendor: ProviderListVendor; readonly plan: ListingPlan }[]> {
-  let config: ConnectConfig | undefined;
-  try {
-    config = await new OmegaConnectStore({ env, dir }).load();
-  } catch {
+  const homes = dir === connectHomeDir(env) ? keyHomes(env) : { own: dir, base: dir, profile: "" };
+  const configs = new Map<string, ConnectConfig | undefined>();
+  for (const home of new Set([homes.own, homes.base])) {
     // An unreadable store (loose permissions, malformed) lists nothing from it; env keys and key files still count.
+    configs.set(home, await new OmegaConnectStore({ env, dir: home }).load().catch(() => undefined));
   }
   const out: { vendor: ProviderListVendor; plan: ListingPlan }[] = [];
   for (const vendor of PROVIDER_LIST_VENDORS) {
-    const plan = await planProviderListing(vendor, env, dir, config, trigger);
+    const home = keyHomeOf(vendor, homes); // the key that a chat sends to this provider asks for its list too
+    const plan = await planProviderListing(vendor, env, home, configs.get(home), trigger);
     if (plan.kind !== "absent") out.push({ vendor, plan });
   }
   return out;
@@ -474,8 +476,14 @@ async function planProviderListing(
       ? { kind: "skip", reason: "a Claude sign-in token is never used; add an Anthropic API key" }
       : { kind: "list", key };
   }
-  const key = vendorEnvApiKey(vendor, env)?.value ?? (await fileKey()) ?? storedKey;
-  return key !== undefined ? { kind: "list", key } : { kind: "absent" };
+  const fromEnv = vendorEnvApiKey(vendor, env);
+  const key = (fromEnv?.shared === true ? undefined : fromEnv?.value) ?? (await fileKey()) ?? storedKey;
+  if (key !== undefined) return { kind: "list", key };
+  // GOOGLE_API_KEY may be for another service: sent only when asked, and when nothing else is connected.
+  if (fromEnv === undefined || trigger !== "manual") return { kind: "absent" };
+  if (onlySharedKeySet(env)) return { kind: "list", key: fromEnv.value };
+  const own = VENDOR_PROFILES[vendor].apiKeyEnv;
+  return { kind: "skip", reason: `${fromEnv.envVar} may be for another service; set ${own} to include it` };
 }
 
 /** Ask one provider's endpoint for its model ids. Never throws. */
@@ -832,6 +840,8 @@ export async function modelsRefreshCommand(
     );
     return 2;
   }
+  const { dropRefusedEnvKeys } = await import("../chat/unnamed-model.js");
+  await dropRefusedEnvKeys((io.env as NodeJS.ProcessEnv | undefined) ?? process.env);
   const result = await refreshModelList({
     trigger: "manual",
     ...(io.env !== undefined ? { env: io.env as NodeJS.ProcessEnv } : {}),
@@ -843,3 +853,4 @@ export async function modelsRefreshCommand(
   );
   return result.status === "failed" ? 1 : 0;
 }
+import { keyHomeOf, keyHomes } from "../chat/key-homes.js";

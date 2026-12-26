@@ -47,7 +47,7 @@ import {
 export const writer = agent({
   name: "Release writer",
   instructions: "Write release notes: the version as a heading, then one bullet per change.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 ```
@@ -112,7 +112,7 @@ An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:330
 ```ts
 // Step 3: start a release. The draft runs, the approval step stops the run, and the store keeps it.
 export async function startRelease(input: Release, storePath = ".omega/workflow-runs.json") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(release, input); // (1)
   const store = new FileWorkflowRunStore(storePath); // (2)
   return store.save({ workflow: release.workflow, input: { input }, run });
@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5092-5250`). Inferring the approval id: `packages/cli/src/cli-main.ts:9505-9508`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5053-5211`). Inferring the approval id: `packages/cli/src/cli-main.ts:9644-9647`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5158-5168`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7769-7778`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5207-5222`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
+`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:38-75`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7863-7872`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5168-5183`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5386-5413`).
 
 </details>
 

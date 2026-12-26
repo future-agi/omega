@@ -21,7 +21,7 @@ const week = (at: string, baseModel: string, cases: [string, string][]) =>
   });
 
 export async function main() {
-  const first = await week("2026-09-20T09:00:00.000Z", "gpt-4o-mini", [
+  const first = await week("2026-09-20T09:00:00.000Z", "gpt-6-luna", [
     ["How fast is standard shipping?", "2 business days"], ["Do you ship abroad?", "EU only"],
     ["Do you ship on weekends?", "no"], ["Can I track my parcel?", "tracking link"],
     ["Is shipping free?", "over 50 dollars"]

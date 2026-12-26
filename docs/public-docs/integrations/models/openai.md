@@ -42,7 +42,7 @@ Each cell below is backed by a test that runs the provider against OpenAI's wire
 
 <!-- /provider-matrix -->
 
-- **Model id:** `openai:<model>`, for example `openai:gpt-4o-mini`. The part after the colon is sent to OpenAI as the model name, so any model your key can use works.
+- **Model id:** `openai:<model>`, for example `openai:gpt-6-luna`. The part after the colon is sent to OpenAI as the model name, so any model your key can use works.
 - **Key:** `OPENAI_API_KEY`, sent as `Authorization: Bearer <key>`.
 - **Endpoint:** `https://api.openai.com/v1/responses`, OpenAI's Responses API.
 - **Provider class:** `StructuredResponsesProvider`, built for you by `createProviderFromModel`. `structuredResponsesModel` builds the same class with every option.
@@ -88,7 +88,7 @@ export async function main() {
     {
       name: "Math",
       instructions: "Use the add tool.",
-      model: "openai:gpt-4o-mini", // (1)
+      model: "openai:gpt-6-luna", // (1)
       tools: [add]
     },
     "What is 27 + 15?"
@@ -101,7 +101,7 @@ if (process.argv[1] === import.meta.filename) await main();
 ```
 
 <!-- annotations -->
-1. `openai:` builds the Responses API provider, which reads `OPENAI_API_KEY`. `gpt-4o-mini` is sent as the model name.
+1. `openai:` builds the Responses API provider, which reads `OPENAI_API_KEY`. `gpt-6-luna` is sent as the model name.
 
 > [!NOTE]
 > Tested in CI against fixture responses; CI does not call OpenAI.
@@ -121,14 +121,14 @@ The script below runs the example against fixture replies in OpenAI's wire forma
 ```text
 request 1: POST https://api.openai.com/v1/responses
   headers: authorization: Bearer <OPENAI_API_KEY>
-  body: model gpt-4o-mini, stream true
+  body: model gpt-6-luna, stream true
   instructions: Use the add tool.
   tools: add
   input:
     user: What is 27 + 15?
 request 2: POST https://api.openai.com/v1/responses
   headers: authorization: Bearer <OPENAI_API_KEY>
-  body: model gpt-4o-mini, stream true
+  body: model gpt-6-luna, stream true
   instructions: Use the add tool.
   tools: add
   input:
@@ -139,7 +139,7 @@ answer: 27 + 15 = 42.
 usage: 142 input and 27 output tokens over 2 calls
 ```
 
-- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds.
+- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds. For GPT-6.2 and later on `https://api.openai.com/v1`, unless `conversation`, `prompt`, `responsesChaining` or `truncation: "auto"` is set, the system prompt goes in `input` too, as its first `developer` message: OpenAI bills `instructions` uncached on every request to these models.
 - **Tools** are sent as `function` tools. A tool's call and result come back to OpenAI as `function_call` and `function_call_output` items, so the model sees what it asked for and what it got.
 - **Streaming** is on: the runtime sends `stream: true` whenever the provider can stream, and text arrives as it is written.
 - **Stream events** other than text, tool arguments and refusals are read safely. An `error` event fails the stream with a typed error whose status follows its `code` (`rate_limit_exceeded` is a 429, `server_error` a 500), so the retry policy applies to it. Progress events of a provider tool call (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`) are listed by call in `response.raw.providerToolCalls` with the call's last status. Code deltas, partial images, custom tool input, reasoning summary events and unknown event types are not added to the answer.
@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3243-3300`. Tool names: `packages/core/src/models.ts:8243-8259`. Tool calls and results as input items: `packages/core/src/models.ts:8272-8350`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10582`.
+The request body: `packages/core/src/models.ts:3241-3298`. Tool names: `packages/core/src/models.ts:8321-8337`. Tool calls and results as input items: `packages/core/src/models.ts:8350-8428`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10655`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7227-7243`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3281-3283`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7240-7256`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3279-3281`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -219,7 +219,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7021-7022`, `packages/core/src/models.ts:7227-7243`, `packages/core/src/models.ts:7247-7252`.
+`packages/core/src/models.ts:7024-7025`, `packages/core/src/models.ts:7240-7256`, `packages/core/src/models.ts:7260-7265`.
 
 </details>
 
@@ -242,7 +242,7 @@ const ask = (provider: ModelProvider) =>
   );
 
 export async function main(vaultKey: string, fetchThroughProxy: typeof fetch) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   return [
     await ask(createProviderFromModel(model)), // (1)
     await ask(createProviderFromModel(model, { apiKey: vaultKey })), // (2)
@@ -327,7 +327,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8418-8431`.
+The spend budget's image bound: `packages/core/src/models.ts:2461-2503`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8496-8509`.
 
 </details>
 

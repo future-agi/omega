@@ -24,9 +24,19 @@ export interface ChatLiveSessionRef {
   readonly recordId: string;
 }
 
+/** Why the live session cannot be resumed as it stands: its record is gone, or its last save failed. */
+export type ChatSessionLoss = "record-removed" | "last-save-failed";
+
+/** A store that can say at once whether a record is there (ChatSessionStoreV2). */
+interface RecordPresenceProbe {
+  recordPresent(id: string): boolean;
+}
+
 interface LiveSessionState {
   sessionId: string;
   recordId: string;
+  readonly store: object;
+  lastSaveFailed: boolean;
   /** Record ids that WERE the live record before a switch — persists carrying them are redirected. */
   readonly aliasRecordIds: Set<string>;
 }
@@ -40,6 +50,8 @@ export function bindLiveChatSession(store: object, ref: ChatLiveSessionRef): voi
   const state: LiveSessionState = {
     sessionId: ref.sessionId,
     recordId: ref.recordId,
+    store,
+    lastSaveFailed: false,
     aliasRecordIds: new Set<string>()
   };
   liveSessionsByStore.set(store, state);
@@ -57,7 +69,7 @@ export function liveChatSessionRef(store: object): ChatLiveSessionRef | undefine
  * becomes an alias so in-flight call sites still holding it keep writing to the LIVE record.
  * Returns the previous ref (undefined when nothing was bound — the target is then simply bound).
  */
-export function switchLiveChatSession(store: object, target: ChatLiveSessionRef): ChatLiveSessionRef | undefined {
+export function switchLiveChatSession(store: object, target: ChatLiveSessionRef, how: ChatSessionSwitchKind = "leave"): ChatLiveSessionRef | undefined {
   const state = liveSessionsByStore.get(store);
   if (state === undefined) {
     bindLiveChatSession(store, target);
@@ -66,10 +78,11 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef)
   const previous: ChatLiveSessionRef = { sessionId: state.sessionId, recordId: state.recordId };
   if (state.recordId !== target.recordId) {
     state.aliasRecordIds.add(state.recordId);
+    state.lastSaveFailed = false;
   }
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
-  state.aliasRecordIds.delete(target.recordId);
+  state.aliasRecordIds.delete(target.recordId); switchListeners.get(store)?.(previous.sessionId, target.sessionId, how);
   return previous;
 }
 
@@ -83,6 +96,37 @@ export function resolveLiveChatSessionRecordId(store: object, recordId: string):
     return recordId;
   }
   return state.aliasRecordIds.has(recordId) ? state.recordId : recordId;
+}
+
+/** Record whether the last transcript write of the live session reached the store; another session's is ignored. */
+export function noteChatSessionSave(store: object, recordId: string, saved: boolean): void {
+  const state = liveSessionsByStore.get(store);
+  if (state !== undefined && resolveLiveChatSessionRecordId(store, recordId) === state.recordId) state.lastSaveFailed = !saved;
+}
+
+function sessionLoss(state: LiveSessionState | undefined): ChatSessionLoss | undefined {
+  if (state === undefined) return undefined;
+  if (/^chat-(?:ephemeral|unsaved)-/u.test(state.recordId)) return undefined; // the session store could not be written: there never was a record
+  const probe = state.store as Partial<RecordPresenceProbe>;
+  if (typeof probe.recordPresent === "function" && !probe.recordPresent.call(state.store, state.recordId)) return "record-removed";
+  return state.lastSaveFailed ? "last-save-failed" : undefined;
+}
+
+/** Why "session saved" would be false for this store's live session, or `undefined` when it is true. */
+export function liveChatSessionLoss(store: object): ChatSessionLoss | undefined {
+  return sessionLoss(liveSessionsByStore.get(store));
+}
+
+/** The same for the most recently bound live session (the TUI exit epilogue). */
+export function currentLiveChatSessionLoss(): ChatSessionLoss | undefined {
+  return sessionLoss(lastBoundLiveSession);
+}
+
+/** The exit line for a session that was not saved as it stands. */
+export function chatSessionLossLine(loss: ChatSessionLoss, sessionId: string): string {
+  return loss === "record-removed"
+    ? "session not saved — its saved record was removed while this chat was open, so there is nothing to resume\n"
+    : `session not fully saved — the last write to the session store failed, so omega chat --session ${sessionId} can miss the latest turns\n`;
 }
 
 /** The most recently bound live session id in this process (TUI exit epilogue; honest post-switch). */
@@ -256,7 +300,8 @@ export function resolveContinueTarget(
 /** Human/JSON copy for a failed `--continue="title"` resolution (the process exits without starting). */
 export function formatContinueResolutionFailure(
   resolution: Extract<ChatContinueResolution, { kind: "no-match" | "ambiguous" }>,
-  json: boolean
+  json: boolean,
+  form: "--continue=" | "--continue " = "--continue="
 ): string {
   const candidates = resolution.candidates.map((row) => ({
     id: row.id,
@@ -279,7 +324,7 @@ export function formatContinueResolutionFailure(
     `   · ${row.id}${row.title !== undefined ? `  "${row.title}"` : ""}  ${row.createdAt.slice(0, 10)}`
   );
   const headline = resolution.kind === "ambiguous"
-    ? `--continue="${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
+    ? `${form}"${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
     : `no saved session titled "${resolution.requested}" in this project.`;
   return [
     "",
@@ -299,6 +344,11 @@ export function chatContinueWordIndex(args: readonly string[]): number {
 }
 
 /** The word right after a bare `--continue`, or undefined. */
+/** `args` without the word after a second `--continue`, which 1.9.0 passed over: a script's words are not sent as a prompt. */
+export function withoutLaterContinueWords(args: readonly string[]): readonly string[] {
+  const first = args.indexOf("--continue");
+  return args.filter((word, index) => index < first + 2 || args[index - 1] !== "--continue" || word === "-p" || word.startsWith("--"));
+}
 export function chatContinueWord(args: readonly string[]): string | undefined {
   return args[chatContinueWordIndex(args)]?.trim();
 }
@@ -317,7 +367,7 @@ export type ChatContinueWordChoice =
  * title matches but some sessions could not be read (`unreadable`, or `rows` undefined). `words` is the word and the prompt
  * beside it, or undefined when the word is alone. A word with a prompt beside it is always a title: when nothing matches it
  * is refused, so the prompt never reaches another session. The same goes for a word alone that is a session id, that starts
- * with `-` (chat never reads one as a prompt), or that no terminal (`atTerminal`) sent, as from a script or a pipe.
+ * with `-` (chat never reads one as a prompt), or that no person at a terminal (`atTerminal`) sent, as from a script or a pipe.
  */
 export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, launch: { readonly words?: string | undefined; readonly unreadable?: number; readonly atTerminal: boolean }): ChatContinueWordChoice {
   const { words, unreadable = 0, atTerminal } = launch;
@@ -335,7 +385,7 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
   if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || regExpTest(CHAT_SESSION_ID, word))) {
     const detail = `no saved session in this project has that ${regExpTest(CHAT_SESSION_ID, word) ? "id or title" : "title"}`;
-    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and without a terminal a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and a message needs \`-p\` before it` : detail), candidates: listed(match.candidates) };
   }
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);
@@ -356,7 +406,7 @@ export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice
   const sessionId = ownField(choice, "sessionId");
   const next = {
     title: sessionId !== undefined ? `omega chat --session ${regExpTest(/^[\w.:-]+$/u, sessionId) ? sessionId : quotedForShell(sessionId)}` : choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
-    prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
+    prompt: `omega chat --continue ${choice.prompt.startsWith("-") ? "--" : "-p"} ${quotedForShell(choice.prompt)}`
   };
   if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
   return [
@@ -377,3 +427,25 @@ function quotedForShell(text: string): string {
 // Appended so no line above moves.
 import { ownField, regExpTest } from "../own-fields.js";
 import { replaceControlCharsWithSpaces } from "./terminal-text-sanitizer.js";
+
+// ---------------------------------------------------------------------------
+// Who else follows a switch. At the end so that no line above it moves (the docs cite this file by line number).
+// ---------------------------------------------------------------------------
+
+/**
+ * `branch`: the target continues the previous conversation (`/fork`). `cut-branch`: it continues an earlier point of it
+ * (`/fork <turn>`, an edited earlier message), without the turns after that. `leave`: it is another conversation.
+ */
+export type ChatSessionSwitchKind = "branch" | "cut-branch" | "leave";
+type ChatSessionSwitchListener = (previousSessionId: string, sessionId: string, how: ChatSessionSwitchKind) => void;
+
+const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
+
+/** Calls `listener` on each later switch of `store`'s live session, once the switch is made. One listener per store. */
+export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
+  switchListeners.set(store, listener);
+}
+
+/** The id of a session that has no record in the store (yet), so nothing can reopen it. */
+export const hasNoSavedRecord = (recordId: string | undefined): boolean =>
+  recordId !== undefined && /^chat-(?:ephemeral|unsaved)-/u.test(recordId);

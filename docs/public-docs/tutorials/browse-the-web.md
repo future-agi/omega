@@ -114,7 +114,7 @@ Then give it a task that tempts it off the list:
 export async function main(
   shop: string,
   other: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {
@@ -160,7 +160,7 @@ Next, a task that needs two pages: read the shop's table, open the cheapest lamp
 ```ts
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {
@@ -209,7 +209,7 @@ Each `browser_open` and `browser_click` result describes the page as text. It ho
 
 <details><summary>Source</summary>
 
-The result fields (`packages/browser-tools-provider/src/index.ts:956-976`) and its accessibility tree (`packages/browser-tools-provider/src/index.ts:1040`); `browser_click`'s description (`packages/browser-tools-provider/src/index.ts:6936-6941`). The test checks the rows and the link the model read (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:68-101`).
+The result fields (`packages/browser-tools-provider/src/index.ts:956-976`) and its accessibility tree (`packages/browser-tools-provider/src/index.ts:1040`); `browser_click`'s description (`packages/browser-tools-provider/src/index.ts:6963-6968`). The test checks the rows and the link the model read (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:68-101`).
 
 </details>
 
@@ -283,7 +283,7 @@ Keep both lists. The host gate decides what the model may ask for, before each c
 
 <details><summary>Source</summary>
 
-A click or a keystroke is decided against the live page's URL, read when the call is decided (`packages/browser-tools-provider/src/governed-agent.ts:220-225`, `packages/browser-tools-provider/src/governed-agent.ts:234-254`). The boundary routes every request of the browser and denies other origins (`packages/browser-tools-provider/src/index.ts:1860-1874`). A browser the provider launches also sends every request through an egress proxy that refuses a redirect hop to another origin (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and Chromium pauses each hop over CDP as well (`packages/browser-tools-provider/src/index.ts:1889-1891`, `packages/browser-tools-provider/src/index.ts:2067-2112`); either stops this step's redirect. It raises `BrowserOriginPolicyError` (`packages/browser-tools-provider/src/index.ts:1092-1116`). The package's own test aborts a denied redirect, and one that passes through an allowed origin first, before the other origin receives a request (`packages/browser-tools-provider/src/origin-policy-live.test.ts:185-200`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:103-144`).
+A click or a keystroke is decided against the live page's URL, read when the call is decided (`packages/browser-tools-provider/src/governed-agent.ts:220-225`, `packages/browser-tools-provider/src/governed-agent.ts:234-254`). The boundary routes every request of the browser and denies other origins (`packages/browser-tools-provider/src/index.ts:1860-1874`). A browser the provider launches also sends every request through an egress proxy that refuses a redirect hop to another origin (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and Chromium pauses each hop over CDP as well (`packages/browser-tools-provider/src/index.ts:1889-1891`, `packages/browser-tools-provider/src/index.ts:2067-2112`); either stops this step's redirect. It raises `BrowserOriginPolicyError` (`packages/browser-tools-provider/src/index.ts:1119-1143`). The package's own test aborts a denied redirect, and one that passes through an allowed origin first, before the other origin receives a request (`packages/browser-tools-provider/src/origin-policy-live.test.ts:185-200`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:103-144`).
 
 </details>
 
@@ -367,7 +367,7 @@ The person's lines print as the run goes; the tool lines print after it ends, so
 
 <details><summary>Source</summary>
 
-Every browser tool's risk and approval policy (`packages/browser-tools-provider/src/index.ts:7578-7614`, `packages/core/src/personal-tools.ts:221-227`). `approvalRiskThreshold` defaults to `high` (`packages/core/src/runtime.ts:2460`), and an `on-risk` tool below the threshold is not sent to the handler (`packages/core/src/runtime.ts:11796-11829`). The runtime asks the approval handler first and refuses on a no (`packages/core/src/runtime.ts:7750-7805`), then asks the pre-action authorizer (`packages/core/src/runtime.ts:7854-7911`); a refused call's result (`packages/core/src/runtime.ts:11542-11563`). `run` combines its host approval handler with a caller's handler, requiring both to approve (`packages/browser-tools-provider/src/governed-agent.ts:314-327`), and the governed agent exposes its agent, tools and gates (`packages/browser-tools-provider/src/governed-agent.ts:173-187`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:146-219`).
+Every browser tool's risk and approval policy (`packages/browser-tools-provider/src/index.ts:7578-7614`, `packages/core/src/personal-tools.ts:221-227`). `approvalRiskThreshold` defaults to `high` (`packages/core/src/runtime.ts:2460`), and an `on-risk` tool below the threshold is not sent to the handler (`packages/core/src/runtime.ts:11866-11899`). The runtime asks the approval handler first and refuses on a no (`packages/core/src/runtime.ts:7785-7840`), then asks the pre-action authorizer (`packages/core/src/runtime.ts:7889-7946`); a refused call's result (`packages/core/src/runtime.ts:11615-11636`). `run` combines its host approval handler with a caller's handler, requiring both to approve (`packages/browser-tools-provider/src/governed-agent.ts:314-327`), and the governed agent exposes its agent, tools and gates (`packages/browser-tools-provider/src/governed-agent.ts:173-187`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:146-219`).
 
 </details>
 
@@ -443,7 +443,7 @@ export const readOnly: OmegaPreActionAuthorizer = {
 
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {
@@ -512,7 +512,7 @@ The tests for both solutions are in `examples/docs/tutorials/browse-the-web/chal
 
 <details><summary>Source</summary>
 
-The boundary routes each request in Chromium and Firefox (`packages/browser-tools-provider/src/index.ts:1860-1874`), sends a launched browser's requests, each redirect hop and its own requests included, through its egress proxies (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and accepts an http, https or socks5 proxy of yours behind it (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`). `allowedDomains` entries drop `www.` and match their subdomains (`packages/browser-tools-provider/src/governed-agent.ts:151`, `packages/browser-tools-provider/src/governed-agent.ts:386-408`). An approval decision can carry edited `arguments` (`packages/core/src/types.ts:2835-2843`), and the authorizer is asked about the call as edited (`packages/core/src/runtime.ts:7819-7867`). A browser tool's `on-risk` policy at risk `high` (`packages/core/src/personal-tools.ts:226-227`) is sent to the handler only at a threshold of `high` or below (`packages/core/src/runtime.ts:2460`, `packages/core/src/runtime.ts:11796-11829`).
+The boundary routes each request in Chromium and Firefox (`packages/browser-tools-provider/src/index.ts:1860-1874`), sends a launched browser's requests, each redirect hop and its own requests included, through its egress proxies (`packages/browser-tools-provider/src/index.ts:5955-5988`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and accepts an http, https or socks5 proxy of yours behind it (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`). `allowedDomains` entries drop `www.` and match their subdomains (`packages/browser-tools-provider/src/governed-agent.ts:151`, `packages/browser-tools-provider/src/governed-agent.ts:386-408`). An approval decision can carry edited `arguments` (`packages/core/src/types.ts:2843-2851`), and the authorizer is asked about the call as edited (`packages/core/src/runtime.ts:7854-7902`). A browser tool's `on-risk` policy at risk `high` (`packages/core/src/personal-tools.ts:226-227`) is sent to the handler only at a threshold of `high` or below (`packages/core/src/runtime.ts:2460`, `packages/core/src/runtime.ts:11866-11899`).
 
 </details>
 

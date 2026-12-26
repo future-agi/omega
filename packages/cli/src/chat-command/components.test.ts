@@ -78,7 +78,7 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
 
   it("does not accept the flags only omega code-worker reads (chat-command/launch-flag-truth.test.ts runs them)", () => {
     const codeWorkerOnly = [
-      "--model-retries", "--tool-timeout-ms", "--max-stdout-chars", "--max-stderr-chars",
+      "--model-retries", "--max-stdout-chars", "--max-stderr-chars",
       "--context-compact-fraction", "--context-compaction-input-chars", "--context-compaction-keep-recent",
       "--context-engage-min-tokens", "--context-max-fresh-starts", "--context-stall-turns",
       "--context-stuck-repeats", "--context-window-max",
@@ -93,6 +93,10 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
 
   it("a value flag followed by another flag does NOT swallow that flag's validation", () => {
     expect(unknownChatTuiFlags(["--model", "--bogus"])).toEqual(["--bogus"]);
+  });
+
+  it.each([["--print", "omega chat \"<message>\""], ["--prompt", "omega chat \"<message>\""], ["--resume", "--continue"], ["--base-url", "--backend gateway"]])("names omega chat's own way for %s", (flag, way) => {
+    expect(formatUnknownChatTuiFlagError([flag]).split("\n")[1]).toContain(way);
   });
 
   it("excludes rejected --spend-* flags from Supported flags while retaining --cost-budget-usd", () => {
@@ -110,6 +114,28 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(out).toContain("unknown flag --moodel");
     expect(out).toContain("did you mean --model?");
   });
+
+  it.each([[["--tui"]], [["--tui", "--no-tui"]], [["--tui", "--demo"]], [["--tui", "--json"]]])(
+    "maybeRunChatTui refuses %j when standard input is not a terminal",
+    async (args) => {
+      let out = "";
+      let err = "";
+      const io = {
+        stdout: { write: (value: string) => { out += value; return true; } },
+        stderr: { write: (value: string) => { err += value; return true; } },
+      };
+      const before = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+      Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+      try {
+        expect(await maybeRunChatTui(args, io)).toBe(1);
+      } finally {
+        if (before === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+        else Object.defineProperty(process.stdin, "isTTY", before);
+      }
+      expect(err).toMatch(/^omega chat did not start: --tui opens the full screen, which needs a terminal.*\n$/u);
+      expect(out).toBe(args.includes("--json") ? `${JSON.stringify({ ok: false, error: err.trim() })}\n` : "");
+    },
+  );
 
   it("does not suggest an unrelated --rsi flag for --lsp", () => {
     const copy = formatUnknownChatTuiFlagError(["--lsp"]);

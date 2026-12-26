@@ -1806,7 +1806,7 @@ describe("memory rest-cycle CLI", () => {
             content, scope: "workspace", workspaceId: "ws_watch", kind: "working", importance: 0.5, tags: []
           }));
         }
-        vi.setSystemTime(Date.now() + 1);
+        vi.setSystemTime(Date.now() + records.length); // each record is a millisecond later than the one before it
         const before = await readFile(storePath, "utf8");
         const pressurePath = await writePressureFile(tmp, buildDuePressure());
         const captured = watchIo();

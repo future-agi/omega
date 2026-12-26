@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { expectGrowthWithLength } from "./growth-with-length.fixture.js";
 import { SkillRegistry } from "./skills.js";
 import {
   FileCapabilityPackInstallStore,
@@ -700,3 +701,13 @@ async function writeSkill(root: string, relativePath: string, content: string): 
   await mkdir(path.dirname(fullPath), { recursive: true });
   await writeFile(fullPath, content, "utf8");
 }
+
+describe("long capability pack front matter", () => {
+  it("reads a value after many blanks in time that grows with its length", async () => {
+    const root = await tempRoot("long-value");
+    await expectGrowthWithLength(async (size) => {
+      await writeSkill(root, "skills/long/SKILL.md", `---\nname: ${" ".repeat(size)}x\u2028y\n---\nbody`);
+      await readCapabilityPackFromDirectory({ root, source: "local", trustedLocal: true });
+    }, 2_000);
+  }, 30_000);
+});

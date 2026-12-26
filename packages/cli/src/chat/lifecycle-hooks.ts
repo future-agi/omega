@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
   isSensitiveSecretFieldName,
@@ -8,8 +8,9 @@ import {
   type Message,
   type RuntimeMiddleware
 } from "@omega/core";
-import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { startCache } from "../compile-cache-folder.js"; import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+import { HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { loadManagedSettings } from "./managed-settings.js";
 
@@ -68,7 +69,8 @@ export const HOOK_ENV_ALLOWLIST: readonly string[] = Object.freeze([
   "TERM",
   "SHELL",
   "USER",
-  "PWD"
+  "PWD",
+  "OMEGA_LOCAL_ONLY" // an omega command in a hook must keep local-only mode
 ]);
 
 const WINDOWS_EXTRA_ENV_ALLOWLIST: readonly string[] = Object.freeze([
@@ -95,6 +97,8 @@ export interface ParsedLifecycleHook {
   readonly args?: readonly string[];
   readonly timeoutMs: number;
   readonly enabled: boolean;
+  /** Set on a hook the managed settings define; absent on one from the workspace's `.omega/hooks.json`. */
+  readonly managed?: true;
 }
 
 export type ParseLifecycleHooksConfigResult =
@@ -206,6 +210,8 @@ export interface RunLifecycleHooksResult {
   readonly skipped?: LifecycleHookSkipReason;
   readonly blocked: boolean;
   readonly blockReason?: string;
+  /** True when the hook that blocked comes from the managed settings, not from `.omega/hooks.json`. */
+  readonly blockedByManagedHook?: true;
   readonly message?: string;
   readonly context?: string;
   readonly updatedInput?: Readonly<Record<string, unknown>>;
@@ -738,7 +744,9 @@ export function loadWorkspaceLifecycleHooks(input: {
       errors: managedParsed.errors
     };
   }
-  const managedMap = managedParsed?.ok ? managedParsed.hooksByEvent : undefined;
+  const managedMap = managedParsed?.ok
+    ? new Map([...managedParsed.hooksByEvent].map(([event, hooks]) => [event, hooks.map((hook) => ({ ...hook, managed: true as const }))]))
+    : undefined;
   const managedTotal = managedParsed?.ok ? managedParsed.totalHooks : 0;
 
   if (managed.settings.allowManagedHooksOnly === true) {
@@ -915,7 +923,7 @@ export function loadWorkspaceLifecycleHooks(input: {
         errors: [`.omega/hooks.json exceeds ${MAX_HOOKS_CONFIG_BYTES} bytes.`]
       };
     }
-    rawText = readFileSync(resolvedPath, "utf8");
+    rawText = readTextFileSync(resolvedPath);
   } catch (error) {
     return {
       ok: false,
@@ -929,7 +937,7 @@ export function loadWorkspaceLifecycleHooks(input: {
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawText);
+    parsedJson = parseJsonText(rawText);
   } catch (error) {
     return {
       ok: false,
@@ -1032,7 +1040,7 @@ export function buildScrubbedHookEnv(
 }
 
 function collectEnvSecretValues(sourceEnv: NodeJS.ProcessEnv): readonly string[] {
-  const values = new Set<string>(environmentSecretValues(sourceEnv, true));
+  const values = new Set<string>(credentialEnvironmentValues(sourceEnv, true));
   for (const [name, raw] of Object.entries(sourceEnv)) {
     if (typeof raw !== "string" || raw.length < 6) continue;
     if (isSensitiveSecretFieldName(name, [], { passphrase: true })) {
@@ -1052,7 +1060,7 @@ function scrubHookValue(
 ): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    let scrubbed = redactSecretsInText(value, { values: secretValues });
+    let scrubbed = shapesAcrossHidden(maskKnownValues(value), (text) => redactSecretsInText(text, { values: secretValues }));
     for (const secret of secretValues) {
       if (secret.length >= 6 && scrubbed.includes(secret)) {
         scrubbed = splitLiteral(scrubbed, secret).join("[REDACTED]");
@@ -1140,7 +1148,7 @@ function hookStringField(value: unknown, maxChars = MAX_HOOK_CONTEXT_CHARS): str
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   if (trimmed.length === 0) return undefined;
-  return trimmed.length <= maxChars ? trimmed : `${trimmed.slice(0, maxChars - 1)}…`;
+  return trimmed.length <= maxChars ? trimmed : `${textStart(trimmed, maxChars - 1)}…`;
 }
 
 function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): ParsedHookStdoutDecision | undefined {
@@ -1214,7 +1222,7 @@ function executeHookProcess(
       argv = ["-c", hook.command as string];
     }
 
-    let child;
+    let child; let ended: ((couldWrite: boolean) => void) | undefined;
     try {
       child = spawn(file, argv, {
         cwd: options.cwd,
@@ -1222,7 +1230,7 @@ function executeHookProcess(
         stdio: ["pipe", "pipe", "pipe"],
         detached,
         shell: false
-      });
+      }); ended = startCache()?.started(); // a hook runs without a sandbox
     } catch (error) {
       resolve({
         event: hook.event,
@@ -1255,7 +1263,7 @@ function executeHookProcess(
 
     const finish = (result: LifecycleHookExecutionOutcome): void => {
       if (settled) return;
-      settled = true;
+      settled = true; ended?.(true);
       clearTimeout(timer);
       resolve(result);
     };
@@ -1573,6 +1581,7 @@ export async function runWorkspaceLifecycleHooks(
         trusted: true,
         blocked: true,
         blockReason,
+        ...(hook.managed === true ? { blockedByManagedHook: true as const } : {}),
         ...(lastMessage !== undefined ? { message: lastMessage } : {}),
         ...(lastContext !== undefined ? { context: lastContext } : {}),
         ...(updatedInput !== undefined ? { updatedInput } : {}),
@@ -1612,13 +1621,17 @@ export async function runWorkspaceLifecycleHooks(
 
 const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
 
-function clampHookRefusalMessage(reason: string | undefined): string {
-  const base = regExpReplace(reason ?? "Blocked by PreToolUse hook.", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
-  const safe = base.length > 0 ? base : "Blocked by PreToolUse hook.";
-  if (safe.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS) {
-    return safe;
-  }
-  return `${safe.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+/** A hook's own reason on one line, cut to the length a message shows. */
+function clampHookReason(reason: string | undefined): string {
+  const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
+  return said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${textStart(said, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+}
+
+/** The refusal of a tool call, which names where the hook that made it is defined. */
+function clampHookRefusalMessage(reason: string | undefined, managed: boolean): string {
+  const prefix = managed ? MANAGED_HOOK_REFUSAL_PREFIX : HOOK_REFUSAL_PREFIX;
+  const said = clampHookReason(reason);
+  return said.length === 0 || said === "Blocked by PreToolUse hook." ? `${prefix}.` : `${prefix}: ${said}`;
 }
 
 const FILE_CHANGE_TOOLS = new Set([
@@ -1662,7 +1675,7 @@ export function createChatLifecycleHooksMiddleware(
     editsArguments: (_call, context) => {
       if (excluded?.has(context.agent.id) === true) return false;
       const { trusted, hooksByEvent } = loadWorkspaceLifecycleHooks(options);
-      return trusted && (["PreToolUse", "PostToolUse"] as const).some((event) =>
+      return trusted && (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const).some((event) =>
         hooksByEvent?.get(event)?.some((hook) => hook.enabled) === true);
     },
     async beforeTool(call, context) {
@@ -1685,7 +1698,7 @@ export function createChatLifecycleHooksMiddleware(
       if (result.blocked) {
         return {
           limit: "refuse",
-          message: clampHookRefusalMessage(result.blockReason)
+          message: clampHookRefusalMessage(result.blockReason, result.blockedByManagedHook === true)
         };
       }
       if (result.updatedInput !== undefined) {
@@ -1736,7 +1749,7 @@ export function createChatLifecycleHooksMiddleware(
       const hookContextMessages: Message[] = [];
       const block = (event: LifecycleHookEvent, reason: string | undefined) => ({
         jumpTo: "end" as const,
-        output: `${event} hook blocked this request: ${clampHookRefusalMessage(reason)}`
+        output: `${event} hook blocked this request: ${clampHookReason(reason) || `Blocked by ${event} hook.`}`
       });
 
       if (!sessionStarted) {
@@ -1877,3 +1890,10 @@ export function createLifecycleHookConfigWarner(
     write(warning);
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "../json-file.js";
+import { textStart } from "../society/text-start.js";

@@ -119,6 +119,36 @@ describe("selection → registry → credential → wire", () => {
     expect(identified.toolResultMedia).toEqual(media);
   });
 
+  it("sends images to the families known to take them without a model list, and to no other unproven model", () => {
+    const seesImages = (providerId: string, modelId: string, visionInput?: "no"): boolean => {
+      const resolved = builtinModelRegistry().resolveRoute({ ref: { providerId, modelId } });
+      if (!resolved.ok) throw new Error(resolved.message);
+      const { route } = resolved;
+      const provider: ModelProvider = { id: "broad", supports: ["text", "image"], generate: async () => ({ content: "ok" }) };
+      return withRouteIdentity(provider, visionInput === undefined ? route : {
+        ...route,
+        capabilities: { ...route.capabilities, visionInput: { ...route.capabilities.visionInput, value: visionInput } }
+      }).supports.includes("image");
+    };
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-opus-5-5"],
+      ["anthropic", "claude-haiku-4-5"],
+      ["google", "gemini-3.8-pro"],
+      ["openai", "gpt-4o"],
+      ["openai", "gpt-4.1-mini"],
+      ["openai", "gpt-5.5"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(true);
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-2.1"],
+      ["openai", "gpt-3.5-turbo"],
+      ["openai", "gpt-4o-audio-preview"],
+      ["openai", "gpt-5.3-codex-spark"],
+      ["deepseek", "deepseek-v4-pro"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(false);
+    // A list that says no is believed.
+    expect(seesImages("anthropic", "claude-opus-5-5", "no")).toBe(false);
+  });
+
   it.each(["no", "unknown"] as const)("fails closed when route vision support is %s", async (visionInput) => {
     const resolved = builtinModelRegistry().resolveRoute({
       ref: { providerId: "openai", endpointId: "codex", modelId: "gpt-5.6-terra" }
@@ -658,3 +688,26 @@ describe("--model github-copilot/<model> exchanges the stored GitHub token for a
   });
 });
 
+
+describe("openai/<model> sends the output cap", () => {
+  it.each(["gpt-5-mini", "a-model-no-catalog-lists"])("%s: a capped request reaches the API with max_output_tokens", async (modelId) => {
+    const bodies: Record<string, unknown>[] = [];
+    const resolution = await resolveModelSelection({
+      selection: { ref: { providerId: "openai", modelId } },
+      store,
+      env: { OPENAI_API_KEY: "sk-fake" },
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({
+          id: "r", object: "response", status: "completed", model: modelId,
+          output: [{ type: "message", id: "m", role: "assistant", status: "completed", content: [{ type: "output_text", text: "ok", annotations: [] }] }],
+          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch
+    });
+    if (!resolution.ok) throw new Error(resolution.message);
+    expect(resolution.provider.honorsMaxOutputTokens).toBe(true);
+    await resolution.provider.generate(request({ maxOutputTokens: 512 }));
+    expect(bodies.map((body) => body["max_output_tokens"])).toEqual([512]);
+  });
+});

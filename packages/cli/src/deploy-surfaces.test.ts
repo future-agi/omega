@@ -70,9 +70,8 @@ describe("resolveBackendProvider, the one --backend resolution", () => {
       expect(!result.ok && result.message, vendor).not.toMatch(/unknown custom provider/i);
     }
     const unknown = await resolveBackendProvider(["--backend", "nonsense", "--model", "m"], env());
-    // A name near no backend is not shown; the refusal is a usage error (exit 2, ruling 309).
-    expect(!unknown.ok && [unknown.exitCode, unknown.message.startsWith("no backend: the --backend name given (not shown), so nothing was run. None of the known names is close. Known: ")]).toEqual([2, true]);
-    expect(!unknown.ok && unknown.message).not.toContain("nonsense");
+    // The refusal is a usage error (exit 2).
+    expect(!unknown.ok && [unknown.exitCode, unknown.message.startsWith("no backend \"nonsense\" (--backend), so nothing was run. None of the known names is close. Known: ")]).toEqual([2, true]);
   });
 
   it("refuses --backend with no vendor after it instead of falling back to the echo model", async () => {
@@ -240,8 +239,7 @@ describe("auth refusals go to standard error, never standard output", () => {
 
   it("logout of a vendor nobody knows (exit 2, a usage error: lead ruling 309)", async () => {
     const run = await refusal(["logout", "no-such-vendor"]);
-    expectErrOnly(run, /^Unsupported vendor: the vendor name given \(not shown\)\. Nothing was written/, 2);
-    expect(run.stdout + run.stderr).not.toContain("no-such-vendor"); // near no vendor, so not shown
+    expectErrOnly(run, /^Unsupported vendor 'no-such-vendor'\. Nothing was written/, 2);
   });
 });
 
@@ -311,8 +309,7 @@ describe("omega login and omega doctor", () => {
     expect(await authCommand(["frobnicate"], io)).toBe(1);
     expect(await authCommand(["login", "--anthropic", "--api-key"], { ...io, prompt: async () => "" })).toBe(1);
     expect(stdout.join("")).toBe("");
-    expect(stderr.join("")).toMatch(/^Unsupported vendor: the vendor name given \(not shown\)\./);
-    expect(stderr.join("")).not.toContain("no-such-vendor"); // near no vendor, so not shown
+    expect(stderr.join("")).toMatch(/^Unsupported vendor 'no-such-vendor'\./);
     expect(stderr.join("")).toMatch(/Unknown auth subcommand: frobnicate/);
     expect(stderr.join("")).toMatch(/No key entered|No API key/);
   });
@@ -320,8 +317,7 @@ describe("omega login and omega doctor", () => {
   it("login without a stderr still writes the refusal where it always did (the TUI passes only stdout)", async () => {
     const stdout: string[] = [];
     expect(await loginCommand(["no-such-vendor"], { stdout: { write: (v: string | Uint8Array) => (stdout.push(String(v)), true) }, env: env(), isTty: false })).toBe(2);
-    expect(stdout.join("")).toMatch(/^Unsupported vendor: the vendor name given \(not shown\)\./);
-    expect(stdout.join("")).not.toContain("no-such-vendor");
+    expect(stdout.join("")).toMatch(/^Unsupported vendor 'no-such-vendor'\./);
   });
 
   it("doctor refuses an unknown flag or a stray word with exit 2 on standard error, and still takes --json and --fix", async () => {
@@ -394,7 +390,7 @@ describe("omega worker --provider", () => {
   });
 
   it("still refuses a provider kind nobody knows", () => {
-    expect(() => createProvider(["--provider", "nonsense"], {})).toThrow("Unsupported provider: the --provider name given (not shown), so nothing was run.");
+    expect(() => createProvider(["--provider", "nonsense"], {})).toThrow("Unsupported provider: \"nonsense\" (--provider), so nothing was run.");
   });
 });
 

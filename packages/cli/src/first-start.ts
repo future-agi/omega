@@ -1,7 +1,8 @@
 /**
  * When this release first ran on an Omega home that an earlier release had already used. An upgrade asks it to tell a project file that was there
  * before from one that arrived later. "Not known" is always the answer that grants nothing: no record, a home this release made, a clock that jumped,
- * a home that cannot be written.
+ * a home that cannot be written. An earlier release's home is older than this program, or holds a chat of before: a home that was copied to a new
+ * computer or mounted in a container can be younger than the program, and some file systems do not say when a folder was made.
  *
  * No `@omega/core` import: the chat fast start loads this before anything else.
  */
@@ -20,7 +21,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectBaseHomeDir } from "./connect/store.js";
-import { workedInBefore } from "./earlier-work.js";
+import { chattedBefore, isWithin, workedInBefore } from "./earlier-work.js";
 import { ownField } from "./own-fields.js";
 
 const FIRST_START_FILE = "first-start.json";
@@ -60,15 +61,22 @@ export function noteFirstStart(
       return;
     }
     const createdAt = statSync(home).birthtimeMs; // 0 where the file system does not keep it
+    const now = times.now ?? Date.now();
     const earlierHome =
-      !madeHere.has(file) && createdAt > 0 && createdAt < (times.installedAt ?? installedAtMs());
-    const at = new Date(times.now ?? Date.now()).toISOString();
+      !madeHere.has(file) &&
+      ((createdAt > 0 && createdAt < (times.installedAt ?? installedAtMs())) ||
+        chattedBefore(now, env));
+    const at = new Date(now).toISOString();
+    const text = `${JSON.stringify({ version: 1, at, earlierHome })}\n`;
     temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify({ version: 1, at, earlierHome })}\n`, {
-      flag: "wx",
-      mode: 0o600,
-    });
-    linkSync(temporary, file); // fails when another process was first
+    writeFileSync(temporary, text, { flag: "wx", mode: 0o600 });
+    try {
+      linkSync(temporary, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return; // another process was first
+      // A disk without hard links. A half-written record says "not known", and without any the chats of this release would look like an earlier one's.
+      writeFileSync(file, text, { flag: "wx", mode: 0o600 });
+    }
   } catch {
     // Not known, then.
   } finally {
@@ -80,6 +88,18 @@ export function noteFirstStart(
       }
     }
   }
+}
+
+/** {@link noteFirstStart} before a chat line goes into `file`, whose folder is there. Only a line in the home says something about it ({@link chattedBefore}). */
+export function noteFirstStartBefore(file: string, env: NodeJS.ProcessEnv): void {
+  const within = (at: string): boolean => {
+    try {
+      return isWithin(realpathSync.native(connectBaseHomeDir(env)), realpathSync.native(at));
+    } catch {
+      return false; // no home, or no such file yet
+    }
+  };
+  if (within(path.dirname(file)) || within(file)) noteFirstStart(env);
 }
 
 /** The time (ms) of this release's first start on a home an earlier release had used, or undefined when that is not known. Writes nothing. */
@@ -130,7 +150,10 @@ export function unchangedSinceEarlierRelease(
     return false;
   }
 }
-/** Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`. */
+/**
+ * Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`, or in the one it is named in, whose
+ * `.omega` can be a link of theirs.
+ */
 export function workedInItsProjectBefore(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -138,8 +161,11 @@ export function workedInItsProjectBefore(
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
-    const project = projectOf(path.join(realpathSync.native(path.dirname(file)), "file"));
-    return project !== undefined && workedInBefore(project, end, env);
+    const real = path.join(realpathSync.native(path.dirname(file)), "file");
+    return [real, path.resolve(file)].some((at) => {
+      const project = projectOf(at);
+      return project !== undefined && workedInBefore(project, end, env);
+    });
   } catch {
     return false;
   }

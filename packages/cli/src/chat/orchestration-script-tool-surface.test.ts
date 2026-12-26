@@ -15,8 +15,13 @@ import { chatCommand, type ChatConfirmRequest } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const PROMPT = "What is the sum of the first 20 primes? Use code.";
+/** The agents an approved script may start: the ready-made roles are not among them. */
+const SCRIPT_AGENTS = "Agents (read-only): researcher (Researcher); the default is researcher.";
 const SCRIPT_CALL = {
   id: "ref1156-script-call",
   name: ORCHESTRATION_SCRIPT_TOOL_NAME,
@@ -140,6 +145,10 @@ describe("orchestration tool discoverability", () => {
     expect(provider.main[0]?.tools.map((tool) => tool.name)).toContain(
       ORCHESTRATION_SCRIPT_TOOL_NAME,
     );
+    expect(
+      provider.main[0]?.tools.find((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
+        ?.description,
+    ).toContain(SCRIPT_AGENTS);
   }, 60_000);
 
   it("does not add the script tool to a scripts-off line-mode request", async () => {
@@ -173,6 +182,8 @@ describe("orchestration tool discoverability", () => {
       grants: [],
     });
     expect(asked[0]?.detail).toContain("return 1;");
+    expect(asked[0]?.detail).toContain("researcher");
+    expect(asked[0]?.detail).not.toContain("tutor");
   }, 60_000);
 
   it("offers code scripts in the first physical TUI request for the plain default request", async () => {
@@ -193,6 +204,10 @@ describe("orchestration tool discoverability", () => {
     expect(provider.main[0]?.tools.map((tool) => tool.name)).toContain(
       ORCHESTRATION_SCRIPT_TOOL_NAME,
     );
+    expect(
+      provider.main[0]?.tools.find((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
+        ?.description,
+    ).toContain(SCRIPT_AGENTS);
   }, 60_000);
 
   it("does not add the script tool to a scripts-off TUI request", async () => {

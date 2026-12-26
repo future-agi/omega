@@ -155,7 +155,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const supportDesk = agent({
   name: "Support desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -185,7 +185,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11163`, under the heading written at `packages/memory/src/stores/memory.ts:5786-5788` and `packages/memory/src/stores/memory.ts:6304-6305`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10179-10196`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:429-447`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11236`, under the heading written at `packages/memory/src/stores/memory.ts:4826-4828` and `packages/memory/src/stores/memory.ts:5344-5345`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10249-10267`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:429-447`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
 
 </details>
 
@@ -237,7 +237,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10511-10519`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10197-10205`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -283,7 +283,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-elastic.ts:380-382`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-elastic.ts:380-382`.
 
 </details>
 

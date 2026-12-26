@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   assertLiveOmegaExecutionCompositionAttestation,
+  InMemoryDurableRunStore,
   omegaExecutionCompositionAttestationToJson,
   parseOmegaExecutionCompositionAttestationJson,
   type AgentSpec,
@@ -15,6 +16,7 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  adoptSavedTranscript,
   persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
@@ -24,10 +26,14 @@ import {
   restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { rememberSessionRecord } from "./session-record-recovery.js";
+import { pruneChatSessionsAtLaunch } from "./session-retention.js";
+import type { ChatSessionRoute } from "./session-route.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
   resolveChatUserId,
+  readProjectId,
   resolveProjectId
 } from "./agent-runtime.js";
 
@@ -35,7 +41,7 @@ export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
 import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
-import { valueAfter, writeOut } from "./utils.js";
+import { isInteractiveChatIo, writeBesideAnswer } from "./terminal-io.js"; import { valueAfter, writeOut } from "./utils.js";
 
 export const CHAT_EXECUTION_COMPOSITION_ATTESTATION_METADATA_KEY =
   "executionCompositionAttestation" as const;
@@ -71,6 +77,9 @@ export interface ChatSessionRuntimeOptions {
   readonly io: ChatCommandIo;
   readonly agent: AgentSpec;
   readonly rsiEnabled: boolean;
+  /** Incognito chats use an in-memory session store and never touch the workspace transcript file. */
+  readonly incognito?: boolean;
+  readonly isIncognito?: () => boolean;
 }
 
 export interface ChatSessionRuntime {
@@ -92,6 +101,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** Set when the session limits the user set removed saved sessions at this launch. */
+  readonly retentionNotice?: string;
   /** TUI follow-ups held at shutdown, restored as a visible queue. */
   readonly restoredTuiTurnQueue?: unknown;
 }
@@ -100,7 +111,7 @@ export interface RenderChatSessionStartOptions {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly agentId: string;
-  /** The id the session runs (`claude-fable-5-1`). */
+  /** The id the session runs (`claude-fable-5-2`). */
   readonly model: string;
   /** The `--model` name typed for it when that name is another one (`fable`); the welcome shows it beside the id. */
   readonly requestedModel?: string | undefined;
@@ -115,16 +126,56 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
+  readonly unansweredNote?: string | undefined;
+  /** The session last ran on another provider or model (session-route.ts `sessionRouteChangeNote`). */
+  readonly routeNote?: string | undefined;
+  /** That provider and model, for the `--json` resume record; given only with `routeNote`. */
+  readonly previousRoute?: ChatSessionRoute | undefined;
+  /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
+  readonly openElsewhereNote?: string | undefined;
+  /** An older version wrote over turns of this session (session-controls.ts `turnsRemovedNote`). */
+  readonly turnsRemovedNote?: string | undefined;
+  /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
+  readonly notSavedNotice?: string | undefined;
+}
+
+function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => boolean): DurableRunStore {
+  return new Proxy(store, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property === "create" || property === "update" || property === "updateFrom" || property === "checkpoint") {
+        return (...args: unknown[]) => {
+          if (isIncognito()) {
+            throw new Error("Session writes are disabled while incognito chat is enabled.");
+          }
+          return value.apply(target, args);
+        };
+      }
+      return value.bind(target);
+    }
+  });
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
   const sessionId = valueAfter(options.args, "--session") ?? createPrefixedIdentifier("chat");
-  const projectId = resolveProjectId(options.args, options.workspaceRoot);
+  const projectId = (options.incognito === true ? readProjectId : resolveProjectId)(options.args, options.workspaceRoot);
   const userId = resolveChatUserId(options.args);
-  const sessionStore: DurableRunStore = options.io.sessionStore
-    ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
+  const backingSessionStore: DurableRunStore = options.incognito === true
+    ? new InMemoryDurableRunStore()
+    : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
+  // One store object from the start: what is known of a session is kept by the store it was opened with. The record of an
+  // incognito chat is made in its own store in memory, and nothing is written after that.
+  let opened = false;
+  const isIncognito = options.isIncognito ?? (() => options.incognito === true);
+  const sessionStore = withIncognitoSessionWrites(backingSessionStore, () => opened && isIncognito());
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
+  const retentionNotice = await pruneChatSessionsAtLaunch(sessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
+  opened = true;
+  rememberSessionRecord(sessionStore, sessionRecord);
   const restored = restoreTranscript(sessionRecord);
+  adoptSavedTranscript(sessionStore, sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -148,6 +199,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
     ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    ...(retentionNotice !== undefined ? { retentionNotice } : {}),
     restoredTuiTurnQueue: restoreTuiTurnQueue(sessionRecord)
   };
 }
@@ -374,14 +426,20 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {})
+        ...(options.io.oneShot === true ? { oneShot: true } : {}), ...(isInteractiveChatIo(options.io) ? {} : { script: true }),
+        ...(options.notSavedNotice !== undefined ? { unsaved: true } : {})
       })
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
     }
+    if (options.notSavedNotice !== undefined) writeBesideAnswer(options.io, `  ${options.notSavedNotice}\n`);
+    if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
+    if (options.turnsRemovedNote !== undefined) writeOut(options.io, `  ${options.turnsRemovedNote}\n`);
     if (resumedSomething(options)) {
+      if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
+      if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
     }
     return;
   }
@@ -403,6 +461,8 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
       ...summarizedTurnsFields(resumeTurnCount(options)), ...failedTurnsFields(resumeTurnCount(options)),
+      ...(options.routeNote !== undefined && options.previousRoute !== undefined ? { previousRoute: options.previousRoute } : {}),
+      ...(options.unansweredNote !== undefined ? { lastMessageUnanswered: true as const } : {}),
       durableRunId: options.durableRunId
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);

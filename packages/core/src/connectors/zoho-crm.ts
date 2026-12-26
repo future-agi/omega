@@ -837,7 +837,7 @@ function listOf(body: unknown, tool: string): unknown[] {
 function scalar(value: unknown, limit: number): JsonValue | undefined {
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string") return value.length > limit ? value.slice(0, limit) : value;
+  if (typeof value === "string") return value.length > limit ? textStart(value, limit) : value;
   return undefined;
 }
 
@@ -897,3 +897,4 @@ function capList(key: string, items: JsonObject[], truncated: boolean): JsonObje
   items.length = kept;
   return { [key]: items, truncated: cut };
 }
+import { textStart } from "../society-text-cut.js";

@@ -5,7 +5,7 @@
 // comes back as it was once the page is connected again. When
 // only the browser lost its network, the view stays shown and usable under a "Connection lost. Reconnecting…" notice.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { ModelGateContext, useModelGate } from "../add-model/useModelGate.js";
 import { ReconnectView } from "../connection/ReconnectView.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -20,18 +20,20 @@ import { turnsOf } from "../story/turn-model.js";
 import { HomeScreen } from "../home/HomeScreen.js";
 import { LazyProjectScreen, LazyProjectsScreen } from "../projects/ProjectScreens.js";
 import { LazyRunsScreen } from "../runs/registrations.js";
+import { runsFilterOf } from "../router/routes.js";
 import { useRoute } from "../router/useRoute.js";
 import { useScreen } from "../router/useScreen.js";
 import { useTheme } from "../theme/theme.js";
 import { EntryScreen } from "./entry-screen-chunk.js";
 import { DeployAction } from "./DeployAction.js";
+import { HeaderSheetShell } from "./chunk-frame.js";
 import { DeployMenu } from "./DeployMenu.js";
 import { DeploymentStopReader } from "../deployment/DeploymentStopNotice.js";
 import { StopAction } from "./StopAction.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
 import { MonitorAction } from "../monitor/MonitorAction.js";
 import { Header } from "./Header.js";
-import { lazyChunk } from "./lazy-chunk.js";
+import { importChunk, lazyChunk } from "./lazy-chunk.js";
 import { pageTitle } from "./page-title.js";
 import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
@@ -44,7 +46,9 @@ import { bucketEntryCount } from "../telemetry/scrub.js";
 // The shown branch's name is read in its own chunk (the branch reads stay out of the initial load).
 const RunName = lazyChunk(() => import("./RunName.js").then((found) => found.RunName));
 // In-product help, orientation and shortcuts load on demand so they add nothing to the initial bundle.
-const LazyHelpSheet = lazy(() => import("./HelpSheet.js").then((found) => ({ default: found.HelpSheet })));
+const LazyHelpSheet = lazyChunk<{ readonly close: () => void }>((retry) => importChunk(retry, "helpsheet", () => import("./HelpSheet.js")).then((found) => found.HelpSheet), {
+  label: "Help", whenShown: true, Shell: (props) => <HeaderSheetShell {...props} titleId="help-sheet-title" title="Omega Studio help" label="Help" loading="Loading help…" />
+});
 
 export function App(): ReactElement {
   const { connection, gate, offerRefused } = useConnection();
@@ -105,8 +109,9 @@ export function App(): ReactElement {
     }
     previousView.current = currentView;
   }, [seen, screen]);
-  // The words in place of a conversation take the boot shell away on their first paint; Home and an agent do so themselves.
-  useBootShellRelease(seen && (screen.kind === "loading" || screen.kind === "missing"));
+  // Home and an agent take the boot shell away with their own first paint. Every other screen (Runs, Projects, a project, the words
+  // in place of a conversation) does it here: a page opened or reloaded on one of them would stay under the shell for good.
+  useBootShellRelease(seen && screen.kind !== "home" && screen.kind !== "graph");
   // A card over the page is modal: the header and the view behind it are inert, so focus stays in the card. Under the
   // stopped banner they are not: their words stay readable (and read aloud), and the view has no controls to press.
   const look = reconnectLook(gate.kind, seen);
@@ -191,7 +196,7 @@ export function App(): ReactElement {
           {screen.kind === "home" && <HomeScreen navigate={navigate} beforeSend={models.gate.beforeSend} onHelp={openHelp} />}
           {screen.kind === "projects" && <LazyProjectsScreen navigate={navigate} />}
           {screen.kind === "project" && <LazyProjectScreen key={screen.projectId} projectId={screen.projectId} navigate={navigate} />}
-          {screen.kind === "runs" && <LazyRunsScreen navigate={navigate} {...(screen.project === undefined ? {} : { project: screen.project })} {...(screen.status === undefined ? {} : { status: screen.status })} />}
+          {screen.kind === "runs" && <LazyRunsScreen navigate={navigate} {...runsFilterOf(screen)} />}
           {screen.kind === "graph" && (
             <EntryScreen key={screen.entryId} route={screen.route} entryId={screen.entryId} navigate={navigate} theme={theme.resolved}
               onThreadChange={bumpThreads} onEntry={nameEntry} onHelp={openHelp} />
@@ -220,7 +225,7 @@ export function App(): ReactElement {
         </main>
       )}
       {ready && models.sheet}
-      {seen && helpOpen && <Suspense fallback={null}><LazyHelpSheet close={closeHelp} /></Suspense>}
+      {seen && helpOpen && <LazyHelpSheet close={closeHelp} />}
     </div>
   );
 }

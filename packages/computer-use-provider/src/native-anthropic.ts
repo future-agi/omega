@@ -170,7 +170,11 @@ export interface AnthropicComputerUseOptions {
   readonly url?: string;
   /** At most this many model calls. @default 15 */
   readonly maxTurns?: number;
-  /** @default 4096 */
+  /**
+   * The output limit of each reply. Claude 5 models think before they answer, and that counts toward it.
+   *
+   * @default 32000
+   */
   readonly maxTokens?: number;
   /**
    * `"default"` asks the API to re-run a reply its safety classifiers declined on the model Anthropic
@@ -243,13 +247,13 @@ export async function runAnthropicComputerUse(options: AnthropicComputerUseOptio
   const maxTurns = options.maxTurns ?? 15;
   for (let turn = 1; turn <= maxTurns; turn += 1) {
     if (controlChanged()) return { text, calls, turns: turn - 1, finished: false, stopReason: "desktop control changed during the run" };
-    const reply = await postJson(options.fetch ?? globalThis.fetch, "Anthropic", options.url ?? "https://api.anthropic.com/v1/messages", {
+    const reply = await postJson(localOnlyFetch(options.fetch ?? globalThis.fetch), "Anthropic", options.url ?? "https://api.anthropic.com/v1/messages", {
       "x-api-key": options.apiKey,
       "anthropic-version": "2023-06-01",
       ...headers
     }, {
       model: options.model,
-      max_tokens: options.maxTokens ?? 4096,
+      max_tokens: options.maxTokens ?? 32_000,
       tools: [tool],
       messages: windowAnthropicMessages(messages, screenshotWindow),
       ...(fallbacks === "default" ? { fallbacks } : {})
@@ -380,3 +384,4 @@ function toolResult(id: string, echo: Record<string, string>, outcome: NativeCal
   if (!content.length) content.push({ type: "text", text: "OK" });
   return { type: "tool_result", tool_use_id: id, ...echo, content };
 }
+import { localOnlyFetch } from "@omega/core";

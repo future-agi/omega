@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { CommandPalette } from "./CommandPalette.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -28,6 +28,11 @@ const COMMAND_CENTER_CMDS: TuiSlashCommandInfo[] = [
   { name: "/task-tree", summary: "task progress", category: "team", categoryLabel: "Agents and Background" },
   { name: "/permissions", summary: "permission settings", category: "operator", categoryLabel: "Operator Controls" },
 ];
+
+// The full command list loads its modules on first use. That is setup, not part of what a test here measures.
+beforeAll(async () => {
+  await allSlashCommandEntries();
+}, 60_000);
 
 describe("CommandPalette", () => {
   it("renders the prompt + command list with a compact detail card", () => {
@@ -223,7 +228,7 @@ describe("CommandPalette", () => {
     expect(new Set(seen).size).toBe(14);
   });
 
-  it("ranks a name match first when searching: perm → /permissions, then the /permission-mode alias of /mode", async () => {
+  it("ranks name matches first when searching: perm → /permissions, /permission-profile, then the /permission-mode alias of /mode", async () => {
     const commands = await allSlashCommandEntries();
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
@@ -233,7 +238,7 @@ describe("CommandPalette", () => {
     const names = (lastFrame() ?? "").split("\n")
       .map((line) => /^│ (?:▸ | {2})(\/[\w-]+)/u.exec(line)?.[1])
       .filter((name): name is string => name !== undefined);
-    expect(names.slice(0, 2)).toEqual(["/permissions", "/mode"]);
+    expect(names.slice(0, 3)).toEqual(["/permissions", "/permission-profile", "/mode"]);
     expect(names).not.toContain("/experimental");
     expect(names).not.toContain("/fewer-permission-prompts");
   });

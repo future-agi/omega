@@ -39,8 +39,14 @@ export interface ShellExpansionScope {
   unresolved(factor: "unresolvable_shell_construct" | "unresolvable_path_shape", detail: string): void;
   /** True when the line may change IFS: unquoted expansion results then split unpredictably. */
   readonly ifsMayChange: boolean;
+  /** Whether a group such as `@(a|b)` in an unquoted value is a file name pattern: only with `extglob` on, or where the line writes one. */
+  readonly readsGroups?: () => boolean;
   /** Told what reading a word costs, in characters of a value; throws once the line has cost too much. */
   readonly spend?: (cost: number) => void;
+  /** Set to have every word of a large brace list read; called for one past {@link MOST_BRACE_WORDS}. */
+  readonly manyWords?: () => never;
+  /** Told that a brace list was too large to read. */
+  readonly tooManyWords?: (detail: string) => void;
 }
 
 type Atom =
@@ -48,6 +54,8 @@ type Atom =
   | { readonly value: ShellParamValue; readonly quoted: boolean };
 
 const MAX_BRACE_WORDS = 256;
+/** With {@link ShellExpansionScope.manyWords}. */
+const MOST_BRACE_WORDS = 65_536;
 /** A character written in the line is read one by one, a variable's value in one piece. */
 const LITERAL_CHARACTER_COST = 2;
 const SIDE_EFFECT_ARITHMETIC = /(?:^|[^=!<>])=(?!=)|\+\+|--|\[|\$\(|`/;
@@ -68,12 +76,15 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
   }
   const words: Atom[][] = [];
   const braced = withOneValueSequencesRead(atoms);
-  if (leastBraceWords(braced) > MAX_BRACE_WORDS || !braceExpand(braced, words)) {
-    scope.unresolved("unresolvable_path_shape", "brace expansion too large to enumerate");
+  const most = scope.manyWords === undefined ? MAX_BRACE_WORDS : MOST_BRACE_WORDS;
+  if (leastBraceWords(braced, most) > most || !braceExpand(braced, words, most, scope.manyWords === undefined ? undefined : scope.spend)) {
+    scope.manyWords?.();
+    scope.unresolved("unresolvable_path_shape", TOO_MANY_WORDS);
+    scope.tooManyWords?.(TOO_MANY_WORDS);
     return [{ pieces: [{ kind: "unknown" }], unstable: true }];
   }
   if (words.length > 1) scope.spend?.(words.reduce((sum, expanded) => sum + charactersOf(expanded), 0));
-  return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange));
+  return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange, scope.readsGroups));
 }
 
 function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[] {
@@ -121,7 +132,8 @@ function isOpen(atom: Atom | undefined, ch: string): boolean {
 }
 
 /** Bash brace expansion (`{a,b}`, `{1..5}`, `{a..e}`), left to right, nested. False when too large. */
-function braceExpand(atoms: readonly Atom[], out: Atom[][]): boolean {
+function braceExpand(atoms: readonly Atom[], out: Atom[][], most: number, spend?: (cost: number) => void): boolean {
+  spend?.(atoms.length);
   for (const group of braceGroups(atoms)) {
     const { open, close, commas } = group;
     if (close < 0) continue; // bash moves on to the next `{`
@@ -136,16 +148,16 @@ function braceExpand(atoms: readonly Atom[], out: Atom[][]): boolean {
     const before = atoms.slice(0, open);
     const after = atoms.slice(close + 1);
     for (const alternative of alternatives) {
-      if (!braceExpand([...before, ...alternative, ...after], out)) return false;
+      if (!braceExpand([...before, ...alternative, ...after], out, most, spend)) return false;
     }
     return true;
   }
-  return pushWord(out, atoms);
+  return pushWord(out, atoms, most);
 }
 
-function pushWord(out: Atom[][], atoms: readonly Atom[]): boolean {
+function pushWord(out: Atom[][], atoms: readonly Atom[], most: number): boolean {
   out.push([...atoms]);
-  return out.length <= MAX_BRACE_WORDS;
+  return out.length <= most;
 }
 
 function sequence(inner: readonly Atom[]): Atom[][] | undefined {
@@ -204,7 +216,7 @@ function tilde(atoms: readonly Atom[], scope: ShellExpansionScope, assignment: b
   return out;
 }
 
-function splitFields(atoms: readonly Atom[], ifsMayChange: boolean): ShellField[] {
+function splitFields(atoms: readonly Atom[], ifsMayChange: boolean, readsGroups?: () => boolean): ShellField[] {
   const fields: ShellField[] = [];
   let pieces: ShellPiece[] = [];
   let started = false;
@@ -241,7 +253,7 @@ function splitFields(atoms: readonly Atom[], ifsMayChange: boolean): ShellField[
     const chunks = text.split(IFS_WHITESPACE);
     chunks.forEach((chunk, k) => {
       if (k > 0) end();
-      if (chunk.length > 0) push({ kind: "lit", text: chunk, glob: true });
+      for (const part of chunk.includes("(") && readsGroups?.() !== true ? chunk.split(/(\()/) : [chunk]) if (part.length > 0) push({ kind: "lit", text: part, glob: part !== "(" });
     });
   }
   end();
@@ -319,7 +331,7 @@ function withOneValueSequencesRead(atoms: readonly Atom[]): readonly Atom[] {
 }
 
 /** At least how many words the word expands to, read in one pass; groups side by side multiply, alternatives add up. */
-function leastBraceWords(atoms: readonly Atom[]): number {
+function leastBraceWords(atoms: readonly Atom[], most: number): number {
   const groups = braceGroups(atoms);
   if (groups.length === 0) return 1;
   /** Words of the alternative being read, and of those before it; `commas` are the places that end one. */
@@ -328,7 +340,7 @@ function leastBraceWords(atoms: readonly Atom[]): number {
   const levels = [level(-1, [])];
   const times = (words: number): void => {
     const here = levels[levels.length - 1]!;
-    here.words = Math.min(here.words * words, MAX_BRACE_WORDS + 1);
+    here.words = Math.min(here.words * words, most + 1);
   };
   let nextGroup = 0;
   for (let at = 0; at < atoms.length; at += 1) {
@@ -343,9 +355,17 @@ function leastBraceWords(atoms: readonly Atom[]): number {
       levels.pop();
       times(here.before + here.words);
     } else if (here.commas.has(at)) {
-      here.before = Math.min(here.before + here.words, MAX_BRACE_WORDS + 1);
+      here.before = Math.min(here.before + here.words, most + 1);
       here.words = 1;
     }
   }
   return levels[0]!.words;
+}
+const TOO_MANY_WORDS = "brace expansion too large to enumerate";
+/** Whether bash makes more words of `word` than are read by default; its variables do not matter, braces in a value are text. */
+export function hasManyBraceWords(word: ShellWord): boolean {
+  if (!word.parts.some((part) => part.kind === "text" && !part.quoted && part.text.includes("{"))) return false;
+  const atoms = word.parts.flatMap((part): Atom[] => (part.kind === "text" ? [...part.text].map((ch) => ({ ch, quoted: part.quoted })) : [{ value: { kind: "unknown" }, quoted: true }]));
+  const braced = withOneValueSequencesRead(atoms);
+  return leastBraceWords(braced, MAX_BRACE_WORDS) > MAX_BRACE_WORDS || !braceExpand(braced, [], MAX_BRACE_WORDS);
 }

@@ -75,7 +75,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Digest",
       instructions: "Read the channel's latest messages, then post a one-line summary of them to the same channel.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: discord
     },
     `Summarise the latest messages of channel ${channelId} in one line and post it there.`,

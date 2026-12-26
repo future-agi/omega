@@ -183,7 +183,7 @@ An `interrupt` inside a tool, to review each call before it runs, needs no workf
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2342-2356`, `packages/core/src/framework.ts:2406-2438`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2352-2366`, `packages/core/src/framework.ts:2406-2438`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
 
 </details>
 
@@ -220,7 +220,7 @@ import { AgentWorkflowRunner, createOmega, createProviderFromModel } from "@omeg
 import { jokeGraph } from "./joke-graph.ts";
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const original = await app.runWorkflow(jokeGraph, { subject: "ice cream", style: "pun" });
 
   const history = original.checkpoints; // (1)

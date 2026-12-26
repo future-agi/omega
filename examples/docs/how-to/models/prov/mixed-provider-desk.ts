@@ -18,7 +18,7 @@ export function deskModels(env: NodeJS.ProcessEnv = process.env) {
   return {
     triage: one ?? "groq:openai/gpt-oss-120b", // (2)
     billing: one ?? "anthropic:claude-sonnet-4-6",
-    notes: one ?? "openai:gpt-4o-mini"
+    notes: one ?? "openai:gpt-6-luna"
   };
 }
 

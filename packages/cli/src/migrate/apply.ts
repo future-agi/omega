@@ -12,6 +12,7 @@ import {
   writeFileSync
 } from "node:fs";
 import path from "node:path";
+import { chatInstructionBlocks, withBlocks } from "./chat-takeover.js";
 import type {
   MigrationApplyResult,
   MigrationBackupFileEntry,
@@ -137,7 +138,7 @@ function readJsonRecordSafe(workspaceRoot: string, relPath: string): Record<stri
   try {
     const confined = resolveConfinedPath(workspaceRoot, relPath);
     if (!confined || !existsSync(confined)) return {};
-    const parsed: unknown = JSON.parse(readFileSync(confined, "utf8"));
+    const parsed: unknown = readJsonFileSync(confined);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -145,6 +146,8 @@ function readJsonRecordSafe(workspaceRoot: string, relPath: string): Record<stri
     return {};
   }
 }
+
+const folderInstructions = (plan: MigrationPlan): MigrationPlan["instructions"] => plan.instructions.filter((item) => item.own !== true);
 
 function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan): string {
   const sections: string[] = [
@@ -155,7 +158,7 @@ function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan):
     ""
   ];
 
-  for (const instr of plan.instructions) {
+  for (const instr of folderInstructions(plan)) {
     sections.push(`### ${instr.title} (\`${instr.displayPath}\`)`);
     sections.push("");
     sections.push(instr.content);
@@ -182,13 +185,22 @@ function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan):
 function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<string, string> {
   const writes = new Map<string, string>();
 
-  if (plan.instructions.length > 0) {
+  if (folderInstructions(plan).length > 0) {
     const omegaMdPath = resolveConfinedPath(workspaceRoot, "OMEGA.md");
     if (!omegaMdPath) {
       throw new Error("Refusing to write OMEGA.md: path is a symlink or escapes workspace.");
     }
     const existing = existsSync(omegaMdPath) ? readFileSync(omegaMdPath, "utf8") : undefined;
     writes.set("OMEGA.md", buildOmegaMdContent(existing, plan));
+  }
+
+  const blocks = chatInstructionBlocks(plan);
+  if (blocks.length > 0) {
+    const target = resolveConfinedPath(workspaceRoot, ".omega/instructions.md");
+    if (!target) {
+      throw new Error("Refusing to write .omega/instructions.md: path is a symlink or escapes workspace.");
+    }
+    writes.set(".omega/instructions.md", withBlocks(existsSync(target) ? readFileSync(target, "utf8") : "", blocks));
   }
 
   if (plan.mcpServers.length > 0) {
@@ -202,7 +214,6 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
       existingServers[srv.name] = {
         transport: srv.transport,
         ...(srv.command !== undefined ? { command: srv.command } : {}),
-        ...(srv.args !== undefined ? { args: [...srv.args] } : {}),
         ...(srv.url !== undefined ? { url: srv.url } : {}),
         ...(Object.keys(srv.safeEnv).length > 0 ? { env: { ...srv.safeEnv } } : {}),
         trusted: false,
@@ -234,7 +245,7 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
   if (plan.providerPref !== undefined) {
     const existing = readJsonRecordSafe(workspaceRoot, ".omega/chat.config.json");
     const nextCfg: Record<string, unknown> = {
-      ...existing,
+      ...(Object.keys(existing).length === 0 ? newConfigFile() : existing),
       ...(plan.providerPref.model !== undefined ? { defaultModel: plan.providerPref.model } : {}),
       ...(plan.providerPref.provider !== undefined ? { defaultProvider: plan.providerPref.provider } : {}),
       migratedFrom: plan.providerPref.sourceId
@@ -273,7 +284,9 @@ export function applyMigrationPlan(
     const writes = buildTargetWrites(plan.workspaceRoot, plan);
     const targetList = [...writes.keys()].sort();
 
-    if (targetList.length === 0) {
+    // The person's own instructions go to a file outside the folder (chat-takeover.ts); the backup recorded here can undo that too.
+    const own = folderInstructions(plan).length < plan.instructions.length ? 1 : 0;
+    if (targetList.length + own === 0) {
       return {
         ok: true,
         dryRun,
@@ -357,7 +370,7 @@ export function applyMigrationPlan(
     for (const entry of entries) {
       const absTarget = confinedTargets.get(entry.relativePath)!;
       const content = writes.get(entry.relativePath)!;
-      writeAtomic(absTarget, content);
+      writeAtomic(absTarget, content, entry.relativePath === ".omega/mcp.json" ? 0o600 : undefined);
       finalizedEntries.push({
         ...entry,
         sha256After: sha256File(absTarget)
@@ -387,7 +400,7 @@ export function applyMigrationPlan(
       backupDir,
       writtenFiles: targetList,
       plan,
-      summary: `Migrated ${plan.rows.length} item(s) into ${targetList.length} target file(s). Backup saved: ${backupId} (run \`omega migrate rollback\` to revert).`
+      summary: `Migrated ${plan.rows.length} item(s) into ${targetList.length + own} target file(s). Backup saved: ${backupId} (run \`omega migrate rollback\` to revert).`
     };
   } catch (err) {
     const detail = formatErrorMessage(err);
@@ -668,3 +681,7 @@ export function rollbackMigration(
     };
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../json-file.js";
+import { newConfigFile } from "../chat/config-migrations.js";

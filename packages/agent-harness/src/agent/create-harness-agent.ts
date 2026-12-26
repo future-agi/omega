@@ -391,7 +391,7 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
           model: modelId,
           ...(preWriteCfg.maxBlocksPerCallSignature !== undefined ? { maxBlocksPerCallSignature: preWriteCfg.maxBlocksPerCallSignature } : {}),
           ...(preWriteCfg.maxBlocksPerRun !== undefined ? { maxBlocksPerRun: preWriteCfg.maxBlocksPerRun } : {}),
-          ...(preWriteCfg.maxOutputTokens !== undefined ? { maxOutputTokens: preWriteCfg.maxOutputTokens } : {})
+          ...(preWriteCfg.maxOutputTokens !== undefined ? { maxOutputTokens: preWriteCfg.maxOutputTokens } : {}), ...(preWriteCfg.whenCheckFails !== undefined ? { whenCheckFails: preWriteCfg.whenCheckFails } : {})
         });
         governance = {
           ...governance,

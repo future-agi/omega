@@ -6,8 +6,9 @@ usage: answer_card_pty.py <reader.js> <case>
 A Node child asks card 1, then card 2, with the built reader; each card must be on screen before it is answered. The
 child says on a pipe when a card's render has begun, so a case can send input before the card's first byte. Prints one
 JSON line: {"answers": [{"line", "ending"}, ...], "typed": <card 2 was still open for the typed answer>, "marks":
-<whether paste marks were left on or off>}. The case "sigterm" ends the child at card 1 instead, and says how it ended
-and whether the terminal is back in line mode.
+<whether paste marks were left on or off>}. The cases "after-fg" and "after-stop" stop the child at card 1, with
+and without Ctrl-Z, and let it run again with the terminal in line mode, as a shell does. The case "sigterm" ends the
+child at card 1 instead, and says how it ended and whether the terminal is back in line mode.
 """
 import json, os, pty, select, signal, sys, termios, time, tty
 
@@ -107,6 +108,28 @@ elif case == "long-line":
     assert pump(lambda: b"not taken as an answer" in screen, 5), "the long line held up the card"
     pump(lambda: False, 0.4)
     send(b"first\r")
+elif case in ("after-fg", "after-stop"):
+    if case == "after-fg":
+        send(b"o\x1a")
+        pump(lambda: False, 0.4)
+    os.kill(pid, signal.SIGSTOP)  # no shell here, so the system drops the stop that Ctrl-Z asks for
+    os.waitpid(pid, os.WUNTRACED)
+    mode = termios.tcgetattr(terminal)
+    mode[3] |= termios.ICANON | termios.ECHO | termios.ISIG
+    termios.tcsetattr(terminal, termios.TCSANOW, mode)
+    screen += b"\x1b[?2004l"
+    os.kill(pid, signal.SIGCONT)
+    assert pump(lambda: b"still open" in screen, 10), "the card did not come back"
+    assert not termios.tcgetattr(terminal)[3] & termios.ICANON, "the terminal stayed in line mode"
+    assert pump(lambda: marks() == "on", 5), "the card did not ask for paste marks again"
+    pump(lambda: False, 0.4)
+    assert b"\x1b[1G" not in screen[screen.index(b"still open"):], "the closed line editor drew over the question"
+    send(b"o\rsecond")
+    assert pump(lambda: b"CARD 2 > " in screen, 10), "card 2 was not shown"
+    pump(lambda: False, 0.4)
+    send(b"\r")  # ends the line that the block left at card 2
+    assert pump(lambda: b"not taken as an answer" in screen, 5), "the rest of the block answered card 2"
+    pump(lambda: False, 0.4)
 elif case == "sigterm":
     assert marks() == "on", "the card did not ask for paste marks"
     os.kill(pid, signal.SIGTERM)

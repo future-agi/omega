@@ -85,7 +85,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/29-explainable-recall/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/29-explainable-recall/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/29-explainable-recall/index.mjs
 ```
 
@@ -171,7 +171,7 @@ A `metadata.expiresAt` in the past keeps the record in the store, but recall wit
 
 <details><summary>Source</summary>
 
-The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3059-3066`, `packages/memory/src/stores/memory.ts:3959-3965`. The expiry gate: `packages/memory/src/stores/memory.ts:12912-12914`.
+The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:2099-2106`, `packages/memory/src/stores/memory.ts:2999-3005`. The expiry gate: `packages/memory/src/stores/memory.ts:11981-11983`.
 
 </details>
 
@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:240-252`. The system message: `packages/core/src/runtime.ts:11225-11230`, rendered by `packages/memory/src/stores/memory.ts:6308-6315`. `memoriesRecalled`: `packages/core/src/runtime.ts:10302-10304`.
+The recall query: `packages/core/src/contexts.ts:240-252`. The system message: `packages/core/src/runtime.ts:11298-11303`, rendered by `packages/memory/src/stores/memory.ts:5348-5355`. `memoriesRecalled`: `packages/core/src/runtime.ts:10373-10375`.
 
 </details>
 
@@ -251,7 +251,7 @@ Every record this query's identity may read is either admitted or held back by a
 
 <details><summary>Source</summary>
 
-The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:183-188`, defined at `packages/memory/src/stores/memory.ts:11705-11719`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12749-12775`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
+The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:183-188`, defined at `packages/memory/src/stores/memory.ts:10774-10788`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:11818-11844`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
 
 </details>
 
@@ -274,7 +274,7 @@ The explanation then lists those shares as its terms, `fusion.lexical`, `fusion.
 
 <details><summary>Source</summary>
 
-The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12234-12279`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
+The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:11303-11348`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
 
 </details>
 

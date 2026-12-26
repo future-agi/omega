@@ -72,7 +72,7 @@ Every entry is a folder, `hub/<id>/`, whose manifest names what plays the model 
   "models": {
     "keyless": "scripted",
     "live": [
-      { "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] },
+      { "model": "openai:gpt-6-luna", "keys": ["OPENAI_API_KEY"] },
       { "model": "anthropic:claude-sonnet-4-6", "keys": ["ANTHROPIC_API_KEY"] },
       { "model": "vertex:gemini-3.5-flash", "keys": ["OMEGA_VERTEX_CREDS"] }
     ],
@@ -116,7 +116,7 @@ omega hub run cafe-chat-page
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.live.test.ts -->
 ```bash
 export OPENAI_API_KEY=...
-omega hub run cafe-chat-page --live openai:gpt-4o-mini
+omega hub run cafe-chat-page --live openai:gpt-6-luna
 ```
 
 ### Remix it, or publish your own
@@ -185,7 +185,7 @@ CI runs `omega hub check` on every entry:
 | Rule | What it checks |
 | --- | --- |
 | R1-R2 | The manifest's shape, and that its `id` is its folder name |
-| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"`, and `.env.example` naming every key |
+| R3-R4 | The files: sizes, no links, no `node_modules`, no file or folder named like a secret (`.env`, `credentials.json`, `secrets/`), a `package.json` with `"type": "module"`, and `.env.example` naming every key |
 | R5-R6 | The entry imports only `node:*` built-ins and Omega workspace packages (the packages under `packages/*`); every key a model needs is documented; no file matches its credential-value patterns |
 | R7-R8 | Wording (no claims of adoption or guarantees, no exclamation marks) and the README's five sections |
 | R9-R13 | The recording, remixes, `source`, dates and the license |
@@ -216,6 +216,7 @@ CI runs `omega hub check` on every entry:
 | `"1.0.03" is not a version` | Versions are plain MAJOR.MINOR.PATCH with no leading zeros | Write `1.0.3` |
 | `The Omega Hub at ... is not open to everyone yet` | The Hub is in its staged rollout and the request carried no Hub token | Create a token in the app's Hub settings, run `omega hub login --registry <url> --token-stdin` (or set `OMEGA_HUB_TOKEN`), then run the command again |
 | `... has not admitted your organisation yet` | Your token's organisation is not in the Hub's current rollout stage | Ask your Future AGI contact for early access |
+| `the registry at ... gave an unexpected answer (HTTP ...)` | Something else answered in the registry's place, such as a proxy or a sign-in page, or the address is wrong. `omega hub login` stored nothing | Check `--registry` and `OMEGA_HUB_REGISTRY`, or try again later |
 | `... is paused by its operators for now` | An operator paused the Hub or its installs | Try again after the time it prints |
 | `a Hub registry entry is written with hub: in front` | You wrote `<publisher>/<name>@<version>` without `hub:` | Write `hub:<publisher>/<name>@<version>` |
 | `R10 ... is not publisher/name@version` | A remix of a Hub registry version names it as `publisher/name@version` | Use the `remix_of` that `omega hub new <id> --from hub:<publisher>/<name>@<version>` wrote, replace the placeholder after "Derived from" in `disclosure.summary`, then `omega hub publish <id>` |

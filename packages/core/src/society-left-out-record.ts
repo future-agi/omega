@@ -5,11 +5,14 @@
  * A resumed run does not run a completed subtask again: it reuses the subtask's artifact. The files that subtask
  * changed are in the work directory from the run before, except those its merge left out or held back in a conflict.
  * The queue file does not know about them, because a subtask settles before its wave is merged. This record does: it is
- * written when a wave's copies are made (a run that ends before the merge loses every copy), after each merge, and at
- * the end of the run, to `<queueFilePath>.unmerged.json`. It is removed when nothing is missing.
+ * written when a subtask starts in its copy (a run that ends before the merge loses every copy), when a subtask is
+ * reused, after each merge, and at the end of the run, to `<queueFilePath>.unmerged.json`. It is removed when nothing is
+ * missing.
  *
- * A record that cannot be written is an error of the run's durable receipt. One that cannot be read counts as missing
- * work of each reused subtask: a resume never says that everything is there when it does not know.
+ * A record that cannot be read counts as missing work of each reused subtask, and it is left as it is, so a later
+ * resume says so too. A record that cannot be written is an error of the run's durable receipt. A resume without a
+ * record says nothing: none is there when nothing was missing, when it could not be written, and when an older version
+ * wrote the queue file.
  *
  * @module society-left-out-record
  */
@@ -37,7 +40,8 @@ import { ownField } from "./own-fields.js";
 
 /** The end of the record's name, after the queue file's. */
 export const SOCIETY_LEFT_OUT_RECORD_SUFFIX = ".unmerged.json";
-const RUN_ENDED = "the run ended before this copy was merged, so nothing from it was merged";
+const RUN_ENDED =
+  "the run ended before it recorded the merge of this copy, so changes of it may be missing";
 const UNREADABLE =
   "the record of what this part's copy left out could not be read, so changes of it may be missing";
 
@@ -55,9 +59,9 @@ interface LeftOut {
 
 /** One run's record. Every method is a no-op for a run without a queue file or a work directory. */
 export interface SocietyLeftOutRecord {
-  /** This subtask runs in this run, so what it left out in the run before no longer counts. */
+  /** This subtask runs in this run, so what it left out in the run before no longer counts. Until `merged`, all of its work is only in its copy, when it has one. */
   readonly started: (subtaskId: string) => void;
-  /** Copies were made for these subtasks: until `merged`, all of their work is only in them. */
+  /** Copies were made for these subtasks. Each counts once its subtask starts; a reused one has no work in it. */
   readonly copied: (
     waveIndex: number,
     parts: readonly { readonly subtaskId: string; readonly memberId: string }[],
@@ -98,9 +102,11 @@ export function openSocietyLeftOutRecord(input: {
   // What the run before left out stays in the record until its subtask is reused or runs again here.
   let earlier: LeftOut = before ?? nothing;
   let now: LeftOut = nothing;
+  let made: readonly RecordedMerge[] = [];
   let copies: readonly RecordedMerge[] = [];
   const again = new Set<string>();
   const write = (): void => {
+    if (before === undefined) return;
     const left: LeftOut = {
       merges: [...earlier.merges, ...now.merges, ...copies],
       conflicts: [...earlier.conflicts, ...now.conflicts],
@@ -120,18 +126,24 @@ export function openSocietyLeftOutRecord(input: {
           (conflict) => !conflict.members.every((member) => again.has(member.subtaskId)),
         ),
       };
+      copies = [
+        ...copies.filter((copy) => copy.subtaskId !== subtaskId),
+        ...made.filter((copy) => copy.subtaskId === subtaskId),
+      ];
+      write();
     },
     copied: (waveIndex, parts) => {
-      copies = parts.map((part) => ({
+      copies = [];
+      made = parts.map((part) => ({
         waveIndex,
         ...part,
         merged: [],
         conflicted: [],
         notMerged: RUN_ENDED,
       }));
-      write();
     },
     merged: (merges, conflicts) => {
+      made = [];
       copies = [];
       now = { merges: merges.filter(societyMergeLeftWorkOut).map(recorded), conflicts };
       write();
@@ -158,10 +170,16 @@ export function openSocietyLeftOutRecord(input: {
         merges: mine.merges.filter((merge) => merge.subtaskId !== subtaskId),
         conflicts: mine.conflicts.filter((conflict) => !isOf(conflict)),
       };
-      return {
-        merges: mine.merges.filter((merge) => merge.subtaskId === subtaskId).map(restored),
+      const left: LeftOut = {
+        merges: mine.merges.filter((merge) => merge.subtaskId === subtaskId),
         conflicts: mine.conflicts.filter(isOf),
       };
+      now = {
+        merges: [...now.merges, ...left.merges],
+        conflicts: [...now.conflicts, ...left.conflicts],
+      };
+      write();
+      return { merges: left.merges.map(restored), conflicts: left.conflicts };
     },
   };
 }

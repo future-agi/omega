@@ -12,7 +12,8 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -128,6 +129,7 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }
@@ -141,7 +143,7 @@ function handleClosedStdio(): void {
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
   handleClosedStdio();
   const command = args[0];
-  if (command === undefined) return false;
+  if (command === undefined || asksInsteadOfRunning(args)) return false; // `omega logout --version` is cli-main's to answer
   const rest = args.slice(1);
   const interactive = process.stdin.isTTY === true; if (!args.some((arg) => arg === "--help" || arg === "-h" || arg === "help")) (await import("./first-start.js")).noteFirstStart(process.env);
 
@@ -150,6 +152,15 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       return process.stderr.write(redactFastStderr(chunk));
     }
   };
+
+  // An OMEGA_PROFILE that is no profile name (profile-name.ts), before anything reads or writes the home.
+  if (process.env.OMEGA_PROFILE !== undefined) {
+    const { settleProfileName } = await import("./profile-name.js");
+    if (!(await settleProfileName(args, process.env, stderrProxy))) {
+      process.exitCode = 2;
+      return true;
+    }
+  }
 
   if (
     (args.length === 1 && (command === "--help" || command === "-h" || command === "help")) ||
@@ -181,7 +192,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "migrate") {
     hardenIntrinsicsFast();
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
@@ -359,3 +370,6 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   return false;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { asksInsteadOfRunning } from "./typed-command.js";

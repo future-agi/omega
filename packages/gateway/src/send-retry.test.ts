@@ -88,14 +88,14 @@ describe("adapters classify a refused send", () => {
 describe("deliverStreaming with retry", () => {
   const event: MessageEvent = { platform: "t", source: { chatId: "c", userId: "u", chatType: "dm" }, text: "hi", messageId: "m1" } as MessageEvent;
   const runner = { handle: async () => ({ status: "ok", sessionKey: "k", reply: "x".repeat(10) + "\n\n" + "y".repeat(10) }) } as never;
-  it("sends only the chunk that failed again, never one already accepted, and is off unless asked for", async () => {
+  it("sends only the chunk that failed again, never one already accepted, and without options too", async () => {
     const sent: string[] = []; let failNext = 1;
     const adapter: PlatformAdapter = { platform: "t", maxMessageLength: 12, async send(_c, text) {
       sent.push(text[0]!); if (text[0] === "y" && failNext-- > 0) return later(0); return ok; } };
     const on = await deliverStreaming({ adapter, runner, event, retry: { sleep: async () => undefined } });
     expect(on.delivered).toBe(true); expect(sent).toEqual(["x", "y", "y"]);
     sent.length = 0; failNext = 1;
-    const off = await deliverStreaming({ adapter, runner, event });
-    expect(off.delivered).toBe(false); expect(sent).toEqual(["x", "y"]);
+    const plain = await deliverStreaming({ adapter, runner, event });
+    expect(plain.delivered).toBe(true); expect(sent).toEqual(["x", "y", "y"]);
   });
 });

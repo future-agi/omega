@@ -26,7 +26,7 @@ import {
   type AdversarialVerifyResult,
   type AdversarialRequirementToCheckEvidence
 } from "./adversarial-verify.js";
-import { isSandboxExecutedVerificationInconclusiveError } from "./types.js";
+import { isSandboxExecutedVerificationInconclusiveError } from "./types.js"; import { failedCheckOf, failedCheckText, withExecutedAttemptFailure } from "./executed-attempt-failure.js";
 import { decideAcceptance } from "./verification-gate.js";
 
 export const OMEGA_SPEC_GROUNDED_VERIFY_PROTOCOL = "omega-spec-grounded-verify/v0" as const;
@@ -77,11 +77,11 @@ export interface SpecVerificationAttempt {
 type ExecutedVerificationLifecyclePhase = "staging" | "cleanup" | "execution_and_cleanup";
 
 /**
- * A host-owned lifecycle boundary failed. Deliberately carries only the phase: provider errors can contain
+ * A host-owned lifecycle boundary failed. Carries only the phase and what failed checks found: provider errors can contain
  * credentials, paths, command output, or other untrusted details that must never reach a verifier refutation.
  */
 class ExecutedVerificationLifecycleError extends Error {
-  constructor(readonly phase: ExecutedVerificationLifecyclePhase) {
+  constructor(readonly phase: ExecutedVerificationLifecyclePhase, readonly failedCheck?: string) {
     super(`isolated executed-verifier ${phase} lifecycle boundary failed`);
     this.name = "ExecutedVerificationLifecycleError";
   }
@@ -1581,7 +1581,7 @@ function inferredGitCloneDestination(command: string): string | undefined {
  */
 const GRADER_PATH_PATTERNS: readonly RegExp[] = [
   /(?:^|[/\s])test_[^/\s]*\.py\b/i, // test_*.py  (e.g. test_outputs.py — the classic grader file)
-  /[^/\s]*_test\.py\b/i, //            *_test.py
+  /_test\.py\b/i, //                   *_test.py
   /(?:^|[/\s])tests\//i, //            a /tests/ or tests/ path segment
   /run-tests\.sh/i, //                 run-tests.sh
   /\bconftest\.py\b/i, //              pytest conftest.py
@@ -2999,7 +2999,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
         if (verificationError !== undefined) throw verificationError;
         if (result === undefined) throw new Error("executed verification returned no result");
         if (disposeError !== undefined) {
-          throw new ExecutedVerificationLifecycleError("cleanup");
+          throw new ExecutedVerificationLifecycleError("cleanup", failedCheckOf(result, options.treatMissingDeliverablesAsStrong === true));
         }
         const executedVerificationStatus = adversarialExecutedVerificationStatus(
           result,
@@ -3110,7 +3110,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
           };
         }
         const refutation = bounceFailures
-          .map((f) => `${f.reason}\nObserved:\n${f.observed}`)
+          .map(failedCheckText)
           .join("\n\n");
         return {
           protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
@@ -3122,7 +3122,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
         };
       } catch (error) {
         return options.onError === "block" || error instanceof ExecutedVerificationLifecycleError
-          ? {
+          ? withExecutedAttemptFailure(error instanceof ExecutedVerificationLifecycleError ? error : undefined, {
               protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
               verdict: "uncertain",
               accept: false,
@@ -3133,7 +3133,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
               refutation: error instanceof ExecutedVerificationLifecycleError
                 ? executedVerificationLifecycleRefutation(error.phase)
                 : "executed verification could not extract or run the task contract (fail-closed); error output withheld"
-            }
+            })
           : {
               protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
               verdict: "uncertain",

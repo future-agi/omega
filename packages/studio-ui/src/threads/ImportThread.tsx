@@ -15,6 +15,7 @@ import {
   type StudioCheckpoint, type StudioThread, type StudioThreadImportRequest, type StudioThreadImportRun
 } from "@omega/studio-protocol/client";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { KeyField } from "../connection/KeyField.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { parseRoute } from "../router/routes.js";
 import { ImportThreadFrame, type ImportThreadSheetProps } from "./ImportThreadLauncher.js";
@@ -205,7 +206,7 @@ export function ImportThreadSheet({ close, navigate, onServe, serverOrigin, impo
           onChange={(event) => { if (step.kind === "importing") return; ticket.current++; setLink(event.target.value); setStep({ kind: "idle" }); setProblem(undefined); }}
           data-testid="import-thread-link" />
         <label className="field-label" htmlFor="import-thread-key">The deployment's key, when the link carries none</label>
-        <input id="import-thread-key" className="text-field" type="password" spellCheck={false} autoComplete="new-password" value={key}
+        <KeyField id="import-thread-key" className="text-field" autoComplete="new-password" value={key}
           onChange={(event) => { if (step.kind === "importing") return; ticket.current++; setKey(event.target.value); setStep({ kind: "idle" }); setProblem(undefined); }}
           data-testid="import-thread-key" />
       </form>

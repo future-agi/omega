@@ -6,7 +6,7 @@
 import { type ModelRequestView, type ReplyOptions, withRoutedReplay } from "@omega/core/testing";
 import { advocate, main as research, skeptic } from "./fan-out-research.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const ANSWERS: Readonly<Record<string, string>> = {
   [advocate.spec.instructions]: "SQLite removes a server to run, and queued jobs survive restarts on local disk.",

@@ -57,7 +57,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/38-wait-for-customer-reply/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/38-wait-for-customer-reply/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/38-wait-for-customer-reply/index.mjs
 ```
 
@@ -149,7 +149,7 @@ The asker and the resolver are specs with `tools: []`, so each is offered no too
 
 <details><summary>Source</summary>
 
-`waitStep` is at `packages/core/src/framework.ts:4296`, and `executeWaitNode` at `packages/core/src/workflow.ts:3936-3985`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4167-4176`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
+`waitStep` is at `packages/core/src/framework.ts:4306`, and `executeWaitNode` at `packages/core/src/workflow.ts:3936-3985`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4167-4176`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
 
 </details>
 
@@ -213,7 +213,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:894-918`, with the refusal at `packages/core/src/workflow-runs.ts:896-898`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:5158-5194`.
+`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:894-918`, with the refusal at `packages/core/src/workflow-runs.ts:896-898`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:5119-5155`.
 
 </details>
 

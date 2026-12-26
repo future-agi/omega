@@ -51,18 +51,18 @@ Put answers the record's id; search finds it for Alice, scored.
 | --- | --- | --- | --- |
 | `POST` | `/v1/memories` | `text` or `messages`, `user_id`?, `agent_id`?, `run_id`?, `metadata`? | `{ results: [{ id, memory, event: "ADD" }] }` |
 | `GET` | `/v1/memories` | query `user_id`?, `agent_id`?, `run_id`?, `page`?, `page_size`? | `{ count, results }`, or `{ count, page, page_size, results }` when `page` or `page_size` is given |
-| `DELETE` | `/v1/memories` | query `user_id`?, `agent_id`?, `run_id`? (at least one) | `{ deleted: <number> }` |
+| `DELETE` | `/v1/memories` | query `user_id`?, `agent_id`?, `run_id`? (at least one) | `{ deleted: <number> }`, with `erased: false` and `unfinished` when an erase is not confirmed |
 | `POST` | `/v1/memories/search` | `query`, `limit`? or `top_k`? (1 to 100, default 10), `threshold`?, `filters`?, `user_id`?, `agent_id`?, `run_id`? | `{ results: [{ id, memory, score, metadata, created_at, updated_at }] }` |
 | `GET` | `/v1/memories/{id}` | none | `{ id, memory, metadata, created_at, updated_at }`, or `404` |
 | `PUT` | `/v1/memories/{id}` | `text`?, `metadata`? (at least one) | `{ results: [{ id, memory, event: "UPDATE" }] }` |
-| `DELETE` | `/v1/memories/{id}` | none | `{ deleted: true }`, or `404` |
+| `DELETE` | `/v1/memories/{id}` | none | `{ deleted: true }`, with `erased: false` and `unfinished` when the erase is not confirmed, or `404` |
 | `GET` | `/v1/memories/{id}/history` | none | the ADD and UPDATE events of a live memory, or `404` |
 
 - **Update.** `metadata` replaces the memory's metadata and does not merge; without `metadata` the old metadata stays, and without `text` the content stays. The id and `created_at` are kept, and one `UPDATE` event is recorded, with equal `old_memory` and `new_memory` for a metadata-only update. A body with neither field answers `400`.
 - **Paging.** `page` and `page_size` are positive integers of at most seven digits, and `page_size` is at most 1000. The defaults are page 1 and 100 results. Memories come in insertion order. `count` is the number of matching memories before paging; it can exceed the number of results when a backing record is missing. A page past the end gives an empty `results`. Without either parameter, every result is returned. `DELETE` and single-memory reads refuse both parameters.
 - **Search filters.** `filters` is an object with `user_id`, `agent_id`, `run_id`, `metadata` and `AND`. `user_id`, `agent_id` and `run_id` take a string, and `"*"` is a literal id. `metadata` is an equality match on string, number, boolean or null values. `AND` is a list of 1 to 32 objects with the same keys, all of which must hold. An id named twice with different values, at the top level or in `filters`, answers `400`.
 - **Threshold.** `threshold` is a finite number; results scored below it are dropped before the final `limit`. Scores are native to the store, and keyword scores such as 5.5 occur.
-- **Delete is erasure.** The history of a deleted memory answers `404`; its text is not kept.
+- **Delete is erasure.** The history of a deleted memory answers `404`; its text, and the texts it had before updates, are removed from the store's change history too. When the store cannot confirm that, the answer adds `erased: false` and `unfinished: [{ id, reason }]`, and the same `DELETE` can be sent again. A store that offers no change history confirms the record alone ([What a forget answers](../../memory/erasure-and-retention-mechanics.md#what-a-forget-answers)).
 
 Limits:
 

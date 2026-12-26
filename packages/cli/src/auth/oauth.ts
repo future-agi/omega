@@ -195,6 +195,8 @@ export interface StandardOAuthPkceOptions {
     readonly codeChallenge: string;
   }) => void | Promise<void>;
   readonly timeoutMs?: number;
+  /** Stops the sign-in: the callback listener closes, nothing is stored, and the flow rejects. */
+  readonly signal?: AbortSignal;
 }
 
 interface OAuthTokenResponse {
@@ -217,7 +219,7 @@ interface OAuthTokenResponse {
 export async function runStandardOAuthPkceFlow(
   options: StandardOAuthPkceOptions
 ): Promise<{ readonly filePath: string; readonly summary: PublicProviderSummary }> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const pkce = generatePkcePair();
   const timeoutMs = options.timeoutMs ?? 120_000;
 
@@ -275,6 +277,9 @@ export async function runStandardOAuthPkceFlow(
   const timer = setTimeout(() => {
     rejectCode(new Error("OAuth PKCE login timed out waiting for loopback callback."));
   }, timeoutMs);
+  const cancel = (): void => rejectCode(new Error(CANCELLED));
+  options.signal?.addEventListener("abort", cancel, { once: true });
+  if (options.signal?.aborted === true) cancel();
 
   let code: string;
   try {
@@ -292,6 +297,7 @@ export async function runStandardOAuthPkceFlow(
     code = await codePromise;
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener("abort", cancel);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
@@ -310,10 +316,12 @@ export async function runStandardOAuthPkceFlow(
       "content-type": "application/x-www-form-urlencoded",
       accept: "application/json"
     },
-    body: body.toString()
+    body: body.toString(),
+    ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
 
   const tokenData = (await resp.json().catch(() => ({}))) as OAuthTokenResponse;
+  stopIfCancelled(options.signal);
   const accessToken = (tokenData.access_token ?? tokenData.key ?? "").trim();
   if (!resp.ok || !accessToken) {
     throw new Error(
@@ -367,6 +375,8 @@ export interface StandardDeviceCodeOptions {
   }) => void | Promise<void>;
   readonly pollIntervalMs?: number;
   readonly timeoutMs?: number;
+  /** Stops the sign-in: the polling ends, nothing is stored, and the flow rejects. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -375,8 +385,8 @@ export interface StandardDeviceCodeOptions {
 export async function runStandardDeviceCodeFlow(
   options: StandardDeviceCodeOptions
 ): Promise<{ readonly filePath: string; readonly summary: PublicProviderSummary }> {
-  const fetchFn = options.fetchImpl ?? fetch;
-  const sleepFn = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
+  const sleepFn = options.sleep ?? ((ms: number) => pause(ms, options.signal));
 
   const startBody = new URLSearchParams({
     client_id: options.clientId,
@@ -388,7 +398,8 @@ export async function runStandardDeviceCodeFlow(
       "content-type": "application/x-www-form-urlencoded",
       accept: "application/json"
     },
-    body: startBody.toString()
+    body: startBody.toString(),
+    ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
 
   const started = (await startResp.json().catch(() => ({}))) as {
@@ -424,6 +435,7 @@ export async function runStandardDeviceCodeFlow(
   const deadline = Date.now() + (options.timeoutMs ?? expiresIn * 1000);
 
   while (Date.now() < deadline) {
+    stopIfCancelled(options.signal);
     const pollBody = new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
       device_code: started.device_code,
@@ -435,9 +447,11 @@ export async function runStandardDeviceCodeFlow(
         "content-type": "application/x-www-form-urlencoded",
         accept: "application/json"
       },
-      body: pollBody.toString()
+      body: pollBody.toString(),
+      ...(options.signal !== undefined ? { signal: options.signal } : {})
     });
     const data = (await pollResp.json().catch(() => ({}))) as OAuthTokenResponse;
+    stopIfCancelled(options.signal);
     const accessToken = (data.access_token ?? "").trim();
 
     if (pollResp.ok && accessToken) {
@@ -555,7 +569,7 @@ export async function refreshProviderTokenIfNeeded(params: {
     return { refreshed: false, credential: cred, reason: "still_valid" };
   }
 
-  const fetchFn = params.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(params.fetchImpl ?? fetch);
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: cred.refreshToken,
@@ -611,4 +625,12 @@ export async function refreshProviderTokenIfNeeded(params: {
     ...(updatedCred !== undefined ? { credential: updatedCred } : {}),
     summary: saved.summary
   };
+}
+import { tokenRequestFetch } from "../connect/token-request-fetch.js";
+import { pause } from "../connect/wait-interrupt.js";
+
+const CANCELLED = "the sign-in was cancelled.";
+
+function stopIfCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw new Error(CANCELLED);
 }

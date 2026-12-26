@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -62,6 +63,7 @@ describe("/mcp tools checklist", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`/mcp tools ${server}`));
       stdin.write("\r");
       await vi.waitFor(() => expect(probes.has(server)).toBe(true));
+      await pause(FORM_QUIET_MS + 50); // what comes together with the command is not used
     }
 
     probes.get("alpha")!("alpha");

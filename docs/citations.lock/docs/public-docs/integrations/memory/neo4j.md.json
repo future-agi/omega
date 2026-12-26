@@ -10,8 +10,8 @@
       "packages/memory/src/backends/memory-memgraph.ts:451": [{ "text": "export { createBoltQueryClient, type BoltClientOptions, type BoltQueryClient, type BoltRunResult } from \"./memory-memgraph-client.js\";", "sha": "efc49fc37ef3" }],
       "packages/memory/src/backends/memory-neo4j.docker.test.ts:27-40": [{ "text": "const URL = process.env.OMEGA_TEST_NEO4J_URL ?? \"http://127.0.0.1:57484\";", "sha": "fce4f59baf21" }],
       "packages/memory/src/backends/memory-neo4j.ts:105-127": [{ "text": "export interface Neo4jFetchClientOptions {", "sha": "45bed0062e44" }],
-      "packages/memory/src/backends/memory-neo4j.ts:133-141": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "3722227e3e2a" }],
-      "packages/memory/src/backends/memory-neo4j.ts:133-168": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "bcabf57cc622" }, { "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "bcabf57cc622" }],
+      "packages/memory/src/backends/memory-neo4j.ts:133-141": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "f049f2cf2862" }],
+      "packages/memory/src/backends/memory-neo4j.ts:133-168": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "5f4206e43cf3" }, { "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "5f4206e43cf3" }],
       "packages/memory/src/backends/memory-neo4j.ts:150-155": [{ "text": "if (!response.ok) {", "sha": "05d49ed3b09a" }],
       "packages/memory/src/backends/memory-neo4j.ts:171-187": [{ "text": "export interface Neo4jStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "eff4f7812c1d" }],
       "packages/memory/src/backends/memory-neo4j.ts:208-230": [{ "text": "private constructor(client: Neo4jQueryClient, private readonly options: Neo4jStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "76446fe4c0ea" }],
@@ -30,10 +30,10 @@
       "packages/memory/src/backends/memory-neptune-analytics.ts:130": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "743cffdcf74d" }],
       "packages/memory/src/backends/memory-neptune.ts:109": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "66dbdc7c7075" }],
       "packages/memory/src/backends/memory-redis-client.ts:250": [{ "text": "export function createRedisRespClient(options: RedisClientOptions = {}): RedisCommandClient {", "sha": "415cf5b4394f" }],
-      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
-      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+      "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:1057-1060": [{ "text": "* Admit only records of these kinds (a record with no kind is then excluded). When omitted or", "sha": "7f7af2e3ae1c" }],
+      "packages/memory/src/types.ts:1098-1101": [{ "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }, { "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }]
     }
   }
 }

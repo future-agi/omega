@@ -62,6 +62,26 @@ describe("McpHttpClient tool-list cache connection generations", () => {
     expect(sessions("tools/call")).toEqual(["session-1", "session-2"]);
   });
 
+  it.each([
+    ["is for no request", () => ({ id: null, error: { code: -32601, message: "Unknown session" } })],
+    ["has another code", ({ id }: Post) => ({ id, error: { code: -32001, message: "Session not found" } })],
+    ["is no JSON-RPC error", () => ({ message: "Not here" })]
+  ] as const)("retires and recovers on HTTP 404 when its JSON body %s", async (_name, body) => {
+    const { client, sessions } = fixture({ call: (post) => Response.json({ jsonrpc: "2.0", ...body(post) }, { status: 404 }) });
+    await expect(client.callTool("expire", {})).rejects.toThrow("status 404");
+    expect(sessions("tools/call")).toEqual(["session-1", "session-2"]);
+  });
+
+  it("keeps the session when HTTP 404 says that the server does not know the method", async () => {
+    const { client, sessions } = fixture({
+      call: ({ id }) => Response.json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Unknown method" } }, { status: 404 })
+    });
+    await expect(client.callTool("expire", {})).rejects.toMatchObject({ rpcCode: -32601, message: expect.stringContaining("Unknown method") });
+    await client.listTools();
+    expect(sessions("initialize")).toEqual([null]);
+    expect(sessions("tools/call")).toEqual(["session-1"]);
+  });
+
   it("does not let a late 404 retire a replacement even if its session ID was reused", async () => {
     const started = gate(), finish = gate();
     const { client, sessions } = fixture({
@@ -69,7 +89,7 @@ describe("McpHttpClient tool-list cache connection generations", () => {
       call: async () => { started.open(); await finish.promise; return missing(); }
     }, true);
     await client.listTools();
-    const late = expect(client.callTool("late", {})).rejects.toThrow("status 404");
+    const late = expect(client.callTool("late", {})).rejects.toThrow("MCP HTTP connection was closed.");
     await started.promise;
     try {
       await client.close();

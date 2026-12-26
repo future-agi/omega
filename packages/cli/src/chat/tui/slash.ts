@@ -20,6 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
+import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, type OwnSlashCommand, SLASH_NAMES_FOR_A_SECRET } from "./slash-newer-commands.js";
 import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
 export type TuiSlashAction =
@@ -42,6 +43,7 @@ export type TuiSlashAction =
   | { readonly kind: "sessions" }
   | { readonly kind: "manage" }
   | { readonly kind: "continueTurn" }
+  | { readonly kind: "pauseTurn" }
   /** Typed `/resume <n|id>` (or `/continue <id>`): the App resolves it and runs the picker's resume path. */
   | { readonly kind: "resumeSession"; readonly target: string; readonly json?: boolean }
   /**
@@ -105,7 +107,9 @@ export interface TuiSlashCommandInfo {
   readonly name: string;
   readonly summary: string;
   /** Commands discovered from the trusted workspace extension point are explicitly marked in menus and help. */
-  readonly source?: "builtin" | "project";
+  readonly source?: "builtin" | "project" | "own";
+  /** The name this built-in has when no command of the person's own has it: `/pr` for the row `/omega:pr`. */
+  readonly builtinName?: string;
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -133,11 +137,12 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/clear", summary: "clear the view; the conversation continues — /clear context starts a fresh one", aliases: ["/cls"] },
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
   { name: "/focus", summary: "keep the latest answer, failures, and edited files in view — /focus on|off|status", usage: "/focus [on|off|status]", acceptsArgs: true },
-  { name: "/resume", summary: "pick up a past conversation" },
+  { name: "/resume", summary: "pick up a past conversation, or go on with a paused reply" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
   { name: "/manage", summary: "browse agents, skills, memory, schedules and sessions in one manager" },
   { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
+  { name: "/pause", summary: "hold the running reply before its next model call or tool — /resume goes on" },
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
   { name: "/indicator", summary: `busy-spinner style — /indicator ${SPINNER_STYLE_NAMES.join("|")}`, aliases: ["/spinner"] },
@@ -162,8 +167,8 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
-  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
-  { name: "/diff", summary: "see what files were changed — /diff · /diff --staged · /diff --base [ref]" },
+  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
+  { name: "/diff", summary: "list the changed files and open one — /diff [path] · /diff --staged · /diff --base [ref]" },
   { name: "/undo", summary: "undo the file changes from the last reply" },
   { name: "/redo", summary: "re-apply the last undone file changes" },
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
@@ -255,7 +260,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
 
 /** Remote sessions keep presentation-only commands in the App and send every other slash to the server. */
 export function shouldDispatchSlashToRemoteController(line: string): boolean {
-  const normalized = normalizeCompetitorAlias(line);
+  const normalized = normalizeCompetitorAlias(builtinSlashLine(line) ?? line);
   if (!normalized.startsWith("/")) {
     return false;
   }
@@ -295,7 +300,7 @@ export function sessionMutationCommandOf(line: string): string | undefined {
       return verb === "/delete" ? "/delete confirm" : verb;
     }
     case "passthrough":
-      return action.text.startsWith("/") ? sessionMutatingBackendSlash(action.text) : undefined;
+      return action.text.startsWith("/") ? sessionMutatingBackendSlash(builtinSlashLine(action.text) ?? action.text) : undefined;
     default:
       return undefined;
   }
@@ -502,7 +507,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/focus": "/focus [on|off|status]",
   "/access": "/access [on|off|status]",
   "/ime": "/ime [on|off|status]",
-  "/society-config": "/society-config [depth <0-4>|agents <n>]",
+  "/society-config": "/society-config [depth <n|unlimited>|agents <n|unlimited>]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy]",
 };
 
@@ -562,6 +567,16 @@ function tuiNativeJsonReceipt(trimmed: string, token: string): TuiSlashAction | 
 }
 
 export function resolveTuiSlash(line: string): TuiSlashAction {
+  if (isOwnSlashCommand(line)) {
+    return { kind: "passthrough", text: line.trim() };
+  }
+  const builtin = builtinSlashLine(line);
+  const action = resolveBuiltinTuiSlash(builtin ?? line);
+  // The session's registry reads the prefix too, so that it does not take the person's own command.
+  return builtin !== undefined && action.kind === "passthrough" ? { kind: "passthrough", text: line.trim() } : action;
+}
+
+function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
   const trimmed = normalizeCompetitorAlias(line);
   if (trimmed === ":q") {
     return { kind: "exit" };
@@ -589,7 +604,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         return {
           kind: "usage",
           command: "/forget",
-          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews the memories that hold every word and asks before erasing; --yes skips confirmation; /forget undo restores the last forget, but not the original file of an ingested document it erased."
         };
       }
       const hasArgs = parts.length > 1;
@@ -666,12 +681,15 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine and `/sessions prune` removes old sessions (backend commands);
+      // any other form opens the picker.
       const words = slashArgWords(trimmed);
-      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+      return (words.length === 1 && words[0]!.toLowerCase() === "live") || words.includes("prune") ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);
+    case "/pause":
+      return slashArgWords(trimmed).length === 0 ? { kind: "pauseTurn" } : usageAction("/pause", trimmed);
     case "/resume":
     case "/continue": {
       // Finding 25 — the advertised `/resume <n|session-id>` form must work here too. It used to pass
@@ -907,8 +925,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         const raw = parts.slice(1).join(" ");
         if (parts.length === 2 && /^\d+$/.test(raw)) {
           return { kind: "societyConfig", verb, value: Number(raw) };
-        }
-        const range = verb === "depth" ? "a whole number from 0 to 4" : "a whole number, 1 or more";
+        } if (parts.length === 2 && raw.toLowerCase() === "unlimited") return { kind: "societyConfig", verb, value: Number.POSITIVE_INFINITY };
+        const range = verb === "depth" ? "a whole number, 0 or more, or unlimited" : "a whole number, 1 or more, or unlimited";
         const got = raw.length === 0 ? "no value was given" : `got "${raw.length > 40 ? `${raw.slice(0, 40)}…` : raw}"`;
         return {
           kind: "usage",
@@ -1253,6 +1271,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     }
     case "usage": handlers.usage?.(action.command, action.text); return "usage";
     case "continueTurn": handlers.continueTurn(); return "continueTurn";
+    case "pauseTurn": handlers.backendSlash(isOwnSlashCommand("/pause") ? `${BUILTIN_SLASH_PREFIX}pause` : "/pause"); return "passthrough"; // the live controller answers it
     case "theme": handlers.theme(action.name); return "theme";
     case "skin": handlers.skin?.(action.name); return "skin";
     case "indicator": handlers.indicator(action.name); return "indicator";
@@ -1349,6 +1368,12 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
  * swapped for the listed `/profiles` it prefixes, and none of them shows "No command". Lazy + cached.
  */
 let cachedUnlistedTokens: readonly string[] | undefined;
+/** Built-in names the catalog does not carry. A test compares them with the names the chat registers. */
+const NAMES_OUTSIDE_THE_CATALOG: readonly string[] = [
+  "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/claims", "/continue-fresh", "/fresh-start", "/lang",
+  "/locale", "/perm-profile", "/permission-profile", "/pr", "/project-instructions", "/remotes", "/repo-add",
+  "/reset", "/restart-chat", "/retry-start", "/run-summary", "/state", "/tree", "/webhooks", "/whatsnew",
+];
 export async function unlistedSlashTokens(): Promise<readonly string[]> {
   if (cachedUnlistedTokens !== undefined) {
     return cachedUnlistedTokens;
@@ -1358,7 +1383,14 @@ export async function unlistedSlashTokens(): Promise<readonly string[]> {
   const hidden = createExternalPlatformSlashCommands({} as never)
     .filter((command) => command.hidden === true)
     .flatMap((command) => [command.name, ...(command.aliases ?? [])]);
-  cachedUnlistedTokens = [...new Set([...(await maintainerSlashTokens()), ...hidden.map((token) => token.toLowerCase())])].sort();
+  // The commands that need a hosted backend answer too, with the reason why they do not run here.
+  const { hostedBackendUnavailableTokens } = await import("../command-palette.js");
+  cachedUnlistedTokens = [...new Set([
+    ...(await maintainerSlashTokens()),
+    ...hidden.map((token) => token.toLowerCase()),
+    ...hostedBackendUnavailableTokens(),
+    ...NAMES_OUTSIDE_THE_CATALOG,
+  ])].sort();
   return cachedUnlistedTokens;
 }
 
@@ -1379,6 +1411,37 @@ export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCom
     effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS["model-turn"],
     safetyLabel: "project prompt",
   }));
+}
+
+/** The list with the person's own commands: a built-in that has the name of one is listed as `/omega:<name>`. */
+export function withOwnSlashCommands(
+  entries: readonly TuiSlashCommandInfo[],
+  own: readonly OwnSlashCommand[],
+): readonly TuiSlashCommandInfo[] {
+  if (own.length === 0) return entries;
+  const owned = new Set(own.map(({ name }) => name));
+  const builtins = entries.filter((entry) => entry.isAlias !== true || !owned.has(entry.name)).map((entry): TuiSlashCommandInfo => {
+    const aliases = entry.aliases?.filter((alias) => !owned.has(alias));
+    const rest = { ...entry, ...(aliases !== undefined ? { aliases } : {}) };
+    if (!owned.has(entry.name)) return rest;
+    const name = `${BUILTIN_SLASH_PREFIX}${entry.name.slice(1)}`;
+    return { ...rest, name, builtinName: entry.name, summary: `Omega · ${entry.summary}`, usage: (entry.usage ?? entry.name).replaceAll(entry.name, name) };
+  });
+  return [...builtins, ...own.map(({ name, summary, kind }): TuiSlashCommandInfo => {
+    const turnEffect = kind === "skill" ? "model-turn" : "model-workflow";
+    return {
+      name,
+      summary: SLASH_NAMES_FOR_A_SECRET.has(name) ? `yours, not Omega's secret field · ${summary}` : summary,
+      source: "own",
+      usage: `${name} [args]`,
+      acceptsArgs: true,
+      category: "extension",
+      categoryLabel: "Your commands",
+      turnEffect,
+      effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS[turnEffect],
+      safetyLabel: CHAT_COMMAND_TURN_EFFECT_SAFETY_LABELS[turnEffect],
+    };
+  })];
 }
 
 /** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */
@@ -1619,7 +1682,7 @@ function tuiNativeUsage(name: string): string {
     case "/import":
       return "/import [hermes|openclaw] [apply]";
     case "/diff":
-      return "/diff [--staged|--base <ref>]";
+      return "/diff [path|--staged|--base <ref>]";
     default:
       return name;
   }
@@ -1686,7 +1749,7 @@ const TUI_HELP_SECTIONS: readonly { readonly title: string; readonly commands: r
   {
     title: "Control",
     commands: [
-      { name: "/stop", hint: "stop the current response" },
+      { name: "/stop", hint: "stop the current response (/pause holds it until /resume)" },
       { name: "/settings", hint: "show effective settings" },
       { name: "/exit", hint: "leave (your chat is saved)" },
     ],
@@ -1778,4 +1841,11 @@ export function modelRegistrySlashAction(token: string, words: readonly string[]
     return { kind: "modelRegistry", argv: ["models", verb, ...words.slice(1)] };
   }
   return undefined;
+}
+
+/** Every name and alias the chat registers, listed or not (lowercase). */
+export async function registeredSlashTokens(): Promise<readonly string[]> {
+  const [entries, unlisted] = await Promise.all([allSlashCommandEntries(), unlistedSlashTokens()]);
+  const listed = entries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+  return [...new Set([...listed, ...unlisted].map((name) => name.toLowerCase()))];
 }

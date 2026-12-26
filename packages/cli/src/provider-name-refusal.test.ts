@@ -27,6 +27,7 @@ import { CLI_VENDOR_PROVIDER_KINDS } from "./cli-model-providers.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { codeWorkerCommand } from "./code-worker-command.js";
 import { codeWorkerSubcommandArgumentProblem } from "./code-worker-equals-form.js";
+import { shownProviderName } from "./provider-name-refusal.js";
 import { codeWorkerProviderFromArgs } from "./code-worker-provider-setup.js";
 
 const SRC = path.dirname(fileURLToPath(import.meta.url));
@@ -319,15 +320,14 @@ describe("lead ruling 273 (1): the other commands that take a provider name refu
     expect(ran).toEqual({
       exit: 2,
       stdout: "",
-      stderr: "Unsupported model smoke provider: the provider name given (not shown), so nothing was run. None of the known names is close. " +
+      stderr: `Unsupported model smoke provider: "${typo}", so nothing was run. None of the known names is close. ` +
         "Known: echo, chat-completions, chat-completions-compatible, responses, responses-compatible, structured-responses.\n",
       network: []
     });
   }, 60_000);
 
   it.each(TYPOS)("omega model smoke-suite with provider %s (--provider, the first argument, a suite file's check), with and without OMEGA_MODEL_API_KEY: exit 2 before any check runs, nothing sent or written (at 77f9bab9b: exit 0 'skipped' with no key, 1 with one)", async (typo) => {
-    // None of the typos is within a typo of a model smoke kind, so none is shown.
-    const refusal = "Unsupported model smoke provider: the provider name given (not shown), so nothing was run. None of the known names is close. " +
+    const refusal = `Unsupported model smoke provider: "${typo}", so nothing was run. None of the known names is close. ` +
       "Known: echo, chat-completions, chat-completions-compatible, responses, responses-compatible, structured-responses.\n";
     const endpoint = ["--base-url", `http://127.0.0.1:${port}/v1`, "--model", "m"];
     // The typo is the suite's second check: the first, an offline echo check, must not run either.
@@ -447,9 +447,7 @@ describe("lead ruling 273 (1): the other commands that take a provider name refu
     vi.stubEnv("TEAM_KEY", STAND_IN_KEY);
     const ran = await omega(["chat", "--backend", "team-llm", "say hi"]);
     expect([ran.exit, ran.network]).toEqual([2, []]);
-    // "team-llm" is near no backend the catalog lists, so the card does not show it.
-    expect(ran.stdout).toContain("Omega can't chat yet: no backend: the backend name given (not shown)");
-    expect(ran.stdout).not.toContain("team-llm");
+    expect(ran.stdout).toContain('Omega can\'t chat yet: no backend named "team-llm"');
     expect(received).toEqual([]);
   }, 60_000);
 
@@ -460,8 +458,9 @@ describe("lead ruling 273 (1): the other commands that take a provider name refu
     }
     const echo = await omega(["chat", "--backend", "echo", "--json", "say hi"]);
     expect(echo.exit).toBe(0);
-    expect(attempts).toEqual([]);
-    expect(received).toEqual([]);
+    // Ollama and LM Studio on this machine are asked which models they have; no other address is contacted.
+    expect(attempts.filter((entry) => !["connect localhost:11434", "connect localhost:1234", "received a connection"].includes(entry))).toEqual([]);
+    expect(received.filter((entry) => !JSON.stringify(entry).match(/\/api\/tags|\/v1\/models/u))).toEqual([]);
   }, 120_000);
 });
 
@@ -477,5 +476,49 @@ describe("the closest names", () => {
     expect(closestProviderNames("bedrok", names(["a-bedrock", "bedrock", "bedrocks", "bedrockk", "bedrockkk"]))).toEqual(["bedrock", "bedrocks", "bedrockk"]);
     expect(closestProviderNames("", names(["echo"]))).toEqual([]);
     expect(closestProviderNames("zzzzzz", names(["echo", "openai"]))).toEqual([]);
+  });
+});
+
+describe("names and keys", () => {
+  it("shows the names people give providers", () => {
+    const names = [...chatProviderBackendChoices(), "CliProxy", "LiteLLMProxy", "OpenAI-Gateway", "Corporate-OpenAI-Gateway", "openRouterApiKey", "qwen2.5-coder-32b-instruct", "Llama-3.1-70B-Instruct", "my-gateway-2"];
+    expect(names.filter((name) => shownProviderName(name, []) !== name)).toEqual([]);
+  });
+
+  it("shows no value that starts as a key does, in any case, and none with capitals mixed at random", () => {
+    const run = ["OAHkquXV", "SSMHVhGh", "xrCpjyUv"].join("");
+    const starts = ["glpat-", "sk_", "up_", ["sk", "live", ""].join("_"), ["pk", "live", ""].join("_"), "hf_", ["AI", "za"].join(""), "eyJ", "xoxb-"];
+    const keys = [run, `${run.slice(0, 9)}-${run.slice(9, 20)}`, ["AK", "IA", "QWERTYUIOPASDFGH"].join(""), ...starts.map((start) => `${start}${run}`)];
+    expect(keys.flatMap((key) => [key, ...(key.startsWith(run.slice(0, 9)) ? [] : [key.toLowerCase()])]).filter((key) => shownProviderName(key, []) !== undefined)).toEqual([]);
+  });
+});
+
+describe("a name that is a key without the look of one", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("is not shown when Omega has it saved or finds it in a variable for a key", () => {
+    const known = [{ name: "openai" }];
+    for (const key of ["plain-words-only", "acmeproxy"]) {
+      vi.stubEnv("ACME_KEY", "");
+      expect(shownProviderName(key, known)).toBe(key);
+      vi.stubEnv("ACME_KEY", key);
+      expect(shownProviderName(key, known)).toBeUndefined();
+      expect(shownProviderName(key.slice(0, 8), known)).toBeUndefined();
+      expect(shownProviderName(`${key}-x`, known)).toBeUndefined();
+      expect(shownProviderName(key.toUpperCase(), known)).toBeUndefined();
+      vi.stubEnv("ACME_KEY", key.toUpperCase());
+      expect(shownProviderName(key, known)).toBeUndefined();
+    }
+    const home = mkdtempSync(path.join(tmpdir(), "omega-refused-name-"));
+    try {
+      vi.stubEnv("ACME_KEY", "");
+      vi.stubEnv("OMEGA_HOME", home);
+      const saved = { version: 1, defaultVendor: "openai", credentials: { openai: { vendor: "openai", authMode: "apiKey", secret: "saved-words-only" } } };
+      writeFileSync(path.join(home, "connect.json"), JSON.stringify(saved), { mode: 0o600 });
+      expect(shownProviderName("saved-words-only", known)).toBeUndefined();
+      expect(shownProviderName("another-provider", known)).toBe("another-provider");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

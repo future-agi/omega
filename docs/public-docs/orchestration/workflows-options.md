@@ -125,7 +125,7 @@ Retry only steps whose effect is safe to repeat: an attempt that failed after it
 
 <details><summary>Source</summary>
 
-The common options become node config: `packages/core/src/framework.ts:5676-5684`. Templates and paths: `packages/core/src/workflow.ts:4901-4922`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4235-4252`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4996-5028`. The task objective: `packages/core/src/workflow.ts:3582-3584`.
+The common options become node config: `packages/core/src/framework.ts:5676-5684`. Templates and paths: `packages/core/src/workflow.ts:4901-4924`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4235-4252`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4998-5030`. The task objective: `packages/core/src/workflow.ts:3582-3584`.
 
 </details>
 
@@ -169,7 +169,7 @@ A value that is not `true` or `false` throws a `TypeError` such as `toolStep: de
 
 <!-- /fields -->
 
-`cache` lets you reuse an agent step's successful output for the same resolved input instead of running the agent again. It is unset by default; set `cache: {}` only for input-determined work and supply the runner's `nodeCache`, otherwise the agent still runs normally. The default key hashes canonical JSON input, entries have no expiry unless you set `ttlMs`, and you can supply `key` when you need a different input key; the agent's handoff approval gate still runs before lookup. A key or lookup error follows the step's retry policy and can fail it; cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1398-1421`, `packages/core/src/framework.ts:4259-4273`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:219-225`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`, `packages/core/src/workflow-node-cache.ts:36-54`.
+`cache` lets you reuse an agent step's successful output for the same resolved input instead of running the agent again. It is unset by default; set `cache: {}` only for input-determined work and supply the runner's `nodeCache`, otherwise the agent still runs normally. The default key hashes canonical JSON input, entries have no expiry unless you set `ttlMs`, and you can supply `key` when you need a different input key; the agent's handoff approval gate still runs before lookup. A key or lookup error follows the step's retry policy and can fail it; cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1404-1427`, `packages/core/src/framework.ts:4269-4283`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:219-225`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`, `packages/core/src/workflow-node-cache.ts:36-54`.
 
 #### `inline`
 
@@ -179,7 +179,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other. Answer with one word.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const steps = (options = {}) => [
@@ -190,7 +190,7 @@ export async function main() {
   const byId = defineWorkflow({ name: "By id", steps: steps() });
   const inline = defineWorkflow({ name: "Inline", steps: steps({ inline: true }) }); // (1)
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const unknown = await app.runWorkflow(byId.workflow, "I was charged twice."); // (2)
   const carried = await app.runWorkflow(inline.workflow, "I was charged twice.");
   return { byId, inline, unknown, carried };
@@ -249,7 +249,7 @@ A `workflow` or `map` step carries the terminal child's refusal. A failed run ex
 
 <!-- /fields -->
 
-`cache` lets you reuse a tool step's successful output for the same resolved input without calling the tool again. It is unset by default; set `cache: {}` with a runner `nodeCache` only for input-determined calls whose effects you do not need repeated, and leave it unset when arguments or external state can change independently of that input. Without a store the tool runs normally, and a failed tool result is not stored even when `failOnError: false` lets the step succeed. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1423-1436`, `packages/core/src/framework.ts:4275-4290`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`.
+`cache` lets you reuse a tool step's successful output for the same resolved input without calling the tool again. It is unset by default; set `cache: {}` with a runner `nodeCache` only for input-determined calls whose effects you do not need repeated, and leave it unset when arguments or external state can change independently of that input. Without a store the tool runs normally, and a failed tool result is not stored even when `failOnError: false` lets the step succeed. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1429-1442`, `packages/core/src/framework.ts:4275-4290`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`.
 
 #### `arguments`
 
@@ -310,7 +310,7 @@ A tool call fails when the tool throws, its arguments break its schema, or no to
 
 <details><summary>Source</summary>
 
-`toolStep`: `packages/core/src/framework.ts:4275-4290`. The tool step at run time, its arguments and `failOnError`: `packages/core/src/workflow.ts:2743-2894`. `agentStep` and `inline`: `packages/core/src/framework.ts:4259-4273`, `packages/core/src/workflow.ts:3165-3187`.
+`toolStep`: `packages/core/src/framework.ts:4275-4290`. The tool step at run time, its arguments and `failOnError`: `packages/core/src/workflow.ts:2743-2894`. `agentStep` and `inline`: `packages/core/src/framework.ts:4269-4283`, `packages/core/src/workflow.ts:3165-3187`.
 
 </details>
 
@@ -336,7 +336,7 @@ A tool call fails when the tool throws, its arguments break its schema, or no to
 
 <!-- /fields -->
 
-`cache` reuses a completed wait step's output for the same resolved input, so a hit skips checking for a new resume value. It is unset by default; leave it unset when each run must wait for its own answer, because the default key uses input rather than resume metadata. Set `cache: {}` with a runner `nodeCache` only when reusing the answer is intended; waiting results are not stored, and without a store the step runs normally. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1438-1447`, `packages/core/src/framework.ts:4296-4305`, `packages/core/src/framework.ts:5659-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2555-2571`.
+`cache` reuses a completed wait step's output for the same resolved input, so a hit skips checking for a new resume value. It is unset by default; leave it unset when each run must wait for its own answer, because the default key uses input rather than resume metadata. Set `cache: {}` with a runner `nodeCache` only when reusing the answer is intended; waiting results are not stored, and without a store the step runs normally. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1444-1453`, `packages/core/src/framework.ts:4296-4305`, `packages/core/src/framework.ts:5659-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2555-2571`.
 
 <!-- include: examples/docs/orchestration/workflows/options/omega-wait-workflow-step-options/resume-key.ts#L7-L29 -->
 ```ts
@@ -403,7 +403,7 @@ A wait step without a value in the run input's `metadata.workflowResumes[resumeK
 - `inputSchema`: optional JSON Schema validating edited approval arguments before execution (default unset; invalid edits are refused).
 - `allowedDecisions`: explicit allowlist of permitted approval decision kinds (`approve`, `deny`, `edit`, `respond`; default unset allows standard decisions; unlisted decisions are refused).
 
-`cache` lets you reuse a completed approval step's output for the same resolved input, bypassing the approval step's decision lookup on a hit. It is unset by default; leave it unset when each run needs a fresh decision, because the default key uses input rather than approval metadata. To opt in, supply `cache: {}` and the runner's `nodeCache`; waiting results are not cached, and without a store the step runs normally. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1449-1477`, `packages/core/src/framework.ts:4307-4317`, `packages/core/src/framework.ts:5659-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2555-2571`.
+`cache` lets you reuse a completed approval step's output for the same resolved input, bypassing the approval step's decision lookup on a hit. It is unset by default; leave it unset when each run needs a fresh decision, because the default key uses input rather than approval metadata. To opt in, supply `cache: {}` and the runner's `nodeCache`; waiting results are not cached, and without a store the step runs normally. A key or cache lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:1455-1483`, `packages/core/src/framework.ts:4307-4317`, `packages/core/src/framework.ts:5659-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2555-2571`.
 
 #### `approvalId` and `reason`
 
@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5165-5192`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5126-5153`.
 
 </details>
 
@@ -605,7 +605,7 @@ An answer that arrives after the deadline still wins: a step expires only when a
 
 <!-- /fields -->
 
-`cache` reuses the subworkflow step's successful output for the same resolved input instead of running its child workflow. It is unset by default; set `cache: {}` and supply the runner's `nodeCache` only when the child's result is determined by that input and you do not need its effects repeated. Without a store the child runs normally, while a cache hit records `cached: true` without `childRuns`; waiting and failed steps are not stored. A key or lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:8001-8028`, `packages/core/src/framework.ts:8052-8065`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2399-2417`, `packages/core/src/workflow.ts:2633-2641`.
+`cache` reuses the subworkflow step's successful output for the same resolved input instead of running its child workflow. It is unset by default; set `cache: {}` and supply the runner's `nodeCache` only when the child's result is determined by that input and you do not need its effects repeated. Without a store the child runs normally, while a cache hit records `cached: true` without `childRuns`; waiting and failed steps are not stored. A key or lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:8030-8057`, `packages/core/src/framework.ts:8081-8094`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2399-2417`, `packages/core/src/workflow.ts:2633-2641`.
 
 #### `input` and `outputFrom`
 
@@ -710,7 +710,7 @@ An answer that arrives after the deadline still wins: a step expires only when a
 
 <!-- /fields -->
 
-`cache` reuses the map step's whole successful output for the same resolved input list, rather than starting its per-item child runs. It is unset by default; set `cache: {}` with a runner `nodeCache` only when the whole result is determined by that input, or leave it unset when the children must run again. Without a store the map executes normally, and a cache hit records `cached: true` without `childRuns`; waiting and failed steps are not stored. A key or lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:8030-8040`, `packages/core/src/framework.ts:8078-8091`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2399-2417`, `packages/core/src/workflow.ts:2633-2641`.
+`cache` reuses the map step's whole successful output for the same resolved input list, rather than starting its per-item child runs. It is unset by default; set `cache: {}` with a runner `nodeCache` only when the whole result is determined by that input, or leave it unset when the children must run again. Without a store the map executes normally, and a cache hit records `cached: true` without `childRuns`; waiting and failed steps are not stored. A key or lookup error follows the step's retry policy and can fail it, while cache write errors are ignored unless the run was aborted. `packages/core/src/framework.ts:1363-1364`, `packages/core/src/framework.ts:8030-8040`, `packages/core/src/framework.ts:8107-8120`, `packages/core/src/framework.ts:5663-5674`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2399-2417`, `packages/core/src/workflow.ts:2633-2641`.
 
 #### Fan out over a list
 
@@ -845,7 +845,7 @@ For `{ currency: "EUR", vip: 0, items: [], quantity: 2 }` the edges to `noCoupon
 
 <details><summary>Source</summary>
 
-`workflowEdge`: `packages/core/src/framework.ts:4323-4333`. Edge matching, the fallback rule and the tests: `packages/core/src/workflow-scheduling.ts:90-162`, `packages/core/src/workflow-scheduling.ts:217-223`.
+`workflowEdge`: `packages/core/src/framework.ts:4333-4343`. Edge matching, the fallback rule and the tests: `packages/core/src/workflow-scheduling.ts:90-162`, `packages/core/src/workflow-scheduling.ts:217-223`.
 
 </details>
 
@@ -890,7 +890,7 @@ For `{ currency: "EUR", vip: 0, items: [], quantity: 2 }` the edges to `noCoupon
 
 Pass a store as `childCheckpoints` to look up a nested run's checkpoints by child run id or follow a parent checkpoint to its children. The app supplies no child checkpoint store by default. If you resume the same workflow run across attempts, pass its stable id as `childCheckpointsRunId` on each call. The store then uses that id for the top-level run's links instead of the attempt's run id; children keep their own ids. See [the runner options](#agentworkflowrunneroptions) for validation and write failures.
 
-`OmegaWorkflowRunOptions.traceParent` passes a caller's W3C context through `app.runWorkflow` so the workflow and its agent steps share the supplied `traceId`, with exported root spans parented to the caller's `spanId`. There is no default context: without it the workflow and agent runs generate their own trace ids, so set it when connecting work to an upstream request trace. The caller's `sampled` flag and optional `traceState` also reach outgoing tool headers, without overriding trace-sink sampling. These SDK paths do not validate W3C syntax; validate the context first, because malformed supplied ids can be recorded or exported rather than rejected at the options boundary.
+`OmegaWorkflowRunOptions.traceParent` passes a caller's W3C context through `app.runWorkflow` so the workflow and its agent steps share the supplied `traceId`, with the workflow's exported root span parented to the caller's `spanId`, and the runs of its agent, `workflow` and `map` steps below the workflow. There is no default context: without it the workflow and agent runs generate their own trace ids, so set it when connecting work to an upstream request trace. The caller's `sampled` flag and optional `traceState` also reach outgoing tool headers, without overriding trace-sink sampling. These SDK paths do not validate W3C syntax; validate the context first, because malformed supplied ids can be recorded or exported rather than rejected at the options boundary.
 
 `OmegaWorkflowRunOptions.nodeCache` sets the cache for the steps of this run that set `cache`. When absent, the run uses the app's cache (`OmegaAppOptions.workflowNodeCache`), an in-memory cache per app that holds each entry apart per `orgId`, `userId`, `workspaceId` and explicit `sessionId`. A cache you pass is used as given and keys by workflow id, step id and input only; each read and write hands it the run's `orgId`, `userId`, `workspaceId` and explicit `sessionId` as `scope` when the run names any. The built-in caches hold entries apart by `scope`: `InMemoryWorkflowNodeCache`, `sqliteWorkflowNodeCache` and `workflowNodeCacheFromByteStore` without a `namespace`. A cache you write yourself gets the same `scope` and holds entries apart only if it uses it; share a cache that ignores `scope` only across runs that may see each other's outputs. A `workflow` or `map` step's child runs use the scope of the run that started them. `false` runs every step without a cache. A value that is neither `false` nor an object with `get` and `set` is a TypeError. A `workflow` or `map` step resumed with child runs already recorded neither reads nor writes the cache. A `workflow` step that sets `config.shareState` cannot also set `cache`: its state update depends on the parent's shared values, which the cache key does not include, so validation reports an error.
 
@@ -1033,7 +1033,7 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 
 <!-- include: examples/docs/orchestration/workflows/options/omega-workflow-run-options/agents.ts#L40-L46 -->
 ```ts
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const missing = await app.runWorkflow(graph, "I was charged twice.");
   const withAgent = await app.runWorkflow(graph, "I was charged twice.", {
     agents: [classifier] // (1)
@@ -1073,7 +1073,7 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 
 <details><summary>Source</summary>
 
-`app.runWorkflow`: `packages/core/src/framework.ts:2350-2359`, `packages/core/src/framework.ts:2412-2438`. Tool registration: `packages/core/src/framework-tool-registration.ts:58-95`. Identity for agent and tool steps: `packages/core/src/workflow.ts:3189-3218`, `packages/core/src/workflow.ts:3807-3817`. The event handler outside the attempt loop: `packages/core/src/workflow.ts:2439-2452`.
+`app.runWorkflow`: `packages/core/src/framework.ts:2360-2369`, `packages/core/src/framework.ts:2422-2448`. Tool registration: `packages/core/src/framework-tool-registration.ts:58-95`. Identity for agent and tool steps: `packages/core/src/workflow.ts:3189-3218`, `packages/core/src/workflow.ts:3807-3817`. The event handler outside the attempt loop: `packages/core/src/workflow.ts:2439-2452`.
 
 </details>
 
@@ -1199,12 +1199,12 @@ export async function main() {
     id,
     name: id,
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
 
   const runtime = new OmegaRuntime({ // (2)
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
   });
   const one = new AgentWorkflowRunner({ runtime, agents: [spec("helper")] });
   const two = new AgentWorkflowRunner({ runtime, agents: [spec("helper"), spec("expert")] });
@@ -1351,7 +1351,7 @@ A checkpoint written before fingerprints existed has none to compare. A resume t
 
 <details><summary>Source</summary>
 
-The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2365-2367`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4934-4994`.
+The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2344-2346`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4936-4996`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:2062-2076`, `packages/cli/src/cli-main.ts:2559-2586`, `packages/cli/src/cli-main.ts:9277`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:2023-2037`, `packages/cli/src/cli-main.ts:2520-2547`, `packages/cli/src/cli-main.ts:9392`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
 
 </details>
 

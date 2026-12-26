@@ -46,12 +46,13 @@ export interface ToolRegistryOptions {
    */
   readonly validateInput?: boolean;
   /**
-   * The longest a tool call may run, in milliseconds. A call still running then gets a failed result
-   * (`Tool <name> timed out after <n> ms.`) and its `context.signal` is aborted, so a tool that
-   * honours the signal stops; the body itself cannot be killed. A tool's own `annotations.timeoutMs`
-   * and an execution's `timeoutMs` take precedence. Off (no limit) when absent.
+   * The default time a tool call may run, in milliseconds. A call still running then gets a failed
+   * result and its `context.signal` is aborted, so a tool that honours the signal stops; the body
+   * itself cannot be killed. Off (no limit) when absent.
    */
   readonly toolTimeoutMs?: number;
+  /** A hard ceiling for every tool timeout, including tool annotations and per-call requests. */
+  readonly toolMaxTimeoutMs?: number;
   /** Execution-exception policy; defaults to "return". A per-execution policy takes precedence. */
   readonly toolErrors?: ToolErrorPolicy;
 }
@@ -472,6 +473,10 @@ export interface ToolRegistryExecutionOptions {
    * runtime passes its `toolTimeoutMs` here. Falls back to the registry's `toolTimeoutMs`.
    */
   readonly timeoutMs?: number;
+  /** Hard ceiling for this call, used to clamp annotations and model-provided timeout requests. */
+  readonly maxTimeoutMs?: number;
+  /** Human-readable setting name included in a timeout result when a configured limit applies. */
+  readonly timeoutSource?: string;
 }
 
 type ToolMediaAdmissionRejectionReason = "budget_exceeded" | "provider_unsupported";
@@ -517,7 +522,9 @@ export class ToolRegistry {
    * off by default here; `OmegaRuntime`, `createOmega` and `runAgent` create their registry with it on.
    */
   constructor(private readonly options: ToolRegistryOptions = {}) {
-    assertToolTimeoutMs(options.toolTimeoutMs, "ToolRegistry toolTimeoutMs"); recordToolRegistryOptions(this, options); // the options a runtime-run retry loop settles with (tool-retry.ts)
+    assertToolTimeoutMs(options.toolTimeoutMs, "ToolRegistry toolTimeoutMs");
+    assertToolTimeoutMs(options.toolMaxTimeoutMs, "ToolRegistry toolMaxTimeoutMs");
+    recordToolRegistryOptions(this, options); // the options a runtime-run retry loop settles with (tool-retry.ts)
   }
 
   /**
@@ -639,16 +646,16 @@ export class ToolRegistry {
         snapshotFailed = true;
       }
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
-      const args = Object.assign(Object.create(null), input) as JsonObject;
-      delete args.callId;
-      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, checkedInputSchema(tool));
+      const rawArgs = Object.assign(Object.create(null), input) as JsonObject; delete rawArgs.callId; const args = snapshotFailed || !isApexHeadlessMode() ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs); if (!snapshotFailed && args !== rawArgs) { const ns: JsonObject = Object.assign(Object.create(null), args); if (callId !== undefined) ns.callId = callId; captured?.(ns); }
+      const schema = checkedInputSchema(tool);
+      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
           name,
           ok: false,
           content: null,
-          error: toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message)
+          error: (() => { const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message); const sigHint = formatBuiltinToolParameterSignature(name, schema); return sigHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${sigHint}` : baseError; })()
         };
       }
     }
@@ -770,7 +777,14 @@ export class ToolRegistry {
         message: `Active model provider cannot receive emitted tool-result media: ${required.join(", ")}.`
       };
     };
-    const timeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;
+    const requestedTimeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;
+    const maxTimeoutMs = executionOptions.maxTimeoutMs ?? this.options.toolMaxTimeoutMs;
+    const timeoutMs = maxTimeoutMs === undefined
+      ? requestedTimeoutMs
+      : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
+    const timeoutSource = timeoutMs !== undefined
+      ? executionOptions.timeoutSource ?? (maxTimeoutMs !== undefined ? "toolMaxTimeoutMs" : undefined)
+      : undefined;
     let timeout: ToolTimeout | undefined;
     const omissionMetadata = (): JsonObject => omittedMediaParts === 0
       ? {}
@@ -782,7 +796,7 @@ export class ToolRegistry {
         };
     try {
       // Inside the try, so a bad per-call limit fails this call as a ToolResult instead of throwing.
-      timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);
+      timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal, timeoutSource);
       // Give the tool a media sink so it can surface binary content (image/etc.) FOR THE MODEL
       // (e.g. view_image) without polluting its JSON `content`. Collected into ToolResult.media,
       // which the runtime renders as content parts. Byte-identical for tools that never emit.
@@ -963,7 +977,13 @@ export class ToolRegistry {
           ...(error instanceof ToolRequiredResultMediaMissingError
             ? { requiredResultMediaMissing: [...error.missing] }
             : {}),
-          ...(error instanceof ToolTimeoutError ? { timedOut: true, timeoutMs: error.timeoutMs } : {}),
+          ...(error instanceof ToolTimeoutError
+            ? {
+                timedOut: true,
+                timeoutMs: error.timeoutMs,
+                ...(error.limitSource !== undefined ? { timeoutLimitSource: error.limitSource } : {})
+              }
+            : toolSandboxRefusal(tool, maskedToolErrorText(error))),
           ...(annotations ? { annotations: annotationsToJson(annotations) } : {})
         }
       };
@@ -1002,6 +1022,7 @@ function assertNotSandboxApprovalToolName(name: string): void {
 
 import { pinReturnsCommand } from "./tool-returns-command.js";
 import { forgetCoreRefusal } from "./refusal-provenance.js";
+import { toolSandboxRefusal } from "./tool-sandbox-refusal.js";
 
 const TOOL_INPUT_ERROR_MAX_CHARS = 2000;
 
@@ -1096,3 +1117,5 @@ function toolMediaEvictTargets(
       ? ceilings
       : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }
+
+import { formatBuiltinToolParameterSignature, isApexHeadlessMode, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";

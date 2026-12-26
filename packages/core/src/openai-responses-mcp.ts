@@ -233,7 +233,7 @@ export function sumModelUsage(usages: readonly (ModelUsage | undefined)[]): Mode
       if (typeof value === "number") total[key] = (total[key] ?? 0) + value;
     }
   }
-  return total as ModelUsage;
+  return carryCappedCacheReport(present, total as ModelUsage);
 }
 
 /**
@@ -407,3 +407,6 @@ export function assertNoDeniedOpenAIResponsesMcpCall(agent: DenyingAgent, provid
     }
   }
 }
+
+// Imported last so the cited lines above keep their numbers.
+import { carryCappedCacheReport } from "./spend-usage.js";

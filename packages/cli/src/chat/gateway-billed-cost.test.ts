@@ -26,7 +26,7 @@ import {
   withGatewayRunBilling
 } from "./gateway-billed-cost.js";
 import { createChatReasoningEffortProvider } from "./reasoning-effort-provider.js";
-import { addChatTurnCost, CHAT_NO_LIST_PRICE_REASON, CHAT_PLAN_BILLED_REASON, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
+import { addChatTurnCost, CHAT_PLAN_BILLED_REASON, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
 
 const MILLION_EACH = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -53,7 +53,7 @@ describe("priceChatTurn — a plan route is unpriced, the gateway at its billed 
     expect(priceChatTurn({ providerId: "gpt-4o", usage: MILLION_EACH, model: "gpt-4o", route: codex })).toEqual({ unpricedReason: CHAT_PLAN_BILLED_REASON });
     expect(priceChatTurn({ providerId: "gpt-4o", usage: MILLION_EACH, model: "gpt-4o", route: { ...codex, endpointId: "api" } })).toEqual({ usd: 12.5 });
     expect(priceChatTurn({ providerId: "claude-opus-4-8", usage: MILLION_EACH, route: { providerId: "anthropic", endpointId: "api", modelId: "claude-opus-4-8" } })).toEqual({ usd: 30 });
-    expect(priceChatTurn({ providerId: "gpt-5.5", usage: MILLION_EACH, route: { ...codex, endpointId: "api", modelId: "gpt-5.5" } })).toEqual({ unpricedReason: CHAT_NO_LIST_PRICE_REASON });
+    expect(priceChatTurn({ providerId: "gpt-5.5-pro", usage: MILLION_EACH, route: { ...codex, endpointId: "api", modelId: "gpt-5.5-pro" } })).toEqual({ unpricedReason: "no list price known for gpt-5.5-pro, your own models.json can set one" });
     expect(priceChatTurn({ providerId: "gpt-4o", usage: undefined, route: codex })).toBeUndefined();
   });
 
@@ -569,5 +569,42 @@ describe("createGatewayChatProvider OMEGA_ANTHROPIC_NATIVE", () => {
     expect(capturedBody.output_config).toEqual({ effort: "high" });
     expect(Array.isArray(capturedBody.system)).toBe(true);
     expect((capturedBody.system as Array<Record<string, unknown>>)[0]?.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("passes zero timeout settings through instead of restoring the provider's 300 s idle default", async () => {
+    vi.useFakeTimers();
+    try {
+      const caller = new AbortController();
+      let calls = 0;
+      const mockFetch: typeof fetch = async (_input, init) => {
+        calls += 1;
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true });
+        });
+      };
+      const provider = createGatewayChatProvider({
+        OMEGA_MODEL_BASE_URL: "http://127.0.0.1:18993/api/v1",
+        OMEGA_MODEL_API_KEY: "tok-test",
+        OMEGA_MODEL: "deepseek/deepseek-v4.1-flash-1214",
+        OMEGA_ANTHROPIC_NATIVE: "1",
+        OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS: "0",
+        OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS: "0",
+        OMEGA_MODEL_TOTAL_TIMEOUT_MS: "0",
+      }, undefined, { maxRetries: 0, fetch: mockFetch });
+      const pending = provider.generate({
+        agent: { id: "omega-chat", name: "Omega Chat", instructions: "Be helpful.", model: provider.id },
+        messages: [{ role: "user", content: "wait" }],
+        tools: [],
+        modalities: ["text"],
+        signal: caller.signal,
+      }).catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(300_001);
+      expect(calls).toBe(1);
+      caller.abort(new Error("operator cancelled"));
+      await expect(pending).resolves.toMatchObject({ message: "operator cancelled" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

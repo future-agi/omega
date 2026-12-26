@@ -5,7 +5,7 @@ import { createProviderFromModel, createRetryingModelProvider, modelErrorHttpSta
 const isRateLimited = (error: unknown) => modelErrorHttpStatus(error) === 429;
 
 export async function main() {
-  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const openai = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     maxRetries: 3, // (1)
     isAdditionalReplaySafe: isRateLimited, // (2)
     onRetry: ({ attempt, delayMs }) => console.log(`retry ${attempt} in ${delayMs} ms`) // (3)

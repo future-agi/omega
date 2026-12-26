@@ -11,7 +11,7 @@ test("block refuses; warn lets the calls through, uncapped and unpriced", async 
   const exchanges = [...orderReplies("warn"), ...orderReplies("ok")];
   const { requests } = await withReplay({ exchanges }, main);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    "block:                  refused before call 1: tokens, limit 400, projected 513",
+    "block:                  refused before call 1: tokens, limit 400, projected 512",
     "warn:                   answered; no caps; 2 warnings; no cost",
     "warn, within the limit: answered; no caps; no cost"
   ]);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ComputerUseController } from "./controller.js";
 import { ANTHROPIC_NOT_EXECUTED, anthropicComputerTool, parseAnthropicComputerAction, runAnthropicComputerUse } from "./native-anthropic.js";
@@ -44,6 +44,17 @@ describe("parseAnthropicComputerAction", () => {
 });
 
 describe("runAnthropicComputerUse", () => {
+  it("sends no screenshot to another machine in local-only mode", async () => {
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const send = vi.fn();
+    const controller = new ComputerUseController({ desktop: new RecordingDesktop(), settleMs: 0 });
+    try {
+      await expect(runAnthropicComputerUse({ controller, model: "m", apiKey: "k", task: "t", fallbacks: "none", fetch: send as never })).rejects.toThrow(/OMEGA_LOCAL_ONLY/u);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("runs a batch in order through the controller, stops at the first failure, and echoes toolset_name", async () => {
     const desktop = new RecordingDesktop();
     const controller = new ComputerUseController({ desktop, settleMs: 0 });
@@ -61,6 +72,7 @@ describe("runAnthropicComputerUse", () => {
     expect(wire.sent[0]!.url).toBe("https://api.anthropic.com/v1/messages");
     expect(wire.sent[0]!.headers).toMatchObject({ "x-api-key": "test-key", "anthropic-version": "2023-06-01" });
     expect(wire.sent[0]!.headers["anthropic-beta"]).toBeUndefined();
+    expect(wire.sent[0]!.body).toMatchObject({ max_tokens: 32_000 });
     expect(desktop.performed).toEqual([{ type: "click", x: 640, y: 400, button: "left", clicks: 1 }, { type: "type", text: "hello" }]);
     const second = (wire.sent[1]!.body as { messages: { content: unknown }[] }).messages.at(-1)!.content;
     expect(second).toEqual([{ type: "tool_result", tool_use_id: "t1", toolset_name: "computer", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "<png>" } }] }]);
@@ -72,6 +84,12 @@ describe("runAnthropicComputerUse", () => {
       { type: "tool_result", tool_use_id: "t5", toolset_name: "computer", is_error: true, content: ANTHROPIC_NOT_EXECUTED }
     ]);
     expect(result).toMatchObject({ text: "Typed hello.", turns: 3, finished: true });
+  });
+
+  it("sends the caller's own output limit as it is", async () => {
+    const wire = replay([reply("end_turn", [{ type: "text", text: "Done." }])]);
+    await runAnthropicComputerUse({ controller: new ComputerUseController({ desktop: new RecordingDesktop(), settleMs: 0 }), model: "claude-opus-5-5", apiKey: "k", task: "t", maxTokens: 900, fetch: wire.fetch });
+    expect(wire.sent[0]!.body).toMatchObject({ max_tokens: 900 });
   });
 
   it("speaks the beta tool: the action in input.action, a screenshot after each action, the beta header", async () => {

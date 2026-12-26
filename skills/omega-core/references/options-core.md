@@ -1012,6 +1012,12 @@ Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/tes
 
 Fields: `maxCalls`, `label`, `spendLog`, `stream`.
 
+## CapabilityAcquisitionEngineOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `CapabilityAcquisitionEngine(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `registry`, `searchDeferredTools`, `providers`, `resolvers`, `forge`, `tier0MinScore`, `onEvolutionPublish`, `clock`.
+
 ## CapabilityHandlerOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/remote-capability-auth.ts`; reached from `createCapabilityPlaneHttpHandler(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -1126,6 +1132,18 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/code-worker
 
 Fields: `kind`, `at`, `actorRef`, `receiptRef`, `note`, `approved`, `blockedReason`, `evidenceRefs`, `metadata`.
 
+## CognitiveAutoRouterOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createCognitiveAutoRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `latencyWeight`, `costWeight`, `defaultWorkspaceSignals`.
+
+## CognitiveRoutingInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createCognitiveAutoRouter().route(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `prompt`, `workspaceSignals`, `latencyWeight`, `costWeight`.
+
 ## CohereChatProviderOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/cohere-chat.ts`; reached from `createCohereChatProvider(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -1148,7 +1166,7 @@ Fields: `task`, `members`, `run`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().collectArtifacts(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxFiles`, `rejectSymlinks`, `label`.
+Fields: `maxFiles`, `rejectSymlinks`, `onWorkspaceTree`, `label`.
 
 ## CollectiveKnowledgeLedgerOptions
 
@@ -1251,6 +1269,12 @@ Fields: `pivotStepIndex`, `rootCauseSummary`, `expectedFixSummary`, `forbiddenEr
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().complete(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `result`, `now (from WorkQueueTimeOptions)`.
+
+## CompletionGateInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/policy-prewrite-verifier.ts`; reached from `new PolicyPreMutationVerifier().evaluateCompletionGate(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `containsCompletionCall`, `verifiedOnce`, `currentStep`, `maxSteps`.
 
 ## ComposeToolOptions
 
@@ -1922,7 +1946,7 @@ Fields: `apiKey`, `applicationKey`, `getCredentials`, `site`, `fetch`, `timeoutM
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/promotion/types.ts`; reached from `createHarnessOsPromotionApi().decide(input) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
+Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `candidateVerdict`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
 
 ## DeclinedWriteEnforcementOptions
 
@@ -2018,7 +2042,7 @@ Fields: `profileId`, `profileName`, `task`, `args`, `cwd`, `env`, `timeoutMs`, `
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/delegate-society-tool.ts`; reached from `createDelegateSocietyTool(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`, `maxDepth (from DelegateSocietyOptions)`, `admissionMaxDepth (from DelegateSocietyOptions)`, `admissionMaxChildren (from DelegateSocietyOptions)`, `maxAgents (from DelegateSocietyOptions)`, `maxRoles (from DelegateSocietyOptions)`.
+Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`, `maxDepth (from DelegateSocietyOptions)`, `admissionMaxDepth (from DelegateSocietyOptions)`, `admissionMaxChildren (from DelegateSocietyOptions)`, `maxAgents (from DelegateSocietyOptions)`, `maxRoles (from DelegateSocietyOptions)`, `getWorkBlockReason (from DelegateSocietyOptions)`, `onNodeDiagnostic (from DelegateSocietyOptions)`.
 
 ## DeliverableGeminiConfig
 
@@ -2247,6 +2271,12 @@ Fields: `token`, `getToken`, `baseUri`, `accountId`, `fetch`, `timeoutMs`, `maxR
 Import from `@future-agi/omega-core`; declared in `packages/core/src/connectors/dropbox.ts`; reached from `createDropboxTools(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `token`, `getToken`, `fetch`, `baseUrl`, `timeoutMs`, `maxResults`, `maxPages`, `readOnly`, `allowDelete`.
+
+## DualFamilyTribunalOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/dual-family-tribunal.ts`; reached from `DualFamilyTribunalOrchestrator(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `leadA`, `leadB`, `leadC`, `primaryTribunal`, `fallbackTribunal`, `answersEqual`, `isAbstentionAnswer`, `tribunalSystemPrompt`, `maxDerivationChars`, `invokeTribunalOnSingleLeadError`.
 
 ## DualProcessPolicy
 
@@ -2600,13 +2630,13 @@ Fields: `instruction`, `stance`, `deliverableContext`, `model`, `execute`, `chec
 
 Import from `@future-agi/omega-agent-harness`; declared in `packages/agent-harness/src/agent/profiles.ts`; reached from `OrganToggles.adversarialVerify (documented by a fields region)`.
 
-Fields: `mode`, `isolationUnavailable`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
+Fields: `mode`, `isolationUnavailable`, `exhaustion`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
 
 ## ExecutedSpecAdversarialVerifyRuntimeOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/adversarial-verify.ts`; reached from `GovernedBrowserRunOptions.adversarialVerify`.
 
-Fields: `mode`, `maxRetries`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
+Fields: `mode`, `maxRetries`, `exhaustion`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
 
 ## ExperienceReadFilter
 
@@ -2649,6 +2679,12 @@ Fields: `decodeText`, `textState`, `maxOutputChars`.
 Import from `@future-agi/omega-core`; declared in `packages/core/src/metadata-extractors.ts`; reached from `extractMetadata(input) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `model`, `modelId`, `extractors`, `concurrency`, `maxCalls`, `overwrite`, `failFast`, `signal`.
+
+## FactsInInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `OmegaRuntimeRunOptions.factsInInput`.
+
+Fields: `heading`, `facts`.
 
 ## FailWorkOptions
 
@@ -2697,6 +2733,12 @@ Fields: `token`, `getToken`, `tokenType`, `fetch`, `baseUrl`, `timeoutMs`, `maxR
 Import from `@future-agi/omega-core`; declared in `packages/core/src/durable-task-journal-store.ts`; reached from `FileOmegaDurableTaskJournalStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `maxTerminalRecords`, `minTerminalRecordAgeMs`, `autoCompactDeadLines`.
+
+## FileRegionLeaseCoordinatorOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/society-region-lease.ts`; reached from `FileRegionLeaseCoordinator(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `defaultTtlMs`, `contextMarginLines`, `now`, `idFactory`.
 
 ## FileVerifiedTreeMemoryOptions
 
@@ -2888,7 +2930,7 @@ Fields: `maxAttempts`, `initialIntervalMs`, `backoffFactor`, `maxIntervalMs`, `j
 
 Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/testing/scripted-model.ts`; reached from `functionModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `respond`.
+Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `holdsConversation (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `respond`.
 
 ## FutureAgiTraceExporterOptions
 
@@ -3050,7 +3092,7 @@ Fields: `model`, `allowedDomains`, `id`, `name`, `instructions`, `browser`, `tru
 
 Import from `@future-agi/omega-browser-tools-provider`; declared in `packages/browser-tools-provider/src/governed-agent.ts`; reached from `createGovernedBrowserAgent().run(options) (@future-agi/omega-browser-tools-provider API imported by a docs example)`.
 
-Fields: `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `trace (from OmegaRuntimeOptions)`, `run (from RunAgentOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`, `providerFromModel (from RunAgentOptions)`, `providerDefaults (from RunAgentOptions)`, `extraAuthorizer`.
+Fields: `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `trace (from OmegaRuntimeOptions)`, `run (from RunAgentOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMaxTimeoutMs (from OmegaRuntimeOptions)`, `toolMaxTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`, `fallbackModel (from OmegaAppOptions)`, `tribunal (from OmegaAppOptions)`, `preMutationVerifier (from OmegaAppOptions)`, `apex (from OmegaAppOptions)`, `providerFromModel (from RunAgentOptions)`, `providerDefaults (from RunAgentOptions)`, `extraAuthorizer`.
 
 ## GovernedCommandSpec
 
@@ -3920,7 +3962,7 @@ Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `McpStdioClient(options)`.
 
-Fields: `command`, `args`, `cwd`, `env`, `spawn`, `dispose`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `onWarning`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
+Fields: `command`, `args`, `cwd`, `env`, `spawn`, `dispose`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `onWarning`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`, `beforeStart`.
 
 ## McpStdioServeOptions
 
@@ -4160,7 +4202,7 @@ Fields: `generate`, `onError`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/model-retry.ts`; reached from `ModelRetryOptions.connectionBackoff`.
 
-Fields: `floorMs`, `maxResends`.
+Fields: `floorMs`, `maxResends`, `includeCallerRule`.
 
 ## ModelDecline
 
@@ -4184,7 +4226,7 @@ Fields: `model`, `id`, `clock`, `maxSteps`, `defaultStepCostUsd`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `buildDeliverableGemini() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `id`, `supports`, `toolResultMedia`, `honorsMaxOutputTokens`, `capabilities`, `limits`, `route`, `requestModel`, `hardBudget`, `billing`, `cacheWriteTtl`, `billingSource`, `keepsTurnHints`, `smokeContract`, `generate`, `stream`, `countTokens`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING]`.
+Fields: `id`, `supports`, `toolResultMedia`, `honorsMaxOutputTokens`, `capabilities`, `limits`, `route`, `requestModel`, `hardBudget`, `billing`, `cacheWriteTtl`, `billingSource`, `keepsTurnHints`, `holdsConversation`, `smokeContract`, `generate`, `stream`, `countTokens`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING]`.
 
 ## ModelProviderConformanceProofReceiptOptions
 
@@ -4562,13 +4604,13 @@ Fields: `agentId`, `repeats (from EvalRunOptions)`, `concurrency (from EvalRunOp
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `createOmegaAppFromBrief(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `bundle`, `id (from AgentBuilderBriefOptions)`, `model (from AgentBuilderBriefOptions)`, `env (from AgentBuilderBriefOptions)`, `category (from AgentBuilderBriefOptions)`, `defaultCategory (from AgentBuilderBriefOptions)`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`.
+Fields: `bundle`, `id (from AgentBuilderBriefOptions)`, `model (from AgentBuilderBriefOptions)`, `env (from AgentBuilderBriefOptions)`, `category (from AgentBuilderBriefOptions)`, `defaultCategory (from AgentBuilderBriefOptions)`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMaxTimeoutMs (from OmegaRuntimeOptions)`, `toolMaxTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`, `fallbackModel (from OmegaAppOptions)`, `tribunal (from OmegaAppOptions)`, `preMutationVerifier (from OmegaAppOptions)`, `apex (from OmegaAppOptions)`.
 
 ## OmegaAppOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `seed type`.
 
-Fields: `workflowNodeCache`, `providers`, `tools`, `agents`, `defaultAgent`, `threadStore`, `threadHistoryMode`, `threadMutations`, `controller`, `askAgents`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`.
+Fields: `workflowNodeCache`, `providers`, `tools`, `agents`, `defaultAgent`, `threadStore`, `threadHistoryMode`, `threadMutations`, `controller`, `askAgents`, `fallbackModel`, `tribunal`, `preMutationVerifier`, `apex`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMaxTimeoutMs (from OmegaRuntimeOptions)`, `toolMaxTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`.
 
 ## OmegaAppProofPlan
 
@@ -5090,7 +5132,7 @@ Fields: `maxConcurrentCalls`, `apiKey`, `apiKeyMaxConcurrentCalls`.
 
 Import from `@future-agi/omega-model-provider-adapter`; declared in `packages/model-provider-adapter/src/index.ts`; reached from `createOmegaModelProviderAdapter(config) (@future-agi/omega-model-provider-adapter API imported by a docs example)`.
 
-Fields: `id`, `supports`, `toolResultMedia`, `providerKind`, `providerModel`, `credentialRef`, `packageId`, `adapterFamily`, `metadata`, `generate`, `stream`, `honorsMaxOutputTokens (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`.
+Fields: `id`, `supports`, `toolResultMedia`, `providerKind`, `providerModel`, `credentialRef`, `packageId`, `adapterFamily`, `metadata`, `generate`, `stream`, `honorsMaxOutputTokens (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `holdsConversation (from ModelProvider)`.
 
 ## OmegaModelProviderConformanceKitOptions
 
@@ -5528,13 +5570,13 @@ Fields: `adapterId`, `status`, `ready`, `source`, `tag`, `tags`, `limit`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `seed type`.
 
-Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `memory`, `sessionState`, `sessionStateAppId`, `proceduralInstructionApprovals`, `conversationFactWriter`, `conversationFactTimeoutMs`, `conversationParticipants`, `learning`, `trace`, `autoTracing`, `contextVersions`, `contextCapture`, `maxTurns`, `onTurnLimit`, `modelRetry`, `unboundedTurns`, `toolTimeoutMs`, `toolMediaBudget`, `sandboxFactory`, `executedVerifierSandboxFactory`, `disposeSandboxAfterRun`, `streaming`, `responsesChaining`, `approveTool`, `approvalRiskThreshold`, `approvalRequired`, `unannotatedTools`, `redactToolResultSecrets`, `screenUntrustedToolResults`, `memoryWriteGate`, `contractPolicy`, `knownAgents`, `routePolicyStore`, `speechProvider`, `audioPartTranscription`, `toolConcurrency`, `rotDetector`, `onContextWindowExceeded`, `preActionAuthorizer`, `syscallTable`, `syscallPrincipal`, `journal`, `toolJournal`, `store`, `spendBudget`, `adversarialVerify`, `executedVerifierTaskEligibility`, `dualProcess`, `embodiment`, `toolForge`, `toolForgeEngine`, `contextManager`, `curiosity`, `foraging`, `pressure`, `toolSkill`, `validateToolInput`, `guardrailChecks`, `preFinishCheck`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`.
+Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `memory`, `sessionState`, `sessionStateAppId`, `proceduralInstructionApprovals`, `conversationFactWriter`, `conversationFactTimeoutMs`, `conversationParticipants`, `learning`, `trace`, `autoTracing`, `contextVersions`, `contextCapture`, `maxTurns`, `onTurnLimit`, `modelRetry`, `unboundedTurns`, `toolTimeoutMs`, `toolTimeoutMsByTool`, `toolMaxTimeoutMs`, `toolMaxTimeoutMsByTool`, `toolMediaBudget`, `sandboxFactory`, `executedVerifierSandboxFactory`, `disposeSandboxAfterRun`, `streaming`, `responsesChaining`, `approveTool`, `approvalRiskThreshold`, `approvalRequired`, `unannotatedTools`, `redactToolResultSecrets`, `screenUntrustedToolResults`, `memoryWriteGate`, `contractPolicy`, `knownAgents`, `routePolicyStore`, `speechProvider`, `audioPartTranscription`, `toolConcurrency`, `rotDetector`, `onContextWindowExceeded`, `preActionAuthorizer`, `syscallTable`, `syscallPrincipal`, `journal`, `toolJournal`, `store`, `spendBudget`, `adversarialVerify`, `executedVerifierTaskEligibility`, `dualProcess`, `embodiment`, `toolForge`, `toolForgeEngine`, `contextManager`, `curiosity`, `foraging`, `pressure`, `toolSkill`, `validateToolInput`, `guardrailChecks`, `preFinishCheck`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`.
 
 ## OmegaRuntimeRunOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `new OmegaRuntime().run(options)`.
 
-Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
+Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`, `turnContext (from OmegaRuntimeRunOptions)`, `typedInput (from OmegaRuntimeRunOptions)`, `goalInput (from OmegaRuntimeRunOptions)`, `factsInInput (from OmegaRuntimeRunOptions)`, `saveTurnNotes (from OmegaRuntimeRunOptions)`.
 
 ## OmegaSchemaMigrationPlanOptions
 
@@ -5732,7 +5774,7 @@ Fields: `id`, `name`, `direction`, `numbers`, `domain`, `region`, `credentialIds
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `seed type`.
 
-Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`.
+Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## OmegaToolWorkflowStepOptions
 
@@ -5775,6 +5817,12 @@ Fields: `present`, `status`, `reasons`, `evidenceRef`, `fingerprint`, `metadata`
 Import from `@future-agi/omega-core`; declared in `packages/core/src/transport-readiness-gate.ts`; reached from `EvaluateTransportReadinessOptions.policy`.
 
 Fields: `conformance`, `slo`, `security`, `interop`, `soak`.
+
+## OmegaTribunalConfig
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `GovernedBrowserRunOptions.tribunal`.
+
+Fields: `models`, `adjudicator`, `equivalence`.
 
 ## OmegaUtteranceBufferOptions
 
@@ -6256,6 +6304,12 @@ Import from `@future-agi/omega-browser-tools-provider`; declared in `packages/br
 
 Fields: `page`, `artifactSink`, `provider`, `clock`, `idFactory`, `maxTextChars`, `persistence`, `persistIntervalMs`, `takeoverStreamQuality`, `takeoverStreamMaxWidth`, `takeoverStreamMaxHeight`, `takeoverHeartbeatMs`, `takeoverLeaseTtlMs`, `takeoverLeaseHeartbeatMs`, `takeoverContainer`.
 
+## PolicyPreMutationVerifierOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/policy-prewrite-verifier.ts`; reached from `PolicyPreMutationVerifier(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `invariantRules`, `preWriteAuditor`, `preReplyAuditor`, `requireGroundedEvidence`, `minEvidenceLength`, `minRemainingStepsForCompletionGate`.
+
 ## PostgresWorkflowStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/postgres-workflow-store.ts`; reached from `PostgresWorkflowStore(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -6622,6 +6676,12 @@ Import from `@future-agi/omega-core/realtime-turn-signals`; declared in `package
 
 Fields: `enabled`, `mode`, `minDurationMs`, `resumeFalseInterruption`, `discardInputIfUninterruptible`, `metadata`.
 
+## ReasoningEffortDropInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/dual-family-tribunal.ts`; reached from `detectReasoningEffortDrop(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `requestedEffort`, `reasoningTokens`, `outputTokens`.
+
 ## RecallOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/tool-skill.ts`; reached from `recall(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -6850,6 +6910,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/durable-tas
 
 Fields: `taskId`, `epochId`, `journal`, `expectedStepIds`, `at`, `metadata`, `tenancy (from OmegaDurableTaskEpochTenancyInput)`.
 
+## ReplyAuditInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/policy-prewrite-verifier.ts`; reached from `new PolicyPreMutationVerifier().auditReply(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `proposedReply`, `hasMutatingCallsThisTurn`, `hasToolEvidence`, `evidenceCorpus`.
+
 ## ReplyOptions
 
 Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/testing/wire-replies.ts`; reached from `replyExchange(reply) (@future-agi/omega-core API imported by a docs example)`.
@@ -6867,6 +6933,12 @@ Fields: `allowedDomains`, `domainHeaders`, `writeTools`, `allowPrivateHosts`, `f
 Import from `@future-agi/omega-core`; declared in `packages/core/src/rerankers.ts`; reached from `createRerankCompressor(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `score`, `minScore`, `topN (from Limit)`.
+
+## ResilientProviderRouterOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createResilientProviderRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `id`, `cooldownMs`, `maxFailovers`, `detectEffortDrop`, `now`, `onFailover`.
 
 ## ResolvedContainerPolicy
 
@@ -6980,7 +7052,7 @@ Fields: `routes`, `selector`, `multi`, `fallback`, `signal`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `seed type`.
 
-Fields: `run`, `providerFromModel`, `providerDefaults`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`.
+Fields: `run`, `providerFromModel`, `providerDefaults`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMaxTimeoutMs (from OmegaRuntimeOptions)`, `toolMaxTimeoutMsByTool (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `toolRateLimits (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadHistoryMode (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`, `fallbackModel (from OmegaAppOptions)`, `tribunal (from OmegaAppOptions)`, `preMutationVerifier (from OmegaAppOptions)`, `apex (from OmegaAppOptions)`.
 
 ## RunBatchOptions
 
@@ -7238,7 +7310,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`, `allowedReads`, `readRefusalHint`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -7334,7 +7406,7 @@ Fields: `approvedBaseDir`, `ownershipScope`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().createWorkspace(spec) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `ownershipScope`.
+Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `directoryModes`, `modifiedTimes`, `links`, `ownershipScope`.
 
 ## SapAiCoreChatProviderOptions
 
@@ -7370,7 +7442,7 @@ Fields: `verificationCommand`, `observedOutput`, `reason`.
 
 Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/testing/scripted-model.ts`; reached from `scriptedModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `turns`.
+Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `holdsConversation (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `turns`.
 
 ## SearchResultPart
 
@@ -7516,6 +7588,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/
 
 Fields: `containerPort`, `protocol`.
 
+## ShadowUndoManagerOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createShadowUndoManager(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `refPrefix`, `maxCheckpoints`, `gitBin`.
+
 ## SharedMemoryPlaneOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/shared-memory-plane.ts`; reached from `createSharedMemoryPlane(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -7636,6 +7714,18 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/
 
 Fields: `name`, `members`.
 
+## SocietyDeliberationAutoOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/society-deliberation.ts`; reached from `shouldAutoEnableDeliberation(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `enabled`, `minDistinctModels`, `mode`, `maxRounds`, `quorumThreshold`, `trigger`.
+
+## SocietyDeliberationOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/society-deliberation.ts`; reached from `SocietyDeliberationOrchestrator(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `members`, `patchMembers`, `synthesizer`, `fallbackSynthesizer`, `runPatchTest`, `patchSynthesizer`, `policyVerifier`, `quorumThreshold`, `maxRounds`, `answersEqual`, `maxDerivationChars`, `synthesizerSystemPrompt`, `onEvent`, `clock`.
+
 ## SocietyDissentRuntimeOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-dissent-wiring.ts`; reached from `SocietyRuntimeOptions.dissent`.
@@ -7646,7 +7736,7 @@ Fields: `enabled`, `register`, `integrator`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-runtime.ts`; reached from `SocietyRuntimeOptions.durableDispatch`.
 
-Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `workerId`, `recordMessages`, `defaultPriority`.
+Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `replan`, `workerId`, `recordMessages`, `defaultPriority`.
 
 ## SocietyLearningRuntimeOptions
 
@@ -8000,7 +8090,7 @@ Fields: `botToken`, `fetch`, `format`.
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/adapters/telegram.ts`; reached from `createTelegramPoller(options) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `botToken`, `runner`, `fetch`, `timeoutSec`, `errorBackoffMs`, `startupRetries`, `statusIntervalMs`, `sleep`, `onDispatchError`, `onStatus`, `concurrentDispatch`.
+Fields: `botToken`, `runner`, `fetch`, `timeoutSec`, `errorBackoffMs`, `startupRetries`, `statusIntervalMs`, `sleep`, `retry`, `onDispatchError`, `onDeliveryError`, `onStatus`, `concurrentDispatch`.
 
 ## TenantAdmissionOptions
 
@@ -8174,7 +8264,7 @@ Fields: `id`, `name`, `arguments`, `argumentsError`, `providerMetadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`.
+Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## ToolEvidencePolicy
 
@@ -8258,13 +8348,13 @@ Fields: `perServer`, `perApiKey`, `serverApiKeys`, `rateLimitRetries`, `maxRetry
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/tools.ts`; reached from `new ToolRegistry().execute(executionOptions) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `toolRetry`, `onRetryAttempt`, `toolErrors`, `mediaAdmission`, `supportsResultMedia`, `timeoutMs`.
+Fields: `toolRetry`, `onRetryAttempt`, `toolErrors`, `mediaAdmission`, `supportsResultMedia`, `timeoutMs`, `maxTimeoutMs`, `timeoutSource`.
 
 ## ToolRegistryOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/tools.ts`; reached from `ToolRegistry(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `validateInput`, `toolTimeoutMs`, `toolErrors`.
+Fields: `validateInput`, `toolTimeoutMs`, `toolMaxTimeoutMs`, `toolErrors`.
 
 ## ToolRetryOptions
 
@@ -8349,6 +8439,12 @@ Fields: `executedCertify`, `structuredVerify`, `withinCertifyRetries`, `deadline
 Import from `@future-agi/omega-core`; declared in `packages/core/src/connectors/trello.ts`; reached from `createTrelloTools(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `apiKey`, `token`, `getCredentials`, `fetch`, `timeoutMs`, `maxResults`, `maxPages`, `readOnly`, `allowDelete`.
+
+## TribunalTaskInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/dual-family-tribunal.ts`; reached from `new DualFamilyTribunalOrchestrator().solve(task) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `prompt`, `systemPrompt`, `metadata`.
 
 ## TwilioToolsOptions
 
@@ -8734,6 +8830,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/working-mem
 
 Fields: `relevanceJudge`, `chunker`.
 
+## WorkQueueCheckpointOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().checkpoint(options) (@future-agi/omega-core API imported by a docs example)`.
+
+Fields: `settledEventRetentionMs`, `keep`, `now (from WorkQueueTimeOptions)`.
+
 ## WorkQueueLeaseOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().lease(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -8744,23 +8846,23 @@ Fields: `kind`, `tenantId`, `idempotencyKey`, `fenceFor`, `now (from WorkQueueTi
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `filePath`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
+Fields: `filePath`, `streamId`, `shardEpoch`, `leaseHistorySize`, `groupCommitSize`, `settledEventRetentionMs`, `takeoverGrace`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
 
 ## WorkQueuePostgresEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/postgres-store.ts`; reached from `createWorkQueuePostgresEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `queryTimeoutMs`.
+Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `streamId`, `queryTimeoutMs`.
 
 ## WorkQueueSqliteEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/sqlite-store.ts`; reached from `createWorkQueueSqliteEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `databasePath`, `timeoutMs`.
+Fields: `databasePath`, `timeoutMs`, `streamId`.
 
 ## WorkQueueTimeOptions
 
-Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().enqueue(options) (@future-agi/omega-core API imported by a docs example)`.
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().heartbeat(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `now`.
 

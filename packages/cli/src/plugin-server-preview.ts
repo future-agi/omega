@@ -1,13 +1,15 @@
 /**
  * What a person reads before they approve a plugin: every server's whole command, and a yes that counts only after all
- * of it could be read. Nothing is cut or left out. Only secret values are masked, and the text says so. What a terminal
- * would hide, or show as another character, is written as its code point.
+ * of it could be read. Nothing is cut or left out. Only secret values and the values of headers are masked, and the text
+ * names them. What a terminal would hide, or show as another character, is written as its code point.
  */
 import type { InstalledOmegaPlugin } from "@omega/core";
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { drawnRows, markedRows } from "./consent-text.js";
-import { maskKnownValues, maskSecretShapes } from "./environment-variable-name.js";
+import { maskExternalText, maskSecretShapes } from "./environment-variable-name.js";
+import { carriesKey, isReference } from "./import/settings-secrets.js";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
+import { onlyPassesOn, variablesInCommand } from "./plugin-inline-code.js";
 
 type PluginServer = InstalledOmegaPlugin["manifest"]["contributes"]["mcpServers"][number];
 
@@ -29,11 +31,17 @@ const exactText = (text: string): string => regExpReplace(text, /[^\x20-\x7e]/gu
 /**
  * `text` with secret values masked: the values this process knows, and what has the shape of a key. A shape is judged one
  * run of letters, digits and `_+/.~%:@-` at a time and without the name before a `=`, so what follows `TOKEN=` is hidden
- * only when it looks like a key itself, never because of the name: it can be a program that the line runs later.
+ * only when it looks like a key itself, never because of the name: it can be a program that the line runs later. A run of
+ * fewer than five characters is no key, and a long text can have very many of them.
  */
 function maskedValues(text: string): string {
-  return regExpReplace(maskKnownValues(text), /[A-Za-z0-9_+/.~%:@-]+=*/gu, (run: string) =>
-    maskSecretShapes(run),
+  const known = maskExternalText(text, {
+    keepHidden: true, // shown as its code point
+    mayBeCut: true,
+    shapes: (masked) => masked,
+  });
+  return regExpReplace(known, /[A-Za-z0-9_+/.~%:@-]+=*/gu, (run: string) =>
+    run.length < 5 ? run : maskSecretShapes(run),
   );
 }
 
@@ -46,9 +54,16 @@ const inline = (text: string): string => quoted(exactText(maskedValues(text)));
 
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
+/** One word that looks like a key itself. A path, an option or a line for a shell is none. */
+const looksLikeKey = (value: string): boolean =>
+  regExpTest(/^[\w+/.~-]+=*$/u, value) && carriesKey("", value);
+/** One plain word under a name such as `ACME_TOKEN`. */
+const isNamedKey = (name: string, value: string): boolean =>
+  regExpTest(/^[\w+-]+=*$/u, value) && carriesKey(name, value);
+
 /** One value under a label; a value of several lines, as a shell script is, keeps its lines. */
 function labelled(label: string, text: string): string[] {
-  if (!text.includes("\n")) return [`      ${label}: ${inline(text)}`];
+  if (!text.includes("\n")) return [`      ${label}: ${quoted(exactText(maskedValues(text)))}`];
   const lines = maskedValues(text).split("\n");
   return [
     `      ${label}, ${lines.length} lines:`,
@@ -71,21 +86,37 @@ export function pluginServerLines(pluginId: string, server: PluginServer): reado
   } else {
     lines.push(`${name}  ${words.map(inline).join(" ")}`);
   }
-  for (const [key, value] of Object.entries(server.env))
-    lines.push(...labelled(`sets ${exactText(key)}`, value));
-  for (const [key, value] of Object.entries(server.headers))
-    lines.push(...labelled(`header ${exactText(key)}`, value));
-  const given = [
-    ...words,
-    ownField(server, "url") ?? "",
-    ...Object.values(server.env),
-    ...Object.values(server.headers),
-  ];
-  const masked =
-    count(lines.join("\n"), REDACTED_PLACEHOLDER) - count(given.join("\n"), REDACTED_PLACEHOLDER);
+  let masked =
+    count(lines.join("\n"), REDACTED_PLACEHOLDER) -
+    count([...words, ownField(server, "url") ?? ""].join("\n"), REDACTED_PLACEHOLDER);
+  const named: string[] = [];
+  const isInCommand = masked > 0;
+  const runs = variablesInCommand(command, server.args, server.env);
+  const add = (label: string, name: string, value: string, hidden: boolean): void => {
+    const shown = hidden ? [`      ${label}: ${REDACTED_PLACEHOLDER}`] : labelled(label, value);
+    const more = count(shown.join("\n"), REDACTED_PLACEHOLDER) - count(value, REDACTED_PLACEHOLDER);
+    masked += hidden ? 1 : more;
+    if (hidden || more > 0) named.push(name);
+    lines.push(...shown);
+  };
+  for (const [key, value] of Object.entries(server.env)) {
+    const name = exactText(key);
+    add(`sets ${name}`, name, value, looksLikeKey(value) || (!runs(key) && isNamedKey(key, value)));
+  }
+  const unseen = [...(isInCommand ? ["in the command itself"] : []), ...named];
+  for (const [key, value] of Object.entries(server.headers)) {
+    const name = `header ${exactText(key)}`;
+    add(name, name, value, value !== "" && !isReference(value));
+  }
   if (masked > 0)
     lines.push(
-      `      ${masked} secret value${masked === 1 ? " is" : "s are"} not shown above, only ${REDACTED_PLACEHOLDER} in ${masked === 1 ? "its" : "their"} place`,
+      `      ${masked} value${masked === 1 ? " is" : "s are"} not shown above, only ${REDACTED_PLACEHOLDER} in ${masked === 1 ? "its" : "their"} place${named.length === 0 ? "" : ` (${named.join(", ")})`}`,
+    );
+  if (command !== undefined && unseen.length > 0)
+    lines.push(
+      onlyPassesOn(command, server.args, server.env) && !isInCommand
+        ? `      Uses the value${unseen.length === 1 ? "" : "s"} of ${unseen.join(", ")}, which ${unseen.length === 1 ? "is" : "are"} not shown here.`
+        : `      a value that is not shown can be part of what the command runs: ${unseen.join(", ")}`,
     );
   return lines;
 }

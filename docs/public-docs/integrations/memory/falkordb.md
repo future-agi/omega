@@ -141,7 +141,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -223,7 +223,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:306-308`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:313-324`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:306-308`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:313-324`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:337-346`).
 
 </details>
 
@@ -266,7 +266,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-falkordb.ts:306-308`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-falkordb.ts:306-308`.
 
 </details>
 
@@ -445,7 +445,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-falkordb.ts:88-104`, and `open` uses `client` before `redis` at `packages/memory/src/backends/memory-falkordb.ts:202-203`. The client options are `packages/memory/src/backends/memory-redis-client.ts:44-79`; the connection defaults are `packages/memory/src/backends/memory-redis-client.ts:189`, and `AUTH` and `SELECT` are sent before the first command at `packages/memory/src/backends/memory-redis-client.ts:321-346`. The constructor reads `graphName`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-falkordb.ts:178-200`). `dropGraph` is `packages/memory/src/backends/memory-falkordb.ts:503-511`, `close` calls the client's `close` at `packages/memory/src/backends/memory-falkordb.ts:513-515`, and `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-falkordb.ts:442-445`.
+The store options are `packages/memory/src/backends/memory-falkordb.ts:88-104`, and `open` uses `client` before `redis` at `packages/memory/src/backends/memory-falkordb.ts:202-203`. The client options are `packages/memory/src/backends/memory-redis-client.ts:44-79`; the connection defaults are `packages/memory/src/backends/memory-redis-client.ts:232-235`, and `AUTH` and `SELECT` are sent before the first command at `packages/memory/src/backends/memory-redis-client.ts:321-346`. The constructor reads `graphName`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-falkordb.ts:178-200`). `dropGraph` is `packages/memory/src/backends/memory-falkordb.ts:503-511`, `close` calls the client's `close` at `packages/memory/src/backends/memory-falkordb.ts:513-515`, and `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-falkordb.ts:442-445`.
 
 </details>
 
@@ -476,7 +476,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-falkordb.doc
 
 <details><summary>Source</summary>
 
-Every record load matches all `Record` nodes in the store's graph, decodes their `rec` property and skips a node that does not decode to a record at `packages/memory/src/backends/memory-falkordb.ts:390-411`; the graph key is `graphName` at `packages/memory/src/backends/memory-falkordb.ts:181` and `packages/memory/src/backends/memory-falkordb.ts:250-252`. The client opens a plain `node:net` socket at `packages/memory/src/backends/memory-redis-client.ts:1` and `packages/memory/src/backends/memory-redis-client.ts:189`, and a dropped connection stays down at `packages/memory/src/backends/memory-redis-client.ts:28-31`.
+Every record load matches all `Record` nodes in the store's graph, decodes their `rec` property and skips a node that does not decode to a record at `packages/memory/src/backends/memory-falkordb.ts:390-411`; the graph key is `graphName` at `packages/memory/src/backends/memory-falkordb.ts:181` and `packages/memory/src/backends/memory-falkordb.ts:250-252`. The client opens a plain `node:net` socket at `packages/memory/src/backends/memory-redis-client.ts:1` and `packages/memory/src/backends/memory-redis-client.ts:264-301`, and a dropped connection stays down at `packages/memory/src/backends/memory-redis-client.ts:28-31`.
 
 </details>
 

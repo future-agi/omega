@@ -1,8 +1,8 @@
 /**
  * Erase every record of one user as one request: `omega memory erase --user <id>` selects the records the user owns
  * (and, with `--sessions`, the records of those sessions), erases them in one set and writes one receipt per record.
- * A byte-identical copy held by another record of the same request verifies; a copy the request held in another form
- * (a turn that holds a remembered fact) verifies on the re-check after the set; a copy held outside it reads
+ * A copy held by another record of the same request verifies, the same text or a longer one with it inside
+ * (a turn that holds a remembered fact); a copy held outside the request reads
  * verified=false, the line names the record that holds it, and the command exits 3. Synthetic data only. Prints the transcript the page shows.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -51,8 +51,8 @@ export async function main() {
     const afterOutside = { store: cli.readJson<StoreFile>(), receipts: receiptFiles(receiptDir) };
     cli.run(["delete", "{mem_6}", "--erase"]);
     cli.run(["delete", "{mem_5}", "--erase"]);
-    // A copy inside the request in another form: a chat turn that holds a remembered fact in its text. The fact's first pass
-    // reads verified=false while the turn is live; the re-check after the set verifies it in the same command.
+    // A copy inside the request in a longer text: a chat turn that holds a remembered fact. The set erase verifies the
+    // fact again when the turn is erased too.
     cli.run(["put", "--content", "Gus parks in bay 12.", "--importance", "0.9", "--workspace-id", "gus", "--tag", "user-fact", "--metadata", '{"origin":"assistant-remember-tool","sessionId":"gus-1"}']);
     cli.run(["put", "--content", "Please remember this: Gus parks in bay 12.", "--importance", "0.4", "--workspace-id", "gus", "--tag", "conversation", "--metadata", '{"sessionId":"gus-2","checkpointSource":"omega-chat/turn-checkpoint"}']);
     const beforeRecheck = receiptFiles(receiptDir).length;

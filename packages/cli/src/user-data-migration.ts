@@ -23,16 +23,16 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
+import { replaceFileSync } from "./replace-file.js";
 import path from "node:path";
 import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey } from "./own-memory-keys.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { forgetHomeKeyOf, memoryHadKey, memoryKeyFile, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js"; import { keepMemoryKeyInHome } from "./memory-home-key.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -105,7 +105,7 @@ function writePrivateAtomic(filePath: string, content: string): void {
   const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmp, content, { encoding: "utf8", mode: FILE_MODE });
   safeChmod(tmp, FILE_MODE);
-  renameSync(tmp, filePath);
+  replaceFileSync(tmp, filePath);
 }
 
 function formatBackupStamp(now: Date): string {
@@ -251,7 +251,7 @@ export async function migratePlaintextMemoryStoreFile(
   // Anti-downgrade guard: if a key file already exists beside this store, the store was
   // previously sealed and must stay fail-closed (never silently seal a swapped plaintext file).
   const keyFile = `${resolved}.key`;
-  if (existsSync(keyFile)) {
+  if (memoryHadKey(resolved, env)) {
     return { status: "skipped", reason: "keyfile-exists-refuse-downgrade" };
   }
   if (!isLegacyPlaintextMemoryDocument(raw)) {
@@ -282,7 +282,7 @@ export async function migratePlaintextMemoryStoreFile(
       throw new Error(
         `Record count mismatch after sealing (${verifiedRecords.length} !== ${priorCount})`
       );
-    } noteOwnMemoryKey(keyFile, env);
+    } noteOwnMemoryKey(memoryKeyFile(resolved, env) ?? keyFile, env);
     return {
       status: "migrated",
       item: {
@@ -295,7 +295,7 @@ export async function migratePlaintextMemoryStoreFile(
   } catch {
     // Roll back to exact original plaintext bytes and remove any newly generated keyfile.
     try {
-      copyFileSync(backupPath, resolved);
+      copyFileSync(backupPath, resolved); forgetHomeKeyOf(resolved, env);
       if (existsSync(keyFile)) {
         unlinkSync(keyFile);
       }
@@ -319,7 +319,7 @@ function migrateConfigJsonFile(
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(resolved, "utf8"));
+    parsed = readJsonFileSync(resolved);
   } catch {
     return { status: "skipped", reason: "corrupt-json" };
   }
@@ -470,7 +470,7 @@ export function needsPlaintextMemoryMigration(
   }
   const resolved = path.resolve(filePath);
   if (!isRegularNonSymlinkFile(resolved)) return false;
-  if (existsSync(`${resolved}.key`)) return false;
+  if (memoryHadKey(resolved, env)) return false;
   try {
     const raw = readFileSync(resolved, "utf8");
     return isLegacyPlaintextMemoryDocument(raw);
@@ -491,10 +491,11 @@ export async function ensureMemoryStoreMigrated(
     readonly notice?: (line: string) => void;
     readonly release?: string;
     /** What the caller does with a file that is left as it is. Default: a chat's use, which reads none before the folder is trusted. */
-    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean;
+    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean; /** For a chat, which goes on without a memory whose key file others can read: say that. */ readonly sayOpenKey?: boolean;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
+  if (chatHasNoProjectMemory(filePath, env, options.notice)) return { migrated: false, schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, items: [], skipped: [] };
   const now = (options.now ?? (() => new Date()))();
   const release = options.release ?? cliVersion();
   const omegaHome = connectHomeDir(env);
@@ -512,10 +513,11 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
-  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
+  const kept = options.sayOpenKey === true ? await keepMemoryKeyInHome(filePath, env) : undefined; if (kept !== undefined) options.notice?.(kept);
+  const openKey = options.sayOpenKey === true && (options.named === true || foreignMemoryHold(filePath, env) === undefined) ? openMemoryKeyNotice(filePath, env) : undefined; if (openKey !== undefined) options.notice?.(openKey); else if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
     const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
     options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));
-  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, "start the chat with `--trust-directory trusted`"));
+  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, chatMemoryWay(filePath, env)));
   return {
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
@@ -560,10 +562,35 @@ export function noteChatMemoryOpened(filePath: string, hold: ProjectDataHold | u
   else openedBeforeTrust.delete(path.resolve(filePath));
 }
 
+/** The memory files that could not be opened when they were first asked for, each with the line about it until that is said. */
+const withoutProjectMemory = new Map<string, string | undefined>();
+
+/**
+ * Whether a chat goes without its project's memory, because the project folder is none or may not be opened (own-memory-keys.ts), which the chat has
+ * said by then, or because the memory in it cannot be opened, which `say` gets once. Decided once: a yes holds until the process ends, so nothing is
+ * read or written there later either, also when it opens: no key is made beside one that could not be read.
+ */
+export function chatHasNoProjectMemory(filePath: string, env: NodeJS.ProcessEnv = process.env, say?: (line: string) => void): boolean {
+  const file = path.resolve(filePath);
+  if (!withoutProjectMemory.has(file)) {
+    const noProject = projectCannotBeOpened(file);
+    const line = noProject ? undefined : closedMemoryNotice(file, env);
+    if (!noProject && line === undefined) return false;
+    withoutProjectMemory.set(file, line);
+  }
+  const line = withoutProjectMemory.get(file);
+  if (line !== undefined && say !== undefined) {
+    withoutProjectMemory.set(file, undefined);
+    say(line);
+  }
+  return true;
+}
+
 /** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */
 export async function upgradeChatMemoryFile(filePath: string, env: NodeJS.ProcessEnv, say: (line: string) => void, named = false): Promise<void> {
-  if (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined) return;
-  await ensureMemoryStoreMigrated(filePath, { env, named, notice: (line) => { say(line.replace(/^\[omega\] /u, "")); } }).catch(() => undefined);
+  const tell = (line: string): void => { say(line.replace(/^\[omega\] /u, "")); };
+  if (chatHasNoProjectMemory(filePath, env, tell) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined && openMemoryKeyNotice(filePath, env) === undefined)) return;
+  await ensureMemoryStoreMigrated(filePath, { env, named, sayOpenKey: true, notice: tell }).catch(() => undefined);
 }
 
 /**
@@ -789,3 +816,6 @@ export function scrubConnectBackups(omegaHome: string, vendor?: string): number 
   }
   return scrubbed;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

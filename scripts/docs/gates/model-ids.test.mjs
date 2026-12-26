@@ -6,7 +6,7 @@ import { modelIdsIn } from "./model-ids.mjs";
 const PAGE = "docs/public-docs/how-to/retry.md";
 const add = (lines) => (page) => `${page}\n${lines.join("\n")}\n`;
 
-test("model-ids: the clean fixture passes (openai:gpt-4o-mini is in models.ts)", (t) => {
+test("model-ids: the clean fixture passes (openai:gpt-6-luna is in models.ts)", (t) => {
   assertClean(t, "model-ids");
 });
 

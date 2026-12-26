@@ -374,6 +374,11 @@ function collectedMetadata(completedResponse: ModelResponse | undefined): { meta
   for (const key of COLLECTED_MCP_METADATA) {
     if (source !== undefined && Object.hasOwn(source, key) && Array.isArray(source[key])) metadata[key] = source[key];
   }
+  // The share of a reply that was thrown away: without it, `usage` reads as the size of one request.
+  const discardedReply = source === undefined ? undefined : ownField(source, "discardedReply");
+  if (discardedReply !== undefined) metadata.discardedReply = discardedReply;
+  // The forced tool a newer Claude model was only offered and did not call.
+  if (source?.toolChoiceNotMet !== undefined) metadata.toolChoiceNotMet = source.toolChoiceNotMet;
   return Object.keys(metadata).length > 0 ? { metadata } : {};
 }
 

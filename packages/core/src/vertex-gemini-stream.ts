@@ -28,16 +28,16 @@ import { namedToolChoiceName } from "./named-tool-choice.js";
 import type { ModelTokenCount } from "./model-token-count.js";
 import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
 import { defaultModelFetch } from "./model-http-fetch.js";
-import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
+import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js"; import { parseModelJson, readModelJson } from "./sent-key-mask.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall } from "./model-call-deadline.js";
 import { ownField } from "./own-fields.js";
 import { ModelStreamInterruptedError, streamErrorChunk } from "./model-stream-integrity.js";
 import {
   normalizeModelUsage,
-  projectModelRequestForProviderToolResultMedia,
-  readServerSentEventData
+  projectModelRequestForProviderToolResultMedia, readServerSentEventData
 } from "./models.js";
+import { GeminiAnswerEnd, readAnswerEvents } from "./model-stream-end.js";
 import { createServiceAccountTokenSource, vertexGeminiProviderId, type ServiceAccount } from "./vertex-auth.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
 import { VertexGeminiServerToolReport, withoutCodeExecutionText } from "./vertex-gemini-server-tools.js";
@@ -274,13 +274,13 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     const response = await call.fetch(`${this.baseUrl}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(await this.authHeader()) },
-      body: JSON.stringify(body),
+      body: wellFormedJson(body),
       ...(call.signal !== undefined ? { signal: call.signal } : {})
     });
     if (!response.ok) {
       throw await modelProviderHttpError(this.id, response);
     }
-    const raw = (await response.json()) as JsonObject;
+    const raw = (await readModelJson(response)) as JsonObject;
     const state = new NativeGeminiStreamState(names.reverse);
     state.acceptChunk(raw);
     return state.toResponse();
@@ -295,7 +295,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     const response = await call.fetch(`${this.baseUrl}:streamGenerateContent?alt=sse`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream", ...(await this.authHeader()) },
-      body: JSON.stringify(body),
+      body: wellFormedJson(body),
       ...(signal !== undefined ? { signal } : {})
     });
     if (!response.ok) {
@@ -306,11 +306,11 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     }
 
     const state = new NativeGeminiStreamState(names.reverse);
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" })) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         break;
       }
-      const chunk = JSON.parse(data) as JsonObject;
+      const chunk = parseModelJson(data) as JsonObject;
       // Gemini fails mid-stream with an `{ error: { code, message, status } }` chunk and no candidates: an error with
       // the status in `code` (a 503 or a 429 is sent again when nothing had been shown), never the text so far.
       if (isObject(chunk) && isObject(chunk.error)) {
@@ -358,7 +358,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     const response = await call.fetch(`${this.baseUrl}:countTokens`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(await this.authHeader()) },
-      body: JSON.stringify(body),
+      body: wellFormedJson(body),
       ...(call.signal !== undefined ? { signal: call.signal } : {})
     });
     if (!response.ok) {
@@ -501,7 +501,7 @@ class NativeGeminiStreamState {
   private readonly searchQueries = new Set<string>();
   private readonly urlContext = new Map<string, { url: string; status: string | null }>();
   private codeExecutionCalls = 0;
-
+  readonly answerEnd = new GeminiAnswerEnd();
   constructor(private readonly toolNames: ReadonlyMap<string, string>) {}
 
   /** True once a candidate sent its `finishReason`, or the prompt was blocked (`promptFeedback.blockReason`). */
@@ -527,7 +527,7 @@ class NativeGeminiStreamState {
     if (isObject(chunk.promptFeedback) && typeof chunk.promptFeedback.blockReason === "string") {
       this.blockReason = chunk.promptFeedback.blockReason;
     }
-    const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [];
+    const candidates = this.answerEnd.accept(chunk);
     for (const candidate of candidates) {
       if (!isObject(candidate)) {
         continue;
@@ -837,7 +837,7 @@ function usageFromMetadata(value: unknown): ModelUsage | undefined {
   if (reasoning !== undefined) usage.reasoningTokens = reasoning;
   if (total !== undefined) usage.totalTokens = total;
   if (cached !== undefined && Math.min(cached, input ?? 0) > 0) usage.cacheReadInputTokens = Math.min(cached, input ?? 0);
-  return Object.keys(usage).length > 0 ? usage : undefined;
+  return Object.keys(usage).length > 0 ? noteCappedCacheReport(usage, cached ?? 0) : undefined;
 }
 
 function numberField(value: unknown): number | undefined {
@@ -1002,3 +1002,5 @@ import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
 import { maskKnownCredentialValues } from "./provider-secret-mask.js";
 import { vertexPath } from "./path-segment.js";
+import { noteCappedCacheReport } from "./spend-usage.js";
+import { wellFormedJson } from "./well-formed-json.js";

@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { isIP } from "node:net";
-import { envProxyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
+import { envProxyFetch, LocalOnlyError, localOnlyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { captureProfileRequester, loadProfileRegistry, profileConnection, profileHome, type ProfileConnection } from "./chat/profiles.js";
@@ -380,7 +380,7 @@ export async function request(url: URL, token: string, options: {
   const method = Object.hasOwn(options, "method") ? options.method : undefined, onStatus = Object.hasOwn(options, "onStatus") ? options.onStatus : undefined;
   const cap = Object.hasOwn(options, "maxBytes") && options.maxBytes !== undefined ? options.maxBytes : CAP;
   const respondAsync = method === undefined && body !== undefined && options.respondAsync !== false;
-  const response = await envProxyFetch(url, {
+  const response = await localOnlyFetch(envProxyFetch, "A remote Omega server")(url, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: { authorization: `Bearer ${token}`, accept: "application/json", ...projectAuthHeaders(),
       ...(body === undefined ? {} : { "content-type": "application/json", ...(respondAsync ? { prefer: "respond-async" } : {}) }),
@@ -389,22 +389,25 @@ export async function request(url: URL, token: string, options: {
     redirect: "manual",
     signal: options.signal === undefined ? AbortSignal.timeout(options.timeoutMs ?? 30000)
       : AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 30000), options.signal])
-  });
+  }).catch((error: unknown) => { throw error instanceof LocalOnlyError ? new RemoteError(error.message) : error; }); // not sent: every command prints a plain RemoteError as it is, and does not call the answer lost
   if (!(response.status === 200 || (respondAsync && response.status === 202) || (options.acceptStatus !== undefined && response.status === options.acceptStatus))) {
     const asked = ((options.errorCode === true || options.errorMessage === true) && response.status >= 400 && response.status < 500)
       || (options.errorRunHint === true && response.status === 404);
-    // A 503 body is read (bounded, masked) only to name a stopped deployment; its fields reach the error only for that code, so every
-    // other 503 keeps the fields it had (none unless a 4xx asked).
+    // A 503 body is read (bounded, masked) only to name a stopped deployment or a server whose worker does not run; its fields reach
+    // the error only for those codes, so every other 503 keeps the fields it had (none unless a 4xx asked).
     const none = { code: undefined, message: undefined, decision: undefined, refusal: undefined, workflowRunId: undefined };
     const read = asked || response.status === 503 ? await errorBody(response) : none;
     const stopped = response.status === 503 && read.code === "deployment_stopped";
-    const { code, message, decision, refusal, workflowRunId } = asked || stopped ? read : none;
+    const workerDown = response.status === 503 && (read.code === "worker_unavailable" || read.code === "worker_exited");
+    const { code, message, decision, refusal, workflowRunId } = asked || stopped || workerDown ? read : none;
     if (read.code === undefined && read.message === undefined) await response.body?.cancel().catch(() => undefined);
     const action = respondAsync ? `${noun} create failed` : `${noun} request failed`;
     throw new RemoteStatusError(response.status >= 300 && response.status < 400 ? `${noun} redirects are refused.`
       : stopped
         // The CLI cannot tell which kind of deployment answered, so both ways back are named (a local one by its CLI line, as status prints it).
         ? `${action}: this deployment is stopped and starts no new runs (deployment_stopped). Start it again, then retry: for a local deployment, omega deploy start --local-docker --name <name>; for any other, resume it in Studio or with POST /deployment/resume.`
+      : workerDown
+        ? `${action}: the server answered HTTP 503 (${read.code})${message === undefined ? "." : `: ${cutForDisplay(redactBearer(maskProjectAuth(message), token), 500)}`}`
       : body === undefined && method === undefined ? `${noun} request failed.`
       : `${action}: the server answered HTTP ${response.status}.`, response.status, code,
     message === undefined ? undefined : options.errorMessage === true ? cutForDisplay(redactBearer(maskProjectAuth(message), token), 500) : maskProjectAuth(message), decision, refusal,

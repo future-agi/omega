@@ -172,6 +172,7 @@ async function exchangeCode(opts: {
   readonly redirectUri: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
+  readonly signal?: AbortSignal;
 }): Promise<TokenResponse> {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
@@ -181,10 +182,11 @@ async function exchangeCode(opts: {
     code_verifier: opts.verifier,
     ...(opts.provider.resource !== undefined ? { resource: opts.provider.resource } : {})
   });
-  const response = await opts.fetch(opts.provider.tokenUrl, {
+  const response = await tokenRequestFetch(opts.fetch)(opts.provider.tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: body.toString()
+    body: body.toString(),
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {})
   });
   if (!response.ok) {
     throw new McpOAuthError(`token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier])}`, response.status);
@@ -209,11 +211,12 @@ async function startLoopback(host: string, port: number): Promise<{ server: Serv
 }
 
 /** Resolve when the browser hits the callback path; reject on timeout. */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath: string): Promise<{ code: string; state: string }> {
+function waitForCallback(server: Server, timeoutMs: number, callbackPath: string, onEnd: (end: () => void) => void): Promise<{ code: string; state: string }> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new McpOAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`));
     }, timeoutMs);
+    onEnd(() => clearTimeout(timer));
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
@@ -251,6 +254,8 @@ export interface McpLoginOptions {
   readonly readPaste?: (prompt: string) => Promise<string>;
   /** Loopback test seam: drive the callback directly instead of opening a real browser. */
   readonly driveCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  /** Stops a waiting sign-in: its callback listener closes, nothing is stored, and the login rejects. */
+  readonly signal?: AbortSignal;
 }
 
 export interface McpLoginResult {
@@ -329,14 +334,14 @@ async function runLoopbackLogin(o: RunLoginInternal): Promise<TokenResponse> {
     await o.openBrowser?.(authorizeUrl);
     const { code, state } = o.driveCallback
       ? o.driveCallback(authorizeUrl, redirectUri)
-      : await waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath);
+      : await unlessCancelled(o.signal, (end) => waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath, end));
     if (!code) {
       throw new McpOAuthError("authorization was not completed (no code).");
     }
     if (!state || !safeStateEqual(state, o.pkce.state)) {
       throw new McpOAuthError("state mismatch — possible CSRF; aborting.");
     }
-    return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now });
+    return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now, ...(o.signal !== undefined ? { signal: o.signal } : {}) });
   } finally {
     server.close();
   }
@@ -349,7 +354,8 @@ async function runPasteLogin(o: RunLoginInternal): Promise<TokenResponse> {
   if (o.readPaste === undefined) {
     throw new McpOAuthError("paste-mode login needs a reader for the pasted code (no interactive input available).");
   }
-  const pasted = (await o.readPaste("Paste the authorization code or redirect URL: ")).trim();
+  const readPaste = o.readPaste;
+  const pasted = (await unlessCancelled(o.signal, () => readPaste("Paste the authorization code or redirect URL: "))).trim();
   const { code, state } = extractCodeFromPaste(pasted);
   if (!code) {
     throw new McpOAuthError("no authorization code found in the pasted value.");
@@ -358,7 +364,7 @@ async function runPasteLogin(o: RunLoginInternal): Promise<TokenResponse> {
   if (state !== undefined && !safeStateEqual(state, o.pkce.state)) {
     throw new McpOAuthError("state mismatch — possible CSRF; aborting.");
   }
-  return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now });
+  return await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now, ...(o.signal !== undefined ? { signal: o.signal } : {}) });
 }
 
 /** Pull `code` (+ optional `state`) from either a full redirect URL or a bare code the user pasted. */
@@ -430,7 +436,7 @@ export async function refreshMcpServerToken(options: {
   });
   assertMcpTokensCanBeSaved(env); // Windows: a refresh token that works once is not spent when nothing can be saved.
   const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
-  const response = await fetchImpl(existing.tokenUrl, {
+  const response = await tokenRequestFetch(fetchImpl)(existing.tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: body.toString(),
@@ -553,3 +559,20 @@ export function formatMcpReauthNote(server: string): string {
 
 // Token endpoint error bodies are screened before the cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "../connect/token-error-body.js";
+import { tokenRequestFetch } from "../connect/token-request-fetch.js";
+
+/** The wait of a sign-in, which ends at once when `signal` aborts. `wait` names what has to stop with it. */
+function unlessCancelled<T>(signal: AbortSignal | undefined, wait: (onEnd: (end: () => void) => void) => Promise<T>): Promise<T> {
+  let end = (): void => undefined;
+  const waiting = wait((stop) => { end = stop; });
+  if (signal === undefined) return waiting;
+  return new Promise<T>((resolve, reject) => {
+    const cancel = (): void => {
+      end();
+      reject(new McpOAuthError("the sign-in was cancelled."));
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
+    waiting.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
+  });
+}

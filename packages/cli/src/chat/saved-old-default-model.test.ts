@@ -22,6 +22,7 @@ import {
 } from "./config.js";
 import { oldDefaultModel } from "./old-default-models.js";
 import { persistOnboardingProviderChoice } from "./onboarding-persistence.js";
+import { startTuiModelSwitch } from "./tui/model-switch-action.js";
 
 const DEEPSEEK = VENDOR_PROFILES.deepseek.defaultModel;
 const ANTHROPIC = VENDOR_PROFILES.anthropic.defaultModel;
@@ -51,7 +52,12 @@ afterEach(() => {
 
 const userFile = () => path.join(home, "config.json");
 const projectFile = () => path.join(workspace, ".omega", "chat.config.json");
-const read = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, "utf8"));
+/** A settings file without its schema version, which every new file starts with. */
+const read = (file: string): Record<string, unknown> => {
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  delete settings._configVersion;
+  return settings;
+};
 const write = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value));
 
 /** One start of a chat: `interactive` hands notices to the chat, a script gets them on stderr. */
@@ -95,13 +101,40 @@ describe("a saved model that is an ended Omega default", () => {
     write(userFile(), { chat: { backend: "deepseek", model: "deepseek-chat" }, theme: "dark" });
     expect((await start()).model).toBe(DEEPSEEK);
     expect(read(userFile())).toEqual({ chat: { backend: "deepseek" }, theme: "dark" });
-    // The provider named the last day: until then the model still works.
+    // Moonshot ended this one in May 2026.
     expect(
-      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-30T12:00:00Z")),
-    ).toEqual({ ended: false });
-    expect(
-      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-31T00:00:00Z")),
+      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-23T12:00:00Z")),
     ).toEqual({ ended: true });
+    // The provider named the last day: until then the model still works.
+    expect(oldDefaultModel("openai", "gpt-4o", new Date("2027-01-13T12:00:00Z"))).toEqual({
+      ended: false,
+    });
+    expect(oldDefaultModel("openai", "gpt-4o", new Date("2027-01-14T00:00:00Z"))).toEqual({
+      ended: true,
+    });
+  });
+
+  it("stays, without a word, when the requests go to a server of the person's own", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-14T00:00:00Z") });
+    try {
+      const own = { OPENAI_API_KEY: "test-key", OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
+      write(userFile(), { backend: "openai", model: "gpt-4o" });
+      env = { ...env, ...own };
+      for (const interactive of [false, true])
+        expect(await start([], interactive)).toEqual({ model: "gpt-4o", lines: [] });
+      expect(read(userFile())).toEqual({ backend: "openai", model: "gpt-4o" });
+      env = { ...env, OPENAI_BASE_URL: "https://api.openai.com/v1" };
+      expect((await start()).model).toBe("gpt-6.2-sol");
+      // A ChatGPT sign-in does not go to the address, unless a key is set beside it.
+      write(path.join(home, "connect.json"), { credentials: { openai: { authMode: "oauth" } } });
+      const saved = { backend: "openai", model: "gpt-5.6-terra" };
+      write(userFile(), saved);
+      const { OPENAI_API_KEY: _key, ...signedIn } = { ...env, ...own };
+      expect(loadChatConfig(workspace, signedIn).model).toBeUndefined();
+      expect(loadChatConfig(workspace, { ...env, ...own }).model).toBe("gpt-5.6-terra");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the settings alone when this start names a model", async () => {
@@ -129,6 +162,23 @@ describe("a saved model that is an ended Omega default", () => {
       `deepseek-chat has ended at ${VENDOR_PROFILES.deepseek.label}. To choose another: /model ${DEEPSEEK}`,
     ]);
     expect(read(projectFile()).model).toBe("deepseek-chat");
+  });
+
+  it("/model with a provider alone saves the provider, not the default it runs on", async () => {
+    for (const model of [VENDOR_PROFILES.openai.defaultModel, "gpt-4o"]) {
+      const action = startTuiModelSwitch(
+        { switchModel: async () => ({ ok: true, vendor: "openai", model, providerId: model }) },
+        "openai",
+        undefined,
+        { workspaceRoot: workspace },
+      );
+      expect(action.kind === "controller-switch" && (await action.result)).toMatchObject({
+        savedForProject: true,
+      });
+      expect(read(projectFile())).toEqual({ backend: "openai" });
+    }
+    setProjectChatModelChoice(workspace, "openai", "gpt-4o");
+    expect(read(projectFile())).toEqual({ backend: "openai", model: "gpt-4o" });
   });
 
   it("is never changed in a project file a person wrote", async () => {

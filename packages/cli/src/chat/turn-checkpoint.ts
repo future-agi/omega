@@ -3,20 +3,26 @@ import {
   type DurableRunStore,
   type MemoryRecord,
   type MemoryStore,
+  type TraceEvent,
   type Message,
   type ToolResult,
   type JsonObject,
   type JsonValue
 } from "@omega/core";
-import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { assertHeldSecretAdmission } from "../connect/known-secret-values.js";
 import { toToolResultRecord } from "./stream-records.js";
-import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
+import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js"; import { unfinishedTurnSteps } from "./unfinished-turn-steps.js";
+import { withAnswerCaveat } from "./answer-caveat.js";
+import { isForgottenTextRefusal } from "./forgotten-text.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
-import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { saveFailureReason } from "./save-failure.js";
+import { maskExternalText } from "../environment-variable-name.js";
+import { stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
 import {
   CHAT_FAILED_TURN_METADATA_KEY,
   CHAT_FAILED_TURN_PROTOCOL,
   CHAT_FAILED_TURN_VERSION,
+  failedTurnText,
   persistTranscript
 } from "./session-controls.js";
 
@@ -30,7 +36,7 @@ export interface InterruptedTurnCheckpointInput {
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
   readonly userContent: string;
-  readonly assistantContent: string; readonly userId?: string;
+  readonly assistantContent: string; readonly userId?: string; readonly toolCalls?: readonly ChatToolCallRecord[]; readonly toolResults?: readonly ToolResult[];
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
 }
@@ -52,6 +58,10 @@ export interface ChatFailedTurnRecord {
   readonly partialText: string;
   readonly error: string;
   readonly cause?: string;
+  /** The failure card the full-screen chat showed, so a resumed chat shows the same one. */
+  readonly card?: string;
+  /** What an independent check objected to, when the turn failed before a later check accepted the work. */
+  readonly objection?: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
@@ -65,6 +75,8 @@ export interface FailedTurnCheckpointInput {
   readonly assistantContent?: string;
   readonly error: unknown;
   readonly cause?: string;
+  /** The turn's trace, read for an independent check's objection that is still open. */
+  readonly traceEvents?: readonly TraceEvent[];
   readonly toolCalls?: readonly ChatToolCallRecord[];
   readonly toolResults?: readonly ToolResult[];
   readonly userId?: string;
@@ -84,6 +96,8 @@ export interface CompletedTurnCheckpointInput {
   readonly transcriptUserContent: string;
   readonly userInputForMemory: string;
   readonly assistantContent: string;
+  /** The line shown under the answer when an independent check did not confirm it. */
+  readonly caveat?: string | undefined;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
   readonly correction?: unknown;
@@ -97,6 +111,8 @@ export interface CompletedTurnCheckpointInput {
    * not written as a workspace project note. In a shared project such copies outrank the facts that answer them.
    */
   readonly skipQuestionOnlyWorkspaceMemory?: boolean;
+  /** Saves the turn in the transcript only: something was erased in it, and its text may repeat what. */
+  readonly skipWorkspaceMemory?: boolean;
 }
 
 export interface CompletedTurnCheckpointResult {
@@ -119,42 +135,58 @@ function hasReusableUserRow(history: readonly Message[], content: string): boole
   return last?.role === "user" && last.content === content;
 }
 
+interface TurnUserRow {
+  readonly reuseExistingUser?: boolean;
+  readonly userId?: string | undefined;
+}
+
+/** `/retry --replace` leaves the prompt as the last row when it takes the old answer away: that row is used again. */
+function appendUserRow(history: Message[], content: string, turn: TurnUserRow): void {
+  if (turn.reuseExistingUser === true && hasReusableUserRow(history, content)) return;
+  history.push(withChatTurnAuthor({ role: "user", content }, ownField(turn, "userId")));
+}
+
+/** The transcript to save when a turn starts: `history` with the turn's prompt as its last row, once. */
+export function transcriptWithUserRow(history: readonly Message[], content: string, turn: TurnUserRow): readonly Message[] {
+  const rows = [...history];
+  appendUserRow(rows, content, turn);
+  return rows;
+}
+
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
-  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
-  }
-  input.history.push({ role: "assistant", content: input.assistantContent });
+  appendUserRow(input.history, input.userContent, input);
+  // Stopped before any text: no answer row, as in the full-screen chat.
+  if (input.assistantContent.trim().length > 0) input.history.push({ role: "assistant", content: input.assistantContent });
+  input.history.push(...unfinishedTurnSteps(input.toolCalls ?? [], input.toolResults ?? []));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
-  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
-  }
-  input.history.push(failedTurnMessage(failedTurn));
+  appendUserRow(input.history, input.userContent, input);
+  input.history.push(failedTurnMessage(failedTurn), ...unfinishedTurnSteps(input.toolCalls ?? [], input.toolResults ?? []));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
 /** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
 export async function createFailedTurnRecord(
-  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">,
+  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults" | "traceEvents">,
 ): Promise<ChatFailedTurnRecord> {
   const failedTurn = await failedTurnRecord(input);
   return trimFailedTurnRecord(failedTurn);
 }
 
-/** Turn a failure record into the assistant message persisted in a chat transcript. */
+/**
+ * Turn a failure record into the assistant message persisted in a chat transcript. The error text stays in the record:
+ * the message goes back to a model on every later turn, possibly another provider's.
+ */
 export function failedTurnMessage(
   failedTurn: ChatFailedTurnRecord,
   options: { readonly includePartialText?: boolean } = {},
 ): Message {
-  const partial = options.includePartialText === false || failedTurn.partialText.length === 0
-    ? ""
-    : `\n\nPartial answer:\n${failedTurn.partialText}`;
   return {
     role: "assistant",
-    content: `Turn failed: ${failedTurn.error}${partial}`,
+    content: failedTurnText(failedTurn, options.includePartialText !== false),
     metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
   };
 }
@@ -169,11 +201,20 @@ const FAILED_TURN_CALL_MAX_KEYS = 64;
 const FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS = 8_000;
 const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
 
-async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
-  const secrets = await knownSecretValues().catch(() => [] as string[]);
-  const safe = (value: string, max: number): string => {
-    const screened = sanitizeExternalTerminalText(String(screenToolResultSecrets(value).value));
-    const serialized = stringifyRedacted(screened, secrets);
+/** The last check's objection, when no later check accepted the work. A check that could not run objected to nothing. */
+function openObjection(events: readonly TraceEvent[]): string | undefined {
+  const last = events.filter((event) => event.kind === "model.adversarial_verify.refuted" || event.kind === "model.adversarial_verify.accepted").at(-1);
+  if (last?.kind !== "model.adversarial_verify.refuted" || ownField(last.data, "unavailableCapability") !== undefined) return undefined;
+  const refutation = ownField(last.data, "refutation");
+  return typeof refutation === "string" && refutation.trim().length > 0 ? refutation : undefined;
+}
+
+async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults" | "traceEvents">): Promise<ChatFailedTurnRecord> {
+  const secrets = await valuesToMaskWhenSaving().catch(() => [] as string[]);
+  const names = hiddenInNames(secrets);
+  const safe = (value: string, max: number, isName = false): string => {
+    const screened = maskExternalText(value, { mayBeCut: true, isName, shapes: (known) => String(screenToolResultSecrets(known).value) });
+    const serialized = stringifyForSaving(screened, isName ? names : secrets);
     const redacted = (() => {
       try {
         const parsed: unknown = JSON.parse(serialized);
@@ -182,14 +223,15 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
         return screened;
       }
     })();
-    return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
+    return redacted.length <= max ? redacted : `${textStart(redacted, Math.max(0, max - 1))}…`;
   };
+  const objection = openObjection(ownField(input, "traceEvents") ?? []);
   const rawError = input.error instanceof Error ? input.error.message : String(input.error);
   const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
     ...result,
-    id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+    id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
     summary: safe(result.summary, FAILED_TURN_ERROR_MAX_CHARS),
     ...(result.error !== undefined ? { error: safe(result.error, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     ...(result.refusal !== undefined ? {
@@ -212,8 +254,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     const stdoutFile = typeof evidence?.stdoutFile === "string" ? safe(evidence.stdoutFile, 512) : undefined;
     const stderrFile = typeof evidence?.stderrFile === "string" ? safe(evidence.stderrFile, 512) : undefined;
     return [{
-      id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+      id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
       ...(stdout !== undefined ? { stdout } : {}),
       ...(stderr !== undefined ? { stderr } : {}),
       ...(typeof content.exitCode === "number" ? { exitCode: content.exitCode } : {}),
@@ -228,6 +270,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     partialText: safe(input.assistantContent ?? "", FAILED_TURN_TEXT_MAX_CHARS),
     error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
     ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    ...(objection !== undefined ? { objection: safe(objection, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
       const callArguments = ownField(call, "arguments");
       let argumentsValue: JsonObject | undefined;
@@ -242,8 +285,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
         }
       }
       return {
-        id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+        id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
         argumentKeys: call.argumentKeys.slice(0, FAILED_TURN_CALL_MAX_KEYS).map((key) => safe(key, FAILED_TURN_CALL_KEY_MAX_CHARS)),
         ...(call.argumentDigest !== undefined ? { argumentDigest: safe(call.argumentDigest, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
         ...(argumentsValue !== undefined ? { arguments: argumentsValue } : {})
@@ -284,15 +327,15 @@ function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecor
 }
 
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {
-  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")));
-  }
-  input.history.push({ role: "assistant", content: input.assistantContent });
+  appendUserRow(input.history, input.transcriptUserContent, input);
+  input.history.push(withAnswerCaveat({ role: "assistant", content: input.assistantContent }, ownField(input, "caveat")));
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
-  const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
+  const sessionLine = transcript.warning ?? transcript.notice;
+  const sessionFields = sessionLine !== undefined ? { sessionWarning: sessionLine } : {};
 
   if (
     input.correction !== undefined
+    || input.skipWorkspaceMemory === true
     || input.userId !== undefined
     || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
   ) {
@@ -308,7 +351,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
       workspaceId: input.projectId,
       // Keep the existing text/known-value pass, then sweep JSON-spelled private-key bodies from the
       // original input. Decode only the serializer's outer string so ordinary prose/JSON stays unchanged.
-      content: JSON.parse(stringifyRedacted(input.userInputForMemory, await knownSecretValues())) as string,
+      content: JSON.parse(stringifyForSaving(input.userInputForMemory, await valuesToMaskWhenSaving())) as string,
       tags: ["conversation", "project"],
       importance: 0.4,
       metadata: {
@@ -337,10 +380,11 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
     return { memoryRecorded: true, memorySkipped: false, record, ...sessionFields };
   } catch (error) {
+    if (isForgottenTextRefusal(error)) return { memoryRecorded: false, memorySkipped: true, ...sessionFields };
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
-    const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
-      ? "not saved to project memory: the project is busy"
-      : error instanceof Error && error.name === "MemoryFileReadOnlyError" ? "not saved to project memory: the memory file is only read" : error instanceof Error && error.name === "MemoryFileHeldError" ? "not saved to project memory: the memory file is held" : "not saved to project memory: write failed";
+    const reason = saveFailureReason(error);
+    const memoryWarning = `not saved to project memory: ${
+      code === "MEMORY_LOCK_TIMEOUT" && reason === "write failed" ? "the project is busy" : reason}`;
     return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }
@@ -423,3 +467,5 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 // ---- (creation-time turn author): appended so no line above moves ----
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
+import { hiddenInNames } from "../json-field-kinds.js";
+import { textStart } from "../society/text-start.js";

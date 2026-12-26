@@ -40,6 +40,7 @@ import {
 } from "./setup-wizard.js";
 import { CHAT_SETUP_FIRST_RUN_LOCAL_COMMANDS } from "./setup-command-paths.js";
 import type { ChatCommandIo } from "./types.js";
+import { isInteractiveChatIo } from "./terminal-io.js";
 import { writeOut } from "./utils.js";
 import { chatWelcome } from "./welcome-surface.js";
 
@@ -434,7 +435,7 @@ export function createHomeSlashCommand<Ctx>(
         return;
       }
       const receipt = buildChatHomeReceipt(input.getHome(), slashToken(line) || "/home", input.getLastWorkflowReceipt?.());
-      writeOut(input.io, formatChatHomeReceipt(receipt, parsed.json, resolveChatColor(input.io), input.surface ?? "line"));
+      writeOut(input.io, formatChatHomeReceipt(receipt, parsed.json, resolveChatColor(input.io), input.surface ?? "line", !isInteractiveChatIo(input.io)));
     }
   };
 }
@@ -609,12 +610,12 @@ function buildHomeReleaseV1PriorityPlan(sourceCommand: string): ChatHomeReleaseV
   };
 }
 
-export function formatChatHomeReceipt(receipt: ChatHomeReceipt, json: boolean, color = false, surface: ChatHomeSurface = "line"): string {
+export function formatChatHomeReceipt(receipt: ChatHomeReceipt, json: boolean, color = false, surface: ChatHomeSurface = "line", script = false): string {
   if (json) {
     return `${JSON.stringify({ home: receipt })}\n`;
   }
   if (receipt.session.providerId === "startup-remediation") {
-    return formatStartupRemediationHomeReceipt(receipt, color);
+    return formatStartupRemediationHomeReceipt(receipt, color, script);
   }
   if (surface === "tui") {
     return formatTuiChatHomeReceipt(receipt);
@@ -625,7 +626,7 @@ export function formatChatHomeReceipt(receipt: ChatHomeReceipt, json: boolean, c
     receipt.session.workspace,
     receipt.session.projectId,
     receipt.session.id,
-    { setupConfigured: receipt.session.setup === "configured", color, workflow: receipt.workflow }
+    { setupConfigured: receipt.session.setup === "configured", color, workflow: receipt.workflow, script }
   );
   const setupItem = receipt.readiness.items.find((item) => item.id === "setup");
   const contextItem = receipt.readiness.items.find((item) => item.id === "context");
@@ -718,14 +719,14 @@ function formatTuiChatHomeReceipt(receipt: ChatHomeReceipt): string {
   ].join("\n");
 }
 
-function formatStartupRemediationHomeReceipt(receipt: ChatHomeReceipt, color = false): string {
+function formatStartupRemediationHomeReceipt(receipt: ChatHomeReceipt, color = false, script = false): string {
   const welcome = chatWelcome(
     receipt.session.agentId,
     receipt.session.model,
     receipt.session.workspace,
     receipt.session.projectId,
     receipt.session.id,
-    { setupConfigured: receipt.session.setup === "configured", color, workflow: receipt.workflow }
+    { setupConfigured: receipt.session.setup === "configured", color, workflow: receipt.workflow, script }
   );
   const setupItem = receipt.readiness.items.find((item) => item.id === "setup");
   const releaseItem = receipt.readiness.items.find((item) => item.id === "release");

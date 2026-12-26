@@ -10,6 +10,7 @@
  * - `./themes.js`      — named theme presets → fully-resolved light/dark palettes + font pairings.
  * - `./normalize.js`   — repair any loose object into a valid, deterministic `SiteSpec`.
  * - `./prompt.js`      — the site-generation system/user prompts.
+ * - `./links.js`       — the name of every section and the target of every link, matched for the whole site.
  * - `./render.js`      — `renderSiteHtml(spec)` (pure, self-contained, responsive; hero/features/cta/gallery/text/footer).
  * - `./render-chrome.js` — the inline stylesheet, theme CSS variables, and the router/toggle runtime.
  * - `./content-id.js`  — `siteContentId(spec)` (content-addressed, verifiable identity).

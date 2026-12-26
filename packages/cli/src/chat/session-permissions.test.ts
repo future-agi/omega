@@ -14,6 +14,7 @@ const FIELDS: Readonly<Record<keyof ChatOperatorState, boolean>> = {
   extraWritableDirs: true,
   browserAutonomy: true,
   declinedWritePaths: false, // filled by the user's answers, not by a command
+  approvedToolCalls: false, // the same; `/approve clear` only ends them
   rawMode: false,
   verboseMode: false,
   fastMode: false,
@@ -129,14 +130,15 @@ describe("what a line does to the permissions", () => {
     }
     // A new command that sets a permission belongs in `permissionCommands` (session-permissions.ts):
     // only then does it cover the right messages when it is sent while the chat starts.
+    // One place each in chat-command.ts and live-controller.ts gives a chat that `/restart` opened its mode back.
     expect(found).toEqual({
-      "chat-command.ts": 7,
+      "chat-command.ts": 8,
       "chat/config.ts": 1,
       "chat/operator-state.ts": 1,
       "chat/safety-controls-surface.ts": 8,
       "chat/session-permissions.ts": 1,
       "chat/slash-command-composition.ts": 1,
-      "chat/tui/live-controller.ts": 10,
+      "chat/tui/live-controller.ts": 11,
       "chat/tui/startup-permissions.ts": 3,
     });
   });

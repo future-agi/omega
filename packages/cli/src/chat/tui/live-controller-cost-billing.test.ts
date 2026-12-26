@@ -27,6 +27,9 @@ import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const KEY = ["fixture", "tui", "billing", "key"].join("-");
 const OAUTH = ["fixture", "tui", "oauth", "value"].join("-");
@@ -354,7 +357,7 @@ describe("ruling 213 (f) — the live TUI: a session with priced and unpriced tu
     expect(cost.priced).toBe(true);
     expect(cost.usd).toBeCloseTo(first, 4);
     expect(cost.unpricedTurns, JSON.stringify(cost)).toBe(1);
-    expect(cost.reason).toBe("price unknown for this model");
+    expect(cost.reason).toBe("no list price known for claude-3-5-sonnet-20241022, your own models.json can set one");
     expect(text).toBe(`session: 200000 tok in · 4000 out · ~$${first.toFixed(4)} (1 turn unpriced)`);
     expect(c.messages.map((m) => m.text).join("\n")).not.toContain(KEY);
   }, 90_000);
@@ -378,6 +381,6 @@ describe("re-check L-1 — the TUI budget sentinel prices by the route, as /cost
     expect(card).toContain("102.0k tok");
     expect(card, card).not.toContain("$0.07");
     expect(card.split("\n")[0], card).not.toContain("$");
-    expect(card).toContain("--cost-budget-usd cannot count dollars for this route (price unknown for this model); only the token budget can warn on it (--token-budget).");
+    expect(card).toContain("--cost-budget-usd cannot count dollars for this route (no list price known for gemini-3.5-flash, your own models.json can set one); only the token budget can warn on it (--token-budget).");
   }, 90_000);
 });

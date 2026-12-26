@@ -118,6 +118,39 @@ interface RunReport {
 }
 
 describe("SURF-09 omega society run (s1-society-run)", () => {
+  it("with --json every refusal before the run is one JSON object on stdout, with the message on stderr and exit 2 as before", async () => {
+    for (const [flags, message] of [
+      [["--goal", "x"], /^no model to run on\./u],
+      [[], /^--goal <text> \(or --goal-file <path>\) is required$/u],
+      [["--goal", "x", "--route", "ring"], /^--route must be fixed, elastic or tree, not "ring"\.$/u],
+      [["--goal", "x", "--member-copies", "--max-concurrent-subtasks", "33"], /^--max-concurrent-subtasks needs a whole number from 2 to 32, not "33"\.$/u],
+      [["--goal", "x", "--sandbox", "vm"], /^--sandbox must be auto, local or docker, not "vm"\.$/u]
+    ] as const) {
+      const c = cap();
+      expect(await societyCommand(["run", ...flags, "--json"], c.io), flags.join(" ")).toBe(2);
+      const printed = JSON.parse(c.out()) as { deliverable: boolean; error: string };
+      expect(printed).toEqual({ deliverable: false, error: expect.stringMatching(message) as string });
+      expect(c.err()).toBe(`society run: ${printed.error}\n`);
+    }
+  });
+
+  it("a flag the run does not read, or one without its value, is one JSON object with --json too", async () => {
+    for (const [args, message] of [
+      [["--rolse", "x", "--json"], /^unknown option --rolse\./u],
+      [["--goal", "x", "--json", "--model"], /^--model needs a value\.$/u],
+      [["--goal", "x", "--json=1", "--json"], /^--json takes no value \(got --json=1\)\.$/u]
+    ] as const) {
+      const c = cap();
+      expect(await societyCommand(["run", ...args], c.io), args.join(" ")).toBe(2);
+      const printed = JSON.parse(c.out()) as { deliverable: boolean; error: string };
+      expect(printed).toEqual({ deliverable: false, error: expect.stringMatching(message) as string });
+      expect(c.err()).toBe(`omega society run: ${printed.error}\n`);
+      const text = cap();
+      expect(await societyCommand(["run", ...args.filter((arg) => arg !== "--json")], text.io)).toBe(2);
+      expect(text.out()).toBe("");
+    }
+  });
+
   it("is a subcommand: with no model in a fresh home it exits 2 and names --model", async () => {
     const c = cap();
     expect(await societyCommand(["run", "--goal", "x"], c.io)).toBe(2);

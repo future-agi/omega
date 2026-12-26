@@ -51,7 +51,8 @@ const OTHER_RULE: Readonly<Record<string, string>> = {
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "sdk-codegen.ts": "Text of a generated client, not a request.",
   "transcript-loaders.ts": "Reads public pages, sent without a key.",
-  "vertex-auth.ts": "The token exchange.",
+  "vertex-auth.ts":
+    "Picked once as the key of the token cache; the exchange goes through sameHostFetch.",
   "watsonx-chat.ts":
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "web-search-providers.ts":
@@ -92,5 +93,14 @@ describe("requests that may carry a key", () => {
     expect(copies.length).toBeGreaterThanOrEqual(5);
     const rule = readFileSync(`${packages}core/src/same-host-fetch.ts`, "utf8");
     for (const file of copies) expect(readFileSync(file, "utf8") === rule, file).toBe(true);
+  });
+
+  it("the managed client has the same copy of local-only mode's rule", () => {
+    const rule = (name: string) =>
+      readFileSync(
+        fileURLToPath(new URL(`../../${name}/src/local-only-rule.ts`, import.meta.url)),
+        "utf8",
+      );
+    expect(rule("managed-client")).toBe(rule("memory"));
   });
 });

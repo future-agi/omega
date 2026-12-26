@@ -55,7 +55,7 @@ export const MODELS_DEV_VENDOR_MAP: Partial<Record<ConnectVendor, string>> = {
   mistral: "mistral",
   qwen: "alibaba",
   moonshot: "moonshotai",
-  zai: "zhipuai",
+  zai: "zai",
   nvidia: "nvidia",
   together: "togetherai",
   fireworks: "fireworks-ai",

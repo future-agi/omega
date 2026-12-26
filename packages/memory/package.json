@@ -115,6 +115,10 @@
       "types": "./dist/multimodal/index.d.ts",
       "import": "./dist/multimodal/index.js"
     },
+    "./local-only": {
+      "types": "./dist/local-only.d.ts",
+      "import": "./dist/local-only.js"
+    },
     "./living": {
       "types": "./dist/living-exports.d.ts",
       "import": "./dist/living-exports.js"

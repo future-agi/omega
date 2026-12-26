@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { resolveWorkspaceId } from "./workspace-id.js";
 import path from "node:path";
 import { TextDecoder } from "node:util";
 import type { Worker } from "node:worker_threads";
@@ -141,7 +142,7 @@ export function chatTools(
     findFilesTimeoutMs,
     terminalApproval: { mode: "always", reason: "Destructive/irreversible commands are confirmed before they run (Phase 3C)." },
     fileWriteApproval: { mode: "always", reason: "Interactive edits are diff-reviewed before they land (X5)." },
-    fileDeleteApproval: { mode: "always", reason: "Deleting a file is irreversible; confirm before it happens." },
+    fileDeleteApproval: { mode: "always", reason: "Deleting a file takes it off the disk; confirm before it happens." },
     shellApproval: { mode: "always", reason: "Shell command lines are confirmed before they run." },
     editApproval: { mode: "always", reason: "Surgical edits are diff-reviewed before they land." },
     networkApproval: { mode: "on-risk", reason: "Fetching a URL contacts an external network service." },
@@ -165,7 +166,7 @@ export function chatTools(
       provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),
       termination: {
-        maxWallClockMs: 5 * 60_000,
+        // The total is OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else as long as the plan needs (30 minutes or more).
         perSubtaskMs: 3 * 60_000,
       },
     })
@@ -778,6 +779,8 @@ export interface ChatOperatingEnvironment {
   readonly answerFromRecalledEvidence?: boolean;
   /** A host's explicit policy wins over profile defaults and the answer opt-in; no untrusted prompt chooses these fields. */
   readonly memoryPolicy?: MemoryPolicy;
+  /** Configured `memoryPolicy` scopes and kinds, applied on top of the resolved recall profile. */
+  readonly memoryOverrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>;
   readonly cwd?: string;
   readonly platform?: string;
   readonly date?: string;
@@ -885,7 +888,8 @@ export function chatAgent(
   const memory = environment?.memoryPolicy ?? chatMemoryPolicy(
     environment?.memoryProfile ?? resolveChatMemoryProfile(process.env["OMEGA_CHAT_MEMORY_PROFILE"]),
     environment === undefined ? undefined : ownField(environment, "answerFromRecalledEvidence"),
-    environment?.userId
+    environment?.userId,
+    environment?.memoryOverrides
   );
   // One renderer for the chat prompt and for society members' prompts: capability guidance, the
   // not-in-memory wording when memory is on, the environment (coordination limited to tools the reader is
@@ -940,7 +944,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
   "- If an approach fails twice with the same symptom, diagnose root cause and pivot instead of repeating it."
 ].join("\n");
 
-  const instructions = surface.mode === "lean"
+  const instructions = surface.mode === "apex" ? [APEX_HEADLESS_ENGINEERING_INSTRUCTIONS, renderOperatingEnvironment({ ...(resolvedEnvironment.cwd !== undefined ? { cwd: resolvedEnvironment.cwd } : {}), ...(resolvedEnvironment.platform !== undefined ? { platform: resolvedEnvironment.platform } : {}) }), projectInstructions].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n") : surface.mode === "lean"
     ? [
         LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS,
         renderOperatingEnvironment({
@@ -965,7 +969,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
     memory,
     toolConcurrency: 4
   };
-  if ((surface.mode === "core" || surface.mode === "lean") && deferredToolNames.length > 0) {
+  if ((surface.mode === "core" || surface.mode === "lean" || surface.mode === "apex") && deferredToolNames.length > 0) {
     rememberMemberInstructionRenderer(instructions, (memberTools) => {
       const memberNames = new Set(memberTools.map((tool) => tool.name));
       return render(
@@ -1033,13 +1037,17 @@ export function resolveChatMemoryProfile(value: string | undefined): ChatMemoryP
 export function chatMemoryPolicy(
   profile: ChatMemoryProfile = "off",
   answerFromRecalledEvidence?: boolean,
-  userId?: string
+  userId?: string,
+  overrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>
 ): MemoryPolicy {
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
     enabled: true,
     // session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
-    scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    scopes: overrides?.scopes !== undefined
+      ? [...overrides.scopes]
+      : userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    ...(overrides?.kinds !== undefined ? { kinds: [...overrides.kinds] } : {}),
     topK: conversation ? 10 : 8,
     ...(conversation ? { contextBudget: 2048 } : {}),
     ...(conversation || answerFromRecalledEvidence !== undefined ? {
@@ -1060,31 +1068,36 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(
-  args: readonly string[],
-  workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  const override = valueAfter(args, "--memory-store");
-  if (override !== undefined) {
-    return path.resolve(workspaceRoot, override);
-  }
-  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
+export { resolveMemoryStorePath } from "./memory-store-path.js";
+
+// The id of the folder itself is in workspace-id.ts.
+
+/** The project id of a chat that starts, or of sessions that are saved: the folder's id is written to `.omega/workspace-id`. */
+export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
+  return projectIdOf(args, workspaceRoot, true);
 }
 
-export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
+/** The same id for a command that only looks something up, and for an incognito chat: nothing is written. */
+export function readProjectId(args: readonly string[], workspaceRoot: string): string {
+  return projectIdOf(args, workspaceRoot, false);
+}
+
+function projectIdOf(args: readonly string[], workspaceRoot: string, save: boolean): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
-  if (override !== undefined && override.length > 0) {
-    return override;
-  }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
-  // Workspace-local stores are already isolated by directory and historically used the basename.
+  // Workspace-local stores are already isolated by directory. Persisting the historical basename
+  // beside those stores means a rename keeps the same project identity instead of stranding sessions.
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
+  if (override !== undefined && override.length > 0) {
+    // The folder's own id is saved first: sessions of another project would hide an earlier name of the folder.
+    if (save && !sharedStore) resolveWorkspaceId(resolvedRoot, base, true);
+    return override;
+  }
   if (!sharedStore) {
-    return base;
+    return resolveWorkspaceId(resolvedRoot, base, save);
   }
   const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
@@ -1095,3 +1108,16 @@ export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;
 }
+
+const APEX_HEADLESS_ENGINEERING_INSTRUCTIONS = [
+  "You are Omega, an autonomous software and systems engineering agent working in a terminal. No one will answer questions: work until the task is fully done, verify every requirement, then reply with a short summary.",
+  "",
+  "Tools: shell, file_read, edit_file, file_write, grep, find_files, file_list.",
+  "- Turn 1 epistemic recon: batch independent read-only calls in parallel (find_files, grep, file_read) to inspect workspace layout, specs, configs, and existing tests before making edits.",
+  "- shell: runs in a fresh shell in the working directory (300s default timeout; pass larger timeoutMs for long builds/tests). Run tests and builds in the foreground. Only servers/daemons go in the background: nohup CMD > /tmp/NAME.log 2>&1 & (they keep running after you finish).",
+  "- file_read: view a file (or image when vision is supported). Read whole relevant sections rather than many tiny slices or cat/head/sed.",
+  "- edit_file: exact/fuzzy replacements in one file; batch all edits to one file in a single call.",
+  "- file_write: create or overwrite a file.",
+  "",
+  "Use the facts the task and its files give you (paths, versions, schemas, tolerances, data) over assumptions. If an approach fails twice with the same symptom, diagnose the root cause and pivot instead of repeating it. Before you finish, reread the task and verify every stated requirement with a concrete check.",
+].join("\n");

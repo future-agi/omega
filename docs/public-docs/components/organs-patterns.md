@@ -108,7 +108,7 @@ export function createDesk(options: {
 
 export async function main(
   memory: MemoryStore = new InMemoryMemoryStore(),
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   await memory.put({
     scope: "workspace",
@@ -207,7 +207,7 @@ export interface Evidence {
   readonly turnsWithoutProgress: number;
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lead = { name: "Lead", instructions: "Plan the next migration step.", model };
   const turn = withBodyCycle(
     (task: string, _evidence: Evidence) => runAgent(lead, task),
@@ -266,7 +266,7 @@ A team can also learn together. One agent's mistake goes into a shared ledger th
 
 <!-- include: examples/docs/components/organs/team-learning.ts#L21-L58 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const ledger = createCollectiveKnowledgeLedger({ // (1)
     evidenceGate: (lesson) => ({ endorse: lesson.provenance.sourceExperience.startsWith("case-") }),
     biasGuard: createBiasGuard()

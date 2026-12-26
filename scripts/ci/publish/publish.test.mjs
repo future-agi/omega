@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { FILES as DEFAULT_MODEL_FILES, RECORD as DEFAULT_MODEL_RECORD } from "../../release/default-models.mjs";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { changeset, commit, demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { jobsOf, parseWorkflow } from "../workflow-policy/load.mjs";
@@ -109,6 +110,42 @@ test("the guard run on a push to main publishes the planned version, never the n
   assert.equal(breaking.status, 1, breaking.stderr);
   assert.match(breaking.stderr, /refused: the release plan fails: a Breaking entry would ship in 1\.1\.0/);
   assert.equal(breaking.outputs.should_release, undefined);
+});
+
+test("the guard refuses a release whose default model has ended, before a tag is reserved, unless that is accepted", (t) => {
+  const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
+  const record = (accepted) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date: "2026-01-01", source: "a test" } }, accepted });
+  const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record({}) });
+  t.after(repo.cleanup);
+  const guard = () => spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "", "--registries", ""], {
+    cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: SHA, GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false" } });
+  const ended = /refused: the default model openai:text-embedding-3-small ended on 2026-01-01/;
+  const refused = guard();
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, ended);
+  writeFiles(repo.dir, { [DEFAULT_MODEL_RECORD]: record({ "openai:text-embedding-3-small": { until: "2999-01-01", reason: "a test" } }) });
+  assert.doesNotMatch(guard().stderr, ended);
+});
+
+test("a dispatch judges the default models by the day of its tagged commit, and only warns about what changed since", (t) => {
+  const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
+  const record = (date) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date, source: "a test" }, "openai:whisper-1": { date: "2026-03-31", source: "a test" } }, accepted: {} });
+  const run = (date) => {
+    const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record(date) });
+    t.after(repo.cleanup);
+    const git = (...args) => spawnSync("git", args, { cwd: repo.dir, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: "2026-01-02T12:00:00Z" } });
+    git("-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--amend", "--no-edit", "--quiet");
+    git("tag", "v1.2.3");
+    return spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.2.3", "--registries", "npm"], {
+      cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/tags/v1.2.3", GITHUB_SHA: git("rev-parse", "HEAD").stdout.trim(), GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false" } });
+  };
+  const later = run("2026-03-31"); // 88 days after the tagged commit, and in the past by now
+  assert.doesNotMatch(later.stderr, /refused: the default model openai:text-embedding-3-small/);
+  assert.match(later.stdout, /::warning::the default model openai:text-embedding-3-small ended on 2026-03-31/);
+  const sooner = run("2026-01-31");
+  assert.match(sooner.stderr, /refused: the default model openai:text-embedding-3-small ends on 2026-01-31, in 29 days/);
+  assert.match(sooner.stdout, /::warning::the default model openai:whisper-1 ended on 2026-03-31/);
+  assert.doesNotMatch(sooner.stdout, /text-embedding-3-small/);
 });
 
 test("publish.yml reserves the release tag before any publish job can run", () => {

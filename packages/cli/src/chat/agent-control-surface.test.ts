@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { AGENT_CONTROL_PROTOCOL } from "./status-formatters.js";
-import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { READY_MADE_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const SUBAGENTS: readonly ChatSubAgentDescriptor[] = [
@@ -39,7 +39,7 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 function createHarness(
   globalJson = false,
   workflowReceipt?: ChatWorkflowTurnReceipt,
-  options: { readonly workspaceRoot?: string; readonly confirm?: NonNullable<import("./types.js").ChatCommandIo["confirm"]> } = {}
+  options: { readonly subagents?: ChatSubAgentDescriptor[]; readonly workspaceRoot?: string; readonly confirm?: NonNullable<import("./types.js").ChatCommandIo["confirm"]> } = {}
 ) {
   const out = capture();
   const state = createDefaultChatOperatorState();
@@ -50,7 +50,7 @@ function createHarness(
     currentAgentId: "interactive-agent",
     model: "fixture-model",
     state,
-    subagents: [...SUBAGENTS],
+    subagents: options.subagents ?? [...SUBAGENTS],
     ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
     ...(workflowReceipt !== undefined ? { getLastWorkflowReceipt: () => workflowReceipt } : {})
   });
@@ -79,8 +79,8 @@ describe("agent control slash command", () => {
 
     expect(h.state.activeAgent).toBe("researcher");
     expect(h.out.text()).toContain("agent:");
-    expect(h.out.text()).toContain("preferred  researcher");
-    expect(h.out.text()).toContain("researcher read-only");
+    expect(h.out.text()).toContain("preferred       researcher");
+    expect(h.out.text()).toContain("researcher      read-only");
 
     const json = createHarness();
     json.state.activeAgent = "coder";
@@ -121,7 +121,7 @@ describe("agent control slash command", () => {
     const human = createHarness(false, receipt);
     human.run("/agent");
     human.run("/agent coder");
-    expect(human.out.text()).toContain("workflow   needs setup: next action Inspect /agent --json before claiming preferred lane readiness.");
+    expect(human.out.text()).toContain("workflow        needs setup: next action Inspect /agent --json before claiming preferred lane readiness.");
     expect(human.out.text()).toContain("workflow: needs setup: next action Inspect /agent --json before claiming preferred lane readiness.");
   });
 
@@ -195,6 +195,37 @@ describe("agent control slash command", () => {
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
+  });
+
+  it("the user's own new role takes the place of the ready-made role with its id", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-agent-role-"));
+    try {
+      const subagents = [...SUBAGENTS, ...READY_MADE_SUBAGENTS];
+      const h = createHarness(false, undefined, { subagents, workspaceRoot, confirm: async () => true });
+
+      await h.run("/agent new tutor");
+
+      expect(h.state.activeAgent).toBe("tutor");
+      expect(subagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
+      expect(subagents[2]).toMatchObject({ source: "workspace", instructions: "tutor" });
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("lists every role in columns that fit 80 characters", async () => {
+    const h = createHarness(false, undefined, { subagents: [...SUBAGENTS, ...READY_MADE_SUBAGENTS] });
+
+    await h.run("/agent");
+
+    const lines = h.out.text().split("\n");
+    expect(lines).toEqual(expect.arrayContaining([
+      "    main            omega-chat · fixture-model",
+      "    researcher      read-only Researcher",
+      "    writer          all       Writer",
+      "    design-reviewer read-only UI reviewer"
+    ]));
+    expect(lines.filter((line) => line.length > 80)).toEqual([]);
   });
 
   it("does not create a role without confirmation", async () => {

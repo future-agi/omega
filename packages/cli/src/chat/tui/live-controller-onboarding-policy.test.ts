@@ -59,6 +59,15 @@ async function runningSession(policy: string) {
           defaultModel: DEFAULT_MODEL,
           models: [DEFAULT_MODEL, RUNNING_MODEL],
         },
+        {
+          id: "desk",
+          label: "Corp",
+          kind: "openai-compatible",
+          baseUrl: "https://corp.test/v1",
+          apiKeyEnv: "CORP_KEY",
+          defaultModel: RUNNING_MODEL,
+          models: [RUNNING_MODEL],
+        },
       ],
     }),
   );
@@ -102,7 +111,8 @@ async function runningSession(policy: string) {
     onExit: () => {},
   };
   const controller = createLiveTuiController({
-    args: ["--backend", "corp", "--model", RUNNING_MODEL, "--no-society-auto", "--lean"],
+    // Setup keeps a model that `--model` names for the provider it sets up, so the chat runs on another one.
+    args: ["--backend", "desk", "--model", RUNNING_MODEL, "--no-society-auto", "--lean"],
     workspaceRoot,
     io: {
       memory: new InMemoryMemoryStore(),
@@ -186,6 +196,18 @@ describe("provider setup in the TUI applies the managed model policy", () => {
     60_000,
   );
 
+  it("refuses the model quick setup named when only the provider's default is allowed", async () => {
+    const denied = "corp-other";
+    const session = await runningSession(JSON.stringify({ models: { denylist: [denied] } }));
+    const before = session.savedConfig();
+    expect(await session.controller.completeOnboarding?.("corp", denied)).toEqual({
+      ok: false,
+      reason: `Model "${denied}" is blocked by managed policy (models.denylist).`,
+    });
+    expect(session.savedConfig()).toBe(before);
+    expect(await session.send()).toEqual([RUNNING_MODEL]);
+  }, 60_000);
+
   it.each(["corp", "ollama"])(
     "refuses %s when the managed settings file cannot be read",
     async (vendor) => {
@@ -194,7 +216,9 @@ describe("provider setup in the TUI applies the managed model policy", () => {
       session.setPolicy("{ not json");
       expect(await session.controller.completeOnboarding?.(vendor)).toEqual({
         ok: false,
-        reason: "Provider setup is blocked because managed settings failed closed.",
+        reason: expect.stringMatching(
+          /^Provider setup is blocked because managed settings failed closed\. Failed to load managed settings at ".+": .+\.$/u,
+        ),
       });
       expect(session.savedConfig()).toBe(before);
       expect(await session.send()).toEqual([RUNNING_MODEL]);

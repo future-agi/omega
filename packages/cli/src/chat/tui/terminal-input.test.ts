@@ -192,16 +192,28 @@ describe("submit disambiguation — Enter behaves the same typed or coalesced", 
     expect(drive(["hello"])).toEqual([{ kind: "raw" }]);
   });
 
+  it("every Enter counts once the terminal is known to mark its pastes, and a marked paste stays one", () => {
+    let known = true;
+    const decoder = createPasteDecoder({ known: () => known, forget: () => { known = false; } });
+    expect(decoder.push("/help\rzwei\nLinien 你好\r\nrest")).toEqual([
+      { kind: "text", text: "/help" }, { kind: "submit" }, { kind: "paste", text: "zwei\nLinien 你好" }, { kind: "submit" }, { kind: "text", text: "rest" },
+    ]);
+    expect(decoder.push("[200~!one\rtwo\r[201~")).toEqual([{ kind: "paste", text: "!one\ntwo\n" }]);
+    decoder.push("[200~cut");
+    decoder.flush(); // the end marker did not come: what follows may still be that paste
+    expect(decoder.push("a\rb\r")).toEqual([{ kind: "paste", text: "a\nb\n", unmarked: true }]);
+  });
+
   it("an unbracketed MULTI-line chunk is a paste, not a submit", () => {
     expect(drive(["line one\nline two"])).toEqual([
-      { kind: "paste", text: "line one\nline two" }
+      { kind: "paste", text: "line one\nline two", unmarked: true }
     ]);
   });
 
   it("an unbracketed multi-line chunk ending in a break is still a paste", () => {
     const events = drive(["line one\nline two\n"]);
     expect(events.some((e) => e.kind === "submit")).toBe(false);
-    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n" }]);
+    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n", unmarked: true }]);
   });
 
   it("control chords are never reinterpreted", () => {
@@ -432,5 +444,41 @@ describe("X12 — a late answer to the background query never reaches a key hand
     const filter = createTerminalReplyFilter({ now: () => t });
     t = 1_000 + TERMINAL_REPLY_WINDOW_MS - 1;
     expect(filter.filter(`${ESC}]`)).toBeUndefined();
+  });
+});
+
+describe("the terminal's answer to a question for its name never reaches a key handler", () => {
+  const ESC = "\u001b";
+  function deliver(events: readonly string[], expected = true): { readonly keys: string[]; readonly names: string[] } {
+    const names: string[] = [];
+    let open = expected;
+    const filter = createTerminalReplyFilter({ nameReply: { expected: () => open, answered: (name) => { names.push(name); open = false; } } });
+    return { keys: events.map((event) => filter.filter(event)).filter((kept): kept is string => kept !== undefined), names };
+  }
+
+  it.each([
+    ["the way Ink splits it", [`${ESC}P`, ">|kitty(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its text in two reads", [`${ESC}P`, ">|kitty", "(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its first ESC read alone", ["P>|kitty(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its last ESC read alone", [`${ESC}P`, ">|kitty(0.43.1)", ESC, "\\", "h", "i"]],
+    ["ended by an 8-bit terminator", [`${ESC}P`, ">|kitty(0.43.1)\u009chi"]]
+  ])("takes it out %s", (_name, events) => {
+    const { keys, names } = deliver(events);
+    expect(names).toEqual(["kitty(0.43.1)"]);
+    expect(keys.join("")).toBe("hi");
+  });
+
+  it("takes an answer that comes after typing, and only one", () => {
+    const answer = [`${ESC}P`, ">|ghostty 1.4.0", `${ESC}\\`];
+    expect(deliver(["a", ...answer, "b", "P>|x"])).toEqual({ keys: ["a", "b", "P>|x"], names: ["ghostty 1.4.0"] });
+  });
+
+  it("delivers the same keys as before when nobody asked", () => {
+    const typed = [`${ESC}P`, ">|kitty(0.43.1)", "P>|x"];
+    expect(deliver(typed, false)).toEqual({ keys: typed, names: [] });
+  });
+
+  it("delivers Alt+Shift+P and what is typed after it", () => {
+    expect(deliver([`${ESC}P`, "a", "b"])).toEqual({ keys: ["a", "b"], names: [] });
   });
 });

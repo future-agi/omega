@@ -6,7 +6,7 @@ export async function main() {
   const router = modelRouter({
     id: "support-model", // (1)
     providers: [
-      createProviderFromModel("openai:gpt-4o-mini"), // (2)
+      createProviderFromModel("openai:gpt-6-luna"), // (2)
       createProviderFromModel("anthropic:claude-sonnet-4-6")
     ]
   });

@@ -14,7 +14,7 @@
 import path from "node:path";
 import type { ScanFs } from "./scan-fs.js";
 import { nodeScanFs } from "./scan-fs.js";
-import { normalizeMcpServerMap } from "./mcp-normalize.js";
+import { normalizeMcpServerMap, type McpReferenceContext } from "./mcp-normalize.js";
 import { readInstructionFile, readJsonFile } from "./read-helpers.js";
 import type { AgentImportables, ImportedInstruction, ImportedMcpServer } from "./types.js";
 
@@ -22,6 +22,9 @@ export interface CursorReadOptions {
   /** The home directory to resolve `~/.cursor` and `~/.cursorrules` under. */
   readonly home: string;
   readonly fs?: ScanFs;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** What `${workspaceFolder}` stands for. */
+  readonly workspaceRoot?: string;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -31,9 +34,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 /** Read `mcpServers` from `~/.cursor/mcp.json`. */
-export function readCursorMcpServers(fs: ScanFs, home: string): ImportedMcpServer[] {
-  const doc = asRecord(readJsonFile(fs, path.join(home, ".cursor", "mcp.json")));
-  return doc === undefined ? [] : normalizeMcpServerMap(doc.mcpServers);
+export function readCursorMcpServers(fs: ScanFs, home: string, context?: McpReferenceContext, warnings: string[] = []): ImportedMcpServer[] {
+  const doc = asRecord(readJsonFile(fs, path.join(home, ".cursor", "mcp.json"), warnings));
+  return doc === undefined ? [] : normalizeMcpServerMap(doc.mcpServers, context);
 }
 
 /** Read `~/.cursorrules` plus any `~/.cursor/rules/*.md(c)` as normalized instruction blocks. */
@@ -65,7 +68,9 @@ export function readCursorImportables(options: CursorReadOptions): AgentImportab
   const home = options.home;
   const configDir = path.join(home, ".cursor");
   const installed = fs.isDirectory(configDir) || fs.isNonEmptyFile(path.join(home, ".cursorrules"));
-  const mcpServers = readCursorMcpServers(fs, home);
+  const warnings: string[] = [];
+  const context = options.env === undefined ? undefined : { env: options.env, home, ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}) };
+  const mcpServers = readCursorMcpServers(fs, home, context, warnings);
   const instructions = readCursorInstructions(fs, home);
   return {
     id: "cursor",
@@ -77,6 +82,6 @@ export function readCursorImportables(options: CursorReadOptions): AgentImportab
     mcpServers,
     instructions,
     subagents: 0,
-    warnings: []
+    warnings
   };
 }

@@ -1,5 +1,6 @@
 import type { JsonObject, MemoryRecord, RunOutput, ToolResult } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { LocalOnlyError } from "@omega/core";
 import { renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./turn-output.js";
 import type { ChatLearnedRecord, ChatSentinelRecord, ChatToolCallRecord } from "./types.js";
 import type { ChatInitiator } from "./run-initiator.js";
@@ -104,7 +105,7 @@ describe("successful turn output", () => {
       expect(JSON.parse(out.text()).outputTruncation).toEqual(outputTruncation);
       expect(JSON.parse(out.text()).content).toBe("cut answer");
     } else {
-      expect(out.text()).toContain("truncated: output limit");
+      expect(out.text()).toContain("truncated: output limit\nThis answer is not complete.");
     }
   });
   it("emits the JSON turn record shape without human cards", () => {
@@ -303,6 +304,17 @@ describe("successful turn output", () => {
 });
 
 describe("failed turn output", () => {
+  it("shows the whole text of a local-only refusal, which names the way out", () => {
+    const failed = (error: unknown): string => {
+      const out = capture();
+      renderFailedTurnOutput({ io: { stdout: out.stdout }, json: false, turn: 1, line: "hello", message: String(error), error });
+      return out.text().replace(/\s+/gu, " ");
+    };
+    const refusal = new LocalOnlyError("Local-only mode cannot use the proxy in HTTP_PROXY; add 127.0.0.1 to NO_PROXY.");
+    expect(failed(refusal)).toContain(refusal.message);
+    expect(failed(refusal)).not.toContain("Details withheld.");
+    expect(failed(new Error(refusal.message))).toContain("Details withheld.");
+  });
   it("leads human failures with one existing recovery preview action", () => {
     const out = capture();
 
@@ -324,6 +336,32 @@ describe("failed turn output", () => {
     expect(text).not.toContain("queue:");
     expect(text).not.toContain("interrupted:");
     expect(text).not.toContain("safety:");
+  });
+
+  it("a refused sign-in or key says so and leads to signing in, not to a retry", () => {
+    const out = capture();
+    renderFailedTurnOutput({
+      io: { stdout: out.stdout, isTty: true }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4,
+      message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
+    });
+    const text = out.text();
+    expect(text).toContain("  Turn failed. The provider refused your sign-in or key.\n  /login shows how to sign in again.");
+    expect(text.replace(/\s+/gu, " ")).toContain("Then `omega chat --continue` picks this session up.");
+    expect(text).not.toContain("/retry");
+    expect(text).not.toContain("sk-fake");
+  });
+
+  it("does not promise --continue for a chat that is not saved", () => {
+    for (const isTty of [true, false]) {
+      const [out, err] = [capture(), capture()];
+      renderFailedTurnOutput({
+        io: { stdout: out.stdout, stderr: err.stdout, isTty }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4, unsaved: true,
+        message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
+      });
+      const text = (isTty ? out : err).text();
+      expect(text).toContain("This chat is not saved");
+      expect(text).not.toContain("--continue");
+    }
   });
 
   it("withholds multiline provider errors in human failures", () => {

@@ -1,5 +1,5 @@
 import { regExpMatch } from "../own-fields.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { cleanExternalText } from "./external-text.js";
 
 /**
  * At export/display sinks, withhold the whole field if credential rules added a marker:
@@ -7,7 +7,7 @@ import { redactSensitiveText } from "./local-diagnostics.js";
  * Existing markers alone do not trigger withholding; home-path-only rewrites stay intact.
  */
 export function withholdRedactedText(text: string): string {
-  const redacted = redactSensitiveText(text);
+  const redacted = cleanExternalText(text);
   return redactionMarkerCount(redacted) > redactionMarkerCount(text) ? "[redacted]" : redacted;
 }
 

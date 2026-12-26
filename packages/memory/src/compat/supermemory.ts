@@ -5,19 +5,20 @@
  *   - `add({ content, containerTag, customId?, metadata? })`
  *   - `search({ q, containerTag?, containerTags?, limit?, threshold? })`
  *   - `profile({ containerTag, q?, limit? })` -> `{ profile: { static, dynamic }, searchResults }`
- *   - `forget({ id, containerTag })` / `forgetAll({ containerTag })` -> cryptographic erasure (`redactContent: true`)
+ *   - `forget({ id, containerTag })` / `forgetAll({ containerTag })` -> erase the memory and its text in the change history
  *
  * Security & Governance upgrades over raw Supermemory:
  *   - Maps every `containerTag` cleanly onto strict Omega 5-ID tenant bindings (`orgId` + `workspaceId` / `ownerId`)
  *     with fail-closed isolation (zero cross-container leakage!).
  *   - Mandatory write-path secret/credential redaction (`scanSecretsAndPii` + `redactFindings`).
- *   - Full cryptographic erasure with tombstones (`redactContent: true`).
+ *   - `forget` answers `erased: true` only when the record and its text in the change history are confirmed gone.
  */
 
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
 import { redactJsonValue, redactLivingText, resolveLivingTenant, type LivingTenantBinding } from "../living/action-ledger.js";
 import { buildLivingProfile } from "../living/living-brief.js";
 import { supersededMemoryIds } from "../memory-supersession.js";
+import { CRYPTOGRAPHIC_ERASURE, eraseOwnedMemories, unfinishedErasures, type MemoryErasureUnfinished, type OwnedMemoryErasure } from "../memory-owned-erasure.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { JsonObject, MemoryKind, MemoryRecord, MemoryRetrievalPolicy } from "../types.js";
@@ -114,10 +115,19 @@ export interface SupermemoryForgetInput {
 
 /** Response from `SupermemoryCompat.forget()` / `forgetAll()`. */
 export interface SupermemoryForgetResult {
+  /** `true` when memories were erased and none was left unfinished: record and change history are both confirmed. */
   readonly erased: boolean;
+  /** How many memories were erased, each with its text in the change history. */
   readonly erasedCount: number;
   readonly containerTag: string;
-  readonly cryptographicErasure: true;
+  /** Always `false`: an erase removes the text and destroys no key. Read `erased` and `verified`. */
+  readonly cryptographicErasure: boolean;
+  /** `erased`, and no remote copy and no other memory of the container is known to hold the text. */
+  readonly verified?: boolean;
+  /** Why `verified` is `false` although memories were found: the first reason, with no text of a memory. */
+  readonly reason?: string;
+  /** The memories whose erase was not confirmed, one by one. Absent when there are none. */
+  readonly unfinished?: readonly MemoryErasureUnfinished[];
 }
 
 /** Validate and normalize a Supermemory `containerTag` (fail-closed). */
@@ -334,57 +344,36 @@ export class SupermemoryCompat {
     };
   }
 
-  /** Cryptographically erase one memory by ID strictly within `containerTag` (refuses cross-container deletes). */
+  /**
+   * Erase one memory by ID strictly within `containerTag`, with its text in the change history. An unknown id and another
+   * container's read the same: `erased: false`.
+   */
   async forget(input: SupermemoryForgetInput): Promise<SupermemoryForgetResult> {
     const containerTag = normalizeContainerTag(input.containerTag);
     if (typeof input.id !== "string" || input.id.trim().length === 0) {
       throw new TypeError("Supermemory forget() requires a non-empty record id.");
     }
-    const tenant = this.tenantFor(containerTag);
-    const resolved = resolveLivingTenant(tenant);
-    const scoped = createTenantScopedMemoryStore(this.store, resolved.identity);
-    // Verify record belongs to this containerTag before cryptographic erasure
-    const owned = (await scoped.list()).some((r) => r.id === input.id);
-    if (!owned) {
-      return {
-        erased: false,
-        erasedCount: 0,
-        containerTag,
-        cryptographicErasure: true
-      };
-    }
-    const deleted = await this.store.delete(input.id, {
-      identity: resolved.identity,
-      redactContent: true
-    });
-    return {
-      erased: deleted,
-      erasedCount: deleted ? 1 : 0,
-      containerTag,
-      cryptographicErasure: true
-    };
+    const { identity } = resolveLivingTenant(this.tenantFor(containerTag));
+    return forgetResult(containerTag, await eraseOwnedMemories(this.store, identity, [input.id]));
   }
 
-  /** Cryptographically erase ALL memories strictly within `containerTag`. */
+  /** Erase ALL memories strictly within `containerTag`, with their text in the change history. */
   async forgetAll(input: { readonly containerTag: string }): Promise<SupermemoryForgetResult> {
     const containerTag = normalizeContainerTag(input.containerTag);
-    const tenant = this.tenantFor(containerTag);
-    const resolved = resolveLivingTenant(tenant);
-    const scoped = createTenantScopedMemoryStore(this.store, resolved.identity);
-    const records = await scoped.list();
-    let erasedCount = 0;
-    for (const rec of records) {
-      const ok = await this.store.delete(rec.id, {
-        identity: resolved.identity,
-        redactContent: true
-      });
-      if (ok) erasedCount += 1;
-    }
-    return {
-      erased: erasedCount > 0,
-      erasedCount,
-      containerTag,
-      cryptographicErasure: true
-    };
+    const { identity } = resolveLivingTenant(this.tenantFor(containerTag));
+    return forgetResult(containerTag, await eraseOwnedMemories(this.store, identity, () => true));
   }
+}
+
+function forgetResult(containerTag: string, erasures: readonly OwnedMemoryErasure[]): SupermemoryForgetResult {
+  const unfinished = unfinishedErasures(erasures), reason = erasures.find((entry) => !entry.verified)?.reason;
+  return {
+    erased: erasures.length > 0 && unfinished.length === 0,
+    erasedCount: erasures.length - unfinished.length,
+    containerTag,
+    cryptographicErasure: CRYPTOGRAPHIC_ERASURE,
+    verified: erasures.length > 0 && erasures.every((entry) => entry.verified),
+    ...(reason !== undefined ? { reason } : {}),
+    ...(unfinished.length > 0 ? { unfinished } : {})
+  };
 }

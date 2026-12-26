@@ -9,22 +9,23 @@
  * - A global npm install (`<prefix>/lib/node_modules/<package>`): `npm i -g --prefix <prefix> <package>@latest`.
  * - A copy in a project's node_modules belongs to that project: omega prints the npm command and runs nothing.
  *
- * npm never works on the installed copy: it installs into a staging directory beside it, and the new copy takes the
- * old one's place only once it starts and its chat loads (staged-install.ts). Before anything runs, the disk must have
+ * npm never works on the installed copy: it installs into a staging directory beside it, and the new copy is used only
+ * once it starts and its chat loads (staged-install.ts). Before anything runs, the disk must have
  * room for it. A Homebrew upgrade gets the same space check, and is not called done until the new keg's chat loads.
  *
  * Each command is printed before it runs, and its output streams to the terminal. The result names the old version
  * and the new one, which the new install's `omega --version` reports. omega never runs sudo: when the user cannot
  * write the prefix, it prints the command and stops.
  *
- * The chat-launch refresh (`omega update --check --background`) starts only in an interactive terminal outside CI
- * (update-command.ts, maybeShowUpdateNotice). It reads the tap formula or the registry at most once a day. For a
- * global npm install it then updates in the background: it waits for the omega session that started it to exit
- * (the replaced package is deleted, and that session still loads its chunks), takes the auto-update lock, checks
- * again that the update is still wanted, runs npm with its output in `~/.omega/auto-update.log`, and leaves a
- * notice for the next launch. When it does not update, the last line of that file says why. While any other omega process runs from the same install (a second chat, `omega
- * serve`, a foreground `omega update`), it replaces nothing and the notice stays. `omega update` in the foreground
- * takes the same lock and runs with no time limit.
+ * The daily check (`omega update --check --background`) starts only in an interactive terminal outside CI
+ * (update-command.ts, startUpdateCheck), at launch and while a chat stays open. It reads the tap formula or the registry
+ * at most once a day for each omega home: the first process to take the day under the update lock asks, the others stop.
+ * For a global npm install it then downloads and tests the new version while windows stay open, and lets new starts use
+ * it (ready-copy.ts): no file of a running omega is touched. The open chats read that and say it is ready
+ * (chat/update-watch.ts). When it does not update, the last line of `~/.omega/auto-update.log` says why. A version that
+ * does not start here is not tried again; one that stores data older windows cannot read waits for the user.
+ * `omega update` in the foreground takes the same locks and runs with no time limit. It puts the new version in npm's
+ * place when nothing else runs from the install, and beside it when something does.
  * A Homebrew install gets only the notice in the background: `brew upgrade` also upgrades the formula's outdated
  * dependencies (a newer `node` for every formula that uses it), and `brew update` refreshes every tap and holds
  * Homebrew's lock against the user's own brew commands. A background job must not do either unasked.
@@ -55,14 +56,28 @@ import {
   isPidAlive,
   readAutoUpdateConfig,
   withAutoUpdateLock,
+  type LockOutcome,
 } from "./auto-update.js";
+import { dataVersionOf, OMEGA_DATA_VERSION } from "./data-version.js";
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
-import { commandLine, recordRegistryInstall, visibleText } from "./registry-rollback.js";
+import { commandLine, npmWord, recordRegistryInstall, visibleText } from "./registry-rollback.js";
+import {
+  besideFolders,
+  commandOf,
+  keptCopyOf,
+  npmPackageDir,
+  readyCopies,
+  removeOldCopies,
+  startVersionOf,
+  startWith,
+  type KeptCopy,
+} from "./ready-copy.js";
 import { isNewerVersion } from "./release-source.js";
 import { regExpTest } from "../own-fields.js";
 import {
   changedInstall,
   chatStartProblem,
+  copyStartProblem,
   defaultProbeVersion,
   installStagedNpm,
   leftoverNote,
@@ -70,17 +85,21 @@ import {
   lowSpaceReason,
   missingPackageNote,
   npmLowSpaceReason,
-  npmPackageDir,
+  withInstallLock,
+  type Placement,
   type StagedInstallResult,
   type StagedInstallSeams,
 } from "./staged-install.js";
 import {
+  isSkippedVersion,
   lossWithout,
   persistUpdateCheckState,
   readUpdateCheckState,
+  stampNotChecked,
+  updateCheckDue,
   type UpdateCheckState,
 } from "./start-notice.js";
-import type { InstallMethod } from "./update-command.js";
+import type { InstallMethod, UpdateCheckFound } from "./update-command.js";
 
 export type PackageManagerInstall = Extract<
   InstallMethod,
@@ -93,7 +112,7 @@ export type PackageManagerInstall = Extract<
  * npm part-way through would leave a half-installed CLI.
  */
 export const BACKGROUND_STEP_TIMEOUT_MS = 5 * 60 * 1000;
-/** The background update waits at most this long for the session that started it to exit. */
+/** The background update of an install.sh copy waits at most this long for the session that started it to exit. */
 const PARENT_WAIT_MS = 12 * 60 * 60 * 1000;
 const PARENT_POLL_MS = 5_000;
 const AUTO_UPDATE_LOG = "auto-update.log";
@@ -171,7 +190,7 @@ export function stepLine(
 ): string {
   if (step.tool === "npm")
     return commandLine(
-      ["npm", "i", "-g", "--prefix", step.prefix, `${step.packageName}@latest`],
+      [npmWord(platform), "i", "-g", "--prefix", step.prefix, `${step.packageName}@latest`],
       platform,
     );
   const env = Object.entries(step.env).map(([key, value]) => `${key}=${value}`);
@@ -214,8 +233,6 @@ export interface PackageManagerSeams extends StagedInstallSeams {
   ) => StepResult;
   /** Can the user write this directory (default: access W_OK)? */
   readonly writable?: (dir: string) => boolean;
-  /** Resolves true once the session that started this process exits, false when it outlives the wait. */
-  readonly waitForLauncherExit?: (installDir?: string) => Promise<boolean>;
   /** Pids of other processes running this install (default: {@link otherInstallProcesses}); undefined when unknown. */
   readonly otherInstallProcesses?: (method: PackageManagerInstall) => readonly number[] | undefined;
   readonly platform?: NodeJS.Platform;
@@ -411,7 +428,8 @@ function titleNames(command: string, installDir: string): boolean {
   if (!command.startsWith("omega /")) return false;
   try {
     const shown = command.slice("omega ".length).replace(/\uFFFD+$/u, ""); // the cut may fall inside a letter
-    return realpathSync(installDir).startsWith(shown);
+    const real = realpathSync(installDir);
+    return real.startsWith(shown) || shown.startsWith(real + path.sep); // a copy kept inside it (ready-copy.ts)
   } catch {
     return false; // nothing installed, so nothing runs from it
   }
@@ -578,16 +596,48 @@ function processTable(platform: NodeJS.Platform): ProcessTable | undefined {
   return undefined;
 }
 
-/** The version in the installed manifest of a global npm install, read from disk now; undefined when unreadable. */
-function installedNpmVersion(method: PackageManagerInstall): string | undefined {
-  if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
-  try {
-    const manifest = path.join(npmPackageDir(method.prefix, method.packageName), "package.json");
-    const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown }).version;
-    return typeof version === "string" ? version : undefined;
-  } catch {
-    return undefined;
-  }
+/** The version a new start runs now: read from disk for a global npm install, whose command may have moved on. */
+function currentVersionOf(method: PackageManagerInstall): string | undefined {
+  if (method.kind !== "npm-registry" || method.prefix === undefined) return method.version;
+  return startVersionOf(method.prefix, method.packageName) ?? method.version;
+}
+
+/**
+ * May another process run from this copy of an npm install? Not knowing counts as yes. A launcher that only waits for
+ * the omega it started for a proxy needs no file any more, so its marker does not count.
+ */
+function copyInUse(packageDir: string, platform: NodeJS.Platform, table: ProcessTable | undefined): boolean {
+  const marked = bundleSessionMarkers(packageDir, process.pid)?.filter(
+    (pid) => waitingLauncherParent(packageDir, pid) === undefined,
+  );
+  const listed = otherProcessesForMarkers([packageDir + path.sep], packageDir, table, process.pid);
+  return (
+    [...(marked ?? []), ...(listed ?? [])].length > 0 ||
+    unclearSessions(packageDir, platform, process.pid, table) !== undefined
+  );
+}
+
+/** Remove the copies no window uses any more; how many ready copies are left. Call it under the install lock. */
+export function removeUnusedCopies(
+  prefix: string,
+  packageName: string,
+  platform: NodeJS.Platform = process.platform,
+  table: ProcessTable | undefined = processTable(platform),
+): number {
+  return removeOldCopies(prefix, packageName, (dir) => copyInUse(dir, platform, table));
+}
+
+/** Let new starts use a copy that is already on this computer, once it is seen to start. Why not, or undefined. */
+export function useKeptCopy(
+  copy: KeptCopy,
+  prefix: string,
+  packageName: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  return (
+    copyStartProblem(commandOf(copy.packageDir) ?? "", copy.version, env) ??
+    startWith(copy, prefix, packageName, (bin) => defaultProbeVersion(bin, env))?.why
+  );
 }
 
 /** {@link changedInstall} for a global npm install; undefined for the others, which nobody else swaps. */
@@ -595,10 +645,9 @@ function changedNow(
   method: PackageManagerInstall,
   before: string | undefined,
 ): string | undefined {
-  const installDir = npmInstallDir(method);
-  return installDir === undefined || before === undefined
+  return method.kind !== "npm-registry" || method.prefix === undefined || before === undefined
     ? undefined
-    : changedInstall(installDir, before);
+    : changedInstall(method.prefix, method.packageName, before);
 }
 
 /** Why a step failed, or undefined when it did not. */
@@ -619,7 +668,7 @@ function installWithNpm(
   options: {
     readonly timeoutMs?: number;
     readonly beforeStep?: (step: PackageManagerStep) => void;
-    readonly beforeSwap?: () => string | undefined;
+    readonly place: (stagedDir: string) => Placement;
     readonly acceptMissing?: boolean;
   },
 ): Promise<StagedInstallResult> {
@@ -628,7 +677,7 @@ function installWithNpm(
     packageName: method.packageName,
     env,
     seams,
-    ...(options.beforeSwap === undefined ? {} : { beforeSwap: options.beforeSwap }),
+    place: options.place,
     ...(options.acceptMissing === undefined ? {} : { acceptMissing: options.acceptMissing }),
     runNpm: (stagingPrefix, npmEnv) => {
       const step = { tool: "npm", prefix: stagingPrefix, packageName: method.packageName } as const;
@@ -673,11 +722,12 @@ export async function runPackageManagerUpdate(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly method: PackageManagerInstall;
   readonly seams?: PackageManagerSeams;
+  readonly report?: (found: UpdateCheckFound) => void;
 }): Promise<number> {
   const { args, io, env, method } = input;
   const seams = input.seams ?? {};
   if (hasFlag(args, "--background")) return runBackgroundRefresh(env, method, seams);
-  if (hasFlag(args, "--check")) return runCheck(io, env, method, seams);
+  if (hasFlag(args, "--check")) return runCheck(io, env, method, seams, input.report);
   return runUpdate(io, env, method, seams, hasFlag(args, "--yes") || hasFlag(args, "-y"));
 }
 
@@ -686,6 +736,7 @@ async function runCheck(
   env: NodeJS.ProcessEnv,
   method: PackageManagerInstall,
   seams: PackageManagerSeams,
+  report?: (found: UpdateCheckFound) => void,
 ): Promise<number> {
   const latest = await latestFor(method, seams);
   if (latest === undefined) {
@@ -695,10 +746,15 @@ async function runCheck(
     );
     return 1;
   }
-  const current = method.version;
+  const current = currentVersionOf(method);
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
+  report?.(
+    current === undefined
+      ? { status: "not-checked", latestVersion: latest, reason: "the version of this install could not be read" }
+      : { status: updateAvailable ? "update-available" : "up-to-date", currentVersion: current, latestVersion: latest },
+  );
   persistUpdateCheckState(
-    withSkipped(
+    withKnown(
       {
         lastCheck: Date.now(),
         latestVersion: latest,
@@ -754,7 +810,7 @@ async function runUpdate(
     );
     return 1;
   }
-  const current = method.version;
+  const current = currentVersionOf(method);
   const latest = await latestFor(method, seams);
   if (latest !== undefined && current !== undefined && !isNewerVersion(current, latest)) {
     persistUpdateCheckState(
@@ -768,6 +824,12 @@ async function runUpdate(
     );
     writeOut(io, `omega update — ✓ already up to date (omega ${current}).\n`);
     return 0;
+  }
+  if (latest !== undefined) {
+    // The check got its answer, whatever happens to the installation. The notice and the day's own check stay as they were:
+    // a later chat still asks, says what is new and updates by itself.
+    const { notChecked: _answered, ...known } = readUpdateCheckState(env) ?? {};
+    persistUpdateCheckState({ ...known, answered: Date.now() }, env);
   }
   writeOut(
     io,
@@ -794,17 +856,19 @@ async function runUpdate(
           seams.freeBytes,
         )
       : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
-  writeOut(io, otherSessionsNote(method, seams));
+  const windows = openWindowsPlace(method, seams);
   let missing: string | undefined;
   let leftover: string | undefined;
-  // The background update takes the same lock, so the two never run the package manager on one install at once.
-  const locked = await withAutoUpdateLock(env, async (): Promise<string | undefined> => {
+  // The background update takes the same locks, so the two never run the package manager on one install at once.
+  const underLock = async (): Promise<string | undefined> => {
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
+      removeUnusedCopies(method.prefix, method.packageName, platform);
       const result = await installWithNpm(method, method.prefix, env, seams, "inherit", {
         acceptMissing: true,
+        place: windows.place,
         beforeStep: (step) => {
           announce(step);
-          writeOut(io, "    (a new copy beside the installed one, which it replaces once it starts)\n");
+          writeOut(io, "    (a new copy beside the installed one, used once it starts)\n");
         },
       });
       if (result.ok) {
@@ -847,9 +911,13 @@ async function runUpdate(
       `  ✗ Homebrew installed omega ${version}, but ${visibleText(chat)}. Free some disk space, then run \`brew reinstall ${method.kind === "homebrew" ? method.formula : "omega"}\`.\n`,
     );
     return undefined;
-  });
+  };
+  const locked: LockOutcome<string | undefined> & { readonly lock?: string } =
+    method.kind === "npm-registry" && method.prefix !== undefined
+      ? await withInstallLock(env, method.prefix, method.packageName, underLock)
+      : await withAutoUpdateLock(env, underLock);
   if (!locked.acquired) {
-    const why = visibleText(lockRefusal(env, locked.writeError, lowSpaceNow));
+    const why = visibleText(lockRefusal(env, locked.writeError, lowSpaceNow, locked.lock));
     writeOut(
       io,
       locked.writeError === undefined
@@ -879,8 +947,10 @@ async function runUpdate(
       io,
       `  the replaced version stays in Homebrew's Cellar until \`brew cleanup omega\`.\n`,
     );
-  } else if (current !== undefined) {
-    writeOut(io, `  \`omega update rollback --yes\` puts ${current} back.\n`);
+  } else {
+    writeOut(io, windows.note());
+    if (current !== undefined)
+      writeOut(io, `  \`omega update rollback --yes\` puts ${current} back.\n`);
   }
   if (missing !== undefined && steps[0] !== undefined)
     writeOut(io, `  ! ${missingPackageNote(missing, stepLine(steps[0], platform))}`);
@@ -889,8 +959,42 @@ async function runUpdate(
   return 0;
 }
 
+/**
+ * Where a tested new version goes when a person asked for it (`place`), and what they must know about the windows that
+ * are open then (`note`, empty when there are none). npm's place is free when nothing else runs from the install;
+ * otherwise the new version goes beside the old one, so the open windows keep every file they have. Where this account
+ * cannot put it there, it replaces the old one as before, because a person asked for it.
+ */
+export function openWindowsPlace(
+  method: PackageManagerInstall,
+  seams: Pick<PackageManagerSeams, "otherInstallProcesses" | "writable">,
+): { readonly place: (stagedDir: string) => Placement; readonly note: () => string } {
+  let note = "";
+  return {
+    note: () => note,
+    place: (stagedDir) => {
+      note = "";
+      const others = (seams.otherInstallProcesses ?? otherInstallProcesses)(method);
+      if (others?.length === 0) return "npm";
+      if (others !== undefined && dataVersionOf(stagedDir) !== OMEGA_DATA_VERSION)
+        return {
+          refuse: `${others.length} other Omega ${others.length === 1 ? "process is" : "processes are"} running, and this version stores data in a way they cannot read. Close all Omega windows and run it again`,
+        };
+      if (
+        method.kind === "npm-registry" &&
+        besideFolders(method.prefix ?? "", method.packageName).every(seams.writable ?? defaultWritable)
+      ) {
+        note = "  Open Omega windows keep working on the version they have. Type /restart in each one to move it.\n";
+        return "ready";
+      }
+      note = otherSessionsNote(method, seams);
+      return "npm";
+    },
+  };
+}
+
 /** What a person who replaces this install by hand must know about its other Omegas; empty when there are none. */
-export function otherSessionsNote(
+function otherSessionsNote(
   method: PackageManagerInstall,
   seams: Pick<PackageManagerSeams, "otherInstallProcesses">,
 ): string {
@@ -917,14 +1021,16 @@ function otherSessions(
 }
 
 /**
- * Keep what a later check must not forget: the version the user rolled back from and, while the latest version stays
- * the same, the package npm left out of it and whether the user was told why omega did not install it.
+ * Keep what a later check must not forget while the latest version stays the same: that it cannot be used here, the
+ * package npm left out of it, and whether the user was told why omega did not install it.
  */
-export function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
+export function withKnown(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
   const prior = readUpdateCheckState(env);
   return {
     ...state,
-    ...(prior?.skippedVersion === undefined ? {} : { skippedVersion: prior.skippedVersion }),
+    ...(prior?.notReady === undefined || prior.notReady.version !== state.latestVersion
+      ? {}
+      : { notReady: prior.notReady }),
     ...(prior?.missingPackage === undefined || prior.latestVersion !== state.latestVersion
       ? {}
       : { missingPackage: prior.missingPackage }),
@@ -936,7 +1042,7 @@ export function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): Up
 
 /** Keep `state`, and let one launch say that the background update cannot tell whether another Omega is open. */
 function persistUnclear(state: UpdateCheckState, env: NodeJS.ProcessEnv): void {
-  const kept = withSkipped(state, env);
+  const kept = withKnown(state, env);
   persistUpdateCheckState({ ...kept, sessionsUnclear: kept.sessionsUnclear ?? "new" }, env);
 }
 
@@ -958,14 +1064,15 @@ export function keepUnclearBundle(
   env: NodeJS.ProcessEnv,
   installDir: string,
   current: string,
-  latest: string | undefined,
+  found: BundleCheckResult,
 ): void {
-  const state = { ...readUpdateCheckState(env), lastCheck: Date.now() };
-  if (latest === undefined) return void persistUpdateCheckState(state, env);
-  const checked = { lastCheck: state.lastCheck, latestVersion: latest };
+  const state = readUpdateCheckState(env);
+  if (found.kind === "error") return void persistUpdateCheckState({ ...state, ...stampNotChecked(found.notChecked ?? "unreachable", env) }, env);
+  const latest = found.remoteVersion;
+  const checked = { lastCheck: Date.now(), latestVersion: latest };
   const updateAvailable = isNewerVersion(current, latest);
-  if (!updateAvailable || latest === state.skippedVersion)
-    return void persistUpdateCheckState(withSkipped({ ...checked, updateAvailable }, env), env);
+  if (!updateAvailable || isSkippedVersion(state, latest))
+    return void persistUpdateCheckState(withKnown({ ...checked, updateAvailable }, env), env);
   persistUnclear({ ...checked, updateAvailable: true }, env);
   const why = unclearSessions(installDir) ?? CANNOT_TELL;
   writeLog(env, logLine(`${current} was not updated to ${latest}: ${visibleText(why)}. omega ${current} is still installed.`));
@@ -979,7 +1086,8 @@ export function backgroundUpdateRefusal(
   latest: string,
   env: NodeJS.ProcessEnv,
   context: {
-    readonly skippedVersion?: string;
+    /** The user rolled back from it (start-notice.ts). */
+    readonly skipped: boolean;
     readonly platform: NodeJS.Platform;
     readonly writable: (dir: string) => boolean;
   },
@@ -990,133 +1098,118 @@ export function backgroundUpdateRefusal(
     return "automatic updates are turned off";
   if (isCiEnvironment(env)) return "CI";
   if (context.platform === "win32") return "Windows";
-  if (latest === context.skippedVersion) return `the user rolled back from ${latest}`;
+  if (context.skipped) return `the user rolled back from ${latest}`;
   const dir = managedDir(method, context.platform);
   if (dir === undefined || !context.writable(dir)) return NOT_WRITABLE;
-  return undefined;
+  // The new version goes beside the running one, and the omega command has to name it.
+  return method.prefix === undefined || besideFolders(method.prefix, method.packageName).every(context.writable) ? undefined : NOT_WRITABLE;
 }
 
 /**
- * The detached launch refresh. It records what it saw for the next launch's notice and, for a global npm install
- * whose user did not opt out, installs the new version once the launching session has exited. Silent; exits 0.
+ * The detached daily check. It records what it saw for the open chats and the next launch's notice and, for a global npm
+ * install whose user did not opt out, makes the new version ready beside the running one. Silent; exits 0.
  */
 async function runBackgroundRefresh(
   env: NodeJS.ProcessEnv,
   method: PackageManagerInstall,
   seams: PackageManagerSeams,
 ): Promise<number> {
-  const prior = readUpdateCheckState(env);
-  const latest = await latestFor(method, seams);
-  if (latest === undefined) {
-    persistUpdateCheckState({ ...(prior ?? {}), lastCheck: Date.now() }, env); // keep the daily cadence and the notice
-    return 0;
+  // Windows can start this at the same moment. The first one takes the day, before anything is asked.
+  const day = await withAutoUpdateLock(env, async () => {
+    const before = readUpdateCheckState(env);
+    return (
+      updateCheckDue(before, Date.now()) &&
+      persistUpdateCheckState({ ...(before ?? {}), ...stampNotChecked("unreachable", env) }, env)
+    );
+  });
+  if (!day.acquired && day.writeError !== undefined) {
+    const where = method.prefix ?? "";
+    const why = lockRefusal(env, day.writeError, () => method.kind === "npm-registry" && where !== "" ? npmLowSpaceReason(where, method.packageName, env, seams.freeBytes) : undefined);
+    writeLog(env, logLine(`did not look for an update: ${visibleText(why)}.`));
   }
-  const current = method.version;
+  if (!day.acquired || !day.value) return 0;
+  const latest = await latestFor(method, seams);
+  if (latest === undefined) return 0; // asked again tomorrow; the notice stays
+  const current = currentVersionOf(method);
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
-  const skippedVersion = prior?.skippedVersion;
-  const checked = withSkipped(
-    {
-      lastCheck: Date.now(),
-      latestVersion: latest,
-      updateAvailable,
-      installedBy: installedBy(method),
-    },
+  const checked = withKnown(
+    { lastCheck: Date.now(), latestVersion: latest, updateAvailable, installedBy: installedBy(method) },
     env,
   );
   persistUpdateCheckState(checked, env);
-  if (!updateAvailable || current === undefined) return 0;
+  if (method.kind !== "npm-registry" || method.prefix === undefined) return 0;
+  const { prefix, packageName } = method;
   const platform = seams.platform ?? process.platform;
-  const refusal = backgroundUpdateRefusal(method, latest, env, {
-    ...(skippedVersion !== undefined ? { skippedVersion } : {}),
-    platform,
-    writable: seams.writable ?? defaultWritable,
-  });
-  const steps = packageManagerSteps(method);
-  if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
+  const refusalNow = (): string | undefined =>
+    backgroundUpdateRefusal(method, latest, env, {
+      skipped: isSkippedVersion(readUpdateCheckState(env), latest),
+      platform,
+      writable: seams.writable ?? defaultWritable,
+    });
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
   const notUpdated = (reason: string, kept = true): string =>
     logLine(
       `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` ${changedNow(method, current) ?? `omega ${current} is still installed`}.` : ""}`,
     );
-  // Not knowing counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
-  const othersRunning = (): string | undefined => {
-    const { open, unclear } = otherSessions(method, seams);
-    if (unclear === undefined) return open;
-    persistUnclear(checked, env);
-    return unclear;
-  };
   const log = (reason: string): void => writeLog(env, notUpdated(reason));
-  const busy = (): boolean => {
-    const why = othersRunning();
-    if (why !== undefined) log(why);
-    return why !== undefined;
-  };
-  // The other refusals are the user's own choice. This one is not, so it is worth a line.
-  if (refusal !== undefined) {
-    log(refusal);
-    return 0;
-  }
-  // Behind a proxy this process's own launcher waits for it. Only the marker in the install tells it from the session.
-  if (
-    method.kind === "npm-registry" &&
-    !(await (seams.waitForLauncherExit ?? waitForLauncherExit)(
-      npmPackageDir(method.prefix ?? "", method.packageName),
-    ))
-  ) {
-    log("the omega session that started this update is still open");
-    return 0;
-  }
-  if (busy()) return 0;
-  const locked = await withAutoUpdateLock(env, async () => {
-    // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
-    // hand, or turned automatic updates off, since this process started.
-    const before = installedNpmVersion(method);
-    const skippedNow = readUpdateCheckState(env)?.skippedVersion;
-    const refusedNow = backgroundUpdateRefusal(method, latest, env, {
-      ...(skippedNow !== undefined ? { skippedVersion: skippedNow } : {}),
-      platform,
-      writable: seams.writable ?? defaultWritable,
+  const refusal = refusalNow();
+  if (!updateAvailable && readyCopies(prefix, packageName).length > 0)
+    await withInstallLock(env, prefix, packageName, async () => {
+      removeUnusedCopies(prefix, packageName, platform);
     });
-    if (
-      before === undefined ||
-      !isNewerVersion(before, latest) ||
-      refusedNow !== undefined ||
-      busy()
-    )
+  if (!updateAvailable || checked.notReady !== undefined || refusal !== undefined) {
+    // The other refusals are the user's own choice. This one is not, so it is worth a line.
+    if (updateAvailable && refusal === NOT_WRITABLE) log(refusal);
+    return 0;
+  }
+  const hold = (version: string, why: "start" | "data"): void => {
+    persistUpdateCheckState(
+      { ...checked, latestVersion: version, notReady: { version, why } },
+      env,
+    );
+  };
+  const locked = await withInstallLock(env, prefix, packageName, async () => {
+    // Decide again from what is true now: the user may have updated, rolled back or turned updates off meanwhile.
+    const before = currentVersionOf(method);
+    if (before === undefined || !isNewerVersion(before, latest) || refusalNow() !== undefined)
       return undefined;
-    if (method.kind === "npm-registry" && method.prefix !== undefined) {
-      recordRegistryInstall(env, {
-        packageName: method.packageName,
-        version: before,
-        prefix: method.prefix,
-      });
+    // Already on this computer: an update was stopped just before its last step, or `npm rebuild -g` moved the command
+    // back to npm's own copy and left the ready one where it is.
+    const kept = keptCopyOf(prefix, packageName, latest);
+    if (kept !== undefined) {
+      recordRegistryInstall(env, { packageName, version: before, prefix });
+      if (useKeptCopy(kept, prefix, packageName, env) === undefined)
+        return { from: before, to: latest };
     }
-    if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
+    // Each kept copy takes the size of an install. Two are in use only when windows stay open over several releases.
+    if (removeUnusedCopies(prefix, packageName, platform) > 1) {
+      const unclear = readyCopies(prefix, packageName)
+        .map((copy) => unclearSessions(copy.packageDir, platform))
+        .find((why) => why !== undefined);
+      if (unclear !== undefined) persistUnclear(checked, env);
+      log(unclear ?? "open Omega windows still use the two versions before it");
+      return undefined;
+    }
+    recordRegistryInstall(env, { packageName, version: before, prefix });
     let fd: number | undefined;
-    let moved: { readonly from: string; readonly to: string } | undefined;
     try {
       fd = openSync(logFile, "w", 0o600);
-      const result = await installWithNpm(method, method.prefix, env, seams, { fd }, {
+      let newerData: string | undefined;
+      const result = await installWithNpm(method, prefix, env, seams, { fd }, {
         timeoutMs: BACKGROUND_STEP_TIMEOUT_MS,
-        // npm takes seconds to minutes: a chat opened meanwhile keeps the files it runs from.
-        beforeSwap: othersRunning,
+        place: (stagedDir) => {
+          const why = refusalNow();
+          if (why !== undefined) return { refuse: why };
+          if (dataVersionOf(stagedDir) === OMEGA_DATA_VERSION) return "ready";
+          newerData = latest;
+          return { refuse: "open Omega windows cannot read the data it stores" };
+        },
       });
-      if (result.ok) {
-        moved = { from: before, to: result.version };
-        if (result.leftover !== undefined)
-          writeSync(
-            fd,
-            logLine(
-              `${before} was updated to ${result.version}, but ${leftoverNote(commandLine(["sudo", "rm", "-rf", result.leftover], platform)).trimEnd()}`,
-            ),
-          );
-        return moved;
-      }
-      if (result.missing !== undefined)
-        persistUpdateCheckState(
-          { ...withSkipped(checked, env), missingPackage: result.missing },
-          env,
-        );
+      if (result.ok) return { from: before, to: result.version };
+      if (newerData !== undefined) hold(newerData, "data");
+      else if (result.broken !== undefined) hold(result.broken, "start");
+      else if (result.missing !== undefined)
+        persistUpdateCheckState({ ...withKnown(checked, env), missingPackage: result.missing }, env);
       const wayOut =
         result.missing === undefined
           ? ""
@@ -1127,12 +1220,15 @@ async function runBackgroundRefresh(
     } finally {
       if (fd !== undefined) closeSync(fd);
     }
-    return moved;
+    return undefined;
   });
-  if (!locked.acquired && locked.writeError !== undefined && method.kind === "npm-registry")
+  if (!locked.acquired && locked.writeError !== undefined)
     log(
-      lockRefusal(env, locked.writeError, () =>
-        npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes),
+      lockRefusal(
+        env,
+        locked.writeError,
+        () => npmLowSpaceReason(prefix, packageName, env, seams.freeBytes),
+        locked.lock,
       ),
     );
   const moved = locked.acquired ? locked.value : undefined;
@@ -1150,3 +1246,6 @@ async function runBackgroundRefresh(
   );
   return 0;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { BundleCheckResult } from "./bundle-update.js";

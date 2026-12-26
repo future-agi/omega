@@ -945,6 +945,10 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
    * (esbuild/vitest's transform does not support top-level await in test files.)
    */
   let dockerAvailable = false;
+  /** Why the live tests cannot run, in words; set with `dockerAvailable`. */
+  let dockerUnavailableReason = "Docker was not checked";
+  /** How long `docker info` may take: a loaded machine can need many seconds, and an absent daemon fails at once. */
+  const DOCKER_INFO_LIMIT_MS = 60_000;
   /**
    * CI sets OMEGA_REQUIRE_LIVE_CONTAINER_TESTS=1 next to OMEGA_SANDBOX_DOCKER_LIVE=1: there a live test
    * that cannot reach Docker fails instead of skipping, so the job cannot pass without running it.
@@ -953,7 +957,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     if (process.env["OMEGA_REQUIRE_LIVE_CONTAINER_TESTS"] === "1") {
       throw new Error(
         "OMEGA_REQUIRE_LIVE_CONTAINER_TESTS=1 but the live Docker test cannot run: set OMEGA_SANDBOX_DOCKER_LIVE=1, " +
-          "leave OMEGA_SANDBOX_SKIP_DOCKER unset, and make `docker info` succeed."
+          `leave OMEGA_SANDBOX_SKIP_DOCKER unset, and make \`docker info\` succeed. Reason: ${dockerUnavailableReason}`
       );
     }
   };
@@ -962,20 +966,28 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     // The live-container test is OPT-IN only: `docker info` can succeed incidentally (e.g. while a
     // benchmark holds the daemon) without the test being able to actually run a container here, which
     // made this flaky. Require an explicit OMEGA_SANDBOX_DOCKER_LIVE=1 so it never fires by accident.
-    if (
-      process.env["OMEGA_SANDBOX_SKIP_DOCKER"] !== "1" &&
-      process.env["OMEGA_SANDBOX_DOCKER_LIVE"] === "1"
-    ) {
-      const { execFile } = await import("node:child_process");
-      const { promisify } = await import("node:util");
-      try {
-        await promisify(execFile)("docker", ["info"], { timeout: 5000 });
-        dockerAvailable = true;
-      } catch {
-        dockerAvailable = false;
-      }
+    if (process.env["OMEGA_SANDBOX_SKIP_DOCKER"] === "1") {
+      dockerUnavailableReason = "OMEGA_SANDBOX_SKIP_DOCKER is 1";
+      return;
     }
+    if (process.env["OMEGA_SANDBOX_DOCKER_LIVE"] !== "1") {
+      dockerUnavailableReason = "OMEGA_SANDBOX_DOCKER_LIVE is not 1";
+      return;
+    }
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    try {
+      await promisify(execFile)("docker", ["info"], { timeout: DOCKER_INFO_LIMIT_MS, killSignal: "SIGKILL" });
+      dockerAvailable = true;
+    } catch (error) {
+      // execFile's message has the command and what it wrote to stderr.
+      dockerUnavailableReason = (error as { readonly killed?: boolean }).killed === true
+        ? `\`docker info\` did not answer within ${DOCKER_INFO_LIMIT_MS / 1000} s`
+        : error instanceof Error ? error.message.trim() : String(error);
+    }
+  }, DOCKER_INFO_LIMIT_MS + 30_000);
 
+  beforeAll(async () => {
     defaultDockerFixtureRoot = await mkdtemp(path.join(tmpdir(), "omega-sandbox-default-docker-"));
     const executableName = process.platform === "win32" ? "docker.cmd" : "docker";
     const fixtureExecutable = path.join(defaultDockerFixtureRoot, executableName);
@@ -3246,7 +3258,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         return { exitCode: 0, stdout: "", stderr: "", timedOut: false, timeoutMs: 5_000 };
       }
       if (args[0] === "container" && args[1] === "ls") {
-        const name = args.at(-1)?.match(/name=\^\/(.+)\$$/)?.[1];
+        const name = args.at(-1)?.match(/^name=\^\/(.+)\$$/)?.[1];
         const state = [...containers.values()].find((entry) => entry.container.name === name && entry.present);
         return {
           exitCode: 0,

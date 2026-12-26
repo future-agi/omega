@@ -30,7 +30,7 @@ export function redactedPreviewOf(value: string): string {
   if (value.length < MIN_LENGTH_FOR_PREFIX) {
     return `…(${value.length} chars)`;
   }
-  return `${value.slice(0, PREVIEW_PREFIX)}…(${value.length} chars)`;
+  return `${textStart(value, PREVIEW_PREFIX)}…(${value.length} chars)`;
 }
 
 /** Luhn checksum used to separate real card-number shapes from arbitrary digit runs. */
@@ -248,7 +248,7 @@ const jwtDetector: GuardDetector = {
  * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
  * Luhn, which keeps ordinary long ids/order numbers from flagging. A run that starts inside a UUID is not a card; right after `<uuid>-`, only one with a card's length and first digits is.
  */
-const creditCardDetector: GuardDetector = {
+export const creditCardDetector: GuardDetector = {
   id: "pii.credit-card",
   class: "pii",
   scan(text: string): readonly GuardFinding[] {
@@ -612,3 +612,4 @@ function isBenignStructuredValue(value: string): boolean {
  * name anchor, so the anchor and the detector read the same names. Internal: the guards index does not export it.
  */
 export const SECRET_NAME_SOURCE = SECRET_NAME;
+import { textStart } from "../internal/whole-text.js";

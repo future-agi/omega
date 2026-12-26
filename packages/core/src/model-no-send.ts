@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { types as utilTypes } from "node:util";
-import { directPostTransport, keepDirectPost } from "./model-http-fetch.js";
+import { directPostTransport, keepDirectPost, sendsThroughPlainAgent } from "./model-http-fetch.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
 type ModelMethod = ModelProvider["generate"] | NonNullable<ModelProvider["stream"]>;
@@ -45,7 +45,7 @@ export function createModelNoSendAttempt(provider: ModelProvider, request: Model
         };
       } };
     },
-    finish: () => finish(attempt),
+    finish: () => finish(attempt), answered: () => attempt.responded,
     /**
      * True when `error`, or an error on its `cause` links, is this attempt's recorded closed-before-response failure
      * and, now that the attempt has ended, it is still the attempt's only request and nothing answered it.
@@ -76,11 +76,11 @@ export function singlePostModelFetch(fetchImpl: typeof fetch, provider: ModelPro
   if (attempt.claimed) { finish(attempt); return fetchImpl; }
   attempt.claimed = true;
   const direct = directPostTransport(fetchImpl);
-  if (!direct) return fetchImpl; ownTransportAttempts.add(attempt);
+  if (!direct) return fetchImpl;
   let sent = false;
   return (input, init) => {
     if (sent || !attempt.binding || executing.getStore() !== attempt) { finish(attempt); return fetchImpl(input, init); }
-    sent = true;
+    sent = true; if (!sendsThroughPlainAgent()) ownTransportAttempts.add(attempt);
     return direct(input, init, error => { if (attempt.binding) attempt.proof = error; });
   };
 }
@@ -276,7 +276,7 @@ function isClientTool(tool: unknown): boolean {
   const entry = tool as Record<string, unknown>;
   const keys = Object.keys(entry);
   if (keys.length === 1 && keys[0] === "functionDeclarations") return true;
-  if (entry.type === "function" || entry.type === "custom") return true;
+  if (entry.type === "function" || entry.type === "custom" || isAnthropicClientTool(entry)) return true;
   return entry.type === undefined && typeof entry.name === "string" && entry.input_schema !== undefined;
 }
 // The routes that search on every request, as the deny checks know them.
@@ -418,7 +418,20 @@ export function isModelRequestConnectRefused(error: unknown): boolean {
   return false;
 }
 
-/** Attempts sent through Omega's own transport (`createModelHttpFetch`): its single-POST proof alone speaks for a refused connect. */
+/**
+ * @internal At the catch of a send, before `modelCall` has recorded it: whether the only request of the attempt under
+ * way was refused at connect. The proof is the one {@link isModelRequestConnectRefused} rests on. Outside an attempt
+ * there is none.
+ */
+export function isModelConnectRefusedNow(error: unknown): boolean {
+  const attempt = executing.getStore();
+  return attempt?.binding !== undefined && answeredNothing(attempt) && connectRefusedBeforeSend(error, attempt);
+}
+
+/**
+ * Attempts that Omega's own transport (`createModelHttpFetch`) sent through a dispatcher other than a plain undici
+ * `Agent`: only its single-POST proof speaks for a refused connect. Through a plain one the check is that of any fetch.
+ */
 const ownTransportAttempts = new WeakSet<Attempt>();
 
 const UNINSPECTABLE = Symbol("uninspectable field");
@@ -460,11 +473,28 @@ export function isModelResendVetoed(attempt: ModelResendVetoAttempt | undefined,
  * stays the same request to {@link trackModelFetch} and to the no-send proof; a redirect it follows is a second one.
  */
 export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
-  const kept = sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
+  const noting = (send: typeof fetch): typeof fetch => withAddressMaskedInErrors(notingSentHeaders(send));
+  if (sameHostFetch(fetchImpl) === fetchImpl) return fetchImpl; // it keeps to its host already
+  const kept = markKeepsToHost(noting(sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
     const attempt = asked === undefined ? undefined : requestsInFlight.get(asked);
     if (attempt !== undefined) requestsInFlight.set(sent, attempt);
-  } });
-  keepDirectPost(fetchImpl, kept);
+  } })));
+  keepDirectPost(fetchImpl, kept, noting);
   return kept;
 }
-import { sameHostFetch } from "./same-host-fetch.js";
+import { markKeepsToHost, sameHostFetch } from "./same-host-fetch.js";
+import { notingSentHeaders } from "./sent-key-mask.js";
+import { withAddressMaskedInErrors } from "./model-address-mask.js";
+
+/**
+ * Anthropic's typed tools that run on this machine (`AnthropicClientToolType` in models.ts), with the names they are
+ * sent under. Any other typed tool, such as its web search, runs at the provider.
+ */
+const ANTHROPIC_CLIENT_TOOLS = new Map<unknown, string>([
+  ["bash_20250124", "bash"],
+  ["text_editor_20250728", "str_replace_based_edit_tool"],
+  ["memory_20250818", "memory"],
+]);
+function isAnthropicClientTool(tool: Record<string, unknown>): boolean {
+  return ANTHROPIC_CLIENT_TOOLS.has(tool.type) && ANTHROPIC_CLIENT_TOOLS.get(tool.type) === tool.name;
+}

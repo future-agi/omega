@@ -168,12 +168,16 @@ describe("pre-header deadlines do not depend on fetch honoring abort", () => {
     });
   }
 
-  it("leaves fetch and the caller signal unchanged when both deadlines are disabled", () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
+  it("passes the request, the response and the caller signal on unchanged when both deadlines are disabled", async () => {
+    const response = new Response("ok");
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => response);
     const signal = new AbortController().signal;
     const call = modelCall(fetch, signal, { timeoutMs: 0, totalTimeoutMs: 0 });
-    expect(call.fetch).toBe(fetch);
     expect(call.signal).toBe(signal);
     expect(fetch).not.toHaveBeenCalled();
+    const init: RequestInit = { method: "POST", body: "{}", signal };
+    expect(await call.fetch("https://host.example/v1", init)).toBe(response);
+    expect(fetch.mock.calls).toEqual([["https://host.example/v1", init]]);
+    expect(fetch.mock.calls[0]![1]).toBe(init);
   });
 });

@@ -60,7 +60,7 @@ export async function ingestFiles(store: MemoryStore, dir: URL) {
 
 <details><summary>Source</summary>
 
-The connectors, tried in order: `packages/memory/src/ingest/connector-registry.ts:40-42`. Page and row units: `packages/memory/src/ingest/connector-pdf.ts:1268-1276`, `packages/memory/src/ingest/connector-tabular.ts:179-191`. The HTML elements the sanitizer drops: `packages/memory/src/ingest/html-sanitize.ts:36-40`. The citation fields on each chunk: `packages/memory/src/ingest/pipeline.ts:435-456`, `packages/memory/src/ingest/pipeline.ts:461-498`. Replace on re-ingest: `packages/memory/src/ingest/pipeline.ts:312-319`.
+The connectors, tried in order: `packages/memory/src/ingest/connector-registry.ts:40-42`. Page and row units: `packages/memory/src/ingest/connector-pdf.ts:1268-1276`, `packages/memory/src/ingest/connector-tabular.ts:179-191`. The HTML elements the sanitizer drops: `packages/memory/src/ingest/html-sanitize.ts:36-40`. The citation fields on each chunk: `packages/memory/src/ingest/pipeline.ts:435-456`, `packages/memory/src/ingest/pipeline.ts:461-498`. Replace on re-ingest: `packages/memory/src/ingest/pipeline.ts:1069-1079`.
 
 </details>
 
@@ -74,7 +74,7 @@ export const handbookQa = agent({
   name: "Handbook Q&A",
   instructions: "Answer from the memory context only. Quote the rule you used, then copy its " +
     "[mem:...] tag. If the memory context does not answer the question, say so.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["org"], topK: 3 } // (1)
 });
 ```
@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:11163`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5938`, `packages/memory/src/stores/memory.ts:6140`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:10181-10183`, `packages/core/src/runtime.ts:10217`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:11236`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:4978`, `packages/memory/src/stores/memory.ts:5180`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:10251-10254`, `packages/core/src/runtime.ts:10288`).
 
 </details>
 
@@ -115,7 +115,7 @@ export function withSources(result: RunOutput) {
 
 <details><summary>Source</summary>
 
-`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:10302-10304`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
+`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:10373-10375`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
 
 </details>
 
@@ -144,7 +144,7 @@ export async function main(question = "Do I need approval for a 700 EUR expense?
 
 <details><summary>Source</summary>
 
-The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:250`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13193-13198`).
+The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:250`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:12264-12270`).
 
 </details>
 <!-- /steps -->
@@ -194,7 +194,7 @@ For a website or database rows, use `crawlSite`, `crawlPuller` or `databasePulle
 
 <details><summary>Source</summary>
 
-`ingestMemoryDocument` checks the provenance and binding, then chunks the text itself: `packages/memory/src/ingest/pipeline.ts:184-196`. A chunk gets `sourceUnit` only from a connector: `packages/memory/src/ingest/pipeline.ts:435-456`.
+`ingestMemoryDocument` checks the provenance and binding, then chunks the text itself: `packages/memory/src/ingest/pipeline.ts:197-209`. A chunk gets `sourceUnit` only from a connector: `packages/memory/src/ingest/pipeline.ts:1104-1125`.
 
 </details>
 

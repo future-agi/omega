@@ -11,11 +11,18 @@
 import type { ModelProvider } from "@omega/core";
 import type { ChatVerifyMode } from "./config.js";
 import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
+import { resolveVerifyTreeMode } from "./verify-tree.js";
 
 export const CHAT_CONTRACT_VERIFIER_FLAG = "--contract-verifier";
 export const CHAT_CONTRACT_VERIFIER_ENV = "OMEGA_CONTRACT_VERIFIER";
+export const CHAT_APEX_FALSIFIER_ENV = "OMEGA_APEX_FALSIFIER";
 
 export type ChatContractVerifierSetting = "on" | "off";
+
+function isApexFalsifierEnabled(env: NodeJS.ProcessEnv | undefined): boolean {
+  const raw = env?.[CHAT_APEX_FALSIFIER_ENV]?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "on";
+}
 
 export function resolveChatContractVerifierSetting(
   args: readonly string[],
@@ -36,9 +43,15 @@ export function resolveChatContractVerifierSetting(
   const fromEnv = env[CHAT_CONTRACT_VERIFIER_ENV]?.trim().toLowerCase();
   if (fromEnv === "on" || fromEnv === "1" || fromEnv === "true") return "on";
   if (fromEnv === "off" || fromEnv === "0" || fromEnv === "false") return "off";
+  if (isApexFalsifierEnabled(env)) return "on";
   // Default OFF so solver-owned in-context `preFinishCheck` runs cleanly with zero unsolicited verifier calls;
-  // opt in via `--contract-verifier on` or `OMEGA_CONTRACT_VERIFIER=on`.
+  // opt in via `--contract-verifier on`, `OMEGA_CONTRACT_VERIFIER=on`, `--apex`, or `OMEGA_APEX_FALSIFIER=1`.
   return "off";
+}
+
+/** Did this command ask for the check, by a flag or its environment? A saved `/verify deep` did not. */
+export function commandAsksForContractCheck(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return resolveChatContractVerifierSetting(args, env) === "on" || resolveVerifyTreeMode({ args, env }) === "deep";
 }
 
 export function isChatContractVerifierExplicitlyOff(
@@ -70,14 +83,17 @@ export function chatHeadlessContractVerifierOption(input: {
   readonly env?: NodeJS.ProcessEnv;
   readonly provider: ModelProvider;
   readonly workspaceRoot: string;
+  /** One more check, of the last repair. Left out: yes. */
+  readonly checkLastRepair?: boolean;
 }): {
   readonly contractVerifier?: {
     readonly provider: ModelProvider;
     readonly workspaceRoot: string;
     readonly allowShellProbes: boolean;
     readonly maxRepairCycles: number;
+    readonly checkLastRepair: boolean;
     readonly maxTurns: number;
-    readonly maxOutputTokens: number;
+    // No output cap here: core has the same default, and leaves it out where a route refuses caps.
     readonly timeoutMs: number;
   };
 } {
@@ -87,15 +103,16 @@ export function chatHeadlessContractVerifierOption(input: {
   if (input.provider.id === OFFLINE_ECHO_PROVIDER_ID) return {};
   const execEnv = input.env?.["OMEGA_CONTRACT_VERIFIER_EXEC"]?.trim().toLowerCase();
   const allowShellProbes = execEnv === "0" || execEnv === "false" || execEnv === "off" ? false : true;
+  const apexFalsifier = isApexFalsifierEnabled(input.env);
   return {
     contractVerifier: {
       provider: input.provider,
       workspaceRoot: input.workspaceRoot,
       allowShellProbes,
-      maxRepairCycles: deepMode ? 2 : 1,
-      maxTurns: deepMode ? 8 : 6,
-      maxOutputTokens: 16_384,
-      timeoutMs: deepMode ? 240_000 : 90_000
+      maxRepairCycles: deepMode || apexFalsifier ? 2 : 1,
+      checkLastRepair: input.checkLastRepair !== false,
+      maxTurns: apexFalsifier ? 12 : deepMode ? 8 : 6,
+      timeoutMs: deepMode || apexFalsifier ? 240_000 : 90_000
     }
   };
 }

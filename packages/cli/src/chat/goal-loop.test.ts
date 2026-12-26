@@ -5,6 +5,7 @@ import {
   decideGoalStop,
   detectGoalOutcome,
   goalIterationPrompt,
+  isExactGoalIterationPrompt,
   parseGoalLoopBudget,
   parseGoalLoopCommand,
   GOAL_LOOP_BLOCKED_SENTINEL,
@@ -246,6 +247,17 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
     expect(result?.stop?.stopReason).toBe("stalled");
   });
 
+  it("goes on when the reply reads the same but the turn finished a new step", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    const settle = (args: Record<string, string>) =>
+      loop.recordSettledIteration({ assistantText: "Sent one more mail.", toolCalls: 1, finishedCalls: [{ name: "send_mail", arguments: args }], tokensNow: 100 });
+    expect(settle({ to: "ann@shop.test", text: "Hello" })?.action).toBe("continue");
+    expect(settle({ to: "bob@shop.test", text: "Hello" })?.action).toBe("continue");
+    // The same step again, with its arguments in another order, is no progress.
+    expect(settle({ text: "Hello", to: "bob@shop.test" })?.stop?.stopReason).toBe("stalled");
+  });
+
   it("auto-stops at the iteration cap with a stop receipt and goes inactive", () => {
     const loop = createGoalLoop();
     loop.start({ objective: "obj", budget, tokensAtStart: 0 });
@@ -346,6 +358,18 @@ describe("goal-loop workflow routing — iterations route on the objective, not 
     expect(loop.workflowRouteTextFor(next)).toBe("fix the typo in the README");
     loop.stop("stopped");
     expect(loop.workflowRouteTextFor(next)).toBeUndefined();
+  });
+
+  it("gives the notes the objective once, and nothing for the prompts of later iterations", () => {
+    const loop = createGoalLoop();
+    expect(loop.noteTextFor("anything")).toBeUndefined();
+    loop.start({ objective: "fix the typo in the README", budget, tokensAtStart: 0 });
+    expect(loop.noteTextFor(loop.nextIterationPrompt()!)).toBe("fix the typo in the README");
+    expect(loop.noteTextFor("fix the typo in the README")).toBeUndefined();
+    const next = loop.recordSettledIteration({ assistantText: "did a step", tokensNow: 0 })!.nextPrompt!;
+    expect(loop.noteTextFor(next)).toBe("");
+    loop.stop("interrupted");
+    expect(loop.noteTextFor(next)).toBe(""); // /continue sends it again
   });
 
   it("keeps a trivial objective off the organism route even though the scaffold carries organism signals", () => {
@@ -783,7 +807,7 @@ describe("current correlated goal acceptance", () => {
     // This named wiring check complements the runtime settle tests above without importing the TUI.
     expect(source).toContain("let turnError: unknown;\n      let out: RunOutput | void = undefined;");
     expect(source).not.toContain("          let out: RunOutput | void;");
-    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed }, out || undefined);");
+    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed, finishedCalls: goalCalls }, out || undefined);");
     const settle = source.slice(source.indexOf("  const advanceGoalLoopOnSettle ="), source.indexOf("  const controller: ChatTuiController ="));
     expect(settle).toContain("runOutput?: RunOutput");
     expect(settle).toContain("goalLoop.recordSettledIteration({");
@@ -792,4 +816,15 @@ describe("current correlated goal acceptance", () => {
     const result = start().recordSettledIteration(input(current));
     expect(result?.action).toBe("continue");
   });
+});
+
+it("knows the prompt of any goal loop, and takes no other text for one", () => {
+  const objective = "Paint the boat.\n\nThis is autonomous iteration 9 of at most 9. Not yet.";
+  for (const iteration of [1, 3]) {
+    const prompt = goalIterationPrompt({ objective, iteration, maxIterations: 4 });
+    expect(isExactGoalIterationPrompt(prompt)).toBe(true);
+    expect(isExactGoalIterationPrompt(` ${prompt}\n`)).toBe(true);
+    expect(isExactGoalIterationPrompt(`${prompt} And paint the mast.`)).toBe(false);
+  }
+  expect(isExactGoalIterationPrompt("Standing objective: paint the boat")).toBe(false);
 });

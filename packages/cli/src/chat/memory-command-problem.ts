@@ -10,8 +10,12 @@ interface CommandProblem {
   readonly reason: MemoryFileProblem["reason"] | "failed";
   readonly text: string;
 }
-/** What line mode says about a memory command that failed for another reason, such as a dream that is not there. */
-function memoryCommandFailure(error: unknown, line: string): CommandProblem | undefined {
+/** What line mode says, after `lead`, about a memory command that failed for another reason, such as a dream that is not there. */
+function memoryCommandFailure(
+  error: unknown,
+  line: string,
+  lead = "it did not finish. ",
+): CommandProblem | undefined {
   const token = tokenOf(line);
   if (token !== "/dream" && !TRANSPARENCY_COMMANDS.has(token)) return undefined;
   // A stop of a nested run ends the chat on purpose, and a cancel is not a failure.
@@ -21,7 +25,7 @@ function memoryCommandFailure(error: unknown, line: string): CommandProblem | un
   if (error instanceof SyntaxError)
     return { reason: "failed", text: "The memory file is damaged: it is not valid JSON." };
   const message = error instanceof Error ? error.message : String(error);
-  return { reason: "failed", text: maskCaughtErrorText(error, `it did not finish. ${message}`) };
+  return { reason: "failed", text: maskCaughtErrorText(error, `${lead}${message}`) };
 }
 /**
  * Answers a slash command that failed on the memory file with the reason, in line mode (`endsChat`) also a memory command that failed for any other;
@@ -42,6 +46,17 @@ export function answeredMemoryProblem(
     output.json || line.split(/\s+/u).includes("--json")
       ? `${JSON.stringify({ commandError: { ...answer, detail: problem.text } })}\n`
       : `\n  ${token}: ${problem.text}\n`,
+  );
+  return true;
+}
+/** For a script: one line on stderr that the memory command `line` saved or read nothing, and why. False when the caller has to throw the error on. */
+export function sayMemoryUnusable(error: unknown, line: string): boolean {
+  const problem = memoryFileProblem(error) ?? memoryCommandFailure(error, line, "");
+  if (problem === undefined) return false;
+  const token = tokenOf(line);
+  const nothing = `${token === "/remember" ? "saved" : "read"} nothing`;
+  process.stderr.write(
+    `omega chat: ${token} ${nothing}: ${problem.text.replace(/\s+/gu, " ").trim()}\n`,
   );
   return true;
 }

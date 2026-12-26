@@ -3,15 +3,15 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/durable-runs.md": {
-      "packages/cli/src/cli-main.ts:1584-1587": [{ "text": "if (command === \"runs\") {", "sha": "3592a7dbb39d" }],
-      "packages/cli/src/cli-main.ts:1625": [{ "text": "async function runSpec(rawArgs: string[]): Promise<void> {", "sha": "c2582bf83ab0" }],
-      "packages/cli/src/cli-main.ts:1740-1790": [{ "text": "if (hasFlag(args, \"--durable\")) {", "sha": "1d9f9ee54c35" }],
-      "packages/cli/src/cli-main.ts:6094-6204": [{ "text": "async function worker(args: string[]): Promise<number> {", "sha": "e7742b630755" }],
-      "packages/cli/src/cli-main.ts:6193": [{ "text": "const stale = result.dispatched === 0 ? await store.list(\"running\").then((running) => staleRunningReport({ running, nowMs: Date.now(), argv: args, failOnIdle: hasFlag(args, \"--fail-on-idle\"), ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}) }), () => undefined) : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over", "sha": "d0f0f15f018a" }],
-      "packages/cli/src/cli-main.ts:7919-8005": [{ "text": "export function createProvider(", "sha": "80a932095b54" }],
-      "packages/cli/src/cli-main.ts:9051": [{ "text": "failedRunIds: [...input.verdict.failedRunIds], ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}) // `reason` keeps its idle wording for parsers that compare it", "sha": "22dede0d7f42" }],
-      "packages/cli/src/cli-main.ts:9067": [{ "text": "`Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])", "sha": "bf9f1c6ce599" }],
-      "packages/cli/src/cli-model-providers.ts:108-160": [{ "text": "}", "sha": "97c82910d614" }],
+      "packages/cli/src/cli-main.ts:1542-1545": [{ "text": "if (command === \"runs\") {", "sha": "3592a7dbb39d" }],
+      "packages/cli/src/cli-main.ts:1583": [{ "text": "async function runSpec(rawArgs: string[]): Promise<void> {", "sha": "c2582bf83ab0" }],
+      "packages/cli/src/cli-main.ts:1699-1749": [{ "text": "if (hasFlag(args, \"--durable\")) {", "sha": "1d9f9ee54c35" }],
+      "packages/cli/src/cli-main.ts:6056-6170": [{ "text": "async function worker(args: string[]): Promise<number> {", "sha": "2c45d2f977ef" }],
+      "packages/cli/src/cli-main.ts:6159": [{ "text": "const stale = result.dispatched === 0 ? await store.list(\"running\").then((running) => staleRunningReport({ running, nowMs: Date.now(), argv: args, failOnIdle: hasFlag(args, \"--fail-on-idle\"), ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}) }), () => undefined) : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over", "sha": "d0f0f15f018a" }],
+      "packages/cli/src/cli-main.ts:8013-8099": [{ "text": "export function createProvider(", "sha": "8238576c8e1d" }],
+      "packages/cli/src/cli-main.ts:9145": [{ "text": "failedRunIds: [...input.verdict.failedRunIds], ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}) // `reason` keeps its idle wording for parsers that compare it", "sha": "22dede0d7f42" }],
+      "packages/cli/src/cli-main.ts:9161": [{ "text": "`Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])", "sha": "bf9f1c6ce599" }],
+      "packages/cli/src/cli-model-providers.ts:108-160": [{ "text": "}", "sha": "744f12bc43ce" }],
       "packages/cli/src/runs-command.ts:100-109": [{ "text": "/** A list row: short id, status, agent, started, steps and cost, then `reason <CODE>` under a run that did not succeed (runs-reason.ts) and an indented `Channel:` line when the record carries channel role metadata. */", "sha": "d0b936ba6fc8" }],
       "packages/cli/src/runs-command.ts:277-368": [{ "text": "const storePath = valueAfter(args, \"--run-store\") ?? DEFAULT_STORE;", "sha": "ea4d7609e9af" }],
       "packages/cli/src/runs-command.ts:369-377": [{ "text": "if (action === \"get\") {", "sha": "2cfe7c0f1e68" }],
@@ -20,8 +20,8 @@
       "packages/cli/src/worker-exit-code.ts:153-192": [{ "text": "export function staleRunningReport(input: StaleRunningInput): StaleRunningReport | undefined {", "sha": "8b198aaffdcc" }],
       "packages/cli/src/worker-exit-code.ts:86-232": [{ "text": "/**", "sha": "9bac7c22adbb" }],
       "packages/core/src/default-trace-sink.ts:12-18": [{ "text": "* This module is the single decision point. `resolveDefaultTraceSink()` returns:", "sha": "090b998ebf7a" }],
-      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "936e6750fa14" }],
-      "packages/core/src/durable-task-journal-store.ts:670-782": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "e7429b6d8c0e" }],
+      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "746c52978728" }],
+      "packages/core/src/durable-task-journal-store.ts:670-782": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "dbb0d9e9182e" }],
       "packages/core/src/durable-task.ts:1033-1054": [{ "text": "try {", "sha": "c71b7bb324f4" }],
       "packages/core/src/durable-task.ts:1077-1131": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1360-1552": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "373f07ad09df" }],
@@ -45,8 +45,8 @@
       "packages/core/src/runs.ts:1822-1879": [{ "text": "};", "sha": "14bce9b2ff43" }],
       "packages/core/src/runs.ts:1901-1909": [{ "text": "return status === \"succeeded\" || status === \"failed\" || status === \"cancelled\";", "sha": "3fc56bd28ae4" }],
       "packages/core/src/runs.ts:1931-1944": [{ "text": "return store.update(id, { status });", "sha": "f9a8d8dc1587" }],
-      "packages/core/src/runs.ts:2130-2137": [{ "text": "}", "sha": "881408627b8a" }],
-      "packages/core/src/runs.ts:2215-2217": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
+      "packages/core/src/runs.ts:2148-2155": [{ "text": "function isStaleRunning(record: DurableRunRecord, nowMs: number, recoverStaleAfterMs: number): boolean {", "sha": "0c5532d86777" }],
+      "packages/core/src/runs.ts:2233-2235": [{ "text": "function durableRunRecoveryActionDefaultPaused(action: OmegaDurableTaskRecoveryAction): boolean {", "sha": "d13ed282e292" }],
       "packages/core/src/runs.ts:2255-2265": [{ "text": "const value = metadata && ownField(metadata, key);", "sha": "964db9c3812f" }],
       "packages/core/src/runs.ts:312-349": [{ "text": "export interface DurableRunControllerOptions {", "sha": "db4a32d17806" }],
       "packages/core/src/runs.ts:47-54": [{ "text": "export type DurableRunStatus =", "sha": "abe7daed212d" }],
@@ -58,7 +58,7 @@
       "packages/core/src/sqlite.ts:1561-1745": [{ "text": "export class SqliteDurableRunStore implements DurableRunStore {", "sha": "a26958222bce" }],
       "packages/core/src/store-encryption.ts:100-109": [{ "text": "/** True unless `OMEGA_STORE_ENCRYPTION` is `off`. */", "sha": "8082958732c3" }],
       "packages/core/src/store-encryption.ts:122-203": [{ "text": "export function encodeStoreText(plaintext: string, context: StoreCodecContext): string {", "sha": "c7b36f5bb8b9" }],
-      "packages/core/src/store-encryption.ts:257-354": [{ "text": "function resolveStoreKey(env: Env, create: boolean): Buffer | undefined {", "sha": "f7f4d4ab66ca" }]
+      "packages/core/src/store-encryption.ts:257-354": [{ "text": "function resolveStoreKey(env: Env, create: boolean): Buffer | undefined {", "sha": "1946227b80a0" }]
     }
   }
 }

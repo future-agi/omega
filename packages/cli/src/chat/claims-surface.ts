@@ -14,7 +14,7 @@ export function createClaimsSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/claims",
-    summary: "show active task-tree path and resource claims",
+    summary: "show which files and resources the active tasks have claimed",
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {

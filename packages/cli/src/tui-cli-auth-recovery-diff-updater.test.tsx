@@ -234,18 +234,23 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     await waitTick(100);
     expect(handlers).toBeDefined();
 
+    /** The screen once it shows `text`, or after 10 s the screen without it. */
+    const frameWith = async (text: string): Promise<string> => {
+      for (let tries = 0; tries < 200 && app.lastFrame()?.includes(text) !== true; tries += 1) await waitTick(50);
+      return app.lastFrame() ?? "";
+    };
     // /login typo-provider prints unsupported vendor error and opens no overlay
     app.stdin.write("/login typo-provider\r");
-    await waitTick(100);
-    const frameTypo = app.lastFrame() ?? "";
+    const frameTypo = await frameWith("Unsupported vendor");
     expect(frameTypo).toContain("Unsupported vendor");
     expect(frameTypo).toContain("Supported vendors:");
     expect(frameTypo).not.toContain("Use an API key");
 
     // /login gemini resolves alias to canonical google
+    // The box takes text again once the terminal was quiet for a moment (FORM_QUIET_MS).
+    await waitTick(500);
     app.stdin.write("/login gemini\r");
-    await waitTick(100);
-    const frameGemini = app.lastFrame() ?? "";
+    const frameGemini = await frameWith('connect "google"');
     expect(frameGemini).toContain('connect "google"');
 
     app.unmount();
@@ -366,7 +371,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     expect(controller.hasStartupFailure?.()).toBe(true);
 
     const retried = await controller.retryStart!("echo");
-    expect(retried).toEqual({ ok: true });
+    expect(retried).toEqual({ ok: true, vendor: "echo", model: "echo" });
     expect(controller.hasStartupFailure?.()).toBe(false);
 
     controller.setPermissionMode?.("plan");

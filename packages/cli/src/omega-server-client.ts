@@ -25,6 +25,18 @@ export interface OmegaCliServerAuth {
   readonly headers: Record<string, string>;
 }
 
+/** A typed HTTP failure lets lease supervision distinguish auth/fence loss from a task failure. */
+export class OmegaServerHttpError extends Error {
+  constructor(
+    readonly pathname: string,
+    readonly status: number,
+    readonly responseText: string
+  ) {
+    super(`Omega server ${pathname} failed with ${status}: ${responseText}`);
+    this.name = "OmegaServerHttpError";
+  }
+}
+
 export async function getServerJson(
   serverUrl: string,
   pathname: string,
@@ -86,7 +98,7 @@ async function parseServerJsonResponse(pathname: string, response: Response): Pr
   const text = await response.text();
   const parsed = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    throw new Error(`Omega server ${pathname} failed with ${response.status}: ${text}`);
+    throw new OmegaServerHttpError(pathname, response.status, text);
   }
   if (!isJsonObject(parsed)) {
     throw new Error(`Omega server ${pathname} returned a non-object response.`);
@@ -121,6 +133,185 @@ export async function claimRemoteRun(
 ): Promise<DurableRunRecord | undefined> {
   const response = await postServerJson(serverUrl, "/runs/claim-next", body, auth);
   return response.record === null ? undefined : parseDurableRunRecord(response.record);
+}
+
+/** How long one `POST /swarm/v1/lease` may wait for work before it answers empty (the hub's own cap). */
+export const OMEGA_SWARM_LONG_POLL_MS = 25_000;
+
+/** One society member leased to an outbound `omega worker --swarm`, as `POST /swarm/v1/lease` returns it. */
+export interface SwarmWorkLease {
+  readonly leaseId: string;
+  /** The hub shard's fence; every later call for this lease carries it, so a stale hub owner is refused. */
+  readonly fence: number;
+  readonly leaseExpiresAt: number;
+  readonly item: {
+    readonly id: string;
+    readonly idempotencyKey: string;
+    readonly nodeId: string;
+    readonly subtaskId: string;
+    readonly kind: string;
+    readonly payload: JsonObject;
+    readonly attempts: number;
+    readonly maxAttempts: number;
+    /** Operator notes already waiting for this member. */
+    readonly steerNotes: readonly SwarmSteerNote[];
+  };
+}
+
+/** One operator note for a running member. The hub sends it again until a heartbeat acknowledges its id. */
+export interface SwarmSteerNote {
+  readonly id: number;
+  readonly note: string;
+  readonly from: string;
+}
+
+/** A member's coalesced progress: no prompt text, one short line at most. */
+export interface SwarmProgressUpdate {
+  readonly status: "running" | "completed" | "failed";
+  readonly lastLine?: string;
+  readonly toolName?: string;
+  readonly tokens?: { readonly input: number; readonly output: number };
+}
+
+/** The worker side of the `/swarm/v1` hub. Each call that names a lease is refused once the lease is gone (404/409). */
+export interface SwarmHubClient {
+  readonly serverUrl: string;
+  readonly swarmId: string;
+  lease(request: { readonly workerId: string; readonly labels?: Readonly<Record<string, string>>; readonly waitMs?: number; readonly steerable?: boolean }, signal?: AbortSignal): Promise<SwarmWorkLease | undefined>;
+  /** Renews the lease and acknowledges the steer notes the member now has. `held` is false when the hub no longer holds the lease for this worker. */
+  heartbeat(workerId: string, lease: SwarmWorkLease, ack?: readonly number[]): Promise<{ readonly held: boolean; readonly steerNotes: readonly SwarmSteerNote[] }>;
+  progress(workerId: string, lease: SwarmWorkLease, update: SwarmProgressUpdate): Promise<void>;
+  /** Stores the member's transcript with the hub and returns its artifact id. */
+  uploadTranscript(workerId: string, lease: SwarmWorkLease, content: string): Promise<string>;
+  /** The answers of other members that this member's input names, from the one at `from`: a page, so ask again for the rest. */
+  answers(workerId: string, lease: SwarmWorkLease, from: number, signal?: AbortSignal): Promise<readonly string[]>;
+  complete(workerId: string, lease: SwarmWorkLease, result: JsonObject): Promise<void>;
+  fail(workerId: string, lease: SwarmWorkLease, error: string, retryable: boolean): Promise<void>;
+  /**
+   * Give back a member this worker could not run: no run is counted, and it goes to another worker first. A `refused`
+   * worker needs another one to run it, and an `unanswered` member can be the reason itself. False when the hub, which
+   * sees every worker and member, failed the member with this error.
+   */
+  handBack(workerId: string, lease: SwarmWorkLease, error: string, away: SwarmModelAway): Promise<boolean>;
+}
+
+/**
+ * The hub and swarm `command` names: `--swarm <hub-url>` with `--swarm-id <id>`, or a URL ending in `/swarm/v1/swarms/<id>`.
+ * Every bearer goes to this URL, so it is https, or plain http to this machine's loopback.
+ */
+export function swarmHubTarget(command: string, hubUrl: string, swarmId: string | undefined): { readonly serverUrl: string; readonly swarmId: string } {
+  let url: URL;
+  try {
+    url = new URL(hubUrl);
+  } catch {
+    throw new Error(`${command} needs the swarm hub's URL after --swarm, such as https://hub.example.com.`);
+  }
+  const loopback = ["localhost", "[::1]"].includes(url.hostname) || /^127\.\d+\.\d+\.\d+$/u.test(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error(`${command} needs an https:// hub URL (plain http only on loopback), so the swarm token never crosses the network in clear text.`);
+  }
+  const named = /^(.*?)\/swarm\/v1\/swarms\/([^/]+)\/?$/u.exec(url.pathname);
+  const id = swarmId ?? (named === null ? undefined : decodeURIComponent(named[2]!));
+  if (id === undefined || !isPathSegment(id.trim())) {
+    throw new Error(`${command} needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.`);
+  }
+  return { serverUrl: `${url.origin}${named === null ? url.pathname : named[1]!}`.replace(/\/+$/u, ""), swarmId: id };
+}
+
+/** The hub client for `omega worker --swarm`. The token is the hub-issued, swarm-scoped interim bearer. */
+export function createSwarmHubClient(input: {
+  readonly serverUrl: string;
+  readonly swarmId: string;
+  readonly token: string;
+  readonly fetchImpl?: typeof fetch;
+}): SwarmHubClient {
+  const { serverUrl } = swarmHubTarget("omega worker --swarm", input.serverUrl, input.swarmId);
+  const auth: OmegaCliServerAuth = { enabled: true, headers: { authorization: `Bearer ${input.token}` } };
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const post = (pathname: string, body: JsonObject, signal?: AbortSignal) =>
+    postServerJson(serverUrl, pathname, { swarmId: input.swarmId, ...body }, auth, signal === undefined ? fetchImpl : (target, init) => fetchImpl(target, { ...init, signal }));
+  const held = (workerId: string, lease: SwarmWorkLease): JsonObject => ({ workerId, leaseId: lease.leaseId, fence: lease.fence });
+  return {
+    serverUrl,
+    swarmId: input.swarmId,
+    async lease(request, signal) {
+      const response = await post("/swarm/v1/lease", {
+        workerId: request.workerId,
+        waitMs: request.waitMs ?? OMEGA_SWARM_LONG_POLL_MS,
+        ...(request.labels !== undefined && Object.keys(request.labels).length > 0 ? { labels: { ...request.labels } } : {}),
+        ...(request.steerable === false ? { steerable: false } : {})
+      }, signal);
+      return response.lease === null || response.lease === undefined ? undefined : parseSwarmWorkLease(response.lease);
+    },
+    async heartbeat(workerId, lease, ack = []) {
+      const response = await post("/swarm/v1/heartbeat", {
+        workerId,
+        leases: [{ leaseId: lease.leaseId, fence: lease.fence, ...(ack.length > 0 ? { ack: [...ack] } : {}) }]
+      });
+      const steer = isJsonObject(response.steer) ? response.steer[lease.leaseId] : undefined;
+      return { held: response.renewed === 1, steerNotes: parseSwarmSteerNotes(steer) };
+    },
+    async progress(workerId, lease, update) {
+      await post("/swarm/v1/progress", { ...held(workerId, lease), ...(update as unknown as JsonObject) });
+    },
+    async uploadTranscript(workerId, lease, content) {
+      const response = await post("/swarm/v1/artifacts", { ...held(workerId, lease), content });
+      if (typeof response.artifactId !== "string") throw new Error("Omega server /swarm/v1/artifacts returned no artifactId.");
+      return response.artifactId;
+    },
+    async answers(workerId, lease, from, signal) {
+      const { texts } = await post("/swarm/v1/answers", { ...held(workerId, lease), from }, signal);
+      if (!Array.isArray(texts) || texts.length === 0) throw new Error("Omega server /swarm/v1/answers returned no texts.");
+      return texts as string[];
+    },
+    async complete(workerId, lease, result) {
+      await post("/swarm/v1/complete", { ...held(workerId, lease), result });
+    },
+    async fail(workerId, lease, error, retryable) {
+      await post("/swarm/v1/fail", { ...held(workerId, lease), error, retryable });
+    },
+    async handBack(workerId, lease, error, away) {
+      const { item } = await post("/swarm/v1/fail", { ...held(workerId, lease), error, notRun: true, otherWorker: away === "refused", unanswered: away === "unanswered" });
+      return !isJsonObject(item) || item.state !== "failed";
+    }
+  };
+}
+
+function parseSwarmWorkLease(value: unknown): SwarmWorkLease {
+  const item = isJsonObject(value) ? value.item : undefined;
+  if (
+    !isJsonObject(value) || typeof value.leaseId !== "string" || !Number.isInteger(value.fence) || typeof value.leaseExpiresAt !== "number" ||
+    !isJsonObject(item) || typeof item.id !== "string" || typeof item.idempotencyKey !== "string" || typeof item.nodeId !== "string" ||
+    typeof item.subtaskId !== "string" || typeof item.kind !== "string" || !isJsonObject(item.payload)
+  ) {
+    throw new Error("Omega server /swarm/v1/lease returned an invalid lease.");
+  }
+  return {
+    leaseId: value.leaseId,
+    fence: value.fence as number,
+    leaseExpiresAt: value.leaseExpiresAt,
+    item: {
+      id: item.id,
+      idempotencyKey: item.idempotencyKey,
+      nodeId: item.nodeId,
+      subtaskId: item.subtaskId,
+      kind: item.kind,
+      payload: item.payload,
+      attempts: typeof item.attempts === "number" ? item.attempts : 0,
+      maxAttempts: typeof item.maxAttempts === "number" ? item.maxAttempts : 1,
+      steerNotes: parseSwarmSteerNotes(item.steerNotes)
+    }
+  };
+}
+
+function parseSwarmSteerNotes(value: unknown): readonly SwarmSteerNote[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("The swarm hub returned invalid steer notes.");
+  return value.map((entry) => {
+    if (!isJsonObject(entry) || !Number.isSafeInteger(entry.id) || typeof entry.note !== "string" || typeof entry.from !== "string")
+      throw new Error("The swarm hub returned an invalid steer note.");
+    return { id: entry.id as number, note: entry.note, from: entry.from };
+  });
 }
 
 export async function completeRemoteRun(
@@ -597,4 +788,7 @@ export function serverAuthSecretValues(headers: Readonly<Record<string, string>>
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpExec, regExpTest } from "./own-fields.js";
-import { pathSegment } from "./path-segment.js";
+import { isPathSegment, pathSegment } from "./path-segment.js";
+
+/** Why a worker's model did not read a member: no connection, a key, credit or model name it refuses, or a rate limit or gateway error. */
+export type SwarmModelAway = "unreachable" | "refused" | "unanswered";

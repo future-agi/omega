@@ -226,6 +226,8 @@ a.brand:hover { background: var(--ds-bg-hover); }
   .header [data-testid="monitor-open"]:hover:not(:disabled) { background: var(--ds-bg-hover); color: var(--text); border-color: transparent; }
 }
 .header .header-nav:is(:disabled, [aria-disabled="true"]) { background: none; color: var(--muted); cursor: not-allowed; }
+/* The open chats list has its own Hide chats: the header's Show chats is there only while the list is closed. */
+.studio:has(.rail[data-open="true"]) .header [data-testid="header-conversations"] { display: none; }
 .header-side { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 /* Deploy and Schedules are Home's: inside an agent they leave the header (calm rule 14), and from 900 px the one Deploy menu stands in
    for them (DeployMenu.tsx: Deploy, Schedules and Stop or resume in a list under it; below 900 px the ☰ menu lists them). The theme
@@ -256,9 +258,14 @@ a.brand:hover { background: var(--ds-bg-hover); }
 .header-act > .header-nav:disabled { cursor: not-allowed; }
 .header-act > .refused-note { white-space: nowrap; }
 .header[data-workspace="true"] .header-act { display: none; }
+/* Monitor leaves an agent's row the same way: it is in the Deploy menu, and below 900 px in the ☰ menu. With no Deploy menu it stays. */
+.header[data-workspace="true"]:has(.header-deploy-menu-button) .header-monitor { display: none; }
+@media (min-width: 900px) {
+  .header-places .header-menu-monitor { display: none; }
+}
 /* Projects, Runs and Review stand in the row; below 900 px they are one menu button's list (below). */
 .header-places .header-menu { display: none; }
-.header-places .header-menu-home { display: none; }
+.header-places .header-menu-home, .header-places .header-menu-help { display: none; }
 .header-places-list { display: contents; }
 /* The menu's Deployment items stand in for the header's own buttons only where those leave the row, below 900 px (below). */
 .header-places-deployment { display: none; }
@@ -274,6 +281,7 @@ a.brand:hover { background: var(--ds-bg-hover); }
    agent): they are the phone's one menu button, its list under the header (32 px rows here), ending with the Deployment items, and the
    header's own Deploy, Schedules and Stop or resume leave the row, as on a phone. The Deploy menu is drawn from 900 px. */
 @media (min-width: 600px) and (max-width: 899px) {
+  .header[data-workspace="true"] .header-monitor { display: none; }
   .header-places .header-menu { display: inline-flex; align-items: center; justify-content: center; }
   .header-places-list { display: none; }
   .header-places[data-open="true"] .header-places-list {
@@ -480,6 +488,7 @@ label:has(> input[type="checkbox"]:disabled) { color: var(--muted); }
 }
 /* A sheet's header: its title, and its close (app/chunk-frame.tsx SheetClose) at the far edge. */
 .sheet-head { display: flex; align-items: center; gap: 12px; }
+.sheet > [data-testid="chunk-retry"] { align-self: flex-start; }
 .sheet-head .panel-title { min-width: 0; }
 .sheet-head .icon-button { margin-left: auto; flex-shrink: 0; }
 /* One grid for the whole list: the keys' column is as wide as the widest key, so every key reads on one line and every
@@ -558,6 +567,9 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   /* Inside an agent the Studio mark gives its place to the theme (calm rule 14): Home is the menu's first item. */
   .header[data-workspace="true"] a.brand { display: none; }
   .header[data-workspace="true"] .header-places .header-menu-home { display: flex; }
+  /* Help leaves the row for the menu too: beside it the project's and the agent's names were cut to stubs and, at 360 px, covered by the menu button. */
+  .header:has(.header-places) .header-help { display: none; }
+  .header-places .header-menu-help { display: flex; }
   /* On a phone the header's Deploy, Schedules and Stop or resume leave its row, so it stays one row: the menu's last items are the way
      to them, under their own heading. A refused one keeps its reason on a line under it. */
   .header .header-deploy, .header .header-schedules, .header .header-act { display: none; }
@@ -570,8 +582,9 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   /* The header keeps the project's name and the nearest crumb (the conversation's, not the agent's), each cut with an ellipsis
      (the whole name is its title), and no framework word. */
   .crumb-framework, .crumb-entry[data-deeper="true"], .crumb-sep-entry { display: none; }
-  /* The project's name gives way first (to 3em), so the nearest crumb keeps a readable width (at most the row). */
-  .crumbs .crumb-project { flex: 0 100 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The project's name gives way first (to 3em), so the nearest crumb keeps a readable width (at most the row). Its share of the
+     shrinking is large enough that the nearest crumb loses not even a fraction of a pixel, which would already cut its last letters. */
+  .crumbs .crumb-project { flex: 0 10000 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crumbs .crumb-entry, .crumbs .crumb-thread { flex: 0 1 auto; min-width: 0; }
   .crumbs .crumb-thread { flex: 1 1 auto; min-width: 0; }
   /* The conversation's crumb is one line cut with an ellipsis, also with the turn and branch it names after it (its full text is its
@@ -618,7 +631,8 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   /* Each control of the side keeps its whole label; the breadcrumb takes the cut (ellipsis, its full text on hover). In a
      run's workspace, Deploy (shown there only on hover or focus) leaves its space to them. */
   .header-side > *, .header-side .waiting-badge { flex: none; }
-  .crumbs { flex: 1 1 0; }
+  .crumbs { flex: 1 1 0; min-width: 0; }
+  .crumbs:has(.crumb-thread) { min-width: 120px; }
   .header[data-workspace="true"] .header-deploy { display: none; }
 }
 
@@ -628,24 +642,89 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   .rail :is(button, a[href], select, input, [role="button"]) { min-height: 44px; min-width: 44px; }
   .rail :is(.link-button, .rail-chip-remove) { display: inline-flex; align-items: center; justify-content: center; }
 }
+/* So is the Close of every sheet, drawer, panel and card, on a touch screen of any width: the cross and, where a sheet has it, the word. And the Try again of a
+   view that did not load. */
+@media (max-width: 599px), (pointer: coarse) {
+  :is(.sheet-head, .preset-sheet-head, .drawer-head, .events-head, .panel-head, .memory-detail-head, .handoff-card-head) .icon-button { flex: none; width: 44px; height: 44px; }
+  .preset-sheet-head > .button, .monitor-close, .share-footer > .button, .run-options-actions > .button, .map-head .sheet-close, .run-settings-close, .caller-popover-actions > .button, .caller-key-row > .button, [data-testid="chunk-retry"] { flex: none; min-width: 44px; height: 44px; }
+  .caller-key-field { min-height: 44px; }
+}
 
 /* A phone behind omega serve (the caller chip shows): the header is one row. Deploy and Schedules leave it for the chip's popover, the
    places and the chip share the row, and the crumb takes what is left and is cut with an ellipsis (its full text stays in its title). */
 @media (max-width: 480px) {
+  /* Inside an agent, the caller's chip, a third place (History) or, with the server stopped, "Not following changes" beside Help leaves the
+     row room for one readable name: the agent's keeps it, as a conversation's does. Framed, the project's crumb is the way Home, so it stays. */
+  .header:is(:has(.caller), :has(.view-toggle-history), :not(:has(.header-places))):not([data-embedded="true"]) .crumbs:has(.crumb-entry) :is(.crumb-project, .crumb-sep-project) { display: none; }
   .header:has(.caller) .header-deploy, .header:has(.caller) .header-schedules { display: none; }
   .header:has(.caller) .header-deploy-why { display: none; }
+  /* Monitor is its chart icon here, as the brand is its mark and the ☰ its lines, so the project's name keeps the room; its word stays its name. */
+  .header:has(.caller) .header-monitor { justify-content: center; }
+  .header:has(.caller) .header-monitor-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* One row, also with a view's own controls in it (the conversations button and the Story / Map / History toggle): every
      control is a 44 px target 4 px from the next, and the crumb takes what is left, cut with an ellipsis (its full text in its title). */
   .header:has(.caller), .header:has(.caller)[data-workspace="false"] { flex-wrap: nowrap; row-gap: 0; padding-bottom: 0; }
   .header:has(.caller) .header-side, .header:has(.caller)[data-workspace="false"] .header-side { flex: 0 1 auto; flex-wrap: nowrap; margin-left: auto; min-width: 0; gap: 4px; }
   .header:has(.caller) .crumbs { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* A name the size of "Deployment token" shows whole, at one width on every page (a view's own controls in the row leave it
-     its width); a longer one is cut. */
+  /* A name the size of "Deployment token" shows whole on Home; a longer one is cut. */
   .header:has(.caller) .caller-chip-named { max-width: min(42vw, 164px); }
   /* The chip is the one control of the row that gives way when a view's own controls leave too little room: a long name is cut
      further (never below its 44 px icon), so the row's first control stays inside the window. A name that fits keeps its width. */
   .header:has(.caller) .header-side > .caller { flex: 0 1 auto; min-width: 44px; }
   .header:has(.caller) .view-toggle-item { min-width: 44px; padding: 0 6px; }
+}
+/* Inside an agent the caller's chip gives way before the agent's name does, or the open chat's, down to its icon: who is asking is one tap
+   away, and the name has no other place in the row. The side's controls stand in the header's own row for it, so all share the same room. */
+@media (max-width: 899px) {
+  .header:has(.caller):has(.crumb-entry) { flex-wrap: nowrap; row-gap: 0; }
+  .header:has(.caller):has(.crumb-entry) .header-side { display: contents; }
+  .header:has(.caller):has(.crumb-entry) .crumbs { flex: 1 1 auto; min-width: 0; }
+  .header:has(.caller):has(.crumb-entry) .header-deployment { flex: 0 1000 auto; }
+  .header:has(.caller):has(.crumb-entry) .header-side > .caller { flex: 0 1000 auto; min-width: 44px; }
+}
+/* From 600 px the served deployment's name follows the crumbs, so the room that is left stands after it. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .header:has(.caller):has(.crumb-entry) .crumbs { flex-grow: 0; }
+  .header:has(.caller):has(.crumb-entry) .header-side::before { content: ""; flex: 1 1 0; }
+}
+/* Wider than that phone, the project's name stands beside the agent's while both have room (its own may be cut to 3em). When the agent's name
+   would be cut for it, the names break onto a second line, and the crumbs show only their last line: the agent's. Framed, the project's
+   crumb is the way Home, so it stays. */
+@media (min-width: 481px) and (max-width: 899px) {
+  .header:not([data-embedded="true"]) .crumbs:has(.crumb-entry) { flex-wrap: wrap; align-content: flex-end; height: 24px; }
+  .header:not([data-embedded="true"]) .crumbs:has(.crumb-entry) > * { flex: 0 1 auto; max-width: 100%; line-height: 24px; min-height: 24px; }
+  .header:not([data-embedded="true"]) .crumbs:has(.crumb-entry) > .crumb-project { flex: 1 0 min(3em, 100% - 20px); min-width: 0; max-width: max-content; }
+}
+/* From 900 px the row holds more controls beside the names. Behind omega serve the deployment's name gives way first, then the caller's chip, then
+   the project's name, and the agent's last; beside an open chat's title, which can be of any length, the names give way before the chip does. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .header:has(.caller):has(.crumb-entry) { gap: 8px; }
+  .header:has(.caller):has(.crumb-entry) .crumbs { flex: 0 1 auto; margin-left: 4px; }
+  .header:has(.caller):has(.crumb-thread) .crumbs { flex-shrink: 100000; min-width: 12em; }
+  .header:has(.caller):has(.crumb-entry) .header-deployment { flex: 0 100000000 auto; }
+  .header:has(.caller):has(.crumb-entry) .header-side { display: contents; }
+  .header:has(.caller):has(.crumb-entry) .header-side::before { content: ""; flex: 1 1 0; }
+  .header:has(.caller):has(.crumb-entry) .header-side > .caller { flex: 0 1000 auto; }
+  .header:has(.caller) .crumbs:not(:has(.crumb-thread)) > .crumb-project { flex: 0 10000 auto; min-width: 3em; }
+}
+/* The narrowest phones have no room for the waiting button beside Story, Map and History: the theme, which Home has too, gives its
+   place to it, so the ☰ and the rest of the row stay inside the window. */
+@media (max-width: 400px) {
+  .header:has(.caller):has(.waiting-badge):has(.view-toggle-history) [data-testid="theme-toggle"] { display: none; }
+}
+/* At 320 px (a small phone, or a page at 400%) a view's own controls fill the row, so the name has a line of its own above them; beside
+   Story, Map and History there is no room for the theme either, so it stands at the end of the name's line. The served deployment's
+   name, which one row cut to nothing here, would take a third line: Home shows it, cut to fit. */
+@media (max-width: 359px) {
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle) { flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle) .crumbs { order: -1; flex: 1 0 100%; height: 24px; }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle) .header-side > .caller { flex: 0 0 44px; }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle-history) .crumbs { flex-basis: calc(100% - 52px); }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle-history) .header-side { display: contents; }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle-history) [data-testid="theme-toggle"] { order: -1; }
+  .header:not([data-embedded="true"]):has(.crumb-entry):has(.view-toggle) .header-deployment { display: none; }
+  .header:has(.crumb-entry):has(.view-toggle) .caller-popover { top: 80px; max-height: calc(100vh - 96px); }
+  .header:has(.crumb-entry):has(.view-toggle-history) .caller-popover { top: 100px; max-height: calc(100vh - 116px); }
 }
 
 /* The one message box of Chat, Graph and the map (input/ComposerBox.tsx): one frame, one height, Send at the row's end. */

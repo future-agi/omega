@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/run-an-orchestration-plan-options.md": {
-      "packages/cli/src/orchestrate-command.ts:205-230": [{ "text": "const tracePath =", "sha": "5c4a58799b73" }],
-      "packages/cli/src/orchestrate-command.ts:240-253": [{ "text": "if (planPath !== undefined) {", "sha": "16d3c621678d" }],
+      "packages/cli/src/orchestrate-command.ts:205-230": [{ "text": "const tracePath =", "sha": "e1a2afd559a7" }],
+      "packages/cli/src/orchestrate-command.ts:240-253": [{ "text": "if (planPath !== undefined) {", "sha": "a8135d6fed02" }],
       "packages/cli/src/orchestrate-command.ts:256-271": [{ "text": "function validatePlanInput(raw: unknown): CreateAgentOrchestrationPlanInput {", "sha": "227489e0facd" }],
       "packages/cli/src/orchestrate-command.ts:92-109": [{ "text": "const createdAt = clock();", "sha": "5035763f975b" }],
       "packages/core/src/agent-communication.ts:71-84": [{ "text": "export interface AgentTaskBudget {", "sha": "c3c1542ab83f" }],
-      "packages/core/src/agent-mailbox.ts:352-353": [{ "text": "const sessionId = isAgentMailboxDelivery(input) ? input.sessionId : input.sessionId;", "sha": "c70fe09c62e7" }],
-      "packages/core/src/agent-mailbox.ts:420-426": [{ "text": "private requireSession(id: string): AgentMailboxSession {", "sha": "d5f4dde6bb9a" }],
+      "packages/core/src/agent-mailbox.ts:355-356": [{ "text": "const sessionId = isAgentMailboxDelivery(input) ? input.sessionId : input.sessionId;", "sha": "c70fe09c62e7" }],
+      "packages/core/src/agent-mailbox.ts:423-429": [{ "text": "private requireSession(id: string): AgentMailboxSession {", "sha": "d5f4dde6bb9a" }],
       "packages/core/src/agent-orchestration-scheduler.ts:241-264": [{ "text": "const clock = input.clock ?? (() => new Date().toISOString());", "sha": "308e573804f2" }],
       "packages/core/src/agent-orchestration-scheduler.ts:247-253": [{ "text": "const trace = input.trace ?? createAgentOrchestrationTrace(input.plan);", "sha": "e17fa127825e" }],
       "packages/core/src/agent-orchestration-scheduler.ts:258-264": [{ "text": "if (orchestrationReceipt.status !== \"ready\") {", "sha": "15de9e41d98e" }],

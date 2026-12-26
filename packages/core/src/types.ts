@@ -494,7 +494,7 @@ export interface ModelUsage {
    */
   readonly cacheReadInputTokens?: number;
   /**
-   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, OpenRouter `prompt_tokens_details.cache_write_tokens`).
+   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, Chat Completions `prompt_tokens_details.cache_write_tokens`, Responses `input_tokens_details.cache_write_tokens`).
    * Already inside {@link inputTokens} for built-in providers; custom providers' reported counts pass through without reconciliation.
    */
   readonly cacheWriteInputTokens?: number;
@@ -911,10 +911,9 @@ export interface ModelProvider {
   /** The canonical `provider/endpoint/model` this provider was built for, when known. */
   readonly route?: ModelRouteIdentity;
   /**
-   * The model id this provider names on the wire (the `model` its requests send), which can differ from the
-   * registry `id` agents select it by. Traces record it as the request model (`model.requested.requestModel`, OTel
-   * `gen_ai.request.model`) when no `route` is declared; `route.modelId` still wins. Every provider projection
-   * forwards it via `modelProviderDeclaration`.
+   * The model id this provider names on the wire (the `model` its requests send), which can differ from the registry `id` agents
+   * select it by. Traces record it as the request model (`model.requested.requestModel`, OTel `gen_ai.request.model`) when no
+   * `route` is declared; `route.modelId` still wins. Every provider projection forwards it via `modelProviderDeclaration`.
    */
   readonly requestModel?: string;
   /** Provider-owned hard-budget input estimator; absent means hard mode must fail closed. */
@@ -929,11 +928,12 @@ export interface ModelProvider {
   /** Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. */
   readonly billingSource?: ModelProviderBillingSource;
   /**
-   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on).
-   * The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`.
-   * Every provider projection forwards this declaration via `modelProviderDeclaration`.
+   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them
+   * in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`.
    */
   readonly keepsTurnHints?: boolean;
+  /** True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. */
+  readonly holdsConversation?: boolean;
   /**
    * The exact text this provider promises to return for a smoke-test prompt, for a provider whose
    * output is deterministic by design. When it is absent (every real model route), the smoke test
@@ -1112,7 +1112,7 @@ export interface AgentSpec extends AgentSpecToolAccess {
    */
   readonly instructions: string;
   /**
-   * Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-4o-mini"`.
+   * Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-6-luna"`.
    * The agent contract blocks the run before any model call when no provider with this id is
    * registered.
    */
@@ -1396,7 +1396,7 @@ export interface SandboxPolicy {
    * other connection; `docker` refuses it because it cannot enforce an allow-list. Where a `local` host
    * has no mechanism for the setting (Windows, Linux without unprivileged user namespaces, `egress` on
    * Linux), `LocalSandbox.run` refuses every command rather than run it with the network
-   * (`describeConfinement().network` says which).
+   * (`describeConfinement().network` says which); on Linux the built-in `grep` and `find_files` still run.
    */
   readonly network?: "none" | "egress" | "full";
   /**
@@ -2286,6 +2286,14 @@ export interface SandboxCommandInspection {
   readonly unresolved: readonly SandboxCommandUnresolved[];
   /** Present when `run` would start the command only after the run's approval gate says yes (a policy with `commandApproval.ask: "approveTool"`, inside a tool call): why. */
   readonly requiresApproval?: string;
+  /**
+   * Only from a local sandbox that was asked for it (`inspectCommand(command, [], { filledIn: true })`):
+   * the commands of the line with words that the shell fills in first, such as `/$DIR/f` or `/{a,b}/f`. `words` is such a command
+   * as it then runs (undefined for a word that is not known in advance; a file name pattern stays as written), `at` says which of
+   * them were filled in, and `files` are the redirect targets filled in so. A gate that judges paths judges these too, because
+   * the line does not spell them out. A word that is only printed, or lies in the sandbox's private temp directory, is left out.
+   */
+  readonly filledIn?: readonly { readonly words: readonly (string | undefined)[]; readonly at: readonly number[]; readonly files: readonly string[] }[];
 }
 
 /** What a command run through `Sandbox.run` produced. */
@@ -2797,8 +2805,8 @@ export interface ModelRequest {
   readonly mcpApprover?: (ask: { readonly server: string; readonly tool: string; readonly arguments: string; readonly id: string }) => Promise<{ readonly approved: boolean; readonly reason?: string; readonly shareReason?: boolean }>;
   /**
    * Continue a stored Responses API response instead of sending the whole history: the OpenAI Responses provider
-   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system messages still give the
-   * instructions). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
+   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system text goes again as
+   * `instructions`). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
    * when OpenAI rejects the id, and reports how the call went out in `response.metadata.responsesChain`. An empty
    * object sends the whole history and only adds the response id to `response.metadata.providerResponseId`; without
    * the field the response carries no id. The runtime sets it under `responsesChaining`.
@@ -2989,4 +2997,27 @@ export interface SandboxSearchProtection {
   readonly protectedPathOf: (path: string) => Promise<string | undefined>;
   /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */
   readonly readAllowed?: boolean;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** The per-call concurrency check, merged into the {@link ToolDefinition} declared above. */
+export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+  /**
+   * Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`:
+   * `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` to keep
+   * a call out of a batch, such as a call to a source that takes one request at a time. `false` only orders the batch:
+   * a read that advances a cursor or a session still needs the serial execution-order marker.
+   *
+   * The runtime asks it once per call, while it plans the turn's tool calls, with the model's arguments as they
+   * arrived: before input validation and before `beforeTool` middleware. A call runs in a parallel batch only when
+   * this returns exactly `true`; `false`, any other value, a promise, a throw, or arguments that did not parse make
+   * the call a barrier that runs alone, in order. `true` stands in for `readOnly: true` and nothing else: a call that
+   * needs approval, has a `repeatPolicy`, is marked serial, is a handoff, may be edited by middleware, or is ordered
+   * by result screening still runs alone. While results are screened (`screenUntrustedToolResults`, on by default),
+   * that order covers every tool that is not `readOnly: true`, so such a tool runs alone whatever this answers.
+   *
+   * Absent, the tool is planned as before: in parallel only when it is `readOnly: true` and none of those apply. Set it
+   * as the tool's own property. It is not sent to the model, and a tool from MCP or another remote source has none.
+   */
+  readonly isConcurrencySafe?: (input: JsonObject) => boolean;
 }

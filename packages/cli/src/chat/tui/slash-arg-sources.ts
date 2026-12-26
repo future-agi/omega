@@ -8,8 +8,8 @@ import type { TuiModelOption } from "./types.js";
  *
  *  - the active vendor's models as bare ids (`/model <known-model-id>` switches within the vendor that lists
  *    it, a configured vendor first), the current model first;
- *  - every other CONFIGURED vendor's models as `vendor/id` (the `<vendor>/<model>` form), so an id two vendors
- *    share is never ambiguous;
+ *  - every other CONFIGURED vendor's models as `vendor/id`, so an id two vendors share is never ambiguous; as
+ *    `vendor:id` on OpenRouter and the gateway, whose own models are written `maker/model`;
  *  - each vendor's own name (`/model <vendor>` switches to its default model, or asks for its key).
  *
  * The catalog's "type a custom model id…" row is not a value and is left out; a custom id is simply typed.
@@ -67,7 +67,7 @@ export function modelArgChoices(
       continue;
     }
     for (const id of safeModels(option)) {
-      push(`${option.vendor}/${id}`, `${option.label} · switches provider`);
+      push(`${option.vendor}${namesModelsByMaker(activeVendor) ? ":" : "/"}${id}`, `${option.label} · switches provider`);
     }
   }
   for (const option of options) {
@@ -119,3 +119,5 @@ export function modelArgSource(
   lastModelSource = { options, vendor: active.vendor, model: active.model, source };
   return source;
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { namesModelsByMaker } from "./model-query.js";

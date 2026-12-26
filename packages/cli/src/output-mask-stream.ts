@@ -2016,17 +2016,18 @@ export function hasCandidateRun(text: string): boolean {
   return candidateRuns(text).length > 0;
 }
 
-let storeUnreadableListener: ((reason: StoredSecretValuesUnreadableReason) => void) | undefined;
+type StoreUnreadableListener = (reason: StoredSecretValuesUnreadableReason, store?: SecretStoreName) => void;
+let storeUnreadableListener: StoreUnreadableListener | undefined;
 
-/** Sets the function told when a masker outside the output boundary read connect.json and could not use it (cli-main's fixed notice). */
-export function onStoreUnreadable(listener: ((reason: StoredSecretValuesUnreadableReason) => void) | undefined): ((reason: StoredSecretValuesUnreadableReason) => void) | undefined {
+/** Sets the function told when a masker outside the output boundary read a key store and could not use it (cli-main's fixed notice). */
+export function onStoreUnreadable(listener: StoreUnreadableListener | undefined): StoreUnreadableListener | undefined {
   const prior = storeUnreadableListener; storeUnreadableListener = listener; return prior;
 }
 
-/** Says a source-side masker found connect.json unusable and failed closed on candidate runs (review R32-OPS-SOURCE-CUT-MASKING-SUPPRESSES-UNREADABLE-STORE-NOTICE). */
-export function reportStoreUnreadable(reason: StoredSecretValuesUnreadableReason | undefined): void {
+/** Says a source-side masker found a key store unusable and failed closed on candidate runs (review R32-OPS-SOURCE-CUT-MASKING-SUPPRESSES-UNREADABLE-STORE-NOTICE). */
+export function reportStoreUnreadable(reason: StoredSecretValuesUnreadableReason | undefined, store?: SecretStoreName): void {
   try {
-    const why = reason ?? "too many or too long saved values"; if (storeUnreadableListener !== undefined) storeUnreadableListener(why); else warnLibraryStoreUnreadable(why);
+    const why = reason ?? "too many or too long saved values"; if (storeUnreadableListener !== undefined) storeUnreadableListener(why, store); else warnLibraryStoreUnreadable(why, store);
   } catch {
     // Told best-effort; the caller already failed closed.
   }
@@ -2083,7 +2084,7 @@ export function readSharedStore(): SharedStoreRead | undefined {
   return sharedStoreReader?.();
 }
 
-import type { StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import type { SecretStoreName, StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 
 /**
  * Whether `text[from, from + 4)` is the first 4 bytes of a protected spelling (not a trigger): exactly, along the raw
@@ -2114,9 +2115,9 @@ function startsSpellingAt(raw: Automaton, percent: readonly string[], text: stri
 /** The one warning a library masker gives when it fails closed with no notice listener installed. Fixed words only. */
 export const LIBRARY_MASK_FAILURE_WARNING = "omega: output masking failed closed, so affected text was withheld or replaced with [redacted].";
 
-/** The one warning a library masker gives when connect.json is unusable and no notice listener is installed. Fixed words only. */
-export function libraryStoreUnreadableWarning(reason: StoredSecretValuesUnreadableReason): string {
-  return `omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.`;
+/** The one warning a library masker gives when a key store is unusable and no notice listener is installed. Fixed words only. */
+export function libraryStoreUnreadableWarning(reason: StoredSecretValuesUnreadableReason, store: SecretStoreName = "connect.json"): string {
+  return `omega: ${store} could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.`;
 }
 
 const warnedFailures = new Set<OutputMaskFailure>();
@@ -2132,11 +2133,11 @@ function warnLibraryMaskFailure(failure: OutputMaskFailure): void {
   }
 }
 
-function warnLibraryStoreUnreadable(reason: StoredSecretValuesUnreadableReason): void {
+function warnLibraryStoreUnreadable(reason: StoredSecretValuesUnreadableReason, store?: SecretStoreName): void {
   if (warnedUnreadable) return;
   warnedUnreadable = true;
   try {
-    process.emitWarning(libraryStoreUnreadableWarning(reason), { type: "OmegaOutputMaskWarning", code: "OMEGA_CONNECT_STORE_UNREADABLE" });
+    process.emitWarning(libraryStoreUnreadableWarning(reason, store), { type: "OmegaOutputMaskWarning", code: "OMEGA_CONNECT_STORE_UNREADABLE" });
   } catch {
     // Told best-effort; the caller already failed closed.
   }

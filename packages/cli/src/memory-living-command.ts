@@ -10,10 +10,14 @@
  * Kept lazy-imported by `memory-command.ts` and `cli-main.ts` to preserve startup module graph budgets.
  */
 
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { backupCopiesLeft } from "./memory-backup-copies.js";
+import { folderWorkspaceId } from "./memory-folder-workspace.js";
 import { randomBytes } from "node:crypto";
 import {
+  assertLocalOnlyUrl,
+  localOnlyFetch,
   OmegaMemoryMcpServer,
   OMEGA_MCP_TOOLS,
   applyAgentSpecModification,
@@ -107,13 +111,13 @@ function hasFlag(args: readonly string[], ...flags: string[]): boolean {
   return flags.some((flag) => args.includes(flag));
 }
 
-function resolveTenantFromArgs(args: readonly string[], strictDefault = false): LivingTenantBinding {
+async function resolveTenantFromArgs(args: readonly string[], strictDefault = false): Promise<LivingTenantBinding> {
   const rawScope = (flagValue(args, "--scope") ?? "workspace") as MemoryScope;
   if (!VALID_SCOPES.has(rawScope)) {
     throw new Error(`Invalid --scope "${rawScope}". Expected one of: global, org, workspace, agent, user, session.`);
   }
   const orgId = flagValue(args, "--org", "--org-id");
-  const workspaceId = flagValue(args, "--workspace", "--workspace-id", "--project") ?? (rawScope === "workspace" ? path.basename(process.cwd()) || "default-workspace" : undefined);
+  const workspaceId = flagValue(args, "--workspace", "--workspace-id", "--project") ?? (rawScope === "workspace" ? await folderWorkspaceId(flagValue(args, "--store") ?? DEFAULT_STORE_PATH, "default-workspace") : undefined);
   const ownerId = flagValue(args, "--user", "--owner-id", "--user-id");
   const agentId = flagValue(args, "--agent", "--agent-id");
   const sessionId = flagValue(args, "--session", "--session-id");
@@ -136,7 +140,7 @@ async function writeAtomic0600(filePath: string, content: string): Promise<void>
   const tmpPath = path.join(dir, `.${path.basename(resolved)}.${randomBytes(6).toString("hex")}.tmp`);
   await writeFile(tmpPath, content, { encoding: "utf8", mode: 0o600 });
   await chmod(tmpPath, 0o600);
-  await rename(tmpPath, resolved);
+  await replaceFile(tmpPath, resolved);
   await chmod(resolved, 0o600);
 }
 
@@ -152,7 +156,7 @@ export async function memoryBriefCommand(
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
   const query = flagValue(args, "--query");
   const rawMaxTokens = flagValue(args, "--max-tokens");
   const maxTokens = rawMaxTokens !== undefined ? Math.max(64, Number.parseInt(rawMaxTokens, 10) || 1200) : 1200;
@@ -194,7 +198,7 @@ export async function memoryDoctorCommand(
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
   const autoFix = hasFlag(args, "--fix", "--auto-fix");
   const asJson = hasFlag(args, "--json");
 
@@ -224,42 +228,39 @@ export async function memoryDoctorCommand(
   return errorCount > 0 ? 1 : 0;
 }
 
-/** Parse one or more JSON-RPC messages from either newline-delimited or Content-Length framed stdio buffer. */
-function extractJsonRpcFrames(buffer: string): { messages: string[]; remainder: string } {
-  const messages: string[] = [];
-  let cursor = buffer;
+/** One JSON-RPC message from stdin. `headed` when it came with a Content-Length header: its answer then has one too. */
+interface JsonRpcFrame {
+  readonly text: string;
+  readonly headed: boolean;
+}
 
-  while (cursor.length > 0) {
-    const trimmedStart = cursor.trimStart();
-    if (trimmedStart.length === 0) {
-      return { messages, remainder: "" };
+/**
+ * Take the whole JSON-RPC messages from the start of `buffer`, each on a line of its own or behind a Content-Length header. This works on bytes: the
+ * header counts bytes, and a character can arrive in two reads, so a message is decoded only once all of it is here.
+ */
+function extractJsonRpcFrames(buffer: Buffer): { frames: JsonRpcFrame[]; remainder: Buffer } {
+  const frames: JsonRpcFrame[] = [];
+  let at = 0;
+  for (;;) {
+    if (buffer.toString("latin1", at, at + 3) === "\u00ef\u00bb\u00bf") at += 3; // a byte order mark
+    while (at < buffer.length && /\s/u.test(String.fromCharCode(buffer[at]!)) && buffer[at]! < 0x80) at += 1;
+    const headed = buffer.toString("latin1", at, at + 15) === "Content-Length:";
+    const end = buffer.indexOf(headed ? "\r\n\r\n" : "\n", at);
+    if (end === -1) break;
+    const bodyStart = end + (headed ? 4 : 1);
+    if (!headed) {
+      const text = buffer.toString("utf8", at, end).trim();
+      if (text !== "") frames.push({ text, headed });
+      at = bodyStart;
+      continue;
     }
-    if (trimmedStart.startsWith("Content-Length:")) {
-      const headerEnd = cursor.indexOf("\r\n\r\n");
-      if (headerEnd === -1) break;
-      const headerBlock = cursor.slice(0, headerEnd);
-      const match = /Content-Length:\s*(\d+)/iu.exec(headerBlock);
-      if (!match) {
-        cursor = cursor.slice(headerEnd + 4);
-        continue;
-      }
-      const contentLength = Number.parseInt(match[1]!, 10);
-      const bodyStart = headerEnd + 4;
-      if (Buffer.byteLength(cursor.slice(bodyStart), "utf8") < contentLength) break;
-      const bodyBuf = Buffer.from(cursor.slice(bodyStart), "utf8");
-      messages.push(bodyBuf.subarray(0, contentLength).toString("utf8"));
-      cursor = bodyBuf.subarray(contentLength).toString("utf8");
-    } else {
-      const newlineIdx = cursor.indexOf("\n");
-      if (newlineIdx === -1) break;
-      const line = cursor.slice(0, newlineIdx).trim();
-      cursor = cursor.slice(newlineIdx + 1);
-      if (line.length > 0) {
-        messages.push(line);
-      }
-    }
+    const length = /Content-Length:\s*(\d+)/iu.exec(buffer.toString("latin1", at, end))?.[1];
+    const bodyEnd = bodyStart + (length === undefined ? 0 : Number.parseInt(length, 10));
+    if (buffer.length < bodyEnd) break;
+    if (length !== undefined) frames.push({ text: buffer.toString("utf8", bodyStart, bodyEnd), headed });
+    at = bodyEnd;
   }
-  return { messages, remainder: cursor };
+  return { frames, remainder: buffer.subarray(at) };
 }
 
 /** Execute `omega memory mcp ...`. */
@@ -293,11 +294,19 @@ export async function memoryMcpCommand(
     flagValue(args, "--agent", "--agent-id") !== undefined ||
     flagValue(args, "--user", "--owner-id", "--user-id") !== undefined;
 
-  const defaultTenant = hasExplicitTenant ? resolveTenantFromArgs(args, false) : undefined;
+  const defaultTenant = hasExplicitTenant ? await resolveTenantFromArgs(args, false) : undefined;
   const server = new OmegaMemoryMcpServer({
     store,
     ...(defaultTenant !== undefined ? { defaultTenant } : {}),
-    strictTenancy: !hasFlag(args, "--non-strict")
+    strictTenancy: !hasFlag(args, "--non-strict"),
+    // The answer goes to a model, or to another machine: the path is told here only.
+    copyLeft: ({ owner, ...record }) => {
+      const all = backupCopiesLeft([record]), own = backupCopiesLeft([record], process.env, owner);
+      const named = new Set(all.files.map(({ file }) => file));
+      const more = own.lines.filter((_, index) => !named.has(own.files[index]!.file));
+      for (const line of [...all.lines, ...more]) (io.stderr ?? process.stderr).write(`${line}\n`);
+      return own.lines.length === 0 ? undefined : "A copy that Omega made before an upgrade still holds the text, or could not be read. The error output of this server names the file.";
+    }
   });
 
   const singleRequest = flagValue(args, "--request");
@@ -311,21 +320,16 @@ export async function memoryMcpCommand(
   }
 
   const stdin = io.stdin ?? process.stdin;
-  let pending = "";
-  let useContentLength = false;
+  let pending: Buffer = Buffer.alloc(0);
 
   for await (const chunk of stdin) {
-    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-    if (pending.length === 0 && text.trimStart().startsWith("Content-Length:")) {
-      useContentLength = true;
-    }
-    pending += text;
-    const extracted = extractJsonRpcFrames(pending);
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    const extracted = extractJsonRpcFrames(Buffer.concat([pending, bytes]));
     pending = extracted.remainder;
-    for (const raw of extracted.messages) {
+    for (const { text, headed } of extracted.frames) {
       let response;
       try {
-        const req = JSON.parse(raw) as JsonRpcRequest;
+        const req = JSON.parse(text) as JsonRpcRequest;
         response = await server.handleRequest(req);
       } catch (err) {
         response = {
@@ -336,7 +340,7 @@ export async function memoryMcpCommand(
       }
       if (response !== null) {
         const payload = JSON.stringify(response);
-        if (useContentLength) {
+        if (headed) {
           io.stdout.write(`Content-Length: ${Buffer.byteLength(payload, "utf8")}\r\n\r\n${payload}`);
         } else {
           io.stdout.write(`${payload}\n`);
@@ -345,7 +349,7 @@ export async function memoryMcpCommand(
     }
   }
 
-  const tail = pending.trim();
+  const tail = pending.toString("utf8").trim();
   if (tail.length > 0) {
     try {
       const req = JSON.parse(tail) as JsonRpcRequest;
@@ -388,11 +392,13 @@ export async function memoryProxyCommand(
   const asJson = hasFlag(args, "--json");
   const checkOnly = hasFlag(args, "--check", "--once");
 
+  assertLocalOnlyUrl(upstreamBaseUrl);
   const proxy = createMemoryRouterProxy({
     store,
     upstreamBaseUrl,
     briefMaxTokens,
-    recallLimit
+    recallLimit,
+    fetchImpl: localOnlyFetch((input, init) => globalThis.fetch(input, init))
   });
 
   const bound = await proxy.listen(port, host);
@@ -468,13 +474,13 @@ interface PersistedEvolutionState {
 async function loadAgentSpecForEvolve(specPath: string | undefined, agentIdHint: string | undefined): Promise<{ spec: AgentSpec; resolvedPath?: string }> {
   if (specPath !== undefined) {
     const resolved = path.resolve(specPath);
-    const raw = await readFile(resolved, "utf8");
-    const parsed = JSON.parse(raw) as AgentSpec;
+    const raw = await readTextFile(resolved);
+    const parsed = parseJsonText(raw) as AgentSpec;
     return { spec: parsed, resolvedPath: resolved };
   }
   const defaultSpecPath = path.resolve("omega.agent.json");
   try {
-    const raw = await readFile(defaultSpecPath, "utf8");
+    const raw = await readTextFile(defaultSpecPath);
     return { spec: JSON.parse(raw) as AgentSpec, resolvedPath: defaultSpecPath };
   } catch {
     const spec: AgentSpec = {
@@ -505,8 +511,8 @@ async function loadHoldoutForEvolve(
   if (holdoutPath === undefined) {
     return undefined;
   }
-  const raw = await readFile(path.resolve(holdoutPath), "utf8");
-  const parsed = JSON.parse(raw) as {
+  const raw = await readTextFile(path.resolve(holdoutPath));
+  const parsed = parseJsonText(raw) as {
     baseline?: Record<string, OmegaHoldoutResult>;
     candidate?: Record<string, OmegaHoldoutResult>;
   };
@@ -635,7 +641,7 @@ export async function evolveCommand(
   const nowIso = new Date().toISOString();
 
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
 
   // 1. Read real living action episodes from governed MemoryStore to compute runtime failure signals.
   const episodes = await listActionEpisodes(store, tenant, { limit: 200 });
@@ -833,3 +839,6 @@ export async function evolveCommand(
   }
   return 0;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "./replace-file.js";
+import { parseJsonText, readTextFile } from "./json-file.js";

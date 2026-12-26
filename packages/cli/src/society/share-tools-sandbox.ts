@@ -2,7 +2,9 @@
  * Where a fixed-society chat turn that shares tools (`OMEGA_SOCIETY_SHARE_TOOLS=1`, `SocietyChatTurnInput.shareTools`)
  * runs model-written code: each member's tool tests, and each call of a tool a teammate adopted. Both go through the
  * one runner the core capability plane builds from this sandbox (`createSandboxCapabilityRunner`), which runs
- * `node <script>` in it and nothing else. It is not the `--forge-tools` sandbox (`chat/forge-sandbox.ts`), which
+ * `node <script>` in it and nothing else. That `node` is the one that runs Omega, whatever is first on `PATH`: Omega needs
+ * one with the permission model below. The first `node` on `PATH` runs the code only where Omega's own does not answer in
+ * the sandbox, or where it alone turns the network off (see the network entry). It is not the `--forge-tools` sandbox (`chat/forge-sandbox.ts`), which
  * this module leaves as it is.
  *
  * What the code can reach:
@@ -41,29 +43,16 @@ import {
   type SandboxRunCommand,
   type SandboxShellConfinement
 } from "@omega/core";
-import { CHAT_DENIED_COMMANDS, CHAT_HOME_SECRET_DIRS } from "../chat/sandbox-policy.js";
+import { confinedScriptNodeCommand, confinedSourceNodeCommand } from "@omega/studio/module-scope";
+import { guardCompileCacheFrom } from "../chat/compile-cache-guard.js"; import { CHAT_DENIED_COMMANDS } from "../chat/sandbox-policy.js";
+import { SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS } from "./protected-home-paths.js";
 
-/**
- * The home credential paths the kernel denies to member code on macOS. The first four are chat's own list
- * (`CHAT_HOME_SECRET_DIRS` in `chat/sandbox-policy.ts`, documented in chat/approvals-and-safety.md); the rest are
- * the other credential stores of common tools (netrc, Docker, Kubernetes, git, GitHub CLI, npm, PyPI, Azure CLI).
- */
-export const SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS: readonly string[] = [
-  ...CHAT_HOME_SECRET_DIRS,
-  ".netrc",
-  ".docker",
-  ".kube",
-  ".git-credentials",
-  ".config/gh",
-  ".npmrc",
-  ".pypirc",
-  ".azure"
-];
+export { SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS };
 
 /** The seatbelt rule that refuses every socket: inbound, outbound and bind, IP and Unix alike. */
 export const SOCIETY_SHARE_TOOLS_SEATBELT_NETWORK_RULE = "(deny network*)";
 
-/** What a share-tools sandbox enforces on this host, as its own `node` reported it. */
+/** What a share-tools sandbox enforces on this host, as the `node` that runs the code reported it. */
 export interface SocietyShareToolsConfinement {
   /** The directory the code runs in, and the only one Node's permission model lets it read. */
   readonly root: string;
@@ -72,7 +61,7 @@ export interface SocietyShareToolsConfinement {
   readonly kernelReason?: string;
   /** The absolute home credential paths the kernel denies (empty when `kernel` is `none`). */
   readonly protectedHomePaths: readonly string[];
-  /** Node's permission model on the sandbox's node, or undefined when it has none or could not be asked. */
+  /** Node's permission model on the node that runs the code, or undefined when it has none or could not be asked. */
   readonly nodePermission?: { readonly version: string; readonly refusesNetwork: boolean };
   /** `sandbox-dir`: only the sandbox directory; `all-but-protected`: everything but `protectedHomePaths`; `unconfined`: nothing runs. */
   readonly reads: "sandbox-dir" | "all-but-protected" | "unconfined";
@@ -116,13 +105,16 @@ function confinedNodeArgs(supplied: readonly string[] | undefined): readonly str
   // Hold the validated argv across the asynchronous confinement probe, not a caller-mutable array.
   const args = [...supplied];
   const hardened = args[0] === NO_CODEGEN && (args[1] === "--no-expose-wasm" || args[1] === "--jitless");
-  // Node 24+ needs the runner's exact, side-effect-free WebAssembly probe. No other inline code is admitted.
-  if (hardened && args[1] === "--jitless" && args.length === 4 && args[2] === "-e" && args[3] === JITLESS_PROBE) return args;
+  // The runner's exact, side-effect-free WebAssembly probe, with either flag. No other inline code is admitted.
+  if (hardened && args.length === 4 && args[2] === "-e" && args[3] === JITLESS_PROBE) return args;
   const script = args.length === (hardened ? 3 : 1) ? args[hardened ? 2 : 0] : undefined;
-  return script !== undefined && script.length > 0 && !script.startsWith("-") && !path.isAbsolute(script)
+  return script !== undefined && script.length > 0 && !script.startsWith("-") && !path.isAbsolute(script) && path.win32.parse(script).root === ""
     && !script.split(/[\\/]/).includes("..") ? args : undefined;
 }
 
+/** The Node that runs Omega, for arguments that name a script in the sandbox's folder or hold the source of a probe. */
+const ownNode = (args: readonly string[]): string =>
+  (args.includes("-e") ? confinedSourceNodeCommand(args) : confinedScriptNodeCommand(args)).command;
 let processRoot: string | undefined;
 
 /** This process's share-tools directory: created on first use, removed when the process exits. */
@@ -154,7 +146,7 @@ export function societyShareToolsSummary(confinement: Omit<SocietyShareToolsConf
 /**
  * The sandbox `OMEGA_SOCIETY_SHARE_TOOLS` runs member code in (see the module comment for what it can reach).
  * It runs `node <script>` in its directory, also accepting the capability runner's exact no-codegen/no-Wasm
- * arguments and fixed jitless probe. These compose with, never replace, this sandbox's permission/kernel flags.
+ * arguments and its fixed WebAssembly probe. These compose with, never replace, this sandbox's permission/kernel flags.
  * Every other command shape is refused.
  */
 export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOptions = {}): SocietyShareToolsSandbox {
@@ -163,7 +155,7 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
   const root = realpathSync(given ?? defaultRoot());
   const home = options.home ?? os.homedir();
   const warn = options.warn ?? defaultWarn;
-  const inner = new LocalSandbox({ mode: "local", root, inheritEnv: false });
+  const inner = guardCompileCacheFrom(new LocalSandbox({ mode: "local", root, inheritEnv: false }));
   let kernel: { readonly plan: SandboxShellConfinement; readonly protectedHomePaths: readonly string[]; readonly profile?: string } | undefined;
   let pending: Promise<SocietyShareToolsConfinement> | undefined;
 
@@ -190,25 +182,48 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
   };
   const permissionArgs = (nodePermission: boolean): string[] => nodePermission ? ["--permission", `--allow-fs-read=${root}`] : [];
   const exec = options.spawn ?? ((command: SandboxRunCommand) => inner.run(command));
-  const spawn = (command: SandboxRunCommand, nodeArgs: readonly string[]): Promise<SandboxCommandResult> => {
+  /** Which `node` runs the code: Omega's own, or the first one on `PATH`. The probe decides. */
+  let runs: "own" | "path" = "path";
+  const spawn = (command: SandboxRunCommand, nodeArgs: readonly string[], which: "own" | "path"): Promise<SandboxCommandResult> => {
     const { profile } = kernelPlan();
+    const node = which === "own" ? ownNode(nodeArgs) : "node";
     return exec(profile !== undefined
-      ? { ...command, command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", profile, "node", ...nodeArgs] }
-      : { ...command, command: "node", args: [...nodeArgs] });
+      ? { ...command, command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", profile, node, ...nodeArgs] }
+      : { ...command, command: node, args: [...nodeArgs] });
   };
 
+  /** What a `node` says of its permission model under the sandbox's own flags; undefined where it has none or gives no answer. */
+  const ask = async (which: "own" | "path", signal: AbortSignal | undefined): Promise<SocietyShareToolsConfinement["nodePermission"]> => {
+    let result: SandboxCommandResult | undefined;
+    try {
+      result = await spawn({ command: "node", timeoutMs: 10_000, ...(signal !== undefined ? { signal } : {}) }, [...permissionArgs(true), "-e", PROBE], which);
+    } catch (error) {
+      if (which === "path" || signal?.aborted === true) throw error;
+    }
+    if (result?.cancelled === true) throw new Error("the share-tools sandbox probe was stopped");
+    try {
+      const parsed = result?.exitCode === 0 ? JSON.parse(result.stdout) as unknown : undefined;
+      if (Array.isArray(parsed) && typeof parsed[0] === "string") return { version: parsed[0], refusesNetwork: parsed[1] === true };
+    } catch { /* no permission model, or a node that cannot be asked */ }
+    return undefined;
+  };
   const probe = async (signal: AbortSignal | undefined): Promise<SocietyShareToolsConfinement> => {
     const { plan, protectedHomePaths, profile } = kernelPlan();
     // What spawn applies, not what core could offer: only a seatbelt profile confines reads and network.
     const kernelApplied = profile !== undefined;
     let nodePermission: SocietyShareToolsConfinement["nodePermission"];
     if (options.nodePermission !== false) {
-      const result = await spawn({ command: "node", timeoutMs: 10_000, ...(signal !== undefined ? { signal } : {}) }, [...permissionArgs(true), "-e", PROBE]);
-      if (result.cancelled === true) throw new Error("the share-tools sandbox probe was stopped");
-      try {
-        const parsed = result.exitCode === 0 ? JSON.parse(result.stdout) as unknown : undefined;
-        if (Array.isArray(parsed) && typeof parsed[0] === "string") nodePermission = { version: parsed[0], refusesNetwork: parsed[1] === true };
-      } catch { /* no permission model, or a node that cannot be asked */ }
+      nodePermission = await ask("own", signal);
+      runs = nodePermission !== undefined ? "own" : "path";
+      // The first node on PATH where Omega's own does not answer here, or where that one alone turns the network off.
+      if (nodePermission === undefined) nodePermission = await ask("path", signal);
+      else if (!nodePermission.refusesNetwork && !kernelApplied) {
+        const other = await ask("path", signal).catch((error: unknown) => {
+          if (signal?.aborted === true) throw error;
+          return undefined;
+        });
+        if (other?.refusesNetwork === true) [nodePermission, runs] = [other, "path"];
+      }
     }
     const reads: SocietyShareToolsConfinement["reads"] = nodePermission !== undefined ? "sandbox-dir" : kernelApplied ? "all-but-protected" : "unconfined";
     const facts = {
@@ -249,7 +264,7 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
         warnedSinks.add(warn);
         warn(found.summary);
       }
-      return spawn(command, [...permissionArgs(found.nodePermission !== undefined), ...nodeArgs]);
+      return spawn(command, [...permissionArgs(found.nodePermission !== undefined), ...nodeArgs], runs);
     },
     readFile: (file) => inner.readFile(file),
     writeFile: (file, content) => inner.writeFile(file, content),

@@ -128,7 +128,7 @@ function scanPatterns(text: string, patterns: readonly PoisonPattern[]): GuardFi
         pattern.lastIndex += 1;
         continue;
       }
-      const preview = value.length > POISON_PREVIEW_MAX ? `${value.slice(0, POISON_PREVIEW_MAX)}…` : value;
+      const preview = value.length > POISON_PREVIEW_MAX ? `${textStart(value, POISON_PREVIEW_MAX)}…` : value;
       findings.push({
         detector: id,
         class: "poison",
@@ -196,19 +196,19 @@ export function maskPoisonPreviews(text: string, findings: readonly GuardFinding
       return finding;
     }
     const phrase = normalizeForScan(redactFindings(text.slice(start, end), inside)).clean;
-    return { ...finding, redactedPreview: phrase.length > POISON_PREVIEW_MAX ? `${phrase.slice(0, POISON_PREVIEW_MAX)}…` : phrase };
+    return { ...finding, redactedPreview: phrase.length > POISON_PREVIEW_MAX ? `${textStart(phrase, POISON_PREVIEW_MAX)}…` : phrase };
   });
 }
 
 // The same families in twelve more languages and the language-independent role-token signal. At the end so that no line above it moves (the docs cite this file by line number).
-import { MULTILINGUAL_POISON_PATTERNS, foldForMultilingualScan } from "./poison-multilingual.js";
+import { MULTILINGUAL_POISON_SCREENS, foldForMultilingualScan } from "./poison-multilingual.js";
 
 /** The multilingual findings over one string, spans pointing into the original text. */
 function scanMultilingualPoison(text: string): GuardFinding[] {
   const findings: GuardFinding[] = [];
   const normalized = normalizedOnce(text);
   const { folded, origin } = foldForMultilingualScan(normalized.clean, normalized.origin);
-  for (const { id, pattern } of MULTILINGUAL_POISON_PATTERNS) {
+  for (const { id, pattern } of MULTILINGUAL_POISON_SCREENS.flatMap(({ anyPhrasing, patterns }) => (anyPhrasing.test(folded) ? patterns : []))) {
     pattern.lastIndex = 0;
     for (let match = pattern.exec(folded); match !== null; match = pattern.exec(folded)) {
       const value = match[0];
@@ -221,7 +221,7 @@ function scanMultilingualPoison(text: string): GuardFinding[] {
         detector: id,
         class: "poison",
         span: { start, end },
-        redactedPreview: shown.length > POISON_PREVIEW_MAX ? `${shown.slice(0, POISON_PREVIEW_MAX)}…` : shown
+        redactedPreview: shown.length > POISON_PREVIEW_MAX ? `${textStart(shown, POISON_PREVIEW_MAX)}…` : shown
       });
     }
   }
@@ -234,3 +234,4 @@ function normalizedOnce(text: string): ReturnType<typeof normalizeForScan> {
   if (lastNormalized?.text !== text) lastNormalized = { text, value: normalizeForScan(text) };
   return lastNormalized.value;
 }
+import { textStart } from "../internal/whole-text.js";

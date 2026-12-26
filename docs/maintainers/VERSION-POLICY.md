@@ -156,7 +156,10 @@ in `pnpm docs:generated-check`, fails until it has run).
    `docs/maintainers/SDK-PUBLISHING.md` lists the steps before the first one). Its first job,
    `scripts/ci/publish/guard.mjs`, plans the notes again at the tag, as this dry-run does without
    `--line`, and refuses the run while they keep a relative link, naming how many and the first
-   three. No workflow publishes the notes themselves: they are step 1's file. What holds the record
+   three. It also refuses a release that by itself picks a model its vendor has ended or ends within
+   60 days (`scripts/release/default-models.mjs --release` says which; pull requests only warn): name
+   another model, or accept it with a reason and a date in `scripts/release/default-models.json`.
+   No workflow publishes the notes themselves: they are step 1's file. What holds the record
    to the plan is step 3's gate: it runs the dry-run again at the commit the record names, with the
    version it records.
 3. After the publish, in one commit:

@@ -200,6 +200,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     expect(flat(lastFrame())).not.toMatch(/how do you want to start/i);
+    await sleep(50); // an Enter that waited in the terminal while the card was drawn does not count
     stdin.write("\r"); // ONE Enter answers the trust card …
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     // … and setup comes next, one card at a time.
@@ -254,7 +255,9 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
         trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    stdin.write("fix the testsXY");
+    stdin.write("fix the testsXYZW");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXYZW · kept for your message"));
+    stdin.write("\x7f\x7f"); // two presses in one read
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXY · kept for your message"));
     stdin.write("\x7f");
     await sleep(20);
@@ -946,6 +949,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("team waiting for your answer: /trust"));
     await sleep(50);
     ui.stdin.write("2");
+    ui.stdin.write("\r");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team is not in use:"));
     expect(ui.switchModel).not.toHaveBeenCalled();
   });

@@ -5,17 +5,22 @@
 // route's marker is the missing record. Evidence class: deterministic fixtures through the public CLI entries
 // (memoryCommand, serveCommand) on the chat's own session store (ChatSessionStoreV2 written with resolveSessionRecord +
 // persistTranscript, as the chat writes it) in a temp project. No network beyond 127.0.0.1, no model. Synthetic data only.
-import { cpSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileMemoryStore, type AgentSpec, type Message } from "@omega/core";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 import { persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
 import { ChatSessionStoreV2 } from "./chat/session-store-v2.js";
 import { serveCommand } from "./serve-command.js";
 
+// The server notes its first start in the Omega home, so the tests have their own.
+const omegaHome = mkdtempSync(path.join(tmpdir(), "omega-serve-transcript-erase-"));
+beforeAll(() => { vi.stubEnv("OMEGA_HOME", omegaHome); });
+afterAll(() => { vi.unstubAllEnvs(); rmSync(omegaHome, { recursive: true, force: true }); });
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
 const PROJECT_ID = "synth-erase-route";
 const AGENT: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" };

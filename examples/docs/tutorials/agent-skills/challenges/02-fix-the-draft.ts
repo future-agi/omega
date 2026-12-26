@@ -11,7 +11,7 @@ import { createShop } from "../shop.ts";
 export const FIXED_DRAFT = fileURLToPath(new URL("./paid-orders-only", import.meta.url));
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop(),
   rootDir = ".omega/agent-skills/harness"
 ) {

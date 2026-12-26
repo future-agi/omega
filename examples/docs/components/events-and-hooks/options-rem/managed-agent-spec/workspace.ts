@@ -26,7 +26,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (spec: Partial<ManagedAgentSpecInput>, metadata: Record<string, string>) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [whoAmI]
     });
     try {

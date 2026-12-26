@@ -270,7 +270,7 @@ function judgment(session: Session, reply: string): { winner: Winner; reason: st
   if (winner !== "A" && winner !== "B" && winner !== "tie") invalidReply("winner");
   const reason = Object.hasOwn(item, "reason") ? item["reason"] : undefined;
   if (typeof reason !== "string") invalidReply("reason");
-  return { winner, reason: reason.trim().slice(0, PAIRWISE_EVALUATOR_LIMITS.maxReasonChars) };
+  return { winner, reason: textStart(reason.trim(), PAIRWISE_EVALUATOR_LIMITS.maxReasonChars) };
 }
 
 function prompt(question: string, first: string, second: string, criteria: string | undefined): string {
@@ -395,3 +395,4 @@ export function createPairwiseScorer(options: Scoped<PairwiseOptions> & { readon
 export function createSemanticSimilarityScorer(options: Scoped<SemanticSimilarityOptions>): ModelGradedEvaluatorScorer {
   return async (expected, actual) => (await evaluateSemanticSimilarity({ ...options, answer: actual, reference: expected })).score;
 }
+import { textStart } from "./society-text-cut.js";

@@ -10,7 +10,7 @@
  * routes through the REAL `/model <id>` switch.
  */
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
-import { codexSupportedModels } from "../../connect/codex-models.js";
+import { codexOfferedModels, codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import {
   catalogModelIdsForVendor,
@@ -19,6 +19,7 @@ import {
   providerModelAvailability,
 } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import { loadCustomProviders } from "../custom-providers/load.js";
 import { checkLoadedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
   isModelHidden,
@@ -63,15 +64,16 @@ export function catalogModelsForVendor(
       : ids.filter((id) => !isModelHidden(vendor, id, registry));
   }
   if (!isConnectVendor(vendor)) {
-    // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
-    return overlayModelsForVendor(vendor, registry).map((model) => model.id);
+    // An added provider lists the models filed under it in the overlay (~/.omega/models.json) or in providers.json.
+    const added = loadCustomProviders().find((provider) => provider.id.toLowerCase() === vendor.toLowerCase());
+    return [...new Set([...overlayModelsForVendor(vendor, registry).map((model) => model.id), ...(added?.models ?? [])])];
   }
   // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
   // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
   // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
   // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()].filter((id) => !isModelHidden(vendor, id, registry));
+    return [...codexOfferedModels()].filter((id) => !isModelHidden(vendor, id, registry));
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
   // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
@@ -188,7 +190,7 @@ export function modelRowsForVendor(
   const now = Date.now();
   const managed = loadManagedSettings(env ?? process.env);
   const managedPolicyReason = (id: string): string | undefined => {
-    const check = checkLoadedModelPolicy(managed, id, vendor);
+    const check = checkLoadedModelPolicy(managed, id, vendor, undefined, undefined, isAddedProviderOption(vendor));
     return check.allowed ? undefined : check.reason;
   };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
@@ -211,3 +213,16 @@ export function modelRowsForVendor(
     };
   });
 }
+
+/** The ids a person can type for a vendor: the rows of its list, and the models a ChatGPT sign-in still takes but no longer offers. */
+export function nameableModelsForVendor(
+  vendor: string,
+  defaultModel: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
+  const rows = modelsForVendor(vendor, defaultModel, authMode);
+  if (!isConnectVendor(vendor) || !isCodexBackend(vendor, authMode)) return rows;
+  const registry = loadModelRegistry();
+  return [...rows, ...codexSupportedModels().filter((id) => !isModelHidden(vendor, id, registry))];
+}
+import { isAddedProviderOption } from "../provider-catalog-data.js";

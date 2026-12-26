@@ -5,24 +5,26 @@ import { createRetryingModelProvider } from "../src/model-retry.ts";
 import { ChatCompletionsCompatibleProvider } from "../src/models.ts";
 
 const results = [];
-for (const mode of ["direct", "native", "hang-up", "headers", "composite", "custom-dispatcher"]) {
+for (const mode of ["direct", "native", "hang-up", "native-hang-up", "headers", "composite", "composed", "custom-dispatcher"]) {
   // Exercise the contradiction veto on a genuine connector rejection, not just an unbranded error.
   const failures = channel("undici:client:connectError");
   const decorate = ({ error }) => {
-    if (mode === "hang-up") error.message = "connection reset by peer";
+    if (mode.endsWith("hang-up")) error.message = "connection reset by peer";
     if (mode === "headers") error.response = { headers: new Headers() };
   };
   failures.subscribe(decorate);
+  const key = Symbol.for("undici.globalDispatcher.1");
+  const previous = globalThis[key];
+  // What undici's `compose` returns: a Proxy of the Agent, with a dispatch of its own.
+  if (mode === "composed") globalThis[key] = new Proxy(previous, { get: (agent, name) => name === "dispatch" ? (...args) => agent.dispatch(...args) : agent[name] });
   if (mode === "custom-dispatcher") {
-    const key = Symbol.for("undici.globalDispatcher.1");
-    const previous = globalThis[key];
     globalThis[key] = { dispatch: (...args) => previous.dispatch(...args) };
   }
   let calls = 0;
   const waits = [];
   const provider = new ChatCompletionsCompatibleProvider({
     id: "fixture", model: "fixture", baseUrl: process.argv[2],
-    fetch: mode === "native" ? globalThis.fetch : createModelHttpFetch(),
+    fetch: mode.startsWith("native") ? globalThis.fetch : createModelHttpFetch(),
     token: async () => { calls++; return "fixture"; }
   });
   const composite = { id: "composite", supports: provider.supports, async generate(request) {
@@ -34,6 +36,6 @@ for (const mode of ["direct", "native", "hang-up", "headers", "composite", "cust
   });
   try { await wrapped.generate({ messages: [], tools: [] }); }
   catch (error) { results.push({ code: error.cause?.code, calls, waits }); }
-  finally { failures.unsubscribe(decorate); }
+  finally { failures.unsubscribe(decorate); globalThis[key] = previous; }
 }
 console.log(JSON.stringify(results));

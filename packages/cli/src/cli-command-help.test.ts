@@ -95,9 +95,11 @@ describe("--help is handled uniformly, before positional parsing (OMEGA-QA-054)"
  * Start-up slice 2 loads a command family when it is dispatched, so the first in-process `--help` of a family pays its
  * module load here instead of at process start. Measured on the rig (t18-st2helptimeout, j-20261125t0403-763030):
  * `omega chat --help` took 3029 ms alone, and more than 5000 ms under --maxWorkers=6 (it hit vitest's 5 s default). This
- * is max(15000 ms, 3 x the 5013 ms worst observed), rounded up to 20000 ms. Declared before the suite that uses it.
+ * was max(15000 ms, 3 x the 5013 ms worst observed), rounded up to 20000 ms. The chat has grown since: its help takes 12 to
+ * 14 s here on a quiet 16-core machine and up to 19.5 s on a loaded one, nearly all of it to load the source, so the limit is 3 x that.
+ * Declared before the suite that uses it.
  */
-const HELP_IN_PROCESS_TIMEOUT_MS = 20_000;
+const HELP_IN_PROCESS_TIMEOUT_MS = 60_000;
 
 describe("every registered command answers --help", () => {
   const commands = registeredCommands();
@@ -249,6 +251,6 @@ describe("shell completions offer what the CLI dispatches and accepts (CLI-AL-18
     expect(runJson?.summary).toContain("--durable");
     const apiKey = COMPLETION_SPEC.commands.find((c) => c.name === "login")?.flags?.find((f) => f.name === "--api-key");
     expect(apiKey?.summary).not.toMatch(/stdin\/flag/);
-    expect(apiKey?.summary).toContain("stdin is not read");
+    expect(apiKey?.summary).toContain("--key-stdin to pipe it in");
   });
 });

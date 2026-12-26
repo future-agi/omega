@@ -4,7 +4,7 @@ import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { normalizeWhitespace } from "./operator-state.js";
-import { resolveDirectoryKey } from "./directory-trust.js";
+import { directoryFirstTrustedAt, directoryTrustAllowsRelaxations, directoryTrustRecordedBefore, resolveDirectoryKey } from "./directory-trust.js";
 
 /**
  * W1-05 durable approval rules — the disk store that makes the approval overlay's "always" choice
@@ -30,10 +30,14 @@ export const APPROVAL_RULES_STORE_RELATIVE_PATH = ".omega/approval-rules.json";
 
 /**
  * Versioned protocol id stamped into the store file and mixed into every entry hash. v3 binds each entry to its
- * workspace's real path, so a rules file copied into another directory never verifies there; v2 stores, which did
- * not, fail verification and are quarantined on the next save (the operator approves again once).
+ * workspace's real path, so a rules file copied into another directory never verifies there.
  */
 const APPROVAL_RULES_PROTOCOL = "omega-approval-rules/v3";
+/**
+ * What releases before 1.10 wrote: the same key and chain without the workspace. Such a store is read under its own
+ * id (see `readEarlierStore`). The id is part of every hash, so neither version's entries verify as the other's.
+ */
+const EARLIER_APPROVAL_RULES_PROTOCOL = "omega-approval-rules/v2";
 
 /** The chain anchor: the first entry's `prevHash`. */
 const GENESIS_HASH = "genesis";
@@ -74,6 +78,8 @@ export interface ApprovalRulesSnapshot {
   readonly chainOk: boolean;
   /** Prior stores that failed verification and were quarantined (only ones still on disk). */
   readonly quarantined?: readonly ApprovalRulesQuarantine[];
+  /** Present for an intact store of a release before 1.10: its answers that do not count, not in `rules`, and why. `countOnceTrusted`: see `countEarlierAnswers`. `shared`: another folder keeps its own answers in this file, so nothing is written to it from here. */
+  readonly askedAgain?: { readonly rules: readonly ApprovalRule[]; readonly because: "tracked-by-git" | "git-cannot-tell" | "older-than-trust" | "not-trusted-now" | "never-trusted" | RulesLinkHold; readonly countOnceTrusted?: number; readonly shared?: true };
 }
 
 /** Absolute path of the rules store for `workspaceRoot`. */
@@ -116,12 +122,12 @@ function loadOrCreateApprovalRulesKey(env: NodeJS.ProcessEnv): Buffer {
   return key;
 }
 
-function ruleHash(key: Buffer, workspaceRoot: string, entry: Omit<ApprovalRule, "hash">): string {
+function ruleHash(key: Buffer, workspaceRoot: string, entry: Omit<ApprovalRule, "hash">, protocol = APPROVAL_RULES_PROTOCOL): string {
   return createHmac("sha256", key)
     .update([
-      APPROVAL_RULES_PROTOCOL,
+      protocol,
       // The directory itself, not the route to it: the same key the directory-trust store uses.
-      resolveDirectoryKey(workspaceRoot),
+      ...(protocol === EARLIER_APPROVAL_RULES_PROTOCOL ? [] : [resolveDirectoryKey(workspaceRoot)]),
       String(entry.id),
       entry.kind,
       entry.pattern,
@@ -137,7 +143,7 @@ function ruleHash(key: Buffer, workspaceRoot: string, entry: Omit<ApprovalRule, 
  * key, for the workspace at `workspaceRoot`. An empty list is trivially intact; a non-empty list with
  * no key on disk, or one written for another workspace, can never verify.
  */
-export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): boolean {
+export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv = process.env, protocol = APPROVAL_RULES_PROTOCOL): boolean {
   if (rules.length === 0) {
     return true;
   }
@@ -147,7 +153,7 @@ export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspac
   }
   let prev = GENESIS_HASH;
   for (const rule of rules) {
-    if (rule.prevHash !== prev || ruleHash(key, workspaceRoot, rule) !== rule.hash) {
+    if (rule.prevHash !== prev || ruleHash(key, workspaceRoot, rule, protocol) !== rule.hash) {
       return false;
     }
     prev = rule.hash;
@@ -161,12 +167,12 @@ export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspac
  * file's integrity, so the survivors are re-anchored rather than left dangling from a removed
  * hash. Never reached for an unverified store — revoke fails closed before re-chaining.
  */
-function chainApprovalRules(key: Buffer, workspaceRoot: string, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[]): ApprovalRule[] {
+function chainApprovalRules(key: Buffer, workspaceRoot: string, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[], protocol = APPROVAL_RULES_PROTOCOL): ApprovalRule[] {
   const chained: ApprovalRule[] = [];
   let prev = GENESIS_HASH;
   for (const entry of entries) {
     const unhashed = { ...entry, prevHash: prev };
-    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, workspaceRoot, unhashed) };
+    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, workspaceRoot, unhashed, protocol) };
     chained.push(rule);
     prev = rule.hash;
   }
@@ -203,7 +209,7 @@ export function loadApprovalRules(workspaceRoot: string, env: NodeJS.ProcessEnv 
   } catch {
     return { rules: [], chainOk: false };
   }
-  const container = parsed as { readonly rules?: unknown; readonly quarantined?: unknown };
+  const container = parsed as { readonly protocol?: unknown; readonly rules?: unknown; readonly quarantined?: unknown };
   const quarantined = readQuarantineNotices(container?.quarantined, workspaceRoot);
   const list = Array.isArray(container?.rules) ? container.rules : undefined;
   if (list === undefined) {
@@ -211,11 +217,76 @@ export function loadApprovalRules(workspaceRoot: string, env: NodeJS.ProcessEnv 
   }
   const rules = list.filter(isApprovalRuleShape);
   const allValid = rules.length === list.length;
+  if (container.protocol === EARLIER_APPROVAL_RULES_PROTOCOL && allValid && verifyApprovalRuleChain(rules, workspaceRoot, env, EARLIER_APPROVAL_RULES_PROTOCOL)) {
+    return { ...readEarlierStore(rules, workspaceRoot, env), chainOk: true, ...(quarantined.length > 0 ? { quarantined } : {}) };
+  }
   return {
     rules,
     chainOk: allValid && verifyApprovalRuleChain(rules, workspaceRoot, env),
     ...(quarantined.length > 0 ? { quarantined } : {})
   };
+}
+
+/** What counts of an intact store from before 1.10. Where links lead it comes before the trust: a yes to this folder says nothing about answers given in another one. */
+function readEarlierStore(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv): Pick<ApprovalRulesSnapshot, "rules"> & Required<Pick<ApprovalRulesSnapshot, "askedAgain">> {
+  const link = rulesBehindLink(approvalRulesPath(workspaceRoot), env, directoriesInTrustLog(env));
+  const untrusted = directoryTrustAllowsRelaxations({ workspaceRoot, env }) ? {} : { countOnceTrusted: 0 };
+  const read = link?.because === undefined ? countEarlierAnswers(rules, workspaceRoot, env) : { rules: [], askedAgain: { rules, because: link.because, ...untrusted } };
+  return link?.shared === true ? { ...read, askedAgain: { ...read.askedAgain, shared: true } } : read;
+}
+
+/**
+ * Which answers of an intact store from before 1.10 still count: none unless the directory is trusted now. Its entries
+ * do not name the workspace, so it also takes proof that they were given here. Either the store is the file an earlier
+ * release used in this directory, trusted then and unchanged since; or an entry is younger than the first recorded
+ * trust in this very directory and git does not track the store. One that came with a project is older than the trust,
+ * newer than the update, or tracked. What a rule covers, and every check beside it, is the same for both versions.
+ * While the directory is not trusted, `countOnceTrusted` is how many a yes to it brings back; git is not asked then, so none may.
+ */
+function countEarlierAnswers(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv): ReturnType<typeof readEarlierStore> {
+  const trusted = directoryTrustAllowsRelaxations({ workspaceRoot, env });
+  if (trusted && usedByEarlierRelease(workspaceRoot, env)) return { rules, askedAgain: { rules: [], because: "older-than-trust" } };
+  const trustedSince = directoryFirstTrustedAt({ workspaceRoot, env });
+  const givenHere = rules.filter((rule) => trustedSince !== undefined && trustedSince <= rule.createdAt);
+  if (!trusted) return { rules: [], askedAgain: { rules, because: givenHere.length > 0 ? "not-trusted-now" : "never-trusted", countOnceTrusted: givenHere.length } };
+  const held = givenHere.length > 0 ? gitMayTrack(approvalRulesPath(workspaceRoot), env) : undefined;
+  return held !== undefined
+    ? { rules: [], askedAgain: { rules, because: held } }
+    : { rules: givenHere, askedAgain: { rules: rules.filter((rule) => !givenHere.includes(rule)), because: "older-than-trust" } };
+}
+
+/** Whether the store of a trusted directory is the one an earlier release read here: in place, unchanged since, and the trust recorded before. */
+function usedByEarlierRelease(workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
+  const end = earlierReleaseEnd(env);
+  const file = approvalRulesPath(workspaceRoot);
+  if (end === undefined || !directoryTrustRecordedBefore({ workspaceRoot, env, end })) return false;
+  // A link could make an old file elsewhere this directory's file today.
+  return resolveDirectoryKey(file) === approvalRulesPath(resolveDirectoryKey(workspaceRoot)) && unchangedSinceEarlierRelease(file, env);
+}
+
+/** One line about the answers of an earlier release that do not count, with what a script can do; undefined when all count. */
+export function earlierRulesNotCounted(snapshot: ApprovalRulesSnapshot): string | undefined {
+  const asked = snapshot.askedAgain;
+  if (asked === undefined || asked.rules.length === 0) return undefined;
+  const { rules, because } = asked;
+  const again = `save them again with "always" in a chat at a terminal; in a script, "/approve <command>" as the first line allows a command for that chat`;
+  const afterTrust = asked.countOnceTrusted === undefined ? undefined : `after "/trust", save them again with "always"`;
+  const saved = `${rules.length} saved approval${rules.length === 1 ? "" : "s"} from before 1.10`;
+  if (because === "another-project") return `Omega does not use ${saved} here: ".omega" is a link to another project, so they may have been given there; to save answers for this folder, replace the link with a folder of its own; in a script, "/approve <command>" as the first line allows a command for that chat.`;
+  const [why, wayOut] = because === "link-tracked-by-git"
+    ? [`git tracks the link they are behind, so it may have come with the project`, afterTrust ?? again]
+    : because === "link-git-cannot-tell"
+    ? [`git could not be asked whether the link they are behind came with the project`, afterTrust ?? `"git status" here shows why; saving them again with "always" works too`]
+    : because === "tracked-by-git"
+    ? ["git tracks the file, so it may have come with the project", `"git rm --cached ${APPROVAL_RULES_STORE_RELATIVE_PATH}" lets it count again`]
+    : because === "git-cannot-tell"
+    ? ["git could not be asked whether the file came with the project", `"git status" here shows why; saving them again with "always" works too`]
+    : because === "not-trusted-now"
+    ? ["this folder is not trusted now", `after "/trust", answers saved while it was trusted can count again; do that before you save one with "always", which puts the earlier ones aside`]
+    : because === "never-trusted"
+    ? ["this folder is not trusted", `after "/trust", save them again with "always"`]
+    : ["given while this folder was not trusted", again];
+  return `Omega asks once more about ${saved}: ${why}; ${wayOut}.`;
 }
 
 /** Notices whose quarantined file still exists (deleting the file clears the warning). */
@@ -265,6 +336,8 @@ export interface SaveApprovalRuleResult {
    * discarded; `/permissions rules` warns until the file is deleted.
    */
   readonly quarantinedTo?: string;
+  /** Workspace-relative path an intact store from before 1.10 is kept under when some of its answers are asked for again. */
+  readonly earlierKeptAt?: string;
 }
 
 /**
@@ -289,11 +362,14 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   }
   const notices = [...(snapshot.quarantined ?? [])];
   let quarantinedTo: string | undefined;
-  if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
-    quarantinedTo = quarantineApprovalRulesStore(input.workspaceRoot, now());
+  refuseOtherFoldersRules(input.workspaceRoot, snapshot, env); if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
+    quarantinedTo = setStoreAside(input.workspaceRoot, now(), "corrupt");
     notices.push({ file: quarantinedTo, at: now().toISOString() });
   }
+  const earlierKeptAt = keepEarlierStore(input.workspaceRoot, snapshot, now());
   const key = loadOrCreateApprovalRulesKey(env);
+  // The survivors of an earlier store are linked again, under this version's hash.
+  if (snapshot.askedAgain !== undefined) base.splice(0, base.length, ...chainApprovalRules(key, input.workspaceRoot, base));
   const id = base.reduce((max, rule) => Math.max(max, rule.id), 0) + 1;
   const unhashed = {
     id,
@@ -305,20 +381,26 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   };
   const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, input.workspaceRoot, unhashed) };
   writeApprovalRules(input.workspaceRoot, [...base, rule], notices);
-  return { rule, created: true, ...(quarantinedTo !== undefined ? { quarantinedTo } : {}) };
+  return { rule, created: true, ...(quarantinedTo !== undefined ? { quarantinedTo } : {}), ...(earlierKeptAt !== undefined ? { earlierKeptAt } : {}) };
 }
 
-/** Move the unverified store aside (never overwrite an earlier quarantine); workspace-relative result. */
-function quarantineApprovalRulesStore(workspaceRoot: string, at: Date): string {
+/** Before an earlier store is written anew: keep a copy when it holds answers that are asked for again. The store stays in place until the new one replaces it. */
+function keepEarlierStore(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, at: Date): string | undefined {
+  return (snapshot.askedAgain?.rules ?? []).length > 0 ? setStoreAside(workspaceRoot, at, "before-1.10") : undefined;
+}
+
+/** Move a store that failed verification aside, or copy an intact one (never over an earlier file); workspace-relative result. */
+function setStoreAside(workspaceRoot: string, at: Date, why: "corrupt" | "before-1.10"): string {
   const file = approvalRulesPath(workspaceRoot);
   const stamp = at.toISOString().replace(/[:.]/g, "-");
-  let target = `${file}.corrupt-${stamp}`;
+  let target = `${file}.${why}-${stamp}`;
   let attempt = 1;
   while (existsSync(target)) {
-    target = `${file}.corrupt-${stamp}-${attempt}`;
+    target = `${file}.${why}-${stamp}-${attempt}`;
     attempt += 1;
   }
-  renameSync(file, target);
+  if (why === "corrupt") renameSync(file, target);
+  else writeFileAtomic(target, readFileSync(file, "utf8"));
   return path.relative(workspaceRoot, target);
 }
 
@@ -331,6 +413,8 @@ export interface RevokeApprovalRuleResult {
    * Nothing auto-runs from a broken chain; the next "always" quarantines it and starts fresh.
    */
   readonly chainOk: boolean;
+  /** Where the store lies when another folder keeps its answers in it; nothing was changed then. */
+  readonly elsewhere?: string;
 }
 
 /**
@@ -338,32 +422,50 @@ export interface RevokeApprovalRuleResult {
  * so a revoked id is never reused within the surviving set; new saves continue from max+1).
  * FAIL-CLOSED on tamper: a store whose chain does not verify is returned untouched with
  * `chainOk: false` — removing one id must never bless the unverified survivors as valid.
+ * An answer from before 1.10 that is asked for again can be removed too; see `revokeAskedAgain`.
+ * A store that another folder keeps its answers in is left as it is: `elsewhere` says where it lies.
  */
 export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJS.ProcessEnv = process.env): RevokeApprovalRuleResult {
   const snapshot = loadApprovalRules(workspaceRoot, env);
   if (!snapshot.chainOk) {
     return { removed: undefined, remaining: snapshot.rules.length, chainOk: false };
   }
+  const elsewhere = snapshot.askedAgain?.shared === true ? otherFoldersRules(workspaceRoot, false, env) : undefined;
+  if (elsewhere !== undefined) return { removed: undefined, remaining: snapshot.rules.length, chainOk: true, elsewhere };
   const removed = snapshot.rules.find((rule) => rule.id === id);
   if (removed === undefined) {
-    return { removed: undefined, remaining: snapshot.rules.length, chainOk: true };
+    return revokeAskedAgain(workspaceRoot, snapshot, id, env);
   }
   const survivors = snapshot.rules.filter((rule) => rule.id !== id);
   const key = loadOrCreateApprovalRulesKey(env);
   const rechained = chainApprovalRules(key, workspaceRoot, survivors.map(({ prevHash: _prev, hash: _hash, ...entry }) => entry));
+  keepEarlierStore(workspaceRoot, snapshot, new Date());
   writeApprovalRules(workspaceRoot, rechained, snapshot.quarantined ?? []);
   return { removed, remaining: rechained.length, chainOk: true };
+}
+
+/** The store stays one of the earlier version, so removing one answer never makes another one count. */
+function revokeAskedAgain(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, id: number, env: NodeJS.ProcessEnv): RevokeApprovalRuleResult {
+  const stored = [...snapshot.rules, ...(snapshot.askedAgain?.rules ?? [])].sort((a, b) => a.id - b.id);
+  const removed = snapshot.askedAgain?.rules.find((rule) => rule.id === id);
+  if (removed === undefined) {
+    return { removed, remaining: snapshot.rules.length, chainOk: true };
+  }
+  const left = chainApprovalRules(loadOrCreateApprovalRulesKey(env), workspaceRoot, stored.filter((rule) => rule !== removed), EARLIER_APPROVAL_RULES_PROTOCOL);
+  writeApprovalRules(workspaceRoot, left, snapshot.quarantined ?? [], EARLIER_APPROVAL_RULES_PROTOCOL);
+  return { removed, remaining: left.length, chainOk: true };
 }
 
 function writeApprovalRules(
   workspaceRoot: string,
   rules: readonly ApprovalRule[],
-  quarantined: readonly ApprovalRulesQuarantine[]
+  quarantined: readonly ApprovalRulesQuarantine[],
+  protocol = APPROVAL_RULES_PROTOCOL
 ): void {
   const file = approvalRulesPath(workspaceRoot);
   ensurePrivateOmegaDir(path.dirname(file));
   writeFileAtomic(file, `${JSON.stringify({
-    protocol: APPROVAL_RULES_PROTOCOL,
+    protocol,
     ...(quarantined.length > 0 ? { quarantined } : {}),
     rules
   }, null, 2)}\n`);
@@ -378,7 +480,40 @@ function writeFileAtomic(file: string, content: string): void {
   } catch {
     // best-effort: the write itself succeeded; permissions stay whatever the platform allows
   }
-  renameSync(tmp, file);
+  replaceFileSync(tmp, file);
 }
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
 import { regExpTest } from "../own-fields.js";
+import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
+import { gitMayTrack } from "../project-data-gate.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+/** The key of this machine for what a person approved here; undefined when there is none yet. `make`: it is made then. */
+export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | undefined {
+  return missing === "make" ? loadOrCreateApprovalRulesKey(env) : readApprovalRulesKey(env);
+}
+/** The rule is not saved: the file belongs to another folder. The message is one line for the person. */
+export class ApprovalRulesOfOtherFolderError extends Error {}
+/** Where a link leads the rules of this folder, when they are another folder's and do not verify here: they are neither used, moved aside nor added to. */
+export function otherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return behindLink(approvalRulesPath(workspaceRoot), env, !chainOk);
+}
+/** An intact store without a rule: no file yet, or one whose last rule was revoked. It does not tell whose it is. */
+function holdsNoRule(snapshot: ApprovalRulesSnapshot): boolean {
+  return snapshot.chainOk && snapshot.rules.length === 0 && (snapshot.askedAgain?.rules ?? []).length === 0;
+}
+/**
+ * Where a link leads the rules of this folder when none is saved there from here: another folder keeps its own in that file, or it lies in the `.omega`
+ * of another project that has none yet. The trust log is not asked then: of two folders that share a place of their own, the first to save keeps it.
+ */
+export function rulesNotSavedThere(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const others = holdsNoRule(snapshot) ? rulesBehindLink(approvalRulesPath(workspaceRoot), env, [])?.because === "another-project" : snapshot.askedAgain?.shared === true;
+  return otherFoldersRules(workspaceRoot, snapshot.chainOk && !others, env);
+}
+function refuseOtherFoldersRules(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, env: NodeJS.ProcessEnv): void {
+  const left = rulesNotSavedThere(workspaceRoot, snapshot, env);
+  if (left !== undefined)
+    throw new ApprovalRulesOfOtherFolderError(`Approved for this session only. The rule was not saved: ${left}, and ${holdsNoRule(snapshot) ? "nothing was written there" : "the rules there were left as they are"}. To save answers for this folder, replace the link with a folder of its own.`);
+}
+import { behindLink, rulesBehindLink, type RulesLinkHold } from "../project-data-gate.js";
+import { directoriesInTrustLog } from "./directory-trust.js";

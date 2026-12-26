@@ -13,8 +13,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "@omega/core";
+import { NO_KEY_FIELD } from "./form-command.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class QuietProvider implements ModelProvider {
   readonly id = "fixture";
@@ -84,5 +88,18 @@ describe("live controller — onUnknownSlash (F2)", () => {
     controller.dispatchSlash!("/ultrareview this branch");
     await vi.waitFor(() => expect(messages.length).toBeGreaterThan(before), { timeout: 8_000 });
     expect(unknown).toEqual([]);
+  }, 30_000);
+});
+
+describe("live controller: the end of a command", () => {
+  it("is when the promise settles, and /setup says at its end where the key field is", async () => {
+    const { controller, messages } = await startController();
+    const before = messages.length;
+    await controller.dispatchSlash!("/setup");
+    const answer = messages.slice(before).map((message) => message.text);
+    expect(answer).toHaveLength(1);
+    expect(answer[0]?.trimEnd().endsWith(NO_KEY_FIELD)).toBe(true);
+    await controller.dispatchSlash!("/setup status");
+    expect(messages.at(-1)?.text).not.toContain(NO_KEY_FIELD);
   }, 30_000);
 });

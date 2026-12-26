@@ -1,5 +1,5 @@
 /** Internal list-price estimates for exported chats and their run roots; never billing settlement. */
-import { modelListPrice } from "./model-list-prices.js";
+import { modelCallPrice, modelListPrice } from "./model-list-prices.js";
 import { accrueSpend, ZERO_SPEND } from "./spend-budget.js";
 import { normalizeUsageForSettlement, reportedBilledOutput, tokenCount } from "./spend-usage.js";
 import { findModelCallEnd } from "./trace-call-lifecycle.js";
@@ -28,8 +28,11 @@ function callCost(request: TraceEvent, response: TraceEvent | undefined): CallCo
   // A router's chosen physical provider wins; never price its alias instead of an unpriced selection.
   const providerId = response?.data.selectedProviderId ?? object(response?.data.modelRouter)?.providerId ?? request.data.providerId;
   if (typeof providerId !== "string") return { complete: false };
-  const price = modelListPrice(providerId);
-  if (price === undefined) return { complete: false };
+  const listed = modelListPrice(providerId);
+  if (listed === undefined) return { complete: false };
+  // The tier that served the call, else the one the request asked for: a stream that broke off names none.
+  const tier = response?.data.serviceTier ?? object(request.data.appliedDefaults)?.serviceTier;
+  const price = modelCallPrice(listed, { serviceTier: typeof tier === "string" ? tier : undefined, inputTokens: usage.inputTokens });
   const hasInput = usage.inputTokens !== undefined;
   const hasOutput = usage.outputTokens !== undefined;
   // Two dimensions determine the split. A total alone or one side without a total does not.

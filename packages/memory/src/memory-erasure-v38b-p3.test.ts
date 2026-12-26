@@ -225,7 +225,8 @@ const receiptBytes = async (
       .split(id)
       .join("@@ID@@")
       .replace(/"contentSha256":"[0-9a-f]{64}"/, '"contentSha256":"@@SHA@@"')
-      .replace(/sha256=[0-9a-f]{12}…/, "sha256=@@SHA@@"); // each run opens its own store: a keyed store's digest has its own key
+      .replace(/"ownerMark":\{[^}]*\}/, (mark) => mark.replace(/:"[0-9a-f]+"/g, ':"@@MARK@@"')) // its fields stay and are compared
+      .replace(/sha256=[0-9a-f]{12}…/, "sha256=@@SHA@@"); // each run opens its own store: a keyed store's digest and marks have its own key
   return {
     json: keyed(JSON.stringify(memoryDeletionReceiptToJson(receipt))),
     cli: keyed(summarizeMemoryDeletionReceipt(receipt)),

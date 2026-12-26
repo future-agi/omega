@@ -8,7 +8,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownField } from "./own-fields.js";
 import {
+  localOnlyFetch,
   DEFAULT_GEMINI_MULTIMODAL_MODEL,
   DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
   FileSystemMediaVault,
@@ -19,8 +21,10 @@ import {
   ingestMultimodalSource,
   searchMultimodalMemory,
   verifiablyEraseMultimodalMemory,
+  type MediaVault,
   type MediaVaultTenant,
   type MemoryScope,
+  type MemoryStore,
   type MultimodalAdapterBundle,
   type MultimodalIngestOptions
 } from "@omega/core";
@@ -32,7 +36,7 @@ const DEFAULT_VAULT_DIR = ".omega/media-vault";
 const VALID_SCOPES = new Set<MemoryScope>(["global", "org", "workspace", "agent", "user", "session"]);
 
 export const MEMORY_MULTIMODAL_USAGE = [
-  "omega memory multimodal — ingest, recall, hydrate, inspect, and cryptographically erase rich multimodal memory",
+  "omega memory multimodal — ingest, recall, hydrate, inspect, and erase rich multimodal memory",
   "",
   "Commands:",
   "  omega memory multimodal inspect <file> [--json]",
@@ -51,6 +55,10 @@ export interface MemoryMultimodalCommandIo {
 export interface MemoryMultimodalCommandDeps {
   readonly adapters?: MultimodalAdapterBundle;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Inject the chat store and vault so in-chat ingestion shares chat's governed memory. */
+  readonly store?: MemoryStore;
+  readonly vault?: MediaVault;
+  readonly tenant?: MediaVaultTenant;
 }
 
 function flagValue(args: readonly string[], flag: string): string | undefined {
@@ -120,10 +128,10 @@ function parseTenantFromArgs(args: readonly string[]): MediaVaultTenant {
 
 /** `fetch`, once the managed policy permits the model. Asked per call: a text file is ingested without one. */
 function permittedFetch(env: NodeJS.ProcessEnv, model: string, provider: string): (input: string, init?: RequestInit) => Promise<Response> {
-  return async (input, init) => {
+  return localOnlyFetch(async (input: string, init?: RequestInit) => {
     requirePermittedModel(env, model, provider);
     return globalThis.fetch(input, init);
-  };
+  }, "A hosted model", env);
 }
 
 function resolveAdaptersFromEnv(
@@ -243,9 +251,9 @@ export async function memoryMultimodalCommand(
 
   const storePath = flagValue(rest, "--store") ?? DEFAULT_STORE_PATH;
   const vaultDir = flagValue(rest, "--vault") ?? DEFAULT_VAULT_DIR;
-  const store = openMemoryFile(storePath);
-  const vault = new FileSystemMediaVault(vaultDir);
-  const tenant = parseTenantFromArgs(rest);
+  const store = deps.store ?? openMemoryFile(storePath);
+  const vault = deps.vault ?? new FileSystemMediaVault(vaultDir);
+  const tenant = ownField(deps, "tenant") ?? parseTenantFromArgs(rest);
 
   if (subcommand === "ingest" || subcommand === "erase") requireWritableMemory(store);
   if (subcommand === "ingest") {
@@ -361,7 +369,7 @@ export async function memoryMultimodalCommand(
     } else {
       io.stdout.write(
         [
-          `Cryptographically erased ${recordIds.length} record(s) (verified=${receipt.allVerified})`,
+          `Erased ${recordIds.length} record(s) and their media files (verified=${receipt.allVerified})`,
           `  Vault blobs erased:   ${receipt.vaultErasure.erasedArtifactRefs.length}`,
           `  Vault blobs retained: ${receipt.vaultErasure.retainedArtifactRefs.length}`,
           ...(receipt.vaultErasure.unerasedArtifactRefs ?? []).map((ref) => `  Vault blob NOT erased (its metadata names another tenant or cannot be read): ${ref}`)

@@ -1,4 +1,4 @@
-// ChatOpenAI's constructor parameters, ported: temperature, the output cap and parallel_tool_calls
+// ChatOpenAI's constructor parameters, ported: the output cap and parallel_tool_calls
 // reach every request at the base URL, which OPENAI_BASE_URL moves; timeoutMs aborts a request that
 // never answers; a 503 is sent again, as LangChain's default retries do; a 401 is not.
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ test("the settings reach every request, at the base URL", async (t) => {
   assert.equal(requests.length, 2);
   for (const request of requests) {
     assert.equal(request.url, "https://api.openai.com/v1/responses");
-    assert.equal(request.body.model, "gpt-4o-mini");
+    assert.equal(request.body.model, "gpt-6-luna");
     for (const [key, value] of Object.entries(SETTINGS_BODY)) assert.equal(request.body[key], value);
   }
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[WEATHER_ANSWER]]);

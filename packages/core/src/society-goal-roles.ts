@@ -4,7 +4,7 @@
  * A society given no roles used to run a fixed researcher / implementer / critic set whatever the goal asked
  * for, and the bidder only bound people to those three seats: a goal that asks for a CTO memo got no writer
  * seat, and a roster's only writer sat idle. Here, when no roles are given and a model is available, ONE
- * bounded model call proposes the 2 to 5 roles the goal needs (name, description, required), and the
+ * bounded model call proposes the roles the goal needs, usually 2 to 5 (name, description, required), and the
  * society's bidder then binds the roster to those roles. Without a model, or when that call fails or its reply
  * holds too few usable roles, the fixed set is used and the reason is recorded, so a caller can always tell
  * which happened (`SocietyFormationRecord.source`). `runSociety` also forms the fixed set when the roster cannot
@@ -34,7 +34,7 @@ export const FIXED_SOCIETY_ROLES: readonly SocietyRole[] = Object.freeze([
 
 /** The fewest roles a goal proposal must hold to be used. */
 export const MIN_GOAL_ROLES = 2;
-/** The most roles a goal proposal may seat; a longer list keeps its first five. */
+/** The most roles a goal usually needs, as the proposal call is told; a reply with more keeps them all unless `maxRoles` is set. */
 export const MAX_GOAL_ROLES = 5;
 /** How long the one role-proposal call may take before the fixed set is used instead. */
 export const DEFAULT_ROLE_PROPOSAL_TIMEOUT_MS = 60_000;
@@ -60,7 +60,7 @@ export interface SocietyFormationRecord {
   readonly proposedBy?: string;
   /** Why the fixed set was used (source `fixed` only). */
   readonly fallbackReason?: string;
-  /** Roles the proposal returned beyond the first five, which were not used. */
+  /** Roles the proposal returned beyond the caller's `maxRoles`, which were not used. */
   readonly droppedRoleCount?: number;
   /** Names of the standing specialist roles added from `specialistRoles` (admitted specialists of a tree). */
   readonly specialistRoleNames?: readonly string[];
@@ -76,9 +76,9 @@ export interface ProposeSocietyRolesInput {
   readonly successCriteria?: readonly string[];
   /** Extra context shown to the model, such as the work a team left unmet. */
   readonly context?: string;
-  /** Fewest usable roles the reply must hold. Default {@link MIN_GOAL_ROLES}; 1 to 5. */
+  /** Fewest usable roles the reply must hold. Default {@link MIN_GOAL_ROLES}; any whole number of at least 1. */
   readonly minRoles?: number;
-  /** Most roles used; extra ones are dropped and counted. Default {@link MAX_GOAL_ROLES}; minRoles to 5. */
+  /** Most roles used; extra ones are dropped and counted. Unset (or Infinity), every proposed role is used. */
   readonly maxRoles?: number;
   /** Milliseconds the call may take. Default {@link DEFAULT_ROLE_PROPOSAL_TIMEOUT_MS}; 1 to 2147483647. */
   readonly timeoutMs?: number;
@@ -94,7 +94,7 @@ export type ProposeSocietyRolesResult =
 function boundedCount(value: number | undefined, fallback: number, min: number, max: number, label: string): number {
   if (value === undefined) return fallback;
   if (!Number.isSafeInteger(value) || value < min || value > max) {
-    throw new RangeError(`proposeSocietyRoles ${label} must be a whole number from ${min} to ${max}, got ${String(value)}.`);
+    throw new RangeError(`proposeSocietyRoles ${label} must be a whole number ${max === Number.MAX_SAFE_INTEGER ? `of at least ${min}` : `from ${min} to ${max}`}, got ${String(value)}.`);
   }
   return value;
 }
@@ -109,11 +109,11 @@ function responseText(response: ModelResponse): string {
 }
 
 function rolePrompt(input: ProposeSocietyRolesInput, minRoles: number, maxRoles: number): { system: string; user: string } {
-  const count = minRoles === maxRoles ? `exactly ${minRoles}` : `between ${minRoles} and ${maxRoles}`;
+  const count = minRoles === maxRoles ? `exactly ${minRoles}` : Number.isFinite(maxRoles) ? `between ${minRoles} and ${maxRoles}` : `at least ${minRoles}`;
   const system = [
     "You design the team for one goal. Propose the roles the goal needs: each role is a distinct kind of work one",
     "member does for this goal, named in plain words (for example \"data engineer\" or \"technical writer\"), with one",
-    `sentence saying what that member does for THIS goal. Propose ${count} role${maxRoles === 1 ? "" : "s"}. Mark a role`,
+    `sentence saying what that member does for THIS goal. Propose ${count} role${maxRoles === 1 ? "" : "s"}${Number.isFinite(maxRoles) ? "" : ` (most goals need no more than ${Math.max(minRoles, MAX_GOAL_ROLES)}; name every role the goal asks for)`}. Mark a role`,
     "required unless the goal can be met without it. Name roles, never people.",
     'Respond ONLY with JSON: {"roles":[{"name":"<role>","description":"<what this member does for the goal>","required":true}]}',
   ].join("\n");
@@ -158,7 +158,7 @@ export function parseProposedRoles(text: string): SocietyRole[] {
     seen.add(key);
     roles.push({
       name,
-      description: description.length > MAX_ROLE_DESCRIPTION_CHARS ? `${description.slice(0, MAX_ROLE_DESCRIPTION_CHARS - 3)}...` : description,
+      description: description.length > MAX_ROLE_DESCRIPTION_CHARS ? `${textStart(description, MAX_ROLE_DESCRIPTION_CHARS - 3)}...` : description,
       required: r.required !== false,
     });
   }
@@ -166,15 +166,15 @@ export function parseProposedRoles(text: string): SocietyRole[] {
 }
 
 async function generateBounded(provider: ModelProvider, request: ModelRequest, ms: number): Promise<ModelResponse> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`the role proposal timed out after ${ms} ms`)), ms);
-  });
-  try {
-    return await Promise.race([generateViaStream(provider, request, { stream: spendBudgetLedgerForProvider(provider) === undefined }), timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+  // The time the call waits for its budget is not the call's: a proposal that waited its turn is not late.
+  return withinWorkTime(
+    ms,
+    async () =>
+      generateViaStream(provider, request, {
+        stream: spendBudgetLedgerForProvider(provider) === undefined,
+      }),
+    () => new Error(`the role proposal timed out after ${ms} ms`),
+  );
 }
 
 /**
@@ -186,8 +186,8 @@ async function generateBounded(provider: ModelProvider, request: ModelRequest, m
  * @throws RangeError - When `minRoles`, `maxRoles` or `timeoutMs` is out of range.
  */
 export async function proposeSocietyRoles(input: ProposeSocietyRolesInput): Promise<ProposeSocietyRolesResult> {
-  const minRoles = boundedCount(input.minRoles, MIN_GOAL_ROLES, 1, MAX_GOAL_ROLES, "minRoles");
-  const maxRoles = boundedCount(input.maxRoles, MAX_GOAL_ROLES, minRoles, MAX_GOAL_ROLES, "maxRoles");
+  const minRoles = boundedCount(input.minRoles, MIN_GOAL_ROLES, 1, Number.MAX_SAFE_INTEGER, "minRoles");
+  const maxRoles = input.maxRoles === Number.POSITIVE_INFINITY ? input.maxRoles : boundedCount(input.maxRoles, Number.POSITIVE_INFINITY, minRoles, Number.MAX_SAFE_INTEGER, "maxRoles");
   const timeoutMs = boundedCount(input.timeoutMs, DEFAULT_ROLE_PROPOSAL_TIMEOUT_MS, 1, MAX_TIMER_MS, "timeoutMs");
   const { system, user } = rolePrompt(input, minRoles, maxRoles);
   const request: ModelRequest = {
@@ -307,3 +307,5 @@ export function withSpecialistRoles(
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { textStart } from "./society-text-cut.js";
+import { withinWorkTime } from "./spend-queue.js";

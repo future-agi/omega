@@ -348,7 +348,7 @@ describe("TERM=dumb or a stream that is not a terminal never asks and never wait
   function launchStreams(stdinTTY: boolean, stdoutTTY: boolean) {
     const writes: string[] = [];
     const stdin = Object.assign(new EventEmitter(), {
-      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, pause: () => stdin,
+      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin,
     });
     const stdout = { isTTY: stdoutTTY, write: (data: string) => { writes.push(data); return true; } };
     return { stdin: stdin as unknown as NodeJS.ReadStream, stdout: stdout as unknown as NodeJS.WriteStream, writes };
@@ -416,7 +416,7 @@ describe("ruling 272 — an explicitly chosen theme wins whether or not detectio
   ) {
     vi.useFakeTimers();
     const writes: string[] = [];
-    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, pause: () => stdin });
+    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin });
     const stdout = {
       isTTY: true,
       write: (data: string) => {
@@ -516,6 +516,7 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
       isTTY: true, isRaw,
       setRawMode(mode: boolean) { modes.push(mode); stdin.isRaw = mode; return stdin; },
       pause() { paused = true; return stdin; },
+      resume() { paused = false; return stdin; },
     });
     return { stdin, modes, paused: () => paused };
   };
@@ -529,6 +530,13 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
     expect(tty.stdin.isRaw).toBe(true);
     expect(tty.paused()).toBe(true);
     expect(tty.stdin.listenerCount("data")).toBe(0);
+  });
+
+  it("reads a stdin an earlier question paused, so the launch does not run dry", () => {
+    const tty = ttyStdin(false);
+    tty.stdin.pause();
+    nodeTerminalBackgroundIo(tty.stdin as unknown as NodeJS.ReadStream, ttyStdout).subscribe(() => {});
+    expect(tty.paused()).toBe(false);
   });
 
   it("does not touch the mode of a stdin that was already raw", () => {
@@ -582,6 +590,16 @@ describe("text typed while the terminal is asked for its background", () => {
     ["an unfinished answer is left out", "fix it\n\x1b]11;rgb:ffff/ff", "fix it\n"],
   ])("%s", (_label, bytes, typed) => {
     expect(typedDuringQuery(Buffer.from(bytes, "utf8").toString("latin1"))).toBe(typed);
+  });
+
+  it.each([
+    ["\x1b[200~!one\r\x1b[201~", "\x1b[200~!one\r\x1b[201~"],
+    ["\x1b[200~!one\rtwo", "\x1b[200~!one\rtwo"],
+    ["one\r\x1b[201~\x7f", "one\r\x1b[201~"],
+    ["one\x1b[A\x1b[20", "one\x1b[20"],
+    ["\x1b[200~\r\x1b[201~", ""],
+  ])("keeps the marks of a paste, so its line breaks are not read as Enter: %j", (bytes, kept) => {
+    expect(typedDuringQuery(bytes)).toBe(kept);
   });
 
   it.each(["\r", "\n\n", "y", "1\r", " \r", "\x1b[A\r", "\x1b[A \r", reply])("a lone key is not a message, so nothing answers the first card unseen: %j", async (bytes) => {

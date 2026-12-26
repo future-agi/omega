@@ -38,6 +38,7 @@ export const omegaAgentEntryKind: {
         fixture: {
             workflow: AgentWorkflow;
             app: {
+                modelRefusal: ((modelId: string) => Promise<string | undefined>) | undefined;
                 runWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options?: AdapterRunOptions) => Promise<AgentWorkflowRunOutput>;
                 resumeWorkflow: (_workflow: unknown, input: AgentWorkflowRunInput["input"], options: OmegaWorkflowResumeOptions & AdapterRunOptions) => Promise<AgentWorkflowRunOutput>;
                 purgeOmegaAgentSessions: (studioSessionIds: readonly string[]) => Promise<number>;

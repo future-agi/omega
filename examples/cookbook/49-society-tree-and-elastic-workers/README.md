@@ -69,7 +69,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs
 ```
 
@@ -126,7 +126,7 @@ The workers' model (`createWorkerModel` in `index.mjs`) reads each subtask's obj
 
 <details><summary>Source</summary>
 
-A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:1973-1986`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:1920-1931`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3331-3342`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
+A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:2069-2082`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:2015-2026`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3405-3420`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
 
 </details>
 
@@ -173,7 +173,7 @@ export async function runVendorTree({ planner = createPlannerModel(), workers = 
 
 <details><summary>Source</summary>
 
-The options and the budget check: `packages/core/src/society-tree.ts:2488-2498`. Seeded children and their depth: `packages/core/src/society-tree.ts:2629-2646`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1040`. Children run concurrently: `packages/core/src/society-tree.ts:1813-1815`. Verification and its event: `packages/core/src/society-tree.ts:1579-1614`, `packages/core/src/society-tree.ts:2061-2072`.
+The options and the budget check: `packages/core/src/society-tree.ts:2604-2614`. Seeded children and their depth: `packages/core/src/society-tree.ts:2751-2768`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1123`. Children run concurrently: `packages/core/src/society-tree.ts:1908-1910`. Verification and its event: `packages/core/src/society-tree.ts:1674-1709`, `packages/core/src/society-tree.ts:2157-2168`.
 
 </details>
 
@@ -223,7 +223,7 @@ The merged artifact keeps everything, root first: the rejected `RECOMMEND Bolt` 
 
 <details><summary>Source</summary>
 
-Verification comes first in the growth decision: `packages/core/src/society-tree.ts:1360-1372`. The helper's charter: `packages/core/src/society-tree.ts:2076-2118`. The merge and the post-merge check: `packages/core/src/society-tree.ts:2243-2271`.
+Verification comes first in the growth decision: `packages/core/src/society-tree.ts:1443-1455`. The helper's charter: `packages/core/src/society-tree.ts:2173-2216`. The merge and the post-merge check: `packages/core/src/society-tree.ts:2350-2380`.
 
 </details>
 
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:24
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2884-2914`. The peer review default: `packages/core/src/society-runtime.ts:3030`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6406-6450`, `packages/core/src/runtime.ts:908-943`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2955-2985`. The peer review default: `packages/core/src/society-runtime.ts:3101`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6427-6471`, `packages/core/src/runtime.ts:877-912`.
 
 </details>
 

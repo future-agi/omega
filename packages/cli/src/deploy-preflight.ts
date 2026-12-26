@@ -60,8 +60,34 @@ const CANONICAL_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const SECRET_KEY_NAME_RE =
   /(?:secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|signing[_-]?key|client[_-]?secret|jwt[_-]?secret|password|passwd|db[_-]?pass(?:word)?|webhook[_-]?secret|bearer[_-]?token|session[_-]?secret|encryption[_-]?key|master[_-]?key)/i;
 
-const PLACEHOLDER_VALUE_RE =
-  /^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|\{\{[^}]+\}\}|\[?REDACTED\]?|changeme|placeholder|example(?:[_-].*)?|your[_-].*|xxx+|none|null|undefined|true|false)$/i;
+// Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
+// `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value; `${PW:-$OTHER}` is one.
+const NAME = String.raw`\\?["'][\w.-]{1,64}\\?["']`;
+const CODE = String.raw`(?:[\w$.?!()[\]]|\[${NAME}\]|(?:get|getenv|env)\(${NAME}\)){0,200}`;
+const VARIABLE = String.raw`\$(?:[A-Za-z_]\w{0,127}|\{[A-Za-z_]\w{0,127}\})`;
+const PLACEHOLDERS = [
+  String.raw`\$?\{(?:\d{0,2}|[A-Za-z_$]${CODE}(?::?-(?:${VARIABLE})?|:\?[\w.-]{0,64})?)\}`,
+  String.raw`\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}`,
+  String.raw`\$[A-Za-z_]\w{0,200}`,
+  String.raw`%(?:\([\w.-]{1,64}\))?s`,
+  String.raw`<[A-Za-z_][\w.-]{0,64}>`,
+  String.raw`["'\x60]\+[A-Za-z_$]${CODE}\+["'\x60]`,
+].join("|");
+// A setting read from the environment, with an empty default at most: `os.environ["KEY"]`, `os.getenv("KEY", "")`, `process.env.KEY`.
+const ENV_LOOKUP = String.raw`(?:os\.environ(?:\.get)?|os\.getenv|process\.env)(?:\[${NAME}\]|\(${NAME}(?:,[ \t]*(?:""|''|None))?\)|\.\w{1,128})!?(?:[ \t]*(?:\|\||\?\?|or)[ \t]*(?:""|''))?`;
+
+const PLACEHOLDER_VALUE_RE = new RegExp(
+  String.raw`^(?:(?:${PLACEHOLDERS}){1,16}|os\.environ\/\w{1,128}|\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|\{\{[^}]+\}\}|\[?REDACTED\]?|changeme|placeholder|example(?:[_-].*)?|your[_-].*|xxx+|none|null|undefined|true|false)$`,
+  "i"
+);
+
+// A connection URI with a password, unless the password is placeholders only. The user name may be a shell variable with a
+// default (`${DB_USER:-app}`) unless its name says that it is a secret. After a second `@` the password goes on.
+const URI_USER = String.raw`(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token|auth(?!or(?!i[sz]))|cred(?:ential|s?(?![a-z])))\w{0,128}:-(?!(?:${VARIABLE})?\}))\w{1,128}:[-?](?:${VARIABLE}|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}`;
+const URI_PASSWORD = new RegExp(
+  String.raw`\b(?:https?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!${URI_USER}(?::(?:${PLACEHOLDERS}){1,16})?@(?![^/\s@"'\x60]{0,1000}@))[^/\s:@]{1,65536}:[^/\s@]{1,65536}@`,
+  "i",
+);
 
 const SECRET_RULES: readonly { readonly id: string; readonly pattern: RegExp; readonly detail: string }[] = [
   {
@@ -83,19 +109,25 @@ const SECRET_RULES: readonly { readonly id: string; readonly pattern: RegExp; re
   },
   {
     id: "basic_auth_connection_uri",
-    pattern: /\b(?:https?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@/i,
+    pattern: URI_PASSWORD,
     detail: "Connection URI with embedded plaintext password detected"
   },
   {
     id: "hardcoded_secret_assignment",
     pattern:
-      /(?<![A-Za-z0-9_.-])["']?[A-Za-z0-9_.-]{0,48}(?:secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|signing[_-]?key|client[_-]?secret|jwt[_-]?secret|password|passwd|db[_-]?pass(?:word)?)[A-Za-z0-9_.-]{0,48}["']?[ \t]*[:=][ \t]*(['"])(?!\$\{)(?!\$[A-Za-z_])(?!<)(?!\{\{)(?!\[?REDACTED\]?)(?!changeme)(?!placeholder)(?!your[_-])[^\r\n'"]{8,}\1/i,
+      new RegExp(
+        String.raw`(?<![A-Za-z0-9_.-])["']?[A-Za-z0-9_.-]{0,48}(?:secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|signing[_-]?key|client[_-]?secret|jwt[_-]?secret|password|passwd|db[_-]?pass(?:word)?)[A-Za-z0-9_.-]{0,48}["']?[ \t]*[:=][ \t]*(['"])(?!(?:(?:${PLACEHOLDERS}){1,16}|os\.environ\/\w{1,128})\1)(?!\$\{)(?!\$[A-Za-z_])(?!<)(?!\{\{)(?!\[?REDACTED\]?)(?!changeme)(?!placeholder)(?!your[_-])[^\r\n'"]{8,}\1`,
+        "i"
+      ),
     detail: "Hardcoded secret literal assignment detected"
   },
   {
     id: "unquoted_secret_assignment",
     pattern:
-      /^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]{0,48}(?:SECRET|API_KEY|ACCESS_KEY|TOKEN|PRIVATE_KEY|PASSWORD|PASSWD)[A-Z0-9_]{0,48}[ \t]*[:=][ \t]*(?!\$\{)(?!\$[A-Za-z_])(?!<)(?!\{\{)(?!\[?REDACTED\]?)(?!changeme\b)(?!placeholder\b)(?!true\b|false\b|null\b|undefined\b|none\b)[^\s'"#;]{8,}/m,
+      new RegExp(
+        String.raw`^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]{0,48}(?:SECRET|API_KEY|ACCESS_KEY|TOKEN|PRIVATE_KEY|PASSWORD|PASSWD)[A-Z0-9_]{0,48}[ \t]*[:=][ \t]*(?!(?:(?:${PLACEHOLDERS}){1,16}|${ENV_LOOKUP})[ \t]*(?:[,;)][ \t]*)?(?:(?:#|\/\/).*)?$)(?!your[_-])(?!\$\{)(?!\$[A-Za-z_])(?!<)(?!\{\{)(?!\[?REDACTED\]?)(?!changeme\b)(?!placeholder\b)(?!true\b|false\b|null\b|undefined\b|none\b)[^\s'"#;]{8,}`,
+        "m"
+      ),
     detail: "Unquoted secret assignment detected"
   }
 ];

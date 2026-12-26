@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:280-282`
+- `packages/agent-server/src/serve/front-server.ts:281-283`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
 - `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
 - `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9948-9988`
-- `packages/cli/src/agent-platform-tools.ts:259-259`
+- `packages/cli/src/agent-platform-tools.ts:266-266`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:267-270`
+- `sdks/python/omega_bridge/bootstrap.py:122-124`
+- `sdks/python/omega_bridge/bootstrap.py:268-271`
 
 </details>
 
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5304-5313`
-- `packages/core/src/models.ts:10362-10367`
+- `packages/core/src/models.ts:5329-5338`
+- `packages/core/src/models.ts:10463-10468`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4617-4617`
+- `packages/core/src/models.ts:4544-4544`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3354-3355`
-- `packages/memory/src/stores/memory.ts:3427-3437`
+- `packages/memory/src/stores/memory.ts:2394-2395`
+- `packages/memory/src/stores/memory.ts:2467-2477`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:239-368`
+- `packages/cli/src/society-run-command.ts:55-64`
+- `packages/cli/src/society-run-command.ts:251-399`
 
 </details>
 
@@ -283,8 +283,8 @@ Source:
 Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
-- `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1514`
+- `packages/cli/src/serve-token-command.ts:110-139`
+- `packages/cli/src/cli-main.ts:1467`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:329-368`
-- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
-- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
-- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
+- `packages/cli/src/agent-platform-tools.ts:336-379`
+- `packages/cli/src/chat/browser-upload-attachments.ts:477-504`
+- `packages/cli/src/chat/browser-upload-attachments.ts:191-310`
+- `packages/cli/src/chat/browser-upload-attachments.ts:442-470`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:602-619`
-- `packages/core/src/sandbox.ts:769-779`
+- `packages/core/src/sandbox.ts:604-621`
+- `packages/core/src/sandbox.ts:771-781`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7090-7164`
+- `packages/core/src/sandbox.ts:773-783`
 
 </details>
 
@@ -354,10 +354,10 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 Source:
 
 - `packages/core/src/mcp.ts:73-77`
-- `packages/core/src/mcp.ts:769-782`
-- `packages/core/src/mcp.ts:1438-1450`
-- `packages/core/src/mcp.ts:2509`
-- `packages/core/src/mcp.ts:2558-2564`
+- `packages/core/src/mcp.ts:775-788`
+- `packages/core/src/mcp.ts:1448-1460`
+- `packages/core/src/mcp.ts:2536`
+- `packages/core/src/mcp.ts:2585-2591`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3631-3635`
-- `packages/core/src/mcp.ts:4395-4411`
+- `packages/core/src/mcp.ts:3669-3673`
+- `packages/core/src/mcp.ts:4433-4449`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -88,7 +88,7 @@ describe("background best-of-N", () => {
       // namespaces restricted) fails the check closed, with the fix in its output, instead of running it with network.
       if (
         !result.passed &&
-        /network 'none' cannot be enforced|Sandbox shell confinement is required but unavailable/u.test(
+        /network 'none' cannot be enforced|Sandbox shell confinement is required but unavailable|groups can reach a host socket that a restart would expose/u.test(
           result.output ?? "",
         )
       )

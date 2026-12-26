@@ -5,7 +5,7 @@
 // checkpoints under its run id instead, so storage grows with the number of child runs and not with the nesting depth,
 // and any child's list can be read back by its id.
 
-import { appendFile, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import type { AgentWorkflowCheckpoint } from "./workflow.js";
@@ -231,11 +231,16 @@ interface ChildCheckpointFile {
   readonly links: readonly (readonly [string, string])[];
 }
 
-/** One line of the file store's journal: checkpoints appended to a child's entry since the file was last written whole. */
-interface ChildCheckpointJournalLine {
-  readonly entry: Omit<WorkflowChildCheckpointEntry, "checkpoints">;
-  readonly checkpoints: readonly AgentWorkflowCheckpoint[];
-}
+type ParentCheckpointLinks = Parameters<WorkflowChildCheckpointStore["linkCheckpoints"]>[1];
+
+/**
+ * One line of the file store's journal, written since the file was last written whole: checkpoints appended to a child's entry, or the
+ * links of a parent's checkpoints. A links line has no `entry`, so a build from before it throws on the journal and writes nothing over
+ * it; with an `entry` that build would drop the links and then delete the journal that held them.
+ */
+type ChildCheckpointJournalLine =
+  | { readonly entry: Omit<WorkflowChildCheckpointEntry, "checkpoints">; readonly checkpoints: readonly AgentWorkflowCheckpoint[] }
+  | { readonly links: { readonly parentRunId: string; readonly checkpoints: ParentCheckpointLinks } };
 
 /** Whether the file has bytes and its last one is not a newline: the mark of an append a stop cut short. A missing file does not. */
 async function endsMidLine(file: string): Promise<boolean> {
@@ -253,10 +258,14 @@ async function endsMidLine(file: string): Promise<boolean> {
 /**
  * A child checkpoint store kept in one JSON file. Writes take a cross-process file lock and merge into a fresh read, as
  * `FileWorkflowRunStore` does, and reads re-load the file. A missing file reads as an empty store. Checkpoints a running child
- * appends go to a journal beside the file (`<file>.journal`, one JSON line each), so an append costs time in proportion to
- * what it adds; the next write of the whole file folds the journal in and removes it.
+ * appends, and the links of each checkpoint of a run, go to a journal beside the file (`<file>.journal`, one JSON line each), so
+ * each costs time in proportion to what it adds. The file is written whole when a child returns, when a run that holds one ends or
+ * pauses, and on a delete; that write folds the journal in and removes it.
  */
 export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpointStore {
+  /** By parent run, the checkpoints whose links this store put in the journal; dropped when the run ends, pauses or is deleted. */
+  private readonly linked = new Map<string, Set<string>>();
+
   /** @param filePath the store file; its directory is created on the first write. */
   constructor(private readonly filePath: string) {}
 
@@ -269,10 +278,12 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
 
   async appendChildCheckpoints(entry: Omit<WorkflowChildCheckpointEntry, "checkpoints">, checkpoints: readonly AgentWorkflowCheckpoint[]): Promise<void> {
     checkItemIndex(entry.itemIndex);
-    if (checkpoints.length === 0) return;
+    if (checkpoints.length > 0) await this.journal({ entry, checkpoints });
+  }
+
+  private async journal(line: ChildCheckpointJournalLine): Promise<void> {
     await withFileStoreLock(this.filePath, "workflow child checkpoint store", async () => {
       await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-      const line: ChildCheckpointJournalLine = { entry, checkpoints };
       // A stop in the middle of an append leaves a last line with no newline. The new line starts after one, so that cut line is
       // the only one a read skips and the records after it stay readable.
       const start = await endsMidLine(this.journalPath) ? "\n" : "";
@@ -282,7 +293,17 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
 
   async linkCheckpoints(parentRunId: string, checkpoints: readonly { readonly checkpointId: string; readonly links: readonly WorkflowChildCheckpointLink[] }[]): Promise<void> {
     for (const { links } of checkpoints) for (const link of links) checkItemIndex(link.itemIndex);
+    const [first, ...others] = checkpoints;
+    const linked = this.linked.get(parentRunId) ?? new Set<string>();
+    // The runner links a new checkpoint at each step, and gives all of a run's links once more when the run ends or pauses. That one
+    // write folds the journal in, so what the run leaves is a file that a build from before the links lines reads.
+    if (first !== undefined && others.length === 0 && !linked.has(first.checkpointId)) {
+      await this.journal({ links: { parentRunId, checkpoints } });
+      this.linked.set(parentRunId, linked.add(first.checkpointId));
+      return;
+    }
     await this.mutate((data) => applyLinks(data, parentRunId, checkpoints));
+    this.linked.delete(parentRunId);
   }
 
   async childCheckpoints(childRunId: string): Promise<AgentWorkflowCheckpoint[]> {
@@ -295,38 +316,58 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
   }
 
   async deleteRun(runId: string): Promise<void> {
-    await this.mutate((data) => applyDelete(data, runId));
+    // The journal is folded in first: a stop between the delete and the journal's removal would bring back what its lines hold.
+    await this.mutate((data) => applyDelete(data, runId), true);
+    this.linked.delete(runId);
   }
 
   async size(): Promise<number> {
     return (await this.read()).children.size;
   }
 
-  private async mutate(change: (data: ChildCheckpointData) => void): Promise<void> {
+  private async mutate(change: (data: ChildCheckpointData) => void, foldFirst = false): Promise<void> {
     await withFileStoreLock(this.filePath, "workflow child checkpoint store", async () => {
       const data = await this.read();
+      if (foldFirst && await stat(this.journalPath).then(() => true, () => false)) await this.writeWhole(data);
       change(data);
-      await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-      const tmpPath = `${this.filePath}.${process.pid}.tmp`;
-      const file: ChildCheckpointFile = { version: 2, children: [...data.children.values()], links: [...data.links.entries()] };
-      await writeFile(tmpPath, `${JSON.stringify(file)}\n`, { encoding: "utf8", mode: 0o600 });
-      await rename(tmpPath, this.filePath);
-      // The file now holds what the journal held. A stop between the two steps leaves lines a read applies again, which it skips by id.
-      await rm(this.journalPath, { force: true });
+      await this.writeWhole(data);
     });
+  }
+
+  private async writeWhole(data: ChildCheckpointData): Promise<void> {
+    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    const file: ChildCheckpointFile = { version: 2, children: [...data.children.values()], links: [...data.links.entries()] };
+    await writeFile(tmpPath, `${JSON.stringify(file)}\n`, { encoding: "utf8", mode: 0o600 });
+    await rename(tmpPath, this.filePath);
+    // The file now holds what the journal held. A stop between the two steps leaves lines a read applies again: a checkpoint is
+    // skipped by its id, and a link is set to the same child run.
+    await rm(this.journalPath, { force: true });
+  }
+
+  /**
+   * The text of the store file and of its journal, as they stood together. A read takes no lock, and a whole write replaces the file and
+   * then removes the journal, so a file from before that write with the journal from after it would miss what the journal held. Both are
+   * read again when the path names another file by then. The file stays open until that check, so its inode number cannot be used again.
+   */
+  private async readTexts(): Promise<{ file: string | undefined; journal: string | undefined }> {
+    const ifMissing = (error: NodeJS.ErrnoException): undefined => { if (error.code !== "ENOENT") throw error; return undefined; };
+    for (;;) {
+      const handle = await open(this.filePath, "r").catch(ifMissing);
+      try {
+        const file = await handle?.readFile("utf8");
+        const journal = await readFile(this.journalPath, "utf8").catch(ifMissing);
+        const [read, current] = [await handle?.stat({ bigint: true }), await stat(this.filePath, { bigint: true }).catch(ifMissing)];
+        if (read?.ino === current?.ino) return { file, journal };
+      } finally { await handle?.close(); }
+    }
   }
 
   private async read(): Promise<ChildCheckpointData> {
     const data = newData();
-    let raw: unknown;
-    try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8"));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      raw = undefined;
-    }
-    if (raw !== undefined) {
-      const file = raw as Partial<ChildCheckpointFile> | null;
+    const texts = await this.readTexts();
+    if (texts.file !== undefined) {
+      const file = JSON.parse(texts.file) as Partial<ChildCheckpointFile> | null;
       if (file === null || typeof file !== "object" || (file.version !== 1 && file.version !== 2) || !Array.isArray(file.children) || !Array.isArray(file.links)) {
         throw new Error(`The workflow child checkpoint store ${this.filePath} is not a version 1 or 2 store file.`);
       }
@@ -334,14 +375,13 @@ export class FileWorkflowChildCheckpointStore implements WorkflowChildCheckpoint
       // A version 1 file keyed a step with no item by an empty index.
       for (const [key, childRunId] of file.links) data.links.set(key.endsWith("\u0000") ? `${key}${NO_ITEM}` : key, childRunId);
     }
-    let journal = "";
-    try { journal = await readFile(this.journalPath, "utf8"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    for (const line of journal.split("\n")) {
+    for (const line of (texts.journal ?? "").split("\n")) {
       if (line === "") continue;
       let parsed: ChildCheckpointJournalLine;
       // A line cut short by a stop has no newline; the next append starts a new line, so a cut line is skipped on its own.
       try { parsed = JSON.parse(line) as ChildCheckpointJournalLine; } catch { continue; }
-      applyAppend(data, parsed.entry, parsed.checkpoints);
+      if ("links" in parsed) applyLinks(data, parsed.links.parentRunId, parsed.links.checkpoints);
+      else applyAppend(data, parsed.entry, parsed.checkpoints);
     }
     return data;
   }

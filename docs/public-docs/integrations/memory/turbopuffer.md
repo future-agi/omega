@@ -158,7 +158,7 @@ The namespaces are `packages/memory/src/backends/memory-turbopuffer.ts:176-178` 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-turbopuffer.ts:305-307`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-turbopuffer.ts:305-307`.
 
 </details>
 
@@ -389,7 +389,7 @@ A non-2xx answer throws `turbopuffer <METHOD> <path> -> <status>: <body>`. Turbo
 
 <details><summary>Source</summary>
 
-The fetch client, its header and the error envelope are `packages/memory/src/backends/memory-turbopuffer.ts:101-130`, and the option types are `packages/memory/src/backends/memory-turbopuffer.ts:88-98` and `packages/memory/src/backends/memory-turbopuffer.ts:133-162`. `open`, its prefix check and the namespace listing are `packages/memory/src/backends/memory-turbopuffer.ts:234-248`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-turbopuffer.ts:204-230`). The `exact` and `ann` queries are `packages/memory/src/backends/memory-turbopuffer.ts:450-457`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The fetch client, its header and the error envelope are `packages/memory/src/backends/memory-turbopuffer.ts:101-130`, and the option types are `packages/memory/src/backends/memory-turbopuffer.ts:88-98` and `packages/memory/src/backends/memory-turbopuffer.ts:133-162`. `open`, its prefix check and the namespace listing are `packages/memory/src/backends/memory-turbopuffer.ts:234-248`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-turbopuffer.ts:204-230`). The `exact` and `ann` queries are `packages/memory/src/backends/memory-turbopuffer.ts:450-457`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

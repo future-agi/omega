@@ -67,7 +67,7 @@
   {"id":"typescript:omega-sdk/index/FleetTriggerRotateResult","kind":"interface","signature":"8af55ddd00cc5a66","doc":"8d12f6dfc00fc057","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
   {"id":"typescript:omega-sdk/index/FleetTriggersClient","kind":"interface","signature":"d94f28008c5517f0","doc":"9c36917ebde6c097","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
   {"id":"typescript:omega-sdk/index/FleetWorkforceAgentCreateInput","kind":"interface","signature":"dfeed223a822fdc9","doc":"d615d1dae1554e6b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
-  {"id":"typescript:omega-sdk/index/PUBLIC_SDK_VALUE_EXPORTS","kind":"variable","signature":"242b9c72843f0afd","doc":"916eb0a6343475f2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
+  {"id":"typescript:omega-sdk/index/PUBLIC_SDK_VALUE_EXPORTS","kind":"variable","signature":"a0f87a881a3d4d0a","doc":"916eb0a6343475f2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
   {"id":"typescript:omega-sdk/index/PromptCompileError","kind":"class","signature":"a8c08113929fa8ac","doc":"f192af0d88602123","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
   {"id":"typescript:omega-sdk/index/RemoteAgentClient","kind":"interface","signature":"0b52d7dd9ffceeb8","doc":"16f01dfb4a03dd5b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},
   {"id":"typescript:omega-sdk/index/RemoteAgentError","kind":"class","signature":"12be87a311490b96","doc":"2c1873e7d12b6a61","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/sdk"]},

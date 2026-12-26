@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   RuntimeToolForge,
   agentAnswerRefusesTask,
@@ -85,6 +85,10 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly getProvider?: () => ModelProvider;
   readonly model: string;
   readonly tools: readonly ToolDefinition[];
+  readonly toolTimeoutMs?: number;
+  readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
+  readonly toolMaxTimeoutMs?: number;
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
   /**
    * Tools the operator enabled explicitly (MCP servers, forged tools, simulator fixtures). The default
    * core tool surface always sends them; every other non-core tool in `tools` is deferred.
@@ -462,7 +466,7 @@ export function buildLocalSurfaceOrgans(options: {
 }
 
 export function resolveChatForgeEnabled(args: readonly string[]): boolean {
-  return args.includes("--forge-tools") && !args.includes("--no-forge-tools");
+  return !args.includes("--no-forge-tools") && !args.includes("--minimal") && (args.includes("--forge-tools") || process.env["OMEGA_CHAT_SESSION"] === "1");
 }
 
 /**
@@ -730,9 +734,9 @@ export function createChatModelSkepticVerifier(options: {
         // A skeptic whose model call FAILED never looked at the diff. Delivering that as a one-pass
         // "errored (fail-closed)" caveat would leave the red→green turn unreviewed, so it is typed as
         // what it is — no judgement — and the TUI, reading the `abstained` receipt, runs the
-        // fresh-context critic instead (turn-progress-guard.ts). Without red→green a failed call keeps
-        // its repair budget (above); when the final check fails too, core delivers the answer
-        // `abstained` with `retries`, and the surfaces show rule 3's caveat for it.
+        // fresh-context critic instead (turn-progress-guard.ts). Without red→green core
+        // delivers the answer of a failed call `abstained` with `retries`, and the surfaces show rule
+        // 3's caveat for it.
         // Read from the verdict: core types a call that threw and a reply with no text alike as
         // `verifier_judgement`, so an empty reply cannot go out as a one-pass refutation, which would
         // also count as judged and waive the TUI's critic.
@@ -741,7 +745,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };
@@ -765,13 +769,13 @@ export function createChatModelSkepticVerifier(options: {
  */
 function bindChatRuntimeRunSignal(
   app: ReturnType<typeof createOmega>,
-  activeRunSignal: AsyncLocalStorage<AbortSignal | undefined>,
-  activeRunIdentity: AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>,
+  activeRunSignal: AsyncScope<AbortSignal | undefined>,
+  activeRunIdentity: AsyncScope<ChatTurnCompletionEvidenceRun | undefined>,
 ): void {
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
@@ -967,8 +971,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     throw new Error("Terminal-Bench release mode prohibits --max-turns; its run must remain unbounded.");
   }
   const chatMaxTurns = resolveChatMaxTurns(options.cfgArgs, CHAT_ALPHA_PARITY_PROFILE.maxTurns);
-  const activeRunSignal = new AsyncLocalStorage<AbortSignal | undefined>();
-  const activeRunIdentity = new AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>();
+  const activeRunSignal = new AsyncScope<AbortSignal | undefined>();
+  const activeRunIdentity = new AsyncScope<ChatTurnCompletionEvidenceRun | undefined>();
   // THE benchmark predicate (completion-audit-posture.ts), shared with the completion audit. A
   // benchmark assembly's verifier contract is exact, so a turn review never reaches its skeptic.
   const benchmarkAssembly = chatBenchmarkAssembly(options);
@@ -1244,7 +1248,11 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
       })
     : undefined;
+  const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
+    ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
+    : undefined;
   const runtimeMiddleware: RuntimeMiddleware[] = [
+    ...(editHistory !== undefined ? [editHistory.first] : []), // stays the first: see createEditHistoryMiddleware
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
@@ -1281,7 +1289,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : [])
+      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : []),
+    ...(editHistory !== undefined ? [editHistory.last] : []) // stays the last
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
@@ -1326,6 +1335,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
+    ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
+    ...(options.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: options.toolTimeoutMsByTool } : {}),
+    ...(options.toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs: options.toolMaxTimeoutMs } : {}),
+    ...(options.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: options.toolMaxTimeoutMsByTool } : {}),
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
     ...(CHAT_ALPHA_PARITY_COST_OPTIONS.compactTurnHints ? { compactTurnHints: true } : {}),
     toolConcurrency: CHAT_ALPHA_PARITY_PROFILE.toolConcurrency,
@@ -1344,7 +1357,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
-  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface);
+  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface); const autonomousHooks = attachChatAutonomousRuntimeHooks(app, options);
   if (forgeWiring !== undefined) forgeWiring.forge.nameRegistry = app.runtime.tools; forgeWiring?.attachToolSearch(options.forgeHost?.toolSearch);
   const capabilityManifest = createRuntimeCapabilityManifest(app, options.tools, flagshipOrgans);
   for (const tool of [...options.tools, ...app.runtime.tools.list()]) {
@@ -1364,10 +1377,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
       ? { alphaParityCompositionReference: CHAT_ALPHA_PARITY_COMPOSITION.reference }
       : {}),
     surfaceComposition,
-    composeAgentInstructions: composeChatAgentInstructions({
+    composeAgentInstructions: (instructions: string) => autonomousHooks.appendPlaybook(composeChatAgentInstructions({
       flagshipOrgans,
       interactive: benchmarkAssembly === undefined && verifierArmed
-    }),
+    })(instructions)),
     bindExecutedVerifierEligibilityGoal,
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {}),
     preactionDeny,
@@ -1450,6 +1463,8 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createEditHistoryMiddleware, type ChatEditHistory } from "./edit-history-recorder.js";
+import { createBackgroundMergeEditMiddleware, type ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressGate } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
@@ -1465,6 +1480,10 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
 export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** The background merges the running turn is on; their `edits` are filled as its file tools write. */
+  readonly runningMerges?: () => readonly ChatPendingBackgroundMerge[];
+  /** What /undo and /redo can take back; filled as Omega's file tools run. */
+  readonly editHistory?: ChatEditHistory;
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
@@ -1482,4 +1501,58 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
     ...(approveTool !== undefined ? { approveTool } : {}),
     ...(approvalRequired !== undefined ? { approvalRequired } : {})
   });
+}
+
+const chatShadowUndoByApp = new WeakMap<object, Promise<import("./shadow-undo-wiring.js").ChatShadowUndoBridge>>();
+
+/** Retrieve the lazy git-shadow undo bridge attached to an interactive chat app, if any. */
+export function getChatShadowUndoBridge(
+  app: object,
+): Promise<import("./shadow-undo-wiring.js").ChatShadowUndoBridge> | undefined {
+  return chatShadowUndoByApp.get(app);
+}
+
+function attachChatAutonomousRuntimeHooks(
+  app: { readonly runtime: { readonly tools: import("@omega/core").ToolRegistry } },
+  options: { readonly cfgArgs: readonly string[]; readonly workspaceRoot?: string },
+): { readonly appendPlaybook: (instructions: string) => string } {
+  let cachedPlaybook: string | undefined;
+  const workspaceRoot = options.workspaceRoot;
+  const interactiveSession = process.env["OMEGA_CHAT_SESSION"] === "1";
+
+  if (
+    !options.cfgArgs.includes("--no-capability-acquisition") &&
+    (interactiveSession || options.cfgArgs.includes("--capability-acquisition"))
+  ) {
+    void import("./capability-acquisition-wiring.js")
+      .then((mod) => {
+        const engine = mod.createChatCapabilityAcquisitionEngine({
+          registry: app.runtime.tools,
+          ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+        });
+        mod.registerChatAcquireCapabilityTool(app.runtime.tools, engine);
+      })
+      .catch(() => undefined);
+  }
+
+  if (workspaceRoot !== undefined && interactiveSession) {
+    const bridgePromise = import("./shadow-undo-wiring.js").then((mod) => {
+      void mod
+        .loadChatDreamingPlaybookBriefing(workspaceRoot)
+        .then((briefing) => {
+          if (briefing !== undefined) cachedPlaybook = briefing;
+        })
+        .catch(() => undefined);
+      return mod.createChatShadowUndoBridge(workspaceRoot);
+    });
+    chatShadowUndoByApp.set(app, bridgePromise);
+    void bridgePromise.catch(() => undefined);
+  }
+
+  return {
+    appendPlaybook(instructions: string): string {
+      if (cachedPlaybook === undefined || instructions.includes(cachedPlaybook)) return instructions;
+      return `${instructions}\n\n${cachedPlaybook}`;
+    },
+  };
 }

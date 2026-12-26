@@ -94,7 +94,7 @@ export function sanitizeDescriptor(raw: string | undefined): string | undefined 
   if (collapsed.length === 0) {
     return undefined;
   }
-  return collapsed.length > MAX_DESCRIPTOR_CHARS ? `${collapsed.slice(0, MAX_DESCRIPTOR_CHARS)}…` : collapsed;
+  return collapsed.length > MAX_DESCRIPTOR_CHARS ? `${textStart(collapsed, MAX_DESCRIPTOR_CHARS)}…` : collapsed;
 }
 
 /** Drop every sensitive field name from a submit's field list (defence-in-depth) and cap the count. */
@@ -105,7 +105,7 @@ export function sanitizeSubmitFields(names: readonly string[]): string[] {
     if (trimmed.length === 0 || isSensitiveFieldName(trimmed)) {
       continue;
     }
-    safe.push(trimmed.length > MAX_DESCRIPTOR_CHARS ? trimmed.slice(0, MAX_DESCRIPTOR_CHARS) : trimmed);
+    safe.push(trimmed.length > MAX_DESCRIPTOR_CHARS ? textStart(trimmed, MAX_DESCRIPTOR_CHARS) : trimmed);
     if (safe.length >= 24) {
       break;
     }
@@ -281,3 +281,4 @@ export function summarizeHumanActions(entries: readonly HumanActionEntry[]): str
 }
 // P-POLL B2 close-out (R57-1): the checks above call the RegExp methods own-fields.ts captured at load.
 import { regExpTest } from "../../own-fields.js";
+import { textStart } from "../../society-text-cut.js";

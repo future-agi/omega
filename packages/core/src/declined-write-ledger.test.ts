@@ -206,7 +206,12 @@ describe("withDeclinedWriteEnforcement", () => {
       const decision = await handler(request("shell", { command }), undefined);
       expect(decision.approved, command).toBe(false);
       expect(decision.reason).toContain("effects that cannot be resolved");
+      // The reason leads with what is not known. It must not say the command writes the declined path.
+      expect(decision.reason, command).toMatch(/^Declined earlier in this turn: Omega can't prove this command avoids hello\.txt/u);
+      expect(decision.reason, command).not.toContain("will not write it either");
     }
+    const redirect = await handler(request("shell", { command: "echo hi > hello.txt" }), undefined);
+    expect(redirect.reason).toContain("the operator declined a write to hello.txt, so this call will not write it either");
     expect(seen).toHaveLength(4);
   });
 
@@ -250,6 +255,46 @@ describe("withDeclinedWriteEnforcement", () => {
     });
     await handler(request("file_write", { path: "hello.txt", content: "hi" }), undefined);
     expect(backing).toEqual([]);
+  });
+
+  it.each(["permission-profile", "managed-settings"])("keeps a path that a rule refused (%s) closed for the turn, under the rule's name", async (posture) => {
+    const backing: string[] = [];
+    const seen: string[] = [];
+    // Built anew for each call, as a chat does after a model switch.
+    const handler = (req: ToolApprovalRequest) => withDeclinedWriteEnforcement<undefined>({
+      ledger: createDeclinedWriteLedger(backing, root),
+      root,
+      inner: (inner) => {
+        seen.push(String(inner.toolName));
+        return inner.toolName === "file_write"
+          ? { approved: false, reason: "Blocked by a rule", metadata: { posture } }
+          : { approved: inner.toolName !== "edit_file", reason: "Declined: the operator did not confirm." };
+      }
+    })(req, undefined);
+
+    const refused = await handler(request("file_write", { path: "hello.txt", content: "hi" }));
+    expect(refused.reason).toMatch(/^Blocked by a rule\. The write to hello\.txt did not happen and must not be attempted by any other means in this turn/u);
+
+    // A visible write to the file, and commands whose writes nobody can name.
+    for (const command of ['echo "hi" > hello.txt', "sh run.sh", "npm test", "make"]) {
+      const other = await handler(request("shell", { command }));
+      expect(other.approved, command).toBe(false);
+      expect(other.reason, command).toContain("a rule (a permission profile or managed settings) refused a write to");
+      expect(other.reason, command).toContain("hello.txt");
+      expect(other.reason, command).not.toContain("operator declined");
+    }
+    expect(seen).toEqual(["file_write"]);
+    expect((await handler(request("shell", { command: "echo hi > other.txt" }))).approved).toBe(true);
+
+    // The operator's own "no" to the same file takes over the words.
+    await handler(request("edit_file", { path: "hello.txt" }));
+    expect((await handler(request("shell", { command: "npm test" }))).reason).toContain("which the operator declined a write to");
+
+    // The next message lifts it, and who refused it.
+    liftDeclinedWritesForNewUserTurn(backing);
+    expect((await handler(request("shell", { command: "npm test" }))).approved).toBe(true);
+    createDeclinedWriteLedger(backing, root).decline(["hello.txt"]);
+    expect((await handler(request("shell", { command: "npm test" }))).reason).toContain("which the operator declined a write to");
   });
 
   // Review of d13c355aa (minor): a card nobody answered was still recorded as the operator's decline,

@@ -45,7 +45,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/24-cross-session-user-profile/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/24-cross-session-user-profile/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/24-cross-session-user-profile/index.mjs
 ```
 
@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9538-9546`, `packages/memory/src/stores/memory.ts:9579-9595`, `packages/memory/src/stores/memory.ts:2873-2878`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9761-9774`. The user-scope rule: `packages/memory/src/stores/memory.ts:11221-11222`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11193-11206`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:10197-10205`, `packages/memory/src/stores/memory.ts:10238-10254`, `packages/memory/src/stores/memory-consolidation-types.ts:960-964`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:10420-10433`. The user-scope rule: `packages/memory/src/stores/memory.ts:10261-10262`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:12270-12278`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
 
 </details>
 
@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12360-12372`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12433-12445`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10828-10834`, `packages/memory/src/stores/memory.ts:4946-4955`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10901-10907`, `packages/memory/src/stores/memory.ts:3986-3995`.
 
 </details>
 
@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8220-8277`. The write gate is on by default: `packages/core/src/runtime.ts:2323`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8256-8313`. The write gate is on by default: `packages/core/src/runtime.ts:2302`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

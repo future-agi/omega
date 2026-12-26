@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunningProcess } from "../process-registry.js";
+import { aggregateProcesses, type RunningProcess } from "../process-registry.js";
 import {
   ACTIVITY_SHOW_AFTER_MS,
   EMPTY_TRAY,
@@ -26,6 +26,69 @@ const lane = (
   startedAt: iso(T0),
   detail: "researcher",
   ...over,
+});
+
+describe("a background shell in the tray", () => {
+  const shell = (over: Partial<RunningProcess>): RunningProcess => ({
+    id: "job_1",
+    kind: "shell",
+    label: "npm run dev",
+    status: "running",
+    startedAt: iso(T0),
+    detail: "background shell",
+    ...over,
+  });
+  const view = (rows: readonly RunningProcess[][]) =>
+    trayView(
+      rows.reduce((state, row) => advanceTray(state, trayEntriesFromProcesses(row, T0 + 5_000), T0 + 5_000), EMPTY_TRAY),
+      T0 + 5_000,
+      100,
+    ).rows[0];
+
+  it("shows the newest output line while it runs", () => {
+    expect(view([[shell({ output: "listening on 3000" })]])?.text).toBe("npm run dev · listening on 3000");
+  });
+
+  it("never shows a check mark for one that failed, and says how it ended", () => {
+    const row = view([[shell({})], [shell({ status: "failed", ended: "exit 1", output: "boom" })]]);
+    expect(row).toMatchObject({ glyph: "✗", text: "npm run dev — exit 1" });
+    expect(view([[shell({})], [shell({ status: "done" })]])).toMatchObject({ glyph: "✓" });
+    expect(view([[shell({ status: "failed", ended: "exit 1" })]])).toBeUndefined();
+  });
+
+  it("does not say that a background task the user stopped has failed", () => {
+    const rows = (state: string) =>
+      trayEntriesFromProcesses(aggregateProcesses({ backgroundTasks: [{ id: "bg-1", label: "fix it", state, startedAt: iso(T0) }] }), T0);
+    const tray = advanceTray(advanceTray(EMPTY_TRAY, rows("running"), T0), rows("cancelled"), T0 + 5_000);
+    expect(trayView(tray, T0 + 5_000, 100).rows).toMatchObject([{ glyph: "✗", text: "fix it", time: "stopped after 5s" }]);
+  });
+
+  it("does not say that one the user stopped has failed", () => {
+    const row = view([[shell({ reportsEnd: true })], [shell({ status: "failed", ended: "stopped", reportsEnd: true })]]);
+    expect(row).toMatchObject({ text: "npm run dev", time: "stopped after 5s" });
+  });
+
+  it("does not say that one that never ran has failed after some time", () => {
+    const row = view([[shell({ reportsEnd: true })], [shell({ status: "failed", ended: "did not run", reportsEnd: true })]]);
+    expect(row).toMatchObject({ glyph: "✗", text: "npm run dev", time: "did not run" });
+  });
+
+  it("says that one that ended well is done, but not about one it never saw running", () => {
+    const done = shell({ status: "done", reportsEnd: true });
+    expect(view([[shell({ reportsEnd: true })], [done]])).toMatchObject({ glyph: "✓", time: "done after 5s" });
+    expect(view([[done]])).toBeUndefined();
+  });
+
+  it("claims nothing about one that is gone when its source reports how work ends", () => {
+    expect(view([[shell({ reportsEnd: true })], []])).toBeUndefined();
+    expect(view([[shell({})], []])).toMatchObject({ glyph: "✓" });
+  });
+
+  it("keeps how it ended on screen beside a long command line", () => {
+    const row = view([[shell({ label: "x".repeat(200) })], [shell({ label: "x".repeat(200), status: "failed", ended: "exit 3" })]]);
+    expect(row?.text).toMatch(/^x+… — exit 3$/u);
+    expect(`✗ shell ${row?.text} · ${row?.time}`.length).toBeLessThanOrEqual(100);
+  });
 });
 
 describe("trayEntriesFromProcesses", () => {

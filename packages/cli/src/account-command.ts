@@ -130,7 +130,7 @@ async function runLogin(args: readonly string[], io: AccountCommandIo): Promise<
     write(io, `Signed in as ${attachment.account.email}.\n\n`);
     write(io, renderAttachment(attachment));
     return 0;
-  } catch (error) {
+  } catch (error) { if (error instanceof Error && error.name === "PromptInterruptedError") throw error; // Ctrl-C is no failed sign-in
     return reportFailure(io, error, {
       url: serverUrl,
       hint: "Pass --server URL (or set OMEGA_SERVER_URL) to sign in to a different server."
@@ -258,7 +258,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
       session.token,
       { prompt, ...(agentId !== undefined ? { agentId } : {}), ...(initiator !== undefined ? { initiator } : {}) },
       fetchImpl,
-      { onPhase: (phase) => write(io, `  … ${phase}\n`) }
+      { env: io.env ?? process.env, onPhase: (phase) => write(io, `  … ${phase}\n`) }
     );
     write(io, renderRun(run, attachment.billingAccountId));
     return run.status === "failed" || run.status === "error" ? 1 : 0;

@@ -173,5 +173,6 @@ function mergeReviewText(entry: TaskTreeSocietyEvidence): string {
 
 function truncateEvidence(value: string): string {
   const compact = value.replace(/\s+/g, " ").trim();
-  return compact.length > 1200 ? `${compact.slice(0, 1200)}...` : compact;
+  return compact.length > 1200 ? `${textStart(compact, 1200)}...` : compact;
 }
+import { textStart } from "../../society/text-start.js";

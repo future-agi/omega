@@ -124,7 +124,7 @@ Two caps limit a run's subagents, and both are on by default. `maxDepth` (defaul
 
 <details><summary>Source</summary>
 
-The limit of a run (`packages/core/src/subagents.ts:991-1009`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1210-1236`).
+The limit of a run (`packages/core/src/subagents.ts:991-1009`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1238-1264`).
 
 </details>
 
@@ -209,7 +209,7 @@ For subagent controls in Omega Studio, see [Subagents in Omega Studio](subagents
 
 The sandbox decides what the worker sees. `new LocalSandbox(root)`, like `new LocalSandbox({ mode: "local", root, inheritEnv: false })`, passes only `PATH`, `HOME`, the temp-directory variables and the profile's `env`. `inheritEnv: true` passes your environment through, except the provider credentials Omega knows; any other secret in it goes along. Neither confines what the program reads, writes or connects to; see [Sandbox](../components/sandbox.md).
 
-The CLI paths on this page (`subagent run`, `delegated-work run`, `adapter-run`, `mailbox-run`, `dispatch-run` and `worker-pool`) start the worker from a minimal environment: `PATH`, `HOME`, the temp-directory, locale and terminal variables, and any `--env KEY=value`. `--pass-env NAME` (repeatable) copies one more host variable, such as the worker's API key; `--inherit-env` passes the whole host environment, as releases before this one did. Before a session is saved to `.omega/subagent-sessions.json`, secret values in its free text are replaced with `[redacted]`: the task, the worker's stdout and stderr, the summary, the error and cancel reason, and their previews. The worker's command and arguments lose only secrets of 8 or more characters. Nothing else is rewritten: ids, timestamps, statuses, the working directory and `metadata` (session, supervisor, mailbox, plan and work-item ids, and the workspace path) stay as they are. A value is secret when a part of its variable's name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIALS`, `AUTH` or similar (`ANTHROPIC_API_KEY` and `DB_PASSWORD` do, `MAX_TOKENS` does not). A value that reached the worker, through `--inherit-env`, `--pass-env`, `--env` or a manifest's `envVarRefs`, is redacted however short it is; other host values are redacted from 8 characters. Names whose part ends in `SESSION` count only from 8 characters, because short ones are ids and flags.
+The CLI paths on this page (`subagent run`, `delegated-work run`, `adapter-run`, `mailbox-run`, `dispatch-run` and `worker-pool`) start the worker from a minimal environment: `PATH`, `HOME`, the temp-directory, locale and terminal variables, `OMEGA_LOCAL_ONLY` when it is set, and any `--env KEY=value`. `--pass-env NAME` (repeatable) copies one more host variable, such as the worker's API key; `--inherit-env` passes the whole host environment, as releases before this one did. Before a session is saved to `.omega/subagent-sessions.json`, secret values in its free text are replaced with `[redacted]`: the task, the worker's stdout and stderr, the summary, the error and cancel reason, and their previews. The worker's command and arguments lose only secrets of 8 or more characters. Nothing else is rewritten: ids, timestamps, statuses, the working directory and `metadata` (session, supervisor, mailbox, plan and work-item ids, and the workspace path) stay as they are. A value is secret when a part of its variable's name ends in `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIALS`, `AUTH` or similar (`ANTHROPIC_API_KEY` and `DB_PASSWORD` do, `MAX_TOKENS` does not). A value that reached the worker, through `--inherit-env`, `--pass-env`, `--env` or a manifest's `envVarRefs`, is redacted however short it is; other host values are redacted from 8 characters. Names whose part ends in `SESSION` count only from 8 characters, because short ones are ids and flags.
 
 <details><summary>Source</summary>
 
@@ -237,7 +237,7 @@ export async function main() {
     {
       name: "Lead",
       instructions: "Have the reviewer check each diff, then report its verdict.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [spawn],
       sandbox: { mode: "local", root, inheritEnv: false } // (2)
     },
@@ -308,7 +308,7 @@ From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemory
 
 <details><summary>Source</summary>
 
-The default store (`packages/cli/src/agent-mailbox-command.ts:424`), the lease (`packages/core/src/agent-mailbox.ts:1025`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
+The default store (`packages/cli/src/agent-mailbox-command.ts:424`), the lease (`packages/core/src/agent-mailbox.ts:1028`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
 
 </details>
 

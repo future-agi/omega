@@ -47,7 +47,7 @@ export function estimateChatMemoryBlockTokens(text: string): number {
 export function planChatMemoryBlockSend(blocks: readonly MemoryBlock[], capTokens: number): ChatMemoryBlockSendRow[] {
   let used = 0;
   return blocks.map((block) => {
-    const text = block.limit !== undefined && block.content.length > block.limit ? block.content.slice(0, block.limit) : block.content;
+    const text = block.limit !== undefined && block.content.length > block.limit ? textStart(block.content, block.limit) : block.content;
     const row = `- [block:${block.id}] [${block.scope}/${block.label}] (${block.readOnly ? "read-only" : "editable"}) ${fencedJsonString(text)}`;
     const tokens = estimateChatMemoryBlockTokens(row);
     const sent = used + tokens <= capTokens;
@@ -66,3 +66,4 @@ export function renderChatMemoryBlockSection(rows: readonly ChatMemoryBlockSendR
 export function withChatMemoryBlockSection(instructions: string, section: string): string {
   return section.length === 0 ? instructions : `${instructions}\n\n${section}`;
 }
+import { textStart } from "../society/text-start.js";

@@ -4,7 +4,7 @@
  * Covers Images, Text & Scanned PDFs (with OCR fallback), Office Rich Docs (.docx, .pptx, .xlsx),
  * Speaker-Diarized Audio, and Dual-Track Video (audio + scene keyframes), integrated cleanly
  * into Omega Memory's single governed write path (tenancy, secret screening, supersession,
- * BAR-Mem, Dreaming, and cascading GDPR/cryptographic erasure).
+ * BAR-Mem, Dreaming, and cascading GDPR erasure).
  */
 
 export {

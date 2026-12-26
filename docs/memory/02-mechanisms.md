@@ -10,14 +10,14 @@ if one has moved, the symbol name is the stable handle.
 
 ```
 caller
-  → put(record)                                  packages/memory/src/stores/memory.ts:3369-3405 (in-memory) / packages/memory/src/stores/memory.ts:4137-4176 (file)
-  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:11157`)      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:11198`)      the write/read symmetry gate
+  → put(record)                                  packages/memory/src/stores/memory.ts:2409-2445 (in-memory) / packages/memory/src/stores/memory.ts:3177-3216 (file)
+  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:10197`)      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:10238`)      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
-  → flush()                                      packages/memory/src/stores/memory.ts:4993-5011      (file store only)
+  → flush()                                      packages/memory/src/stores/memory.ts:4033-4051      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
-          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:5159
+          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4199
           → serialize + rename over the target
 ```
 
@@ -35,7 +35,7 @@ read path applies, and **rejects rather than defaults**
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11198-11215`.
+`packages/memory/src/stores/memory.ts:10238-10255`.
 
 </details>
 
@@ -56,7 +56,7 @@ the two read paths cannot drift apart again.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4058-4074`, `packages/memory/src/stores/memory.ts:13351-13372`, `packages/memory/src/stores/memory.ts:15093-15095`.
+`packages/memory/src/stores/memory.ts:3098-3114`, `packages/memory/src/stores/memory.ts:12391-12412`, `packages/memory/src/stores/memory.ts:14133-14135`.
 
 </details>
 
@@ -91,7 +91,7 @@ details matter:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5159-5180`.
+`packages/memory/src/stores/memory.ts:4199-4220`.
 
 </details>
 
@@ -141,13 +141,13 @@ the boot, unless `strictLoad` is set.
 ## 2.2 The recall path
 
 ```
-search(query)                                    packages/memory/src/stores/memory.ts:3509-3594 (in-memory) / packages/memory/src/stores/memory.ts:4360-4364 (file)
+search(query)                                    packages/memory/src/stores/memory.ts:2549-2634 (in-memory) / packages/memory/src/stores/memory.ts:3400-3404 (file)
   → load / list all records
-  → admittedMemoryRecords                        (`packages/memory/src/stores/memory.ts:11765-11771`)    ONE admission law
+  → admittedMemoryRecords                        (`packages/memory/src/stores/memory.ts:10805-10811`)    ONE admission law
   → resolveMemoryEmbeddingSearchOptions          memory-embedding.ts   (one async query embed)
   → resolveMemoryGraphSearchOptions              packages/memory/src/memory-graph-recall.ts:187-250
   → resolveMemoryLexicalSearchOptions            memory-lexical-recall.ts
-  → searchMemoryRecords                          (packages/memory/src/stores/memory.ts:11797-11841)    synchronous scorer
+  → searchMemoryRecords                          (packages/memory/src/stores/memory.ts:10837-10881)    synchronous scorer
       per record:  base score by mode
                  + embedding component
                  + graph component
@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12937-12988`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12990-12992`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765-11771`.
+`packages/memory/src/stores/memory.ts:11977-12028`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12030-12032`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10805-10811`.
 
 </details>
 
@@ -220,7 +220,7 @@ agent with no own `memory.retrieval` ranking policy sets `hybrid` (`RUNTIME_DEFA
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11985`, `packages/core/src/contexts.ts:163-173`.
+`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11025`, `packages/core/src/contexts.ts:163-173`.
 
 </details>
 
@@ -255,8 +255,8 @@ semantically similar records would not be an exact lookup.
 Sub-scores:
 
 ```
-importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:15093-15095  (0.5 if non-finite)
-recency    = max(0.1, 1 - ageDays / 30)         (packages/memory/src/stores/memory.ts:15154-15172)
+importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14133-14135  (0.5 if non-finite)
+recency    = max(0.1, 1 - ageDays / 30)         (packages/memory/src/stores/memory.ts:14194-14212)
 ```
 
 Every weight is overridable per query through `MemoryRetrievalPolicy`
@@ -264,7 +264,7 @@ Every weight is overridable per query through `MemoryRetrievalPolicy`
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14981-15013`, `packages/memory/src/stores/memory.ts:15015-15081`, `packages/memory/src/stores/memory.ts:14929-14963`, `packages/memory/src/stores/memory.ts:15093-15095`, `packages/memory/src/stores/memory.ts:15154-15172`.
+`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14021-14053`, `packages/memory/src/stores/memory.ts:14055-14121`, `packages/memory/src/stores/memory.ts:13969-14003`, `packages/memory/src/stores/memory.ts:14133-14135`, `packages/memory/src/stores/memory.ts:14194-14212`.
 
 </details>
 
@@ -284,7 +284,7 @@ scores zero.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:340-347`.
+`packages/memory/src/stores/memory.ts:392-399`.
 
 </details>
 
@@ -408,7 +408,7 @@ Three identical evaluation invocations over identical data:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15154-15172`, `packages/memory/src/stores/memory.ts:11863-11874`.
+`packages/memory/src/stores/memory.ts:14194-14212`, `packages/memory/src/stores/memory.ts:10903-10914`.
 
 </details>
 
@@ -422,7 +422,7 @@ The millisecond jitter was narrowed on 2026-07-28 by quantizing elapsed age to w
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15098`, `packages/memory/src/stores/memory.ts:15138-15139`, `packages/memory/src/stores/memory.ts:15154-15172`.
+`packages/memory/src/stores/memory.ts:14138`, `packages/memory/src/stores/memory.ts:14178-14179`, `packages/memory/src/stores/memory.ts:14194-14212`.
 
 </details>
 
@@ -584,9 +584,11 @@ for callers who want the other trade and can pay for it.
 **Chunking** is structure-aware and deterministic: headings → paragraphs →
 sentences → hard cut. Heading breadcrumbs are promoted into tags. Chunk ids are
 `<documentId>#<index>`, so **re-ingest replaces rather than accumulates**. The
-previous generation is erased only after every new chunk is stored, and a `put`
-that throws erases the new chunks first. A failure mid-write leaves the previous
-generation as it was (`eraseReplacedChunks` and `putChunkOrRollBack` in `ingest/pipeline.ts`).
+previous generation is erased only after every new chunk is stored. An unwrapped
+`FileMemoryStore` writes all new chunks at once by default, so a refusal stores none; with
+any other store a `put` that throws erases the new chunks first. A failure mid-write leaves the previous
+generation as it was (`eraseReplacedChunks`, `putChunkOrBatch` and `putChunkOrRollBack`
+in `ingest/pipeline.ts`).
 
 **Tenancy is declared, never inferred.** There is no default scope and no
 fallback tenant. A `workspace`-scoped document with no `workspaceId` is refused at
@@ -625,7 +627,7 @@ and with the two uuids elided.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1249`, `packages/memory/src/ingest/pipeline.ts:1257-1270`.
+`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1252`, `packages/memory/src/ingest/pipeline.ts:1260-1273`, `packages/memory/src/ingest/pipeline.ts:1509-1549`, `packages/memory/src/stores/memory.ts:18589-18597`.
 
 </details>
 

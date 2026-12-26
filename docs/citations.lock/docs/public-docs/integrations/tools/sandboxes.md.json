@@ -39,15 +39,15 @@
       "packages/core/src/harness-os/sandbox/exec.ts:294-315": [{ "text": "}", "sha": "2c149f3b4354" }],
       "packages/core/src/harness-os/sandbox/exec.ts:317-319": [{ "text": "}", "sha": "8fcb18969f2a" }],
       "packages/core/src/harness-os/sandbox/exec.ts:88-89": [{ "text": "});", "sha": "f6f5b40b1584" }],
-      "packages/core/src/harness-os/sandbox/types.ts:389-417": [{ "text": "/**", "sha": "1f453d6eeaf3" }],
-      "packages/core/src/harness-os/sandbox/types.ts:390-417": [{ "text": "* The provider contract. A provider creates isolated workspaces, runs commands with", "sha": "5b08d94ba1e4" }],
+      "packages/core/src/harness-os/sandbox/types.ts:423-451": [{ "text": "/**", "sha": "1f453d6eeaf3" }],
+      "packages/core/src/harness-os/sandbox/types.ts:424-451": [{ "text": "* The provider contract. A provider creates isolated workspaces, runs commands with", "sha": "5b08d94ba1e4" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:189-281": [{ "text": "// before rethrowing, so the table never keeps a live row for a process that never ran.", "sha": "238376299b9f" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:116": [{ "text": "// The root lock is held here (unless `rootLock: false`), so no other host's harness is live.", "sha": "410c0ef23f4f" }],
       "packages/core/src/harness-os/sdk/internal.ts:111-147": [{ "text": "export function isSandboxProvider(value: unknown): value is SandboxProvider {", "sha": "3186c805b497" }],
       "packages/core/src/harness-os/sdk/types.ts:139-148": [{ "text": "/**", "sha": "2f61a83f7008" }],
       "packages/core/src/sandbox-docker-preflight.ts:184-243": [{ "text": "/** Only Docker's userns option denotes remapping; unsupported or malformed info preserves prior behaviour. */", "sha": "fa966a4cce5c" }],
       "packages/core/src/sandbox-remote.ts:177-190": [{ "text": "/** Builds a {@link RemoteSandbox}; throws at once, before any machine exists, when the policy cannot be served (a policy without its own `provider` cannot). */", "sha": "1c39ba20ba4e" }],
-      "packages/core/src/sandbox.ts:6667-6697": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
+      "packages/core/src/sandbox.ts:6692-6722": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
     }
   }
 }

@@ -232,5 +232,6 @@ export type GatewayLogEvent =
   | { readonly kind: "received"; readonly source: MessageSource }
   | { readonly kind: "denied"; readonly source: MessageSource }
   | { readonly kind: "duplicate"; readonly source: MessageSource }
+  /** The turn has its reply. For a message handled with `confirms`: the platform accepted it. */
   | { readonly kind: "replied"; readonly source: MessageSource; readonly chars: number }
   | { readonly kind: "error"; readonly source: MessageSource; readonly error: string };

@@ -25,6 +25,15 @@ export interface SandboxWorkspaceSpec {
   readonly files?: Readonly<Record<string, string | Uint8Array>>;
   /** Optional POSIX permissions (0000-0777) for seeded files; apply after writing, independent of umask. */
   readonly fileModes?: Readonly<Record<string, number>>;
+  /** Optional folders to make, an empty one too, as relative path to POSIX permissions (0000-0777), set after everything is written. */
+  readonly directoryModes?: Readonly<Record<string, number>>;
+  /** Optional modification times of seeded files and of `directoryModes` folders, as relative path to milliseconds since 1970. */
+  readonly modifiedTimes?: Readonly<Record<string, number>>;
+  /**
+   * Optional symbolic links, as relative path to target, made after everything else is written. A target is relative, or
+   * absolute below `/workspace`, which stands for the root of the workspace. One that leaves the workspace is refused.
+   */
+  readonly links?: Readonly<Record<string, string>>;
   /** Durable ownership namespace used only by providers that support restart adoption. */
   readonly ownershipScope?: string;
 }
@@ -318,15 +327,40 @@ export interface SandboxExecResult {
   readonly ociLifecycle?: SandboxOciExecLifecycleEvidence;
 }
 
+/** What a workspace holds besides the bytes of its files, as a snapshot keeps it. */
+export interface SandboxWorkspaceTree {
+  /** Every folder below the root, as relative path to POSIX permissions (0000-0777). */
+  readonly directoryModes: Readonly<Record<string, number>>;
+  /** When each file and folder was last changed, as relative path to milliseconds since 1970. */
+  readonly modifiedTimes?: Readonly<Record<string, number>>;
+  /** The links that stay inside the workspace, as relative path to target; see `links` of {@link SandboxWorkspaceSpec}. */
+  readonly links?: Readonly<Record<string, string>>;
+  /** What the workspace has besides that: links that leave it, pipes, sockets, what cannot be read or has no UTF-8 name. */
+  readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+}
+
+/** Something in a workspace that a snapshot does not keep. */
+export interface SandboxWorkspaceLeftOut {
+  readonly path: string;
+  /** Where it leads, when it is a link. */
+  readonly target?: string;
+}
+
 /** Options for {@link SandboxProvider.collectArtifacts}. */
 export interface CollectArtifactsOptions {
   /** Max number of files to collect (bounds a wildcard walk). Default 1000. */
   readonly maxFiles?: number;
   /**
    * Ask the local wildcard collector to reject symbolic links instead of omitting them.
-   * Used for file-only snapshots; default false preserves ordinary artifact harvesting.
+   * Used for file-only snapshots; default false preserves ordinary artifact harvesting. With `onWorkspaceTree`, links
+   * are told there instead, except on Windows.
    */
   readonly rejectSymlinks?: boolean;
+  /**
+   * Asks a wildcard collection for what the files alone do not say. A provider that can tell calls it once, with the
+   * whole workspace, before `collectArtifacts` resolves; the local and the container provider do.
+   */
+  readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
   /**
    * A label stamped on every collected artifact as `metadata.sourceLabel`, so the artifacts of one
    * command can be found later. `runGovernedCommand` passes its `label`. Providers that ignore it

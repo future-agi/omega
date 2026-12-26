@@ -153,7 +153,7 @@ export class RuntimeForaging {
       return noop(`forage budget exhausted (${this._foragesUsed}/${maxForages})`);
     }
     // 3. QUERY — the specific uncertainty, else the goal. No await before the reservation below.
-    const query = (input.query.trim().length > 0 ? input.query : input.goal).trim().slice(0, 400);
+    const query = textStart((input.query.trim().length > 0 ? input.query : input.goal).trim(), 400);
     if (query.length === 0) {
       return noop("no query to forage on");
     }
@@ -249,8 +249,8 @@ export class RuntimeForaging {
       // No judge ⇒ preserve backend order at neutral scent (still a valid information diet).
       return results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, scent: 0.5 }));
     }
-    const scored: ForageFinding[] = [];
-    for (const r of results) {
+    // Up to OMEGA_FAN_OUT_DEFAULT_CONCURRENCY judge calls at once. Verdicts come back in backend order, so ties keep it.
+    const judged = await mapWithConcurrency(results, OMEGA_FAN_OUT_DEFAULT_CONCURRENCY, async (r): Promise<ForageFinding | undefined> => {
       let similarity = 0;
       let informationValue = 0;
       let reliability = 0;
@@ -264,16 +264,16 @@ export class RuntimeForaging {
         recommendation = j.recommendation;
       } catch {
         // Fail-soft: an unjudgeable result is dropped (treated as reject).
-        continue;
+        return undefined;
       }
       if (recommendation === "reject") {
-        continue; // information diet — do not pursue low-scent patches
+        return undefined; // information diet — do not pursue low-scent patches
       }
       const scent = ((similarity + informationValue) / 2) * reliability;
-      scored.push({ title: r.title, url: r.url, snippet: r.snippet, scent });
-    }
-    scored.sort((a, b) => b.scent - a.scent);
-    return scored;
+      return { title: r.title, url: r.url, snippet: r.snippet, scent };
+    });
+    const scored = judged.filter((finding): finding is ForageFinding => finding !== undefined);
+    return scored.sort((a, b) => b.scent - a.scent);
   }
 }
 
@@ -286,7 +286,12 @@ function renderResearchHint(query: string, findings: readonly ForageFinding[], t
     lines.push(`  ${i + 1}. ${f.title} — ${f.snippet} (${f.url})`);
   });
   if (topPageText !== undefined && topPageText.length > 0) {
-    lines.push("", `[RESEARCH:TOP-PAGE excerpt]\n${topPageText.slice(0, 1200)}`);
+    lines.push("", `[RESEARCH:TOP-PAGE excerpt]\n${textStart(topPageText, 1200)}`);
   }
   return lines.join("\n");
 }
+import { textStart } from "./society-text-cut.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { mapWithConcurrency } from "./elastic-society.js";
+import { OMEGA_FAN_OUT_DEFAULT_CONCURRENCY } from "./fan-out-limits.js";

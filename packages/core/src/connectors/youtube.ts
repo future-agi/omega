@@ -103,6 +103,7 @@ function field(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" && Object.hasOwn(value, key) ? ownField(value, key) : undefined;
 }
 function str(value: unknown): string | null { return typeof value === "string" ? value : null; }
+function start(value: unknown, max: number): string | null { return typeof value === "string" ? textStart(value, max) : null; }
 function num(value: unknown): number | null {
   if (typeof value === "number") return value;
   return typeof value === "string" && regExpTest(/^[0-9]{1,18}$/u, value) ? Number(value) : null;
@@ -211,7 +212,7 @@ const param = (name: string, value: string): string => `${name}=${encodeURICompo
 function snippet(item: unknown): unknown { return field(item, "snippet"); }
 function videoSummary(item: unknown): JsonObject {
   const s = snippet(item), stats = field(item, "statistics");
-  return { id: str(field(item, "id")), title: str(field(s, "title")), description: str(field(s, "description"))?.slice(0, 1000) ?? null, channelId: str(field(s, "channelId")),
+  return { id: str(field(item, "id")), title: str(field(s, "title")), description: start(field(s, "description"), 1000), channelId: str(field(s, "channelId")),
     channelTitle: str(field(s, "channelTitle")), publishedAt: str(field(s, "publishedAt")), duration: str(field(field(item, "contentDetails"), "duration")),
     viewCount: num(field(stats, "viewCount")), likeCount: num(field(stats, "likeCount")), commentCount: num(field(stats, "commentCount")) };
 }
@@ -223,7 +224,7 @@ function searchHit(item: unknown): JsonObject {
 }
 function commentSummary(comment: unknown): JsonObject {
   const s = snippet(comment);
-  return { id: str(field(comment, "id")), author: str(field(s, "authorDisplayName")), text: str(field(s, "textDisplay"))?.slice(0, 2000) ?? null, likeCount: num(field(s, "likeCount")), publishedAt: str(field(s, "publishedAt")) };
+  return { id: str(field(comment, "id")), author: str(field(s, "authorDisplayName")), text: start(field(s, "textDisplay"), 2000), likeCount: num(field(s, "likeCount")), publishedAt: str(field(s, "publishedAt")) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -269,7 +270,7 @@ export function createYouTubeTools(options: YouTubeToolsOptions): ToolDefinition
   const maxPages = integer(ownField(options, "maxPages"), "maxPages", DEFAULT_PAGES, MAX_PAGES);
   const conn: Connection = {
     api: baseUrl(ownField(options, "baseUrl")), timeoutMs: integer(ownField(options, "timeoutMs"), "timeoutMs", YOUTUBE_DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
-    send: sameHostFetch((custom ?? globalThis.fetch) as YouTubeFetch, { download: { allowed: staysPublic } }),
+    send: sameHostFetch((custom ?? globalThis.fetch) as YouTubeFetch, { download: { allowed: staysPublic }, unchecked: "a tool the person connected" }),
     credential: async (signal) => {
       if (apiKey !== undefined) return { "x-goog-api-key": apiKey as string };
       const value: unknown = token !== undefined ? token : await raced(() => Reflect.apply(getToken as () => unknown, undefined, []), signal);
@@ -358,7 +359,7 @@ export function createYouTubeTools(options: YouTubeToolsOptions): ToolDefinition
         if (!Array.isArray(items)) throw badResponse(tool);
         return { channels: (items as unknown[]).map((item) => {
           const s = snippet(item), stats = field(item, "statistics");
-          return { id: str(field(item, "id")), title: str(field(s, "title")), description: str(field(s, "description"))?.slice(0, 1000) ?? null, customUrl: str(field(s, "customUrl")),
+          return { id: str(field(item, "id")), title: str(field(s, "title")), description: start(field(s, "description"), 1000), customUrl: str(field(s, "customUrl")),
             subscriberCount: num(field(stats, "subscriberCount")), videoCount: num(field(stats, "videoCount")), viewCount: num(field(stats, "viewCount")) } as JsonObject;
         }) };
       }
@@ -451,3 +452,4 @@ export function createYouTubeTools(options: YouTubeToolsOptions): ToolDefinition
 }
 import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
 import { staysPublic } from "../public-url-guard.js";
+import { textStart } from "../society-text-cut.js";

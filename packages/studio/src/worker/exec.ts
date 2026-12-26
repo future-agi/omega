@@ -14,6 +14,8 @@ import {
 } from "@omega/core";
 import { contextRepairPolicyScopeFromEnv } from "./context-repair-policies.js";
 import { runStudioAttempt } from "../runs/executor.js";
+import { frozenStudioModel } from "../presets/apply.js";
+import { applyModelPolicy, type AskModelRefusals } from "./model-policy.js";
 import { openStudioSqlite } from "../store/sqlite.js";
 import { StudioProtocolError } from "@omega/studio-protocol";
 import { StudioWorkerChildStore, type StudioWorkerChildStoreCall } from "./child-store-channel.js";
@@ -34,6 +36,8 @@ export interface StudioWorkerExecContext {
   /** The channel to the parent's child checkpoint store, for a store with no file the worker could open. */
   readonly childStore?: (call: StudioWorkerChildStoreCall) => Promise<unknown>;
   readonly askedRun?: (call: StudioWorkerCalls["askedRun"][0]) => Promise<boolean>;
+  /** Asks the parent which models it refuses (model-policy.ts); absent, none is. */
+  readonly modelRefusals?: AskModelRefusals;
   /** The attempt's budget for what it sends the parent as JSON; absent, STUDIO_WORKER_RUN_RESULT_MAX_BYTES. */
   readonly runResultMaxBytes?: number;
 }
@@ -74,6 +78,8 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
   // The run's descendants write their checkpoints into the Studio store file, as they do in a process that holds the store.
   let childDatabase: Awaited<ReturnType<typeof openStudioSqlite>> | undefined;
   try {
+    // Every fixture's models: a run can ask another entry's agent.
+    if (ctx.modelRefusals !== undefined) await applyModelPolicy(ctx.fixtures.values(), frozenStudioModel(request.context.metadata)?.effective, ctx.modelRefusals);
     if (request.childCheckpointsLocation !== undefined) childDatabase = await openStudioSqlite(request.childCheckpointsLocation);
     const reviewerNotes = request.contentLane !== false || request.reviewerNoteForms === undefined ? undefined
       : new StudioReviewerNotes(request.context.metadata, request.from?.previousSteps, request.from?.checkpoint);

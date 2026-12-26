@@ -30,8 +30,8 @@ const SEGMENT_RE = /^[\p{L}\p{N}_.+-]+$/u;
 /** The last segment's extension: a letter first, then up to nine letters or digits. */
 const EXTENSION_RE = /\.([A-Za-z][A-Za-z0-9]{0,9})$/;
 const INLINE_CODE_RE = /(?<!`)`([^`\n]{1,240})`(?!`)/g;
-/** A bare path with at least one `/`, not glued to a URL scheme, host, `@` or another path. */
-const BARE_PATH_RE = /(?<![\p{L}\p{N}_.\/@:\\-])((?:[\p{L}\p{N}_.+-]+\/)+[\p{L}\p{N}_.+-]+)/gu;
+/** A bare path with at least one `/` (group 1), not glued to a URL scheme, host, `@` or another path; or a segment that starts none. */
+const BARE_PATH_RE = /(?<![\p{L}\p{N}_.\/@:\\-])(?:((?:[\p{L}\p{N}_.+-]+\/)+[\p{L}\p{N}_.+-]+)|[\p{L}\p{N}_.+-]+)/gu;
 const FENCE_RE = /^[ \t]*(```|~~~)/;
 /** A library named after its language (`Node.js`, `Vue.js`, `D3.js`), not a file. */
 const LIBRARY_NAME_RE = /^[A-Z][A-Za-z0-9]*\.js$/;
@@ -82,9 +82,9 @@ export function claimedFileReferences(text: string, outputFolders: readonly stri
   for (const match of prose.matchAll(INLINE_CODE_RE)) {
     add(match[1]!.trim());
   }
-  if (folders.length > 0) {
+  if (folders.some((folder) => prose.includes(folder))) {
     for (const match of prose.matchAll(BARE_PATH_RE)) {
-      const token = match[1]!.replace(/\.+$/u, "");
+      const token = (match[1] ?? "").replace(/(?<!\.)\.+$/u, "");
       if (folders.some((folder) => token.startsWith(folder))) add(token);
     }
   }

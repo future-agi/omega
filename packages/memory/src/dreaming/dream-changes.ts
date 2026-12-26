@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { ownField } from "../internal/own-fields.js";
 import { writeFileAtomically } from "../memory-file-lock.js";
+import { writeChecked } from "../store-folder-check.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryRecord, MemoryScope } from "../types.js";
 import { isThere } from "./dream-lock-owner.js";
@@ -63,6 +64,8 @@ export interface DreamChange {
 /** Where the folders are, and how the undo copies beside them are sealed. */
 export interface DreamChangesFiles {
   readonly dir: string;
+  /** Throws when the directory of `dir` was replaced: called right before each write, with its folder held, and each removal, and right after each read. */
+  refuseMoved(operation: "read" | "write" | "erase"): void;
   /** Read the key, for notes that are written where nothing can be awaited. */
   sealer(): Promise<(plain: string) => string>;
   unseal(raw: string, filePath: string): Promise<unknown>;
@@ -208,19 +211,23 @@ export class DreamChanges implements DreamWrite {
   }
 
   async drop(): Promise<void> {
-    if (this.folder !== undefined && this.started)
-      await rm(this.folder, { recursive: true, force: true });
+    if (this.files !== undefined && this.folder !== undefined && this.started)
+      await remove(this.files, this.folder);
   }
 
   private async start(): Promise<void> {
     if (this.started) return;
     if (this.files !== undefined && this.folder !== undefined) {
+      this.files.refuseMoved("write");
       await mkdir(this.files.dir, { recursive: true });
-      await rm(this.folder, { recursive: true, force: true });
+      await remove(this.files, this.folder);
       await mkdir(this.folder);
-      await writeFileAtomically(
-        path.join(this.folder, HEADER),
-        (await this.files.sealer())(JSON.stringify(this.header)),
+      const header = (await this.files.sealer())(JSON.stringify(this.header));
+      const files = this.files;
+      const file = path.join(this.folder, HEADER);
+      await writeChecked(
+        () => files.refuseMoved("write"),
+        () => writeFileAtomically(file, header),
       );
     }
     this.started = true;
@@ -246,11 +253,14 @@ export class DreamChanges implements DreamWrite {
       ...(afterSha256 !== undefined ? { afterSha256 } : {}),
       ...(gone ? { gone } : {}),
     };
-    if (this.folder !== undefined && this.seal !== undefined)
+    if (this.folder !== undefined && this.seal !== undefined) {
+      const sealed = this.seal(JSON.stringify(note));
+      this.files?.refuseMoved("write");
       writeNote(
         path.join(this.folder, `${String(this.notes.length + 1).padStart(8, "0")}.enc`),
-        this.seal(JSON.stringify(note)),
+        sealed,
       );
+    }
     this.notes.push(note);
     this.noted.add(id);
     if (kind === "add") this.made.add(id);
@@ -334,13 +344,20 @@ function writeNote(file: string, text: string): void {
   }
 }
 
-async function entries(dir: string): Promise<readonly string[]> {
+async function remove(files: DreamChangesFiles, entry: string): Promise<void> {
+  files.refuseMoved("erase");
+  await rm(entry, { recursive: true, force: true });
+}
+
+async function entries(files: DreamChangesFiles, dir: string): Promise<readonly string[]> {
   try {
     return (await readdir(dir)).sort();
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return [];
     throw error;
+  } finally {
+    files.refuseMoved("read");
   }
 }
 
@@ -357,6 +374,8 @@ async function readEntry(files: DreamChangesFiles, filePath: string): Promise<un
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     if (damagedDreamFile(error)) return "damaged";
     throw error;
+  } finally {
+    files.refuseMoved("read");
   }
 }
 
@@ -370,7 +389,7 @@ export async function openDreamChanges(
   files: DreamChangesFiles,
 ): Promise<readonly DreamChangesHeader[]> {
   const found: DreamChangesHeader[] = [];
-  for (const name of await entries(files.dir)) {
+  for (const name of await entries(files, files.dir)) {
     if (!name.endsWith(SUFFIX)) continue;
     const header = (await readEntry(files, path.join(files.dir, name, HEADER)).catch(
       () => undefined,
@@ -382,6 +401,7 @@ export async function openDreamChanges(
     )
       found.push(header);
   }
+  files.refuseMoved("read"); // a header that could not be read was left out above
   return found.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
 }
 
@@ -392,7 +412,7 @@ export async function readDreamChanges(
 ): Promise<ReadonlyMap<string, DreamChange>> {
   const folder = path.join(files.dir, folderName(dreamId));
   const notes: DreamChangeNote[] = [];
-  for (const name of await entries(folder)) {
+  for (const name of await entries(files, folder)) {
     const note = NOTE.test(name)
       ? noteOf(await readEntry(files, path.join(folder, name)))
       : undefined;
@@ -402,7 +422,7 @@ export async function readDreamChanges(
 }
 
 export async function dropDreamChanges(files: DreamChangesFiles, dreamId: string): Promise<void> {
-  await rm(path.join(files.dir, folderName(dreamId)), { recursive: true, force: true });
+  await remove(files, path.join(files.dir, folderName(dreamId)));
 }
 
 /** How long a file may be half written by a process that is there. */
@@ -411,7 +431,7 @@ const HALF_WRITTEN_MS = 200;
 const LEFT_TEMP_MS = 60_000;
 
 /** Remove what stopped writes left in `dir`: temporary files whose process is gone, or that are old. The name holds the process id. */
-async function removeLeftTemps(dir: string, prefix = ""): Promise<void> {
+async function removeLeftTemps(files: DreamChangesFiles, dir: string, prefix = ""): Promise<void> {
   const left = async (name: string): Promise<boolean> => {
     const pid = Number(/\.(\d+)\.\d+\.[0-9a-f]+\.tmp$/u.exec(name)?.[1]);
     const written = (await stat(path.join(dir, name)).catch(() => undefined))?.mtimeMs;
@@ -421,11 +441,11 @@ async function removeLeftTemps(dir: string, prefix = ""): Promise<void> {
     return pid === process.pid ? written < Date.now() - process.uptime() * 1_000 : !isThere(pid);
   };
   const found: string[] = [];
-  for (const name of await entries(dir))
+  for (const name of await entries(files, dir))
     if (name.startsWith(prefix) && name.endsWith(".tmp") && (await left(name))) found.push(name);
   if (found.length === 0) return;
   await wait(HALF_WRITTEN_MS); // a process of another machine or container may be about to rename it
-  for (const name of found) await rm(path.join(dir, name), { force: true });
+  for (const name of found) await remove(files, path.join(dir, name));
 }
 
 /**
@@ -437,12 +457,12 @@ export async function eraseFromDreamChanges(
   gone: ReadonlySet<string>,
 ): Promise<void> {
   const dream = dreamOfThisWrite();
-  await removeLeftTemps(files.dir);
-  await removeLeftTemps(path.dirname(files.dir), `${path.basename(files.dir, ".undo")}.`); // of the receipts, which are beside the folder
-  for (const name of await entries(files.dir)) {
+  await removeLeftTemps(files, files.dir);
+  await removeLeftTemps(files, path.dirname(files.dir), `${path.basename(files.dir, ".undo")}.`); // of the receipts, which are beside the folder
+  for (const name of await entries(files, files.dir)) {
     const folder = path.join(files.dir, name);
     if (!name.endsWith(SUFFIX) || (dream instanceof DreamChanges && dream.owns(folder))) continue;
-    for (const entry of await entries(folder)) {
+    for (const entry of await entries(files, folder)) {
       if (!NOTE.test(entry)) continue;
       const filePath = path.join(folder, entry);
       let note = await readEntry(files, filePath);
@@ -450,9 +470,8 @@ export async function eraseFromDreamChanges(
         await wait(HALF_WRITTEN_MS);
         note = await readEntry(files, filePath);
       }
-      if (note !== undefined && gone.has(noteOf(note)?.id ?? ""))
-        await rm(filePath, { force: true });
-      else if (note === "damaged") await rm(filePath, { force: true });
+      if (note !== undefined && gone.has(noteOf(note)?.id ?? "")) await remove(files, filePath);
+      else if (note === "damaged") await remove(files, filePath);
     }
   }
 }

@@ -8,6 +8,7 @@ import {
   checkChatBackend,
   checkChatConfigFile,
   checkCredentials,
+  checkWebFetchProvider,
   checkMcpCommands,
   checkMcpConfig,
   checkMcpPlaceholders,
@@ -41,15 +42,31 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
 });
 
 describe("checkWindowsPrerequisites", () => {
-  it("is not applicable away from Windows", () => {
-    expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
+  const bash = { executable: "bash" };
+  const noBash = { error: "bash was not found", fixHint: "install Git for Windows" };
+  it("has no row away from Windows", () => {
+    for (const platform of ["linux", "darwin", undefined] as const) expect(checkWindowsPrerequisites(platform, () => false, noBash)).toBeUndefined();
   });
-  it("requires Git and a Bash-capable shell on Windows", () => {
-    const missing = checkWindowsPrerequisites("win32", () => false);
-    expect(missing.status).toBe("fail");
-    expect(missing.measured).toContain("Git Bash or WSL");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
+  it("passes when git is on PATH and chat finds a bash, on PATH or not", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", bash);
+    expect(row).toMatchObject({ status: "ok", measured: "Git and bash found" });
+  });
+  it("warns, and does not fail, when chat finds no bash", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", noBash);
+    expect(row).toMatchObject({ status: "warn", measured: "bash was not found, so chat cannot run command lines", fixHint: "install Git for Windows" });
+  });
+  it("warns when git, or both, are missing", () => {
+    expect(checkWindowsPrerequisites("win32", () => false, bash)).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const none = checkWindowsPrerequisites("win32", () => false, noBash);
+    expect(none?.status).toBe("warn");
+    expect(none?.measured).toContain("Git is not on PATH either");
+  });
+  it("reports the shell that OMEGA_SHELL names instead of bash", () => {
+    const executable = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git", { executable })).toMatchObject({ status: "ok", measured: `Git and ${executable} found` });
+    expect(checkWindowsPrerequisites("win32", () => false, { executable })).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const refused = checkWindowsPrerequisites("win32", () => true, { error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: "unset OMEGA_SHELL" });
+    expect(refused).toMatchObject({ status: "warn", measured: "OMEGA_SHELL is pwsh, which is not bash or zsh, so chat cannot run command lines", fixHint: "unset OMEGA_SHELL" });
   });
 });
 
@@ -78,6 +95,16 @@ describe("checkUpdateCache (update-cache sanity)", () => {
     expect(r.status).toBe("ok");
     expect(r.measured).toContain("2h ago");
   });
+  it("does not count a try that got no answer as a check, and says why with advice", () => {
+    const now = 10 * 3_600_000;
+    const row = (notChecked: object) => checkUpdateCache({ exists: true, parsed: { lastCheck: now, notChecked } }, now);
+    const never = row({ why: "no-branch" });
+    expect(never).toMatchObject({ status: "ok", measured: "never checked · the last try could not check: the source checkout is not on a branch" });
+    expect(never.fixHint).toContain("git switch main");
+    const later = row({ why: "unreachable", last: now - 3 * 3_600_000 });
+    expect(later).toMatchObject({ measured: "checked 3h ago · the last try could not check: the update server gave no usable answer", fixCommand: "omega update --check" });
+    expect(row({ why: "written by a later omega" }).measured).toBe("checked just now");
+  });
 });
 
 describe("checkCredentials", () => {
@@ -89,12 +116,12 @@ describe("checkCredentials", () => {
   it("ok when a vendor's key is found, saying the key is not checked with the vendor and how to check it", () => {
     const r = checkCredentials(["anthropic"]);
     expect(r.status).toBe("ok");
-    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live");
+    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live");
     expect(r.measured).not.toContain("connected");
   });
   it("an env-var key reads as found, not connected", () => {
     expect(checkCredentials([], ["openai"]).measured).toBe(
-      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-4o --live"
+      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-6.2-sol --live"
     );
   });
   it("fails when a secondary credential store cannot be read", () => {
@@ -108,7 +135,7 @@ describe("checkCredentials", () => {
   });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
-      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-5 --live"
+      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-6 --live"
     );
   });
   it("a vendor --live does not check: not checked, and no --live command", () => {
@@ -224,6 +251,33 @@ describe("project config parse checks", () => {
   });
 });
 
+describe("checkWebFetchProvider", () => {
+  it("reports the native reader as the active default", () => {
+    const result = checkWebFetchProvider({});
+    expect(result.status).toBe("ok");
+    expect(result.measured).toBe("active: Native HTTP");
+  });
+
+  it("reports Firecrawl when its selected provider has a key", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "firecrawl", FIRECRAWL_API_KEY: "fixture-key" });
+    expect(result.status).toBe("ok");
+    expect(result.measured).toBe("active: Firecrawl");
+    expect(result.measured).not.toContain("fixture-key");
+  });
+
+  it("names the active native fallback when a selected provider is unavailable", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "firecrawl" });
+    expect(result.status).toBe("warn");
+    expect(result.measured).toBe("active: Native HTTP — set FIRECRAWL_API_KEY for Firecrawl.");
+  });
+
+  it("names an unknown requested provider", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "made-up" });
+    expect(result.status).toBe("warn");
+    expect(result.measured).toBe('active: Native HTTP (unknown provider "made-up").');
+  });
+});
+
 describe("runDoctorChecks (the registry)", () => {
   const ctx: DoctorContext = {
     nodeVersion: "v23.0.0",
@@ -234,10 +288,14 @@ describe("runDoctorChecks (the registry)", () => {
     updateCacheFile: { exists: false },
     mcp: { projectDeclared: 0 },
     commandOnPath: () => true,
+    shell: { executable: "bash" },
     now: 0
   };
   it("emits exactly DOCTOR_CHECK_IDS, in order — the contract both doctors share", () => {
-    expect(runDoctorChecks(ctx).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    expect(runDoctorChecks({ ...ctx, platform: "win32" }).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    for (const platform of ["linux", "darwin"] as const) {
+      expect(runDoctorChecks({ ...ctx, platform }).map((r) => r.id)).toEqual(DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites"));
+    }
   });
   it("every result belongs to a known group, ordered core→model→mcp→project", () => {
     const groups = runDoctorChecks(ctx).map((r) => r.group);

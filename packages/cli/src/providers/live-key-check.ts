@@ -10,6 +10,7 @@ import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } 
 import { hasUnfilledPart } from "../connect/configured-endpoint.js";
 import { VENDOR_PROFILES, normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
+import { saysKeyRefused } from "../chat/key-refused-words.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
 /** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
@@ -153,7 +154,7 @@ function withoutKey(text: string, key: string): string {
 export type VendorApiKeyVerification =
   | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
   | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
-  | { readonly status: "offline"; readonly reason: string; readonly url?: string }
+  | { readonly status: "offline"; readonly reason: string; readonly url?: string; /** Set when an answer came. */ readonly httpStatus?: number; /** What the vendor said, without the key. */ readonly vendorReason?: string }
   | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
 /** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
@@ -168,8 +169,8 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
     return { url: LIVE_CHECK_MODELS_URLS.openai, authHeader: "bearer" };
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined) {
-    return undefined;
+  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined || vendor === "gitlab") {
+    return undefined; // GitLab: this address takes only a token exchanged at gitlab.com and would refuse a valid personal one
   }
   // `https://{resource}.openai.azure.com` names no host: the key is not sent until the user's own address is known.
   if (hasUnfilledPart(profile.baseUrl)) return undefined;
@@ -199,7 +200,8 @@ function vendorBaseUrlOverride(vendor: ConnectVendor, env: NodeJS.ProcessEnv | u
  * Validate a vendor API key with one lightweight authenticated GET request. Never logs or echoes the key.
  * Honors `OMEGA_OFFLINE=1` by returning `{ status: "offline" }` without making a network request, and skips the
  * request (`{ status: "unsupported" }`) when `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` points the vendor at another
- * host. A 401 is a rejected key; a 403 is not verified (`offline`), since a valid restricted key can get one.
+ * host. A 401 is a rejected key, and so is a 400 or 403 whose reply says the key is wrong (Google, xAI, Sarvam); any
+ * other 403 is not verified (`offline`), since a valid restricted key can get one.
  */
 export async function verifyVendorApiKey(
   vendor: ConnectVendor,
@@ -240,21 +242,32 @@ export async function verifyVendorApiKey(
   }
   if (response.status >= 200 && response.status < 300) {
     await response.body?.cancel().catch(() => undefined);
+    if (PUBLIC_MODEL_LIST_VENDORS.has(vendor)) {
+      return { status: "unsupported", reason: `${vendor} shows its model list without a key, so this check cannot tell whether the key is right` };
+    }
     return { status: "verified", httpStatus: response.status, url: endpoint.url };
   }
-  const reason = vendorReplyReason(withoutKey(await replyText(response), key));
-  if (response.status === 401) {
+  const reply = withoutKey(await replyText(response), key);
+  const reason = vendorReplyReason(reply);
+  if (response.status === 401 || ((response.status === 400 || response.status === 403) && saysKeyRefused(reply))) {
     return { status: "rejected", httpStatus: response.status, ...(reason !== undefined ? { reason } : {}), url: endpoint.url };
   }
   if (response.status === 403) {
     // A 403 can be a valid key without permission for this endpoint (an OpenAI restricted key that may not list
     // models), so it is not proof the key is bad: the key is kept, unverified.
     const why = reason === undefined ? "HTTP 403" : `HTTP 403: ${reason}`;
-    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url };
+    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url, httpStatus: response.status, ...(reason !== undefined ? { vendorReason: reason } : {}) };
   }
   return {
     status: "offline",
     reason: reason === undefined ? `HTTP ${response.status}` : `HTTP ${response.status}: ${reason}`,
-    url: endpoint.url
+    url: endpoint.url,
+    httpStatus: response.status,
+    ...(reason !== undefined ? { vendorReason: reason } : {})
   };
 }
+
+/** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
+export const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
+  "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
+]);

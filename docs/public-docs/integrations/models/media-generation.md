@@ -60,7 +60,7 @@ With no key, a port is any object with the right method. Here a stub plays the i
 
 <!-- include: examples/docs/gaps/gap-work/media/stub.ts#L21-L51 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const stubImages: ImageProvider = { // (1)
     id: "stub-images",
     generateImages: async () => [{ bytes: PNG_1X1, mime: "image/png" }]
@@ -161,7 +161,7 @@ node --import tsx examples/docs/gaps/gap-work/media/vertex.ts
 
 <details><summary>Source</summary>
 
-Imagen (`packages/core/src/vertex-imagen.ts:14-93`); Veo, its durations and its polling (`packages/core/src/vertex-veo.ts:17-126`); Text-to-Speech and Lyria (`packages/core/src/vertex-tts.ts:16-100`), and the music request's unit test (`packages/core/src/vertex-tts.test.ts:48-60`); the token source (`packages/core/src/vertex-auth.ts:89-167`); the ports the engines read (`packages/core/src/harness-os/deliverables/types.ts:77-95`); how the engines degrade (`packages/core/src/harness-os/deliverables/image/generator.ts:37-71`, `packages/core/src/harness-os/deliverables/design/generator.ts:25-73`, `packages/core/src/harness-os/deliverables/video/generator.ts:38-50`, `packages/core/src/harness-os/deliverables/audio/generator.ts:30-45`).
+Imagen (`packages/core/src/vertex-imagen.ts:14-94`); Veo, its durations and its polling (`packages/core/src/vertex-veo.ts:17-127`); Text-to-Speech and Lyria (`packages/core/src/vertex-tts.ts:16-101`), and the music request's unit test (`packages/core/src/vertex-tts.test.ts:48-60`); the token source (`packages/core/src/vertex-auth.ts:89-167`); the ports the engines read (`packages/core/src/harness-os/deliverables/types.ts:77-95`); how the engines degrade (`packages/core/src/harness-os/deliverables/image/generator.ts:50-85`, `packages/core/src/harness-os/deliverables/design/generator.ts:41-90`, `packages/core/src/harness-os/deliverables/video/generator.ts:52-64`, `packages/core/src/harness-os/deliverables/audio/generator.ts:43-58`).
 
 </details>
 

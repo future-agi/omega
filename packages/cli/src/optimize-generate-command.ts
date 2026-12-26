@@ -226,13 +226,14 @@ function integerFlag(args: readonly string[], flag: string, min: number): number
 async function readHeldOutEvalSuiteJson(filePath: string, entry: string): Promise<unknown> {
   let text: string;
   try {
-    text = await readFile(filePath, "utf8");
+    text = await readTextFile(filePath);
   } catch (error) {
     throw new Error(`Held-out eval suite ${entry} (listed in heldOutEvalSuites) could not be read: ${fileReadReason(error)}.`);
   }
   try {
-    return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
-  } catch {
-    throw new Error(`Held-out eval suite ${entry} is not valid JSON.`);
+    return parseJsonText(text);
+  } catch (error) {
+    throw new Error(`Held-out eval suite ${entry} is not valid JSON. It has ${(error as Error).message}.`);
   }
 }
+import { parseJsonText, readTextFile } from "./json-file.js";

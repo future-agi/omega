@@ -12,7 +12,7 @@ const spec: AgentSpec = {
   id: "refund-desk",
   name: "Refund desk",
   instructions: "Answer refund questions.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 const HELD_OUT: Record<string, string> = { // (1)
   late: "My parcel came late. Can I get a refund?",

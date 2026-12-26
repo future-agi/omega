@@ -1,6 +1,6 @@
 import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity } from "./decision-surface-envelope.js";
-import { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+import { approvalTextWithCount } from "./external-text.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 export interface ChatLineDiff {
@@ -60,12 +60,14 @@ export function renderReadOnlyEditDiffCard(
   pathArg: string,
   diff: ChatLineDiff,
   isNew: boolean,
-  color: boolean
+  color: boolean,
+  isDeleted = false
 ): string {
   return renderDiffCard({
     pathArg,
     diff,
     isNew,
+    isDeleted,
     color,
     footer: "recent applied edit"
   });
@@ -75,6 +77,7 @@ function renderDiffCard(input: {
   readonly pathArg: string;
   readonly diff: ChatLineDiff;
   readonly isNew: boolean;
+  readonly isDeleted?: boolean;
   readonly color: boolean;
   readonly footer: string;
   readonly hasHiddenControlCharacters?: boolean;
@@ -88,11 +91,11 @@ function renderDiffCard(input: {
   const lines: string[] = [];
   let maskedSpans = 0;
   const display = (raw: string): string => {
-    const res = redactApprovalTextWithCount(sanitizeExternalTerminalText(raw));
+    const res = approvalTextWithCount(raw);
     maskedSpans += res.maskedSpans;
     return res.text;
   };
-  lines.push(`${head}  \u250c edit \u00b7 ${display(input.pathArg)}${input.isNew ? " (new file)" : ""} \u00b7 -${input.diff.removed.length} +${input.diff.added.length}${reset}`);
+  lines.push(`${head}  \u250c edit \u00b7 ${display(input.pathArg)}${input.isNew ? " (new file)" : input.isDeleted === true ? " (deleted)" : ""} \u00b7 -${input.diff.removed.length} +${input.diff.added.length}${reset}`);
   if (input.origin !== undefined) {
     for (const line of display(input.origin).split("\n")) {
       lines.push(`${head}  │ from · ${line}${reset}`);

@@ -163,7 +163,7 @@ The namespaces are `packages/memory/src/backends/memory-upstash-vector.ts:197-20
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-upstash-vector.ts:314-316`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-upstash-vector.ts:314-316`.
 
 </details>
 
@@ -415,7 +415,7 @@ A non-2xx answer throws `upstash-vector <METHOD> <path> -> <status>: <body>`, wi
 
 <details><summary>Source</summary>
 
-The fetch client and its header are `packages/memory/src/backends/memory-upstash-vector.ts:99-128`, and the option types are `packages/memory/src/backends/memory-upstash-vector.ts:88-95` and `packages/memory/src/backends/memory-upstash-vector.ts:131-165`. `open` refuses a store with no transport at `packages/memory/src/backends/memory-upstash-vector.ts:231-240`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-upstash-vector.ts:197-227`). The `ann` conditions and the `/query` body are `packages/memory/src/backends/memory-upstash-vector.ts:475-488`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The fetch client and its header are `packages/memory/src/backends/memory-upstash-vector.ts:99-128`, and the option types are `packages/memory/src/backends/memory-upstash-vector.ts:88-95` and `packages/memory/src/backends/memory-upstash-vector.ts:131-165`. `open` refuses a store with no transport at `packages/memory/src/backends/memory-upstash-vector.ts:231-240`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate`, and nothing else from the shared options (`packages/memory/src/backends/memory-upstash-vector.ts:197-227`). The `ann` conditions and the `/query` body are `packages/memory/src/backends/memory-upstash-vector.ts:475-488`. A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:317-328`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

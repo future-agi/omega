@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collapsePaste,
+  typedTextOf,
   collapsePasteAtCursor,
   expandPasteAtCursor,
   expandPastePlaceholders,
@@ -12,6 +13,7 @@ import {
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
+  withoutLastCharacter,
   type CollapsedPaste,
 } from "./paste-collapse.js";
 import { applyComposerKey, type ComposerKey } from "./components/Composer.js";
@@ -249,5 +251,42 @@ describe("applyComposerKey — W1-13 atomic paste tokens in the reducer", () => 
     const edit = collapsePasteAtCursor(`PAYLOAD-A ${token}`, 3, ledger);
     expect(edit?.text).toBe(`[pasted 10 lines #2 — sent in full] ${token}`);
     expect(expandPastePlaceholders(edit?.text ?? "", [...ledger, edit!.paste!]).text).toBe("PAYLOAD-A PAYLOAD-B");
+  });
+});
+
+describe("typedTextOf", () => {
+  const first = linesPayload(10);
+  const second = `${linesPayload(12)}\n@notes.txt`;
+
+  it("sets every paste aside and puts each back where it was", () => {
+    const text = `see @a.txt ${first} and ${second} then ${first} done`;
+    const { typed, restore } = typedTextOf(text, [first, second]);
+    expect(typed).toContain("see @a.txt ");
+    expect(typed).not.toContain("@notes.txt");
+    expect(typed.split("\n")).toHaveLength(1);
+    expect(restore(typed)).toBe(text);
+  });
+
+  it("finds a paste whose outer blank lines were trimmed with the message", () => {
+    expect(typedTextOf(second, [`\n${second}\n\n`]).typed).not.toContain("@notes.txt");
+  });
+
+  it("leaves a message without pastes alone", () => {
+    expect(typedTextOf("see @a.txt", [first, "  "]).typed).toBe("see @a.txt");
+  });
+});
+
+describe("withoutLastCharacter", () => {
+  const token = "[pasted 40 lines — sent in full]";
+  it.each([
+    ["", ""],
+    ["abc", "ab"],
+    ["a\u{1f600}", "a"],
+    [`see ${token}x`, `see ${token}`],
+    [`see ${token}`, "see "],
+    [`${token}${token}`, token],
+    ["see [pasted 40 lines — sent in full", "see [pasted 40 lines — sent in ful"],
+  ])("%j becomes %j", (text, left) => {
+    expect(withoutLastCharacter(text)).toBe(left);
   });
 });

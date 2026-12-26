@@ -26,7 +26,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { STUDIO_SELECTORS as S, showOptional, typeJson } from "../src/testing/page-objects.js";
-import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
+import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, settledLook, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import { evidenceDir, filledButtons, shoot, smallTargets } from "./u2-support.js";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -303,6 +303,7 @@ describe.each(e2eEngines())("U2 nothing over the composer, honest rows and keys 
       for (let attempt = 0; attempt < 3 && await page.evaluate(() => document.documentElement.dataset.theme) !== theme; attempt += 1) {
         await page.locator(S.themeToggle).click();
       }
+      await settledLook(page);
       await page.evaluate(AXE);
       const low = await page.evaluate(async () => {
         const axe = (window as unknown as { axe: { run(node: Element, options: object): Promise<{ violations: { id: string }[] }> } }).axe;

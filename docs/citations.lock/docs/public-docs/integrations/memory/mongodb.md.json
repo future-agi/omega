@@ -4,14 +4,14 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10133-10196": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
-      "packages/core/src/runtime.ts:11163": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
-      "packages/core/src/runtime.ts:12360-12372": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
-      "packages/memory/src/backends/memory-mongodb-client.ts:221": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/memory/src/backends/memory-mongodb-client.ts:283-300": [{ "text": "parseBooleanQueryParam(parsed.searchParams.get(\"tlsAllowInvalidCertificates\")) === true", "sha": "c5eeae7df40f" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "381664d31805" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:189-235": [{ "text": "async function authenticateScramSha256(", "sha": "f0518c73ee50" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:32-38": [{ "text": "*", "sha": "3432f6dbc48c" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:438-445": [{ "text": "const probeHello = async (conn: ActiveMongoConnection): Promise<BsonDocument> => {", "sha": "a4303a7ada23" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:50-56": [{ "text": "/** The injectable transport: one command document in, one reply document out. The transport owns", "sha": "81ba744ed4c5" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:552-569": [{ "text": "const ensureHandshake = (): Promise<ActiveMongoConnection> => {", "sha": "0283edb3a352" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:59-98": [{ "text": "export interface MongoClientOptions {", "sha": "4d95c032b327" }],
       "packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17": [{ "text": "*   docker run -d --name omega-integrations-mongo -p 57017:27017 \\", "sha": "66c0687043e7" }],
       "packages/memory/src/backends/memory-mongodb.ts:101": [{ "text": "const READ_BATCH = 1000;", "sha": "e5138ed6a1ad" }],
@@ -29,12 +29,13 @@
       "packages/memory/src/backends/memory-mongodb.ts:472-474": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-mongodb.ts:53-59": [{ "text": "* ## Collection shape (all under one injectable prefix, default `omega_memory`)", "sha": "d52ed73991af" }],
       "packages/memory/src/backends/memory-mongodb.ts:74-95": [{ "text": "export interface MongoStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "19c6171e7567" }],
-      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:6308-6315": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }],
-      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
-      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+      "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5348-5355": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }],
+      "packages/memory/src/types.ts:1057-1060": [{ "text": "* Admit only records of these kinds (a record with no kind is then excluded). When omitted or", "sha": "7f7af2e3ae1c" }],
+      "packages/memory/src/types.ts:1098-1101": [{ "text": "* Admit only records carrying at least one of these tags (any-of). When omitted or empty, tags do", "sha": "8c4250818fbb" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }
   }
 }

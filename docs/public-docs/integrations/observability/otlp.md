@@ -42,7 +42,7 @@ Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by def
 
 <details><summary>Source</summary>
 
-Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1576-1580`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2380-2385`, `packages/core/src/default-trace-sink.ts:271-279`).
+Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1534-1538`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2359-2364`, `packages/core/src/default-trace-sink.ts:271-279`).
 
 </details>
 
@@ -119,7 +119,7 @@ export async function main(env: Record<string, string | undefined> = process.env
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -196,7 +196,7 @@ Port 62318 is the OTLP receiver, 62686 the UI and query API. Run the test; `OMEG
 OMEGA_TEST_JAEGER_REQUIRED=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/otlp/live/jaeger.docker.test.ts
 ```
 
-What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture):
+What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture, which the example made on `gpt-4o-mini`):
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/jaeger.txt -->
 ```text
@@ -406,7 +406,7 @@ resource: service.name=order-desk, service.version=2.3.0, telemetry.sdk.name=ome
 ### OMEGA_OTEL_MAX_QUEUE, OMEGA_OTEL_FLUSH_MS and OMEGA_OTEL_BATCH_SIZE
 
 - `OMEGA_OTEL_MAX_QUEUE` caps the events held in memory while runs are going. Past it, the trace seen first is dropped whole and its events count as `queue_full`. Raise it when many long runs overlap; lower it to bound memory.
-- `OMEGA_OTEL_FLUSH_MS` sets the idle threshold for flushing buffered spans. An unfinished run's root span has status unset. By default, an open model or tool call or an unfinished run with a remote parent keeps the trace from counting as idle. A failed model stream or a finished tool (including an error or denial) releases its matching call. A retraction reopens the model request while its stream recovers; its span ends at the later response or unretracted failure. A run that finishes, fails or is cancelled releases all its calls. The age cap, `OMEGA_OTEL_MAX_TRACE_AGE_MS` (five minutes by default), applies even to busy traces. If the exporter still has the run's start, the batch with its end sends the root span again, finished, with `omega.trace.continuation: true`.
+- `OMEGA_OTEL_FLUSH_MS` sets the idle threshold for flushing buffered spans. An unfinished run's root span has status unset. By default, an open model or tool call, an unfinished workflow or an unfinished run with a remote parent keeps the trace from counting as idle. A failed model stream or a finished tool (including an error or denial) releases its matching call. A retraction reopens the model request while its stream recovers; its span ends at the later response or unretracted failure. A run that finishes, fails or is cancelled releases all its calls. The age cap, `OMEGA_OTEL_MAX_TRACE_AGE_MS` (five minutes by default), applies even to busy traces. If the exporter still has the run's start, the batch with its end sends the root span again, finished, with `omega.trace.continuation: true`.
 - `OMEGA_OTEL_BATCH_SIZE` is the most spans one request carries. A trace's spans are paired first, then split, so a split trace keeps its durations; each request is retried once on its own.
 
 <!-- include: examples/docs/integrations/ix2/otlp/options/environment/queue-and-flush.ts#L11-L37 -->
@@ -456,7 +456,7 @@ invoke_agent d status code: 0 (unset: the run had not finished)
 
 <details><summary>Source</summary>
 
-The queue cap and eviction by first-seen time (`packages/core/src/otel-egress.ts:663-679`, `packages/core/src/otel-egress.ts:695-704`); the idle and age sweep and its five-minute default (`packages/core/src/otel-egress.ts:323-327`, `packages/core/src/otel-egress.ts:849-864`); retained starts and continuation spans (`packages/core/src/otel-egress-continuation.ts:112-136`, `packages/core/src/otel-egress-continuation.ts:139-172`); and the spans of a delivery posted in chunks of `batchSize` (`packages/core/src/otel-egress.ts:895`, `packages/core/src/otel-egress.ts:915-921`).
+The queue cap and eviction by first-seen time (`packages/core/src/otel-egress.ts:663-679`, `packages/core/src/otel-egress.ts:695-704`); the idle and age sweep and its five-minute default (`packages/core/src/otel-egress.ts:323-327`, `packages/core/src/otel-egress.ts:849-864`); retained starts and continuation spans (`packages/core/src/otel-egress-continuation.ts:117-143`, `packages/core/src/otel-egress-continuation.ts:146-179`); and the spans of a delivery posted in chunks of `batchSize` (`packages/core/src/otel-egress.ts:895`, `packages/core/src/otel-egress.ts:915-921`).
 
 </details>
 

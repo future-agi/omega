@@ -31,6 +31,7 @@ interface Vendor {
   readonly served?: string | null;
   readonly inputTokens?: number;
   readonly cachedTokens?: number;
+  readonly writtenTokens?: number;
   readonly baseUrl?: string;
   /** Ask for no tier, as a call does unless the user wants the fast one. */
   readonly noTier?: boolean;
@@ -59,7 +60,10 @@ function vendor(model: string, answer: Vendor = {}): ModelProvider {
       ],
       usage: {
         input_tokens: inputTokens,
-        input_tokens_details: { cached_tokens: answer.cachedTokens ?? 0 },
+        input_tokens_details: {
+          cached_tokens: answer.cachedTokens ?? 0,
+          cache_write_tokens: answer.writtenTokens ?? 0,
+        },
         output_tokens: 1000,
         total_tokens: inputTokens + 1000,
       },
@@ -82,6 +86,46 @@ function vendor(model: string, answer: Vendor = {}): ModelProvider {
   });
 }
 
+/** `anthropic:<model>` against a local stand-in for the Messages API: 100,000 input and 1,000 output tokens a call. */
+function claude(model: string, served?: "fast" | "standard" | null): ModelProvider {
+  const fetch: typeof globalThis.fetch = async (_input, init) => {
+    const sent = JSON.parse(String(init?.body)) as { stream?: boolean; speed?: string };
+    const speed = served === undefined ? (sent.speed ?? "standard") : served;
+    const message = {
+      id: "m",
+      type: "message",
+      role: "assistant",
+      model,
+      content: [{ type: "text", text: "ok" }],
+      stop_reason: "end_turn",
+      usage: {
+        input_tokens: 40_000,
+        cache_read_input_tokens: 50_000,
+        cache_creation_input_tokens: 10_000,
+        output_tokens: 1000,
+        service_tier: "standard",
+        ...(speed !== null ? { speed } : {}),
+      },
+    };
+    if (sent.stream !== true) return Response.json(message);
+    const events = [
+      { type: "message_start", message: { ...message, content: [], stop_reason: null } },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { output_tokens: 1000 },
+      },
+      { type: "message_stop" },
+    ];
+    const body = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    return new Response(body.join(""), { headers: { "content-type": "text/event-stream" } });
+  };
+  return createProviderFromModel(`anthropic:${model}`, { apiKey: "test-key", env: {}, fetch });
+}
+
 async function send(provider: ModelProvider, how: "generate" | "stream", sent = request) {
   if (how === "generate") await provider.generate(sent);
   else
@@ -89,7 +133,12 @@ async function send(provider: ModelProvider, how: "generate" | "stream", sent = 
 }
 
 /** Sends calls until the cap refuses one: how many went out, and what the cap counted. */
-async function spendUntilStopped(provider: ModelProvider, budgetUsd: number, how = "generate") {
+async function spendUntilStopped(
+  provider: ModelProvider,
+  budgetUsd: number,
+  how = "generate",
+  sent = request,
+) {
   const cap = createChatHardBudgetController({
     budgetUsd,
     getContext: () => ({ providerId: provider.id, model: provider.id }),
@@ -97,7 +146,7 @@ async function spendUntilStopped(provider: ModelProvider, budgetUsd: number, how
   const capped = cap.wrapProvider(provider);
   for (let calls = 0; calls < 50; calls += 1) {
     try {
-      await send(capped, how as "generate" | "stream");
+      await send(capped, how as "generate" | "stream", sent);
     } catch (error) {
       expect(error).toBeInstanceOf(ChatHardBudgetExceededError);
       return { calls, usd: Number(cap.spentUsd().toFixed(6)) };
@@ -136,6 +185,8 @@ describe("the spend cap counts what each OpenAI call is billed", () => {
       9.135,
     ],
     ["a long prompt at the priority tier", "gpt-6.3-astra", { inputTokens: 300_000 }, 30, 4, 38.88],
+    // 10,000 at $8, 90,000 written at $10, 1,000 out at $40: $1.02 a call.
+    ["cache writes", "gpt-6.3-astra", { served: "default", writtenTokens: 90_000 }, 4, 4, 4.08],
     ["no Fast price listed: twice the standard price", "gpt-5.4-nano", {}, 0.25, 6, 0.255],
     [
       "another server, no tier asked or named",
@@ -170,6 +221,38 @@ describe("the spend cap counts what each OpenAI call is billed", () => {
     const { calls } = await metered(vendor("gpt-5.4", { cut: true, served: null }), 1);
     expect(calls).toMatchObject([{ completed: false }]);
     expect(priceModelCalls(calls).usd).toBeCloseTo(0.53, 9);
+  });
+});
+
+describe("Claude's fast mode counts at its own price", () => {
+  const fast: ModelRequest = { ...request, speed: "fast" };
+
+  // Standard: 40,000 at $4, 50,000 read at $0.20, 10,000 written at $5, 1,000 out at $20: $0.24. Fast: twice that.
+  it.each([
+    ["asked for fast, served fast", "claude-opus-5-5", fast, undefined, 4, 1.92],
+    ["asked for fast, served standard", "claude-opus-5-5", fast, "standard", 7, 1.68],
+    ["asked for fast, the answer names no speed", "claude-opus-5-5", fast, null, 4, 1.92],
+    ["not asked for", "claude-opus-5-5", request, undefined, 7, 1.68],
+    ["served fast unasked", "claude-opus-5-5", request, "fast", 4, 1.92],
+    ["a model listed today", "claude-fable-5-2", fast, undefined, 2, 1.88],
+  ] as [string, string, ModelRequest, "fast" | "standard" | null | undefined, number, number][])(
+    "%s (%s)",
+    async (_name, model, sent, served, calls, usd) => {
+      for (const how of ["generate", "stream"])
+        expect(await spendUntilStopped(claude(model, served), 1.6, how, sent)).toEqual({
+          calls,
+          usd,
+        });
+    },
+  );
+
+  it("stops a society run with a cost budget at the fast price", async () => {
+    const budget = createSocietyRunBudget({ costUsd: 0.9 }, "anthropic:claude-opus-5-5");
+    const member = budget.wrap(claude("claude-opus-5-5"));
+    await send(member, "generate", fast);
+    expect(budget.stopped()).toBeUndefined();
+    await send(member, "stream", fast).catch(() => undefined);
+    expect(budget.stopped()?.used).toBeCloseTo(0.96, 9);
   });
 });
 

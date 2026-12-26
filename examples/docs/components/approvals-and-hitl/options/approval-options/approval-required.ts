@@ -59,7 +59,7 @@ export async function main() {
     {
       name: "Planner",
       instructions: "Plan the cleanup. Do not change anything yet.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: createTools(ran)
     },
     "Tidy up the notes folder.",

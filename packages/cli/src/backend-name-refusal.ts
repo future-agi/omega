@@ -8,7 +8,7 @@
  * backends and listing every one; a known vendor that is missing a key or a `--model` keeps its own message and code.
  */
 import { createProviderFromModel } from "@omega/core";
-import { loadCustomProviders } from "./chat/custom-providers.js";
+import { loadCustomProviders } from "./chat/custom-providers/with-overlay.js";
 import { chatProviderCatalog, chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import { overlayBackendUnavailable } from "./connect/model-registry-providers.js";
 import { UNKNOWN_PROVIDER_EXIT_CODE, unknownProviderMessage, type KnownProviderName } from "./provider-name-refusal.js";
@@ -54,7 +54,7 @@ export const NATIVE_VENDOR_MODEL_HINT = "A vendor Omega routes natively (cohere,
 
 /**
  * The refusal of a `--backend` name: `<lead> "<name>" <source>, so nothing was run. Closest: ... Known: ...[ <hint>]`, the
- * name shown only when it is a word near a known backend, else `the --backend name given (not shown)`.
+ * name shown unless it may be a key, else `the --backend name given (not shown)`.
  */
 export function unknownBackendMessage(input: {
   readonly lead: string;
@@ -62,7 +62,7 @@ export function unknownBackendMessage(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly source?: string;
   readonly notShown?: string;
-  readonly hint?: string;
+  readonly hint?: string; readonly projectRoot?: string;
 }): string {
   return unknownProviderMessage({
     lead: input.lead,
@@ -71,8 +71,18 @@ export function unknownBackendMessage(input: {
     ...(input.notShown !== undefined ? { notShown: input.notShown } : {}),
     typed: input.typed,
     known: chatBackendNames(input.env),
-    ...(input.hint !== undefined ? { hint: input.hint } : {})
+    ...backendHint(input)
   });
 }
 
 export { UNKNOWN_PROVIDER_EXIT_CODE };
+
+// Last, so the lines the docs cite above stay where they are.
+import { currentRegistryFileProblem } from "./connect/model-registry-problem.js";
+
+/** The hint, after the mistake in a models.json that may hide the name (`projectRoot`: whose, default the current folder's). */
+function backendHint(input: { readonly typed: string; readonly env: NodeJS.ProcessEnv; readonly hint?: string; readonly projectRoot?: string }): { hint?: string } {
+  const problem = currentRegistryFileProblem(input.typed, { env: input.env, ...(input.projectRoot !== undefined ? { projectRoot: input.projectRoot } : {}) });
+  const hint = [problem, input.hint].filter((text) => text !== undefined).join(" ");
+  return hint !== "" ? { hint } : {};
+}

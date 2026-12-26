@@ -6,13 +6,31 @@
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
 import { OmegaConnectStore } from "./store.js";
 
+/** The most names {@link namesCredential} keeps an answer for; past it, it starts over. */
+const JUDGED_NAMES_MAX = 4096;
+const judgedNames = new Map<string, boolean>();
+
+/**
+ * Whether a variable of this name holds a credential, kept by name: the rule reads the name alone, and every text that is
+ * masked asks it again for each variable of the environment. The values are never kept here.
+ */
+function namesCredential(name: string, passphrase: boolean): boolean {
+  const asked = `${passphrase ? "+" : "-"}${name}`;
+  const known = judgedNames.get(asked);
+  if (known !== undefined) return known;
+  const answer = isSensitiveSecretFieldName(name, [], { passphrase });
+  if (judgedNames.size >= JUDGED_NAMES_MAX) judgedNames.clear();
+  judgedNames.set(asked, answer);
+  return answer;
+}
+
 /**
  * The values of the environment's credential variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, ...), 8+ characters.
  * By default names are judged by the field-name rule as it was before "passphrase" joined it, so the collectors that
  * write to disk keep their set; the output boundary passes `passphrase` true (fw107b r13, fi-security) to mask those too.
  */
 export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase }) ? heldForms(value) : []));
+  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && namesCredential(name, passphrase) ? heldForms(value) : []));
 }
 
 /**
@@ -21,31 +39,9 @@ export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, pa
  * A store that cannot be read (missing, loose permissions) adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const connectStore = new OmegaConnectStore({ env });
-  const stored = await connectStore.load().then(
-    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
-    () => [] as string[]
-  );
-  const providerSecrets = await import("../providers/provider-store.js").then(async ({ OmegaProviderStore }) => {
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
-      ? new OmegaProviderStore({ env })
-      : new OmegaProviderStore({ env, dir: connectStore.dir });
-    const view = await providerStore.list().catch(() => undefined);
-    if (view === undefined) return [] as string[];
-    const values: string[] = [];
-    for (const account of view.accounts) {
-      if (account.provenance === "connect-v1") continue;
-      const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
-      if (material === undefined) continue;
-      if (material.kind === "api-key") {
-        values.push(material.secret.reveal());
-      } else if (material.kind === "oauth") {
-        values.push(material.access.reveal());
-        if (material.refresh !== undefined) values.push(material.refresh.reveal());
-      }
-    }
-    return values;
-  }).catch(() => [] as string[]);
+  const saved = savedProfileHomeDir(env); // a chat reads and saves its keys there first (chat/key-homes.ts)
+  const ofSavedProfile = saved === undefined ? [] : await connectSecretValues(env, new OmegaConnectStore({ dir: saved }));
+  const ofHome = await connectSecretValues(env, new OmegaConnectStore({ env }));
   const keyringSecrets = await import("../auth/keyring.js").then(({ loadAuthKeyring }) => {
     const keyring = loadAuthKeyring(env);
     const values: string[] = [];
@@ -65,7 +61,7 @@ export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): P
     return [gw.accessToken];
   }).catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
-  const storeSecrets = [...stored, ...providerSecrets, ...keyringSecrets, ...gatewaySecrets];
+  const storeSecrets = [...ofSavedProfile, ...ofHome, ...keyringSecrets, ...gatewaySecrets];
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
   // Track Omega store secrets separately from ambient env vars so live terminal masking always
@@ -419,3 +415,33 @@ export function isHeldSecretAdmissionRefused(): boolean {
 export function assertHeldSecretAdmission(): void {
   if (heldAdmissionRefused) throw heldAdmissionRefusal();
 }
+
+/** The keys and tokens in the connect store and in the provider store next to it. */
+async function connectSecretValues(env: NodeJS.ProcessEnv, connectStore: OmegaConnectStore): Promise<string[]> {
+  const stored = await connectStore.load().then(
+    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
+    () => [] as string[]
+  );
+  const providerSecrets = await import("../providers/provider-store.js").then(async ({ OmegaProviderStore }) => {
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, dir: connectStore.dir });
+    const view = await providerStore.list().catch(() => undefined);
+    if (view === undefined) return [] as string[];
+    const values: string[] = [];
+    for (const account of view.accounts) {
+      if (account.provenance === "connect-v1") continue;
+      const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
+      if (material === undefined) continue;
+      if (material.kind === "api-key") {
+        values.push(material.secret.reveal());
+      } else if (material.kind === "oauth") {
+        values.push(material.access.reveal());
+        if (material.refresh !== undefined) values.push(material.refresh.reveal());
+      }
+    }
+    return values;
+  }).catch(() => [] as string[]);
+  return [...stored, ...providerSecrets];
+}
+import { savedProfileHomeDir } from "./store.js";

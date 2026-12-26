@@ -1,4 +1,5 @@
 // `"telemetry": false` in a project, and a switch turned off while Omega runs: nothing is written and nothing is sent.
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   mkdirSync,
@@ -109,6 +110,7 @@ describe("a settings file that is there but cannot be read counts as off", () =>
     "an empty file": (file) => writeFileSync(file, ""),
     "JSON that is no object": (file) => writeFileSync(file, "[]"),
     "a folder in its place": (file) => mkdirSync(file),
+    "a pipe in its place": (file) => execFileSync("mkfifo", [file]),
     "no permission to read": (file) => {
       writeFileSync(file, "{}");
       chmodSync(file, 0o000);
@@ -118,11 +120,12 @@ describe("a settings file that is there but cannot be read counts as off", () =>
       chmodSync(path.dirname(file), 0o000);
     },
   };
-  // Root reads everything, and Windows has no such modes.
+  // Root reads everything, and Windows has no such modes and no such pipes.
   const modes = process.platform !== "win32" && process.getuid?.() !== 0;
   const cases = files.flatMap((file) =>
     Object.keys(damages)
       .filter((damage) => modes || !damage.startsWith("no permission"))
+      .filter((damage) => process.platform !== "win32" || !damage.startsWith("a pipe"))
       .map((damage) => [file, damage] as const),
   );
 

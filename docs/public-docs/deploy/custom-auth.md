@@ -5,7 +5,7 @@ Pass `authenticate` (identity) and `auth` (authorization) to `startAgentServer`.
 
 <details><summary>Source</summary>
 
-Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:123-142`; `packages/agent-server/src/serve/agent-server.ts:262-267`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
+Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:125-144`; `packages/agent-server/src/serve/agent-server.ts:266-271`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
 
 </details>
 
@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-96`; hook admission: `packages/agent-server/src/serve/front-server.ts:516-523`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:78-98`; hook admission: `packages/agent-server/src/serve/front-server.ts:524-531`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
 
 </details>
 
@@ -35,11 +35,11 @@ Set `authenticate` to a synchronous or asynchronous function receiving request m
 
 The hook receives no body or stream; endpoint handlers retain body access. Return `{ kind: "user", id, attributes? }`, or `null`/`undefined` to reject. `id` must contain a non-whitespace character and cannot start with `dispatch:` or, after trimming and ignoring case, `service:`. Optional `attributes` must be a non-null, non-array object; recursively copied values reject cycles, non-finite numbers and unsupported object types.
 
-Hook exceptions, rejected promises and malformed identities produce generic `401 unauthorized`, without bearer-token fallback. With a hook, only the platform credential alongside the server token and without a project credential admits `{ kind: "service" }` ([the platform's service identity](project-auth.md#the-platforms-service-identity)). Without a hook, token authentication admits `{ kind: "token" }`.
+Hook exceptions, rejected promises and malformed identities produce generic `401 unauthorized`, without bearer-token fallback. With a hook, only the platform credential alongside the server token and without a project credential admits `{ kind: "service" }` ([the platform's service identity](project-auth.md#the-platforms-service-identity)). Without a hook, token authentication admits `{ kind: "token" }`, or `{ kind: "service" }` for [the platform's own token](run-the-image.md#a-second-token-for-the-platforms-own-calls).
 
 <details><summary>Source</summary>
 
-Hook contract: `packages/agent-server/src/serve/auth/actions.ts:278-293`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:516-523`; `packages/agent-server/src/serve/front-server.ts:1487-1525`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
+Hook contract: `packages/agent-server/src/serve/auth/actions.ts:278-293`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:524-531`; `packages/agent-server/src/serve/front-server.ts:1516-1551`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
 
 </details>
 
@@ -51,7 +51,7 @@ The policy rules, the operation each permission covers and the `filter` rules ar
 
 <details><summary>Source</summary>
 
-Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:175-205`; `packages/agent-server/src/serve/agent-server.ts:227-255`; `packages/agent-server/src/serve/agent-server.ts:516-519`; `packages/agent-server/src/serve/agent-server.ts:638-644`.
+Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:179-209`; `packages/agent-server/src/serve/agent-server.ts:231-259`; `packages/agent-server/src/serve/agent-server.ts:530-533`; `packages/agent-server/src/serve/agent-server.ts:653-659`.
 
 </details>
 
@@ -76,7 +76,7 @@ Exercise a protected operation with an accepted user, a rejected identity and an
 
 <details><summary>Source</summary>
 
-Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:171-178`; `packages/agent-server/src/serve/front-server.ts:187-190`; `packages/agent-server/src/serve/front-server.ts:1001-1006`. Admission order: `packages/agent-server/src/serve/front-server.ts:473-524`; `packages/agent-server/src/serve/front-server.ts:565-566`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
+Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:171-178`; `packages/agent-server/src/serve/front-server.ts:187-190`; `packages/agent-server/src/serve/front-server.ts:1009-1014`. Admission order: `packages/agent-server/src/serve/front-server.ts:474-532`; `packages/agent-server/src/serve/front-server.ts:573-574`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
 
 </details>
 

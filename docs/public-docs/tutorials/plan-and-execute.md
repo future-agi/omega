@@ -177,7 +177,7 @@ Run them as a team:
 <!-- include: examples/docs/tutorials/plan-and-execute/01-fixed-plan.ts#L80-L93 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const agents = releaseTeam(provider.id);
   const team = defineTeam({ name: "Release team", agents, handoff: "previous" }); // (1)
@@ -258,7 +258,7 @@ export const certify: NodeCertifier = async (node) => {
 <!-- include: examples/docs/tutorials/plan-and-execute/02-check-each-answer.ts#L46-L59 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveOnce(provider),
@@ -313,7 +313,7 @@ Give the node a second attempt:
 <!-- include: examples/docs/tutorials/plan-and-execute/03-reflect.ts#L23-L37 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveWithFeedback(provider),
@@ -380,7 +380,7 @@ export function releaseTree(provider: ModelProvider): VerifiedTaskTreeOptions {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, releaseTree(provider));
   printTree(tree);
@@ -429,7 +429,7 @@ Look at the #418 line in step 4's notes: "Webhooks are sent twice as fast." Chan
 <!-- include: examples/docs/tutorials/plan-and-execute/05-skeptic.ts#L19-L50 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const skeptic = createModelAdversarialVerifier({
     generate: async (prompt) => { // (1)
@@ -515,7 +515,7 @@ export function solveWithSkeptic(
 
 <details><summary>Source</summary>
 
-The skeptic's prompt, its reply parser and the factory (`packages/core/src/adversarial-verify.ts:413-574`). A reply that holds the prompt's own instructions is no judgement (`packages/core/src/adversarial-verify-judgement.ts:37-39`), and it abstains with `verifier_judgement` (`packages/core/src/adversarial-verify.ts:466-473`). A `generate` that throws returns `verificationUnavailable: "verifier_judgement"`, accepting unless `onError` is `"block"` (`packages/core/src/adversarial-verify.ts:536-574`), and an accepted verdict that carries it is receipted `abstained` (`packages/core/src/runtime.ts:3677-3685`). A refutation that outlasts the repairs throws under `exhaustion: "fail_closed"` (`packages/core/src/runtime.ts:3542`); without `exhaustion`, only a verifier of `kind: "executed"` gets that policy (`packages/core/src/runtime.ts:12020-12022`). The abstained run, the `generate` that throws, and the exhausted skeptic caught in a `solve` are tested in `examples/docs/tutorials/plan-and-execute/checkpoints.test.ts`.
+The skeptic's prompt, its reply parser and the factory (`packages/core/src/adversarial-verify.ts:413-579`). A reply that holds the prompt's own instructions is no judgement (`packages/core/src/adversarial-verify-judgement.ts:37-39`), and it abstains with `verifier_judgement` (`packages/core/src/adversarial-verify.ts:466-473`). A `generate` that throws returns `verificationUnavailable: "verifier_judgement"`, accepting unless `onError` is `"block"` (`packages/core/src/adversarial-verify.ts:541-579`), and an accepted verdict that carries it is receipted `abstained` (`packages/core/src/runtime.ts:3645-3653`). A refutation that outlasts the repairs throws under `exhaustion: "fail_closed"` (`packages/core/src/runtime.ts:3511`); without `exhaustion`, only a verifier of `kind: "executed"` gets that policy (`packages/core/src/runtime.ts:12093-12095`). The abstained run, the `generate` that throws, and the exhausted skeptic caught in a `solve` are tested in `examples/docs/tutorials/plan-and-execute/checkpoints.test.ts`.
 
 </details>
 
@@ -573,7 +573,7 @@ A live model writes its own drafts. It may list all five changes the first time,
 <!-- include: examples/docs/tutorials/plan-and-execute/challenges/01-plan-first.ts#L13-L26 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     ...releaseTree(provider),
@@ -628,7 +628,7 @@ export function reviewer(lineage: string[] = ["release-review"]): OrganHook {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   gate: OrganHook = reviewer()
 ) {
   const tree = await runVerifiedTaskTree(GOAL, { ...releaseTree(provider), hooks: [gate] });

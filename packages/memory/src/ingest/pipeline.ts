@@ -973,7 +973,7 @@ export async function ingestChunkedDocument(
   const sidecars = makeSidecars();
   if (options.signal?.aborted === true) memExtFail("MEMEXT_ABORTED", "The ingestion was aborted.");
   const recordIds: string[] = [];
-  const maskedChunks: { field: string; kinds: string[] }[] = [];
+  const maskedChunks: { field: string; kinds: string[] }[] = []; openIngestBatch(options, recordIds, screenedChunks.length); // one write for all the chunks, when the store can (end of this file)
   const entityIds = new Set<string>();
   const contributingStages = new Set<string>(["surface", "ontology", "resolution"]);
   let typedRelationCount = 0;
@@ -1035,10 +1035,10 @@ export async function ingestChunkedDocument(
       importance: clampImportance(document.importance ?? DEFAULT_INGEST_IMPORTANCE),
       metadata
     });
-    if (saved === undefined) continue; recordIds.push(saved.id); // undefined when the atomicRecords opt-in stored the statements itself
+    if (saved === undefined) continue; recordIds.push(saved.id); // undefined when the helper noted the ids itself: the atomicRecords opt-in, or the one-write batch
     // Masking is never silent: what the stored chunk holds masked (this ingest's screen or the store's).
     maskedChunks.push({ field: `chunk ${chunk.index}`, kinds: maskedMemoryKinds(saved) });
-  }
+  } assertIngestBatchWritten(recordIds); // a one-write batch has written by now, or this throws before the old chunks are erased (end of this file)
   await eraseReplacedChunks(options.store, replaced.filter((id) => !recordIds.includes(id)));
   const masked = mergeMemoryWriteMasked(maskedChunks, MEMORY_INGEST_KEEP_PERSONAL_DATA);
   return {
@@ -1209,8 +1209,8 @@ function clampImportance(value: number): number {
  * a store that can redact its log (`redactMemoryOperations`) the earlier `put` entries lose it too. A plain
  * `delete` left every replaced chunk's text in the operation log.
  */
-async function eraseReplacedChunk(store: MemoryIngestStore, id: string): Promise<void> {
-  const removed = await store.delete(id, { redactContent: true });
+async function eraseReplacedChunk(store: MemoryIngestStore, id: string, erase: () => unknown = () => store.delete(id, { redactContent: true })): Promise<void> {
+  const removed = await erase();
   const redactor = store as Partial<{ redactMemoryOperations(memoryId: string): Promise<number> }>;
   if (removed && typeof redactor.redactMemoryOperations === "function") {
     await redactor.redactMemoryOperations(id);
@@ -1243,8 +1243,11 @@ function chunkProvenance(chunk: MemoryChunk): MemoryDocument["provenance"] {
 
 /** Erase the previous generation of a re-ingested document, once every chunk of the new one is stored. */
 async function eraseReplacedChunks(store: MemoryIngestStore, ids: readonly string[]): Promise<void> {
+  const calls = new CallsForRecords(store, "delete", ids.length, memoryEraseTogether);
+  // In one write where the store can. The links that name an old chunk stay, as after its own `delete`.
+  const gone = calls.known ? await memoryEraseTogether.get(calls.first as object)!(store, ids, "keep") : new Set<string>();
   for (const id of ids) {
-    await eraseReplacedChunk(store, id); // content leaves the operation log too
+    await eraseReplacedChunk(store, id, () => gone.has(id) || calls.next(id, { redactContent: true })); // content leaves the operation log too
   }
 }
 
@@ -1260,7 +1263,7 @@ async function putChunkOrRollBack(
   record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">
 ): Promise<MemoryRecord> {
   try {
-    return await store.put(record);
+    const calls = ingestPuts.get(written); return await (calls === undefined ? store.put(record) : calls.next(record)) as MemoryRecord;
   } catch (error) {
     for (const id of written) {
       await eraseReplacedChunk(store, id).catch(() => undefined);
@@ -1298,11 +1301,11 @@ export interface MemoryIngestOptions {
 }
 
 /**
- * Store one screened chunk. Without own data `atomicRecords: true` this is `putChunkOrRollBack` itself (the same promise,
- * so the one-record path awaits exactly as it does without this helper) and the stored record comes back. With it, each
- * statement is stored as its own record (the chunk's metadata plus `metadata.atomic`), its id and masking are noted here,
- * and the return is `undefined`; a chunk that splits into no statement is stored whole. A failed put rolls back every
- * record this ingest wrote.
+ * Store one screened chunk. Without own data `atomicRecords: true` this is `putChunkOrBatch`: `putChunkOrRollBack` itself (the
+ * same promise, and the stored record comes back) unless the store writes the whole document in one save (end of this file).
+ * With it, each statement is stored as its own record (the chunk's metadata plus `metadata.atomic`, never batched), its id
+ * and masking are noted here, and the return is `undefined`; a chunk that splits into no statement is stored whole. A failed
+ * put rolls back every record this ingest wrote.
  */
 function putChunkOrAtomicStatements(
   options: MemoryIngestOptions,
@@ -1313,7 +1316,7 @@ function putChunkOrAtomicStatements(
 ): Promise<MemoryRecord | undefined> {
   const atomicDesc = Object.getOwnPropertyDescriptor(options, "atomicRecords");
   const atomicOn = atomicDesc !== undefined && Object.hasOwn(atomicDesc, "value") && atomicDesc.value === true;
-  if (!atomicOn) return putChunkOrRollBack(options.store, recordIds, record);
+  if (!atomicOn) return putChunkOrBatch(options.store, recordIds, maskedChunks, chunk, record);
   const statements = splitAtomicStatements(record.content);
   const { content, metadata, ...baseRecord } = record;
   if (statements.length === 0) return putChunkOrRollBack(options.store, recordIds, { ...baseRecord, content, ...(metadata === undefined ? {} : { metadata }) });
@@ -1426,12 +1429,12 @@ function screenAdmittedConversationFacts(options: MemoryConversationOptions, acc
     const eventTime = factObject(fact.fact.eventTime);
     const spans = Array.isArray(fact.fact.sourceSpans) ? fact.fact.sourceSpans : [];
     const participants = Array.isArray(fact.fact.participants) ? fact.fact.participants : [];
-    const texts = [fact.content, fact.fact.object, eventTime?.phrase, ...spans.map((span) => factObject(span)?.quote), fact.canonicalKey,
-      fact.fact.relation, fact.fact.subject, fact.fact.subjectId, ...participants.flatMap((entry) => [factObject(entry)?.id, factObject(entry)?.name])];
+    const texts = [fact.content, fact.fact.object, eventTime?.phrase, ...spans.map((span) => factObject(span)?.quote), fact.fact.relation,
+      fact.fact.subject, ...participants.map((entry) => factObject(entry)?.name)]; const ids = [["canonicalKey", fact.canonicalKey], ["subjectId", fact.fact.subjectId], ...participants.map((entry) => ["participants.id", factObject(entry)?.id])];
     let verdict: "keep" | "personal-data" | "secret" = "keep";
-    for (const text of texts) {
+    for (const [field, text] of [...texts.map((text) => ["", text]), ...ids]) {
       if (typeof text !== "string") continue;
-      const screened = gate.screen({ scope, content: { text } });
+      const screened = gate.screen({ scope, content: { text } }); if (!screened.blocked && onlyFactIdDigits(gate, scope, `metadata.fact.${String(field)}`, text, screened.findings)) continue;
       if (screened.blocked || ((screened.content.text ?? text) !== text && screened.findings.some((finding) => finding.class === "secret"))) { verdict = "secret"; break; }
       if ((screened.content.text ?? text) !== text) verdict = "personal-data";
     }
@@ -1482,4 +1485,79 @@ async function listIngestScopeBounded(
   const snapshot = await findAllLiveSingleSnapshot(store, { scope, identity });
   if (snapshot !== undefined) return snapshot;
   return await store.list(scope, { identity });
+}
+
+// The digits of an id in a fact's fields are no personal data. At the end, so that no line above it moves (the docs cite this file by line number).
+import { onlyFactIdDigits } from "../guards/record-id-fields.js";
+// ---- one write for all the chunks of a document ----
+// Declared last so the lines above keep their numbers (docs cite them).
+import { memoryPutsFor, type MemoryPutMany } from "../stores/memory-put-many.js"; import { CallsForRecords } from "../internal/calls-for-records.js"; import { memoryEraseTogether } from "../stores/memory-shared-puts.js";
+
+/** The chunk records of one ingest that wait for their one write, and the receipt field each one's masking goes under. */
+interface IngestBatch { readonly putMany: MemoryPutMany; readonly records: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[]; readonly fields: string[]; remaining: number }
+/** Keyed by the ingest's own `recordIds` array, which every chunk's write is handed. */
+const ingestBatches = new WeakMap<readonly string[], IngestBatch>();
+/** The store's `put` for each chunk of such an ingest, as the store answered it. */
+const ingestPuts = new WeakMap<readonly string[], CallsForRecords>();
+
+/**
+ * Before the chunk loop of `ingestChunkedDocument`. When the store's `put` is a store's own and has a one-write form (a
+ * `FileMemoryStore` that is not wrapped, or a tenant view of one, memory-put-many.ts), the chunks are queued and written together once the last one is
+ * queued: the store's file is merged, sealed and written once instead of once per chunk. Any other store, a wrapped one
+ * included, a document of one chunk, and the `atomicRecords` opt-in write chunk by chunk with a rollback, as before.
+ */
+function openIngestBatch(options: MemoryIngestOptions, recordIds: readonly string[], chunkCount: number): void {
+  const atomic = Object.getOwnPropertyDescriptor(options, "atomicRecords");
+  if (chunkCount < 2 || (atomic !== undefined && Object.hasOwn(atomic, "value") && atomic.value === true)) return;
+  const { calls, putMany } = memoryPutsFor(options.store, chunkCount); ingestPuts.set(recordIds, calls);
+  if (putMany !== undefined) ingestBatches.set(recordIds, { putMany, records: [], fields: [], remaining: chunkCount });
+}
+
+/**
+ * Store one chunk's record. Without a batch for this ingest it is `putChunkOrRollBack` itself (the same promise). With one,
+ * the record is queued and `undefined` comes back; the last chunk writes them all and notes their ids and masking in chunk
+ * order. A refused record or a failed write rejects before anything is stored, so the previous generation is untouched and
+ * there is nothing to roll back.
+ */
+function putChunkOrBatch(
+  store: MemoryIngestStore,
+  recordIds: string[],
+  maskedChunks: { field: string; kinds: string[] }[],
+  chunk: { readonly index: number },
+  record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">
+): Promise<MemoryRecord | undefined> {
+  const batch = ingestBatches.get(recordIds);
+  if (batch === undefined) return putChunkOrRollBack(store, recordIds, record);
+  batch.records.push(record);
+  batch.fields.push(`chunk ${chunk.index}`);
+  batch.remaining -= 1;
+  return batch.remaining > 0 ? Promise.resolve(undefined) : writeIngestBatch(store, batch, recordIds, maskedChunks);
+}
+
+/** Write a document's queued chunk records in one save, then note each one's id and masking as the chunk-by-chunk path does. */
+async function writeIngestBatch(store: MemoryIngestStore, batch: IngestBatch, recordIds: string[], maskedChunks: { field: string; kinds: string[] }[]): Promise<undefined> {
+  ingestBatches.delete(recordIds);
+  const saved = await batch.putMany(batch.records);
+  if (saved !== undefined && saved.length !== batch.records.length) throw new TypeError(`A one-write batch of ${batch.records.length} records returned ${saved.length}.`);
+  for (const [index, given] of batch.records.entries()) {
+    const record = saved === undefined ? await putChunkOrRollBack(store, recordIds, given) : saved[index]!;
+    recordIds.push(record.id);
+    // Masking is never silent: what the stored chunk holds masked (this ingest's screen or the store's).
+    maskedChunks.push({ field: batch.fields[index]!, kinds: maskedMemoryKinds(record) });
+  }
+  return undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * After the chunk loop of `ingestChunkedDocument`, before the previous generation is erased. A batch writes when its last
+ * chunk is queued, so it needs one put per chunk: a chunk the loop skipped before its put would leave the batch unwritten,
+ * and the erase would then remove the old chunks with nothing stored in their place. Such an ingest throws here instead,
+ * with nothing written and the previous generation kept.
+ */
+function assertIngestBatchWritten(recordIds: readonly string[]): void {
+  const batch = ingestBatches.get(recordIds);
+  if (batch === undefined) return;
+  ingestBatches.delete(recordIds);
+  throw new TypeError(`A one-write batch was never written: ${batch.remaining} of its ${batch.records.length + batch.remaining} chunks were never queued.`);
 }

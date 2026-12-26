@@ -10,7 +10,7 @@
       "packages/core/src/agent-room.ts:339-351": [{ "text": "export class RoundRobinPolicy implements SpeakerPolicy {", "sha": "2162a8ab807c" }],
       "packages/core/src/agent-room.ts:357-380": [{ "text": "export interface LlmSpeakerSelectFn {", "sha": "90fa8145fa1e" }],
       "packages/core/src/agent-room.ts:389-425": [{ "text": "export interface AgentRoomOptions {", "sha": "d16f78ccab19" }],
-      "packages/core/src/agent-room.ts:517-533": [{ "text": "function makeSemanticFrame(", "sha": "33dd22f44fa8" }],
+      "packages/core/src/agent-room.ts:517-533": [{ "text": "function makeSemanticFrame(", "sha": "4ef27c0a2d65" }],
       "packages/core/src/agent-room.ts:544": [{ "text": "const OFFLINE_MAILBOX_SESSION_ID = \"omega-agent-room-offline-v0\";", "sha": "b20f8ed767ad" }],
       "packages/core/src/agent-room.ts:560-812": [{ "text": "export function createAgentRoom(options: AgentRoomOptions = {}): AgentRoom {", "sha": "1490687109ac" }],
       "packages/core/src/agent-room.ts:561-612": [{ "text": "const clock = options.clock ?? Date.now;", "sha": "a18d47112ae3" }],
@@ -31,9 +31,9 @@
       "packages/core/src/interaction-room.ts:564-602": [{ "text": "requestFloor(id: string): FloorState {", "sha": "467642f128f9" }],
       "packages/core/src/society-member-ask.ts:159-259": [{ "text": "/** The room payload of an ask: on it, `askId` marks the delivery as a member ask. */", "sha": "c154f1a83374" }],
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
-      "packages/core/src/society-runtime.ts:4091-4107": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
-      "packages/core/src/society-runtime.ts:4825-4861": [{ "text": "", "sha": "a16cf7023207" }],
-      "packages/core/src/society-tree.ts:2548": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
+      "packages/core/src/society-runtime.ts:4184-4200": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
+      "packages/core/src/society-runtime.ts:4925-4961": [{ "text": "", "sha": "a16cf7023207" }],
+      "packages/core/src/society-tree.ts:2664": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
     }
   }
 }

@@ -6,7 +6,7 @@ import { main } from "./skills.ts";
 
 test("listed skills are appended; an agent with no skills key gets every registered skill; [] gets none", async () => {
   const exchanges = ["01", "02", "03"].map((id) =>
-    replyExchange("openai:gpt-4o-mini", { id, text: "About 2 hours and 40 minutes." })
+    replyExchange("openai:gpt-6-luna", { id, text: "About 2 hours and 40 minutes." })
   );
   const { result, requests } = await withReplay({ exchanges }, main);
   const both = "You answer travel questions.\n\nAnswer in at most two sentences.\n\nName the source of every figure you give.";

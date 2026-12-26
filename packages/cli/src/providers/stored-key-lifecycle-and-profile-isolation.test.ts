@@ -232,7 +232,7 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
     expect(errMsg).not.toContain("sk-super-secret-value-must-not-appear");
   });
 
-  it("refuses invalid OMEGA_PROFILE in validators and exits with code 2 from cli-main", async () => {
+  it("refuses invalid OMEGA_PROFILE in validators, and exits with code 2 from cli-main for a command that changes keys", async () => {
     const badEnv = { ...env, OMEGA_PROFILE: "../../etc" };
     expect(() => validateOmegaProfileEnv(badEnv)).toThrow(InvalidOmegaProfileError);
     expect(() => resolveActiveProfileName(badEnv)).toThrow(/OMEGA_PROFILE/);
@@ -252,9 +252,11 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
       process.env.OMEGA_HOME = env.OMEGA_HOME;
       process.env.OMEGA_PROFILE = "../escape";
       process.exitCode = undefined;
-      await cliMain(["auth", "status"]);
+      await cliMain(["auth", "logout", "--openai"]);
       expect(process.exitCode).toBe(2);
-      expect(capturedStderr).toContain("OMEGA_PROFILE");
+      expect(capturedStderr).toContain('Invalid OMEGA_PROFILE value "../escape"');
+      expect(process.env.OMEGA_PROFILE).toBe("../escape");
+      expect(existsSync(env.OMEGA_HOME!)).toBe(false);
     } finally {
       process.stderr.write = origWrite;
       if (prevProfile === undefined) delete process.env.OMEGA_PROFILE;

@@ -106,7 +106,9 @@ async function mount() {
   const answerMissing = async () => {
     expect(checks).toHaveLength(1);
     const resolve = checks.shift()!;
+    // The sheet's chunk is asked for as the sheet first opens: a chunk that is not held is in by the end of this.
     await act(async () => { resolve(missing); });
+    await act(async () => { await vi.dynamicImportSettled(); });
   };
   const schedules = () => find('[aria-label="Schedules"]');
   const showSchedules = async () => {

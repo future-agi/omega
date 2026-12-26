@@ -1,12 +1,12 @@
 // Orchestration "Society formation and evolution", answer qualification: when a tool result in a
-// run says a delegation did not succeed, the runtime puts a notice derived from that result in
+// run says a delegation did not succeed, the runtime puts one sentence that says so in
 // front of the answer, whatever the model wrote. The receipt carry keeps that evidence when a
 // transcript is compacted.
 import {
   createSocietyReceiptCarryLedger, runAgent, societyAnswerQualification, tool, type Message
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const checkRelease = tool({
     name: "check_release_with_team",
     description: "Ask the release team to verify the release.",
@@ -22,7 +22,7 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4
   };
   const run = await runAgent(lead, "Is 2.4.0 ready to ship?");
   const [notice, answer] = String(run.content).split("\n\n"); // (2)
-  console.log(`notice: ${notice?.slice(0, 96)}...`);
+  console.log(`notice: ${notice}`);
   console.log(`model's answer: ${answer}`);
 
   const failed = JSON.stringify({ ok: false, executionSucceeded: false });

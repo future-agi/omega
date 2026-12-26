@@ -15,12 +15,12 @@ import {
 
 export function createChatApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });
@@ -69,13 +69,13 @@ export async function replyAsJson(app: OmegaApp, history: Message[], text: strin
 // Variation: let memory recall earlier turns instead of sending them.
 export function createRecallingApp(memoryFile: string) {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory: new FileMemoryStore(memoryFile), // (1)
     agents: [
       agent({
         name: "Order desk",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]

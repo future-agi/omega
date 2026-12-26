@@ -204,6 +204,7 @@ function backgroundStatus(tasks: readonly SocietyStatusBackgroundTask[]): JsonOb
       ...(task.id !== undefined ? { id: task.id } : {}),
       ...(task.task !== undefined ? { task: task.task } : {}),
       ...(task.target !== undefined ? { target: task.target } : {}),
+      ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
       status: task.status ?? "unknown",
     })),
   };
@@ -231,7 +232,7 @@ function societyLaneStatus(tree: SocietyLaneTree): JsonObject {
       kind: lane.kind,
       indent,
       status: lane.status,
-      goal: lane.goal.slice(0, 120),
+      goal: textStart(lane.goal, 120),
       ...(lane.assignee !== undefined ? { assignee: lane.assignee } : {}),
       ...(lane.parentKey !== undefined ? { parent: lane.parentKey } : {}),
     })),
@@ -275,3 +276,4 @@ function latestWorkflowStatus(receipt: SocietyStatusReceiptInput["lastWorkflowRe
     },
   };
 }
+import { textStart } from "../../society/text-start.js";

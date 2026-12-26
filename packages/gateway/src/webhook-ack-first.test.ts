@@ -90,4 +90,14 @@ describe("webhook registry ackFirst", () => {
     expect(sent).toEqual(withAdapter ? ["answer", "answer"] : []);
     expect((await start(async () => "answer").handle(request())).body).toMatchObject({ status: "duplicate" });
   });
+
+  it("with ackFirst: false reports `replied` only for a reply the platform accepted", async () => {
+    const events: string[] = [];
+    const runner = createGatewayRunner({ brain: { runTurn: async ({ text }) => text }, authorize: () => true, onEvent: (e) => events.push(e.kind === "error" ? e.error : e.kind) });
+    const registry = createGatewayWebhookRegistry({ runner });
+    const adapter: PlatformAdapter = { platform: "async", maxMessageLength: 100, async send(_c, text) { return text === "no" ? { success: false, error: "channel_not_found" } : { success: true }; } };
+    registry.register({ platform: "async", secret: SECRET, decode: () => [{ ...event, text: "no" }, { ...event, messageId: "m2" }], adapter, ackFirst: false });
+    expect((await registry.handle(request())).body).toMatchObject({ messages: [{ status: "send_failed", error: "channel_not_found" }, { status: "delivered" }] });
+    expect(events).toEqual(["received", "gave up on message async:c1:m1: its reply could not be delivered: channel_not_found", "received", "replied"]);
+  });
 });

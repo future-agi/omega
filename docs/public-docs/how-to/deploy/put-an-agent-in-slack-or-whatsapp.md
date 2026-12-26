@@ -58,7 +58,7 @@ import {
 const onCall = agent({
   name: "On-call assistant",
   instructions: "You answer incident reports. Reply in plain text, two sentences at most.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const brain: GatewayBrain = {
@@ -166,7 +166,7 @@ To decide a run's human approvals from WhatsApp with Approve and Reject buttons,
 
 <details><summary>Source</summary>
 
-The Slack check, its five-minute window, the handshake and the decoder: `packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-59`, `packages/gateway/src/adapters/slack.ts:96-125`. The WhatsApp check, the GET handshake and the decoder: `packages/gateway/src/adapters/whatsapp.ts:26-45`, `packages/gateway/src/adapters/whatsapp.ts:103-105`. With an adapter, the registry answers 202 first and delivers the reply in the background: `packages/gateway/src/webhook-registry.ts:233-236`. The session key: `packages/gateway/src/session-key.ts:26-35`.
+The Slack check, its five-minute window, the handshake and the decoder: `packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-59`, `packages/gateway/src/adapters/slack.ts:96-125`. The WhatsApp check, the GET handshake and the decoder: `packages/gateway/src/adapters/whatsapp.ts:26-45`, `packages/gateway/src/adapters/whatsapp.ts:103-105`. With an adapter, the registry answers 202 first and delivers the reply in the background: `packages/gateway/src/webhook-registry.ts:234-237`. The session key: `packages/gateway/src/session-key.ts:26-35`.
 
 </details>
 

@@ -18,6 +18,7 @@ test("a submitted run is drained by a worker", async (t) => {
     const { result, requests } = await withReplay({ exchanges: triageExchanges }, () => main(storePath));
     assert.equal(result.queued.status, "queued");
     assert.equal(requests.length, 1);
+    assert.equal(requests[0]!.view.system, "Reply with the ticket's category and urgency in one sentence.");
     assert.equal(result.result.dispatched, 1);
     assert.equal(result.result.stoppedReason, "idle");
     const [record] = readStoreJsonSync(storePath) as { status: string; metadata: { assignedWorkerId: string }; output: { content: string } }[];

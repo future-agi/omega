@@ -3,6 +3,7 @@
 // wrong one, gets 401 and changes nothing; the handler will not start without a caller check; and the
 // client degrades to empty answers when the server cannot be reached.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { test } from "node:test";
 import {
   Bm25MemoryBackend,
@@ -84,4 +85,25 @@ test("the client is fail-soft: an unreachable server gives empty answers, never 
     fetch: memoryHandlerToFetch(async () => ({ status: 503, body: { error: "busy" } }), "http://memory.internal")
   });
   assert.deepEqual(await refusing.retrieve("anything", 3), [], "a non-2xx reply is also an empty answer");
+});
+
+/** POST a body one byte at a time, so each character of more than one byte arrives in pieces. */
+function postInBytes(url: string, body: unknown, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const sending = request(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (piece) => (text += piece)).on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+    }).on("error", reject);
+    for (const byte of Buffer.from(JSON.stringify(body))) sending.write(Buffer.of(byte));
+    sending.end();
+  });
+}
+
+test("a memory that arrives in pieces is stored with every character", async (t) => {
+  const { server, url } = await serve(new Bm25MemoryBackend(), TOKEN);
+  t.after(() => server.close());
+  const content = "The Zürich office closes at 18:00 (蘇黎世, ज़्यूरिख़ 🏢).";
+  assert.equal((await postInBytes(`${url}/memory/store`, { item: { content } }, { authorization: `Bearer ${TOKEN}` })).status, 200);
+  const holder = new OmegaRemoteMemoryBackend({ baseUrl: url, token: TOKEN });
+  assert.deepEqual((await holder.retrieve("office closes", 3)).map((hit) => hit.content), [content]);
 });

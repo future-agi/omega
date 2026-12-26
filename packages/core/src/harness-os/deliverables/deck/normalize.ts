@@ -10,6 +10,7 @@
  * is stable to hash and content-address.
  */
 
+import { capped, factsTitle, normalizeFacts } from "../facts.js";
 import type {
   DeckBullet,
   DeckGenerationInput,
@@ -66,25 +67,30 @@ export function normalizeDeckSpec(raw: unknown, options: NormalizeDeckOptions = 
   const theme = resolveDeckTheme(preset, mode);
 
   const rawSlides = Array.isArray(obj.slides) ? obj.slides : [];
-  let slides = rawSlides.map((slide, index) => normalizeSlide(slide, index)).filter((s): s is DeckSlide => s !== undefined);
+  const cut: string[] = [];
+  let slides = rawSlides.map((slide, index) => normalizeSlide(slide, index, cut)).filter((s): s is DeckSlide => s !== undefined);
   slides = enforceDeckShape(slides, title, subtitle);
-  slides = clampSlides(slides);
+  slides = clampSlides(slides, cut);
   // Positional, stable ids after all shape edits so the renderer + editor share one id space.
   slides = slides.map((slide, index) => ({ ...slide, id: `s${index + 1}` }));
 
   const metadata = buildMetadata(obj.metadata, input, options.generator);
+  const facts = normalizeFacts(obj, input, cut);
+  // The cover carries its own title, and that is the one people see.
+  slides[0] = { ...slides[0]!, title: factsTitle(slides[0]!.title, facts) };
 
   return {
     version: DECK_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     ...(subtitle !== undefined ? { subtitle } : {}),
     theme,
     slides,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
-function normalizeSlide(raw: unknown, index: number): DeckSlide | undefined {
+function normalizeSlide(raw: unknown, index: number, cut: string[]): DeckSlide | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
@@ -94,8 +100,22 @@ function normalizeSlide(raw: unknown, index: number): DeckSlide | undefined {
     return undefined;
   }
   const sections = normalizeSections(raw.sections ?? raw.columns ?? raw.body, raw.bullets, layout);
-  const metrics = normalizeMetrics(raw.metrics ?? raw.stats ?? raw.kpis);
-  const roadmap = normalizeRoadmap(raw.roadmap ?? raw.phases ?? raw.timeline);
+  const rawMetrics = raw.metrics ?? raw.stats ?? raw.kpis;
+  const rawRoadmap = raw.roadmap ?? raw.phases ?? raw.timeline;
+  // Only their own layout draws figures and phases. What another one gets is named as a whole, not up to the limit.
+  const hidden = (what: string, count: number): void => {
+    if (count > 0) cut.push(`${count} of ${count} ${what} on the slide "${title}" (its layout "${layout}" does not show them)`);
+  };
+  const metrics = capped(normalizeMetrics(rawMetrics), 4, `figures on the slide "${title}"`, layout === "metrics" ? cut : []);
+  if (layout !== "metrics") hidden("figures", filledEntries(rawMetrics));
+  const roadmap = capped(normalizeRoadmap(rawRoadmap), 6, `phases on the slide "${title}"`, layout === "roadmap" ? cut : []);
+  if (layout !== "roadmap") hidden("phases", filledEntries(rawRoadmap));
+  // The spec keeps every text column, but a slide draws two side by side, one as a list, and none beside figures.
+  const listed = layout === "bullets" || layout === "closing" || (layout === "metrics" && metrics.length === 0) || (layout === "roadmap" && roadmap.length === 0);
+  const drawn = layout === "two-column" ? 2 : listed ? 1 : 0;
+  if (sections.length > drawn) {
+    cut.push(`${sections.length - drawn} of ${sections.length} text columns of the slide "${title}"`);
+  }
 
   const slide: DeckSlide = {
     id: `s${index + 1}`,
@@ -196,6 +216,12 @@ function parseInlineEmphasis(text: string): DeckBullet {
   return { text };
 }
 
+/** How many entries of a loose list hold a text or a number. */
+function filledEntries(raw: unknown): number {
+  const filled = (value: unknown): boolean => typeof value === "number" || str(value) !== undefined;
+  return Array.isArray(raw) ? raw.filter((entry) => filled(entry) || (isRecord(entry) && Object.values(entry).some(filled))).length : 0;
+}
+
 function normalizeMetrics(raw: unknown): DeckMetric[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -211,7 +237,7 @@ function normalizeMetrics(raw: unknown): DeckMetric[] {
       metrics.push({ value, label });
     }
   }
-  return metrics.slice(0, 4);
+  return metrics;
 }
 
 function normalizeRoadmap(raw: unknown): DeckRoadmapPhase[] {
@@ -233,7 +259,7 @@ function normalizeRoadmap(raw: unknown): DeckRoadmapPhase[] {
       });
     }
   }
-  return phases.slice(0, 6);
+  return phases;
 }
 
 /** Guarantee a cover-first, closing-last deck with no empty middle content slides. */
@@ -267,7 +293,7 @@ function hasRenderableContent(slide: DeckSlide): boolean {
   return sectionBullets || (slide.metrics ?? []).length > 0 || (slide.roadmap ?? []).length > 0;
 }
 
-function clampSlides(slides: readonly DeckSlide[]): DeckSlide[] {
+function clampSlides(slides: readonly DeckSlide[], cut: string[]): DeckSlide[] {
   if (slides.length <= MAX_DECK_SLIDES) {
     // Pad up to the floor with a generic content slide only if we truly have too few (rare after shape enforce).
     if (slides.length >= MIN_DECK_SLIDES) {
@@ -289,7 +315,7 @@ function clampSlides(slides: readonly DeckSlide[]): DeckSlide[] {
   // Too many: keep the cover, the closing, and the strongest middle slides up to the cap.
   const cover = slides[0]!;
   const closing = slides[slides.length - 1]!;
-  const middle = slides.slice(1, -1).slice(0, MAX_DECK_SLIDES - 2);
+  const middle = capped(slides.slice(1, -1), MAX_DECK_SLIDES - 2, "slides", cut);
   return [cover, ...middle, closing];
 }
 
@@ -369,7 +395,7 @@ function resolveMode(obj: Record<string, unknown>, input: DeckGenerationInput | 
 function titleFromPrompt(prompt: string): string {
   const cleaned = prompt.trim().replace(/^create (a|an) (presentation|deck|slides?)(:|\s|about|for)?\s*/i, "");
   const firstLine = cleaned.split("\n")[0]!.trim();
-  const capped = firstLine.length > 90 ? `${firstLine.slice(0, 87)}…` : firstLine;
+  const capped = firstLine.length > 90 ? `${textStart(firstLine, 87)}…` : firstLine;
   return capped.length > 0 ? capped.charAt(0).toUpperCase() + capped.slice(1) : "Untitled deck";
 }
 
@@ -393,3 +419,4 @@ function firstNonEmpty(...values: (string | undefined)[]): string | undefined {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "../../../society-text-cut.js";

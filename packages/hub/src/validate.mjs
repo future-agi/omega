@@ -8,7 +8,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { checkCast } from "./cast.mjs";
-import { checkEnvExample, checkFolder, checkKeys, checkSelfContained, walk } from "./files.mjs";
+import { checkEnvExample, checkFolder, checkKeys, checkSecretText, checkSelfContained, walk } from "./files.mjs";
+import { secretPath } from "./secret-rules.mjs";
 import { checkDates, checkIdFolder, checkLicense, checkRemix, checkShape, checkSource, findRemixCycles, readManifest } from "./manifest.mjs";
 import { checkProse, checkReadme, readProseRules } from "./prose.mjs";
 import { HUB_DIR, README_FILE, finding, todayUtc } from "./schema.mjs";
@@ -78,11 +79,10 @@ export function validateEntry(repoRoot, entryDir, options = {}) {
     for (const rel of [...sourceWalked.symlinks, ...sourceWalked.nodeModules]) {
       findings.push(finding("R11", `${sourceWhere}/${rel}`, "the source folder holds a symlink or node_modules", "remove it"));
     }
-    for (const file of sourceWalked.files) {
-      if (/^\.env(?:\..*)?$/.test(path.posix.basename(file.rel)) && !file.rel.endsWith(".env.example")) {
-        findings.push(finding("R11", `${sourceWhere}/${file.rel}`, "the source folder holds an env file", "delete it"));
-      }
+    for (const rel of new Set(sourceWalked.files.map((file) => secretPath(file.rel)))) {
+      if (rel !== null) findings.push(finding("R11", `${sourceWhere}/${rel}`, "the source folder holds a file or folder that may hold secrets", "delete it"));
     }
+    findings.push(...checkSecretText(sourceWalked, sourceWhere, true).map((item) => ({ ...item, rule: "R11", code: "source" })));
   }
   findings.push(...checkDates(manifest, today, manifestFile));
   findings.push(...checkLicense(manifest, manifestFile));

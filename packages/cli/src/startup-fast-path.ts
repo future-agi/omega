@@ -11,7 +11,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, sta
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
-import { ownField } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
+import { ownField, regExpTest } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -64,7 +64,7 @@ export interface FastAuthStatusReport {
 export const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
   ["anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
   ["openai", "OPENAI_API_KEY"],
-  ["google", "GEMINI_API_KEY"],
+  ["google", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
   ["groq", "GROQ_API_KEY"],
   ["openrouter", "OPENROUTER_API_KEY"],
   ["xai", "XAI_API_KEY"],
@@ -90,19 +90,22 @@ export const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
   ["deepinfra", "DEEPINFRA_API_KEY"],
   ["sambanova", "SAMBANOVA_API_KEY"],
   ["aimlapi", "AIMLAPI_API_KEY"],
-  ["clova", "CLOVASTUDIO_API_KEY"],
+  ["clova", "CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"],
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
   ["github-copilot", "GITHUB_TOKEN"],
   ["opencode", "OPENCODE_API_KEY"],
+  // Later than the rows above: a script may read the rows by their place, so a new vendor goes to the end.
   ["poe", "POE_API_KEY"],
   ["snowflake-cortex", "SNOWFLAKE_CORTEX_PAT"],
   ["azure", "AZURE_OPENAI_API_KEY"],
   ["gitlab", "GITLAB_TOKEN"],
   ["digitalocean", "DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"]
 ];
+/** The ids a providers file may use; a stored name of another shape is not printed. */
+const STORED_PROVIDER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -280,7 +283,7 @@ function readJsonFileChecked(
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") return {};
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   if (linfo.isSymbolicLink()) {
     return { error: "symbolic links are not permitted for credential files" };
@@ -299,7 +302,7 @@ function readJsonFileChecked(
       return { error: "symbolic links are not permitted for credential files" };
     }
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   try {
     const finfo = fstatSync(fd);
@@ -314,14 +317,14 @@ function readJsonFileChecked(
         };
       }
     }
-    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
+    const parsed: unknown = options.requirePrivatePerms === true ? JSON.parse(readFileSync(fd, "utf8")) : readJsonFileSync(fd);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
     return { error: "not a JSON object" };
   } catch (err) {
     const detail = jsonReadErrorText(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   } finally {
     try {
       closeSync(fd);
@@ -449,11 +452,12 @@ function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCand
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string
+  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
-  const omegaHome = resolveOmegaHome(env, homeDir);
+  const mainHome = resolveOmegaHome(env, homeDir);
+  const omegaHome = savedProfileKeyHome(env, mainHome) ?? mainHome; // keys; everything else stays in the main home
   const storePath = path.join(omegaHome, "connect.json");
-  const authPath = path.join(omegaHome, "auth.json");
+  const authPath = path.join(mainHome, "auth.json");
   const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });
   const authRead = readJsonFileChecked(authPath);
   const explicitProvidersFile = ownEnv(env, "OMEGA_PROVIDERS_FILE")?.trim();
@@ -479,10 +483,15 @@ export function inspectFastAuthStatus(
   ];
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, ...envVars]) => {
+  // A sign-in kept under any other name (a ChatGPT account, a provider from the providers file) comes after the rows above.
+  const listed = new Set([...FAST_VENDORS.map(([vendor]) => vendor), ...alsoVendors]);
+  const accountIds = providerAccounts.map((account) => String(account?.["providerId"] ?? "").toLowerCase());
+  const otherStored = [...new Set([...Object.keys(creds), ...accountIds])]
+    .filter((vendor) => !listed.has(vendor) && regExpTest(STORED_PROVIDER_ID_RE, vendor));
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...[...alsoVendors, ...otherStored].map((vendor) => [vendor] as const)].map(([vendor, ...envVars]): FastAuthVendorStatus => {
     const connectCandidate = credentialFromConnect(vendor, creds[vendor]);
     const providerMatches = providerAccounts
-      .filter((account) => typeof account["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
+      .filter((account) => typeof account?.["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
       .sort((a, b) => {
         const defaultId = defaults[vendor];
         if (a["id"] === defaultId) return -1;
@@ -509,7 +518,9 @@ export function inspectFastAuthStatus(
     const preferredStored = storedUsable ?? usable(providerCandidate) ?? usable(keyringCandidate);
     const effective = storedUsable?.authMode === "oauth" && !explicitOpenAiBaseUrlOverride
       ? storedUsable
-      : envCandidate ?? keyFileCandidate ?? preferredStored;
+      : selectedEnvVar === FAST_SHARED_KEY_ENV
+        ? keyFileCandidate ?? preferredStored ?? envCandidate
+        : envCandidate ?? keyFileCandidate ?? preferredStored;
     const displayed = effective ?? connectCandidate ?? providerCandidate ?? keyringCandidate;
     if (displayed === undefined) {
       return { vendor, configured: false, source: "none" };
@@ -536,7 +547,7 @@ export function inspectFastAuthStatus(
       ...(displayed.expiresAt !== undefined ? { expiresAt: displayed.expiresAt } : {}),
       ...(overrideNote !== undefined ? { overrideNote } : {})
     };
-  });
+  }).filter((entry) => entry.source !== "none" || !otherStored.includes(entry.vendor));
 
   const gwUser = objectRecord(authDoc?.["user"]);
   const gatewayAuthenticated = typeof authDoc?.["accessToken"] === "string" && authDoc["accessToken"].length > 0;
@@ -639,7 +650,7 @@ function fastFoundNotUsedYetLabels(
     : path.join(home, ".config");
   const storedVendors = new Set(report.vendors.filter((v) => v.source === "store").map((v) => v.vendor));
   const labels: string[] = [];
-  if (!storedVendors.has("openai") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
+  if (!storedVendors.has("openai") && !storedVendors.has("openai-chatgpt") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
     labels.push("ChatGPT (Codex)");
   }
   if (!storedVendors.has("anthropic") && hasNonEmptyRegularFile(path.join(claudeDir, ".credentials.json"))) {
@@ -660,6 +671,7 @@ export function runFastAuthStatus(args: readonly string[], io: FastPathIo): numb
   } else {
     io.stdout.write(formatFastAuthStatus(report, fastFoundNotUsedYetLabels(report, env, io.homeDir)));
   }
+  noteFastKeyHome(env, io);
   return (report.credentialStoreErrors?.length ?? (report.storeError !== undefined ? 1 : 0)) > 0 ? 1 : 0;
 }
 
@@ -689,4 +701,54 @@ export function tryRunStartupFastPath(
     return { handled: true, exitCode };
   }
   return { handled: false };
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";
+
+/** The home of the profile that `omega profiles use` saved, when `OMEGA_PROFILE` names none (connect/store.ts savedProfileHomeDir). */
+function savedProfileKeyHome(env: NodeJS.ProcessEnv, mainHome: string): string | undefined {
+  if (ownEnv(env, "OMEGA_PROFILE")?.trim()) return undefined;
+  const doc = readJsonFileChecked(path.join(mainHome, "profiles.json")).doc;
+  const name = doc === undefined ? undefined : ownField(doc, "activeName");
+  return typeof name === "string" && name !== "default" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)
+    ? path.join(mainHome, "profiles", name)
+    : undefined;
+}
+
+/** With a saved profile: the line on stderr that names the home whose keys the status lists. */
+function noteFastKeyHome(env: NodeJS.ProcessEnv, io: FastPathIo): void {
+  const mainHome = resolveOmegaHome(env, io.homeDir);
+  const home = savedProfileKeyHome(env, mainHome);
+  if (home === undefined) return;
+  const shown = (text: string): string => text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
+  io.stderr.write(`omega: keys in the home ${shown(home)} of the profile "${path.basename(home)}", which \`omega profiles use\` saved.\n`);
+  const vendorsIn = (dir: string): readonly string[] => {
+    const signedIn = objectRecord(ownField(readJsonFileChecked(path.join(dir, "connect.json")).doc ?? {}, "credentials")) ?? {};
+    const added = ownField(readJsonFileChecked(path.join(dir, "providers.json")).doc ?? {}, "accounts");
+    const accounts = (Array.isArray(added) ? added : []).map((account) => objectRecord(account) ?? {}).filter((account) => ownField(account, "status") !== "revoked");
+    return FAST_VENDORS.map(([vendor]) => vendor).filter((vendor) => Object.hasOwn(signedIn, vendor) ||
+      accounts.some((account) => ownField(account, "providerId") === vendor) || readKeyFileChecked(path.join(dir, `${vendor}.key`)));
+  };
+  const has = vendorsIn(home);
+  const left = vendorsIn(mainHome).filter((vendor) => !has.includes(vendor));
+  if (left.length > 0) {
+    io.stderr.write(
+      `omega: A key for ${left.join(", ")} is still saved in the home ${shown(mainHome)}; \`omega chat --model ${left[0]}/<model>\` uses it.\n`,
+    );
+  }
+}
+
+/** The one key name that other services use too: read after everything saved. The test compares it with the vendor table. */
+export const FAST_SHARED_KEY_ENV = "GOOGLE_API_KEY";
+
+/**
+ * Whether a key in `GOOGLE_API_KEY` is all there is: no other key, key file, sign-in or gateway login of any provider. It may belong to
+ * another Google service, so nothing is sent to the Gemini API with it while there is another key.
+ */
+export function onlySharedKeySet(env: NodeJS.ProcessEnv): boolean {
+  const report = inspectFastAuthStatus(env);
+  const found = report.vendors.filter((entry) => entry.source !== "none");
+  return found.length === 1 && found[0]!.source === "env" && found[0]!.envVar === FAST_SHARED_KEY_ENV &&
+    report.gatewayAuthenticated !== true && report.oneKeyGateway === undefined && report.credentialStoreErrors === undefined;
 }

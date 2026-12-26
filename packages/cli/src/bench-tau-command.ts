@@ -179,10 +179,10 @@ export async function benchTauGateCommand(args: string[]): Promise<number> {
       ...(out !== undefined ? { out } : {}),
       gate
     });
-    return gate.passed ? 0 : 1;
+    return verdictCode(gate.passed ? 0 : 1);
   }
   printTauGate(gate, out);
-  return gate.passed ? 0 : 1;
+  return verdictCode(gate.passed ? 0 : 1);
 }
 
 function printTauManifest(manifest: TauBenchReferenceRunManifest, out: string | undefined): void {
@@ -434,3 +434,4 @@ function parseMetadataValue(value: string): unknown {
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { verdictCode } from "./telemetry/exit-reason.js";

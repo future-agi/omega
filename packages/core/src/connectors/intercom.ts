@@ -630,7 +630,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? v.slice(0, MAX_TEXT) : v);
+    if (typeof v === "string") setOwn(out, key, v.length > MAX_TEXT ? textStart(v, MAX_TEXT) : v);
     else if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) setOwn(out, key, v);
   }
   return out;
@@ -643,7 +643,7 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"
  * decoded, and the result is trimmed and cut at {@link MAX_TEXT} characters. The input is cut first, so the work is bounded.
  */
 function plainText(html: string): string {
-  const source = html.length > MAX_HTML ? html.slice(0, MAX_HTML) : html;
+  const source = html.length > MAX_HTML ? textStart(html, MAX_HTML) : html;
   let out = "";
   let i = 0;
   while (i < source.length) {
@@ -675,7 +675,7 @@ function plainText(html: string): string {
     }
   }
   const trimmed = out.trim();
-  return trimmed.length > MAX_TEXT ? trimmed.slice(0, MAX_TEXT) : trimmed;
+  return trimmed.length > MAX_TEXT ? textStart(trimmed, MAX_TEXT) : trimmed;
 }
 
 function bodyText(value: unknown): JsonObject {
@@ -728,3 +728,4 @@ function projectConversation(value: unknown): JsonObject {
   setOwn(out, "truncated", truncated);
   return out;
 }
+import { textStart } from "../society-text-cut.js";

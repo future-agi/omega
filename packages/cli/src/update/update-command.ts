@@ -19,9 +19,9 @@ import path from "node:path";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { behindCount, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
-import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, isSkippedVersion, persistUpdateCheckState, readUpdateCheckState, skipVersion, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate, performBundleUpdate, type BundleUpdateOutcome, type BundleUpdatePlan, type BundleUpdateSeams } from "./bundle-update.js";
-import { isNewerVersion, resolveReleaseSource } from "./release-source.js";
+import { isNewerVersion, releaseSourceProblem, resolveReleaseSource } from "./release-source.js";
 import { readInstallerReleaseSource, withInstallerReleaseSource, type InstallerReleaseSource } from "./installer-release-source.js";
 import { currentProcessCommand } from "@omega/studio";
 import { parseReleaseIdentity } from "../release-identity.js";
@@ -254,22 +254,40 @@ export async function runUpdateCommand(
   io: ChatCommandIo = {},
   /** Test seam; production detects from the running entry script. */
   method: InstallMethod = detectInstallMethod(),
-  seams: UpdateCommandSeams = {}
+  seams: UpdateCommandSeams = {},
+  /** Told what `--check` found, in values for `--json`. */
+  report: (found: UpdateCheckFound) => void = () => {}
 ): Promise<number> {
   const env = io.env ?? process.env;
+  // Only the check has a JSON form; `--json` anywhere else stays the unknown option it was.
+  if (hasFlag(args, "--json") && hasFlag(args, "--check") && ![BACKGROUND_REFRESH_FLAG, AUTO_UPDATE_FLAG].some((flag) => hasFlag(args, flag)) && args[0] !== "rollback") {
+    return await printCheckAsJson(args.filter((arg) => arg !== "--json"), io, method, seams);
+  }
   if (args[0] === "rollback") {
-    return runRollbackCommand({ args, io, env, method, seams });
+    return await runRollbackCommand({ args, io, env, method, seams });
   }
   const ALLOWED_UPDATE_FLAGS = new Set(["--check", "--yes", "-y", BACKGROUND_REFRESH_FLAG, AUTO_UPDATE_FLAG]);
   const unknownArg = args.find((arg) => !ALLOWED_UPDATE_FLAGS.has(arg));
   if (unknownArg !== undefined) {
     writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, rollback)\n`);
-    return 2;
+    return usageErrorOf(args, io);
+  }
+  if (isOfflineMode(env)) {
+    // Every route below starts with a request (the release server, a registry, a tap, a git remote).
+    const automatic = hasFlag(args, BACKGROUND_REFRESH_FLAG) || hasFlag(args, AUTO_UPDATE_FLAG);
+    if (!hasFlag(args, BACKGROUND_REFRESH_FLAG)) {
+      writeOut(io, "omega update — offline mode is on (OMEGA_OFFLINE), so nothing was requested or changed. Unset OMEGA_OFFLINE, then re-run.\n");
+    }
+    return automatic ? 0 : 1;
+  }
+  if (method.kind !== "git-checkout" && !hasFlag(args, BACKGROUND_REFRESH_FLAG) && !hasFlag(args, AUTO_UPDATE_FLAG)) {
+    const unknown = unknownAutoUpdateSetting(env, readAutoUpdateConfig(env));
+    if (unknown !== undefined) writeOut(io, `omega update — automatic updates are off: ${unknown}.\n`);
   }
   if (method.kind === "npm-registry" || method.kind === "homebrew") {
     const lookup = seams.fetchLatestVersion;
     const pmSeams: PackageManagerSeams = { ...(lookup !== undefined ? { fetchLatestVersion: lookup } : {}), ...seams.packageManager };
-    return await runPackageManagerUpdate({ args, io, env, method, seams: pmSeams });
+    return await runPackageManagerUpdate({ args, io, env, method, seams: pmSeams, report });
   }
   const checkOnly = hasFlag(args, "--check");
   // INTERNAL: the detached chat-launch refresh (maybeShowUpdateNotice) is spawned with this flag. Nobody
@@ -279,7 +297,7 @@ export async function runUpdateCommand(
 
   if (method.kind !== "git-checkout") {
     // npm bundle / unknown: self-update from the owner's self-hosted release URL or GitHub Releases (NOT a registry).
-    return await runBundleUpdate({ method, args, io, env, checkOnly, background, autoUpdate, seams });
+    return await runBundleUpdate({ method, args, io, env, checkOnly, background, autoUpdate, seams, report });
   }
 
   const gitCheckOnly = checkOnly || (background && autoUpdate);
@@ -287,8 +305,10 @@ export async function runUpdateCommand(
   const repoDir = method.root;
   if (!hasUpstream(repoDir)) {
     writeOut(io, "omega update — no upstream branch is set (e.g. `git branch --set-upstream-to=origin/<branch>`).\n");
-    // Record the check so the startup refresh keeps its 24h cadence instead of re-spawning every launch.
-    persistUpdateCheckState({ lastCheck: Date.now() }, env);
+    const detached = !isOnBranch(repoDir);
+    if (detached && !background) (io.stderr ?? process.stderr).write(`omega update — ${noBranchAdvice(repoDir)}\n`);
+    // Record the try so the startup refresh keeps its 24h cadence instead of re-spawning every launch.
+    persistUpdateCheckState(stampNotChecked(detached ? "no-branch" : "no-upstream", env), env);
     // With no upstream there is nothing to compare against, so the check (or update) did not run: exit 1,
     // as a failed fetch or an unreachable release server does, except for the detached background refresh,
     // whose exit code nobody reads.
@@ -306,6 +326,7 @@ export async function runUpdateCommand(
   const action = decideUpdateAction({ isGitRepo: true, hasUpstream: true, behind: behindCount(repoDir) });
 
   if (action.kind === "up-to-date") {
+    report({ status: "up-to-date", commitsBehind: 0 });
     persistUpdateCheckState({ lastCheck: Date.now(), behind: 0 }, env);
     writeOut(io, "  ✓ already up to date.\n");
     printReleaseProofVerdict(io);
@@ -315,6 +336,7 @@ export async function runUpdateCommand(
     return 0;
   }
 
+  report({ status: "update-available", commitsBehind: action.behind });
   persistUpdateCheckState({ lastCheck: Date.now(), behind: action.behind }, env);
   writeOut(io, `  ↑ ${action.behind} commit${action.behind === 1 ? "" : "s"} behind upstream.\n`);
   if (gitCheckOnly) {
@@ -414,13 +436,15 @@ async function runBundleUpdate(input: {
   readonly background: boolean;
   readonly autoUpdate: boolean;
   readonly seams: UpdateCommandSeams;
+  readonly report: (found: UpdateCheckFound) => void;
 }): Promise<number> {
   const { method, args, io, checkOnly, background, autoUpdate, seams } = input;
   const resolvedInstallDir = seams.installDir ?? bundleInstallDir();
   if (autoUpdate) {
-    if (isAutoUpdateDisabled(input.env, readAutoUpdateConfig(input.env))) {
+    const offReason = autoUpdateOffReason(input.env, readAutoUpdateConfig(input.env));
+    if (offReason !== undefined) {
       if (!background) {
-        writeOut(io, "omega update — automatic updates are disabled (unset OMEGA_NO_AUTO_UPDATE or OMEGA_AUTO_UPDATE=0 to re-enable).\n");
+        writeOut(io, `omega update — automatic updates are disabled: ${offReason}.\n`);
       }
       return 0;
     }
@@ -431,6 +455,14 @@ async function runBundleUpdate(input: {
       return 0;
     }
   }
+  const problem = releaseSourceProblem(input.env);
+  if (problem !== undefined) {
+    if (!background) {
+      writeOut(io, `omega update — ${problem}, so nothing was checked or changed.\n  Correct that, then re-run.\n`);
+    }
+    persistUpdateCheckState(withKnown(stampNotChecked("settings", input.env), input.env), input.env); // cadence honored
+    return background ? 0 : 1;
+  }
   // The environment and ~/.omega/config.json win; otherwise the server the installer recorded beside its
   // install (installer-release-source.ts), read only for an install whose receipt the update accepts.
   const env = withInstallerReleaseSource(input.env, resolvedInstallDir);
@@ -439,18 +471,19 @@ async function runBundleUpdate(input: {
     if (!background) {
       writeOut(io, NO_RELEASE_SERVER_MESSAGE);
     }
-    persistUpdateCheckState({ lastCheck: Date.now() }, env); // cadence honored; no false notice
+    persistUpdateCheckState(withKnown(stampNotChecked("no-server", env), env), env); // cadence honored; no false notice
     return background ? 0 : 1;
   }
   const currentVersion = currentInstalledVersion(method);
 
   if (currentVersion === undefined) {
     // Can't determine what we're running → can't compare. Stay honest; still point at the install route.
+    input.report({ status: "not-checked", reason: updateInstructionFor(method) });
     if (!background) {
       writeOut(io, updateInstructionFor(method));
       writeOut(io, `  release source: ${source.baseUrl} (channel ${source.channel}). set OMEGA_RELEASE_BASE_URL or ~/.omega/config.json to change it.\n`);
     }
-    persistUpdateCheckState({ lastCheck: Date.now() }, env);
+    persistUpdateCheckState(withKnown(stampNotChecked("version", env), env), env);
     if (!background) {
       printReleaseProofVerdict(io);
     }
@@ -460,14 +493,12 @@ async function runBundleUpdate(input: {
   // Automatic background self-update: runs for explicit `--auto` (when not opted out) AND for owned
   // standalone bundles during the detached `--check --background` launch refresh (unless opted out via
   // OMEGA_NO_AUTO_UPDATE=1 / OMEGA_AUTO_UPDATE=0 / OMEGA_NO_UPDATE_CHECK=1 / config autoUpdate:false).
-  const autoOnBackgroundCheck =
-    checkOnly &&
-    background &&
+  const updatesItself =
     method.kind === "npm-bundle" &&
     !isAutoUpdateDisabled(env, readAutoUpdateConfig(env)) &&
     resolvedInstallDir !== undefined &&
     (seams.bundleSeams?.checkInstallOwner ?? installOwnerVerdict)(resolvedInstallDir).ok;
-  if (autoUpdate || autoOnBackgroundCheck) {
+  if (autoUpdate || (checkOnly && background && updatesItself)) {
     return await runAutoBundleUpdate({
       currentVersion,
       installDir: resolvedInstallDir,
@@ -489,20 +520,27 @@ async function runBundleUpdate(input: {
     });
     if (result.kind === "error") {
       if (!background) {
-        writeOut(io, `omega update — couldn't reach the release server at ${maskEchoedSpan(result.manifestUrl)}: ${maskEchoedSpan(result.reason)}\n`);
+        writeOut(io, `omega update — ✗ ${maskEchoedSpan(result.reason)}\n`);
       }
-      persistUpdateCheckState({ lastCheck: Date.now() }, env); // cadence honored; no false notice
+      persistUpdateCheckState(withKnown(stampNotChecked(result.notChecked ?? "unreachable", env), env), env); // cadence honored; no false notice
       // The check itself did not complete: say so in the exit code (as the git path does on a failed
       // fetch), except for the detached refresh, whose exit code nobody reads.
       return background ? 0 : 1;
     }
     const updateAvailable = result.plan.kind === "update-available";
+    input.report({ status: result.plan.kind === "up-to-date" ? "up-to-date" : "update-available", currentVersion, latestVersion: result.remoteVersion });
     persistUpdateCheckState(
-      { lastCheck: Date.now(), latestVersion: result.remoteVersion, updateAvailable } satisfies UpdateCheckState,
+      // A check must not forget the version a rollback left, or the next background update brings it back.
+      withKnown({ lastCheck: Date.now(), latestVersion: result.remoteVersion, updateAvailable }, env),
       env
     );
     if (!background) {
-      writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl));
+      // What the next chat launch does (selectBackgroundUpdateArgs): it starts the refresh only for a server the user named, or on opt-in.
+      const installsLater =
+        updatesItself &&
+        (resolveReleaseSource(input.env).baseUrl.length > 0 || isAutoUpdateExplicitlyEnabled(env, readAutoUpdateConfig(env))) &&
+        !isSkippedVersion(readUpdateCheckState(env), result.remoteVersion);
+      writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl, installsLater));
       printReleaseProofVerdict(io);
     }
     return result.plan.kind === "node-too-old" ? (background ? 0 : 1) : 0;
@@ -515,14 +553,21 @@ async function runBundleUpdate(input: {
     return 1;
   }
   writeOut(io, `omega update — checking ${source.baseUrl} (channel ${source.channel})…\n`);
-  const outcome = await performBundleUpdate({
-    currentVersion,
-    installDir,
-    confirmed: true,
-    env,
-    ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
-  });
-  persistUpdateCheckState({ lastCheck: Date.now(), ...cacheFromOutcome(outcome) }, env);
+  const outcome = await underUpdateLock(env, () =>
+    performBundleUpdate({
+      currentVersion,
+      installDir,
+      confirmed: true,
+      env,
+      ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
+    })
+  );
+  if (outcome === undefined) {
+    writeOut(io, anotherUpdateRunning(env, "omega update --yes"));
+    return 1;
+  }
+  const checked = learnedFrom(outcome, env);
+  if (checked !== undefined) persistUpdateCheckState(outcome.kind === "swapped" ? checked : withKnown(checked, env), env);
   const [line, code] = renderBundleOutcome(outcome);
   writeOut(io, line);
   if (outcome.kind === "swapped") {
@@ -530,6 +575,20 @@ async function runBundleUpdate(input: {
     printReleaseProofVerdict(io);
   }
   return code;
+}
+
+/**
+ * Run a swap the user asked for while no other update or rollback runs (the background update takes the same lock);
+ * undefined when another one holds the lock. A home where no lock can be made must not stop the user's own update.
+ */
+async function underUpdateLock<T>(env: NodeJS.ProcessEnv, swap: () => Promise<T>): Promise<T | undefined> {
+  const locked = await withAutoUpdateLock(env, swap);
+  if (locked.acquired) return locked.value;
+  return locked.writeError === undefined ? undefined : await swap();
+}
+
+function anotherUpdateRunning(env: NodeJS.ProcessEnv, command: string): string {
+  return `  ✗ another omega update is running (${autoUpdateLockPath(env)}); nothing was changed. Run \`${command}\` again when it finishes.\n`;
 }
 
 /**
@@ -546,9 +605,10 @@ function renderKeptLine(outcome: Extract<BundleUpdateOutcome, { kind: "swapped" 
 
 /**
  * The one-line `--check` status for a bundle install, from the version/Node plan. Pure so the exact copy
- * is testable. `remoteVersion` is the manifest's version (uniform across plan kinds).
+ * is testable. `remoteVersion` is the manifest's version (uniform across plan kinds). `installsLater`: the
+ * background update will install it without being asked.
  */
-export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: string, currentVersion: string, baseUrl: string): string {
+export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: string, currentVersion: string, baseUrl: string, installsLater = false): string {
   switch (plan.kind) {
     case "up-to-date":
       return `omega update — ✓ already up to date (omega ${currentVersion}). release source: ${baseUrl}\n`;
@@ -557,7 +617,8 @@ export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: str
     case "update-available":
       return (
         `omega update — ↑ omega ${remoteVersion} is available (you have ${currentVersion}).\n` +
-        "  run `omega update --yes` to download + install (verified by sha256).\n"
+        "  run `omega update --yes` to download + install (verified by sha256).\n" +
+        (installsLater ? "  if you do nothing, omega installs it by itself after an `omega chat` session closes, within a day or so. OMEGA_NO_AUTO_UPDATE=1 turns that off.\n" : "")
       );
   }
 }
@@ -715,7 +776,7 @@ async function runRollbackCommand(input: {
   if (plan.kind === "checkout-record") {
     const outcome = rollbackCheckout(plan.root, seams.rebuildCli ?? rebuildCli);
     if (outcome.kind === "rolled-back") {
-      persistUpdateCheckState({ lastCheck: Date.now(), behind: behindCount(plan.root) }, env);
+      persistUpdateCheckState({ ...keptCheckStamp(env), behind: behindCount(plan.root) }, env);
     }
     const [text, code] = renderCheckoutRollback(outcome, formatRollbackInstruction(plan));
     writeOut(io, text);
@@ -726,16 +787,17 @@ async function runRollbackCommand(input: {
       writeOut(io, "omega update rollback — couldn't locate the running install directory, so there is nothing to roll back.\n");
       return 1;
     }
-    const outcome = rollbackBundleInstall(installDir, seams.installAnchor === undefined ? {} : { anchor: seams.installAnchor });
+    const outcome = await underUpdateLock(env, async () => rollbackBundleInstall(installDir, seams.installAnchor === undefined ? {} : { anchor: seams.installAnchor }));
+    if (outcome === undefined) {
+      writeOut(io, `omega update rollback:\n${anotherUpdateRunning(env, "omega update rollback")}`);
+      return 1;
+    }
     if (outcome.kind === "rolled-back") {
-      // Rolled back from a newer release: keep showing the notice, but record skippedVersion so
+      // Rolled back from a newer release: keep showing the notice, but skip that version, so
       // automatic background updates do not silently reinstall the version the user just reverted.
-      persistUpdateCheckState(
-        isNewerVersion(outcome.toVersion, outcome.fromVersion)
-          ? { lastCheck: Date.now(), latestVersion: outcome.fromVersion, updateAvailable: true, skippedVersion: outcome.fromVersion }
-          : {},
-        env
-      );
+      const older = isNewerVersion(outcome.toVersion, outcome.fromVersion);
+      if (older) skipVersion(outcome.fromVersion, env);
+      persistUpdateCheckState(older ? { ...keptCheckStamp(env), latestVersion: outcome.fromVersion, updateAvailable: true } : {}, env);
     }
     const [text, code] = renderBundleRollback(outcome, formatRollbackInstruction(plan));
     writeOut(io, text);
@@ -743,15 +805,25 @@ async function runRollbackCommand(input: {
   }
   const prefix = method.kind === "npm-registry" ? registryPrefix(method, seams) : undefined;
   if (method.kind === "npm-registry" && prefix !== undefined) {
-    const sessions = otherSessionsNote({ ...method, prefix }, seams.packageManager ?? {}); // the swap takes the markers away
-    const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
+    const yes = confirmedYes(input.args);
+    const pmSeams = seams.packageManager ?? {};
+    const windows = openWindowsPlace({ ...method, prefix }, pmSeams);
+    // Written first, so a background update in this moment, or a stop half way, does not bring the version back.
+    const unskip = yes && method.version !== undefined ? skipVersion(method.version, env) : undefined;
+    const outcome = await rollbackRegistryInstall({
+      env, packageName: method.packageName, runningVersion: method.version, prefix, yes, seams: pmSeams, place: windows.place,
+      useKept: (copy) => useKeptCopy(copy, prefix, method.packageName, env)
+    });
+    if (outcome.kind !== "rolled-back") unskip?.();
+    // Again: a second rollback typed in the same moment found the skip there and took it back when it was refused.
+    else if (method.version !== undefined) skipVersion(method.version, env);
     if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
       const [text, code] = renderRegistryRollback(outcome, method.packageName);
       writeOut(io, text);
-      if (outcome.kind === "rolled-back") writeOut(io, sessions);
-      if (outcome.kind === "rolled-back" && method.version !== undefined) {
-        // skippedVersion: the background npm update must not reinstall the version the user just left.
-        persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
+      if (outcome.kind === "rolled-back") writeOut(io, windows.note());
+      const newest = readUpdateCheckState(env)?.skippedVersion;
+      if (outcome.kind === "rolled-back" && newest !== undefined) {
+        persistUpdateCheckState({ ...keptCheckStamp(env), latestVersion: newest, updateAvailable: true, installedBy: "npm" }, env);
       }
       return code;
     }
@@ -765,41 +837,72 @@ async function runRollbackCommand(input: {
   return plan.kind === "npm-command" ? 0 : 1;
 }
 
+/** Test seams; production spawns the real detached child and detects the running install. */
+export interface UpdateCheckSeams {
+  readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
+  readonly detectMethod?: () => InstallMethod;
+  /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
+  readonly interactive?: boolean;
+  /** The version this process runs (default: its own package.json). */
+  readonly runningVersion?: string;
+}
+
 /**
- * Startup hook: print the instant cached update notice (no network, per-user cache), and if a refresh is
- * due (24h cadence), kick off a DETACHED `omega update --check --background` so the cache is fresh next
- * launch — never blocking this one. A source checkout's refresh runs `git fetch` against that checkout's
- * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
- * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
- * terminal outside CI, because for a global npm install the refresh may update it. Opt out with
- * OMEGA_NO_UPDATE_CHECK (any non-empty value).
+ * Startup hook: print the instant cached update notice (no network, per-user cache), and start the daily check when it
+ * is due. Returns the version the notice named, so an open chat does not say the same again.
  */
 export function maybeShowUpdateNotice(
   io: ChatCommandIo,
   cwd: string,
   env: NodeJS.ProcessEnv,
-  /** Test seams; production spawns the real detached child and detects the running install. */
-  seams: {
-    readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
-    readonly detectMethod?: () => InstallMethod;
-    /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
-    readonly interactive?: boolean;
-  } = {}
-): void {
+  seams: UpdateCheckSeams = {}
+): string | undefined {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
-    return;
+    return undefined;
   }
-  const state = readUpdateCheckState(env);
-  const notice = cachedUpdateNotice(state);
+  if (isOfflineMode(env)) {
+    return undefined; // no refresh, and no notice to run a command that offline mode refuses
+  }
+  const { notice, version } = takeLaunchNotice(env, seams.runningVersion ?? cliVersion());
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
-    if (state?.sessionsUnclear === "new" || (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined)) {
-      // What a package manager's background update did, or why any did nothing, is announced once, on the next launch.
-      const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
-      persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
-    }
+    const state = readUpdateCheckState(env);
+    if (state?.sessionsUnclear === "new") persistUpdateCheckState({ ...state, sessionsUnclear: "told" }, env); // said once
   }
-  if (updateCheckDue(state, Date.now())) {
+  startUpdateCheck(cwd, env, seams);
+  return version;
+}
+
+/** The launch notice from the cache; a background update is announced once, so its record is cleared here. */
+export function takeLaunchNotice(env: NodeJS.ProcessEnv, running: string): { readonly notice?: string; readonly version?: string } {
+  const state = readUpdateCheckState(env);
+  // The cache can be older than this start: never offer a version the person already has.
+  const stale = state?.installedBy !== undefined && state.updateAvailable === true && state.latestVersion !== undefined && !isNewerVersion(running, state.latestVersion) && isReleaseVersion(running);
+  const notice = stale ? undefined : cachedUpdateNotice(state);
+  if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
+    const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
+    persistUpdateCheckState(rest, env);
+  }
+  return notice === undefined ? {} : { notice, ...(state?.updateAvailable === true && state.latestVersion !== undefined ? { version: state.latestVersion } : {}) };
+}
+
+function isReleaseVersion(version: string): boolean {
+  return /^\d+\.\d+\.\d+/u.test(version) && !version.startsWith("0.0.0");
+}
+
+/**
+ * If a refresh is due (24h cadence), start a DETACHED `omega update --check --background`, never blocking the chat: at
+ * launch, and from a chat that stays open (chat/update-watch.ts). A source checkout's refresh runs `git fetch` against
+ * that checkout's own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
+ * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a terminal
+ * outside CI, because for a global npm install the refresh may update it. Opt out with OMEGA_NO_UPDATE_CHECK (any
+ * non-empty value); OMEGA_OFFLINE turns it off for every kind of install too.
+ */
+export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: UpdateCheckSeams = {}): void {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0 || isOfflineMode(env)) {
+    return;
+  }
+  if (updateCheckDue(readUpdateCheckState(env), Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
     const detectMethod = (): InstallMethod => (detected ??= (seams.detectMethod ?? (() => detectInstallMethod(entry)))());
@@ -887,13 +990,12 @@ async function runAutoBundleUpdate(input: {
     const others = bundleProcesses(installDir);
     if (others !== undefined) return others.length > 0;
     const found = await checkBundleUpdate({ currentVersion, env, ...(bundleSeams !== undefined ? { seams: bundleSeams } : {}) });
-    keepUnclearBundle(env, installDir, currentVersion, found.kind === "error" ? undefined : found.remoteVersion);
+    keepUnclearBundle(env, installDir, currentVersion, found);
     return true;
   };
   if (background && (await anotherBundleSessionIsRunning())) {
     return 0;
   }
-  const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
   const locked = await withAutoUpdateLock(env, async () => {
     // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
     // underneath after the first process-table read.
@@ -905,7 +1007,7 @@ async function runAutoBundleUpdate(input: {
       installDir,
       confirmed: true,
       mayReplace,
-      ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
+      isSkipped: (version) => isSkippedVersion(readUpdateCheckState(env), version),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
     });
@@ -934,14 +1036,8 @@ async function runAutoBundleUpdate(input: {
     }
     return 0;
   }
-  persistUpdateCheckState(
-    {
-      lastCheck: Date.now(),
-      ...cacheFromOutcome(outcome),
-      ...(skippedVersion !== undefined ? { skippedVersion } : {})
-    },
-    env
-  );
+  const checked = learnedFrom(outcome, env);
+  if (checked !== undefined) persistUpdateCheckState(checked, env);
   if (!background) {
     const [line, code] = renderBundleOutcome(outcome);
     writeOut(io, line);
@@ -964,10 +1060,32 @@ function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
   }
 }
 
+/** One line for a person at a terminal when a release setting stops the updates of this install. It makes no request. */
+export function stoppedUpdatesLine(
+  env: NodeJS.ProcessEnv,
+  seams: { readonly detectMethod?: () => InstallMethod; readonly interactive?: boolean } = {}
+): string | undefined {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0 || isOfflineMode(env)) return undefined;
+  if (!(seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true))) return undefined;
+  const problem = releaseUpdateProblem(env, seams.detectMethod);
+  return problem === undefined ? undefined : `omega updates have stopped: ${problem}. Correct that, then check with: omega update --check`;
+}
+
+/** The release setting that stops the updates of this install, in words; undefined for an install that reads none. */
+export function releaseUpdateProblem(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod = detectInstallMethod): string | undefined {
+  const problem = releaseSourceProblem(env);
+  if (problem === undefined) return undefined;
+  try {
+    return detectMethod().kind === "git-checkout" || ownedByPackageManager(detectMethod) ? undefined : problem;
+  } catch {
+    return undefined;
+  }
+}
+
 function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod): boolean {
   try {
     const kind = detectMethod().kind;
-    if (resolveReleaseSource(env).baseUrl.length > 0) {
+    if (resolveReleaseSource(env).baseUrl.length > 0 && releaseSourceProblem(env) === undefined) {
       return false;
     }
     return kind !== "git-checkout";
@@ -977,19 +1095,22 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { cliVersion } from "../cli-version.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
-import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+import { autoUpdateLockPath, autoUpdateOffReason, isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, unknownAutoUpdateSetting, withAutoUpdateLock } from "./auto-update.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {
   homebrewKegOf,
   keepUnclearBundle,
   otherBundleProcesses as defaultOtherBundleProcesses,
-  otherSessionsNote,
+  openWindowsPlace,
   packageManagerAdvice,
   runPackageManagerUpdate,
+  useKeptCopy,
   waitForLauncherExit as defaultWaitForLauncherExit,
+  withKnown,
   type HomebrewKeg,
   type PackageManagerSeams
 } from "./package-manager-update.js";
@@ -1014,3 +1135,58 @@ function resolveInstallerBinEntry(real: string): string {
   }
   return real;
 }
+
+/**
+ * What a try to install says about the check: it counts once the newest version was read, also when the download or the
+ * swap failed after that. Undefined when nothing was asked: what is recorded stays.
+ */
+function learnedFrom(outcome: BundleUpdateOutcome, env: NodeJS.ProcessEnv): UpdateCheckState | undefined {
+  const notChecked = outcome.kind === "error" ? outcome.notChecked : undefined;
+  if (notChecked === "not-asked") return undefined;
+  return { ...(notChecked === undefined ? { lastCheck: Date.now() } : stampNotChecked(notChecked, env)), ...cacheFromOutcome(outcome) };
+}
+
+/** What to do on a detached HEAD, where setting an upstream fails because there is no branch. */
+function noBranchAdvice(root: string): string {
+  return `the checkout at ${root} is not on a branch, so there is no upstream to set. Switch to one first, for example: git -C ${root} switch main`;
+}
+
+/** What a check found. `reason` says in words why it could not check, or why the newer version cannot be installed. */
+export interface UpdateCheckFound {
+  readonly status: "up-to-date" | "update-available" | "not-checked";
+  readonly currentVersion?: string;
+  readonly latestVersion?: string;
+  /** Source checkouts: the commits the upstream branch is ahead. */
+  readonly commitsBehind?: number;
+  readonly reason?: string;
+}
+
+/** `omega update --check --json`: the same check as without `--json`, with its answer as one JSON object and its exit code. */
+async function printCheckAsJson(args: readonly string[], io: ChatCommandIo, method: InstallMethod, seams: UpdateCommandSeams): Promise<number> {
+  let found: UpdateCheckFound = { status: "not-checked" };
+  let said = "";
+  const listen = { write: (text: string) => { said = text; return true; } };
+  let code: number;
+  try {
+    code = await runUpdateCommand(args, { ...io, stdout: listen, stderr: listen }, method, seams, (one) => { found = one; });
+  } catch (error) {
+    said = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
+    code = 1;
+  }
+  // The last words of a check that failed are its reason.
+  const words = found.reason ?? (code !== 0 || found.status === "not-checked" ? said : undefined);
+  const reason = words?.replace(/^omega update — /u, "").replace(/[✗↑] /gu, "").replace(/\s+/gu, " ").trim();
+  writeOut(io, `${JSON.stringify({ protocol: "omega-update-check/v1", ...found, ...(reason === undefined ? {} : { reason }) })}\n`);
+  return code;
+}
+
+/** An unknown option exits 2. `--json` alone is told, on stderr, what it goes with: a script may read what stdout says. */
+function usageErrorOf(args: readonly string[], io: ChatCommandIo): 2 {
+  if (hasFlag(args, "--json") && !hasFlag(args, "--check")) (io.stderr ?? process.stderr).write("omega update — for JSON, run: omega update --check --json\n");
+  return 2;
+}
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { isOnBranch } from "./git-update.js";
+import { keptCheckStamp, stampNotChecked } from "./start-notice.js";
+import { maskCaughtErrorText } from "../environment-variable-name.js";

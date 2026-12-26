@@ -11,7 +11,7 @@ Send each support ticket to the specialist agents its fields call for, and every
 
 <details><summary>Source</summary>
 
-The live test runs the page's router, unchanged, on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma2/route-to-specialists.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI every ticket took the route above and succeeded. The workflow's agents name `openai:gpt-4o-mini`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command under [Variations](#variations) runs in the same file when `OPENAI_API_KEY` is set; that run has not been recorded.
+The live test runs the page's router, unchanged, on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma2/route-to-specialists.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI every ticket took the route above and succeeded. The workflow's agents name `openai:gpt-6-luna`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command under [Variations](#variations) runs in the same file when `OPENAI_API_KEY` is set; that run has not been recorded.
 
 </details>
 
@@ -52,7 +52,7 @@ const specialist = (id: string, instructions: string) => ({
   id,
   name: id,
   instructions,
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 
@@ -130,7 +130,7 @@ export const TICKETS = [
 ];
 
 export async function main(tickets = TICKETS) {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of tickets) {
     const run = await app.runWorkflow(router, ticket);
@@ -235,7 +235,7 @@ Save the graph as a workflow file and each specialist as an agent spec file, the
 
 <details><summary>Source</summary>
 
-A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4914-4922`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
+A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4914-4924`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
 
 </details>
 
@@ -254,7 +254,7 @@ A condition's tests (`packages/core/src/workflow-scheduling.ts:114-195`), and `n
 
 ## If something goes wrong
 
-- **The run fails at the first specialist with `No provider is registered for model 'openai:gpt-4o-mini'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The app has no provider with that id. Pass `createProviderFromModel("openai:gpt-4o-mini")` to `createOmega`, as in the last step.
+- **The run fails at the first specialist with `No provider is registered for model 'openai:gpt-6-luna'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The app has no provider with that id. Pass `createProviderFromModel("openai:gpt-6-luna")` to `createOmega`, as in the last step.
 - **A ticket reaches the generalist instead of a specialist.** Read the `route` step's output in `run.steps`: the value differs from the condition in case or type, or is `null` because the ticket lacks the field.
 - **A specialist calls another specialist's tools.** Its `tools` list names them or is `"all"`. Give every agent an explicit `tools` list. [`tools`](../../components/agents.md#tools).
 

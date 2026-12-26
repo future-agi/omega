@@ -34,13 +34,12 @@
 import {
   chmodSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { replaceFileSync } from "../replace-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -51,6 +50,7 @@ import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
 import { isCredentialKeyName, looksLikeSecretValue } from "../chat/credential-value.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
+import { plainNameText } from "../chat/terminal-text-sanitizer.js";
 
 /** The overlay format version a file may declare. */
 export const MODEL_REGISTRY_OVERLAY_VERSION = 1;
@@ -98,6 +98,11 @@ export interface CompactionSettings {
   readonly keepRecentTurns?: number;
   /** Optional model id used only for the summary call; the active answer model is unchanged. */
   readonly fastModel?: string;
+  /**
+   * False sends an automatic fold's summary request as its own helper request even on a route that
+   * caches prompts, instead of a fork of the session's last request. Default true.
+   */
+  readonly cacheFork?: boolean;
 }
 
 /** The effective compaction settings for one model, with where they came from. */
@@ -109,6 +114,8 @@ export interface ResolvedCompactionSettings {
   readonly keepRecentTurns?: number;
   /** Optional model id used only for the summary call; the active answer model is unchanged. */
   readonly fastModel?: string;
+  /** False only when the settings turn the cache-safe summary fork off. */
+  readonly cacheFork?: boolean;
   readonly source: "default" | "overlay" | "model";
 }
 
@@ -193,6 +200,8 @@ export type OverlayValidation =
 
 const PROVIDER_ID_SHAPE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MODEL_ID_SHAPE = /^[^\s\u0000-\u001f\u007f]{1,200}$/;
+const isModelId = (id: string): boolean =>
+  regExpTest(MODEL_ID_SHAPE, id) && plainNameText(id) === id;
 /** Ids that would name an Object.prototype member when used as a record key. */
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /**
@@ -274,7 +283,7 @@ function validateCompaction(
   }
   unknownKeys(
     raw,
-    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns", "fastModel"],
+    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns", "fastModel", "cacheFork"],
     at,
     errors,
   );
@@ -320,6 +329,11 @@ function validateCompaction(
     if (typeof fastModel !== "string" || fastModel.trim().length === 0 || fastModel.length > 200 || /[\s\u0000-\u001f\u007f]/u.test(fastModel)) {
       errors.push(`${at}.fastModel: must be a non-empty model id without whitespace`);
     } else out.fastModel = fastModel;
+  }
+  const cacheFork = own(raw, "cacheFork");
+  if (cacheFork !== undefined) {
+    if (typeof cacheFork !== "boolean") errors.push(`${at}.cacheFork: must be true or false`);
+    else out.cacheFork = cacheFork;
   }
   return out;
 }
@@ -533,7 +547,7 @@ function validateProvider(
   const defaultModel = own(raw, "defaultModel");
   if (
     defaultModel !== undefined &&
-    (typeof defaultModel !== "string" || !regExpTest(MODEL_ID_SHAPE, defaultModel))
+    (typeof defaultModel !== "string" || !isModelId(defaultModel))
   )
     errors.push(`${at}.defaultModel: must be a model id`);
   const auth = validateAuth(own(raw, "auth"), `${at}.auth`, errors);
@@ -541,7 +555,7 @@ function validateProvider(
   const capabilities = validateCapabilities(own(raw, "capabilities"), `${at}.capabilities`, errors);
   if (base === undefined) return undefined;
   return {
-    ...(typeof label === "string" ? { label: label.trim() } : {}),
+    ...(typeof label === "string" ? { label: plainNameText(label.trim()) } : {}),
     ...(kind !== undefined ? { kind: "openai-compatible" as const } : {}),
     baseUrl: base,
     ...(auth !== undefined ? { auth } : {}),
@@ -620,7 +634,7 @@ function validateCapabilities(
       const tier = own(fast, "tier");
       if (
         variant !== undefined &&
-        (typeof variant !== "string" || !regExpTest(MODEL_ID_SHAPE, variant))
+        (typeof variant !== "string" || !isModelId(variant))
       )
         errors.push(`${at}.fast.variant: must be a model id`);
       if (tier !== undefined && (typeof tier !== "string" || !regExpTest(TIER_SHAPE, tier)))
@@ -678,7 +692,7 @@ function validateModel(raw: unknown, at: string, errors: string[]): OverlayModel
   const id = own(raw, "id");
   const provider = own(raw, "provider");
   const before = errors.length;
-  if (typeof id !== "string" || !regExpTest(MODEL_ID_SHAPE, id) || RESERVED_KEYS.has(id))
+  if (typeof id !== "string" || !isModelId(id) || RESERVED_KEYS.has(id))
     errors.push(
       `${at}.id: is required (the model id the provider expects, at most 200 characters, no spaces)`,
     );
@@ -724,7 +738,7 @@ function validateModel(raw: unknown, at: string, errors: string[]): OverlayModel
   return {
     id: id as string,
     provider: provider as string,
-    ...(typeof name === "string" ? { name: name.trim() } : {}),
+    ...(typeof name === "string" ? { name: plainNameText(name.trim()) } : {}),
     ...(typeof contextWindow === "number" ? { contextWindow } : {}),
     ...(typeof maxOutputTokens === "number" ? { maxOutputTokens } : {}),
     ...(pricing !== undefined ? { pricing } : {}),
@@ -801,7 +815,7 @@ export function validateModelRegistryOverlay(raw: unknown): OverlayValidation {
       errors.push('hide: must be a list of "provider/model" or model ids ("*" matches anything)');
     else {
       rawHide.forEach((entry, index) => {
-        if (typeof entry !== "string" || !regExpTest(MODEL_ID_SHAPE, entry))
+        if (typeof entry !== "string" || !isModelId(entry))
           errors.push(`hide[${index}]: must be "provider/model" or a model id`);
         else hide.push(entry);
       });
@@ -846,6 +860,8 @@ export interface OverlayFileState {
   /** Validation or read errors; a file with any is not applied. */
   readonly errors: readonly string[];
   readonly doc?: ModelRegistryOverlayDocument;
+  /** The provider ids the file lists, also when it has errors; absent when it is missing or cannot be parsed. */
+  readonly providerIds?: readonly string[];
   /**
    * A project file in a folder that is not trusted (`/trust`): its models, hidden models and compaction are not
    * applied, and its providers are listed but stay inactive. Set by {@link loadModelRegistry}.
@@ -883,17 +899,6 @@ function statKey(file: string): string {
   }
 }
 
-/**
- * A JSON syntax error without the file text V8 quotes around it (`Unexpected token 's', ..."auth": sk-…"... is not
- * valid JSON`): that text can be the start of a key pasted in by mistake, so only the token is kept.
- */
-function withoutQuotedSource(message: string): string {
-  const trimmed = message.replace(/,\s*(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, "");
-  return regExpTest(/^(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, trimmed)
-    ? "the text is not JSON"
-    : trimmed;
-}
-
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
   raw: string,
@@ -903,11 +908,11 @@ export function parseOverlayText(
   const text = raw.replace(/^\uFEFF/u, "");
   if (format === "json") {
     try {
-      return { ok: true, value: JSON.parse(text) as unknown };
+      return { ok: true, value: parseJsonText(text) };
     } catch (error) {
       return {
         ok: false,
-        error: `not valid JSON: ${error instanceof Error ? printable(withoutQuotedSource(error.message)) : "parse error"}`,
+        error: `not valid JSON: ${(error as Error).message}`,
       };
     }
   }
@@ -999,7 +1004,7 @@ function readOverlayIn(
   }
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = readTextFileSync(file);
     onText?.(text);
   } catch (error) {
     return {
@@ -1030,16 +1035,19 @@ function readOverlayIn(
   const parsed = parseOverlayText(text, format);
   if (!parsed.ok) return { layer, path: file, format, exists: true, errors: [parsed.error] };
   const validation = validateModelRegistryOverlay(parsed.value);
+  const listed = isPlainObject(parsed.value) ? own(parsed.value, "providers") : undefined;
+  const providerIds = isPlainObject(listed) ? Object.keys(listed) : [];
   const refused = Object.entries(
     (layer === "project" && validation.ok && validation.doc.providers) || {},
   ).flatMap(([id, provider]) => {
     const problem = baseUrlCharacterProblem(provider.baseUrl);
     return problem !== undefined ? [`providers.${id}.baseUrl: ${problem}`] : [];
   });
-  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused };
+  if (refused.length > 0)
+    return { layer, path: file, format, exists: true, errors: refused, providerIds };
   return validation.ok
-    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc }
-    : { layer, path: file, format, exists: true, errors: validation.errors };
+    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc, providerIds }
+    : { layer, path: file, format, exists: true, errors: validation.errors, providerIds };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1412,7 +1420,7 @@ export function overlaySessionVendor(provider: string | undefined, backend?: str
 
 /**
  * The overlay window a chat session measures against: the entry for its model, else the entry for the id its route
- * sends (`--model fable` sends `claude-fable-5-1`). Both are looked up under the session's `vendor`.
+ * sends (`--model fable` sends `claude-fable-5-2`). Both are looked up under the session's `vendor`.
  */
 export function overlaySessionContextWindow(
   model: string,
@@ -1459,6 +1467,7 @@ export function effectiveCompactionSettings(
     strategy,
     ...(keep !== undefined ? { keepRecentTurns: keep } : {}),
     ...(merged.fastModel !== undefined ? { fastModel: merged.fastModel } : {}),
+    ...(merged.cacheFork === false ? { cacheFork: false } : {}),
     source,
   };
 }
@@ -1645,15 +1654,15 @@ function editedOverlayText(
     const checked = validateModelRegistryOverlay(parsed.value);
     return checked.ok ? { doc: plain(checked.doc) } : { error: checked.errors[0] ?? "not valid" };
   };
-  let raw: string;
+  let bytes: Buffer;
   try {
-    raw = readFileSync(overlay.path, "utf8");
+    bytes = readFileSync(overlay.path);
   } catch (error) {
     return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
   }
-  // Some editors start a file with a byte order mark. It is no indentation, and it stays.
-  const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const text = raw.slice(mark.length);
+  // Some editors start a file with a byte order mark. It is no indentation, and it stays: UTF-16 becomes UTF-8 with it.
+  const mark = byteOrderMark(bytes) === undefined ? "" : "\uFEFF";
+  const text = decodeTextFile(bytes);
   if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
   const before = read(text).doc;
   if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
@@ -1692,7 +1701,7 @@ function isAsOpened(overlay: EditableOverlay): boolean {
   if (overlay.text === undefined) return present.length === 0;
   if (present.length !== 1 || present[0] !== path.basename(overlay.path)) return false;
   try {
-    return readFileSync(overlay.path, "utf8") === overlay.text;
+    return readTextFileSync(overlay.path) === overlay.text;
   } catch {
     return false;
   }
@@ -1727,7 +1736,7 @@ export function writeOverlay(
       rmSync(tmp, { force: true });
       return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
     }
-    renameSync(tmp, overlay.path);
+    replaceFileSync(tmp, overlay.path);
     overlay.text = next.text;
     chmodSync(overlay.path, mode);
   } catch (error) {
@@ -1753,3 +1762,7 @@ export function withoutTrailingSlashes(url: string): string {
   while (url[end - 1] === "/") end -= 1;
   return url.slice(0, end);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readFileSync } from "node:fs";
+import { byteOrderMark, decodeTextFile, parseJsonText, readTextFileSync } from "../json-file.js";

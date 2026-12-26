@@ -13,7 +13,7 @@ const PAGE = readFileSync(new URL("./page.html", import.meta.url), "utf8");
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown> | undefined> {
   let body = "";
-  for await (const chunk of request) {
+  for await (const chunk of request.setEncoding("utf8")) {
     body += chunk;
     if (body.length > 16_384) return undefined;
   }

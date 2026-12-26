@@ -24,7 +24,7 @@ import { createTrajectDbBridge } from "../trajectdb-bridge.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { CHAT_CORE_TOOL_NAMES, resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
-import { createLiveTuiController, pushBoundedStructuredEdit, sliceBoundedStructuredEdits } from "./live-controller.js";
+import { createLiveTuiController } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
 import { buildTranscriptEntries, pagerLines } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
@@ -557,30 +557,5 @@ describe("live chat assembly regressions", () => {
     const shaped = shapeChatToolSurfaceRequest(req, surface);
     expect(shaped.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
     expect(String(shaped.messages[0]?.content)).toContain("# How you work");
-  });
-
-  it("counts the bytes an undo entry keeps toward the size limit of the undo stack", () => {
-    const stack: Parameters<typeof pushBoundedStructuredEdit>[0] = [];
-    const entry = (name: string) => ({ path: name, before: "", after: "", beforeBytes: new Uint8Array(9 * 1024 * 1024) });
-    expect(pushBoundedStructuredEdit(stack, entry("a"))).toBe(0);
-    expect(pushBoundedStructuredEdit(stack, entry("b"))).toBe(1);
-    expect(stack.map((edit) => edit.path)).toEqual(["b"]);
-  });
-
-  it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {
-    const stack: Array<{ path: string; before: string | null; after: string }> = [];
-    let trimmed = 0;
-    for (let i = 0; i < 100; i += 1) {
-      trimmed += pushBoundedStructuredEdit(stack, { path: `file-${i}.ts`, before: "old", after: "new" });
-    }
-    const editStackStart = trimmed + stack.length;
-    expect(editStackStart).toBe(100);
-    for (let i = 0; i < 3; i += 1) {
-      trimmed += pushBoundedStructuredEdit(stack, { path: `merge-${i}.ts`, before: "before", after: "after" });
-    }
-    expect(stack).toHaveLength(100);
-    expect(trimmed).toBe(3);
-    const mergeDeltas = sliceBoundedStructuredEdits(stack, trimmed, editStackStart);
-    expect(mergeDeltas.map((d) => d.path)).toEqual(["merge-0.ts", "merge-1.ts", "merge-2.ts"]);
   });
 });

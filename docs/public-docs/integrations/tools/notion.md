@@ -32,7 +32,7 @@ Give an agent tools that search Notion, read pages and databases, and write page
 
 <details><summary>Source</summary>
 
-The tools and their order: `packages/core/src/connectors/notion.ts:426`. The read and write annotations: `packages/core/src/connectors/notion.ts:446-468`. Which calls need approval: `packages/core/src/runtime.ts:11796-11829`.
+The tools and their order: `packages/core/src/connectors/notion.ts:426`. The read and write annotations: `packages/core/src/connectors/notion.ts:446-468`. Which calls need approval: `packages/core/src/runtime.ts:11866-11899`.
 
 </details>
 
@@ -94,7 +94,7 @@ The options and their defaults: `packages/core/src/connectors/notion.ts:44-75`. 
     {
       name: "Notes keeper",
       instructions: "Find pages with notion_search, then make the change the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     question,

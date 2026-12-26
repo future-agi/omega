@@ -173,6 +173,14 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     await session();
     expect(existsSync(list)).toBe(false);
   });
+  it("but not the folder that npm run and npx put on PATH: a new place that holds it is remembered", async () => {
+    const programs = path.join(kept, "node_modules/.bin");
+    mkdirSync(programs, { recursive: true });
+    vi.stubEnv("PATH", `${programs}:${process.env.PATH}`);
+    await session();
+    unlink();
+    expect((await session()).hidden).toContain(kept);
+  });
   it("but PATH uncovers no place on the list, since a project may put folders on it", async () => {
     await session();
     unlink();
@@ -218,6 +226,57 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     const plan = await session({ root: kept });
     expect(plan.hidden).not.toContain(kept);
     expect(plan).not.toHaveProperty("refusal");
+  });
+});
+describe.runIf(LINUX)("what cannot be looked at", () => {
+  type Lookups = typeof import("./sandbox-linux-hidden-folders.js");
+  /** The plan of a later session, the link gone, in which looking at paths goes as `change` says. */
+  async function laterWith(change: (real: Lookups) => Partial<Lookups>): Promise<LinuxMountPlan> {
+    await session();
+    unlink();
+    vi.doMock("./sandbox-linux-hidden-folders.js", async (original) => {
+      const real = await original<Lookups>();
+      return { ...real, ...change(real) };
+    });
+    try {
+      return await session();
+    } finally {
+      vi.doUnmock("./sandbox-linux-hidden-folders.js");
+    }
+  }
+  const failsWith = (code: string) => (real: Lookups) => ({
+    lookUpLinuxPath: (absolute: string) => {
+      if (absolute === kept) throw new real.LinuxPathUnsettledError(absolute, code);
+      return real.lookUpLinuxPath(absolute);
+    },
+  });
+  it("a remembered place, because of permissions that keep changing: the command is refused", async () => {
+    expect((await laterWith(failsWith("EACCES"))).refusal).toMatch(/^Sandbox command is refused/u);
+  });
+  it("a remembered place on a file system that does not answer: the command runs, and cannot read it either", async () => {
+    const plan = await laterWith(failsWith("EIO"));
+    expect(plan).not.toHaveProperty("refusal");
+    expect(plan.hidden).toEqual([path.join(home, ".omega")]);
+  });
+  it.skipIf(ROOT_USER)(
+    "a remembered place below a closed folder, which a command could open again: that folder is hidden",
+    async () => {
+      const above = path.dirname(kept);
+      const plan = await laterWith(() => (chmodSync(above, 0o000), {})).finally(() =>
+        chmodSync(above, 0o700),
+      );
+      expect(plan).not.toHaveProperty("refusal");
+      expect(plan.hidden).toContain(above);
+    },
+  );
+  it("the list, in a folder that was closed since the stores were looked at: that folder is hidden", async () => {
+    const plan = await laterWith((real) => ({
+      lookUntilSettled: <T>(absolute: string, read: () => T) =>
+        absolute === list
+          ? { closed: { folder: path.join(home, "dotfiles"), own: true } }
+          : real.lookUntilSettled(absolute, read),
+    }));
+    expect(plan.hidden).toContain(path.join(home, "dotfiles"));
   });
 });
 describe.runIf(LINUX)("a list that cannot be used stops no command", () => {

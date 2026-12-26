@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import {
   FileWeakTaskDatasetStore,
   createOmegaAdaptationPromotionGate,
@@ -149,7 +149,7 @@ function parseFlags(args: string[]): ParsedFlags {
 }
 
 async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {
-  const text = await readFile(filePath, "utf8");
+  const text = await readTextFile(filePath);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text) as Record<string, unknown>;
@@ -288,3 +288,6 @@ function readAllowOneSidedScores(flags: ParsedFlags, options: { allowOneSidedSco
   if (allow) options.allowOneSidedScores = true;
   return true;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFile } from "./json-file.js";

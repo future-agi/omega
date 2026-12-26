@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Sales",
       instructions: "Find the deal before you change anything. Add notes only to a deal you found.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: pipedrive
     },
     "Find the Acme renewal deal and note that the customer asked for a discount.",

@@ -36,6 +36,15 @@ export const VERIFICATION_NOT_PASSED_RETRACTION_REASON = "verification_not_passe
  */
 export const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
 
+/**
+ * The provider's reason when a reply missed the format it was asked for: nothing of it may be used, so its text leaves
+ * the live region whether or not the call is sent again.
+ */
+export const SCHEMA_FAILURE_REASON = "schema_enforcement_failed";
+
+/** Line mode's note when such a reply is asked for again. Its printed text stays where it is, so stderr says that it does not count. */
+export const SCHEMA_FAILURE_ASKED_AGAIN = "omega chat: Claude's reply did not match the required format and is asked for again; nothing in the part already printed is used.\n";
+
 /** A retraction reason is runtime metadata; keep only a short identifier-shaped token, never free text. */
 export function streamRetractionReason(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
@@ -45,6 +54,13 @@ export function streamRetractionReason(metadata: unknown): string | undefined {
   if (!Object.hasOwn(metadata, "reason")) return undefined;
   const reason = (metadata as { readonly reason?: unknown }).reason;
   return typeof reason === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(reason) ? reason : undefined;
+}
+
+/** The model call a retraction is about, or `undefined` when the event names none (then the latest draft goes). */
+export function streamRetractionCall(metadata: unknown): number | undefined {
+  if (typeof metadata !== "object" || metadata === null || !Object.hasOwn(metadata, "turn")) return undefined;
+  const turn = (metadata as { readonly turn?: unknown }).turn;
+  return typeof turn === "number" && turn >= 0 ? turn : undefined;
 }
 
 export interface ProvisionalStreamWithdrawal {
@@ -57,16 +73,18 @@ export interface ProvisionalStreamWithdrawal {
 export interface ProvisionalStreamDraft {
   /**
    * Record one non-empty text delta BEFORE it is appended to the turn accumulator. A non-provisional delta is an
-   * accepted publication (a held turn's release, an ungated stream): it ends any provisional draft.
+   * accepted publication (a held turn's release, an ungated stream): it ends any provisional draft. An answer cut at the
+   * output limit goes on in the next model call, so a draft can span several: `call` says which one the text is from.
    */
-  noteDelta(accumulatedLength: number, provisional: boolean, painted: boolean): void;
+  noteDelta(accumulatedLength: number, provisional: boolean, painted: boolean, call?: number): void;
   /** A run or turn boundary: nothing painted before it can be withdrawn by a later retraction. */
   reset(): void;
   /**
    * The runtime retracted its latest draft. Returns the cut, or `undefined` when nothing of a provisional draft is
-   * left to withdraw (the draft was held and never published, the run failed, or it was already settled).
+   * left to withdraw (the draft was held and never published, the run failed, or it was already settled). `call` keeps
+   * the text of the model calls before it; without one the whole draft goes.
    */
-  withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number): ProvisionalStreamWithdrawal | undefined;
+  withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number, call: number | undefined): ProvisionalStreamWithdrawal | undefined;
   /**
    * Record a retraction AFTER {@link withdraw} cut the accumulator to `accumulatedLength`. Only the verifier's
    * `verification_not_passed` discard matters here: it is the one the runtime follows with a delivered answer when
@@ -83,35 +101,33 @@ export interface ProvisionalStreamDraft {
 }
 
 export function createProvisionalStreamDraft(): ProvisionalStreamDraft {
-  let start: number | undefined;
-  let painted = false;
+  let parts: { readonly call: number | undefined; readonly start: number; painted: boolean }[] = [];
   let discardedAt: number | undefined;
   return {
-    noteDelta(accumulatedLength, provisional, deltaPainted) {
+    noteDelta(accumulatedLength, provisional, deltaPainted, call) {
       if (!provisional) {
-        start = undefined;
-        painted = false;
+        parts = [];
         return;
       }
-      if (start === undefined) {
-        start = Math.max(0, accumulatedLength);
-        painted = false;
+      let part = parts.at(-1);
+      if (part === undefined || part.call !== call) {
+        part = { call, start: Math.max(0, accumulatedLength), painted: false };
+        parts.push(part);
       }
-      if (deltaPainted) painted = true;
+      if (deltaPainted) part.painted = true;
     },
     reset() {
-      start = undefined;
-      painted = false;
+      parts = [];
       discardedAt = undefined;
     },
-    withdraw(reason, accumulatedLength, settledLength) {
-      const draftStart = start;
-      const draftPainted = painted;
-      start = undefined;
-      painted = false;
-      if (draftStart === undefined || reason === RUN_FAILED_RETRACTION_REASON) return undefined;
-      const keepLength = Math.min(accumulatedLength, Math.max(draftStart, settledLength, 0));
-      return { keepLength, painted: draftPainted };
+    withdraw(reason, accumulatedLength, settledLength, call) {
+      const from = call === undefined ? 0 : parts.findIndex((part) => part.call === undefined || part.call >= call);
+      const withdrawn = from < 0 ? [] : parts.splice(from);
+      if (reason === RUN_FAILED_RETRACTION_REASON) parts = [];
+      const first = withdrawn[0];
+      if (first === undefined || reason === RUN_FAILED_RETRACTION_REASON) return undefined;
+      const keepLength = Math.min(accumulatedLength, Math.max(first.start, settledLength, 0));
+      return { keepLength, painted: withdrawn.some((part) => part.painted) };
     },
     noteRetraction(reason, accumulatedLength) {
       if (reason !== VERIFICATION_NOT_PASSED_RETRACTION_REASON) return;
@@ -126,7 +142,8 @@ export function createProvisionalStreamDraft(): ProvisionalStreamDraft {
 
 /**
  * The live answer text of the current model call, provisional or not, which the runtime may replace once when it
- * resends that call after a mid-answer stream cut ({@link STREAM_CUT_AFTER_OUTPUT_REASON}). The draft is anchored to
+ * resends that call after a mid-answer stream cut ({@link STREAM_CUT_AFTER_OUTPUT_REASON}), or the provider withdraws
+ * because the reply missed its format ({@link SCHEMA_FAILURE_REASON}). The draft is anchored to
  * one model call: text of an earlier call of the run (narration before a tool card) is never part of it.
  */
 export interface ReplaceableStreamDraft {
@@ -160,7 +177,7 @@ export function createReplaceableStreamDraft(): ReplaceableStreamDraft {
       painted = false;
     },
     withdraw(reason, accumulatedLength, settledLength) {
-      if (reason !== STREAM_CUT_AFTER_OUTPUT_REASON || start === undefined) return undefined;
+      if ((reason !== STREAM_CUT_AFTER_OUTPUT_REASON && reason !== SCHEMA_FAILURE_REASON) || start === undefined) return undefined;
       const keepLength = Math.min(accumulatedLength, Math.max(start, settledLength, 0));
       const withdrawal = { keepLength, painted };
       start = undefined;

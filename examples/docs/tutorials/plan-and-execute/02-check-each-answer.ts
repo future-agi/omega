@@ -44,7 +44,7 @@ export function logRelease(event: TreeEvent) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveOnce(provider),

@@ -21,7 +21,7 @@ import {
   type StructuredResponsesOptions
 } from "./models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
-import { declareRequestServiceTier, modelRequestServiceTier } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
+import { declareRequestServiceTier, modelRequestServiceTier, readRequestReasoning } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
 import type {
   JsonObject,
   Modality,
@@ -68,13 +68,13 @@ export function isResponsesPreferredModel(model: string): boolean {
  * a clean endpoint URL (handles trailing slashes or callers that already appended an endpoint path).
  */
 export function normalizeOpenAIBaseUrl(baseUrl: string): string {
-  let normalized = baseUrl.trim().replace(/\/+$/u, "");
+  let normalized = withoutTrailingSlashes(baseUrl.trim());
   if (normalized.endsWith("/chat/completions")) {
     normalized = normalized.slice(0, -"/chat/completions".length);
   } else if (normalized.endsWith("/responses")) {
     normalized = normalized.slice(0, -"/responses".length);
   }
-  return normalized.replace(/\/+$/u, "");
+  return withoutTrailingSlashes(normalized);
 }
 
 /** Derive `<baseUrl>/responses` cleanly from any OpenAI-compatible base URL. */
@@ -88,9 +88,9 @@ export function deriveResponsesEndpointUrl(baseUrl: string): string {
  */
 export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): string {
   const trimmed = sessionOrTrajectoryId.trim();
-  const sanitized = trimmed
-    .replace(/[^A-Za-z0-9._:-]+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
+  const sanitized = withoutEdgeRuns(
+    trimmed.replace(/[^A-Za-z0-9._:-]+/gu, "-"),
+    "-");
   const core = sanitized.length > 0 ? sanitized : "default";
   if (core.startsWith(DEFAULT_STICKY_CACHE_KEY_PREFIX)) {
     return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);
@@ -187,11 +187,13 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   private readonly responsesProvider: StructuredResponsesProvider;
   private readonly chatProvider: ChatCompletionsCompatibleProvider;
   private readonly preferResponses: boolean;
+  private readonly ownEffort: boolean;
   private fellBackToChat = false;
 
   constructor(options: OpenAIAdaptiveProviderOptions) {
     this.id = options.id;
     this.requestModel = options.model;
+    this.ownEffort = Boolean(options.reasoningEffort);
     this.normalizedBaseUrl = normalizeOpenAIBaseUrl(options.baseUrl);
     this.apiMode = options.apiMode ?? resolveOpenAIApiMode(options.env);
     this.preferResponses =
@@ -304,6 +306,15 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     return this.activeTransport === "responses" ? this.responsesProvider : this.chatProvider;
   }
 
+  /**
+   * `request` for Chat Completions. OpenAI takes tools for GPT-6 Luna there only with reasoning off, so a request that names
+   * no effort says so: developers.openai.com/api/docs/models/gpt-6-luna.
+   */
+  private forChat(request: ModelRequest): ModelRequest {
+    if (!/(?:^|[/:])gpt-6-luna\b/iu.test(this.requestModel) || (request.tools?.length ?? 0) === 0) return request;
+    return readRequestReasoning(request).reasoningEffort || this.ownEffort ? request : { ...request, reasoningEffort: "none" };
+  }
+
   private withStickyPromptCache(request: ModelRequest): ModelRequest {
     const existingCache = Object.hasOwn(request, "promptCache") ? ownField(request, "promptCache") : undefined;
     const existingKey =
@@ -331,14 +342,14 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<ModelResponse> {
     const tagged = this.withStickyPromptCache(request);
     if (this.activeTransport === "chat") {
-      return this.chatProvider.generate(tagged);
+      return this.chatProvider.generate(this.forChat(tagged));
     }
     try {
       return await this.responsesProvider.generate(tagged);
     } catch (error) {
       if (this.apiMode === "auto" && isResponsesEndpointUnsupportedError(error)) {
         this.fellBackToChat = true;
-        return this.chatProvider.generate(tagged);
+        return this.chatProvider.generate(this.forChat(tagged));
       }
       throw error;
     }
@@ -347,7 +358,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const tagged = this.withStickyPromptCache(request);
     if (this.activeTransport === "chat") {
-      yield* this.chatProvider.stream(tagged);
+      yield* this.chatProvider.stream(this.forChat(tagged));
       return;
     }
     let yieldedAny = false;
@@ -359,7 +370,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     } catch (error) {
       if (!yieldedAny && this.apiMode === "auto" && isResponsesEndpointUnsupportedError(error)) {
         this.fellBackToChat = true;
-        yield* this.chatProvider.stream(tagged);
+        yield* this.chatProvider.stream(this.forChat(tagged));
         return;
       }
       throw error;
@@ -372,3 +383,6 @@ export function createOpenAIAdaptiveProvider(
 ): OpenAIResponsesAdaptiveProvider {
   return new OpenAIResponsesAdaptiveProvider(options);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers: census rows cite them.
+import { withoutEdgeRuns, withoutTrailingSlashes } from "./path-segment.js";

@@ -23,7 +23,7 @@ export const hideStaffNotes: RuntimeMiddleware = {
 };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id, { guardrails: GUARDRAILS }), PAYOUT_QUESTION, {
     providers: [provider],

@@ -32,6 +32,13 @@ describe("resolveWorkspaceTuiControllerSelection", () => {
     expect(resolveWorkspaceTuiControllerSelection(["--tui"], {})).toBeUndefined();
   });
 
+  it("refuses a remote workspace before selecting it in local-only mode", () => {
+    expect(() => resolveWorkspaceTuiControllerSelection(
+      ["--workspace-server", "http://203.0.113.7:18765"],
+      { OMEGA_LOCAL_ONLY: "1" },
+    )).toThrow(/OMEGA_LOCAL_ONLY/);
+  });
+
   it("accepts explicit server/auth/agent args for opt-in remote workspace TUI mode", () => {
     const selection = resolveWorkspaceTuiControllerSelection(
       [
@@ -1866,7 +1873,7 @@ describe("workspace approval relay", () => {
   });
 });
 
-// Lead ruling 266: the HUD prints the name typed beside the model id (`fable-5-1 (from fable)`), so a relayed status
+// Lead ruling 266: the HUD prints the name typed beside the model id (`fable-5-2 (from fable)`), so a relayed status
 // cleans both strings of `requestedModel` as it cleans `model`.
 describe("workspace status relay", () => {
   it("cleans requestedModel's name and id before the HUD prints them", () => {
@@ -1874,7 +1881,7 @@ describe("workspace status relay", () => {
     emitWorkspaceTuiEventToHandlers(
       {
         type: "status",
-        status: { model: `claude-fable-5-1${ESC}[2J`, requestedModel: { name: `fable${ESC}]0;title${BEL}${BIDI_OVERRIDE}`, model: `claude-fable-5-1${C1_CSI}31m` } }
+        status: { model: `claude-fable-5-2${ESC}[2J`, requestedModel: { name: `fable${ESC}]0;title${BEL}${BIDI_OVERRIDE}`, model: `claude-fable-5-2${C1_CSI}31m` } }
       },
       { onStatus: (status: Partial<TuiStatus>) => { seen.push(status); } } as unknown as TuiEventHandlers
     );

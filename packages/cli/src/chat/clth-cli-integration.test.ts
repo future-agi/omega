@@ -330,6 +330,42 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
     }
   });
 
+  it("keeps a password in the fusion address out of the failure it reports and records", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-address-"));
+    try {
+      for (const userinfo of ["user:hidden-word", "user:at@hidden-word", "user:slash/hidden-word", "user:hash#hidden-word", "user:comma,hidden-word", ":hidden-word", "hidden-word"]) {
+        const trace = new InMemoryTraceSink();
+        // No stand-in fetch: Node's own refuses such an address before it sends anything, and quotes it.
+        const result = await executeClthFusionPhase2({
+          oneShot: true,
+          env: {
+            OMEGA_FUSION_MODEL: "claude-fable-5-2",
+            OMEGA_FUSION_MODE: "skeptic",
+            OMEGA_FUSION_BASE_URL: `http://${userinfo}@127.0.0.1:9/v1/`
+          } as NodeJS.ProcessEnv,
+          sessionId: "sess-cli-fusion-address",
+          workspaceRoot: dir,
+          originalTask: "Task.",
+          primaryProviderId: "gateway",
+          agentSpec: { id: "omega-chat", name: "Omega Chat", instructions: "Solve.", model: "gateway" },
+          tools: [],
+          sandboxFactory: () => new LocalSandbox({ mode: "local", root: dir }),
+          fullAccess: true,
+          phase1Content: "Done.",
+          phase1ElapsedMs: 5_000,
+          trace
+        });
+        expect(result?.telemetry.fusionSucceeded).toBe(false);
+        expect(result?.telemetry.fusionError, userinfo).toContain("[redacted]");
+        expect(result?.telemetry.fusionError, userinfo).not.toContain("hidden-word");
+        expect(trace.events.map((event) => event.kind)).toEqual(expect.arrayContaining(["model.stream.failed", "clth.fusion.completed"]));
+        expect(JSON.stringify(trace.events), userinfo).not.toContain("hidden-word");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("sends the main key to a fusion model at the same service, and names OMEGA_FUSION_API_KEY when another service refuses", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-key-"));
     try {

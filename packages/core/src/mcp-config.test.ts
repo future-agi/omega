@@ -75,6 +75,14 @@ describe("loadOmegaMcpServers", () => {
     await writeFile(path.join(dir, "config.json"), "{ not json", "utf8");
     await expect(loadOmegaMcpServers({ env: { OMEGA_HOME: dir } })).rejects.toThrow(/is not valid JSON/);
   });
+
+  it("reads a config.json that Windows PowerShell saved, with a byte order mark or as UTF-16", async () => {
+    const text = `\uFEFF${JSON.stringify({ mcpServers: [{ name: "mine", command: "node" }] })}`;
+    for (const bytes of [Buffer.from(text), Buffer.from(text, "utf16le"), Buffer.from(text, "utf16le").swap16()]) {
+      await writeFile(path.join(dir, "config.json"), bytes);
+      expect(await loadOmegaMcpServers({ env: { OMEGA_HOME: dir } })).toEqual([{ name: "mine", command: "node" }]);
+    }
+  });
 });
 
 describe("connectOmegaMcpServers", () => {

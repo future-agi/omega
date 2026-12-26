@@ -20,7 +20,7 @@ export async function main() {
   const helper = {
     name: "Notes helper",
     instructions: "Use notes.search to find notes.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const result = await runAgent({ ...helper, tools: [searchNotes] }, "Find my Q3 notes.");
 

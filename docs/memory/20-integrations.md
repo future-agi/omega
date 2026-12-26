@@ -344,7 +344,7 @@ export function createMemoryBridge(store: MemoryStore) {
     let payload: unknown;
     try {
       let raw = "";
-      for await (const chunk of req) raw += chunk;
+      for await (const chunk of req.setEncoding("utf8")) raw += chunk;
       payload = await route(req.method ?? "GET", new URL(req.url ?? "/", "http://bridge"), identify(req), raw ? JSON.parse(raw) : {});
     } catch (error) {
       status = error instanceof HttpError ? error.status : 500;

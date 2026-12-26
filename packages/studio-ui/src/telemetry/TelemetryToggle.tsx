@@ -5,6 +5,9 @@ import { studioTelemetry, type StudioUiTelemetryClient, type StudioUiTelemetrySt
 function envOverrideNote(source: string): string | undefined {
   if (source === "env:OMEGA_TELEMETRY") return "Disabled by OMEGA_TELEMETRY environment variable.";
   if (source === "env:DO_NOT_TRACK") return "Disabled by DO_NOT_TRACK environment variable.";
+  if (source === "env:OMEGA_OFFLINE") return "Disabled by OMEGA_OFFLINE environment variable.";
+  if (source === "managed") return "Disabled by your organization's managed settings.";
+  if (source === "host") return "Off because the telemetry host set in OMEGA_POSTHOG_HOST or in managed settings cannot be used.";
   if (source === "env:CI") return "Disabled automatically in CI environments.";
   if (source === "env:test") return "Disabled automatically in test environments.";
   if (source === "browser:DNT") return "Disabled by your browser Do Not Track setting.";
@@ -46,6 +49,7 @@ export function TelemetryToggle({ client = studioTelemetry }: TelemetryTogglePro
     try {
       const updated = await client.setEnabled(nextWanted);
       setStatus(updated);
+      if (nextWanted && !updated.userEnabled) setProblem("Still off: a settings file of yours or of this project turns it off, or cannot be read.");
       if (updated.enabled && updated.configured) {
         client.capture("studio_feature_used", { feature: "telemetry_toggle", action: nextWanted ? "enable" : "disable" });
       }

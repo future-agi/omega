@@ -103,6 +103,9 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
     ["bash -c 'rm notes.txt'", "rm"],
     ["sh -c \"echo hi; rm notes.txt\"", "rm"],
     ["bash <<'EOF'\nrm notes.txt\nEOF", "rm"],
+    ["cat <<E$x\nE$x\nrm notes.txt\nE", "rm"],
+    ["cat <<${x}E\n$(rm notes.txt)\n${x}E", "rm"],
+    ["cat <<E$(a b)\nE$(a b)\nrm notes.txt", "rm"],
     ["bash <<< 'rm notes.txt'", "rm"],
     ["eval 'rm notes.txt'", "rm"],
     ["eval \"r\"\"m notes.txt\"", "rm"],
@@ -118,6 +121,31 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
   it.each(cases)("%s → denied %s", async (text, program) => {
     const inspection = await line(text);
     expect(inspection.refusal, text).toContain(`Sandbox command is denied by policy: ${program}`);
+  });
+
+  it.each([
+    [`trap "" TERM; sleep 1`, 0],
+    ["trap '' TERM INT; sleep 1", 0],
+    [`(trap "" HUP; exec sleep 1) & sleep 2`, 0],
+    [`trap -- "" HUP; sleep 1`, 1],
+    ["trap 'echo bye' EXIT; sleep 1", 1],
+    [`trap "$HANDLER" EXIT; sleep 1`, 1]
+  ])("%s: only a trap that runs something later is reported", async (text, reports) => {
+    const inspection = await line(text);
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.filter(({ detail }) => detail === "trap runs a command line later")).toHaveLength(reports);
+  });
+
+  it.each([`trap $'\\0;. ./s.sh' EXIT`, `H=$'\\0;. ./s.sh'; trap "$H" EXIT`, `echo $'\\u002e'`])("dash -c %s: is not vouched for, since not every sh reads the code as Bash 5 does", async (text) => {
+    const { unresolved } = await sandbox.inspectCommand({ command: "dash", args: ["-c", text] });
+    expect(unresolved.map(({ detail }) => detail)).toContain("a code in a $'…' string, which not every sh reads as Bash does");
+    const inBash = (await line(text)).unresolved.map(({ detail }) => detail);
+    expect(inBash.some((detail) => detail.startsWith("a code in"))).toBe(false);
+    expect(inBash.includes("trap runs a command line later")).toBe(text.includes("trap"));
+  });
+
+  it.each([`trap "" TERM; ls`, "grep 'end$' notes.txt", `grep "it's $" notes.txt`])("sh -c %s: is read the same by every sh", async (text) => {
+    expect((await sandbox.inspectCommand({ command: "sh", args: ["-c", text] })).unresolved).toEqual([]);
   });
 
   it("names find -delete as the rm it is", async () => {

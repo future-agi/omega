@@ -649,7 +649,7 @@ function pick(value: unknown, keys: readonly string[], capped: readonly string[]
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") out[key] = capped.includes(key) ? v.slice(0, MAX_TEXT) : v;
+    if (typeof v === "string") out[key] = capped.includes(key) ? textStart(v, MAX_TEXT) : v;
     else if (typeof v === "number" || typeof v === "boolean") out[key] = v;
   }
   return out;
@@ -703,3 +703,4 @@ function withoutId(record: JsonObject): JsonObject {
   const { recipientId: _ignored, ...rest } = record;
   return rest;
 }
+import { textStart } from "../society-text-cut.js";

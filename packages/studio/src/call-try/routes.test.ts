@@ -32,6 +32,8 @@ const TOKEN = "studio_unit_test_token_call_try_setting_000";
 const fetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, withStudioToken(TOKEN, init));
 const document = { components: { schemas: STUDIO_COMPONENT_SCHEMAS } };
 const ALT = "alt-writer-model";
+/** A listed model whose answers say OpenAI served them on its priority tier. */
+const LISTED = "openai:gpt-5.4";
 const usage = (input: number, output: number) => ({ inputTokens: input, outputTokens: output, totalTokens: input + output });
 const hasToolResult = (request: ModelRequest) => request.messages.some((message) => message.role === "tool");
 
@@ -45,7 +47,7 @@ function scripted(id: string) {
       const system = request.messages.find((message) => message.role === "system")?.content;
       sent.push({ agent: request.agent.id, model: id, temperature: request.temperature, tools: request.tools.map((tool) => tool.name), system: typeof system === "string" ? system : "" });
       const agent = request.agent.id;
-      if (agent === "writer") return { content: `Refunds rose (written on ${id}).`, usage: usage(300, 40) };
+      if (agent === "writer") return { content: `Refunds rose (written on ${id}).`, usage: usage(300, 40), ...(id === LISTED ? { raw: { service_tier: "priority" } } : {}) };
       const name = agent === "numbers-researcher" ? "acme_numbers" : "acme_docs";
       if (hasToolResult(request) || request.tools.length === 0) return { content: `${agent} found three facts.`, usage: usage(220, 30) };
       return { content: "", usage: usage(120, 12), toolCalls: [{ id: `${name}-${sent.length}`, name, arguments: name === "acme_numbers" ? { metrics: [] } : { topics: ["refunds"] } }] };
@@ -59,7 +61,7 @@ let dir: string;
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "omega-studio-call-try-"));
-  const app = createOmega({ providers: [scripted(HOUSE_MODEL), scripted(ALT)], tools: [acmeNumbers, acmeDocs], trace: new InMemoryTraceSink() });
+  const app = createOmega({ providers: [scripted(HOUSE_MODEL), scripted(ALT), scripted(LISTED)], tools: [acmeNumbers, acmeDocs], trace: new InMemoryTraceSink() });
   const body = loadWorkflowEntry(team, { module: { app }, where: "./entries/research-team.ts#team" });
   const project: StudioProject = {
     name: "call-try-unit", root: process.cwd(), source: "manifest", secretValues: [],
@@ -123,6 +125,14 @@ describe("Try this call on a turn that ran with a setting (the writer on another
     expect(start.body.setting).toEqual({
       preset: { id: presetId, name: "Alt writer", version: 1 }, config: { nodes: { writer: { model: ALT, temperature: 0.9 } } }, rebuilt: false
     });
+  });
+
+  it("prices the try at the rates of the tier that served it", async () => {
+    const tried = await call<StudioCallTryResult>("POST", tryPath(run.id, writer.call.callId), { model: LISTED });
+    expect(tried.status).toBe(200);
+    // gpt-5.4 on the priority tier: $5 in and $30 out, twice its list price.
+    expect(tried.body).toMatchObject({ price: { inputPerMillionUsd: 5, outputPerMillionUsd: 30 }, costUsd: expect.closeTo((300 * 5 + 40 * 30) / 1e6, 12) });
+    expect(validateStudioJsonSchema({ $ref: "#/components/schemas/StudioCallTryResult" }, tried.body, document)).toEqual([]);
   });
 
   it("as recorded, sends the call on the turn's model at the turn's temperature, and nothing is changed", async () => {

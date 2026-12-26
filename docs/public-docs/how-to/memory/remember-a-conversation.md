@@ -51,7 +51,7 @@ export function tripAssistant(model) {
 }
 ```
 
-In your app, set `model` to a model id such as `openai:gpt-4o-mini` and leave out `providers`: `runAgent` builds the vendor's provider. The recipe passes a scripted stand-in that needs no key.
+In your app, set `model` to a model id such as `openai:gpt-6-luna` and leave out `providers`: `runAgent` builds the vendor's provider. The recipe passes a scripted stand-in that needs no key.
 
 ### Run each turn against the same store
 
@@ -97,7 +97,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:242-254`, `packages/core/src/contexts.ts:331-336`). The two automatic writes are `packages/core/src/runtime.ts:9793-9842`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2991-2995`).
+Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:242-254`, `packages/core/src/contexts.ts:331-336`). The two automatic writes are `packages/core/src/runtime.ts:9856-9905`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -165,7 +165,7 @@ export async function clearConversation(store: MemoryStore, sessionId: string) {
 
 <details><summary>Source</summary>
 
-A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2763`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:215-218`, `packages/core/src/contexts.ts:331-332`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4203-4207`, `packages/memory/src/stores/memory.ts:4584-4590`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:5078-5085`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13239-13249`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2423`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2996-3002`).
+A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2763`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:215-218`, `packages/core/src/contexts.ts:331-332`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:3247-3251`, `packages/memory/src/stores/memory.ts:3624-3630`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4118-4125`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:12279-12289`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2402`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2996-3002`).
 
 </details>
 
@@ -181,7 +181,7 @@ A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2763`)
 
 <details><summary>Source</summary>
 
-A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13161-13172`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13208-13218`).
+A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:12020-12023`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:12248-12258`).
 
 </details>
 

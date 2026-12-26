@@ -39,7 +39,7 @@ test("untested-code: key-gated runs in every style writers use are commands (one
   const forms = [
     ["text", ['OPENAI_API_KEY="<your key>" node examples/docs/how-to/retry.ts']],
     ["text", ["OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 ANTHROPIC_API_KEY=... \\", "  node --import tsx examples/docs/how-to/retry.ts"]],
-    ["text", ["Not run by CI. From the root of your checkout:", "OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/docs/how-to/retry.ts"]],
+    ["text", ["Not run by CI. From the root of your checkout:", "OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/docs/how-to/retry.ts"]],
     ['text title="Not run by CI: it reads your file system"', ["realpath shared/notes.txt"]],
     ["text", ["export OPENAI_API_KEY", "node examples/docs/how-to/retry.ts"]],
     ["text", ["*/15 * * * * cd /srv/digest && flock -n .tick.lock node tick.js >> tick.log 2>&1"]],

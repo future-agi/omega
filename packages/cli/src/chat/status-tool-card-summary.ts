@@ -42,9 +42,35 @@ function statusToolSummaryLines(name: string, content: JsonObject): readonly str
       return safetyStatusLines(content);
     case ORCHESTRATION_OUTCOME_TOOL_NAME:
       return orchestrationScriptOutcomeLines(name, content);
+    case "forget":
+      return forgetCardLines(content);
     default:
       return [];
   }
+}
+
+/** The card of the chat's `forget` tool: what was erased, in the memory's own words, or that nothing was. */
+export function forgetCardLines(content: JsonObject): readonly string[] {
+  const count = numberField(content, "forgotten");
+  if (count === undefined) return [];
+  const quoted = (value: unknown): string => `“${truncateText(oneLine(String(value)), 160)}”`;
+  const list = (field: string): JsonObject[] => (Array.isArray(content[field]) ? content[field] : []).filter(isJsonObject);
+  const unverified = new Set(list("proof").flatMap((item, index) => (item["verified"] === false ? [index] : [])));
+  const erased = Array.isArray(content["erased"]) ? content["erased"] : [], failed = list("failed"), left = list("stillStored").length, more = numberField(content, "moreStored") ?? 0;
+  return [
+    ...(erased.length > 0 ? erased.map((text, index) => `${unverified.has(index) ? "erased, not confirmed" : "erased for good"}: ${quoted(text)}`)
+      : count > 0 ? [`erased for good: ${count} ${count === 1 ? "memory" : "memories"}`]
+        : content["reason"] === "which_memory" ? ["nothing erased: it is not clear which memory is meant"]
+          : failed.length === 0 ? [`nothing erased: ${content["ok"] === false ? "memory could not be read" : "no memory matches"}`] : []),
+    ...failed.map((item) => `not erased: ${truncateText(oneLine(stringField(item, "reason") ?? "the delete failed"), 160)}`),
+    ...(left > 0 ? [more > 0 ? `still stored: ${left} and ${more} more memories say the same` : `still stored: ${left} other ${left === 1 ? "memory says" : "memories say"} the same`] : [])
+  ];
+}
+
+/** The one line of the collapsed card: the first line of the full card, or the counts when only a part was erased. */
+export function forgetCardSummary(content: JsonObject): string | undefined {
+  const count = numberField(content, "forgotten") ?? 0, failed = Array.isArray(content["failed"]) ? content["failed"].length : 0;
+  return count > 0 && failed > 0 ? `${count} erased for good, ${failed} not erased` : forgetCardLines(content)[0];
 }
 
 function societyStatusLines(content: JsonObject): readonly string[] {

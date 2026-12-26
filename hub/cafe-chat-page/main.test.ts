@@ -1,8 +1,10 @@
 // The keyless test `omega hub check` runs: the page is served, each question reaches the right tool,
 // and bad requests get a clear status.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { messageToText } from "@omega/core";
 import { scriptedModel } from "@omega/core/testing";
 import { demo, exitCodeFor } from "./main.ts";
 import { createCafeServer } from "./server.ts";
@@ -38,4 +40,30 @@ test("a failed model turn comes back as its error, and the run exits non-zero", 
   assert.match(answers[0]?.error ?? "", /vendor said 429: slow down/);
   assert.equal(exitCodeFor(answers), 1);
   assert.equal(exitCodeFor((await demo()).answers), 0);
+});
+
+/** POST a body one byte at a time, so each character of more than one byte arrives in pieces. */
+function postInBytes(url: string, body: unknown, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const sending = request(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (piece) => (text += piece)).on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+    }).on("error", reject);
+    for (const byte of Buffer.from(JSON.stringify(body))) sending.write(Buffer.of(byte));
+    sending.end();
+  });
+}
+
+test("a question that arrives in pieces keeps every character", async () => {
+  const echo = () => scriptedModel({ id: "echo-cafe", turns: [({ messages }) => ({ content: messageToText(messages.at(-1)) })] });
+  const server = createCafeServer(echo as never);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const message = "Café, 咖啡, कॉफ़ी ☕️?";
+    const { status, text } = await postInBytes(`http://127.0.0.1:${(server.address() as AddressInfo).port}/chat`, { message });
+    assert.equal(status, 200);
+    assert.equal((JSON.parse(text) as { reply: string }).reply, message);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

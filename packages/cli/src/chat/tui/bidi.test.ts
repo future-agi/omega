@@ -44,6 +44,16 @@ describe("terminal bidi layout", () => {
     vi.unstubAllEnvs();
   });
 
+  // The chat calls this for each piece of text in each frame.
+  it("does not take text apart unless reordering is switched on", () => {
+    vi.stubEnv("OMEGA_TUI_BIDI", undefined);
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    expect(bidiVisualText("Review the change\nnow")).toBe("Review the change\nnow");
+    expect(segment).not.toHaveBeenCalled();
+    segment.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
   it("crosses a newline at a line's edge in both directions", () => {
     for (const value of [undefined, "on"]) {
       vi.stubEnv("OMEGA_TUI_BIDI", value);

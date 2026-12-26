@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { before } from "node:test";
@@ -11,12 +11,31 @@ const skip = existsSync(path.join(REPO, "packages/cli/dist/index.js")) ? false :
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 let run;
 let outDir;
+let tempEntries;
 
 before(async () => {
   if (skip) return;
   const { extract } = await import("./extract.mjs");
   outDir = mkdtempSync(path.join(os.tmpdir(), "ref-cli-test-"));
-  run = await extract({ repoRoot: REPO, out: outDir, commit: COMMIT });
+  // The run gets a temporary folder of its own that already holds the scratch folder of another run.
+  const temp = mkdtempSync(path.join(os.tmpdir(), "ref-cli-temp-"));
+  const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+  mkdirSync(path.join(temp, "omega-reference-cli", "in-use"), { recursive: true });
+  Object.assign(process.env, { TMPDIR: temp, TEMP: temp, TMP: temp });
+  try {
+    run = await extract({ repoRoot: REPO, out: outDir, commit: COMMIT });
+    tempEntries = readdirSync(temp, { recursive: true }).map(String).sort();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a run leaves the scratch folder of another run alone and removes its own", { skip }, () => {
+  assert.deepEqual(tempEntries, ["omega-reference-cli", path.join("omega-reference-cli", "in-use")]);
 });
 
 // The reference documents the families `omega help --all` lists; the ones it leaves out are internal and get
@@ -75,7 +94,7 @@ function flatten(list) {
   return list.flatMap((c) => [c, ...flatten(c.subcommands ?? [])]);
 }
 
-test("EE and experimental badges equal the data files; omega web carries its 17 routes", { skip }, () => {
+test("EE and experimental badges equal the data files; omega web carries its 16 routes", { skip }, () => {
   const ee = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-ee-families.json"), "utf8"));
   const exp = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-experimental-families.json"), "utf8"));
   const omega = run.shards.find((s) => s.package.slug === "omega");
@@ -89,7 +108,7 @@ test("EE and experimental badges equal the data files; omega web carries its 17 
   const eeSubs = Object.entries(ee.subcommands).filter(([name]) => published(name));
   assert.ok(eeSubs.length > 0, "a public family with hosted-only subcommands");
   for (const [name, subs] of eeSubs) for (const sub of Object.keys(subs)) assert.ok(sym(name).doc.markdown.includes(`omega ${name} ${sub}`), `${name} ${sub}`);
-  assert.equal(sym("web").cli.localEndpoints.length, 17);
+  assert.equal(sym("web").cli.localEndpoints.length, 16);
   assert.equal(sym("mcp").cli.subcommands.find((s) => s.path === "omega mcp serve").flags.some((f) => f.name === "--http"), true);
 });
 

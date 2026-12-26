@@ -7,6 +7,7 @@
 // it shows comes and goes there without moving anything, wherever the reader is.
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@omega/studio-protocol/client";
 import { useMediaQuery } from "../app/hooks.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -24,8 +25,7 @@ import { useAgentLastInput } from "../input/useAgentLastInput.js";
 import { composerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "../chat/viewer-words.js";
 import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
-import type { GraphRoute } from "../router/routes.js";
-import { routeHash } from "../router/routes.js";
+import { routeHash, STEP_TABS, type GraphRoute } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
 import { awaitsBridgeAnswer, isRunExecuting } from "../run/status.js";
 import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
@@ -35,7 +35,7 @@ import { conversationLine } from "./run-line.js";
 import { activeDecision, isOpenDecision, storyPrimary } from "./primary.js";
 import { LEVEL_WORD, nextLevel, useReadingLevel } from "./reading-level.js";
 import { NewStepsPill } from "./NewStepsPill.js";
-import { nodeTitle, stepCount, turnRows, whyStep } from "./step-rows.js";
+import { nodeTitle, stepCount, stepsSoFar, turnRows, whyStep } from "./step-rows.js";
 import { selectedRowKey } from "./StepsGroup.js";
 import { findVersion, storyPlan, type StoryPlan, type Turn } from "./turn-model.js";
 import { repeatedTurns } from "./repeated-turns.js";
@@ -327,15 +327,18 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // Keys of the story: d (reading level), / (composer), w (Why? on the last answer). Never while typing.
   const scroller = useRef<HTMLDivElement>(null);
-  const lastRef = useRef({ last, lastRecord, onWhy: props.onWhy });
-  lastRef.current = { last, lastRecord, onWhy: props.onWhy };
+  const stateShown = route.nodeId === undefined && route.tab !== undefined && STEP_TABS.has(route.tab);
+  const lastRef = useRef({ last, lastRecord, onWhy: props.onWhy, stateShown });
+  lastRef.current = { last, lastRecord, onWhy: props.onWhy, stateShown };
   const graphRef = useRef(graph);
   graphRef.current = graph;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !keysReach()) return;
       const target = event.target as HTMLElement | null;
       if (target !== null && target.closest("input, textarea, select, [contenteditable=true], [role=dialog]") !== null) return;
+      // With State and Diff open, d is theirs (state/PanelTabs.tsx).
+      if (event.key === "d" && lastRef.current.stateShown) return;
       if (event.key === "d") { event.preventDefault(); setLevel(nextLevel(level)); }
       else if (event.key === "/") { event.preventDefault(); scroller.current?.parentElement?.querySelector<HTMLElement>(".composer textarea, .composer input")?.focus(); }
       else if (event.key === "w") {
@@ -382,22 +385,27 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   }, [stepper]);
 
   // Follow new content while the reader is at the story's end (useStoryFollow): only their own scroll stops it, and the
-  // pill above the composer then counts the steps that arrived below since (a running turn's).
-  const steps = plan.shown.reduce((sum, { version }) => {
-    const record = conversation.runs.get(version.runId);
-    return record === undefined ? sum : sum + stepCount(turnRows(record, graph));
-  }, 0);
+  // pill above the composer then counts the steps that arrived below since (a running turn's). A step the newest turn is
+  // paused before is drawn already, but has not run: it is counted apart.
+  let steps = 0, held = 0;
+  for (const { version } of plan.shown) {
+    const record = conversation.runs.get(version.runId), rows = record === undefined ? [] : turnRows(record, graph);
+    held = stepCount(rows) - stepsSoFar(rows);
+    steps += stepCount(rows);
+  }
+  steps -= held;
   const shownKey = plan.shown.map(({ version }) => version.runId).join("|");
-  const { onScroll, follow, newSteps, following, holdAt } = useStoryFollow(scroller, steps, shownKey, plan.shown.length, anyRunning);
+  const { onScroll, follow, newSteps, waiting, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
   // The turn picked (the route's run) is shown, and marked (TurnView); the newest one by following the end again.
   const picked = route.runId !== undefined && plan.shown.some(({ version }) => version.runId === route.runId) ? route.runId : undefined;
   useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow);
   // Back to following from the pill: a decision that waits there takes focus then, so `a` and `r` work on what is seen.
+  // The pill that says it waits is asked for that card, so it takes focus from a message being written too (its text stays).
   const followFromPill = () => {
     follow();
     const box = scroller.current;
     const active = document.activeElement;
-    if (box !== null && (active === null || active === document.body || !active.closest("input, textarea, select, [contenteditable=true]"))) {
+    if (box !== null && (waiting || active === null || active === document.body || !active.closest("input, textarea, select, [contenteditable=true]"))) {
       waitingCard(box)?.focus({ preventScroll: true });
     }
   };
@@ -541,7 +549,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             coming or going it moves nothing, for a reader at the end or one scrolled up (§6.4 "Reloading"). */}
         <div className="story-end" data-testid="story-end" role="status" aria-live="polite"><ReloadLine /></div>
       </div>
-      {!replacing && <NewStepsPill count={newSteps} onFollow={followFromPill} />}
+      {!replacing && <NewStepsPill count={newSteps} waiting={waiting} onFollow={followFromPill} />}
       {/* The composer is absent when the agent cannot run here (calm rule 5), and its place says why: never a silent gap. */}
       {!canRun && props.agentReading !== true && (loadProblem !== undefined || plan.shown.length > 0) && (
         <CannotRunBar load={loadProblem} reason={props.cannotRunReason} hadTurns={plan.shown.length > 0}
@@ -549,7 +557,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       )}
       {threadId !== undefined && <StopAllTurns threadId={threadId} executing={executing} onStopped={props.onRunChanged} />}
       {canRun && (
-        <Composer entryId={entryId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
+        <Composer entryId={entryId} thread={threadId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
           secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}

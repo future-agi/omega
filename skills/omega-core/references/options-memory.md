@@ -4,6 +4,12 @@
 
 Every public option type of `@future-agi/omega-memory` that the docs require a fields table for, with its field names. For each field's type, default and meaning, open the type's fields table in the docs, or its declaration.
 
+## ActionEpisodeInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/living/action-ledger.ts`; reached from `new ActionEpisodeLedger().recordEpisode(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `episodeId`, `goal`, `actions`, `errors`, `resolution`, `outcome`, `outcomeScore`, `sessionId`, `startedAt`, `finishedAt`, `tags`, `recalledPlaybookIds`, `environmentContext`, `metadata`.
+
 ## AddScopeNodeInput
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/service/scope-tree.ts`; reached from `createMemoryScopeTree().addNode(input) (@future-agi/omega-memory API used on a docs page)`.
@@ -147,6 +153,24 @@ Fields: `embedder`, `minAdmitted`, `candidateLimit`, `clusterCount`, `iterations
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/ingest/chunk-code.ts`; reached from `chunkCodeDocument(config) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `targetTokens`, `maxTokens`, `language`.
+
+## CogneeAddOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `new CogneeCompat().add(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `datasetName`, `tenant`, `tags`.
+
+## CogneeCompatOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `CogneeCompat(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `defaultTenant`, `now`.
+
+## CogneeSearchOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/cognee.ts`; reached from `new CogneeCompat().search(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `queryText`, `queryType`, `datasetName`, `limit`, `tenant`.
 
 ## ComputeCachedOptions
 
@@ -382,6 +406,12 @@ Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backend
 
 Fields: `connection`, `tablePrefix`, `loadModule`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
+## ListActionEpisodesOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/living/action-ledger.ts`; reached from `new ActionEpisodeLedger().listEpisodes(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `limit`, `outcome`, `since`, `until`, `sessionId`, `tag`.
+
 ## ManagedMemoryGateOptions
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/service/gate.ts`; reached from `createManagedMemoryGate(options) (@future-agi/omega-memory API used on a docs page)`.
@@ -492,13 +522,13 @@ Fields: `uri`, `bytes`, `text`, `mediaType`, `filename`.
 
 ## MemoryConsolidationApplyOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `applyMemoryConsolidationReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `applyMemoryConsolidationReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `memory`, `identity`, `allowUnfencedRestore`, `sourceBundle`, `receipt`, `rehearsal`, `mode`, `now`, `actorId`, `reviewerId`, `requireRehearsal`, `allowSourceSnapshotDrift`, `includeCandidateBundle`, `metadata`.
 
 ## MemoryConsolidationApplyRehearsalOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `rehearseMemoryConsolidationApply(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `rehearseMemoryConsolidationApply(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `now`, `actorId`, `reviewerId`, `evalEvidenceRefs`, `rehearsalEvidenceRefs`, `rehearsedActionIds`, `requireEvalEvidence`, `requireRehearsalEvidence`, `requireActionRehearsal`, `metadata`.
 
@@ -510,55 +540,55 @@ Fields: `snapshotLabel`, `signal (from FileMemoryStoreWriteOptions)`, `lockTimeo
 
 ## MemoryConsolidationCycleOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `runMemoryConsolidationCycle(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `runMemoryConsolidationCycle(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `memory`, `receiptStore`, `scheduleId`, `intervalMs`, `lastRunAt`, `force`, `now`, `actorId`, `reviewerId`, `createReceipt`, `includeBundle`, `snapshot`, `plan`, `receipt`, `metadata`.
 
 ## MemoryConsolidationOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `createMemoryConsolidationPlanFromBundle(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `createMemoryConsolidationPlanFromBundle(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `now`, `maxWorkingMemoryAgeMs`, `maxEpisodicAgeMs`, `lowImportanceThreshold`, `replayImportanceThreshold`, `pruneDuplicateContent`, `reviewerId`, `reason`, `metadata`.
 
 ## MemoryConsolidationReceiptFilter
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new FileMemoryConsolidationReceiptStore().latest(filter) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `new FileMemoryConsolidationReceiptStore().latest(filter) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `scheduleId`, `cycleId`, `planId`, `sourceBundleId`, `sourceSnapshotId`, `status`, `reviewStatus`, `applyDecision`, `actorId`, `reviewerId`, `limit`.
 
 ## MemoryConsolidationReceiptOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `createMemoryConsolidationReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `createMemoryConsolidationReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `now`, `cycleId`, `actorId`, `reviewerId`, `reviewStatus`, `reviewEvidenceRefs`, `evalEvidenceRefs`, `requireEvalEvidence`, `retrievalImpact`, `conflictImpact`, `retentionImpact`, `metadata`.
 
 ## MemoryConsolidationRecordWritePlanOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `createMemoryConsolidationPlanForRecordWrite(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `createMemoryConsolidationPlanForRecordWrite(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `recordId`, `recordCreatedAt`, `now (from MemoryConsolidationOptions)`, `maxWorkingMemoryAgeMs (from MemoryConsolidationOptions)`, `maxEpisodicAgeMs (from MemoryConsolidationOptions)`, `lowImportanceThreshold (from MemoryConsolidationOptions)`, `replayImportanceThreshold (from MemoryConsolidationOptions)`, `pruneDuplicateContent (from MemoryConsolidationOptions)`, `reviewerId (from MemoryConsolidationOptions)`, `reason (from MemoryConsolidationOptions)`, `metadata (from MemoryConsolidationOptions)`.
 
 ## MemoryConsolidationRollbackApplyFilter
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new FileMemoryConsolidationRollbackApplyStore().latest(filter) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `new FileMemoryConsolidationRollbackApplyStore().latest(filter) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `receiptId`, `undoRehearsalId`, `applyResultId`, `releaseId`, `mode`, `status`, `actorId`, `reviewerId`, `approvedBy`, `limit`.
 
 ## MemoryConsolidationRollbackApplyOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `applyMemoryConsolidationRollback(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `applyMemoryConsolidationRollback(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `memory`, `allowUnfencedRestore`, `rollbackBundle`, `receipt`, `undoRehearsal`, `applyResult`, `expectedCurrentBundle`, `mode`, `now`, `actorId`, `reviewerId`, `approvedBy`, `approvalEvidenceRefs`, `releaseId`, `releaseEvidenceRefs`, `rollbackEvidenceRefs`, `requireUndoRehearsal`, `requireAppliedResult`, `requireApprovalEvidence`, `allowCurrentStateDrift`, `includeBundles`, `metadata`.
 
 ## MemoryConsolidationRollbackApplyProofReceiptOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `createMemoryConsolidationRollbackApplyProofReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `createMemoryConsolidationRollbackApplyProofReceipt(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `generatedAt`, `evidenceRefs`, `metadata`.
 
 ## MemoryConsolidationUndoRehearsalOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `rehearseMemoryConsolidationUndo(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `rehearseMemoryConsolidationUndo(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `now`, `actorId`, `reviewerId`, `releaseId`, `applyResult`, `releaseEvidenceRefs`, `rehearsalEvidenceRefs`, `requireAppliedResult`, `requireReleaseEvidence`, `requireRehearsalEvidence`, `metadata`.
 
@@ -614,7 +644,7 @@ Fields: `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemorySt
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/memory-deletion.ts`; reached from `recheckMemoryDeletionReceipt(receipt) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `recordId`, `blockId`, `found`, `contentSha256`, `verified`.
+Fields: `recordId`, `blockId`, `found`, `contentSha256`, `ownerMark`, `erasedIds`, `verified`.
 
 ## MemoryDocument
 
@@ -930,7 +960,7 @@ Fields: `anchors`, `requireSpeakerChange`.
 
 ## MemoryRestCyclePressureOptions
 
-Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `createMemoryRestCyclePressureFromBundle(options) (@future-agi/omega-memory API used on a docs page)`.
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-consolidation-types.ts`; reached from `createMemoryRestCyclePressureFromBundle(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `scheduleId`, `intervalMs`, `lastRunAt`, `force`, `now (from MemoryConsolidationOptions)`, `maxWorkingMemoryAgeMs (from MemoryConsolidationOptions)`, `maxEpisodicAgeMs (from MemoryConsolidationOptions)`, `lowImportanceThreshold (from MemoryConsolidationOptions)`, `replayImportanceThreshold (from MemoryConsolidationOptions)`, `pruneDuplicateContent (from MemoryConsolidationOptions)`, `reviewerId (from MemoryConsolidationOptions)`, `reason (from MemoryConsolidationOptions)`, `metadata (from MemoryConsolidationOptions)`.
 
@@ -1270,11 +1300,17 @@ Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backend
 
 Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
+## PromotionCandidateVerdictInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `DecidePromotionInput.candidateVerdict`.
+
+Fields: `candidateId`, `score`, `bar`, `barLabel`, `baseline`, `delta`, `won`, `summary`.
+
 ## PromotionDecisionInput
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `createPromotionDecision(input) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `metadata`.
+Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `candidateVerdict`, `metadata`.
 
 ## PromotionSubjectInput
 
@@ -1425,6 +1461,36 @@ Fields: `connectionString`, `projectRef`, `password`, `database`, `user`, `poole
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-supabase-pgvector.ts`; reached from `openSupabasePgVectorStore(options) (@future-agi/omega-memory API used on a docs page)`.
 
 Fields: `supabase`, `client`, `psql`, `graph (from MemoryStoreEmbeddingOptions)`, `tablePrefix (from PgVectorStoreOptions)`, `vectorDimensions (from PgVectorStoreOptions)`, `retrievalMode (from PgVectorStoreOptions)`, `annLimit (from PgVectorStoreOptions)`, `annMaxScanTuples (from PgVectorStoreOptions)`, `annEfSearch (from PgVectorStoreOptions)`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+
+## SupermemoryAddInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().add(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `content`, `containerTag`, `customId`, `kind`, `metadata`, `tags`, `importance`.
+
+## SupermemoryCompatOptions
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `SupermemoryCompat(options) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `orgId`, `agentId`, `now`.
+
+## SupermemoryForgetInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().forget(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `id`, `containerTag`.
+
+## SupermemoryProfileInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().profile(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `containerTag`, `q`, `limit`, `threshold`.
+
+## SupermemorySearchInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/compat/supermemory.ts`; reached from `new SupermemoryCompat().search(input) (@future-agi/omega-memory API used on a docs page)`.
+
+Fields: `q`, `containerTag`, `containerTags`, `limit`, `threshold`, `retrieval`.
 
 ## TabularChunkConfig
 

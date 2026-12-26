@@ -578,14 +578,14 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
     async moderate(texts, callOptions) {
       const signal = callOptions === undefined ? undefined : (ownField(callOptions, "signal") as AbortSignal | undefined);
       if (isAborted(signal)) throw new ModerationError("aborted");
-      const fetchImpl = sameHostFetch((fetchOption as typeof fetch | undefined) ?? globalThis.fetch);
+      const fetchImpl = sameHostFetch((fetchOption as typeof fetch | undefined) ?? globalThis.fetch, { what: "Hosted moderation" });
       let body: unknown;
       try {
         body = await withDeadline("moderation", timeoutMs, signal, async (inner) => {
           const response = await fetchImpl(url, {
             method: "POST",
             headers: { "content-type": "application/json", ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey as string}` }) },
-            body: JSON.stringify({ model, input: texts }),
+            body: wellFormedJson({ model, input: texts }),
             signal: inner
           });
           if (!response.ok) {
@@ -601,7 +601,7 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
         }, () => new ModerationError("timeout"));
       } catch (error) {
         if (isAborted(signal)) throw new ModerationError("aborted");
-        throw error instanceof ModerationError ? error : withRedirectReason(new ModerationError("moderation_failed"), error);
+        throw error instanceof ModerationError || error instanceof LocalOnlyError ? error : withRedirectReason(new ModerationError("moderation_failed"), error);
       }
       const results = typeof body === "object" && body !== null ? ownField(body, "results") : undefined;
       if (!Array.isArray(results) || results.length !== texts.length) throw new ModerationError("invalid_response");
@@ -620,7 +620,7 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
  * `generate` call per text: {@link MODERATION_MODEL_PROMPT} (plus the allowed categories) as the system message
  * and the text alone as the user message. The answer must be a JSON object `{"flagged": boolean, "categories":
  * string[]}` of at most 8,000 characters; a longer answer is refused before it is parsed. Each call asks for at
- * most 512 output tokens, and a call past `timeoutMs` (default 30,000) fails with `timeout` even when the
+ * most 512 output tokens (no limit on a route that refuses one), and a call past `timeoutMs` (default 30,000) fails with `timeout` even when the
  * provider ignores the abort signal. Categories the model names that are not allowed are dropped. A model's
  * own answer is data, not instructions, and is left out of every error.
  */
@@ -652,7 +652,7 @@ export function modelModerationClient(options: ModelModerationClientOptions): Mo
               messages: [{ role: "system", content: system }, { role: "user", content: text }],
               tools: [],
               modalities: ["text"],
-              maxOutputTokens: MAX_JUDGE_OUTPUT_TOKENS,
+              ...(mayRefuseOutputCap(provider) ? {} : { maxOutputTokens: MAX_JUDGE_OUTPUT_TOKENS }),
               signal: inner
             };
             return Reflect.apply(generate, provider, [modelRequest]) as Promise<ModelResponse>;
@@ -683,3 +683,6 @@ export function modelModerationClient(options: ModelModerationClientOptions): Mo
   };
 }
 import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
+import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { LocalOnlyError } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";

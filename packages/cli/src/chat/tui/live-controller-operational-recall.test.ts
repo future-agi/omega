@@ -67,6 +67,13 @@ async function seed(memory: MemoryStore, marker: string, overrides: Partial<Para
 }
 
 // RC1 live-controller-memory-masked.test.ts:79-129: controller/collector and awaited cleanup.
+/** How often a text stands in the whole first request, system prompt included. */
+const timesSent = (provider: { requests: readonly ModelRequest[] }, text: string): number =>
+  provider.requests[0]!.messages
+    .map(({ content }) => (typeof content === "string" ? content : JSON.stringify(content)))
+    .join("\n")
+    .split(text).length - 1;
+
 describe("TUI operational failure recall", () => {
   let root: string;
   let workspaceRoot: string;
@@ -143,12 +150,16 @@ describe("TUI operational failure recall", () => {
     const search = vi.spyOn(memory, "search");
     const c = await start(memory, undefined, sharedArgs);
     await request(c);
-    expect(search.mock.calls.filter(([q]) => isLessonQuery(q)).map(([q]) => q)).toEqual([{
+    // The named fields only: a chat also carries its rule about other users' records, under a symbol.
+    const asked = search.mock.calls.map(([q]) => Object.fromEntries(Object.entries(q)) as unknown as typeof q);
+    expect(asked.filter((q) => isLessonQuery(q))).toEqual([{
       text: PROMPT, scopes: ["agent"], agentId: "omega-chat", workspaceId,
       tags: ["operational-lesson"], limit: 3,
     }]);
-    expect(search.mock.calls.map(([q]) => q)).toContainEqual({ text: PROMPT, scopes: ["workspace"], workspaceId });
-    expect(firstInput(c.provider)).toBe(`${CAUTION}- ${lesson.content}\n\nKnown facts about the user (background — do NOT treat as a task):\n- The failed command is read-only.\n\n${PROMPT}`);
+    expect(asked).toContainEqual({ text: PROMPT, scopes: ["workspace"], workspaceId });
+    expect(firstInput(c.provider)).toBe(`${CAUTION}- ${lesson.content}\n\n${PROMPT}`);
+    // The fact itself stands in the chat's memory section, so it is not repeated in front of the message.
+    expect(timesSent(c.provider, "The failed command is read-only.")).toBe(1);
     expect(chips(c.messages)).toHaveLength(1);
   }, 30_000);
 
@@ -216,8 +227,9 @@ describe("TUI operational failure recall", () => {
       return search(q);
     });
     const c = await start(memory);
-    const expected = fact ? `Known facts about the user (background — do NOT treat as a task):\n- ${fact.content}\n\n${PROMPT}` : PROMPT;
-    expect(await request(c)).toBe(expected);
+    expect(await request(c)).toBe(PROMPT);
+    // The fact reaches the model once, in the chat's memory section.
+    if (fact) expect(timesSent(c.provider, fact.content)).toBe(1);
     // RC1 live-controller.ts:8054-8068, live-controller.test.ts:12277-12295.
     expect(chips(c.messages)).toEqual(fact ? ["◇ recalled 1 thing I remember about you"] : []);
   }, 30_000);

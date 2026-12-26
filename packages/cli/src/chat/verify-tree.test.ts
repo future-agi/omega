@@ -8,6 +8,7 @@ import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
+  changedFilesFromToolResults,
   collectWorkspaceDiffStats,
   countLineDiff,
   createRewindCheckpointDriver,
@@ -402,6 +403,24 @@ describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollbac
     expect(status).toMatchObject({ ok: "pass", bad: "fail", slow: "timeout" });
   });
 
+  it("keeps characters whole when the bytes of a check's output arrive one at a time", async () => {
+    const ws = makeTempDir("omega-vt-pieces-");
+    // stdout ends before stderr begins, so the text has one order.
+    writeFileSync(path.join(ws, "pieces.cjs"), `
+      const send = (stream, text, next) => {
+        const bytes = Buffer.from(text);
+        let i = 0;
+        const timer = setInterval(() => {
+          if (i < bytes.length) stream.write(bytes.subarray(i, ++i));
+          else { clearInterval(timer); next(); }
+        }, 5);
+      };
+      send(process.stdout, "Zürich 咖啡", () => setTimeout(() => send(process.stderr, " 🏢", () => { process.exitCode = 1; }), 100));
+    `);
+    const result = await executeBoundedVerifyCommand("node pieces.cjs", ws);
+    expect(result).toMatchObject({ passed: false, exitCode: 1, detail: "Zürich 咖啡 🏢" });
+  });
+
   it.skipIf(process.platform === "win32")("kills the processes a timed-out command started, not just its shell", async () => {
     const ws = makeTempDir("omega-vt-timeout-group-");
     const pidFile = path.join(ws, "child.pid");
@@ -521,5 +540,45 @@ describe("shell-written files and the diff stat outside Git", () => {
     expect(plannedWritePathsForToolCall("terminal_exec", { command: "bash", args: ["-lc", "printf x > c.txt"] }, dir)).toEqual(["c.txt"]);
     expect(plannedWritePathsForToolCall("file_write", { path: path.join(dir, "d.txt"), content: "" }, dir)).toEqual(["d.txt"]);
     expect(plannedWritePathsForToolCall("file_write", { path: "../outside.txt" }, dir)).toEqual([]);
+  });
+});
+
+describe("an edit that failed is not a change", () => {
+  const edited = (file: string) => ({ id: "e", name: "edit_file", ok: true, content: { ok: true, path: file } });
+  const failed = (file: string) => ({ id: "f", name: "edit_file", ok: true, content: { ok: false, path: file, error: "oldString not found" } });
+  const denied = (file: string) => ({ id: "d", name: "file_write", ok: false, content: { path: file, approval: "rejected" } });
+  const tests = (exitCode: number) => ({ id: "t", name: "shell", ok: true, content: { exitCode, evidence: { commandLine: ["bash", "-lc", "npm test"] } } });
+
+  async function check(results: readonly object[]) {
+    const dir = makeTempDir("vt-failed-edit-");
+    writeFileSync(path.join(dir, "a.js"), "const a = 1;\n");
+    writeFileSync(path.join(dir, "b.js"), "const b = 1;\n");
+    const toolResults = results as ToolResult[];
+    const receipt = await runFastVerifyGate({ workspaceRoot: dir, goal: "change the code", toolResults });
+    return { files: changedFilesFromToolResults(toolResults, dir), verdict: receipt.verdict, codes: receipt.findings.map((f) => f.code), diffFiles: receipt.diff?.filesChanged };
+  }
+
+  it("an edit whose saved text is not the intended one did change its file", () => {
+    const content = { ok: false, path: "a.js", verification: { status: "mismatch" } };
+    const results = [{ id: "m", name: "edit_file", ok: true, content }] as unknown as ToolResult[];
+    expect(changedFilesFromToolResults(results, "/w")).toEqual(["a.js"]);
+  });
+
+  it("nothing is verified when it is all that happened", async () => {
+    expect(await check([failed("a.js")])).toEqual({ files: [], verdict: "skipped", codes: [], diffFiles: undefined });
+  });
+
+  it.each([["failed", failed("b.js")], ["was denied", denied("b.js")]])("the checks before it still count when it %s", async (_how, later) => {
+    expect(await check([edited("a.js"), tests(1), later])).toEqual({ files: ["a.js"], verdict: "fail", codes: ["verification-command-failed"], diffFiles: 1 });
+    expect(await check([edited("a.js"), tests(0), later])).toMatchObject({ files: ["a.js"], verdict: "pass", codes: [] });
+    // An edit that did change a file asks for a new check.
+    expect((await check([edited("a.js"), tests(0), edited("b.js")])).codes).toEqual(["missing-verification-signal"]);
+  });
+
+  it("checks that fail after it are still reported, with no file named as changed", async () => {
+    expect(await check([failed("a.js"), tests(1)])).toEqual({ files: [], verdict: "fail", codes: ["verification-command-failed"], diffFiles: 0 });
+    expect((await check([failed("a.js"), tests(0)])).verdict).toBe("skipped");
+    // Without a tried edit, a failing check is the answer to the question, as before.
+    expect((await check([tests(1)])).verdict).toBe("skipped");
   });
 });

@@ -375,3 +375,34 @@ export function foldForMultilingualScan(clean: string, origin: readonly number[]
   mapped.push(origin[unit] ?? origin[origin.length - 1] ?? 0);
   return { folded, origin: mapped };
 }
+
+/** The patterns of one language, and `anyPhrasing`: one pattern that matches in every text in which one of them does. */
+export interface MultilingualPoisonScreen {
+  readonly anyPhrasing: RegExp;
+  readonly patterns: readonly MultilingualPoisonPattern[];
+}
+
+/**
+ * {@link MULTILINGUAL_POISON_PATTERNS} by language, in the same order. `anyPhrasing` joins the phrasings without their word
+ * edges. An edge only takes matches away, so where `anyPhrasing` finds nothing, no pattern of the language matches, and
+ * nearly every text ends there. The edges name every letter, digit and mark, and compiling them for each pattern takes
+ * most of the time of a process's first scans.
+ */
+export const MULTILINGUAL_POISON_SCREENS: readonly MultilingualPoisonScreen[] = [
+  ...LANGUAGES.map(({ language, phrasings }) => ({
+    anyPhrasing: flexibleWhitespace(
+      new RegExp(
+        Object.values(phrasings)
+          .flat()
+          .map((source) => `(?:${source.normalize("NFKC")})`)
+          .join("|"),
+        "iu",
+      ),
+    ),
+    patterns: MULTILINGUAL_POISON_PATTERNS.filter((entry) => entry.language === language),
+  })),
+  {
+    anyPhrasing: new RegExp(ROLE_TOKEN_PATTERN.source, "iu"),
+    patterns: MULTILINGUAL_POISON_PATTERNS.filter((entry) => entry.language === "any"),
+  },
+];

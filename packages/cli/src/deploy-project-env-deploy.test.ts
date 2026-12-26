@@ -70,6 +70,22 @@ describe("omega deploy --local-docker and LangGraph env declarations", () => {
     expect(bundle.excluded).toContainEqual({ path: "config/prod.vars", reason: "secret" });
   });
 
+  it.each([
+    [undefined, [], {}],
+    ['{"telemetry":false}', [], { OMEGA_TELEMETRY: "0" }],
+    ['{"telemetry":false}', ["--env", "OMEGA_TELEMETRY=1"], {}],
+  ])("hands the project's telemetry switch over as a default: %s %j", async (text, flags, expected) => {
+    mkdirSync(path.join(root, ".omega"));
+    if (text !== undefined) writeFileSync(path.join(root, ".omega/chat.config.json"), text);
+    vi.mocked(server.deployLocalDocker).mockRejectedValueOnce(new server.LocalDeployError("stop here"));
+    const err: string[] = [];
+    await deployCommand(["--local-docker", "--project", root, ...flags], { print: () => {}, printError: (line: string) => { err.push(line); }, env: {} });
+    const handed = vi.mocked(server.deployLocalDocker).mock.calls[0]![0];
+    expect(handed.settingDefaults).toEqual(expected);
+    expect(handed.env?.["OMEGA_TELEMETRY"]).toBe(flags.length === 0 ? undefined : "1");
+    expect(err.filter((line) => line.startsWith("telemetry is off")).length).toBe(Object.keys(expected).length);
+  });
+
   it("passes explicit file values only through the secret channel", async () => {
     vi.mocked(server.deployLocalDocker).mockRejectedValueOnce(new server.LocalDeployError("Revision 1 of demo did not become healthy: timeout", `booting with ${ALPHA}\n`));
     const out: string[] = [], err: string[] = [];

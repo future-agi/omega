@@ -37,8 +37,8 @@ export const STATUS_NOTICE_MS = 8_000;
 /** The glyph the line shows instead of a spinner when motion is off (reduced motion, not a TTY). */
 export const STILL_ACTIVITY_GLYPH = "●";
 
-/** How the line is coloured: calm work, a quiet wait, a stall, a retry/failover, a slow tool. */
-export type ActivityTone = "working" | "quiet" | "stalled" | "retry" | "slow";
+/** How the line is coloured: calm work, a quiet wait, a stall, a retry/failover, a slow tool, a paused turn. */
+export type ActivityTone = "working" | "quiet" | "stalled" | "retry" | "slow" | "paused";
 
 /** The slice of a live tool row the line reads. */
 export interface ActivityTool {
@@ -79,6 +79,8 @@ export interface LiveActivityInput {
   readonly failover?: FailoverNotice & { readonly at: number };
   /** A one-off note the controller put in the status label (see {@link isStatusNotice}). */
   readonly statusNotice?: { readonly text: string; readonly at: number };
+  /** Set while `/pause` holds the turn: how many background agents go on meanwhile. */
+  readonly paused?: { readonly backgroundAgents: number };
   /** Override the quiet / stall thresholds (tests, and `OMEGA_TUI_STALL_NOTICE_MS`). */
   readonly quietAfterMs?: number;
   readonly stallAfterMs?: number;
@@ -347,6 +349,14 @@ export const INTERRUPT_HINT = "esc to interrupt";
 /** The hint over a stalled stream: stop, then ↑ recalls the message to send it again. */
 export const STALLED_HINT = "esc to stop · ↑ to resend";
 
+/** The hint while the turn is paused. */
+export const PAUSED_HINT = "/resume to continue";
+
+/** `1 background agent goes on` · `3 background agents go on`. */
+export function backgroundAgentsGoOn(count: number): string {
+  return count === 1 ? "1 background agent goes on" : `${count} background agents go on`;
+}
+
 /** Decide what the activity line says right now. Pure; call it on every tick with the current time. */
 export function describeLiveActivity(input: LiveActivityInput): LiveActivityView {
   const now = input.now;
@@ -362,6 +372,20 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
       : input.statusNotice !== undefined && now - input.statusNotice.at < STATUS_NOTICE_MS
         ? input.statusNotice.text
         : undefined;
+
+  // 0. Paused: silence is expected. A tool that ran already finishes, and background agents go on.
+  if (input.paused !== undefined) {
+    const finishing = runningToolsPhrase(input.tools);
+    const agents = input.paused.backgroundAgents;
+    return {
+      ...base,
+      tone: "paused",
+      phase: "paused",
+      ...(finishing !== undefined ? { summary: `still ${finishing}` } : {}),
+      ...(agents > 0 ? { notice: backgroundAgentsGoOn(agents) } : {}),
+      hint: PAUSED_HINT,
+    };
+  }
 
   // 1. A retry or reconnect wait: count it down from when the label appeared.
   const retry = parseRetryLabel(label);
@@ -485,6 +509,7 @@ export interface ActivitySegment {
  * the summary (clipped while 12 cells of it still fit, else dropped), then the hint (a calm line drops
  * it; a stall keeps a short "esc to stop"), then the phase is clipped, and a stall gives up its elapsed
  * time before its "no data for N s" notice is clipped. A stall keeps its notice and its way out longest.
+ * A paused turn gives up its elapsed time, then shortens its hint to "/resume", then drops it; its phase stays whole.
  */
 export function fitLiveActivity(
   view: LiveActivityView,
@@ -492,6 +517,7 @@ export function fitLiveActivity(
 ): readonly ActivitySegment[] {
   const budget = Math.max(8, Math.floor(columns) - 3);
   const urgent = view.tone === "stalled" || view.tone === "slow";
+  const paused = view.tone === "paused";
   const cells = (text: string): number => [...text].length;
   let phase = plainLine(view.phase);
   let summary = view.summary !== undefined ? plainLine(view.summary) : undefined;
@@ -514,9 +540,11 @@ export function fitLiveActivity(
     const keep = cells(summary) - over();
     summary = keep >= 12 ? clip(summary, keep) : undefined;
   }
-  if (over() > 0 && hint !== undefined) hint = urgent ? "esc to stop" : undefined;
+  if (over() > 0 && paused) elapsed = undefined;
+  if (over() > 0 && hint !== undefined) hint = urgent ? "esc to stop" : paused ? "/resume" : undefined;
+  if (over() > 0 && paused) hint = undefined;
   if (over() > 0 && urgent) elapsed = undefined;
-  if (over() > 0) phase = clip(phase, Math.max(4, cells(phase) - over()));
+  if (over() > 0 && !paused) phase = clip(phase, Math.max(4, cells(phase) - over()));
   if (over() > 0 && notice !== undefined)
     notice = clip(notice, Math.max(8, cells(notice) - over()));
   if (over() > 0 && hint !== undefined) hint = "esc";
@@ -524,6 +552,10 @@ export function fitLiveActivity(
 }
 
 /** How a busy period ended. */
+/** The system line for a turn that used every round it was allowed; its answer came from a forced last reply. */
+export const TURN_LIMIT_NOTICE =
+  "Stopped at the turn limit (--max-turns), so the task may be unfinished. Send another message to go on.";
+
 export interface TurnSettle {
   readonly outcome: "done" | "failed" | "interrupted";
   readonly elapsedMs: number;
@@ -538,7 +570,11 @@ export interface TurnSettle {
  */
 export function formatTurnSettle(settle: TurnSettle): string {
   const took = formatActivityElapsed(settle.elapsedMs);
-  if (settle.outcome === "interrupted") return `■ interrupted after ${took}`;
+  if (settle.outcome === "interrupted")
+    return settle.reason !== undefined
+      ? `■ stopped at the ${settle.reason} after ${took}`
+      : `■ interrupted after ${took}`;
+  if (settle.reason === "did not run") return "✗ did not run";
   if (settle.outcome === "failed")
     return `✗ failed after ${took}${settle.reason !== undefined ? ` — ${settle.reason}` : ""}`;
   const parts = [`✓ done in ${took}`];
