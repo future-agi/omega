@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { separatedRecallTokens } from "../lexical/search-tokens.js";
 import { planMemoryRecallSearch } from "./memory.js";
-import { separatedRecallTokens } from "./memory-recall-tokens.js";
 
 // The joined tokens planMemoryRecallSearch reads came from this pattern before. It is kept here only as the oracle the
 // scan is compared with; on a long run of letters or digits with nothing joined after it, it takes quadratic time.
