@@ -296,8 +296,8 @@ export function DecisionCard({
   // box the turn was sent from, untouched since, is not someone typing: send-focus.ts), and never while the reader is
   // scrolled away from the story's end (keys must act on a card that is seen). It takes focus
   // without scrolling: the story brings it into view as it follows, and a scroll of the page's own is never read as the
-  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved). A card that takes another's place while the
-  // person is at it holds its keys until the person did something on it (card-focus.ts).
+  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved). A card that comes by itself
+  // holds its keys until the person did something on it (card-focus.ts).
   // A draft that was carried here opens its form anew, with it.
   const formKey = useDraftCameFrom(interrupt.id) ?? "own";
   const focus = useCardFocus({ item: interrupt, open: pending, card, formKey, mayTakeFocus });
@@ -388,7 +388,7 @@ export function DecisionCard({
       card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-reject"]')?.click();
       return;
     }
-    if (typing || focus.held || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (typing || focus.held !== false || event.metaKey || event.ctrlKey || event.altKey) return;
     const action = decisionShortcut(event.key, { kind: interrupt.kind, destructive, canApprove, canReject });
     if (action === "approve") { event.preventDefault(); card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-approve"]')?.click(); }
     if (action === "reason") { event.preventDefault(); card.current?.querySelector<HTMLTextAreaElement>('[data-testid="decision-reason"]')?.focus(); }
@@ -405,7 +405,7 @@ export function DecisionCard({
   };
   return (
     <section ref={card} className="decision-card" data-testid="decision" data-interrupt-id={interrupt.id} data-kind={interrupt.kind} tabIndex={-1}
-      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onFocus={focus.onFocus} onBlur={focus.onBlur} onInput={focus.onType} onSelect={focus.onCaret} onPointerDownCapture={focus.touch} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
+      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onFocus={focus.onFocus} onInput={focus.onType} onSelect={focus.onType} onPointerDownCapture={focus.touch} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
       <header className="decision-head">
         <Icon name="hand" size={16} />
         <strong>{asker} {refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}</strong>
@@ -460,7 +460,7 @@ export function DecisionCard({
         {interrupt.kind === "wait" && state.resumed && <p className="decision-led" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
         {/* The cause card's own quiet line (failure/failure.css), as the map's place says it. */}
         {back !== undefined && <p className="code-not-loading-note quiet" data-testid="decision-comes-back">{back}</p>}
-        {back === undefined && (refusal === null && focus.held ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
+        {back === undefined && (refusal === null && focus.held === true ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
           : <p className="decision-keys" id={refusal.line} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></p>)}
         {state.problem !== undefined && <p className="problem" role="alert" data-testid="decision-error">{state.problem}</p>}
       </div>

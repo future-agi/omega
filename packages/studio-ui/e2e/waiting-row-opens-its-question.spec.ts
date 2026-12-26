@@ -357,8 +357,10 @@ describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) =>
     await expect.poll(() => focused(page)).toBe("decision-reason");
     await page.keyboard.type("a");
     expect(await reason.inputValue()).toBe("a");
-    // The question itself is answered elsewhere while they type: the next one is another, and nothing has the focus.
+    // The question itself is answered elsewhere, and they type on: the next one is another, nothing has the focus, and no
+    // letter decides it.
     const { refund } = await asked(runId, "pending");
+    const typing = page.keyboard.type(" chair and a table, as agreed a year ago", { delay: 60 });
     await dev.api(`/studio/v1/interrupts/${encodeURIComponent(refund!)}/resolve`, {
       decision: "approve",
     });
@@ -366,6 +368,7 @@ describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) =>
       .poll(() => head(page).allInnerTexts(), { timeout: 20_000 })
       .toEqual([expect.stringContaining("Shipping")]);
     await card(page).getByTestId("decision-keys-held").waitFor();
+    await typing;
     await page.keyboard.type("a chair");
     expect(Object.keys(await asked(runId, "pending"))).toEqual(["shipping"]);
     await card(page).locator(".decision-head").click();

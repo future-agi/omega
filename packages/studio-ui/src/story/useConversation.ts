@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listInterrupts, StudioClientError, type StudioInterrupt, type StudioRunView, type StudioThreadRun } from "@omega/studio-protocol/client";
+import type { ProjectStore } from "../changes/project-store.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import type { RunModel } from "../run/run-model.js";
@@ -46,9 +47,27 @@ interface Cached {
 
 const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled", "waiting", "paused", "interrupted"]);
 
+/**
+ * The decisions of these runs, each as it was last told. What waits is the change stream's word while it is followed: the list
+ * is read beside it and can be ahead, and a question shown before the stream knows it would open without what the person had
+ * typed for the one it asks again (interrupts/kept-drafts.ts follows the stream).
+ */
+export function decisionsOf(runIds: readonly string[], listed: readonly StudioInterrupt[],
+  { known, pending, live }: Pick<ProjectStore, "known" | "pending" | "live">): readonly StudioInterrupt[] {
+  const waits = new Set(pending.map((item) => item.id));
+  const read = live ? listed.filter((item) => item.status !== "pending" && !waits.has(item.id)) : listed;
+  const decisions = new Map<string, StudioInterrupt>();
+  for (const item of [...read, ...Object.values(known), ...pending]) {
+    if (!runIds.includes(item.runId)) continue;
+    const before = decisions.get(item.id);
+    if (before === undefined || before.updatedAt <= item.updatedAt) decisions.set(item.id, item);
+  }
+  return [...decisions.values()];
+}
+
 export function useConversation(threadId: string | undefined, routeRunId: string | undefined, live: RunModel | undefined): Conversation {
   const { connection, epoch, gate } = useConnection();
-  const { project, known, pending, ready: streamed, failure, removedRuns } = useProject();
+  const { project, known, pending, ready: streamed, live: followed, failure, removedRuns } = useProject();
   const ready = gate.kind === "ready";
   const withTotals = servesRunTotals(connection.info?.capabilities);
   const thread = threadId === undefined ? undefined : project.threads[threadId];
@@ -122,12 +141,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
   }, [connection, epoch, ready, threadId, keys]);
 
   return useMemo(() => {
-    const decisions = new Map<string, StudioInterrupt>();
-    for (const item of [...listed, ...Object.values(known), ...pending]) {
-      if (!ids.includes(item.runId)) continue;
-      const before = decisions.get(item.id);
-      if (before === undefined || before.updatedAt <= item.updatedAt) decisions.set(item.id, item);
-    }
+    const decisions = decisionsOf(ids, listed, { known, pending, live: followed });
     const runs = new Map<string, ConversationRunRecord>();
     const conversationRuns: ConversationRun[] = [];
     // Keep server start order while an earlier run is unread; sorting a loaded latest run ahead of unread runs turns it into Turn 1.
@@ -142,7 +156,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         runId, status, view, live: mine,
         // Totals of an older attempt are not this one's: shown only while the run is where they were read.
         totals: cached !== undefined && cached.key === keyOf(runId) ? cached.totals : undefined,
-        decisions: [...decisions.values()].filter((item) => item.runId === runId).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        decisions: decisions.filter((item) => item.runId === runId).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       });
       const threadRun = threadRuns.find((item) => item.id === runId);
       const lineage = view?.lineage;
@@ -160,5 +174,5 @@ export function useConversation(threadId: string | undefined, routeRunId: string
       threadTotals: withThreadTotals && settled && threadTotals !== undefined && threadTotals.id === threadId && threadTotals.keys === keys ? threadTotals.totals : undefined };
     // `version` marks new reads in the cache.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, version, live, listed, known, pending, project.runs, threadRuns, thread, readRuns, threadId, withTotals, withThreadTotals, settled, threadTotals, keys]);
+  }, [ids, version, live, listed, known, pending, followed, project.runs, threadRuns, thread, readRuns, threadId, withTotals, withThreadTotals, settled, threadTotals, keys]);
 }

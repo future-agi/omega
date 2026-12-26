@@ -1,39 +1,60 @@
-// Where the keyboard goes when a card is replaced under the person (one concern). A run asks what still waits again, as another
-// question, when somebody else answers one of its questions: the card that was open is gone and another stands in its place. The
-// next letter of a sentence must not approve that one. So the field the person typed in has the focus again, with the text so
-// far, when the same is asked again, and nothing has it when something else is; and `a` and `r` do nothing on the new card until
-// the person did something on it (`held`). A card that comes because the person decided, or chose another one, works at once.
+// Where the keyboard goes when a card comes (one concern). A run asks what still waits again, as another question, when one of
+// its questions is answered, and shows the next one when the open one is: a card can be replaced at any moment, by somebody
+// else too, while the person goes on typing. No letter may approve then. So the keys `a` and `r` are held on every card that
+// comes by itself, until the person does something on it (`held`): that is every card but the first one, one the person went to
+// or chose, and the next one after their own answer. Why a card went is not asked: the page's list can learn of it later than
+// its cards do. The field the person typed in has the focus again, with the text so far, when the same question is asked
+// again; a card that asks something else takes no focus from somebody who types. The rest of a sentence whose field went is
+// no key of the page either: `d`, `k` or `b` would change what is shown.
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { typingIn } from "../input/send-focus.js";
 import { decidedHere } from "./decided-here.js";
-import { asksAtOnePlace, asksTheSame, stoppedWaitingAt } from "./kept-drafts.js";
+import { askedNow, asksTheSame } from "./kept-drafts.js";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-interface Typing {
-  /** The field by what every card of its kind names it. */
-  readonly field: string;
-  caret: number | undefined;
-}
 interface Shown {
   readonly item: StudioInterrupt;
+  readonly cameAt: number;
   /** When its card went; undefined while it is there. */
   leftAt: number | undefined;
-  typing: Typing | undefined;
-  /** It came because the person answered another one, and they did nothing on it yet. */
-  next: boolean;
+  /** It came because of the person's own answer. */
+  readonly next: boolean;
+  held: boolean;
+  /** Lets its keys work. */
+  release: (() => void) | undefined;
 }
-/** The card the person has before them, or had last. */
+/** What the person writes, and for which question: it outlives the card, until they go to something else. */
+interface Writing {
+  readonly item: StudioInterrupt;
+  /** The field by what every card of its kind names it. */
+  readonly field: string;
+  readonly caret: number | undefined;
+}
+/** The card that is open, or was last. */
 let shown: Shown | undefined;
+let writing: Writing | undefined;
+/** The question whose row or "Decide" the person pressed last, until its card came. */
+let chosen: string | undefined;
+/** When the person last used something outside the open card, and when they last typed a letter. */
+let wentAt = 0;
+let letterAt = 0;
 
-/** Two clocks of one change: the page's list and its cards do not learn of it in the same moment. */
-const SAME_MOMENT_MS = 1_000;
+/** A person who typed a letter this long ago may be in the middle of a sentence. */
+const TYPING_MS = 2_000;
+/** What a person did just before a card went is why it went. */
+const JUST_BEFORE_MS = 500;
+const USED = "a[href], button, summary, select, input, [role='button'], [role='option']";
 
 const nameOf = (field: Element): string =>
   field.getAttribute("data-field") ?? field.getAttribute("data-testid") ?? "";
-const fieldOf = (target: EventTarget | null): Field | undefined =>
-  typeof HTMLElement !== "undefined" && target instanceof HTMLElement && typingIn(target)
+const elementOf = (target: EventTarget | null): Element | undefined =>
+  typeof Element !== "undefined" && target instanceof Element ? target : undefined;
+const questionOf = (target: Element | undefined): string | undefined =>
+  target?.closest("[data-interrupt-id]")?.getAttribute("data-interrupt-id") ?? undefined;
+const fieldOf = (target: Element | undefined): Field | undefined =>
+  target !== undefined && typingIn(target)
     ? (target.closest<Field>("input, textarea") ?? undefined)
     : undefined;
 /** Where the text goes on; a number field does not say. */
@@ -45,51 +66,121 @@ const caretOf = (field: Field): number | undefined => {
   }
 };
 
-/** What the card of `item` took the place of, when that went under the person's hands; undefined when the person did it. */
-function tookPlaceOf(item: StudioInterrupt): Shown | undefined {
+/** Takes `item` as the card that is open now, and says whether it came by itself. */
+function comes(item: StudioInterrupt): boolean {
   const last = shown;
-  const answered = last !== undefined && decidedHere(last.item.id);
-  // The run asks the next one anew because of that answer: still the person's own doing.
-  const next = answered || (last?.next === true && asksTheSame(last.item, item));
-  shown = { item, leftAt: undefined, typing: undefined, next };
-  if (last === undefined || last.item.id === item.id || next) return undefined;
-  const left = last.leftAt ?? Date.now();
-  const stopped = stoppedWaitingAt(last.item.id);
-  const under =
-    stopped !== undefined
-      ? left >= stopped - SAME_MOMENT_MS
-      : asksAtOnePlace(last.item, item) && Date.now() - left < SAME_MOMENT_MS;
-  return under ? last : undefined;
+  const now = Date.now();
+  const own = last !== undefined && decidedHere(last.item.id);
+  // After that answer the run asks the next one anew: the same card once more, and still the person's doing.
+  const once = last?.next === true && asksTheSame(last.item, item) && letterAt <= last.cameAt;
+  const picked = chosen !== undefined && askedNow(chosen, [item]) === item.id;
+  if (picked || (own && writing?.item.id === last.item.id)) writing = undefined;
+  const held = ((): boolean => {
+    if (writing !== undefined) return true;
+    if (own || picked || once) return false;
+    if (now - letterAt < TYPING_MS) return true;
+    if (last === undefined || last.item.id === item.id) return last?.held === true;
+    return wentAt < (last.leftAt ?? now) - JUST_BEFORE_MS;
+  })();
+  shown = {
+    item,
+    cameAt: now,
+    leftAt: undefined,
+    next: own || once,
+    held,
+    release: undefined,
+  };
+  chosen = undefined;
+  return held;
 }
 
-/** Puts the focus into the field `typing` names, where its text goes on; only while nothing has it. */
-function backInto(card: HTMLElement | null, typing: Typing): void {
+/** Puts the focus into the field `text` was written in, where it goes on; only while nothing has it. */
+function backInto(card: HTMLElement | null, text: Writing): void {
   if (document.activeElement !== null && document.activeElement !== document.body) return;
   const field = [...(card?.querySelectorAll<Field>("input, textarea") ?? [])].find(
-    (item) => nameOf(item) === typing.field,
+    (item) => nameOf(item) === text.field,
   );
   if (field === undefined) return;
   field.focus({ preventScroll: true });
-  const caret = typing.caret ?? field.value.length;
+  const caret = text.caret ?? field.value.length;
   try {
     field.setSelectionRange(caret, caret);
   } catch {
     // A number field takes no caret: written again, its text has it at the end.
-    const text = field.value;
+    const value = field.value;
     field.value = "";
-    field.value = text;
+    field.value = value;
   }
 }
 
+/** What the person does anywhere on the page, before the page itself does anything with it. */
+function follows(page: Document): () => void {
+  const press = (event: Event) => {
+    const target = elementOf(event.target);
+    letterAt = 0;
+    if (fieldOf(target) === undefined) writing = undefined;
+    const question = questionOf(target);
+    if (question !== undefined && question === shown?.item.id) shown.release?.();
+    else if (question !== undefined) chosen = question;
+    if (question !== shown?.item.id && target?.closest(USED) != null) wentAt = Date.now();
+  };
+  const key = (event: KeyboardEvent) => {
+    const now = Date.now();
+    const letter = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const goesOn = letter && writing !== undefined && now - letterAt < TYPING_MS;
+    if (goesOn && fieldOf(elementOf(event.target)) === undefined) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    letterAt = letter ? now : 0;
+    // A message that is sent, or a link that is followed.
+    if (event.key === "Enter" && questionOf(elementOf(event.target)) === undefined) wentAt = now;
+  };
+  // Another field, on the card or not, is where the person writes now; a button or a link ends it.
+  const focus = (event: Event) => {
+    if (questionOf(elementOf(event.target)) === undefined) writing = undefined;
+  };
+  const went = () => {
+    wentAt = Date.now();
+  };
+  page.addEventListener("pointerdown", press, true);
+  page.addEventListener("click", press, true);
+  page.addEventListener("keydown", key, true);
+  page.addEventListener("focusin", focus, true);
+  const view = page.defaultView;
+  view?.addEventListener("popstate", went);
+  view?.addEventListener("hashchange", went);
+  return () => {
+    page.removeEventListener("pointerdown", press, true);
+    page.removeEventListener("click", press, true);
+    page.removeEventListener("keydown", key, true);
+    page.removeEventListener("focusin", focus, true);
+    view?.removeEventListener("popstate", went);
+    view?.removeEventListener("hashchange", went);
+  };
+}
+let following = false;
+/** From the first card on, for as long as the page is there: what a person does between two cards counts too. */
+function follow(): void {
+  if (following || typeof document === "undefined") return;
+  if (typeof document.addEventListener !== "function" || document.defaultView == null) return;
+  following = true;
+  follows(document);
+}
+
+/** Forgets what the person did (the tests' reset between cases). */
+export function forgetCards(): void {
+  shown = writing = chosen = undefined;
+  wentAt = letterAt = 0;
+}
+
 export interface CardFocus {
-  /** The card came under the person's hands: its keys do nothing until `touch`. */
-  readonly held: boolean;
+  /** The card came by itself: its keys do nothing until `touch`. Undefined while that is not known yet. */
+  readonly held: boolean | undefined;
   /** The person did something on this card. */
   readonly touch: () => void;
   readonly onFocus: (event: { readonly target: EventTarget }) => void;
-  readonly onBlur: (event: { readonly relatedTarget: EventTarget | null }) => void;
   readonly onType: (event: { readonly target: EventTarget }) => void;
-  readonly onCaret: (event: { readonly target: EventTarget }) => void;
 }
 
 /** `formKey` changes when the card's form is opened anew with the text that was carried to it. */
@@ -106,8 +197,9 @@ export function useCardFocus({
   readonly formKey: string;
   readonly mayTakeFocus: (() => boolean) | undefined;
 }): CardFocus {
-  const [held, setHeld] = useState(false);
-  const typed = useRef<Typing | undefined>(undefined);
+  // Undefined until it is known how the card came: its keys do nothing yet either.
+  const [held, setHeld] = useState<boolean | undefined>(undefined);
+  const text = useRef<Writing | undefined>(undefined);
   useLayoutEffect(() => {
     if (!open) return;
     return () => {
@@ -116,58 +208,40 @@ export function useCardFocus({
   }, [item.id, open]);
   useEffect(() => {
     if (!open) return;
-    const before = tookPlaceOf(item);
-    if (before !== undefined) setHeld(true);
-    if (before?.typing !== undefined) {
-      typed.current = asksTheSame(before.item, item) ? before.typing : undefined;
-      return;
-    }
+    follow();
+    const before = writing;
+    const byItself = comes(item);
+    setHeld(byItself);
+    if (shown !== undefined)
+      shown.release = () => {
+        if (shown?.item.id === item.id) shown.held = false;
+        setHeld(false);
+      };
+    text.current =
+      writing !== undefined && before !== undefined && asksTheSame(before.item, item)
+        ? before
+        : undefined;
+    if (byItself && (before !== undefined || Date.now() - letterAt < TYPING_MS)) return;
     if (mayTakeFocus?.() === false || typingIn(document.activeElement)) return;
     card.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
   useEffect(() => {
-    if (typed.current !== undefined) backInto(card.current, typed.current);
+    if (text.current !== undefined) backInto(card.current, text.current);
   }, [item.id, formKey, card]);
-  // A press anywhere else ends the typing, and one made after the card went is the person going on by themselves. A press on
-  // what names this question (the card, its row in the waiting list) is the person choosing it.
-  useEffect(() => {
-    if (!open || typeof document === "undefined" || typeof document.addEventListener !== "function")
-      return;
-    const page = document;
-    const press = (event: Event) => {
-      const named =
-        event.target instanceof Element ? event.target.closest("[data-interrupt-id]") : null;
-      if (named?.getAttribute("data-interrupt-id") === item.id) setHeld(false);
-      if (shown === undefined) return;
-      if (shown.leftAt !== undefined) shown = undefined;
-      else if (fieldOf(event.target) === undefined) shown.typing = undefined;
-    };
-    page.addEventListener("pointerdown", press, true);
-    page.addEventListener("click", press, true);
-    return () => {
-      page.removeEventListener("pointerdown", press, true);
-      page.removeEventListener("click", press, true);
-    };
-  }, [open, item.id]);
-  const note = (target: EventTarget | null) => {
-    if (shown?.item.id !== item.id) return;
-    const field = fieldOf(target);
-    if (field !== undefined) shown.next = false;
-    shown.typing =
-      field === undefined ? undefined : { field: nameOf(field), caret: caretOf(field) };
+  const touch = () => {
+    if (shown?.item.id === item.id) shown.held = false;
+    setHeld(false);
+  };
+  const note = (target: EventTarget) => {
+    const field = fieldOf(elementOf(target));
+    writing =
+      field === undefined ? undefined : { item, field: nameOf(field), caret: caretOf(field) };
   };
   return {
     held,
-    touch: () => setHeld(false),
+    touch,
     onFocus: (event) => note(event.target),
-    onBlur: (event) => {
-      if (event.relatedTarget !== null) note(event.relatedTarget);
-    },
-    onType: (event) => {
-      typed.current = undefined;
-      note(event.target);
-    },
-    onCaret: (event) => note(event.target),
+    onType: (event) => note(event.target),
   };
 }

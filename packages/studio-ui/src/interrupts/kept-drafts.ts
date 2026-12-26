@@ -64,8 +64,6 @@ interface Asked {
   readonly checkpointId: string;
   /** "over": gone, and its draft was carried on or told of. */
   state: "waits" | "gone" | "decided" | "over";
-  /** When the page learned that it no longer waits. */
-  stoppedAt: number | undefined;
   /** Tool calls that waited at the same time. */
   readonly beside: Set<string>;
 }
@@ -83,11 +81,13 @@ const askedBy = (item: StudioInterrupt): Asked => ({
   // A model names a call anew each time it is asked, so a tool call's place is its tool; the arguments are in `what`.
   place: JSON.stringify([item.runId, item.kind, item.nodeId, field(item, "childNodeId") ?? null, item.kind === "tool" ? item.tool?.toolName ?? "" : item.key]),
   what: same([item.label, item.reason, item.input, item.answerSchema, item.tool?.inputSchema ?? null, field(item, "inputSchema") ?? null, field(item, "allowedDecisions") ?? null]),
-  kind: item.kind, checkpointId: item.checkpointId, state: "waits", stoppedAt: undefined, beside: new Set()
+  kind: item.kind, checkpointId: item.checkpointId, state: "waits", beside: new Set()
 });
 /** Whether two questions of one place were asked side by side (copies of one step), so that neither is the other asked again. */
 const sideBySide = (id: string, one: Asked, other: Asked): boolean => one.kind === "tool" ? other.beside.has(id) : one.checkpointId === other.checkpointId;
 const drafted = (id: string) => draftedIds([id]).length > 0;
+/** A question as the project told it, where it did: a page can show it at a step of its own. */
+const told = (item: StudioInterrupt): Asked => questions.get(item.id) ?? askedBy(item);
 
 /**
  * Follows the project's questions: `pending` is all that waits, `known` holds what was decided. A draft of a question that is
@@ -100,8 +100,7 @@ export function followQuestions(pending: readonly StudioInterrupt[], known: Read
   const now = new Set(waits.map((item) => item.id));
   const decided: string[] = [];
   for (const [id, asked] of questions) {
-    if (now.has(id)) { asked.state = "waits"; asked.stoppedAt = undefined; continue; }
-    if (asked.state === "waits") asked.stoppedAt = Date.now();
+    if (now.has(id)) { asked.state = "waits"; continue; }
     if (closed(id) === "resolved" && asked.state !== "decided") { asked.state = "decided"; decided.push(id); }
     else if (asked.state === "waits") asked.state = "gone";
   }
@@ -134,15 +133,15 @@ export function askedNow(id: string | undefined, open: readonly StudioInterrupt[
   if (id === undefined || open.some((item) => item.id === id)) return id;
   const before = questions.get(id);
   if (before === undefined) return id;
-  const again = open.filter((item) => { const asked = askedBy(item); return asked.place === before.place && asked.what === before.what; });
+  const again = open.filter((item) => { const asked = told(item); return asked.place === before.place && asked.what === before.what; });
   return again.length === 1 ? again[0]!.id : id;
 }
 
-/** Whether two questions are asked at the same step of one run, and whether they ask the same there. */
-export function asksAtOnePlace(one: StudioInterrupt, other: StudioInterrupt): boolean { return askedBy(one).place === askedBy(other).place; }
-export function asksTheSame(one: StudioInterrupt, other: StudioInterrupt): boolean { return asksAtOnePlace(one, other) && askedBy(one).what === askedBy(other).what; }
-/** When the page learned that this question no longer waits; undefined while it does. */
-export function stoppedWaitingAt(id: string): number | undefined { return questions.get(id)?.stoppedAt; }
+/** Whether two questions ask the same at the same step of one run. */
+export function asksTheSame(one: StudioInterrupt, other: StudioInterrupt): boolean {
+  const [a, b] = [told(one), told(other)];
+  return a.place === b.place && a.what === b.what;
+}
 
 /** The question this one's draft was carried from, when it was. */
 export function useDraftCameFrom(id: string | undefined): string | undefined {
