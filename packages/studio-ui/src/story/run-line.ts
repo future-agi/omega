@@ -162,11 +162,14 @@ export interface RunLineInput {
   readonly parent?: { readonly number: number; readonly totals: TurnTotals } | undefined;
 }
 
+/** Totals are counted from a run's events. A turn that came with a chat from a file has none: no figure of it is known, so none is said. */
+const nothingMeasured = (totals: TurnTotals): boolean => totals.wallMs === 0 && totals.modelCalls === 0 && totals.toolCalls === 0 && totals.steps.length === 0;
+
 export function runLine({ status, totals, failedAt, rejected, parent }: RunLineInput): RunLine {
   const word = (status === "failed" || status === "refused") && rejected !== undefined ? rejectedWords(failedAt, rejected)
     : status === "failed" && failedAt !== undefined ? `Failed at ${failedAt}` : WORDS[status];
   // A turn still under way (or queued to start) has no totals worth saying: its time grows and its calls are not all in.
-  if (totals === undefined || totals.live || isRunExecuting(status)) return { status, word, parts: [], costHint: undefined };
+  if (totals === undefined || totals.live || isRunExecuting(status) || nothingMeasured(totals)) return { status, word, parts: [], costHint: undefined };
   const cost = costWords(totals.cost, totals.modelCalls, totals.tokens.reportedCalls, totals.models);
   const tokens = tokenWords(totals);
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.

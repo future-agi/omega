@@ -1,12 +1,13 @@
 // Open a chat that was saved as a file (chat-file.ts) as a new chat here: one concern. The sheet says how the file is made in the
 // other Studio, takes it, and shows the chat's name, its agent and how much it holds. The confirm button ("Open in this project"
 // on omega dev, "Open in this deployment" on omega serve) sends it to this server's `POST /studio/v1/threads/import` and opens
-// the new chat on its Graph, which shows what each turn had saved; Chat has no words for the turns of a chat from a file.
+// the new chat: in Chat when its last turn is one of a chat, else on its Graph, which shows what each turn had saved.
 // Nothing is sent before that button. Every refusal is one plain line; this server's 403 reads in the role's voice
 // (refusedOnAttempt).
 
 import { useRef, useState, type ReactElement } from "react";
 import { StudioClientError, type StudioThreadImportRequest } from "@omega/studio-protocol/client";
+import { chatTurnMessage } from "../chat/chat-turn.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { plural } from "../util/shared-guards.js";
@@ -27,6 +28,12 @@ export function importRefusedWords(error: unknown, entryId: string): string {
   if (error instanceof StudioClientError && error.code === "entry_not_found")
     return `This project has no agent named “${entryId}”, which the chat belongs to. Open the file in a Studio on the same project.`;
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Whether the saved chat ends with a turn of Chat (a run of Graph with fields is none). */
+export function endsInChat(chat: StudioThreadImportRequest): boolean {
+  const state = chat.runs.at(-1)?.checkpoints.at(-1)?.state;
+  return chatTurnMessage(state?.input) !== undefined;
 }
 
 export function ImportThreadSheet({
@@ -70,7 +77,7 @@ export function ImportThreadSheet({
         kind: "thread",
         threadId: created.id,
         runId: created.lastRunId ?? undefined,
-        view: "graph",
+        ...(endsInChat(request) ? {} : { view: "graph" as const }),
         xray: 0,
       });
     } catch (error) {

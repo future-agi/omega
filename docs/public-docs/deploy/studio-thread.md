@@ -35,7 +35,7 @@ A chat goes from one Studio to another as a file, for example from a deployment 
 1. In the **Chats** list, open the chat's **⋯** menu and choose **Save as a file**. It is off while a turn has not ended, and for an agent that keeps its chats in its own program, such as a Python graph.
 2. In the other Studio, choose **Open a saved chat…** under the **Chats** list, choose the file, and then **Open in this project** (under `omega serve`, **Open in this deployment**).
 
-The copy is a new chat and opens on its **Graph**, where each turn shows what it had saved. **Chat** does not show the turns of a chat that came from a file. The chat you saved is not changed.
+The copy is a new chat with the same turns, and you can go on with it: the agent is given the earlier messages. A tool call of an earlier turn shows on its **Graph**, not in **Chat**. A chat of runs that were started with fields opens on its **Graph**. The chat you saved is not changed.
 
 The file holds the whole chat: every turn's saved values, the agent's id, and the address of the Studio it was saved in. It holds no key. Give it only to people who may read the chat. A file holds at most 100 turns, 1,000 checkpoints and 2 MB, and a Studio opens only the files of its own form: when it says that the file is from a newer Studio, update Omega there.
 

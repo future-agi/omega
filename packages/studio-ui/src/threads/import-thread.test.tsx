@@ -196,6 +196,19 @@ describe("Open a saved chat", () => {
       expect(controls(host!.tree, "import-thread")).toHaveLength(0);
     });
 
+  it("opens a chat that ends with a turn of Chat in Chat", async () => {
+    await connect();
+    answers = (method, path) => method === "POST" && path === "/studio/v1/threads/import"
+      ? json(201, { ...thread("thread_here", "Refund question"), lastRunId: "run_here_b" }) : undefined;
+    await openSheet();
+    const input = { message: "And order 8?", history: [], chat: { turn: "t2", after: null } };
+    const last = CHAT.runs.at(-1)!, point = last.checkpoints.at(-1)!;
+    await choose(chatFileText({ ...CHAT, runs: [...CHAT.runs.slice(0, -1), { ...last, checkpoints: [...last.checkpoints.slice(0, -1), { ...point, state: { ...(point.state as object), input } }] }] }));
+    click(host!, "import-thread-confirm");
+    await flush();
+    expect(navigate.mock.calls).toEqual([[{ kind: "thread", threadId: "thread_here", runId: "run_here_b", xray: 0 }]]);
+  });
+
   it("refuses a file in one line and offers no button, until another file is chosen", async () => {
     await connect();
     await openSheet();

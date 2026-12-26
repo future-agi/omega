@@ -62,6 +62,11 @@ describe("run line words", () => {
     expect(runLine({ status: "failed", totals: undefined, failedAt: "Sync to CRM" }).word).toBe("Failed at Sync to CRM");
   });
 
+  it("says no figure of a turn that nothing was measured of: a chat from a file has its words only", () => {
+    const none = totals({ wallMs: 0, agentMs: 0, humanWaitMs: 0, waits: 0, modelCalls: 0, toolCalls: 0, models: [], cost: { usd: null, pricedCalls: 0, unpriced: [] } });
+    expect(runLine({ status: "succeeded", totals: none })).toEqual({ status: "succeeded", word: "Done", parts: [], costHint: undefined });
+  });
+
   it("lists the numbers in order, the sum the server derived", () => {
     expect(runLine({ status: "succeeded", totals: totals() }).parts).toEqual(["2.2 s run · 4.1 s waiting for you", "2 model calls", "355 tokens", "$0.001"]);
     expect(runLine({ status: "succeeded", totals: totals({ modelCalls: 0, cost: { usd: null, pricedCalls: 0, unpriced: [] } }) }).parts)

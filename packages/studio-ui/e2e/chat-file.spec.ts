@@ -2,7 +2,8 @@
 // against two BUILT `omega dev` servers, each with its own temp HOME/XDG and project (harness.ts); a function model.
 //
 //   the first Studio: two turns in Chat, then "Save as a file" in the chat's menu; the file holds both and no key
-//   the second Studio, with the first one stopped: "Open a saved chat…" shows what the file holds and opens it on its Graph
+//   the second Studio, with the first one stopped: "Open a saved chat…" shows what the file holds and opens it in Chat with
+//   both turns; the next question is answered with them in mind, and Graph shows what they had saved
 //   a file of a newer Studio, of another program and of an agent this project lacks: one plain line each, and nothing made
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +27,8 @@ const DESK = `import { agent, createOmega } from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 const text = (content) => typeof content === "string" ? content : content.map((part) => part.text ?? "").join("");
 const model = functionModel({ id: "desk-model", stream: true, respond: (request) =>
-  text(request.messages.findLast((message) => message.role === "user").content).includes("order 8") ? "Order 8 was paid back." : "Order 7 is on its way." });
+  text(request.messages.findLast((message) => message.role === "user").content).includes("how many") ? "You asked " + request.messages.filter((message) => message.role === "user").length + " things."
+  : text(request.messages.findLast((message) => message.role === "user").content).includes("order 8") ? "Order 8 was paid back." : "Order 7 is on its way." });
 export const desk = agent({ id: "desk", name: "Desk", model: "desk-model", instructions: "Help.", tools: [], memory: false });
 export const app = createOmega({ agents: [desk], providers: [model] });
 `;
@@ -147,9 +149,19 @@ describe.each(e2eEngines())("a chat as a file, in %s", (engine: EngineName) => {
     await picture(page, "sheet");
     await sheet.getByTestId("import-thread-confirm").click();
     await sheet.waitFor({ state: "detached" });
-    await expect
-      .poll(() => page.evaluate(() => window.location.hash))
-      .toMatch(/^#\/t\/.*view=graph/);
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#\/t\//);
+    const said = page.getByTestId("chat-message");
+    await expect.poll(() => said.count()).toBe(4);
+    const words = (await said.allInnerTexts()).join(" ");
+    for (const text of [
+      "Where is order 7?",
+      "Order 7 is on its way.",
+      "And order 8?",
+      "Order 8 was paid back.",
+    ])
+      expect(words).toContain(text);
+    expect(words).not.toContain("did not call a model");
+    await picture(page, "opened-in-chat");
     const { threads } = (await here.api("/studio/v1/threads")) as { threads: { id: string }[] };
     expect(threads).toHaveLength(1);
     const history = (await here.api(`/studio/v1/threads/${threads[0]!.id}/history?limit=200`)) as {
@@ -161,7 +173,11 @@ describe.each(e2eEngines())("a chat as a file, in %s", (engine: EngineName) => {
     expect(history.items.map((item) => item.checkpoint)).toEqual(
       file.chat.runs.flatMap((run) => run.checkpoints).reverse(),
     );
-    await expect.poll(() => rail.getByTestId("thread-run").count()).toBe(2);
+    await page.getByTestId("chat-input").fill("Tell me how many");
+    await page.getByTestId("chat-input").press("Enter");
+    await page.getByText("You asked 3 things.").waitFor();
+    await page.getByTestId("mode-graph").click();
+    await expect.poll(() => rail.getByTestId("thread-run").count()).toBe(3);
     await picture(page, "opened");
     expect(watched.errors).toEqual([]);
     expect(watched.violations).toEqual([]);
