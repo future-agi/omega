@@ -14,6 +14,9 @@ import { CopyButton } from "../connection/CopyButton.js";
 /** The card that adds Studio to existing code; the first card's next step names it, as on this page. */
 export const ADD_STUDIO_TITLE = "Add Studio to my code";
 
+/** How an agent that Studio does not find by itself is run by a command of the project. */
+export const OWN_PROCESS_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/deploy/any-language.md";
+
 export const MANIFEST_SNIPPET = `{ "entries": [
   { "id": "support", "kind": "workflow",
     "module": "./src/support.ts",
@@ -69,6 +72,8 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
           <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
             or JavaScript or TypeScript graphs. It also finds Python agents made with OpenAI Agents, CrewAI and other frameworks in the project's files,
             once their packages are installed. An OpenAI Agents project also needs <code>OPENAI_API_KEY</code> set where you start <code>omega dev</code>.</p>
+          <p data-testid="own-process">An agent in another framework or another language can run in a process of its own: <code>omega.studio.json</code> names
+            the command that starts it. <a href={OWN_PROCESS_DOCS} target="_blank" rel="noreferrer">How to run any agent</a></p>
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">
