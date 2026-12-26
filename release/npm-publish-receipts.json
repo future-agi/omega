@@ -14695,6 +14695,12 @@
       "tag": "v1.11.0",
       "gitHead": "21f7815a1414168fe77d935780737f54be817ce9",
       "reason": "Recorded in release/version-policy.json and tagged on GitHub, but never published to registry.npmjs.org."
+    },
+    {
+      "version": "1.14.0",
+      "tag": "v1.14.0",
+      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
+      "reason": "Recorded in release/version-policy.json and tagged on GitHub; npm took all 32 uploads on 26 December 2026 and does not show the main package yet."
     }
   ],
   "unpublishedPackages": []
