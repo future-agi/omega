@@ -134,10 +134,10 @@ export function callerActorWords(actor: string, caller: StudioCaller | null | un
 }
 
 /** "Decided by you at 10:04: Approved"; the server's local actor is the person using this Studio. */
-export function decidedLine(resolution: StudioInterruptResolution): string {
+export function decidedLine(resolution: StudioInterruptResolution, answered = false): string {
   const at = Date.parse(resolution.resolvedAt);
   const time = Number.isFinite(at) ? ` at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
-  return `Decided by ${actorWords(resolution.actor)}${time}: ${DECISION_WORD[resolution.decision]}`;
+  return `Decided by ${actorWords(resolution.actor)}${time}: ${DECISION_WORD[answered && resolution.decision === "approve" ? "answer" : resolution.decision]}`;
 }
 
 export function problemText(error: unknown): string {

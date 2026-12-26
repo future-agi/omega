@@ -10,6 +10,7 @@ import {
   type StudioToolApproval
 } from "@omega/studio-protocol";
 import { withholdDecisionNotes } from "../content-lane/review-decision-view.js";
+import { callQuestions } from "./call-questions.js";
 import { changes, sqliteTransaction, sqliteWrite, type SqliteConnection } from "../store/sqlite.js";
 import { canonicalJson, type ToolApprovalDecisionKind } from "@omega/core";
 
@@ -319,6 +320,8 @@ export function interruptDecisionsOf(row: Pick<StudioInterruptRow, "kind" | "inp
 }
 
 const APPROVE_OR_REJECT: readonly StudioInterruptAction[] = Object.freeze(["approve", "reject"]);
+/** An agent's question goes on with an answer only (call-questions.ts): it is sent with approve. */
+const APPROVE_ONLY: readonly StudioInterruptAction[] = Object.freeze(["approve"]);
 /** a tool call with no policy of its own takes edited arguments with approve, so its list names edit, as its card offers it. */
 const TOOL_DECISIONS: readonly StudioInterruptAction[] = Object.freeze(["approve", "edit", "reject", "respond"]);
 
@@ -337,6 +340,7 @@ function decisionFieldsOf(row: StudioInterruptProjection): Pick<StudioInterruptP
 }
 
 function listedDecisionsOf(row: Pick<StudioInterruptRow, "kind" | "input" | "decisions" | "allowedDecisions" | "remoteMcp">): readonly StudioInterruptAction[] {
+  if (row.kind === "approval" && callQuestions(row.input).length > 0) return APPROVE_ONLY;
   const allowed = row.kind === "tool" ? toolReviewAllowance(row) : row.kind === "approval" ? ownDecisionAllowance(row) : undefined;
   if (allowed !== undefined) return allowed;
   const decisions = Object.hasOwn(row, "decisions") ? row.decisions : undefined;

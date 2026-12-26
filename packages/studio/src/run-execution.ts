@@ -597,13 +597,13 @@ async function resumeRun(
     executing = true;
     const attempt: StudioRunAttempt = {
       kind: "resume", record: claim.record, workflow: ctx.fixture.workflow,
-      input: indexResumeApprovals(input, claim.claimId, selected), coreClaimId: claim.claimId, ...breakpoints
+      input: indexResumeApprovals(withoutCallAnswers(input), claim.claimId, selected), coreClaimId: claim.claimId, ...breakpoints
     };
     selected.forEach(approval => onApproval?.(approval));
     const executionInput = resumeApprovalInput(input, selected);
     const run = await execute({ attempt, input: executionInput, from, base: claim.record, history, ...breakpoints });
     return await saveClaimedWorkflowRun(completionStore(ctx, owner) ?? store, continueWorkflowRunRecord({
-      record: claim.record, workflow: ctx.fixture.workflow, input, run, streamEvents: events,
+      record: claim.record, workflow: ctx.fixture.workflow, input: withoutCallAnswers(input), run, streamEvents: events,
       checkpointId: checkpoint.id, source: "omega-studio", metadata: boundApprovalReceipts(claim.record, input)
     }), claim.claimId);
   } catch (error) {
@@ -708,3 +708,4 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
 
 // Declared last so the line numbers above are unchanged (the docs cite this file by line number).
 import { boundApprovalReceipts } from "./interrupts/bound-approvals.js";
+import { withoutCallAnswers } from "./interrupts/call-questions.js";

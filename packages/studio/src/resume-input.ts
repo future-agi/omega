@@ -8,6 +8,7 @@ import {
   isLangGraphCommandKey, langGraphCommandKey, langGraphInterruptKeys, langGraphPauseMarker, langGraphPauses, langGraphPausesAt,
   STUDIO_LANGGRAPH_ANSWERS
 } from "./interrupts/langgraph-pause.js";
+import { callAnswerProblems, callQuestions } from "./interrupts/call-questions.js";
 import { listedCallIds, refuseRejectWithoutReason } from "./interrupts/decision.js";
 import { approvalListsCalls } from "./interrupts/interrupt-store.js";
 import { assertStudioResumeKeepsPreset } from "./presets/resume.js";
@@ -141,7 +142,7 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
       const requestedKey = key;
       gate = approvals.find(item => item.id === key) ?? workflowApprovalRequest([record], record.id, key);
       if (object(value)) value = ownCopy(value);
-      if (typeof value !== "boolean" && !(object(value) && typeof value.approved === "boolean" && Object.keys(value).every((k) => ["approved", "reason", "calls", "arguments", "response"].includes(k)) && (value.reason === undefined || typeof value.reason === "string")
+      if (typeof value !== "boolean" && !(object(value) && typeof value.approved === "boolean" && Object.keys(value).every((k) => ["approved", "reason", "calls", "answers", "arguments", "response"].includes(k)) && (value.reason === undefined || typeof value.reason === "string")
         && (!Object.hasOwn(value, "calls") || (object(value.calls) && Object.values(value.calls).every((call) => typeof call === "boolean"))))) {
         invalid("Approval decision must contain an explicit boolean");
       }
@@ -154,7 +155,8 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
       key = requestedKey === gate.id && approvalIdSharedByCopies(record, approvals, gate) ? gate.id : gate.approvalId;
       const listsCalls = approvalListsCalls(gate.input);
       if (object(value) && Object.hasOwn(value, "calls")) {
-        const callIds = listedCallIds(gate.input);
+        const asking = new Set(callQuestions(gate.input).map((item) => item.callId));
+        const callIds = listedCallIds(gate.input)?.filter((id) => !asking.has(id));
         const calls = value.calls;
         if (checkpoint.state.omegaAgentApprovalId !== gate.approvalId || callIds === undefined || value.approved !== true
           || !object(calls) || Object.keys(calls).length !== callIds.length || !callIds.every(id => Object.hasOwn(calls, id))) {
@@ -194,6 +196,8 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
     const approved = value === true || (object(value) && Object.hasOwn(value, "approved") && value.approved === true);
     const edits = object(value) && Object.hasOwn(value, "arguments") && object(value.arguments) ? value.arguments : undefined;
     if (gate === undefined) invalid("Approval id is not currently waiting");
+    const unanswered = callAnswerProblems(callQuestions(gate.input), object(value) && approved && Object.hasOwn(value, "answers") ? value.answers : undefined);
+    if (unanswered.length > 0) invalid(`The agent asks a question here: send approved with answers by call id (${unanswered[0]!.path} ${unanswered[0]!.message})`);
     if (selected.some(item => item.gate.id === gate.id)) invalid("Send one decision for this approval");
     if (gate.expiresAt !== undefined && Date.parse(gate.expiresAt) <= Date.now()) invalid("Approval decision has expired");
     checkApprovalKey(record, approvals, gate.id, approved, edits);

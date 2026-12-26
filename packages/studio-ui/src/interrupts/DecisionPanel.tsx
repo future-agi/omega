@@ -29,6 +29,7 @@ import { ApprovalForm, ToolDecisionForm, WaitForm, waitCommandFor } from "./Deci
 import { approvable, useDecideAll } from "./useDecideAll.js";
 import { answerable } from "./answer-all.js";
 import { useAnswerAll } from "./useAnswerAll.js";
+import { asksQuestions } from "./approval-calls.js";
 import { clearDrafts } from "./kept-drafts.js";
 import { WaitingLine } from "./WaitingLine.js";
 import { markDecidedHere, unmarkDecidedHere } from "./decided-here.js";
@@ -174,7 +175,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
         <div ref={decisionRef} className="decision" data-testid="decision" data-interrupt-id={current.id} data-kind={current.kind} tabIndex={-1}
           onClickCapture={(event) => { if (refusal !== null && (event.target as HTMLElement).closest("[data-refused]") !== null) { event.preventDefault(); event.stopPropagation(); } }}
           onSubmitCapture={(event) => { if (refusal !== null) { event.preventDefault(); event.stopPropagation(); } }}>
-          <p className="decision-asks"><strong>{decisionName(current)}</strong> {ASKS[current.kind]} · {current.reason}</p>
+          <p className="decision-asks"><strong>{decisionName(current)}</strong> {ASKS[asksQuestions(current) ? "wait" : current.kind]} · {current.reason}</p>
           {current.kind === "breakpoint" && current.breakpoint !== null && pausedNodes(current.breakpoint) !== undefined && (
             <p className="muted" data-testid="decision-paused-nodes">
               <Text value={displaySafe(`Paused ${pausedNodes(current.breakpoint)!.side}: ${pausedNodes(current.breakpoint)!.ids.map((id) => pausedNodeTitle(graph, id)).join(", ")}`)} />
@@ -213,7 +214,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
           )}
           {answerAll.problem !== undefined && <p className="problem" role="alert" data-testid="answer-all-error">{answerAll.problem}</p>}
           {all.problem !== undefined && <p className="problem" role="alert" data-testid="decision-all-error">{all.problem}</p>}
-          {resolution !== undefined && <DecidedNote resolution={resolution} runId={current.runId} />}
+          {resolution !== undefined && <DecidedNote resolution={resolution} runId={current.runId} answered={asksQuestions(current)} />}
           {resolution === undefined && current.kind === "approval" && !readOnly &&
             <ApprovalForm key={current.id} interrupt={current} busy={busy} problems={problems} decide={decide} othersWaiting={Math.max(0, pending.filter((item) => item.id !== current.id).length)}
               othersNames={pending.filter((item) => item.id !== current.id).map(decisionName)} />}
@@ -260,10 +261,10 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
   return <PanelFrame title="DECISION" close={close} testId="decision-panel">{content}</PanelFrame>;
 }
 
-function DecidedNote({ resolution, runId }: { readonly resolution: StudioInterruptResolution; readonly runId: string }): ReactElement {
+function DecidedNote({ resolution, runId, answered }: { readonly resolution: StudioInterruptResolution; readonly runId: string; readonly answered: boolean }): ReactElement {
   return (
     <div className="decided" data-testid="decided" data-receipt-id={resolution.receiptId}>
-      <p>{decidedLine(resolution)}{resolution.reason === null ? "" : ` · ${resolution.reason}`}</p>
+      <p>{decidedLine(resolution, answered)}{resolution.reason === null ? "" : ` · ${resolution.reason}`}</p>
       <button type="button" className="link-button" data-testid="decided-receipt" onClick={() => openStudioDrawer("audit", resolution.receiptId, runId)}>
         See it in the run record
       </button>

@@ -4,14 +4,14 @@
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { isJsonRecord, type JsonRecord } from "../calls/tool-decision.js";
 import { own } from "../util/shared-guards.js";
-import { approvalCalls } from "./approval-calls.js";
+import { approvalCalls, asksQuestions } from "./approval-calls.js";
 
 /** Whether a list takes `kind`; a row with no list takes it. */
 const takes = (listed: unknown, kind: string): boolean => !Array.isArray(listed) || listed.includes(kind);
 
-/** Whether a plain approve (no edits) is taken: the row's decisions list approve, and its allowedDecisions, when listed, too. */
+/** Whether a plain approve (no edits) is taken: the row asks nothing, its decisions list approve, and its allowedDecisions, when listed, too. */
 export function takesPlainApprove(interrupt: StudioInterrupt): boolean {
-  return takes(own(interrupt, "decisions"), "approve") && takes(own(interrupt, "allowedDecisions"), "approve");
+  return !asksQuestions(interrupt) && takes(own(interrupt, "decisions"), "approve") && takes(own(interrupt, "allowedDecisions"), "approve");
 }
 
 /** The schema an approval's input is edited with: undefined unless the row takes edits and carries its step's schema. */

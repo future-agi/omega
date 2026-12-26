@@ -35,6 +35,7 @@ import { CannotRunBar } from "../failure/CannotRunBar.js";
 import type { EntryLoadProblem } from "../failure/load-problem.js";
 import { ThreadsRail } from "../threads/ThreadsRail.js";
 import { ChatAsk, ChatSpawnDecided, decidedSpawnAsk, pendingAsk } from "./ChatAsk.js";
+import { asksQuestions } from "../interrupts/approval-calls.js";
 import { hasAsks, useAgentNames } from "./ChatAskState.js";
 import { ChatToolDecided, decidedToolAsk } from "./ChatToolDecided.js";
 import { collectMessageText, type CollectableAsk } from "./chat-asks.js";
@@ -169,6 +170,8 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   // URL's run, else the leaf of this thread's chat view; never the thread's active run, which may be another branch's
   // (UX audit chat-1).
   const waiting = useWaiting();
+  // An Omega agent can ask a question instead of a decision on its calls: the line under the reply says which.
+  const harnessAsks = harnessWaiting && waiting.decisions.some((item) => item.runId === lastMessage?.runId && asksQuestions(item));
   const shownLeaf = chat.view?.threadId === threadId ? chat.view?.leaf : undefined;
   // Only once the reply the URL names is the one on screen: while its read is in flight (or failed) the transcript still
   // shows another, so there is no card then, neither the URL run's ask nor the shown one's.
@@ -304,7 +307,8 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
             // A waiting Omega Agents turn is settled by its decision; the server refuses a cancel there, so the line says how to stop.
             // A caller who may not decide is told only that the run waits, why (the one reason), and where to look at the request.
             ? (decisionRefused !== null
-              ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can approve or reject its guarded calls. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
+              ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can {harnessAsks ? "answer its agent" : "approve or reject its guarded calls"}. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
+              : harnessAsks ? <p className="chat-note" data-testid="chat-waiting">The agent asks you a question and goes on with your answer. <button type="button" className="link-button" onClick={onGraph}>Answer it</button></p>
               : <p className="chat-note" data-testid="chat-waiting">Waiting for your decision on guarded calls. Approve or reject them to go on: Reject denies them and the agent carries on without them. <button type="button" className="link-button" onClick={onGraph}>Review request</button></p>)
           : runnable
             ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} entryId={entryId} reading={threadId !== undefined && chat.view === undefined}

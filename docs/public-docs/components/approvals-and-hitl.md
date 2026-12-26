@@ -121,7 +121,7 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 - `packages/core/src/runtime.ts:9604-9614`
 - `packages/core/src/runtime.ts:8351-8358`
 - `packages/core/src/workflow.ts:3881-3912`
-- `packages/studio/src/interrupts/decision.ts:31-34`
+- `packages/studio/src/interrupts/decision.ts:32-35`
 - `packages/studio/src/interrupts/routes.ts:157-170`
 - `examples/docs/components/approvals-and-hitl/reject-result.ts`
 
