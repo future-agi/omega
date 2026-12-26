@@ -224,9 +224,25 @@ export class StudioDecisions {
       for (const [i, row] of rows.entries()) outcomes.push(await this.decide(state, row, request.resolutions[i]!, claims[i]!.receiptId, actor, execution, undefined, route, i === 0 ? goto : undefined));
       return outcomes;
     } catch (error) {
-      if (!taken) for (const claim of claims) await this.rows.release(claim.id, claim.receiptId, this.now());
+      if (!taken) await this.giveBack(state, rows, claims);
       throw error;
     } finally { release(); }
+  }
+
+  /**
+   * Gives the rows of one run back when their decision was refused. The run may have gone on, and stopped again, while they were
+   * taken: its sync then passed them over. So one that no longer waits is withdrawn now, else it would stay in the list, and
+   * nobody could answer it.
+   */
+  private async giveBack(state: StudioServerState, rows: readonly StudioInterruptRow[], claims: readonly { readonly id: string; readonly receiptId: string }[]): Promise<void> {
+    for (const claim of claims) await this.rows.release(claim.id, claim.receiptId, this.now());
+    const asked = rows.filter((row) => row.kind !== "tool");
+    if (asked.length === 0) return;
+    try {
+      const record = await state.devStore.runs.get(asked[0]!.runId);
+      const waits = record === undefined ? [] : interruptsOfRecord(record);
+      if (asked.some((row) => !waits.some((item) => samePendingDecision(row, item)))) await this.interrupts.syncRun(asked[0]!.runId);
+    } catch { /* the next look at the run withdraws it */ }
   }
 
   private async decide(
@@ -288,7 +304,7 @@ export class StudioDecisions {
       const decided = (await this.rows.get(row.id))!;
       return { interrupt: this.interrupts.external === undefined ? this.interrupts.view(decided) : await this.interrupts.viewRow(decided), receipt, execution, runId };
     } catch (error) {
-      if (!taken) await this.rows.release(row.id, receiptId, this.now());
+      if (!taken) await this.giveBack(state, [row], [{ id: row.id, receiptId }]);
       // A tool call nobody waits on any more (its attempt ended) never waits again: its row is withdrawn.
       if (!taken && row.kind === "tool" && this.tools?.waiting(row.id) !== true) this.tools?.forget(row.runId, row.id);
       throw error;

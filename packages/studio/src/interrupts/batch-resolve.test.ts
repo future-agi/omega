@@ -14,7 +14,7 @@ afterEach(async () => { vi.restoreAllMocks(); await Promise.all(servers.splice(0
 async function setup(mixed = false, expiresAfterMs = 60_000) {
   const workflow: AgentWorkflow = {
     id: "batch", name: "Batch decisions", entryNodeIds: ["left", "right"], nodes: [
-      mixed ? { id: "left", kind: "approval", config: { approvalId: "signoff" } }
+      mixed ? { id: "left", kind: "approval", config: { approvalId: "signoff", input: { euro: 5 } } }
         : { id: "left", kind: "wait", config: { resumeKey: "left-answer", answerSchema: { type: "string" } } },
       { id: "right", kind: "wait", config: {
         resumeKey: "right-answer", expiresAfterMs, onExpire: { value: "fallback" }, answerSchema: { type: "string" }
@@ -62,6 +62,30 @@ describe("batch interrupt resolution", () => {
       expect(step.output).toMatchObject({ resumed: true, value: `${nodeId} value` });
       expect(step.output).not.toHaveProperty("expired", true);
     }
+  });
+
+  it("leaves no question behind that nobody can answer when a second answer meets the run on its way", async () => {
+    const { client, store, rows, runId } = await setup(true);
+    const [signoff, question] = [rows.find((row) => row.kind === "approval")!, rows.find((row) => row.kind === "wait")!];
+    // The refused answer ends after the run has stopped again and its questions were read: a decision that has its question
+    // reads the run late here.
+    const get = store.get.bind(store);
+    vi.spyOn(store, "get").mockImplementation(async (id) => {
+      const stack = new Error().stack ?? "";
+      const decides = stack.includes("/interrupts/decisions.") && !/syncRun|StudioDecisions\.resolve/.test(stack);
+      const record = await get(id);
+      if (decides) await new Promise((resolve) => setTimeout(resolve, 80));
+      return record;
+    });
+    const first = resolveInterrupt(client, question.id, { decision: "answer", answer: "right value" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await expect(resolveInterrupt(client, signoff.id, { decision: "approve" })).rejects.toMatchObject({ status: 409 });
+    await first;
+    // The question that is left is asked anew, once, and takes its answer.
+    const { interrupts } = await listInterrupts(client, { runId });
+    expect(interrupts.map((row) => [row.nodeId, row.id === signoff.id])).toEqual([["left", false]]);
+    await resolveInterrupt(client, interrupts[0]!.id, { decision: "approve" });
+    expect((await client.join(runId)).status).toBe("succeeded");
   });
 
   it("merges approval and wait bags in one resume, leaving ordered actor-bound chain receipts", async () => {
