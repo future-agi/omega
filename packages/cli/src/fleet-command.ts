@@ -768,7 +768,7 @@ async function runApprovalsList(args: readonly string[], io: FleetCommandIo): Pr
         firstString(a, ["conversationId", "runId"]) ?? "-",
         firstString(a, ["status", "state"]) ?? "pending",
         firstString(a, ["tool", "toolName", "title"]) ?? "-"
-      ].join("  ")
+      ].map(sanitizeLine).join("  ")
     )
   ];
   writeOut(io, `${sanitizeBlock(lines.join("\n"))}\n`);
