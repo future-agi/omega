@@ -20,7 +20,7 @@
 // the reasoning effort.
 
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import type { StudioChatAgentMessage, StudioReasoningEffort } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage, type StudioReasoningEffort } from "@omega/studio-protocol/client";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import type { EntryViewProps } from "../app/EntryView.js";
 import { useMediaQuery } from "../app/hooks.js";
@@ -308,7 +308,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
               : <p className="chat-note" data-testid="chat-waiting">Waiting for your decision on guarded calls. Approve or reject them to go on: Reject denies them and the agent carries on without them. <button type="button" className="link-button" onClick={onGraph}>Review request</button></p>)
           : runnable
             ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} entryId={entryId} reading={threadId !== undefined && chat.view === undefined}
-              above={<FreshNote graphRuns={inGraph.graphRuns.length} messages={messages.length} elsewhere={inGraph.graphRuns.filter((run) => run.startedBy !== undefined && !(run.startedBy.kind === "person" && run.startedBy.via === "graph")).length} />} blocked={runBlocked(presets)} />
+              above={<FreshNote graphRuns={inGraph.graphRuns.length} messages={messages.length} elsewhere={inGraph.graphRuns.filter((run) => run.startedBy !== undefined && !(run.startedBy.kind === "person" && run.startedBy.via === "graph")).length} />} blocked={runBlocked(presets)} limit={STUDIO_CHAT_MESSAGE_LIMIT} />
             : <p className="problem chat-note" role="alert" data-testid="chat-unavailable">
               {appendOnly ? "This Omega Agents entry could not load. Check the project's entry and handle factory."
                 : <>This agent can't chat here: its module exports no <code>app</code> (createOmega) to run it with.</>}

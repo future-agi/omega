@@ -3,7 +3,7 @@
 // (STUDIO-10X §4: conversations are titled by their first input), else "Conversation N"; sent without a conversation
 // (the API's stateless run) it belongs to none and creates none. Every run starts in the background, so the page follows it live.
 
-import { StudioClientError, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, StudioClientError, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client";
 import { rememberCreatedThread } from "./created-threads.js";
 
 export type RunTarget =
@@ -92,6 +92,10 @@ export async function startEntryRun(
     return { run: await api.run(body, { background: true }), threadId: undefined };
   }
   const chat = sendsAsChatMessage(input, target, options);
+  // Told before a conversation is made for it, which the refusal would leave empty in the list.
+  if (chat && typeof input === "string" && input.length > STUDIO_CHAT_MESSAGE_LIMIT) {
+    throw new Error(`The message has ${input.length.toLocaleString("en-US")} characters; ${STUDIO_CHAT_MESSAGE_LIMIT.toLocaleString("en-US")} is the most. Shorten it to send it.`);
+  }
   const threadId = target.kind === "thread" ? target.threadId
     : target.name !== undefined && target.name.trim() !== "" ? rememberCreatedThread(await api.createThread({ entryId, name: target.name })).id
       : (await createNamedThread(api, entryId)).id;

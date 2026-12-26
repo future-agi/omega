@@ -17,7 +17,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
 | `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 788 |
-| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 486 |
+| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 487 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
 
@@ -879,6 +879,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_CHAT_IMAGES_LIMIT_BYTES` | const | All images of one message, decoded, at most this many bytes (keeps the bridge's run request under its 1 MiB cap). | `packages/studio-protocol/src/chat.ts` |
 | `STUDIO_CHAT_IMAGES_MAX` | const | The most images one message carries. | `packages/studio-protocol/src/chat.ts` |
 | `STUDIO_CHAT_IMAGE_TYPES` | const | The image types a chat message carries. | `packages/studio-protocol/src/chat.ts` |
+| `STUDIO_CHAT_MESSAGE_LIMIT` | const | The longest message a chat turn takes, in characters. | `packages/studio-protocol/src/chat.ts` |
 | `STUDIO_CHAT_PROTOCOL` | const | — | `packages/studio-protocol/src/chat.ts` |
 | `STUDIO_CHAT_SEND_BODY_BYTES` | const | A send's body read: its images as base64, its message JSON-escaped, and room for the rest. | `packages/studio-protocol/src/chat.ts` |
 | `STUDIO_COMPARE_VERDICT_WORDS` | const | The words a verdict is said in. | `packages/studio-protocol/src/experiment-compare.ts` |

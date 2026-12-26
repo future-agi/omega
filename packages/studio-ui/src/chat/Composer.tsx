@@ -41,6 +41,8 @@ export interface ComposerProps {
   readonly startsConversation?: boolean | undefined;
   /** Why Send cannot go yet (the chosen assistant lacks a required value): Send is disabled and this is said beside it. */
   readonly blocked?: string | undefined;
+  /** The most characters a message may have; a longer one is told while it is typed, and Send waits. */
+  readonly limit?: number | undefined;
   /** The conversation is still being read: a message now would start a new branch (useChat refuses it), so Send waits for the read. */
   readonly reading?: boolean | undefined;
   /** The conversation the box writes to: a message Enter queued while it was read is sent only to it. */
@@ -76,7 +78,7 @@ export interface ComposerDraft {
 }
 
 export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Composer(
-  { title, answering, sending, problem, onSend, onStop, onStopAndUndo, images = false, above, startsConversation = false, blocked, reading = false, thread, entryId }, draft
+  { title, answering, sending, problem, onSend, onStop, onStopAndUndo, images = false, above, startsConversation = false, blocked: chosenBlocked, limit, reading = false, thread, entryId }, draft
 ): ReactElement {
   const [text, setText] = useState("");
   const [tried, setTried] = useState(false);
@@ -84,6 +86,8 @@ export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Compos
   const [refusal, setRefusal] = useState<string | undefined>();
   // A message Enter took while the conversation was read, and which conversation it was typed in.
   const [queuedFor, setQueuedFor] = useState<{ readonly thread: string | undefined } | undefined>();
+  const blocked = limit === undefined || text.length <= limit ? chosenBlocked
+    : `${text.length.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")} characters: shorten the message to send it.`;
   const serving = servedBy(useOptionalConnection()?.connection.info);
   const nextId = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
@@ -122,7 +126,8 @@ export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Compos
     void onSend(sent, attached.map(({ mediaType, data }) => ({ mediaType, data }))).then((ok) => {
       going.current = undefined;
       if (!ok) { handBack({ text: sent, input: sent }); return; }
-      setText((current) => (current === sent ? "" : current));
+      // What was typed on while it went stays.
+      setText((current) => (current.startsWith(sent) ? current.slice(sent.length) : current));
       setChosen((current) => (current === attached ? [] : current));
     });
   };
