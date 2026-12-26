@@ -42,7 +42,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:88-131": [{ "text": "", "sha": "1db953c3d78f" }],
       "packages/cli/src/chat/subagents.ts:33-94": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "e7b2df63b2df" }],
       "packages/cli/src/chat/subagents.ts:82-84": [{ "text": "const named = descriptor.toolNames === undefined ? tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME) : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "a10d7ddff9b7" }],
-      "packages/cli/src/chat/tui/App.tsx:3500-3512": [{ "text": "// Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates", "sha": "0e0753ba15de" }],
+      "packages/cli/src/chat/tui/App.tsx:3501-3513": [{ "text": "// Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates", "sha": "0e0753ba15de" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:141-193": [{ "text": "* The auto-deny bound for an UNATTENDED session — opt-in, never the interactive default.", "sha": "59cf0e3531fc" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:70-88": [{ "text": "once: \"once\",", "sha": "060f7c7c64f5" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:900-953": [{ "text": "if (viewTopRef.current !== undefined) {", "sha": "bacad6a23a14" }],

@@ -50,7 +50,7 @@
       "packages/cli/src/chat/skill-files.ts:562-603": [{ "text": "/** A project SKILL.md that directory trust withholds: named by its folder and path; the file is not opened. */", "sha": "ed2019755f2b" }],
       "packages/cli/src/chat/subagents.ts:33-117": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "d2dbafe3cb50" }],
       "packages/cli/src/chat/subagents.ts:82-84": [{ "text": "const named = descriptor.toolNames === undefined ? tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME) : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "a10d7ddff9b7" }],
-      "packages/cli/src/chat/tui/App.tsx:5369-5400": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
+      "packages/cli/src/chat/tui/App.tsx:5378-5409": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
       "packages/cli/src/chat/tui/live-controller.ts:11564-11565": [{ "text": "const forgeRefusals = strictTaskToolCap ? [] : forgedToolStore.takeRefused();", "sha": "4358891306e9" }],
       "packages/cli/src/chat/tui/live-controller.ts:11744-11759": [{ "text": "const forged = strictTaskToolCap ? [] : parseForgedTools(society.text);", "sha": "f68864b23794" }],
       "packages/cli/src/chat/tui/live-controller.ts:6993": [{ "text": "// Esc/Ctrl-C on the foreground turn must abort a delegated society run too (all member lanes),", "sha": "a9666b0a9d6c" }],

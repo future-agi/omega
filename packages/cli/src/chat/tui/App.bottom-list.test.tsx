@@ -51,6 +51,7 @@ async function open(processes: RunningProcess[]) {
   let handlers: TuiEventHandlers | undefined;
   const slash: string[] = [];
   const answers: string[] = [];
+  const sent: string[] = [];
   const killed: string[] = [];
   const controller: ChatTuiController = {
     ...createMockTuiController({ schedule: () => {} }),
@@ -63,6 +64,9 @@ async function open(processes: RunningProcess[]) {
       killed.push(id);
       processes.splice(0, processes.length, ...processes.filter((one) => one.id !== id));
       return { ok: true, note: `stopped ${id}` };
+    },
+    submit: (text) => {
+      sent.push(text);
     },
     resolveApproval: (_id, decision) => {
       answers.push(String(decision));
@@ -86,7 +90,7 @@ async function open(processes: RunningProcess[]) {
     }
   };
   await vi.waitFor(() => expect(screen()).toContain("62% context left"));
-  return { screen, press, slash, killed, answers, handlers: () => handlers! };
+  return { screen, press, slash, killed, answers, sent, handlers: () => handlers! };
 }
 
 const server = (): RunningProcess => ({
@@ -163,6 +167,38 @@ describe("Down from the message", () => {
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press("h", "i");
     await vi.waitFor(() => expect(screen()).toMatch(/│ › hi/u));
+  });
+
+  const START = "\u001b[200~";
+  const END = "\u001b[201~";
+  it.each<[how: string, before: string[], paste: string[], box: RegExp]>([
+    ["one row", [DOWN], [`${START}second words${END}`], /› second words/u],
+    [
+      "behind what stands in the box",
+      [..."fix ", DOWN],
+      [`${START}second words${END}`],
+      /› fix second words/u,
+    ],
+    ["in pieces", [DOWN], [START, "second", " words", END], /› second words/u],
+    ["three rows", [DOWN], [`${START}one\rtwo\r\n\tthree${END}`], /› one[\s│]+two[\s│]+three/u],
+    ["200 rows", [DOWN], [`${START}${"a row\r".repeat(200)}${END}`], /\[pasted 20\d lines/u],
+    ["without marks", [DOWN], ["one\rtwo\rthree"], /› one[\s│]+two[\s│]+three/u],
+    [
+      "with a line end, while the mark is on Stop it",
+      [DOWN, ENTER, DOWN],
+      [`${START}one\r${END}`],
+      /› one/u,
+    ],
+    ["after Esc", [DOWN, ESC], [`${START}second words${END}`], /› second words/u],
+    ["whose end never comes", [DOWN], [`${START}second words`], /› second words/u],
+  ])("a paste goes to the message as it is: %s", async (_how, before, paste, box) => {
+    const { screen, press, sent, killed } = await open([server()]);
+    await press(...before);
+    for (const piece of paste) await press(piece);
+    await vi.waitFor(() => expect(screen()).toMatch(box));
+    expect(screen()).not.toMatch(/20[01]~|Running now|Stop it/u);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([sent, killed]).toEqual([[], []]);
   });
 
   it("moves in a message of several lines first", async () => {

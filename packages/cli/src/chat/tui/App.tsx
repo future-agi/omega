@@ -1006,6 +1006,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   /** The first words of a pasted text at the start of the draft: they are often somebody else's (beginsWithPaste). */
   const pastedStartRef = useRef<string | undefined>(undefined);
+  const namesCommand = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name);
   const notePastedStart = useCallback((text: string): void => { pastedStartRef.current = text.trim().slice(0, 200); }, []);
   const addPaste = (paste: CollapsedPaste): void => {
     const draft = liveInput();
@@ -3056,7 +3057,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         });
         return;
       }
-      const landed = pasteInsert(text, liveInput(), (name) => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name));
+      const landed = pasteInsert(text, liveInput(), namesCommand);
       if (landed.paste !== undefined) {
         addPaste(landed.paste);
       }
@@ -3853,6 +3854,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   const captureOverlayDraft = composerDraft.capture;
+  /** A paste into a screen that stands in the place of the box: as in the box, behind what is written there. */
+  const pasteIntoDraft = (text: string): void => {
+    const draft = liveInput();
+    const { text: landed, paste } = pasteInsert(text, draft, namesCommand);
+    if (draft.length === 0) notePastedStart(text);
+    composerDraft.capture(landed);
+    if (paste !== undefined) addPaste(paste);
+  };
   const goOnAfterAccessEnded = (question: TuiAccessQuestion, choice: AccessChoice): void => {
     if (choice.kind === "not-now") {
       controller.dismissAccessQuestion?.();
@@ -6480,7 +6489,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <BottomLists
           theme={theme} status={effectiveStatus} tray={liveActivity.tray} running={bottom.running} team={team} columns={cols} rows={rows}
           page={bottomPage} turnTo={setBottomPage}
-          onText={captureOverlayDraft}
+          onText={captureOverlayDraft} onPaste={pasteIntoDraft}
           openSteps={() => setStepsRequested({ kind: "all" })}
           openPermissions={() => submitWizardCommand("/permissions")}
           showWork={(id) => controller.dispatchSlash?.(`/task ${id} --follow`)}

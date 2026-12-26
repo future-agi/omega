@@ -21,6 +21,7 @@ export interface BottomListSeams extends WithTheme {
   readonly columns: number;
   readonly rows: number;
   readonly onText: (text: string) => void;
+  readonly onPaste: (text: string) => void;
   readonly openSteps: () => void;
   /** What Omega may do: the levels, and what was allowed in this chat. */
   readonly openPermissions: () => void;
@@ -70,6 +71,10 @@ export function BottomLists({
     onText: (text: string) => {
       turnTo(undefined);
       seams.onText(text);
+    },
+    onPaste: (text: string) => {
+      turnTo(undefined);
+      seams.onPaste(text);
     },
   };
   const work = page.kind === "work" ? works.find((entry) => entry.id === page.id) : undefined;

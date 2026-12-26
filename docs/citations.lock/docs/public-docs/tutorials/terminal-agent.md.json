@@ -41,7 +41,7 @@
       "packages/cli/src/chat/task-tree-tool.ts:1-3": [{ "text": "import {", "sha": "5182ce7a986d" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-60": [{ "text": "export type ChatTaskPlanRole =", "sha": "2ce01b7cda57" }],
       "packages/cli/src/chat/task-tree-tool.ts:91": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
-      "packages/cli/src/chat/tui/App.tsx:4904-4918": [{ "text": "correction: (command, prompt) => {", "sha": "3ac6799341e5" }],
+      "packages/cli/src/chat/tui/App.tsx:4913-4927": [{ "text": "correction: (command, prompt) => {", "sha": "3ac6799341e5" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:856-857": [{ "text": "case \"esc\":", "sha": "9c1d76bd7937" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
       "packages/cli/src/chat/tui/entry.tsx:731-776": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "67235ecba224" }],
