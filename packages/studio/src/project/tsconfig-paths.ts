@@ -95,7 +95,7 @@ export function pathAliasOf(
               (extension) =>
                 `${path.resolve(
                   found.base,
-                  target.replace("*", () => star),
+                  target.replaceAll("*", () => star),
                 )}${extension}`,
             ),
           );
