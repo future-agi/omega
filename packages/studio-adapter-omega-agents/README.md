@@ -81,7 +81,9 @@ claim the same tail; the loser gets 409 without starting another handle.
 With `durableApprovals: true`, a suspended harness request appears in Studio's
 existing DECISION panel, one checkbox per guarded call. Each approved call runs
 once, exactly as listed; a denied call does not run and the agent sees the
-denial. Arguments cannot be edited. The normal Studio claim,
+denial. Arguments cannot be edited. Observed execution shows each call by its
+tool and file, the lines it takes out and puts in, its other arguments, and the
+exact request behind one press. The normal Studio claim,
 receipt and duplicate-resolution behavior applies; a concurrent loser receives
 409. Before a resumed approval executes any pending effect, Studio validates the
 complete admission ledger, including the waiting run, and the adapter compares
