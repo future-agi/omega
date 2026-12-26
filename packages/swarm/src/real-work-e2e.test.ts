@@ -967,7 +967,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
         content: "# Live MCP Subprocess Charter\n",
         author: "coordinator",
       });
-      expect(driveWrite["version"]).toBe(1);
+      expect(driveWrite["version"]).toBe(2);
 
       const driveRead = await callTool("swarm_drive_read", { swarmId, path: "/SWARM.md" });
       expect(driveRead["content"]).toBe("# Live MCP Subprocess Charter\n");

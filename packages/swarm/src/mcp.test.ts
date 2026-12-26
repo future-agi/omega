@@ -140,7 +140,7 @@ describe("SwarmMcpServer — 31-tool bidirectional JSON-RPC 2.0 control surface"
       content: "# Swarm Charter\n",
       author: "coordinator",
     });
-    expect(writeRes["version"]).toBe(1);
+    expect(writeRes["version"]).toBe(2);
 
     const readRes = await call("swarm_drive_read", { swarmId, path: "/SWARM.md" });
     expect(readRes["content"]).toBe("# Swarm Charter\n");

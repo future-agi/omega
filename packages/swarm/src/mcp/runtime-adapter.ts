@@ -853,7 +853,10 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         forceRace: true,
       },
     );
-    return result;
+    return {
+      ...result,
+      winner: result.winnerRunnerId ?? result.fusedBundle?.productionSourceRunnerId ?? null,
+    };
   }
 
   forkAt(input: Readonly<Record<string, unknown>>): unknown {

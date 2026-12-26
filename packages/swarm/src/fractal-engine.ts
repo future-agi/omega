@@ -238,6 +238,7 @@ export interface ChildrenPageResult {
  * Memory footprint at 1,000,000 nodes: ~64 bytes/node (~64 MB total typed arrays).
  */
 class CompactSwarmStore {
+  readonly swarmId: string;
   capacity: number;
   count = 0;
 
@@ -284,7 +285,8 @@ class CompactSwarmStore {
   readonly updatedAtMs = new Map<number, number>();
   readonly baseCreatedAtMs: number;
 
-  constructor(initialCapacity = 64) {
+  constructor(swarmId: string, initialCapacity = 64) {
+    this.swarmId = swarmId;
     this.capacity = Math.max(16, initialCapacity);
     this.baseCreatedAtMs = Date.now();
     this.parentIdx = new Int32Array(this.capacity).fill(-1);
@@ -352,14 +354,21 @@ class CompactSwarmStore {
   }
 
   nodeIdFor(idx: number): string {
-    return this.idxToCustomId.get(idx) ?? `n${idx}`;
+    return this.idxToCustomId.get(idx) ?? `${this.swarmId}:n${idx}`;
   }
 
   resolveIdx(nodeId: string): number {
     const custom = this.customIdToIdx.get(nodeId);
     if (custom !== undefined) return custom;
-    if (nodeId.startsWith("n") && nodeId.length > 1) {
-      const parsed = Number(nodeId.slice(1));
+    const scopedPrefix = `${this.swarmId}:n`;
+    let rawIdx: string | undefined;
+    if (nodeId.startsWith(scopedPrefix)) {
+      rawIdx = nodeId.slice(scopedPrefix.length);
+    } else if (nodeId.startsWith("n") && nodeId.length > 1) {
+      rawIdx = nodeId.slice(1);
+    }
+    if (rawIdx !== undefined && rawIdx.length > 0) {
+      const parsed = Number(rawIdx);
       if (Number.isInteger(parsed) && parsed >= 0 && parsed < this.count) {
         if (!this.idxToCustomId.has(parsed)) {
           return parsed;
@@ -625,7 +634,7 @@ export class FractalSwarmEngine {
     const now = Date.now();
     const rootNodeId = `${swarmId}:root`;
 
-    const store = new CompactSwarmStore(64);
+    const store = new CompactSwarmStore(swarmId, 64);
     const rId = store.internRole("coordinator");
     const rootTier = TIER_TO_CODE.get(ownField(input, "rootModelTier") ?? "frontier") ?? 2;
     const rootIdx = store.appendNode(-1, 0, 0, STATE_RUNNING, rootTier, 0, rId, rootNodeId, false);
