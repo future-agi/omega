@@ -124,6 +124,18 @@ _fan_out.add_conditional_edges("split", lambda s: [Send("inspect", {"room": room
 fan_out = _fan_out.compile()
 
 
+def ask_in_attic(state):
+    if state["room"] != "attic":
+        return inspect(state)
+    return {"notes": [f"attic: {interrupt({'question': 'Is the attic open?'})}"]}
+
+
+# Several at once, one of which asks: after the answer only that one runs again.
+_fan_ask = build([(START, "split"), ("inspect", "finish"), ("finish", END)], split=split, inspect=ask_in_attic, finish=finish)
+_fan_ask.add_conditional_edges("split", lambda s: [Send("inspect", {"room": room}) for room in ("kitchen", "hall", "attic")], ["inspect"])
+fan_ask = _fan_ask.compile()
+
+
 def long_report(state):
     return {"answer": "page " * 60_000}
 

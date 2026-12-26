@@ -29,7 +29,7 @@
 
 import { isStudioCancelledStep, isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
 import { actorWords } from "../interrupts/decision-words.js";
-import { graphStepValues } from "../run/graph-steps.js";
+import { graphStepValues, hasGraphSteps } from "../run/graph-steps.js";
 import type { LiveExecution } from "../run/run-model.js";
 import { isApprovalRejection, rejectedGate, type NodeStatus, type RunPhase } from "../run/status.js";
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
@@ -390,7 +390,9 @@ export function stepRows({ view, status, graph, totals, decisions, live, executi
     const { occurrence } = ran;
     const own = reused ? undefined : stepTotals(totals, ran.nodeId, occurrence);
     // Waits over for this node, before it: also while its record still says it waits (the run is resuming it).
-    const waits = reused ? [] : waitsOf(ran.nodeId);
+    // Several runs of a node of LangGraph's can go on at once: a question is not that of one that ended without an answer.
+    const others = hasGraphSteps(view) && ran.recorded === "succeeded" && shownRuns.slice(shownRuns.findIndex((item) => item.ran === ran) + 1).some((item) => item.ran.nodeId === ran.nodeId);
+    const waits = reused ? [] : waitsOf(ran.nodeId).filter((item) => !others || Date.parse(ran.startedAt ?? "") >= Date.parse(item.createdAt));
     const stopped = stoppedOf.get(ran) ?? [];
     // The run's only question takes the server's figure for the person's time in the run; else each its own times.
     const only = waits.length + stopped.length === 1 && own !== undefined && own.humanWaitMs > 0 ? own.humanWaitMs : undefined;

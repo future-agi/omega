@@ -79,9 +79,12 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await page.waitForSelector('[data-testid="step-view"]');
     };
     /** The story's row of one run of a node. */
-    const row = async (nodeId: string, nth: number) => {
+    const openSteps = async () => {
       const toggle = page.locator('[data-testid="steps-toggle"]').first();
       if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    };
+    const row = async (nodeId: string, nth: number) => {
+      await openSteps();
       await page
         .locator(`[data-testid="step-row"][data-step-node="${nodeId}"] .step-main`)
         .nth(nth - 1)
@@ -179,7 +182,7 @@ describe.skipIf(VENV === "").each(e2eEngines())(
         await row(nodeId, nth);
         await both(async () => {
           await expect.poll(() => words(page, "step-did")).toMatch(returned);
-          expect(await words(page, "step-why")).toMatch(given);
+          await expect.poll(() => words(page, "step-why")).toMatch(given);
           await expect.poll(() => words(page, "step-view-meta")).toContain(`run ${nth} of 3`);
         });
         await closeStep();
@@ -260,6 +263,36 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await expect.poll(() => words(page, "step-did")).toContain("person said yes");
     }, 90_000);
 
+    it("runs only the one that asked again after its answer, of several that went on at once", async () => {
+      await open("fan_ask");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "waiting");
+      await both(async () => {
+        await statuses({ split: "done", inspect: "waiting", finish: "not-run" });
+        await expect.poll(() => words(page, "turn")).toContain("4 steps");
+      });
+      const run = /run=([^&]+)/u.exec(page.url())![1]!;
+      const { interrupts } = await dev.api<{ interrupts: Array<{ id: string }> }>(
+        `/studio/v1/interrupts?runId=${run}`,
+      );
+      await dev.api(`/studio/v1/interrupts/${encodeURIComponent(interrupts[0]!.id)}/resolve`, {
+        decision: "answer",
+        answer: "yes",
+      });
+      await waitForRunStatus(page, "succeeded");
+      await both(async () => {
+        await statuses({ inspect: "done", finish: "done" });
+        // The run that waited and the one after its answer are one step, as with Omega's own workflows.
+        await expect.poll(() => words(page, "turn")).toContain("5 steps");
+        await expect
+          .poll(() => page.locator('[data-node-id="inspect"]').first().textContent())
+          .toContain("×3");
+      });
+      // The answer stands before the run that got it, the last of the three.
+      await row("inspect", 4);
+      await expect.poll(() => words(page, "step-did")).toContain("attic: yes");
+    }, 90_000);
+
     it("shows a finished step while the next one runs, and what a stop cut off", async () => {
       await open("slow");
       await startRun(page, CLAIM);
@@ -287,6 +320,11 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await open("slow_loop");
       await startRun(page, CLAIM);
       await statuses({ check: "done", wait_short: "running" });
+      // Both passes stand in the turn: the newest one has no address of its own while the run goes on.
+      await openSteps();
+      await expect
+        .poll(() => page.locator('[data-testid="step-row"][data-step-node="check"]').count())
+        .toBe(2);
       await row("check", 1);
       const first = async () => {
         await expect.poll(() => words(page, "step-did")).toContain("checked 1");

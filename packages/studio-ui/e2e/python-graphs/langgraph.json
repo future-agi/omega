@@ -12,6 +12,7 @@
     "nested": "./graphs.py:nested",
     "named_agent": "./graphs.py:named_agent",
     "fan_out": "./graphs.py:fan_out",
+    "fan_ask": "./graphs.py:fan_ask",
     "long_value": "./graphs.py:long_value",
     "long_pass": "./graphs.py:long_pass"
   }

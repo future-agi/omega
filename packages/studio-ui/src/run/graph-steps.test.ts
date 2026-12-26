@@ -1,7 +1,11 @@
 // The runs of real LangGraph graphs in Python (e2e/python-graphs/graphs.py, LangGraph 1.3.6), as the server gave them: the
 // record of each run, its totals, and the events of its steps. The record holds one step for the whole graph.
 import { readFileSync } from "node:fs";
-import type { StudioGraphDocument, StudioRunView } from "@omega/studio-protocol/client";
+import type {
+  StudioGraphDocument,
+  StudioInterrupt,
+  StudioRunView,
+} from "@omega/studio-protocol/client";
 import { describe, expect, it, vi } from "vitest";
 import type { StudioConnection } from "../connection/connection.js";
 import { mapMoment } from "../graph/map-moment.js";
@@ -269,6 +273,84 @@ describe("the steps of a graph that ran in its own process", () => {
       ["asks", "answered"].map((name) => askingNode(shown(name as Name), "agent", asked)),
     ).toEqual(["approve", "approve"]);
     expect(askingNode(RUNS.asks.view, "agent", asked)).toBe("agent");
+  });
+
+  it("are not there again when LangGraph tells a finished one once more, after the answer to another", () => {
+    const told = (type: string, id: string, more: object): Frame => ({
+      event: "studio.langgraph",
+      data: JSON.stringify({
+        metadata: { mode: "debug", ns: [], data: { type, payload: { id, name: "work", ...more } } },
+      }),
+    });
+    const begun = (id: string) => [
+      {
+        event: "workflow.step.started",
+        data: JSON.stringify({ nodeId: "work", metadata: { langgraphTask: { id } } }),
+      },
+      told("task", id, { input: { id } }),
+    ];
+    const frames = [
+      ...begun("a"),
+      ...begun("b"),
+      told("task_result", "a", { result: { ok: "a" }, interrupts: [] }),
+      told("task_result", "b", { result: {}, interrupts: [{ id: "i" }] }),
+      ...begun("a"),
+      ...begun("b"),
+      told("task_result", "b", { result: { ok: "b" }, interrupts: [] }),
+    ];
+    for (const list of [frames, asTasks(frames)])
+      expect(
+        tasksOf(list)
+          .runs()
+          .map(({ id, waits, over }) => [id, waits, over]),
+      ).toEqual([
+        ["a", false, true],
+        ["b", true, true],
+        ["b", false, true],
+      ]);
+  });
+
+  it("have the answer before the run that asked, of several at once", () => {
+    const told = (type: string, id: string, more: object): Frame => ({
+      event: "studio.langgraph",
+      data: JSON.stringify({
+        metadata: {
+          mode: "debug",
+          ns: [],
+          data: { type, payload: { id, name: "inspect", ...more } },
+        },
+      }),
+    });
+    const asks = { result: {}, interrupts: [{ id: "i" }] };
+    const frames = [
+      told("task", "a", { input: {} }),
+      told("task", "b", { input: {} }),
+      told("task_result", "a", { result: { ok: "a" }, interrupts: [] }),
+      told("task_result", "b", asks),
+      told("task", "b", { input: {} }),
+      told("task_result", "b", { result: { ok: "b" }, interrupts: [] }),
+    ];
+    const view = withGraphSteps(RUNS.fanOut.view, undefined, tasksOf(frames));
+    const answered = {
+      id: "q",
+      kind: "interrupt",
+      nodeId: "inspect",
+      status: "resolved",
+      createdAt: new Date(Date.parse(view.startedAt) + 50).toISOString(),
+      resolution: { decision: "answer", resolvedAt: view.updatedAt, answer: "yes" },
+    } as unknown as StudioInterrupt;
+    const rows = stepRows({
+      view,
+      status: "succeeded",
+      graph: undefined,
+      totals: undefined,
+      decisions: [answered],
+    });
+    expect(rows.map((row) => [row.kind, row.occurrence])).toEqual([
+      ["step", 1],
+      ["wait", 3],
+      ["step", 3],
+    ]);
   });
 
   it("say which one a stop cut off, and that it was Studio's own stop", () => {

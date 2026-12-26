@@ -104,7 +104,8 @@ export class GraphTasks {
     if (kind === "workflow.step.started") {
       const id = own(own(metadata, "langgraphTask"), "id");
       const name = own(event, "nodeId");
-      if (typeof id === "string" && typeof name === "string") this.add(id, name, true);
+      if (typeof id === "string" && typeof name === "string" && !this.ended(id))
+        this.add(id, name, true);
       return;
     }
     const alone = kind === "tasks";
@@ -124,6 +125,7 @@ export class GraphTasks {
     if (
       alone ? !["result", "status", "interrupts"].some((key) => has(told, key)) : type === "task"
     ) {
+      if (this.ended(id)) return;
       const task = known?.bare === true ? known : this.add(id, name, false);
       const given = has(told, "input");
       task.bare = false;
@@ -141,6 +143,12 @@ export class GraphTasks {
     task.waits = Array.isArray(asks) && asks.length > 0;
     task.returned = has(told, "result") ? "kept" : "off";
     if (has(told, "result")) task.output = own(told, "result") as JsonValue;
+  }
+
+  /** It has its result: LangGraph tells it once more when a person answers another one, and does not run it again. */
+  private ended(id: string): boolean {
+    const task = this.latest.get(id);
+    return task !== undefined && task.over && !task.waits;
   }
 
   private add(id: string, name: string, bare: boolean): Task {
