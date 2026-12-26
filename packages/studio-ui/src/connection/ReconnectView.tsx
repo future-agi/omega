@@ -233,10 +233,10 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
     event.preventDefault();
     // omega dev's own key has a shape of its own (isStudioToken); omega serve's token takes any printable key, and the server decides.
     const token = tokenFromPaste(pasted, serve === undefined ? isStudioToken : undefined);
-    if (token === undefined) { setProblem(serve?.notAToken ?? NOT_A_LINK); field.current?.focus(); return; }
+    if (token === undefined) { setProblem(pasted.trim() === "" ? (serve === undefined ? DEV_EMPTY : SERVE_EMPTY) : serve?.notAToken ?? NOT_A_LINK); field.current?.focus(); return; }
     setProblem(undefined);
     setSent(false);
-    setPasted("");
+    // As on KeyForm the typed text stays in its masked field, so a refused key can be checked there.
     void connection.useKey(token).then((gate) => { if (gate.kind === "rejected") setSent(true); });
   };
   return (
@@ -247,8 +247,8 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
       {/* This tab signed out (the caller popover) and reloaded: what happened and how to get back in, read once. */}
       {out !== null && problem === undefined && <p role="status" data-testid="gate-signed-out">{server === "serve" ? SERVE_SIGNED_OUT : SIGNED_OUT}</p>}
       <form className="reconnect-form" onSubmit={submit}>
-        <label className="sr-only" htmlFor="gate-key">{serve?.label ?? "The link omega dev printed"}</label>
-        <KeyField id="gate-key" data-testid="gate-key" ref={field} value={pasted} placeholder={serve?.placeholder ?? "Paste the link omega dev printed"} aria-invalid={problem !== undefined}
+        <label className="sr-only" htmlFor="gate-key">{serve?.label ?? DEV_KEY_LABEL}</label>
+        <KeyField id="gate-key" data-testid="gate-key" ref={field} value={pasted} placeholder={serve?.placeholder ?? DEV_KEY_PLACEHOLDER} aria-invalid={problem !== undefined}
           aria-describedby={problem !== undefined ? "gate-problem" : undefined} onChange={(event) => setPasted(event.target.value)} />
         <button type="submit" className="button" data-variant="primary" data-testid="gate-primary">Open</button>
       </form>

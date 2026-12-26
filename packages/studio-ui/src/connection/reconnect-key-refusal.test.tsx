@@ -35,7 +35,7 @@ describe("the key card after an auth refusal", () => {
         "The Studio key is in .omega/studio.key in your project, readable only by you, or in OMEGA_STUDIO_TOKEN if you started omega dev with it. " +
         `To print a working link with the Studio key, run this in your project: ${COMMAND} ` +
         "Open or paste the link omega dev printed, or paste the Studio key. " +
-        "The link omega dev printed Show Open Not running? Start it in your project: omega dev"
+        "The link omega dev printed or the Studio key Show Open Not running? Start it in your project: omega dev"
       );
       expect(html).toContain("<code>.omega/studio.key</code>");
       expect(html).toContain('data-testid="copy-key-file"');
