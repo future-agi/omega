@@ -4,10 +4,12 @@
  * by itself shows the answer: the model gets no message the user did not write.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { admitAndSignSkill, installSkill } from "../skills-registry.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
   collector,
+  createGitTestWorkspace,
   createPressureController,
   lastUserText,
   runSettleCleanups,
@@ -159,3 +161,39 @@ describe("a command that answers by itself", () => {
     60_000,
   );
 });
+
+it("a person's own /advisor skill runs as it did before there was a built-in, which answers to /omega:advisor", async () => {
+  const workspaceRoot = await createGitTestWorkspace("omega-tui-own-");
+  const { controller, provider } = await createPressureController({
+    autoFold: false,
+    trusted: true,
+    workspaceRoot,
+  });
+  const signed = admitAndSignSkill(
+    {
+      name: "advisor",
+      version: "1.0.0",
+      description: "My own",
+      instructions: "Say hello.",
+      tools: [],
+    },
+    undefined,
+  );
+  if (!signed.ok) throw new Error(signed.blockedReason);
+  installSkill({ workspaceRoot, sessionId: "fixture", artifact: signed.artifact });
+  const c = collector();
+  await controller.start(c.handlers);
+  const from = c.messages.length;
+  controller.dispatchSlash!("/omega:advisor status");
+  await vi.waitFor(
+    () =>
+      expect(c.messages.slice(from).map((message) => message.text)).toContainEqual(
+        expect.stringMatching(/^advisor: /u),
+      ),
+    { timeout: 30_000 },
+  );
+  expect(provider.requests).toEqual([]);
+  controller.dispatchSlash!("/advisor about this");
+  await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 30_000 });
+  expect(lastUserText(provider.requests[0]!)).toBe("Say hello.\n\nabout this");
+}, 90_000);
