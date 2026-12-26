@@ -138,3 +138,19 @@ describe("a token this tab signed in with, refused later in the same page load (
     expect(page.textContent).toContain(copy.KEY_COMMAND);
   });
 });
+
+describe("a server that does not say what it is", () => {
+  it("keeps a refused key in its field to be checked, and asks for one when the field is empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: "unauthorized", message: "no" } }), { status: 401 }))));
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    await connection.probe();
+    const page = await show(connection);
+    expect(page.querySelector('[data-testid="gate"]')!.getAttribute("data-server")).toBe("dev");
+    const field = page.querySelector<HTMLInputElement>('[data-testid="gate-key"]')!;
+    await act(async () => { field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(problem(page)).toBe(copy.DEV_EMPTY);
+    await paste(page, DEV_KEY);
+    expect(problem(page)).toBe(copy.OLD_KEY);
+    expect(page.querySelector<HTMLInputElement>('[data-testid="gate-key"]')!.value).toBe(DEV_KEY);
+  });
+});

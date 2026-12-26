@@ -2,7 +2,9 @@
 // page starts: what to do when its thread is busy, when this page closes, when to start, and when its
 // checkpoints are saved. Defaults send nothing, so a run starts exactly as it would without them.
 
-import type { StudioMultitaskStrategy, StudioOnDisconnect, StudioDurability, StudioReasoningEffort, StudioRunPolicy } from "@omega/studio-protocol/client";
+import type {
+  StudioMultitaskStrategy, StudioOnDisconnect, StudioDurability, StudioPresetAgentOption, StudioPresetConfig, StudioReasoningEffort, StudioRunPolicy
+} from "@omega/studio-protocol/client";
 import { STUDIO_MAX_AFTER_SECONDS } from "@omega/studio-protocol/client";
 
 export interface RunOptions {
@@ -39,7 +41,7 @@ export const DURABILITY_CHOICES: ReadonlyArray<{ readonly value: StudioDurabilit
 ];
 
 export const REASONING_EFFORT_LABEL = "Reasoning effort";
-export const REASONING_EFFORT_HELP = "Sent as the run's reasoning effort. It overrides the agent's and the provider's.";
+export const REASONING_EFFORT_HELP = "Sent as the run's reasoning effort. It overrides the agent's and the provider's. On Claude it turns thinking on: the answer may be longer, and a set temperature is not sent.";
 export const REASONING_EFFORT_UNSET = "Not set (agent or provider decides)";
 export const REASONING_EFFORT_CHOICES: ReadonlyArray<{ readonly value: StudioReasoningEffort | ""; readonly label: string }> = [
   { value: "", label: REASONING_EFFORT_UNSET },
@@ -49,14 +51,37 @@ export const REASONING_EFFORT_CHOICES: ReadonlyArray<{ readonly value: StudioRea
 ];
 
 /**
- * Whether a run on these models sends a reasoning effort: OpenAI's Responses API on api.openai.com, an `openai:` model.
+ * The models a run's reasoning effort reaches: every `openai:` one, and those of Anthropic and Google that think by an
+ * effort (Claude 4.6 and newer, Gemini 2.5 and newer). An older one answers such a request with an error. Left out too:
+ * Gemini 3 Pro, which has no medium, and Gemini's image and speech models, which have no effort.
+ */
+const TAKES_EFFORT = /^(?:openai:|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?!3-pro|.*-(?:image|tts|audio))(?:2\.5|[3-9])(?!\d))/;
+
+/**
+ * Whether a run on these models sends a reasoning effort that they take.
  * The chosen model decides for the agents Studio can change when there is one; else each of them must be on such a model.
  * The agents a model choice leaves as they are (`fixedModels`, the inline ones) must be on such a model too, since the
  * run's effort reaches every agent run of the attempt.
  */
 export function sendsReasoningEffort(chosen: string | undefined, agentModels: readonly string[], fixedModels: readonly string[] = []): boolean {
-  const openai = (model: string) => model.startsWith("openai:");
-  return (chosen !== undefined ? openai(chosen) : agentModels.length > 0 && agentModels.every(openai)) && fixedModels.every(openai);
+  const takes = (model: string) => TAKES_EFFORT.test(model);
+  return (chosen !== undefined ? takes(chosen) : agentModels.length > 0 && agentModels.every(takes)) && fixedModels.every(takes);
+}
+
+/**
+ * The models the next run's agents run on: what the assistant sets (for each node, else for the entry's one agent) and the
+ * model chosen on the page, in the order the server takes them, else each agent's own. An assistant that sets the entry's
+ * model decides over the choice, which is then not sent. An inline agent keeps its own.
+ */
+export function runningModels(agents: readonly StudioPresetAgentOption[] | undefined, config: StudioPresetConfig | undefined, chosen: string | undefined): string[] {
+  const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+  const set = config !== undefined && Object.hasOwn(config, "model") ? text(config.model) : undefined;
+  if (agents === undefined || agents.length === 0) return [set ?? chosen].filter((model): model is string => model !== undefined);
+  const nodes = config !== undefined && Object.hasOwn(config, "nodes") && config.nodes !== undefined ? config.nodes : {};
+  const onNode = (agentId: string) => agents.filter((agent) => !agent.inline && agent.agentId === agentId)
+    .map(({ nodeId }) => (Object.hasOwn(nodes, nodeId) && Object.hasOwn(nodes[nodeId]!, "model") ? text(nodes[nodeId]!.model) : undefined)).find((model) => model !== undefined);
+  return agents.map((agent) => agent.inline ? agent.model
+    : set === undefined ? chosen ?? onNode(agent.agentId) ?? agent.model : onNode(agent.agentId) ?? set);
 }
 
 /** What a run sends for its effort: the one chosen in Run settings, only where the control is shown; else nothing. */

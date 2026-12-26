@@ -172,7 +172,8 @@ export function runLine({ status, totals, failedAt, rejected, parent }: RunLineI
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.
   const parts = [
     ...(status === "waiting" ? [] : [timeWords(totals)]),
-    totals.modelCalls === 0 ? "did not call a model" : plural(totals.modelCalls, "model call"),
+    // A call is counted as it ends, so of a turn that was cut off nobody knows that none had begun.
+    totals.modelCalls === 0 ? status === "cancelled" || status === "interrupted" ? "no model call had ended" : "did not call a model" : plural(totals.modelCalls, "model call"),
     ...(tokens === undefined ? [] : [tokens]),
     ...(cost === undefined ? [] : [cost.text]),
     ...(parent === undefined || parent.totals.live ? [] : [deltaWords(totals, parent.totals, parent.number)])

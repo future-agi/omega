@@ -12,7 +12,7 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const appDir = path.join(packageRoot, "dist", "app");
 
 type InitialFiles = (metafile: unknown, entry: string, preloads?: readonly string[]) => Set<string>;
-const exported = budgets as unknown as { initialFiles?: InitialFiles; INITIAL_DEFINITION?: string };
+const exported = budgets as unknown as { initialFiles?: InitialFiles; INITIAL_DEFINITION?: string; AGENT_DEFINITION?: string };
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -93,6 +93,9 @@ describe("the initial-bytes definition", () => {
     expect(build).toContain(
       squash(exported.INITIAL_DEFINITION ?? "INITIAL_DEFINITION is not exported"),
     );
+    expect(build).toContain(
+      squash(exported.AGENT_DEFINITION ?? "AGENT_DEFINITION is not exported"),
+    );
   });
 });
 
@@ -103,8 +106,8 @@ describe.skipIf(!existsSync(path.join(appDir, "asset-manifest.json")))(
   () => {
     const html = readFileSync(path.join(appDir, "index.html"), "utf8");
     const manifest = JSON.parse(readFileSync(path.join(appDir, "asset-manifest.json"), "utf8")) as {
-      files: Array<{ name: string; gzipBytes: number; initial: boolean }>;
-      budgets: { initialGzipBytes: number; totalGzipBytes: number };
+      files: Array<{ name: string; gzipBytes: number; initial: boolean; agent?: boolean }>;
+      budgets: { initialGzipBytes: number; agentGzipBytes: number; totalGzipBytes: number };
     };
     const asset = (href: string) => href.replace(/^\/assets\//, "");
     const attr = (pattern: RegExp) =>
@@ -138,6 +141,12 @@ describe.skipIf(!existsSync(path.join(appDir, "asset-manifest.json")))(
         .filter((file) => expected.has(file.name))
         .reduce((total, file) => total + file.gzipBytes, 0);
       expect(manifest.budgets.initialGzipBytes).toBe(indexGzip + sum);
+      const agent = manifest.files.filter((file) => file.agent === true);
+      expect(agent.length).toBeGreaterThan(0);
+      expect(agent.filter((file) => file.initial)).toEqual([]);
+      expect(manifest.budgets.agentGzipBytes).toBe(
+        indexGzip + sum + agent.reduce((total, file) => total + file.gzipBytes, 0),
+      );
       expect(manifest.budgets.totalGzipBytes).toBe(
         indexGzip + manifest.files.reduce((total, file) => total + file.gzipBytes, 0),
       );

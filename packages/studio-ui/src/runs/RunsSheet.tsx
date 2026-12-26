@@ -268,6 +268,8 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   /** What the list was read with: Load more goes on in the same list, also when "last hour" has moved since. */
   const query = useRef(runsListQuery(filter, 0));
   const [moreOpen, setMoreOpen] = useState(false);
+  /** Counts Clear all filters: the fields begin anew with it, also without what was typed and not taken yet. */
+  const [cleared, setCleared] = useState(0);
   const moreButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   // The confirmation takes the focus of the Delete run link it replaces.
@@ -335,7 +337,10 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       location.hash = routeHash({ ...route, compare: pair });
     });
   };
-  const choose = (change: Partial<RunsFilter>) => { say(undefined); onFilter({ ...filter, ...change }); };
+  // Leaving a field takes its text just before the press that left it takes effect: that second change builds on the first.
+  const chosen = useRef(filter);
+  chosen.current = filter;
+  const choose = (change: Partial<RunsFilter>) => { say(undefined); chosen.current = { ...chosen.current, ...change }; onFilter(chosen.current); };
   const chips = runsFilterChips(filter, entryNames);
   const projectName = (id: string | null) => id === null ? undefined : projects.find((item) => item.id === id)?.name;
   /** The project a run was in before it was deleted: the server's deletedProject, or the id of a project the server does not list. */
@@ -424,9 +429,10 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       threadIds={runRows.map((run) => run.threadId ?? "")} /></Suspense>}
     <RunsFilters status={status} project={projectId} projects={projects} projectName={chosenName} missing={unknownProject} choose={choose}
       more={moreOpen} onMore={() => setMoreOpen((open) => !open)} moreRef={moreButton} />
-    {moreOpen && <RunsMoreFilters filter={filter} choose={choose} />}
+    {moreOpen && <RunsMoreFilters key={cleared} filter={filter} choose={choose} />}
     {/* The button of a chip goes away with it, so focus moves to the way back to the filters. */}
-    <RunsFiltersInUse chips={chips} choose={(change) => { moreButton.current?.focus(); choose(change); }} />
+    <RunsFiltersInUse chips={chips} choose={(change) => { moreButton.current?.focus(); choose(change); }}
+      clear={() => { moreButton.current?.focus(); choose(runsFilterOf({})); setCleared((count) => count + 1); }} />
     {notice !== undefined && <p ref={noticeLine} tabIndex={-1} className="muted runs-notice" role="status" data-testid="runs-notice"><span>{notice}</span>
       {noticeQueue !== undefined && <> <button type="button" className="link-button" data-testid="runs-notice-review" onClick={() => openStudioDrawer("review", noticeQueue)}>Start reviewing</button></>}</p>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}

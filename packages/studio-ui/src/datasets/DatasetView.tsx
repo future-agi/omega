@@ -7,13 +7,14 @@
 
 import { useState, type ReactElement } from "react";
 import {
-  STUDIO_DATASET_SPLIT_PATTERN, studioExperimentProgress, type StudioDataset, type StudioDatasetRow, type StudioDatasetRowUpdate,
+  STUDIO_DATASET_SPLIT_PATTERN, type StudioDataset, type StudioDatasetRow, type StudioDatasetRowUpdate,
   type StudioDatasetVersion, type StudioDatasetVersionList, type StudioExperimentSummary, type StudioGraphDocument
 } from "@omega/studio-protocol/client";
 import { useLoad } from "../app/hooks.js";
 import { ExperimentForm } from "../experiments/ExperimentForm.js";
 import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
 import type { ExperimentShownProps } from "../experiments/ExperimentShown.js";
+import { testRunProgress } from "../experiments/stopped.js";
 import { TestRunShell } from "./test-run-shell.js";
 import { keptFromWords, SPLIT_PROBLEM, testAnswerWords, testInputWords } from "./test-words.js";
 import { AddDatasetExample } from "./AddDatasetExample.js";
@@ -24,7 +25,7 @@ import { refusedProps, useDatasetRefusal, useDatasetsVersion, useDatasetWrite, u
 
 // A chosen test run's results and Compare are a separate chunk (experiments/ExperimentShown.tsx).
 const ExperimentShown = lazyChunk<ExperimentShownProps>((retry) => importChunk(retry, "experimentshown", () => import("../experiments/ExperimentShown.js")).then((module) => module.ExperimentShown), {
-  label: "Test run", Shell: TestRunShell
+  label: "Test run", whenShown: true, Shell: TestRunShell
 });
 
 export interface DatasetViewProps {
@@ -35,13 +36,15 @@ export interface DatasetViewProps {
   readonly experimentId: string | undefined;
   readonly chooseExperiment: (experimentId: string | undefined) => void;
   readonly openRun: (href: string) => void;
+  /** Nobody can tell which agent these tests are for: they run only after `claim`, which says that they are for this one. */
+  readonly unclaimed?: { readonly agent: string; readonly claim: () => void } | undefined;
   /** Read and compare only: no run form and no Remove (an agent that cannot run here). */
   readonly readOnly?: boolean;
   /** The whole set was deleted (the sheet closes this view and says so). */
   readonly onDeleted?: (name: string) => void;
 }
 
-export function DatasetView({ entryId, graph, name, experimentId, chooseExperiment, openRun, readOnly = false, onDeleted }: DatasetViewProps): ReactElement {
+export function DatasetView({ entryId, graph, name, experimentId, chooseExperiment, openRun, unclaimed, readOnly = false, onDeleted }: DatasetViewProps): ReactElement {
   const version = useDatasetsVersion();
   const [selectedVersion, setSelectedVersion] = useState<number | undefined>();
   const dataset = useLoad(`dataset:${name}:${version}`, (api) => api.dataset(name));
@@ -64,6 +67,8 @@ export function DatasetView({ entryId, graph, name, experimentId, chooseExperime
   const activeDataset: StudioDataset = viewingSnapshot === undefined ? dataset.value : { ...dataset.value, rows: viewingSnapshot.rows };
   const rows = activeDataset.rows;
   const list = experiments.state === "ready" ? experiments.value.experiments : [];
+  // Tests that ran with this agent before are known to be for it.
+  const asks = unclaimed !== undefined && list.length === 0 ? unclaimed : undefined;
   return (
     <section className="dataset-view" data-testid="dataset-view" data-dataset={name}>
       <h3 className="section-title">{name}</h3>
@@ -79,6 +84,12 @@ export function DatasetView({ entryId, graph, name, experimentId, chooseExperime
         )
         : (
           <>
+            {rows.length > 0 && !readOnly && asks !== undefined && experiments.state !== "loading" && (
+              <p className="sheet-text" data-testid="dataset-unclaimed">
+                Nobody can tell which agent these tests are for: none was kept from an agent&apos;s answer.{" "}
+                <button type="button" className="link-button" data-testid="dataset-claim" onClick={asks.claim}>Use them for {asks.agent}</button>
+              </p>
+            )}
             {versionList.length > 0 && (
               <div className="dataset-version-bar" data-testid="dataset-version-bar">
                 <label className="dataset-version-choice">
@@ -107,7 +118,7 @@ export function DatasetView({ entryId, graph, name, experimentId, chooseExperime
             <DatasetRows dataset={activeDataset} graph={graph} readOnly={readOnly || viewingHistorical} />
             {!readOnly && !viewingHistorical && <AddDatasetExample key={`add:${name}`} name={name} />}
             {!readOnly && !viewingHistorical && <ImportRows key={`import:${name}`} name={name} />}
-            {rows.length > 0 && !readOnly && <ExperimentForm entryId={entryId} graph={graph} dataset={name}
+            {rows.length > 0 && !readOnly && asks === undefined && <ExperimentForm entryId={entryId} graph={graph} dataset={name}
               {...(selectedVersion === undefined ? {} : { datasetVersion: selectedVersion })} rows={rows.length}
               references={rows.filter((row) => row.output !== null).length}
               splits={[...new Set(rows.flatMap((row) => (row.split === undefined ? [] : [row.split])))].sort()} onStarted={chooseExperiment} />}
@@ -249,8 +260,8 @@ function ExperimentList({ experiments, choose }: {
               <span className="preset-row-name">{experiment.name}</span>
               <span className="quiet preset-row-detail">
                 {experiment.datasetVersion === undefined ? "" : `v${experiment.datasetVersion} · `}
-                {studioExperimentProgress(experiment)}{experiment.score === null ? "" : ` · mean ${experiment.score.toFixed(2)}`}
-                {experiment.status === "interrupted" ? " · interrupted" : ""}
+                {testRunProgress(experiment)}{experiment.score === null ? "" : ` · mean ${experiment.score.toFixed(2)}`}
+                {experiment.status === "running" ? " · running" : experiment.status === "interrupted" ? " · interrupted" : experiment.status === "cancelled" ? " · stopped" : ""}
               </span>
             </button>
           </li>

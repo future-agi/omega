@@ -2,10 +2,11 @@
 import type { StudioCheckpointState } from "@omega/studio-protocol/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { parseRoute } from "../router/routes.js";
 import { SocietyEntryView } from "../society/SocietyEntryView.js";
 import { TreeEntryView } from "../tree/TreeEntryView.js";
+import { loadDrawer } from "./drawer-load.test-helpers.js";
 
 vi.mock("../connection/ConnectionProvider.js", () => {
   const api = {
@@ -24,6 +25,7 @@ vi.mock("../connection/ConnectionProvider.js", () => {
 });
 
 const noop = () => undefined;
+beforeAll(() => loadDrawer("compare-run-checkpoints"));
 it.each([
   { entryId: "tree", Screen: TreeEntryView },
   { entryId: "society", Screen: SocietyEntryView }

@@ -362,7 +362,7 @@ describe("More filters", () => {
     await type("runs-feedback-value", " 0.5 ", "blur");
     expect(hash).toBe("#/runs?feedbackKey=correctness&feedbackValue=0.5");
     await type("runs-feedback-key", "tone", "Enter");
-    expect(hash).toBe("#/runs?feedbackKey=tone&feedbackValue=0.5");
+    expect(hash, "the value was typed for the other key").toBe("#/runs?feedbackKey=tone");
     await type("runs-feedback-key", "", "Enter");
     expect(hash).toBe("#/runs");
   });
@@ -406,7 +406,10 @@ describe("More filters", () => {
     await click(button);
     await settle(1200);
     expect([hash, chips()]).toEqual(["#/runs", []]);
-    expect(at<HTMLInputElement>("runs-since").value).toBe("");
+    // Clear all also takes back that the person asked for two times; the chip leaves the two fields, empty.
+    if (button === "runs-filters-clear") {
+      expect([at<HTMLSelectElement>("runs-started").value, has("runs-since")]).toEqual(["", false]);
+    } else expect(at<HTMLInputElement>("runs-since").value).toBe("");
   });
 
   it("a feedback key that its chip took off does not stand in its field again", async () => {

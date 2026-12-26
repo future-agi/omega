@@ -22,6 +22,7 @@ import { ReplyRunLine } from "../story/RunLineView.js";
 import { Markdown } from "../render/Markdown.js";
 import { SubagentChip } from "../subagents/subagent-chip-loader.js";
 import { TURN_COMPLETE } from "../threads/turn-subagents.js";
+import { ChatAddModel } from "./ChatAddModel.js";
 import { ChatAskState } from "./ChatAskState.js";
 import type { CollectableAsk } from "./chat-asks.js";
 import type { LiveReply } from "./chat-model.js";
@@ -172,7 +173,7 @@ export function Transcript(props: TranscriptProps): ReactElement {
           {items.map((item, at) => {
             if (item.kind === "graph") return <GraphRunRow key={`g:${item.run.id}`} run={item.run} onOpen={props.onOpenGraphRun} focus={item.run.id === props.focusRun} unseen={afterMessages(at)} />;
             const { message, index } = item;
-            if (message.role === "agent") return <AgentMessage key={`a:${message.runId}`} {...props} message={message} choices={navigation[index]} names={names} picked={later !== undefined && at === lastAt} />;
+            if (message.role === "agent") return <AgentMessage key={`a:${message.runId}`} {...props} message={message} choices={navigation[index]} names={names} picked={later !== undefined && at === lastAt} newest={later === undefined && message === lastReply} />;
             const reply = messages[index + 1];
             const asRun = reply?.role === "agent" && props.startedInGraph?.has(reply.runId) === true;
             // A turn Chat did not send names who started it: an API client or a schedule in the chip's place, the page's Graph start as before.
@@ -196,7 +197,7 @@ export function Transcript(props: TranscriptProps): ReactElement {
 }
 
 type RowProps<M> = Omit<TranscriptProps, "navigation" | "messages"> & { readonly message: M; readonly choices: StudioChatNavigation | undefined };
-type AgentRowProps = RowProps<StudioChatAgentMessage> & { readonly names: ReadonlyMap<string, string>; readonly picked: boolean };
+type AgentRowProps = RowProps<StudioChatAgentMessage> & { readonly names: ReadonlyMap<string, string>; readonly picked: boolean; readonly newest: boolean };
 
 /** A run started in Graph with an input that is no message, in thread order: what it was started with, what came of it, a way back to it. */
 /** Said on a turn started in Graph after earlier messages: it went as a run, which is not given them. */
@@ -246,8 +247,11 @@ export function deniedNext(error: string | null): string | undefined {
   return cause.kind === "denied-tool" ? cause.next : undefined;
 }
 
+/** What was written of a reply that did not end is in no later message's history (the server's chat/transcript.ts historyAfter). */
+const LEFT_OUT: ReadonlySet<string> = new Set(["cancelled", "failed", "refused", "interrupted"]);
+
 function AgentMessage({
-  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
+  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, newest, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
 }: AgentRowProps): ReactElement {
   const running = message.status === "running";
@@ -306,6 +310,10 @@ function AgentMessage({
             </span>
           )}
           {deniedNext(message.error) !== undefined && <span className="quiet chat-error-next" data-testid="chat-error-next">{deniedNext(message.error)}</span>}
+          {message.text !== "" && LEFT_OUT.has(message.status) && <span className="quiet" data-testid="chat-left-out">The agent does not get this text with your next message.</span>}
+          {newest && actions && message.status === "failed" && (
+            <ChatAddModel entryId={entryId} title={title} error={message.error} refused={refused} again={() => onRetry(message.runId)} />
+          )}
         </div>
       )}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}

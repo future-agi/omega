@@ -445,6 +445,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   // can read instead, and offers no example chip (each one sends).
   const reader = composerRefusal(connection.info, threadId === undefined && props.stateless !== true) !== null;
   const examples = shape.kind === "message" && !reader ? shape.examples : [];
+  // Before the first answer there is no ⋯ yet: the agent's settings, tests and evaluators are one quiet link each, when they exist.
+  const restActions = (props.turnActions ?? []).filter((item) => (item.id === "settings" || item.id === "tests" || item.id === "evaluators") && !Object.hasOwn(item, "menuOnly"));
   const empty = conversation.ready && plan.shown.length === 0 && route.runId === undefined;
   const statusRunId = pageStatusRunId(route.runId, last?.version.runId, live?.runId);
   // The step view takes the turns' place and gives it back where the reader was (the scroll is kept while it is out of sight).
@@ -493,10 +495,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
                 ))}
               </div>
             )}
-            {/* Before the first answer there is no ⋯ yet: the agent's settings and tests are one quiet link each, when they exist. */}
-            {canRun && (props.turnActions ?? []).some((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators") && (
+            {canRun && restActions.length > 0 && (
               <p className="story-empty-actions">
-                {(props.turnActions ?? []).filter((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators").map((item) => (
+                {restActions.map((item) => (
                   <button key={item.id} type="button" className="text-button" data-testid={`story-action-${item.id}`} onClick={() => item.select("")}>
                     {item.label}
                   </button>

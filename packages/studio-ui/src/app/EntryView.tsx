@@ -76,7 +76,7 @@ import { nodeStepPlace } from "../graph/map-moment.js";
 import { runTitle } from "../input/composer-shape.js";
 import { startedStep } from "../node-panel/node-record.js";
 import { NodeActionsScope } from "../presets/NodeActions.js";
-import { assistantModel } from "../presets/assistant-words.js";
+import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
 import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
@@ -93,10 +93,10 @@ import { awaitsBridgeAnswer, isRunContinuable, isRunStoppable } from "../run/sta
 import { useShownRun } from "../run/shown-run.js";
 import { ACTION_SETTLE_MS, useRun } from "../run/useRun.js";
 import {
-  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
+  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
-import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
 import { onHistoryAsk, takeHistoryAsk } from "./history-ask.js";
 import { memoryMenuItem } from "../memory/memory-menu.js";
 import { SubagentsRunningReader } from "../subagents/subagent-chip-loader.js";
@@ -136,11 +136,17 @@ import { useWorkspaceActions } from "./workspace-actions.js";
 import { lazyChunk } from "./lazy-chunk.js";
 import type { CanvasProps } from "../graph/Canvas.js";
 
-// The map's code (React Flow and the layout) is a chunk of its own, fetched once the page has started (lazy-chunk.ts).
-// If that chunk does not load (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
+// The map's code (React Flow and the layout) is a chunk of its own (lazy-chunk.ts). This view asks for it as it opens, beside
+// the graph's own read; a page without a map (Chat, a task tree, a society) never asks for it. If that chunk does not load
+// (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
 export const Canvas = lazyChunk<CanvasProps>(
   () => import("../graph/Canvas.js").then((module) => module.Canvas),
-  () => <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+  {
+    label: "Map", whenShown: true,
+    Shell: ({ failed }) => failed
+      ? <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+      : <div className="canvas canvas-loading" aria-busy="true"><p className="muted">Loading the map…</p></div>
+  }
 );
 // The timing drawer loads the first time it opens, so its code stays out of the first page.
 export const TimingView = lazy(async () => ({ default: (await import("../calls/TimingView.js")).TimingView }));
@@ -322,6 +328,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The header, the turns and the model check call it by this: never its id once a good read named it.
   const label = keptEntryLabel(connection, epoch, entryId, read);
   useEffect(() => { if (label !== undefined) onEntry?.(entryId, label); }, [entryId, label, onEntry]);
+  useEffect(() => { void Canvas.load(); }, []);
   const graph = useLoad(`graph:${entryId}:${xray}:${generation}`, async (api) => {
     const stamp = `${epoch}:${generation}`;
     const viewRead = api.entryGraph(entryId, xray);
@@ -357,10 +364,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined; const inspectedRunRef = useRef<string | undefined>(undefined); useEffect(() => { if (readRunId !== undefined && run.model !== undefined && inspectedRunRef.current !== `${readRunId}:${route.step ?? ""}`) { inspectedRunRef.current = `${readRunId}:${route.step ?? ""}`; trackEntryRunInspected(readRunId, route.step, run.model.status); } }, [readRunId, route.step, run.model]); const prevMapOpenRef = useRef<boolean | undefined>(undefined); useEffect(() => { trackEntryMapToggle(prevMapOpenRef.current, mapOpen); prevMapOpenRef.current = mapOpen; }, [mapOpen]);
   const presets = usePresets(entryId);
   const modelChoice = useModelChoice(entryId);
-  // Run settings offer a reasoning effort only where the run's model sends one (an `openai:` model): the chosen one, else the agents'.
-  const reasoning = sendsReasoningEffort(modelChoice.chosen,
-    presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
-    presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);
+  // Run settings offer a reasoning effort only where every model the run's agents run on takes one: the assistant's, the chosen one, else
+  // the agents' own.
+  const reasoning = sendsReasoningEffort(undefined,
+    runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), modelChoice.chosen));
   const [stateless, setStateless] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
   const [help, setHelp] = useState(false);
@@ -934,6 +941,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,
               openShown: () => drawers.openDrawer("edit-state"), openOn: openDrawer
             })].filter((action) => action !== undefined) : []),
+            // The code runs this turn's input again, so it is offered where a turn can be run.
+            ...(runsHere && copyAsCodeMenuItem.available(model) ? [{
+              id: copyAsCodeMenuItem.id, label: copyAsCodeMenuItem.label, group: "turn" as const,
+              available: (id: string) => id === model?.runId,
+              select: () => drawers.openDrawer(copyAsCodeMenuItem.id)
+            }] : []),
             ...[compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, threadHistoryMenuItem].filter((item) => item.available(model)).map((item) => ({
               id: item.id, label: item.label, group: "turn" as const, whileRunning: true as const,
               available: (id: string) => id === model?.runId,

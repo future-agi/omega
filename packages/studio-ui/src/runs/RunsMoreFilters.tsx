@@ -133,6 +133,7 @@ function TextField({
   value,
   testId,
   placeholder,
+  title,
   offered = [],
   maxLength,
   take,
@@ -141,6 +142,7 @@ function TextField({
   readonly value: string;
   readonly testId: string;
   readonly placeholder: string;
+  readonly title?: string;
   readonly offered?: readonly string[];
   readonly maxLength: number;
   readonly take: (value: string) => void;
@@ -159,6 +161,7 @@ function TextField({
         type="text"
         aria-label={label}
         placeholder={placeholder}
+        title={title}
         value={text}
         data-testid={testId}
         list={`${testId}-offered`}
@@ -326,12 +329,14 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
           testId="runs-feedback-key"
           offered={used?.keys ?? []}
           maxLength={STUDIO_RUN_FEEDBACK_LIMITS.key}
-          take={(key) => choose({ feedbackKey: key, ...(key === "" ? { feedbackValue: "" } : {}) })}
+          // The value belongs to the key it was typed for.
+          take={(key) => choose({ feedbackKey: key, feedbackValue: "" })}
         />
         {feedbackKey !== "" && (
           <TextField
             label="Feedback value"
             placeholder="Any value"
+            title="Matches the value as text, such as true for a thumbs up; empty matches any value"
             value={feedbackValue}
             testId="runs-feedback-value"
             maxLength={STUDIO_RUN_FEEDBACK_LIMITS.value}

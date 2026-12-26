@@ -63,7 +63,7 @@ export function RunsFilters({ status, project, projects = [], projectName, missi
     {project !== "" && <p className="runs-chip" data-testid="runs-project-chip">{missing === true ? NOT_FOUND : `Project: ${chip}`}
       <button type="button" className="runs-chip-clear" data-testid="runs-project-chip-clear" aria-label="Remove the project filter"
         title="Show every run" disabled={choose === undefined} onClick={() => choose?.({ project: "" })}>×</button></p>}
-    <button ref={moreRef} type="button" className="link-button runs-more-toggle" data-testid="runs-more-filters" aria-expanded={more} aria-controls={MORE_FILTERS_ID}
+    <button ref={moreRef} type="button" className="link-button runs-more-toggle" data-testid="runs-more-filters" aria-expanded={more} aria-controls={more ? MORE_FILTERS_ID : undefined}
       disabled={onMore === undefined} onClick={onMore}>{more ? "Fewer filters" : "More filters"}</button>
   </div>;
 }

@@ -40,7 +40,7 @@ Graphs that a `langgraph.json` selects are compiled by the Node bridge instead, 
 
 - `packages/studio/src/worker/typescript.ts:1-3`: Node's type stripping, and an installed `tsx` that is not used.
 - `packages/studio/src/worker/typescript.ts:87-94`: The load error of such a module.
-- `packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58`: How the Node bridge compiles TypeScript.
+- `packages/bridge-runtime-node/src/typescript-resolution.mjs:94-111`: How the Node bridge compiles TypeScript.
 
 </details>
 
