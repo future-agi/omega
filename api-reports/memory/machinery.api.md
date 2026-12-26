@@ -4182,6 +4182,14 @@ interface MemoryExtractionProposal {
 type MemoryExtractStage = "surface" | "ontology" | "resolution" | "model";
 
 // @public
+export type MemoryFileLockedWrite = {
+    readonly replace: string;
+} | {
+    readonly append: string;
+    readonly at: number;
+};
+
+// @public
 export class MemoryFileLockError extends Error {
     constructor(message: string, filePath: string, code?: MemoryFileLockErrorCode, options?: {
         readonly cause?: unknown;
@@ -8194,6 +8202,13 @@ export function writeFileExclusively(filePath: string, build: () => Promise<stri
     readonly pinnedRoot?: boolean;
 }): Promise<void>;
 
+// @internal
+export function writeFileExclusivelyEmptyingJournal(filePath: string, build: () => Promise<string>, options?: {
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+    readonly pinnedRoot?: boolean;
+}): Promise<void>;
+
 // @public
 export function writeInstitutionalMemory(store: MemoryStore, result: MemoryPromotionDecisionResult, options?: WriteInstitutionalMemoryOptions): Promise<MemoryRecord>;
 
@@ -8204,6 +8219,13 @@ export interface WriteInstitutionalMemoryOptions {
     readonly queue?: Pick<MemoryPromotionQueue, "receipts" | "verify" | "get">;
     readonly tenancy?: InstitutionalMemoryTenancy;
 }
+
+// @internal
+export function writeMemoryFileExclusively(filePath: string, build: () => Promise<MemoryFileLockedWrite>, options?: {
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+    readonly pinnedRoot?: boolean;
+}): Promise<void>;
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,5 +1,5 @@
 import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js";
+import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, StoreFileRefusedError, type StoreDirectoryPin } from "../store-file-write.js";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
 import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
@@ -7,8 +7,8 @@ import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
 import { isDeadMemoryDispatchOwner, readMemoryDispatchOwner, reapLockDirectory, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease, takeMemoryDispatchLock } from "../memory-dispatch-lock.js";
-import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js"; import { dispatchLeaseOwner, heldDispatchLease } from "../memory-dispatch-holder.js";
-import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js";
+import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively, writeFileExclusivelyEmptyingJournal, writeMemoryFileExclusively } from "../memory-file-lock.js"; import { dispatchLeaseOwner, heldDispatchLease } from "../memory-dispatch-holder.js";
+import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js"; import { EMPTY_MEMORY_JOURNAL_READ, MEMORY_FILE_JOURNAL_FOLDED_KEY, foldMemoryJournal, memoryFileJournalPath, memoryJournalBaseOf, memoryJournalErasureView, memoryJournalFoldedOf, memoryJournalHasBytes, memoryJournalLimits, memoryJournalLine, memoryJournalSizeInStamp, memoryJournalStampPart, readMemoryJournal, readMemoryJournalBytes, setAsideMemoryJournal, staleMemoryJournals, staleMemoryJournalTagSync } from "./memory-file-journal.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
 import { applyMemorySelectionRerank } from "../memory-selection-rerank.js"; import { demoteMemoryEchoCandidates, keepMemoryEchoesBelow } from "../memory-echo-demotion.js"; import { createMemorySearchTokens, type MemorySearchTokens } from "../lexical/search-tokens.js";
 import { CONVERSATION_FACT_VERSION, conversationFactData, conversationSource, readConversationFactValidity } from "../extract/conversation-facts.js";
@@ -3173,7 +3173,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options); this.automaticRecordLimit = resolveAutomaticRecordLimit(options); this.automaticRecordLogText = resolveAutomaticRecordLogText(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_ERASED_IDS_SYMBOL, { value: async () => { await this.load(); return new Set(this.dreamErased); } }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createFileConsolidationRecordHook({ store: this, storeOptions: this.options, load: () => this.load(), flush: (mutator, opts) => this.flush(mutator, opts), records: () => this.records, erased: () => this.erased, getEpoch: () => this.adoptions, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); Object.defineProperty(this, MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL, { value: (request: FileWholeStoreDreamRollbackRequest) => runFileWholeStoreDreamRollback({ filePath: this.filePath, cipher: this.cipher, prepare: async () => { await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); }, recordRefusal: async (entry: Parameters<typeof this.recordOperation>[1]) => { await this.load(); await this.flush(() => this.recordOperation("snapshot.restore", entry)); }, mergeAuthoritative: () => this.mergeExternalWrites({ authoritative: true }), currentState: () => ({ records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, erased: this.erased, erasedCounts: this.erasedCounts }), applyBundleInLock: (bundle: MemorySnapshotBundle, restoreOptions: MemorySnapshotRestoreOptions, before: MemoryVersionSnapshot, carried: readonly string[]) => { const published = this.fileState(); this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) }); let staged: FileMemoryState; try { this.replaceWithBundle(bundle, restoreOptions, before, false, true); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } staged = this.fileState(); } finally { this.swapFileState(published); } const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); const document = { version: 2, records: [...byCreated(staged.records.values())], blocks: [...byCreated(staged.blocks.values())], links: [...byCreated(staged.links.values())], operationsInMutationOrder: staged.operationsInMutationOrder, operations: [...staged.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}), ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged.erasedPlaces.has(id) ? { place: staged.erasedPlaces.get(id) } : {}), ...(staged.erasedCounted.has(id) ? { counted: true } : {}), ...((staged.erasedCounts.get(id) ?? 1) > 1 ? { count: staged.erasedCounts.get(id) } : {}), ...(staged.dreamErased.has(id) ? { dream: true } : {}) })) } : {}) }; const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; return { staged, serialized: this.cipher.enabled ? this.cipher.seal(clear) : Promise.resolve(clear) }; }, adoptRestored: async (state: FileMemoryState, unreadable: MemoryFileDocument | undefined, serialized: string) => { this.adoptFileState(state); if (unreadable !== undefined) { this.adoptUnreadable(unreadable); } else { this.preservedEntries = EMPTY_PRESERVED_ENTRIES; this.lastLoadReport = { path: this.filePath, unreadable: [] }; } this.loaded = true; this.publications += 1; const adoptions = this.adoptions; const observed = await this.fileStamp(); const publishedStamp = observed === undefined || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined; const stamp = await this.stampForContents(serialized); if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined; } }, request) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query)); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, async () => memoryJournalErasureView(filePath, await this.readDocumentJson(), this.cipher.resolvedKey), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_ERASED_IDS_SYMBOL, { value: async () => { await this.load(); return new Set(this.dreamErased); } }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createFileConsolidationRecordHook({ store: this, storeOptions: this.options, load: () => this.load(), flush: (mutator, opts) => this.flush(mutator, opts), records: () => this.records, erased: () => this.erased, getEpoch: () => this.adoptions, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); Object.defineProperty(this, MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL, { value: (request: FileWholeStoreDreamRollbackRequest) => runFileWholeStoreDreamRollback({ filePath: this.filePath, cipher: this.cipher, prepare: async () => { await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); }, recordRefusal: async (entry: Parameters<typeof this.recordOperation>[1]) => { await this.load(); await this.flush(() => this.recordOperation("snapshot.restore", entry)); }, mergeAuthoritative: async () => { await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal(); }, currentState: () => ({ records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, erased: this.erased, erasedCounts: this.erasedCounts }), applyBundleInLock: (bundle: MemorySnapshotBundle, restoreOptions: MemorySnapshotRestoreOptions, before: MemoryVersionSnapshot, carried: readonly string[]) => { const published = this.fileState(); this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) }); let staged: FileMemoryState; try { this.replaceWithBundle(bundle, restoreOptions, before, false, true); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } staged = this.fileState(); } finally { this.swapFileState(published); } const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); const document = { version: 2, records: [...byCreated(staged.records.values())], blocks: [...byCreated(staged.blocks.values())], links: [...byCreated(staged.links.values())], operationsInMutationOrder: staged.operationsInMutationOrder, operations: [...staged.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}), ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged.erasedPlaces.has(id) ? { place: staged.erasedPlaces.get(id) } : {}), ...(staged.erasedCounted.has(id) ? { counted: true } : {}), ...((staged.erasedCounts.get(id) ?? 1) > 1 ? { count: staged.erasedCounts.get(id) } : {}), ...(staged.dreamErased.has(id) ? { dream: true } : {}) })) } : {}) }; const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; return { staged, serialized: this.cipher.enabled ? this.cipher.seal(clear) : Promise.resolve(clear) }; }, adoptRestored: async (state: FileMemoryState, unreadable: MemoryFileDocument | undefined, serialized: string) => { this.adoptFileState(state); if (unreadable !== undefined) { this.adoptUnreadable(unreadable); } else { this.preservedEntries = EMPTY_PRESERVED_ENTRIES; this.lastLoadReport = { path: this.filePath, unreadable: [] }; } this.loaded = true; this.journalView = undefined; this.publications += 1; const adoptions = this.adoptions; const observed = await this.fileStamp(); const publishedStamp = observed === undefined || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined; const stamp = await this.stampForContents(serialized); if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined; } }, request) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query)); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -3511,7 +3511,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     // Independent authoritative reads guard dispatch and return without adopting stale file state.
     const readLive = async (): Promise<MemorySelectionLiveCheck> => {
       const text = await this.readDocumentText(); // the file as it is now; a text this store checked is not checked again
-      const current = this.checked.recordsOf(text) ?? documentState(readMemoryDocument(await this.cipher.parse(text), this.filePath), this.fileState()).records;
+      const current = this.checked.recordsOf(text) ?? documentState(readMemoryDocument(await this.parseStoreText(text), this.filePath), this.fileState()).records;
       const live = memorySelectionLiveCheck(records, current, query, this.embeddingIndex, this.gistEmbeddingIndex, this.records);
       const supported = memorySidecarsLive(sidecars, current, query);
       return (row: MemorySearchResult) => supported && live(row);
@@ -4002,7 +4002,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * Those entries stay in the file — each write keeps them — so repairing them by hand is safe.
    */
   loadReport(): MemoryFileLoadReport | undefined {
-    return this.lastLoadReport;
+    return memoryJournalLoadReport(this.lastLoadReport, this.filePath, this.journalView); // with the journals beside the document that are not replayed (memory-file-journal.ts)
   }
 
   /**
@@ -4023,12 +4023,12 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const adoptions = this.adoptions;
     try {
       const stamp = await this.fileStamp();
-      const text = await this.readDocumentText(), document = readMemoryDocument(await this.cipher.parse(text), this.filePath);
+      const text = await this.readDocumentText(), raw = await this.parseStoreText(text), document = readMemoryDocument(raw, this.filePath);
       // A write or another read adopted a newer document while this one was read: keep that one.
       if (this.adoptions === adoptions) {
         this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);
         this.adoptUnreadable(document);
-        this.writtenStamp = stamp;
+        this.writtenStamp = stamp; this.journalView = memoryJournalViewOf(raw); // what the next journaled write builds on
       }
     } catch (error) {
       if (!isMissingFileError(error)) {
@@ -4091,16 +4091,16 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     apply: () => void,
     options: { readonly replaceDocument?: boolean; readonly readFirst?: boolean; readonly signal?: AbortSignal; readonly lockTimeoutMs?: number }
   ): Promise<{ readonly serialized: string | undefined; readonly adoptions: number; readonly publishedStamp: string | undefined }> {
-    let staged: FileMemoryState | undefined, automatic: readonly MemoryRecord[] = [];
-    let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined;
+    let staged: FileMemoryState | undefined, automatic: readonly MemoryRecord[] = [], journaled: MemoryJournalAppend | undefined;
+    let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined, ordered = false, folded: MemoryJournalFoldedField = {};
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
-    await writeFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); // the directory is held by now
+    await writeMemoryFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); journaled = undefined; // the directory is held by now; the write appends to the journal or replaces the document (memory-file-journal.ts)
       // `restoreSnapshot` REPLACES the document: merging would resurrect the records it removed (with `readFirst` it
       // reads the document only to compare it, then replaces it). Every other mutation is additive and must merge.
       if (replaceDocument !== true || readFirst === true) {
-        await this.mergeExternalWrites({ authoritative: true });
-      }
+        await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal(); // a journal's lines on another document version are moved aside before this write empties it
+      } else await this.settleJournalBeforeRestore(); // a restore that does not read the document still reads a journal beside it; one it cannot place is moved aside, never emptied
       // From here until `published` is back in place nothing awaits: the drafts are in place only inside this synchronous span,
       // so no read on this instance can observe them. A change that must be checked against the merged
       // document (a portable import refusing an id already on disk) throws here, and nothing is published.
@@ -4112,8 +4112,8 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       } finally {
         this.automaticWrites = []; this.swapFileState(published);
       }
-      for (const written of lastOfEachOwner(automatic)) staged = await this.withoutSurplusAutomaticRecords(staged, written); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
-      const preserved = replaceDocument === true ? EMPTY_PRESERVED_ENTRIES : this.preservedEntries;
+      const untrimmed = staged; for (const written of lastOfEachOwner(automatic)) staged = await this.withoutSurplusAutomaticRecords(staged, written); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
+      const preserved = replaceDocument === true ? EMPTY_PRESERVED_ENTRIES : this.preservedEntries; ordered = staged.operationsInMutationOrder && preserved.operations.length === 0; journaled = this.journalAppend(published, staged, preserved, replaceDocument === true || staged !== untrimmed); if (journaled !== undefined) { texts = this.checked.written(staged.records, (records) => readMemoryDocument({ version: 2, records }).records); return { append: journaled.line, at: journaled.at }; } // an additive write appends to the journal; any other is the whole rewrite below
       const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const document = {
         version: 2,
@@ -4126,25 +4126,25 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         // The tombstone list rides with the store; the key is absent until something was erased, so a store that never erased writes the same bytes as before.
         ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}), ...((staged!.erasedCounts.get(id) ?? 1) > 1 ? { count: staged!.erasedCounts.get(id) } : {}), ...(staged!.dreamErased.has(id) ? { dream: true } : {}) })) } : {})
       };
-      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, this.cipher.enabled ? 0 : 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
+      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations), ...(folded = this.journalFoldedField()) }, null, this.cipher.enabled ? 0 : 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log; the journal this write takes in, when there is one
       texts = this.checked.written(staged.records, (records) => readMemoryDocument({ version: 2, records }).records); serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
-      return serialized;
+      return { replace: serialized };
     }, Object.freeze(ownCopy({
       ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { timeoutMs: lockTimeoutMs }), pinnedRoot: true
     })));
-    this.adoptFileState(staged!); if (serialized !== undefined && texts !== undefined) this.checked.hold(serialized, staged!.records, texts); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering []
+    this.adoptFileState(staged!); const appended = journaled as MemoryJournalAppend | undefined, heldText = appended !== undefined ? appended.view.key : serialized; this.journalView = appended !== undefined ? appended.view : memoryJournalViewForWrite(serialized, ordered, folded); if (heldText !== undefined && texts !== undefined) this.checked.hold(heldText, staged!.records, texts); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering []
     const adoptions = this.adoptions;
-    // Direct stat inside the lease binds our bytes; a post-lease same-sized external write cannot.
+    // Direct stat inside the lease binds our bytes; a post-lease same-sized external write cannot. A journaled write binds the journal's new size.
     const observed = await this.fileStamp();
-    const publishedStamp = observed === undefined || serialized === undefined
+    const publishedStamp = appended !== undefined ? (memoryJournalSizeInStamp(observed) === appended.view.read.totalBytes ? observed : undefined) : observed === undefined || serialized === undefined
       || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined;
     return { serialized, adoptions, publishedStamp };
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
-    refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return text; // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
+  private async readDocumentJson(): Promise<unknown> { return this.parseStoreText(await this.readDocumentText()); } private journalView: MemoryJournalView | undefined; private parseStoreText(text: string): Promise<unknown> { return parseMemoryStoreText(this.cipher, text); } private setAsideStaleJournal(): void { this.journalView = setAsideStaleMemoryJournal(this.filePath, this.journalView); } private async settleJournalBeforeRestore(): Promise<void> { if (!(await memoryJournalHasBytes(this.filePath))) return; try { await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal(); } catch (error) { if (error instanceof StoreFileRefusedError) throw error; this.journalView = setAsideStaleMemoryJournal(this.filePath, undefined); } } private journalAppend(published: FileMemoryState, staged: FileMemoryState, preserved: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>>, whole: boolean): MemoryJournalAppend | undefined { return memoryJournalAppend(this.journalView, this.cipher, ownField(this.options, "journal"), published, staged, preserved, whole); } private journalFoldedField(): MemoryJournalFoldedField { return memoryJournalFoldedField(this.journalView); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
+    refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return withMemoryJournalText(text, await readMemoryJournalBytes(this.filePath)); // with the journal beside it, when it has one (memory-file-journal.ts); a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
   /** The store's data key as base64, for backup (`omega memory key export`). Throws when the store has no key yet. */
@@ -4202,9 +4202,9 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     if (stamp !== undefined && stamp === this.writtenStamp && this.adoptions === adoptions) {
       return;
     }
-    let disk: MemoryFileDocument, text: string | undefined;
+    let disk: MemoryFileDocument, text: string | undefined, raw: unknown;
     try {
-      disk = readMemoryDocument(await this.cipher.parse(text = await this.readDocumentText()), this.filePath);
+      disk = readMemoryDocument(raw = await this.parseStoreText(text = await this.readDocumentText()), this.filePath);
     } catch (error) {
       if (!isMissingFileError(error)) throw error;
       disk = readMemoryDocument({}, this.filePath);
@@ -4216,7 +4216,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.adoptUnreadable(disk);
     const state = documentState(disk, this.fileState());
     this.adoptFileState(state); if (text !== undefined) this.checked.holdRead(text, state.records); // every committed adoption reconciles the indexes synchronously
-    this.writtenStamp = stamp;
+    this.writtenStamp = stamp; this.journalView = memoryJournalViewOf(raw); // what the next journaled write builds on; none without a document
   }
 
   /**
@@ -4230,7 +4230,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   private async fileStamp(): Promise<string | undefined> {
     try {
       const stats = await stat(this.filePath);
-      return `${stats.size}:${stats.mtimeMs}`;
+      return `${stats.size}:${stats.mtimeMs}${await memoryJournalStampPart(this.filePath)}`; // and the journal's size, mtime and inode when there is one: a journaled write leaves the document as it was
     } catch {
       return undefined;
     }
@@ -18101,7 +18101,7 @@ async function runFileWholeStoreDreamRollback(
 
   try {
     await withMemoryFileDispatchTurn(host.filePath, async (remainingMs) => {
-      await writeFileExclusively(
+      await writeFileExclusivelyEmptyingJournal( // the restored document replaces what the journal held too
         host.filePath,
         async () => {
           await host.mergeAuthoritative();
@@ -18672,3 +18672,186 @@ function sharedPassContentValue<T>(memo: MemorySearchTokens, name: string, conte
 // ---- the joined tokens of a recall query (planMemoryRecallSearch) ----
 // Declared last so the lines above keep their numbers (docs cite them).
 import { separatedRecallTokens } from "../lexical/search-tokens.js";
+
+// ---- The opt-in append-only journal (memory-file-journal.ts) ----
+// Declared last so the lines above keep their numbers (docs cite them).
+import type { FileMemoryJournalOptions, MemoryJournalBase, MemoryJournalFolded, MemoryJournalRead } from "./memory-file-journal.js";
+// The journal's values are imported in the file's first lines (with ../memory-file-lock.js and ../store-file-write.js): the module-level
+// registration of `put` (registerMemoryPutMany) reaches them, and `pnpm check:late-imports` wants every such read after its import.
+export type { FileMemoryJournalOptions } from "./memory-file-journal.js";
+
+/** Options for {@link FileMemoryStore}: the opt-in journal (declared here so the lines above keep their numbers). */
+export interface FileMemoryStoreOptions {
+  /**
+   * Write additive changes to an append-only journal beside the document (`<file>.journal`, mode 0600) instead of rewriting the
+   * whole document on every write. A write that only adds records, blocks, links and log entries appends one line; every other
+   * write (an erase, a restore, an update, a trim), and the write that would take the journal past its limits, rewrites the
+   * document with the journal's entries in it and empties the journal. `true` uses the default limits (256 entries, 1 MiB);
+   * an object sets them. Read as the options' own data only.
+   *
+   * Only writing is opt-in: every store of this release reads a journal it finds beside its document, whatever this option says.
+   * A release that does not know the journal (1.14 and earlier) reads the document only: turn the option off and write once
+   * (that write empties the journal) before going back to one. A backup copies the document and the journal together.
+   *
+   * @default false (no journal is written)
+   */
+  readonly journal?: boolean | FileMemoryJournalOptions;
+}
+
+/** What a store knows of its document and journal as it last read or wrote them: what its next journaled write builds on. */
+interface MemoryJournalView {
+  /** The store text this view stands for, as `readDocumentText` gives it (the key of the store's checked-file cache). */
+  readonly key: string;
+  /** The document's own text. */
+  readonly docText: string;
+  /** The journal as read against the document (the valid prefix's entries are folded in already and not kept). */
+  readonly read: MemoryJournalRead;
+  /** Whether the document marks its log as being in mutation order (a journal must not change what a reader decides). */
+  readonly ordered: boolean;
+  /** Whether the document is an object a journal can be folded into (not the legacy bare array). */
+  readonly foldable: boolean;
+  /** The journal the document lists as taken in (`journalFolded`). */
+  readonly folded: MemoryJournalFolded | undefined;
+  /** The document's version, worked out once (`null`: none, an empty or unreadable envelope). */
+  base?: MemoryJournalBase | null;
+}
+
+/** A journaled write: the line, where it goes, and the view once it is there. */
+interface MemoryJournalAppend {
+  readonly line: string;
+  readonly at: number;
+  readonly view: MemoryJournalView;
+}
+
+type MemoryJournalFoldedField = { readonly [MEMORY_FILE_JOURNAL_FOLDED_KEY]?: MemoryJournalFolded };
+
+const memoryJournalViews = new WeakMap<object, MemoryJournalView>();
+/** The mark that begins a store text `storeTextOf` built: `\0<document length>\0<document><journal as latin1>`. A document whose own bytes begin with a NUL (a zeroed or damaged file) is always marked too, so a mark is never read from a document. */
+const JOURNAL_TEXT_MARK = "\u0000";
+
+/** The store text for document `doc` and journal bytes `journal` (as latin1, so every byte comes back): the document alone when the journal is empty and the document does not begin with the mark. */
+function storeTextOf(doc: string, journal: string): string {
+  return journal === "" && !doc.startsWith(JOURNAL_TEXT_MARK) ? doc : `${JOURNAL_TEXT_MARK}${doc.length}${JOURNAL_TEXT_MARK}${doc}${journal}`;
+}
+
+function withMemoryJournalText(doc: string, journal: Buffer): string {
+  return storeTextOf(doc, journal.length === 0 ? "" : journal.toString("latin1")); // a document that begins with a NUL is marked even without a journal: it is then read, and refused, as it is
+}
+
+function splitMemoryStoreText(text: string): { readonly doc: string; readonly journal: Buffer } {
+  if (!text.startsWith(JOURNAL_TEXT_MARK)) return { doc: text, journal: Buffer.alloc(0) };
+  const end = text.indexOf(JOURNAL_TEXT_MARK, 1), digits = end < 0 ? "" : text.slice(1, end), length = Number(digits);
+  if (!/^(?:0|[1-9][0-9]*)$/.test(digits) || !Number.isSafeInteger(length) || end + 1 + length > text.length) return { doc: text, journal: Buffer.alloc(0) }; // only a text storeTextOf built is split: any other is the document as read
+  return { doc: text.slice(end + 1, end + 1 + length), journal: Buffer.from(text.slice(end + 1 + length), "latin1") };
+}
+
+/** The store text as parsed JSON: the document opened as before, and the journal's valid entries folded in. Notes the view for the adoption that follows. */
+async function parseMemoryStoreText(cipher: MemoryFileCipher, text: string): Promise<unknown> {
+  const { doc, journal } = splitMemoryStoreText(text);
+  const raw: unknown = await cipher.parse(doc);
+  if (raw === null || typeof raw !== "object") return raw;
+  const foldable = !Array.isArray(raw), ordered = foldable && ownField(raw, "operationsInMutationOrder") === true, folded = memoryJournalFoldedOf(raw);
+  if (journal.length === 0) {
+    memoryJournalViews.set(raw, { key: text, docText: doc, read: EMPTY_MEMORY_JOURNAL_READ, ordered, foldable, folded });
+    return raw;
+  }
+  const base = memoryJournalBaseOf(doc) ?? null;
+  const read = readMemoryJournal(journal, base ?? undefined, raw, cipher.resolvedKey);
+  const out = read.state === "current" ? foldMemoryJournal(raw, read.entries) : raw;
+  if (out !== null && typeof out === "object") memoryJournalViews.set(out, { key: text, docText: doc, read: { ...read, entries: [] }, ordered, foldable, folded, base });
+  return out;
+}
+
+/** The view a parse noted for `raw`; `undefined` without a document. */
+function memoryJournalViewOf(raw: unknown): MemoryJournalView | undefined {
+  return raw !== null && typeof raw === "object" ? memoryJournalViews.get(raw) : undefined;
+}
+
+/** The view after a whole rewrite that published `serialized`: the journal is empty. */
+function memoryJournalViewForWrite(serialized: string | undefined, ordered: boolean, folded: MemoryJournalFoldedField): MemoryJournalView | undefined {
+  return serialized === undefined ? undefined : { key: serialized, docText: serialized, read: EMPTY_MEMORY_JOURNAL_READ, ordered, foldable: true, folded: memoryJournalFoldedOf(folded) };
+}
+
+function memoryJournalViewBase(view: MemoryJournalView): MemoryJournalBase | undefined {
+  if (view.base === undefined) view.base = memoryJournalBaseOf(view.docText) ?? null;
+  return view.base ?? undefined;
+}
+
+/** What a whole rewrite lists as taken in: the journal's valid entries, or the list the document already carries while those lines wait to be emptied. */
+function memoryJournalFoldedField(view: MemoryJournalView | undefined): MemoryJournalFoldedField {
+  if (view === undefined) return {};
+  if (view.read.state === "current" && view.read.seq > 0) {
+    const base = memoryJournalViewBase(view);
+    if (base !== undefined) return { [MEMORY_FILE_JOURNAL_FOLDED_KEY]: { base: base.base, doc: base.doc, seq: view.read.seq } };
+  }
+  return view.read.state === "folded" && view.folded !== undefined ? { [MEMORY_FILE_JOURNAL_FOLDED_KEY]: view.folded } : {};
+}
+
+/**
+ * Inside the lock, after the merge: the journal line for this write, or `undefined` for the whole rewrite. A write is journaled only when
+ * the store writes a journal, the document is one a line can build on (sealed with this store's key and carrying its identity, or clear for a
+ * clear store; not waiting for a plaintext migration), and the write only adds: no restore or trim (`whole`), every record, block and link
+ * held before is the same object, the log only grew at its end, and no erased list, tombstone or preserved entry changed. A write that would
+ * take the journal past its limits is the whole rewrite.
+ */
+function memoryJournalAppend(view: MemoryJournalView | undefined, cipher: MemoryFileCipher, option: unknown, published: FileMemoryState, staged: FileMemoryState, preserved: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>>, whole: boolean): MemoryJournalAppend | undefined {
+  const limits = memoryJournalLimits(option);
+  if (limits === undefined || whole || view === undefined || !view.foldable || !view.ordered || view.read.state === "stale" || view.read.seq + 1 > limits.maxEntries) return undefined;
+  if (!published.operationsInMutationOrder || !staged.operationsInMutationOrder || preserved.operations.length > 0) return undefined;
+  const base = memoryJournalViewBase(view), key = cipher.resolvedKey;
+  if (base === undefined || (cipher.enabled ? !base.sealed || base.doc === "" || cipher.documentId !== base.doc || key === undefined : base.sealed)) return undefined;
+  const records = addedJournalEntries(published.records, staged.records), blocks = addedJournalEntries(published.blocks, staged.blocks), links = addedJournalEntries(published.links, staged.links);
+  if (records === undefined || blocks === undefined || links === undefined || staged.operations.length < published.operations.length) return undefined;
+  for (let at = 0; at < published.operations.length; at += 1) if (staged.operations[at] !== published.operations[at]) return undefined;
+  const operations = staged.operations.slice(published.operations.length);
+  if (records.length + blocks.length + links.length + operations.length === 0) return undefined;
+  if (!sameJournalMap(published.erased, staged.erased) || !sameJournalMap(published.erasedPlaces, staged.erasedPlaces) || !sameJournalMap(published.erasedCounts, staged.erasedCounts)
+    || !sameJournalSet(published.erasedCounted, staged.erasedCounted) || !sameJournalSet(published.dreamErased, staged.dreamErased) || !sameJournalSet(published.tombstoneAuditIds, staged.tombstoneAuditIds)) return undefined;
+  const entry = JSON.stringify({ records, blocks, links, operations, ...restoreCarriedDocumentField(operations), ...loggedOrgsDocumentField(operations) });
+  const seq = view.read.seq + 1, at = view.read.validBytes, line = memoryJournalLine(base, seq, entry, cipher.enabled ? key : undefined);
+  const bytes = Buffer.from(line, "utf8");
+  if (at + bytes.length > limits.maxBytes) return undefined;
+  const validText = `${view.read.validText}${bytes.toString("latin1")}`;
+  const read: MemoryJournalRead = { state: "current", entries: [], seq, validBytes: at + bytes.length, totalBytes: at + bytes.length, validText };
+  return { line, at, view: { ...view, key: storeTextOf(view.docText, validText), read } };
+}
+
+/** The entries `after` added to `before`, or `undefined` when an entry `before` held is gone or is another object. */
+function addedJournalEntries<V>(before: ReadonlyMap<string, V>, after: ReadonlyMap<string, V>): V[] | undefined {
+  if (after.size < before.size) return undefined;
+  for (const [id, value] of before) if (after.get(id) !== value) return undefined;
+  const added: V[] = [];
+  if (after.size > before.size) for (const [id, value] of after) if (!before.has(id)) added.push(value);
+  return added;
+}
+
+function sameJournalMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [key, value] of a) if (!b.has(key) || b.get(key) !== value) return false;
+  return true;
+}
+
+function sameJournalSet<K>(a: ReadonlySet<K>, b: ReadonlySet<K>): boolean {
+  if (a.size !== b.size) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
+}
+
+/**
+ * Inside the lock, after an authoritative merge: move a journal this store must not replay or empty aside (`<file>.journal.stale-<hex>`): one
+ * whose lines are on a document version the document does not list as taken in, or one beside no document at all.
+ */
+function setAsideStaleMemoryJournal(filePath: string, view: MemoryJournalView | undefined): MemoryJournalView | undefined {
+  const tag = view === undefined ? staleMemoryJournalTagSync(filePath) : view.read.state === "stale" ? view.read.staleTag ?? "00000000" : undefined;
+  if (tag === undefined) return view;
+  setAsideMemoryJournal(filePath, tag);
+  return view === undefined ? undefined : { ...view, key: view.docText, read: EMPTY_MEMORY_JOURNAL_READ };
+}
+
+/** `report` with the journals beside the document that the store does not replay: the journal itself when it is stale, and every one moved aside. */
+function memoryJournalLoadReport(report: MemoryFileLoadReport | undefined, filePath: string, view: MemoryJournalView | undefined): MemoryFileLoadReport | undefined {
+  if (report === undefined) return undefined;
+  const live = view?.read.state === "stale" ? [memoryFileJournalPath(filePath)] : [];
+  const stale = [...live, ...staleMemoryJournals(filePath)];
+  return stale.length === 0 ? report : { ...report, staleJournals: stale };
+}

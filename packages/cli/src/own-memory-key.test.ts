@@ -289,7 +289,7 @@ describe("a memory that came with a folder nobody has trusted", () => {
     expect(said).toBe("");
   });
 
-  it.each([".dreams.json", ".tombstones.json"])(
+  it.each([".dreams.json", ".tombstones.json", ".journal"])(
     "is not used when only its %s is there, in clear text",
     async (ending) => {
       writeFileSync(`${file}${ending}`, "{}");

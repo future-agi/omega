@@ -1,7 +1,7 @@
 # Store options
 <!-- page: type=reference status=ready evidence=ci applies-to=sdk -->
 
-Reference options for blocks, links, filters and projections on [memory stores](stores.md).
+Reference options for blocks, links, filters and projections on [memory stores](stores.md), and the file store's journal.
 
 ## When to use
 
@@ -373,6 +373,26 @@ The test also checks `agentId`, `ownerId` and `scope`: with `scope: "workspace"`
 The block and link inputs: `packages/memory/src/stores/memory.ts:1352-1508`.
 
 `MemoryBlockFilter` and `MemoryOperationFilter`: `packages/memory/src/stores/memory.ts:1439-1482`; the block match, where an unbound block passes `agentId`, `ownerId` and `workspaceId`: `packages/memory/src/stores/memory.ts:12562-12585`; the operation match: `packages/memory/src/stores/memory.ts:12587-12607`; `limit` keeps the last matches: `packages/memory/src/stores/memory.ts:2896-2899`; the core store applies the same rules: `packages/core/src/sqlite.ts:3727-3761`, `packages/core/src/sqlite.ts:609-615`. An agent run's shared blocks: `packages/core/src/contexts.ts:701-729`. `MemoryProjectionOptions`: `packages/memory/src/stores/memory.ts:1552-1579`; `project` takes the latest 100 operations, unfiltered: `packages/memory/src/stores/memory.ts:2917-2925`; the record rule and the block filter it builds: `packages/memory/src/stores/memory.ts:13027-13041`, `packages/memory/src/stores/memory.ts:12534-12542`; nodes, edges and timeline: `packages/memory/src/stores/memory.ts:12613-12734`, `packages/memory/src/stores/memory.ts:13043-13065`. `snapshot` and the conflict review select with the same fields: `packages/memory/src/stores/memory.ts:2927-2934`, `packages/memory/src/stores/memory.ts:12740-12746`.
+
+</details>
+
+## Append instead of rewriting: `journal`
+
+`FileMemoryStoreOptions.journal`. `journal: true` makes a `FileMemoryStore` append a write that only adds (new records, blocks and links, and new operation-log entries) to `<file>.journal` beside the document, one line per write, instead of rewriting the whole document. Every other write (an erase, a restore, an update, a removal past `automaticRecordLimit`), and the write that would take the journal past 256 entries or 1 MiB, rewrites the document with the journal's entries in it and empties the journal in the same lock. `journal: { maxEntries, maxBytes }` sets the two limits. The option is read as the options' own data and is off by default: a store without it creates no journal and writes the same bytes as before. `omega chat` turns it on for its memory when `OMEGA_MEMORY_JOURNAL=1` is set.
+
+What it saves is the time and the disk of each write. Measured on one Mac, four interleaved runs per size, with the options `omega chat` uses: a chat turn (the question and the answer, saved in one write) took a median of about 6 to 7 ms with the journal at 10, 1,000 and 5,000 records, and about 11, 15 to 17 and 29 to 52 ms without it. It wrote about 9 to 80 KB per turn instead of 0.7 to 20 MB, counting the rewrite each run needed when the journal filled. The rewrite itself costs what a write without the journal costs. How soon an answer shows does not change: `omega chat` saves a turn after the answer is shown. The first write after a store opens is not faster either.
+
+Reading is not optional. Every `FileMemoryStore` reads the journal it finds beside its document, whatever its own option says, takes it in on its next whole rewrite, and scans it when an erase is checked. The size and modification time a store checks before it reads again include the journal's. A sealed store seals each line with its key, bound to the document's identity, the version of the document the line builds on, and the line's number, so a line from another store, a line out of order, or a line after a gap is not replayed. A line cut short by a crash is not replayed either, and the next write cuts it. Lines a rewrite took in but could not empty before a crash are listed in that document as taken in, and the next write empties them.
+
+### Downgrade risk
+
+A release from before the journal reads only the document. It does not see the writes still in the journal, and its next write replaces the document without them. When this release opens the store again it does not replay those lines over a document another release changed: the next write moves the journal aside to `<file>.journal.stale-<hex>` (mode 0600), `loadReport().staleJournals` lists it, and an erase check still scans it. The records in it are not in the store.
+
+So before you go back to an older release, turn the option off (or unset `OMEGA_MEMORY_JOURNAL`) and write once, for example one chat turn: that write takes the journal in and empties it. A backup copies `<file>.journal` first and the document after it, or is taken after such a write ([List the files to back up](../deploy/memory-operations.md#list-the-files-to-back-up)).
+
+<details><summary>Source</summary>
+
+The line format, the reader and the fold: `packages/memory/src/stores/memory-file-journal.ts:1-34`. The locked append, and the rewrite that empties the journal: `packages/memory/src/memory-file-lock.ts:442-452`. Which writes are appended: `packages/memory/src/stores/memory.ts:18790-18797`.
 
 </details>
 

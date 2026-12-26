@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5660,
-    "variables": 712,
-    "documented": 533,
+    "filesScanned": 5661,
+    "variables": 713,
+    "documented": 534,
     "undocumented": 179,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 861,
-    "namedSites": 921
+    "readSites": 862,
+    "namedSites": 922
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -5761,6 +5761,20 @@
         "packages/cli/src/code-worker-chat-runtime.ts:327"
       ],
       "named": [],
+      "literals": []
+    },
+    "OMEGA_MEMORY_JOURNAL": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/chat-memory-policy.ts:82"
+      ],
+      "named": [
+        "packages/cli/src/chat/chat-memory-policy.ts:72"
+      ],
       "literals": []
     },
     "OMEGA_MEMORY_PROXY_UPSTREAM": {

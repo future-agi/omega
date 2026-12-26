@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1755,
-    "fields": 14183
+    "types": 1756,
+    "fields": 14186
   },
   "types": [
     {
@@ -11755,6 +11755,17 @@
       ]
     },
     {
+      "id": "FileMemoryJournalOptions",
+      "name": "FileMemoryJournalOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/stores/memory-file-journal.ts",
+      "reachedFrom": "FileMemoryStoreOptions.journal",
+      "fields": [
+        "maxEntries",
+        "maxBytes"
+      ]
+    },
+    {
       "id": "FileMemoryStoreOptions",
       "name": "FileMemoryStoreOptions",
       "module": "@omega/memory",
@@ -11763,6 +11774,11 @@
       "fields": [
         "encryption",
         "migratePlaintext",
+        {
+          "name": "journal",
+          "from": "FileMemoryStoreOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
         {
           "name": "sourceTimeEnvelope",
           "from": "MemoryStoreEmbeddingOptions",

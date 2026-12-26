@@ -210,7 +210,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4089-4099`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:3637-3650`).
+The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4089-4099`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:3637-3650`). A store with its journal on keeps its latest additions in `<file>.journal` until then; that rewrite takes them in and empties the journal.
 
 </details>
 <!-- /steps -->

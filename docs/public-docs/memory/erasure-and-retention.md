@@ -539,6 +539,8 @@ Treat the record's own erasure as complete only when `found` and `verified` are 
 
 The check that sets `verified` fails closed: a residual it reads and cannot show to be scrubbed makes the receipt `verified: false`, with a constant `auditVerificationReason` that names no value. [Erase guard rules](erase-guard.md#what-the-verify-reads) lists what the check reads and what it does not, and [When a receipt reads `verified: false`](erase-guard.md#when-a-receipt-reads-verified-false) says what to run next for each reason.
 
+On a `FileMemoryStore` with a journal ([Append instead of rewriting](stores-options.md#append-instead-of-rewriting-journal)), the erase rewrites the document with the journal's entries in it and empties the journal, and the check reads every line of `<file>.journal` and of each journal moved aside (`<file>.journal.stale-<hex>`), whatever document version a line names. A line it cannot open makes the receipt `verified: false`, and so does an entry in a journal moved aside that still holds the erased record. Check such a file and delete it yourself: the store does not read it.
+
 `verified` does not cover copies of the text held elsewhere. These are separate and are erased separately:
 
 - A consolidation summary (a merge or abstraction) that quotes the erased text is its own live record with its own id. Find it (for example, by searching the owner's records for the text or for metadata that names the erased id) and erase it with its own `verifiablyDeleteMemory` call.

@@ -25,6 +25,7 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
  * A memory that could not be opened as the chat started, or whose workspace could not, is not used to the chat's end, also when it opens later.
  */
 export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false, options: ConstructorParameters<typeof FileMemoryStore>[1] = CHAT_MEMORY_STORE_OPTIONS): FileMemoryStore {
+  options = withChatMemoryJournal(options, env); // OMEGA_MEMORY_JOURNAL=1 turns the journal on; CHAT_MEMORY_STORE_OPTIONS stays as it is
   if (chatHasNoProjectMemory(filePath, env)) return new NoProjectMemory(filePath, options);
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
@@ -65,4 +66,21 @@ export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
         : value;
     },
   }) as S;
+}
+
+/** The environment variable that turns on the chat memory store's journal (`FileMemoryStoreOptions.journal`): `1` or `true`. Off when unset. */
+export const CHAT_MEMORY_JOURNAL_ENV = "OMEGA_MEMORY_JOURNAL";
+
+/**
+ * `options` with `journal: true` when {@link CHAT_MEMORY_JOURNAL_ENV} asks for it and the options do not say otherwise; otherwise `options`
+ * itself, so a chat that does not ask opens its store with exactly the options it was given.
+ */
+export function withChatMemoryJournal(
+  options: ConstructorParameters<typeof FileMemoryStore>[1],
+  env: NodeJS.ProcessEnv,
+): ConstructorParameters<typeof FileMemoryStore>[1] {
+  const asked = Object.hasOwn(env, CHAT_MEMORY_JOURNAL_ENV) ? env[CHAT_MEMORY_JOURNAL_ENV]?.trim().toLowerCase() : undefined;
+  if (asked !== "1" && asked !== "true") return options;
+  if (options !== undefined && Object.hasOwn(options, "journal")) return options;
+  return { ...options, journal: true };
 }

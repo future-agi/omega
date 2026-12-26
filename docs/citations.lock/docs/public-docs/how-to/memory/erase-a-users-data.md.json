@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:3553-3563": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }],
       "packages/memory/src/stores/memory.ts:3623-3630": [{ "text": "if (redactContent) { this.erased.set(id, new Date().toISOString()); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id); erasedHere = true; } // P1-1: and its place, for the redaction that follows; the erased id is published first; the parked copy and the rollback before-images go after this publish", "sha": "9fec130a4536" }],
       "packages/memory/src/stores/memory.ts:3637-3650": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fd57f23a888e" }],
-      "packages/memory/src/stores/memory.ts:4089-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "89a60105ab6b" }]
+      "packages/memory/src/stores/memory.ts:4089-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "5354f50edc3d" }]
     }
   }
 }

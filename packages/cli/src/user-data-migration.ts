@@ -238,7 +238,7 @@ export async function migratePlaintextMemoryStoreFile(
   }
   let raw: string;
   try {
-    raw = readFileSync(resolved, "utf8");
+    raw = readFileSync(resolved, "utf8"); if (memoryJournalPending(resolved)) return { status: "skipped", reason: "journal-pending" }; // sealing the document now would leave the journal's lines naming a version that is gone: the store's next write takes them in first
   } catch {
     return { status: "skipped", reason: "unreadable" };
   }
@@ -819,3 +819,14 @@ export function scrubConnectBackups(omegaHome: string, vendor?: string): number 
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "./json-file.js";
+
+// The memory store's opt-in journal. Declared last so the lines above keep their numbers (docs cite them).
+import { lstatSync as lstatJournalSync } from "node:fs";
+/** Whether a journal with any byte lies beside the memory document `file` (`<file>.journal`): a plaintext migration waits until the store has taken it in. */
+function memoryJournalPending(file: string): boolean {
+  try {
+    return lstatJournalSync(`${file}.journal`).size > 0;
+  } catch {
+    return false;
+  }
+}
