@@ -857,19 +857,18 @@ export async function removeWorkspaceContainers(
   ) {
     throw new Error("Refusing workspace container cleanup without exact provider ownership.");
   }
-  const listArgs = [
-    "ps",
-    "-aq",
-    "--no-trunc",
-    "--filter",
-    `label=omega.sandbox.workspace=${ownership.workspaceId}`,
-    "--filter",
-    `label=omega.sandbox.provider=${ownership.providerId}`,
-    "--filter",
-    `label=omega.sandbox.ownership=${ownership.ownershipNonce}`
+  const labels = [
+    `omega.sandbox.workspace=${ownership.workspaceId}`,
+    `omega.sandbox.provider=${ownership.providerId}`,
+    `omega.sandbox.ownership=${ownership.ownershipNonce}`
   ];
+  const list = async (): Promise<ContainerCliResult> => {
+    const ids = await listContainersByLabels(binaryPath, cliEnv, labels, CONTAINER_LIFECYCLE_OBSERVATION_TIMEOUT_MS);
+    if (ids !== undefined) return { exitCode: 0, stdout: ids.join("\n"), stderr: "", timedOut: false, spawnFailed: false };
+    return runContainerCli(binaryPath, ["ps", "-aq", "--no-trunc", ...labels.flatMap((label) => ["--filter", `label=${label}`])], cliEnv);
+  };
   if (!await workspaceRootHasExpectedIdentity(ownership)) {
-    const detached = await runContainerCli(binaryPath, listArgs, cliEnv);
+    const detached = await list();
     if (detached.exitCode !== 0 || detached.timedOut || detached.spawnFailed) {
       throw new Error("Unable to enumerate containers for detached workspace cleanup.");
     }
@@ -878,7 +877,7 @@ export async function removeWorkspaceContainers(
     }
     return;
   }
-  const listed = await runContainerCli(binaryPath, listArgs, cliEnv);
+  const listed = await list();
   if (listed.exitCode !== 0 || listed.timedOut || listed.spawnFailed) {
     throw new Error("Unable to enumerate containers for workspace cleanup.");
   }
@@ -907,7 +906,7 @@ export async function removeWorkspaceContainers(
       throw new Error("Workspace root identity changed during container removal.");
     }
   }
-  const remaining = await runContainerCli(binaryPath, listArgs, cliEnv);
+  const remaining = await list();
   if (remaining.exitCode !== 0 || remaining.timedOut || remaining.spawnFailed) {
     throw new Error("Unable to confirm workspace container removal.");
   }
@@ -1187,7 +1186,7 @@ import { ownOptionCopy, type EveryField } from "../../sandbox-request.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField, regExpTest } from "../../own-fields.js";
-import { isDaemonNeverReached } from "./daemon-reach.js";
+import { isDaemonNeverReached, listContainersByLabels } from "./daemon-reach.js";
 import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, podmanUserModeFromInfo, type DockerDaemonUserMode } from "../../docker-daemon-user-mode.js";
 import { containerRuntimeFromExecutable, type ContainerRuntime } from "../../container-runtime.js";
 import { buildCliEnv, ownContainerPolicy, type ResolvedContainerPolicy } from "./run-args.js";

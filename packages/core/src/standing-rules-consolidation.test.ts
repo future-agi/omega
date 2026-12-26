@@ -62,8 +62,9 @@ describe("standing learned rules recall without keyword overlap and opt-in conso
 
   it("caps alwaysKinds rows and keeps them additive to ranked recall", async () => {
     const store = new InMemoryMemoryStore();
+    // No word of the question is in them. Otherwise the search returns some of these 50 equal rows by chance, and an always-row that it returns too counts as ranked.
     for (let i = 0; i < 50; i += 1) {
-      await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content: `Procedure ${i}: format the changelog before tagging.`, tags: [], importance: 0.5 });
+      await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content: `Procedure ${i}: format every changelog before tagging.`, tags: [], importance: 0.5 });
     }
     await store.put({ kind: "semantic", scope: "agent", agentId: AGENT.id, content: "The weather station code is KX41.", tags: [], importance: 0.5 });
     const assemble = (memory: AgentSpec["memory"]) => assembleContextPack({
