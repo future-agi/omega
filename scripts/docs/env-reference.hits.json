@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5642,
-    "variables": 713,
-    "documented": 534,
+    "filesScanned": 5643,
+    "variables": 715,
+    "documented": 536,
     "undocumented": 179,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 862,
+    "readSites": 864,
     "namedSites": 922
   },
   "describedButNotFound": [
@@ -8137,6 +8137,30 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/memory-store-config.ts:12"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_STORE_EMBEDDING_CACHE_BYTES": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/agent-server"
+      ],
+      "reads": [
+        "packages/agent-server/src/serve/memory-store-config.ts:44"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_STORE_EMBEDDING_CACHE_ENTRIES": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/agent-server"
+      ],
+      "reads": [
+        "packages/agent-server/src/serve/memory-store-config.ts:44"
       ],
       "named": [],
       "literals": []

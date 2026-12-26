@@ -2039,6 +2039,14 @@
       "group": "Stores and paths",
       "description": "Selects the memory store’s embedder by a project-relative module and named export, such as `./embedder.mjs#embedder`; the file must be inside the project with a `.js`, `.mjs` or `.cjs` extension, the export must have an `embed` method, and an explicitly supplied embedder takes precedence (`packages/agent-server/src/serve/memory-store-config.ts:12-13`)."
     },
+    "OMEGA_STORE_EMBEDDING_CACHE_ENTRIES": {
+      "group": "Stores and paths",
+      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_BYTES`, turns on the memory store’s opt-in in-process cache of document vectors for semantic search and caps how many it holds; a positive decimal integer, required together with the byte cap, and either one alone or a bad value stops startup; an explicit `embeddingCache` option takes precedence (`packages/agent-server/src/serve/memory-store-config.ts:34-50`)."
+    },
+    "OMEGA_STORE_EMBEDDING_CACHE_BYTES": {
+      "group": "Stores and paths",
+      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES`, turns on the memory store’s opt-in in-process cache of document vectors and caps the bytes it holds (8 per vector number plus a small overhead per entry); a positive decimal integer, required together with the entry cap; vectors stay in memory only (`packages/agent-server/src/serve/memory-store-config.ts:34-50`)."
+    },
     "OMEGA_ACCOUNT_TOKEN": {
       "group": "Integrations",
       "description": "Supplies the CLI account session token for the origin in `OMEGA_SERVER_URL` in place of the saved session; the URL is required and the token must be nonempty with no whitespace or control characters (`packages/cli/src/account/session-store.ts:81`, `packages/cli/src/account/session-store.ts:230-234`, `packages/cli/src/store-environment.ts:7`)."

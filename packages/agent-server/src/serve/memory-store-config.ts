@@ -10,7 +10,7 @@ export async function readMemoryStoreConfig(
   root: string, options: ServeMemoryStoreOptions | undefined, env: NodeJS.ProcessEnv, layoutH?: boolean
 ): Promise<ServeMemoryStoreOptions | undefined> {
   const reference = env.OMEGA_STORE_EMBEDDER;
-  if (options?.embedder !== undefined || reference === undefined) return options;
+  const cached = withEmbeddingCacheEnv(options, env); if (options?.embedder !== undefined || reference === undefined) return cached;
   if (layoutH ?? (layoutHChildIdentity() || layoutHChildIdentity(env))) throw layoutHRefusal("memory store embedder", LAYOUT_H_JS_EMBEDDER_REFUSAL); // Before any import.
   try {
     const match = /^\.\/([A-Za-z0-9_./-]+\.(?:mjs|cjs|js))#([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(reference);
@@ -27,6 +27,24 @@ export async function readMemoryStoreConfig(
     if (typeof embedder.embed !== "function" ||
       (embedder.embedMany !== undefined && typeof embedder.embedMany !== "function") ||
       (embedder.id !== undefined && (typeof embedder.id !== "string" || embedder.id.length === 0))) throw new Error();
-    return { ...options, embedder: embedder as MemoryEmbedder };
+    return { ...cached, embedder: embedder as MemoryEmbedder };
   } catch { throw new Error("Invalid memory store embedder configuration"); }
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+const EMBEDDING_CACHE_ENV_ERROR = "Invalid memory store embedding cache configuration";
+const decimalCount = (value: string) => /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : undefined;
+
+/**
+ * The opt-in document-vector cache from OMEGA_STORE_EMBEDDING_CACHE_ENTRIES and OMEGA_STORE_EMBEDDING_CACHE_BYTES.
+ * Neither set returns `options` unchanged. Both are required: one alone, or a value that is not a positive decimal
+ * safe integer, stops startup with a fixed message. An explicit `options.embeddingCache` wins over the environment.
+ */
+function withEmbeddingCacheEnv(options: ServeMemoryStoreOptions | undefined, env: NodeJS.ProcessEnv): ServeMemoryStoreOptions | undefined {
+  const entries = env.OMEGA_STORE_EMBEDDING_CACHE_ENTRIES, bytes = env.OMEGA_STORE_EMBEDDING_CACHE_BYTES;
+  if ((entries === undefined && bytes === undefined) || options?.embeddingCache !== undefined) return options;
+  const maxEntries = entries === undefined ? undefined : decimalCount(entries);
+  const maxBytes = bytes === undefined ? undefined : decimalCount(bytes);
+  if (maxEntries === undefined || maxBytes === undefined) throw new Error(EMBEDDING_CACHE_ENV_ERROR);
+  return { ...options, embeddingCache: { maxEntries, maxBytes } };
 }

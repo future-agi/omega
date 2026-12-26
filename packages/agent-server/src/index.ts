@@ -525,3 +525,5 @@ export {
 } from "./deploy/local-docker-secrets.js";
 // The name status, start and the events page show for a recorded actor (one helper for every surface).
 export { localActorKnownName, localActorName } from "./deploy/local-docker-events.js";
+// The opt-in in-process document-vector cache of the store's semantic search. Declared last so the lines above keep their numbers (docs cite them).
+export type { ServeMemoryStoreEmbeddingCacheOptions, ServeMemoryStoreEmbeddingCacheSetting } from "./serve/memory-store-embedding-cache.js";

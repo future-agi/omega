@@ -3997,7 +3997,18 @@ export interface ServeMemoryDreamingOptions {
 }
 
 // @public
-export interface ServeMemoryStoreOptions {
+export interface ServeMemoryStoreEmbeddingCacheOptions {
+    readonly maxBytes: number;
+    readonly maxEntries: number;
+}
+
+// @public
+export interface ServeMemoryStoreEmbeddingCacheSetting {
+    readonly embeddingCache?: ServeMemoryStoreEmbeddingCacheOptions | undefined;
+}
+
+// @public
+export interface ServeMemoryStoreOptions extends ServeMemoryStoreEmbeddingCacheSetting {
     // (undocumented)
     readonly clock?: () => number;
     // (undocumented)
