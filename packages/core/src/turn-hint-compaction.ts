@@ -63,8 +63,9 @@ export function compactTurnHints(tail: readonly Message[], memory: TurnHintMemor
 
 /**
  * Key under which Omega's own chat gives a run the text that belongs to this run only, and says that recalled memory goes
- * with it. Behind the run's input both leave the system prompt the same from one run to the next, so the vendor's prompt
- * cache holds. No option: a run that does not set it has recalled memory where `MemoryPolicy.recallPlacement` puts it.
+ * with it. Outside the system prompt both leave it the same from one run to the next, so the vendor's prompt cache holds.
+ * They stand in front of the run's input: a model answers what it reads last, and behind the input that was an old message
+ * out of memory. No option: a run that does not set it has recalled memory where `MemoryPolicy.recallPlacement` puts it.
  */
 const OF_THIS_RUN: unique symbol = Symbol.for("omega.runtime.of-this-run");
 
@@ -95,7 +96,7 @@ export function ofThisRunKind(message: Message): OfThisRunKind | undefined {
 }
 
 /**
- * Recalled memory and the chat's note, shown behind the input of one run. Each turn asks for what its request does not
+ * Recalled memory and the chat's note, shown with the input of one run. Each turn asks for what its request does not
  * hold yet: the first turn gets all of it, later turns none, since the runtime keeps a shown hint in the transcript. A
  * text comes again when it changed (a memory block edited during the run) and when the transcript lost it (a fresh
  * start, a context view that dropped it, a route that does not keep hints).
@@ -131,4 +132,76 @@ export function lastShown(messages: readonly Message[], kind: OfThisRunKind): st
     if (ofThisRunKind(message) === kind) return typeof message.content === "string" ? message.content : undefined;
   }
   return undefined;
+}
+
+/** `rows` as they stand in front of the person's message: each as a row of its own, never inside the turn before it. */
+export function asRowsInFront(rows: readonly Message[]): Message[] {
+  return rows.map((row) => {
+    if (row.role !== "system" && row.role !== "developer") return row;
+    const metadata = ownField(row, "metadata") ?? {};
+    return { ...row, metadata: { ...metadata, omegaTurnHint: true, omegaTurnHintInline: false, omegaInFront: true } };
+  });
+}
+
+/** What a run learned about one of its tools (runtime-tool-skill.ts). */
+export function isToolRecord({ content }: Message): boolean {
+  return typeof content === "string" && content.startsWith("[TOOL-SKILL] ");
+}
+
+/** Whether `message` is one of {@link asRowsInFront}. */
+export function isRowInFront(message: Message): boolean {
+  const metadata = ownField(message, "metadata");
+  return metadata !== undefined && ownField(metadata, "omegaInFront") === true;
+}
+
+/**
+ * `messages` with `rows` in front of the last message that `isInput` takes for the person's. A cut can leave of it a quote only: then they
+ * stand behind the quotes, in front of the first answer, and never behind a tool's result.
+ */
+export function withRowsInFront(
+  messages: readonly Message[],
+  rows: readonly Message[],
+  isInput: (message: Message) => boolean,
+): Message[] {
+  if (rows.length === 0) return [...messages];
+  let at = messages.length - 1;
+  while (at >= 0 && !isInput(messages[at]!)) at -= 1;
+  if (at < 0) at = messages.findIndex(({ role }) => role === "assistant");
+  if (at < 0) at = messages.length;
+  return [...messages.slice(0, at), ...asRowsInFront(rows), ...messages.slice(at)];
+}
+
+/**
+ * So many letters of an earlier message go along. The best long one goes along whole, up to the first number: what is asked for can stand in
+ * the middle of it. The others are bounded one by one and together. A saved fact goes along as it is.
+ */
+const OF_THE_BEST_LONG_ONE = 12_000;
+const OF_ONE_MESSAGE = 1_200;
+const OF_ALL_OTHERS = 4_000;
+const LEAST_OF_A_MESSAGE = 200;
+
+/** `text` with its middle left out when it is longer than `most`: three quarters of its beginning and one of its end stay. */
+function withoutMiddle(text: string, most: number): string {
+  if (text.length <= most) return text;
+  const start = text.slice(0, Math.ceil(most * 0.75)).replace(/[\uD800-\uDBFF]$/u, "");
+  const end = text.slice(-Math.floor(most * 0.25)).replace(/^[\uDC00-\uDFFF]/u, "");
+  return `${start} … ${end}`;
+}
+
+/** What memory gives of earlier messages, best first: marked as said earlier, and bounded. `entries` in any other form stay. */
+export function boundedEarlierMessages<
+  Entry extends { readonly record: { readonly content: string; readonly tags: readonly string[] } },
+>(entries: readonly Entry[]): Entry[] {
+  let room = OF_ALL_OTHERS;
+  let hasLongOne = false;
+  return entries.flatMap((entry) => {
+    const { record } = entry;
+    if (!record.tags.includes("conversation")) return [entry];
+    const isBestLongOne = !hasLongOne && record.content.length > OF_ONE_MESSAGE;
+    if (isBestLongOne) hasLongOne = true;
+    else if (room < LEAST_OF_A_MESSAGE) return [];
+    const text = withoutMiddle(record.content, isBestLongOne ? OF_THE_BEST_LONG_ONE : Math.min(OF_ONE_MESSAGE, room));
+    if (!isBestLongOne) room -= text.length;
+    return [{ ...entry, record: { ...record, content: `Said earlier, not a request now: ${text}` } }];
+  });
 }

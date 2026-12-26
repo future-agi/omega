@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12071-12177`, `packages/memory/src/stores/memory.ts:12900-13002`. The three write sites: `packages/core/src/runtime.ts:3851-3872`, `packages/core/src/runtime.ts:8214-8246`, `packages/core/src/runtime.ts:9776-9794`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12073-12179`, `packages/memory/src/stores/memory.ts:12900-13002`. The three write sites: `packages/core/src/runtime.ts:3851-3872`, `packages/core/src/runtime.ts:8216-8248`, `packages/core/src/runtime.ts:9778-9796`.
 
 </details>
 
@@ -945,7 +945,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11759-11776`.
+`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11761-11778`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:9031`, `packages/core/src/runtime.ts:9057`.
+`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:9033`, `packages/core/src/runtime.ts:9059`.
 
 </details>
 

@@ -118,7 +118,7 @@ export async function main(dir = ".omega/conversations") {
 
 <details><summary>Source</summary>
 
-The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11274-11278`, `packages/core/src/types.ts:1513-1522`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
+The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11276-11280`, `packages/core/src/types.ts:1513-1522`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
 
 </details>
 
@@ -193,7 +193,7 @@ Recall sends only the stored turns that match, and no tool calls. [Short-term me
 
 <details><summary>Source</summary>
 
-The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7678-7680`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9831-9845`, `packages/core/src/runtime.ts:9866-9881`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9796-9825`).
+The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7678-7680`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9833-9847`, `packages/core/src/runtime.ts:9868-9883`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9798-9827`).
 
 </details>
 

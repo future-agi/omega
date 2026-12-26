@@ -51,8 +51,8 @@
       "packages/core/src/bedrock-provider.ts:487-496": [{ "text": "function hideSecrets(options: BedrockProviderOptions): BedrockProviderOptions {", "sha": "24c4accd4691" }],
       "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "0ae2e6dc847f" }],
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
-      "packages/core/src/models.ts:7234": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
-      "packages/core/src/runtime.ts:10605-10608": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }]
+      "packages/core/src/models.ts:7244": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
+      "packages/core/src/runtime.ts:10607-10610": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }]
     }
   }
 }

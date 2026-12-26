@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/deploy/protect-an-agent-endpoint.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9827-9841": [{ "text": "turn,", "sha": "b17c9392d537" }],
-      "packages/core/src/runtime.ts:9863-9878": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
+      "packages/core/src/runtime.ts:9829-9843": [{ "text": "turn,", "sha": "b17c9392d537" }],
+      "packages/core/src/runtime.ts:9865-9880": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/memory/src/stores/memory.ts:12276-12286": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }]
     }
   }

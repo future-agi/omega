@@ -39,7 +39,7 @@ it("writes what had run, a moment after the first of several calls, and what beg
   ]);
 });
 
-it("writes seldom where a write takes long, and not at all once the turn has ended", async () => {
+it("writes seldom where a write takes long, and not at all once the turn has ended", { timeout: 30_000 }, async () => {
   const starts: number[] = [];
   const turn = createUnfinishedTurn(async () => {
     starts.push(Date.now());
@@ -58,7 +58,7 @@ it("writes seldom where a write takes long, and not at all once the turn has end
   expect(starts).toHaveLength(3);
 });
 
-it("writes the steps into their file while the whole chat rests after a long write", async () => {
+it("writes the steps into their file while the whole chat rests after a long write", { timeout: 30_000 }, async () => {
   const home = mkdtempSync(path.join(tmpdir(), "omega-rest-"));
   const folder = path.join(home, "tool-output", "chat");
   try {

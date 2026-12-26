@@ -62,7 +62,7 @@
       "packages/core/src/mcp.ts:4398-4414": [{ "text": "return sortedMcpToolBridgeActivationReceipts(filtered).slice(0, normalized.limit);", "sha": "2e7456d1ad1a" }],
       "packages/core/src/mcp.ts:73-77": [{ "text": "/**", "sha": "d39ccb7814e3" }],
       "packages/core/src/mcp.ts:769-782": [{ "text": "class McpToolsListCache {", "sha": "e9e36ff60071" }],
-      "packages/core/src/models.ts:10442-10447": [{ "text": "const hand = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;", "sha": "9c4eb7091855" }],
+      "packages/core/src/models.ts:10452-10457": [{ "text": "const hand = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;", "sha": "9c4eb7091855" }],
       "packages/core/src/models.ts:4546-4546": [{ "text": "private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;", "sha": "aaaf3f9111c5" }],
       "packages/core/src/models.ts:5329-5338": [{ "text": "private body(request: ModelRequest, stream: boolean, batch = false, commitToolNames = false): JsonObject {", "sha": "6292478ec8ef" }],
       "packages/core/src/sandbox-network-confinement.ts:14-41": [{ "text": "*", "sha": "e1ec32098013" }],

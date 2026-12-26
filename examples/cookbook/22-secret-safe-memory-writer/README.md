@@ -247,7 +247,7 @@ The harness wraps its log, with the gate options from `memory.writeGate`: `packa
 
 <details><summary>Source</summary>
 
-`omega memory put` stores the record it builds: `packages/cli/src/memory-command.ts:499`. Automatic writes run the runtime's `memoryWriteGate` (on by default) and the optional conflict policy before `put()`: `packages/core/src/runtime.ts:9797-9814`, `packages/core/src/runtime.ts:12199-12226`; the default is `packages/core/src/runtime-memory-write-screen.ts:23-30`. A store's `put` screens with its `writeGate`: `packages/memory/src/stores/memory-store-write-gate.ts:111-134`. The harness builds its gate from `memory.writeGate`: `packages/core/src/harness-os/runtime/create-harness-os.ts:478-481`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-26`.
+`omega memory put` stores the record it builds: `packages/cli/src/memory-command.ts:499`. Automatic writes run the runtime's `memoryWriteGate` (on by default) and the optional conflict policy before `put()`: `packages/core/src/runtime.ts:9799-9816`, `packages/core/src/runtime.ts:12201-12228`; the default is `packages/core/src/runtime-memory-write-screen.ts:23-30`. A store's `put` screens with its `writeGate`: `packages/memory/src/stores/memory-store-write-gate.ts:111-134`. The harness builds its gate from `memory.writeGate`: `packages/core/src/harness-os/runtime/create-harness-os.ts:478-481`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-26`.
 
 </details>
 

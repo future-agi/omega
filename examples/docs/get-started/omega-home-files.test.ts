@@ -256,6 +256,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
+  // Finds the caches of the person's own build tools, to read them. It writes only into the folder that chat/sandbox-policy.ts names.
+  "packages/core/src/sandbox-build-caches.ts": { writes: [] },
   // Only checks where the folders Podman reads in the home folder are.
   "packages/core/src/container-runtime-trust.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {

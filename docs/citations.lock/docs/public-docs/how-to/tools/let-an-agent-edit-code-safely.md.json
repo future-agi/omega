@@ -6,7 +6,7 @@
       "packages/core/src/baseline-bash-tools.ts:637": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
       "packages/core/src/baseline-bash-tools.ts:773-781": [{ "text": "", "sha": "50de33be967f" }],
       "packages/core/src/personal-tools.ts:1080": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:11078-11094": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11080-11096": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:1746-1750": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox.ts:1867-1908": [{ "text": "}", "sha": "3a02461ef2e1" }],

@@ -41,7 +41,7 @@
       "packages/core/src/runtime-adapters.ts:968-996": [{ "text": "const credentials = await resolveRuntimeAdapterCredentialHeaders(manifest, options, startedAt);", "sha": "f05deb1e0612" }],
       "packages/core/src/runtime-tool-result-screen.ts:118-173": [{ "text": "*/", "sha": "ce51820ca33c" }],
       "packages/core/src/runtime-tool-result-screen.ts:224-241": [{ "text": "", "sha": "81ec617f39d4" }],
-      "packages/core/src/runtime.ts:10903-10955": [{ "text": "/**", "sha": "03dd8803b540" }],
+      "packages/core/src/runtime.ts:10905-10957": [{ "text": "/**", "sha": "03dd8803b540" }],
       "packages/core/src/runtime.ts:2463": [{ "text": "this.redactToolResultSecrets = toolResultScreenOption(ownField(options, \"redactToolResultSecrets\")); // the caller's own boolean only: absent, results are screened", "sha": "982b537c4bd7" }],
       "packages/core/src/sandbox-network-confinement.ts:140-196": [{ "text": "const PID_NAMESPACE_ARGS = [\"--pid\", \"--fork\", \"--kill-child\"] as const;", "sha": "e344f948e45a" }],
       "packages/core/src/sandbox-network-confinement.ts:19-24": [{ "text": "* - `none` on Linux: the command runs in a new network namespace (`unshare --user --net`): no interface but", "sha": "260bd0bd5f6b" }],

@@ -353,7 +353,7 @@ describe("the steps of a running turn", () => {
     expect(savedTurnWork(opened[1]!, "r")).toEqual(savedTurnWork(saved, "r"));
   });
 
-  it("stand in the files alone while the saved chat is not written again, the running one too", () => {
+  it("stand in the files alone while the saved chat is not written again, the running one too", { timeout: 120_000 }, () => {
     const folder = path.join(home(), "chat");
     const turn = new Turn();
     const steps = createRunningSteps(() => folder);

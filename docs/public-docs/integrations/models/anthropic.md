@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5119-5186`. Usage from the stream: `packages/core/src/models.ts:6404-6518`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5279-5567`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7201-7223`.
+The headers: `packages/core/src/models.ts:5119-5186`. Usage from the stream: `packages/core/src/models.ts:6414-6528`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5279-5567`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7211-7233`.
 
 </details>
 
@@ -273,7 +273,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7201-7224`, `packages/core/src/models.ts:7268-7273`, `packages/core/src/models.ts:7314-7327`.
+`packages/core/src/models.ts:7211-7234`, `packages/core/src/models.ts:7278-7283`, `packages/core/src/models.ts:7324-7337`.
 
 </details>
 
@@ -352,7 +352,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7201-7223`. The options: `packages/core/src/models.ts:3434-3705`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10287-10333`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1018-1034`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7211-7233`. The options: `packages/core/src/models.ts:3434-3705`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10297-10343`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1018-1034`.
 
 </details>
 
@@ -421,7 +421,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5879-5912`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5914-5940`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5421-5427`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5889-5922`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5924-5950`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5421-5427`.
 
 </details>
 

@@ -178,7 +178,7 @@
       "packages/cli/src/chat/tui/turn-error-copy.ts:415-419": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "6c94fc139223" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:104-117": [{ "text": "* compact transcript learns the reason. `partKept` is true when part of the answer stays on screen and in the history.", "sha": "2d787891de65" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:52-67": [{ "text": "}", "sha": "eef657035cd4" }],
-      "packages/core/src/runtime.ts:11946-11992": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "bde59735c870" }],
+      "packages/core/src/runtime.ts:11948-11994": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "bde59735c870" }],
       "packages/core/src/tool-search.ts:123-137": [{ "text": "/** Input schema for the `tool_search` callable tool. */", "sha": "bd6a3cee32e3" }],
       "packages/core/src/tool-search.ts:157-163": [{ "text": "function searchResultRow(tool: SearchableTool | undefined, name: string, score: number): JsonObject {", "sha": "4d19dfeb071d" }],
       "packages/core/src/tool-search.ts:183-203": [{ "text": "execute(input: JsonObject): JsonValue {", "sha": "8d71607b4c0a" }],

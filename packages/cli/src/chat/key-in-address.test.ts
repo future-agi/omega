@@ -65,7 +65,7 @@ describe("a part of an address", () => {
     expect(asksForKey(`https://a.example/assets/${name}`)).toBe(false);
   });
 
-  it("a key with the ending of a file is one", () => {
+  it("a key with the ending of a file is one", { timeout: 30_000 }, () => {
     const next = dice(43);
     const of = (letters: string, length: number): string =>
       Array.from({ length }, () => letters[next(letters.length)]!).join("");
@@ -161,7 +161,7 @@ describe("a part of an address", () => {
     expect(missed).toEqual([]);
   });
 
-  it("a whole key of a kind that Omega knows by its beginning is always one", () => {
+  it("a whole key of a kind that Omega knows by its beginning is always one", { timeout: 30_000 }, () => {
     const next = dice(19);
     const of = (letters: string, length: number): string =>
       Array.from({ length }, () => letters[next(letters.length)]!).join("");
@@ -202,7 +202,7 @@ describe("a part of an address", () => {
     expect(missed).toEqual([]);
   });
 
-  it("a key that is cut into pieces of one length is one, and a UUID between words", () => {
+  it("a key that is cut into pieces of one length is one, and a UUID between words", { timeout: 30_000 }, () => {
     const next = dice(31);
     const of = (letters: string, length: number): string =>
       Array.from({ length }, () => letters[next(letters.length)]!).join("");

@@ -174,7 +174,7 @@ export async function warnOnly(maxRunUsd: number) {
 
 <details><summary>Source</summary>
 
-A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1068-1076`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:371-422`, `packages/core/src/spend-budget.ts:457-464`, `packages/core/src/runtime.ts:5521-5538`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3945-3959`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1157-1223`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:74-75`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-291`.
+A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1068-1076`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:371-422`, `packages/core/src/spend-budget.ts:457-464`, `packages/core/src/runtime.ts:5523-5540`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3945-3959`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1157-1223`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:74-75`, `packages/cli/src/chat/turn-cost.ts:154-241`, `packages/core/src/model-list-prices.ts:112-291`.
 
 </details>
 
@@ -189,7 +189,7 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-62`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4547-4576`, `packages/core/src/models.ts:5914-5940`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-106`).
+The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-62`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4547-4576`, `packages/core/src/models.ts:5924-5950`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-106`).
 
 </details>
 

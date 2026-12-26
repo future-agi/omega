@@ -505,7 +505,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1124-1125`, `packages/core/src/runtime-context-manager.ts:1206-1208`, `packages/core/src/runtime-context-manager.ts:1366-1373`), sums the size (`packages/core/src/runtime-context-manager.ts:1144`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1158-1207`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1211-1242`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1285-1287`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1311-1315`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1317-1347`, `packages/core/src/runtime-context-manager.ts:699-717`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1410-1464`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9330-9354`.
+The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1124-1125`, `packages/core/src/runtime-context-manager.ts:1206-1208`, `packages/core/src/runtime-context-manager.ts:1366-1373`), sums the size (`packages/core/src/runtime-context-manager.ts:1144`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1158-1207`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1211-1242`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1285-1287`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1311-1315`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1317-1347`, `packages/core/src/runtime-context-manager.ts:699-717`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1410-1464`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9332-9356`.
 
 </details>
 
@@ -560,7 +560,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8684`).
+The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8686`).
 
 </details>
 
@@ -866,7 +866,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9924-9945`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2265-2266`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1993-2035`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2075-2247`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9926-9947`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2265-2266`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1993-2035`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2075-2247`).
 
 </details>
 

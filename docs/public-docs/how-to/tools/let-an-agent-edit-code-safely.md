@@ -182,7 +182,7 @@ The fix ran; the test edit was refused before writing. The regression tests also
 
 <details><summary>Source</summary>
 
-With no handler, the gate refuses with that reason (`packages/core/src/runtime.ts:11078-11094`). Without `sandboxFactory` or a `sandbox` policy, the run gets a `NoopSandbox` (`packages/core/src/runtime.ts:2397-2401`), whose writes throw (`packages/core/src/sandbox.ts:662-664`).
+With no handler, the gate refuses with that reason (`packages/core/src/runtime.ts:11080-11096`). Without `sandboxFactory` or a `sandbox` policy, the run gets a `NoopSandbox` (`packages/core/src/runtime.ts:2397-2401`), whose writes throw (`packages/core/src/sandbox.ts:662-664`).
 
 </details>
 

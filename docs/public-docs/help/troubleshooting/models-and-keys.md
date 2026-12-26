@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6972-6982`, `packages/core/src/models.ts:7201-7224`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7233-7236`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7237-7239`), which throws for an id it does not have (`packages/core/src/models.ts:10166-10170`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6982-6992`, `packages/core/src/models.ts:7211-7234`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7243-7246`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7247-7249`), which throws for an id it does not have (`packages/core/src/models.ts:10176-10180`).
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7191-7193`.
+`packages/core/src/models.ts:7201-7203`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6972-6982` and `packages/core/src/models.ts:7201-7202`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1263-1266`, `packages/core/src/models.ts:3066`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7202`, `packages/core/src/models.ts:5182`).
+The variables are `packages/core/src/models.ts:6982-6992` and `packages/core/src/models.ts:7211-7212`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1263-1266`, `packages/core/src/models.ts:3066`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7212`, `packages/core/src/models.ts:5182`).
 
 </details>
 
@@ -301,6 +301,7 @@ Provider unavailable: No Vertex service-account credential found. Set one of OME
 $ GOOGLE_APPLICATION_CREDENTIALS=~/keys/omega-sa.json omega chat --no-tui
 omega: no --backend given, so chat is using Vertex AI (gemini-3.5-flash) because GOOGLE_APPLICATION_CREDENTIALS is set; this bills Google Cloud project "my-project". Pass --backend echo to stay offline.
 omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one. To trust it, run `omega permissions trust-directory trusted` in ..
+No message. Try: omega chat -p "your question"
 ```
 
 **Why.** With no backend named, `omega chat` uses Vertex AI whenever `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` names a readable service-account key, and other Google Cloud tools often set the last one. Memory recall embeds text on Vertex AI with the same key only when `OMEGA_SEMANTIC_RECALL=1` is also set, and says so once: `omega: memory recall is embedding text with Vertex …; this bills Google Cloud project "…"`.

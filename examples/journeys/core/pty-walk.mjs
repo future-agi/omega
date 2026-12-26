@@ -25,7 +25,7 @@ for (const name of keep) if (process.env[name] !== undefined) env[name] = proces
 
 const answerCard = choice === "accept" ? [["send", "\r"]] : [["send", "\u001b[B"], ["quiet", 0.8, 3], ["send", "\r"]];
 const steps = [
-  ["wait", "Do you trust the folder", 60], ["quiet", 1, 5],
+  ["wait", "Do you trust the folder", 60], ["quiet", 1, 5], ["sleep", 1.5],
   ...answerCard,
   // The one line about safety; which one depends on the answer and on whether this computer can hold a command in the folder.
   ["wait", "Omega asks before it", 20],
