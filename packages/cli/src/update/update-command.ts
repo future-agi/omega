@@ -536,6 +536,7 @@ async function runBundleUpdate(input: {
     currentVersion,
     installDir,
     confirmed: true,
+    onDownload: downloadLines((line) => writeOut(io, line)),
     env,
     ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
   });
@@ -949,6 +950,9 @@ async function runAutoBundleUpdate(input: {
       installDir,
       confirmed: true,
       mayReplace,
+      // Another start takes the update over when this one has not ended after ten minutes.
+      downloadLimitMs: AUTO_DOWNLOAD_LIMIT_MS,
+      ...(background ? {} : { onDownload: downloadLines((line) => writeOut(io, line)) }),
       ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
@@ -1023,6 +1027,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
+import { AUTO_DOWNLOAD_LIMIT_MS, downloadLines } from "./slow-download.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
 import { DAILY_CHECK_FLAG, dailyCheckOf, dailyCheckOffer, dailyCheckRuns, runDailyCheck, switchDailyCheck } from "./daily-check.js";
 

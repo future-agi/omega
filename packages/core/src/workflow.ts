@@ -5471,7 +5471,7 @@ function executeToolNodeTool(
   // `callControls` is private to OmegaRuntime: the hooks it holds are the ones its own tool loop runs. A stand-in runtime
   // without it has no hooks.
   const middleware: readonly RuntimeMiddleware[] = runtime["callControls"]?.middleware ?? [];
-  if (!hasRuntimeMiddlewareHook(middleware, "wrapToolExecution")) return runtime.tools.execute(toolName, { ...args, callId }, context);
+  if (!hasRuntimeMiddlewareHook(middleware, "wrapToolExecution")) return runtime.tools.execute(toolName, inputOfCall(args, callId), context);
   let snapshot: JsonObject;
   try { snapshot = structuredClone(args); } catch {
     return Promise.resolve({ id: callId, name: toolName, ok: false, content: null,
@@ -5491,7 +5491,7 @@ function executeToolNodeTool(
   const nodeContext: ToolExecutionContext = { ...context, ...withNestedToolCallRunner(async (nested) => ({ ok: false, refused: true,
     error: `a workflow tool node cannot run ${nested.name} as a step while wrapToolExecution hooks are composed into the runtime` })) };
   return applyWrapToolExecutionMiddleware(middleware, { id: callId, name: toolName, arguments: snapshot }, hookContext,
-    () => runtime.tools.execute(toolName, { ...structuredClone(snapshot), callId }, nodeContext));
+    () => runtime.tools.execute(toolName, inputOfCall(structuredClone(snapshot), callId), nodeContext));
 }
 
 // Approval steps that edit their input, answer with a response or list allowedDecisions (approval-arguments.ts). At the end, so that no cited line above moves.
@@ -5628,3 +5628,6 @@ function resolveWorkflowAgentHistory(
   }
   return validated;
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { inputOfCall } from "./given-call-id.js";

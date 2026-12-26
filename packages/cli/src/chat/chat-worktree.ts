@@ -11,7 +11,7 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { withFileLock } from "../connect/core-file-lock.js";
-import { execGit } from "./git-exec.js";
+import { execGit } from "./git-exec.js"; import { gitInFolder } from "../own-programs.js";
 import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
@@ -139,7 +139,7 @@ export async function prepareChatWorktree(input: {
     return { ok: false, name, reason: `"${input.branch ?? ""}" is not a valid git branch name` };
   }
   // A worktree of a worktree belongs to the main checkout: resolve to it so names stay in one place.
-  const mainRepo = checkout.mainRepo;
+  const mainRepo = checkout.mainRepo; await gitMayRun(mainRepo);
   const defaultRoot = path.join(mainRepo, ".omega", "worktrees");
   const configuredRoot = input.location?.root === undefined
     ? defaultRoot
@@ -404,3 +404,15 @@ function errorText(error: unknown): string {
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
 import { quotedToCopy } from "../copy-line.js";
+
+/** Longer than the look through the largest projects takes (100,000 folders: 6 s). */
+const GIT_LOOK_TIMEOUT_MS = 60_000;
+/**
+ * On Windows git of Omega waits, in a folder that nobody trusts yet, until a look through the project has shown that it stays on this
+ * computer. That goes on beside a chat, but a worktree is made before there is one: so the launch waits for the end of the look.
+ */
+async function gitMayRun(repo: string): Promise<void> {
+  const end = performance.now() + GIT_LOOK_TIMEOUT_MS;
+  while (gitInFolder(repo) === "looking" && performance.now() < end)
+    await new Promise((resolve) => setTimeout(resolve, 25));
+}

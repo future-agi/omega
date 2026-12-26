@@ -1,4 +1,4 @@
-import { answerInWords, questionKey } from "../answer-words.js";
+import { answerInWords, questionKey, saysNo, saysStop } from "../answer-words.js";
 import { KEY_ALONE_MS, msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
 
 /**
@@ -9,12 +9,16 @@ import { KEY_ALONE_MS, msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
  *  1. A question takes keys once it has stood for a moment ({@link QUESTION_NEW_MS}). An earlier key is not used, and
  *     the question says so. No yes goes out before it has stood for two moments.
  *  2. Text that was being typed when the question came goes on into the message, until the person pauses
- *     ({@link TYPING_STOPS_MS}).
+ *     ({@link TYPING_STOPS_MS}). A digit in it that is an answer on the approval card is one when it is pressed again.
  *  3. A key of the question (1, 2, 3) counts when nothing follows it for a moment. "1 more thing" is a sentence. The key
- *     that answered the question before waits a little longer ({@link SAME_KEY_AGAIN_MS}).
+ *     that answered the question before waits a little longer ({@link SAME_KEY_AGAIN_MS}) when this one came right
+ *     behind that answer.
  *  4. Any other text stands on the question itself, and Enter answers with it: "yes" is yes for this one time, "no" is
  *     no, a sentence is a no that Omega gets to read. While it stands there, no key but Esc answers.
- *  5. A key that is held down is one press. It counts where it began.
+ *  5. A key that is held down is one press. It counts where it began, and never at the question behind that one.
+ *  6. The same key pressed again and again is heard: the time runs from its first press ({@link TAP_PAUSE_MS}).
+ *  7. One digit and Enter answers at once. When a message waits in the box, they can be its end: the question asks for a
+ *     second Enter then, and what goes on after the first one goes into the message with the digit.
  */
 
 /** Nobody can have aimed a key at a question that has stood for less than this (ms). */
@@ -23,6 +27,20 @@ export const QUESTION_NEW_MS = 300;
 export const QUESTION_OVER_WINDOW_MS = 1_500;
 /** The key that answered one question answers the next one only when that has stood this long (ms): nobody reads faster. */
 export const SAME_KEY_AGAIN_MS = 800;
+/**
+ * That holds for a question that came within this time (ms) behind the answer, where the key can be a second press of the
+ * same moment. Later it is a key like every other: who says yes to each card with a 1 is heard at once.
+ */
+export const RIGHT_BEHIND_ANSWER_MS = 1_000;
+/**
+ * Somebody who presses a digit again because nothing happens yet does not start its time again: it counts once nothing
+ * followed for this long (ms). "111 lines" at an ordinary speed stays a sentence. Typed slower than that nothing tells it
+ * from tapping, and it is a key. Only for a digit that the question names in {@link QuestionHost.heardSooner}: every other one
+ * keeps its whole {@link KEY_ALONE_MS} behind the last press, so that "22 files" of somebody who types slowly is no answer.
+ */
+export const TAP_PAUSE_MS = 400;
+/** Who taps faster than that is heard this long (ms) after the first press. */
+export const TAPS_HEARD_MS = 2_000;
 /** A pause this long (ms) ends the text that was being typed when the question came. */
 export const TYPING_STOPS_MS = 800;
 
@@ -43,7 +61,7 @@ export interface ConsentKey {
 }
 
 /** Why a key was not used. The question says it in words. */
-export type KeyNotUsed = "new" | "arrow" | "typing" | "held" | "text" | "alt";
+export type KeyNotUsed = "new" | "stop" | "arrow" | "typing" | "held" | "text" | "alt";
 
 /** What a key means at a question. */
 export type QuestionInput =
@@ -53,12 +71,14 @@ export type QuestionInput =
   | { readonly kind: "enter" }
   /** Enter after text. */
   | { readonly kind: "words"; readonly text: string }
+  /** Enter after an answer that can also be the end of a message that waits: it stands here, and a second Enter gives it. */
+  | { readonly kind: "again"; readonly text: string }
   | { readonly kind: "esc" }
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   /** The text on the question changed, or a key waits to be alone. */
   | { readonly kind: "line" }
-  /** Text for the message, not for the question. */
-  | { readonly kind: "message"; readonly text: string; readonly pasted?: boolean }
+  /** Text for the message, not for the question. `again`: it is a digit that answers when it is pressed once more. */
+  | { readonly kind: "message"; readonly text: string; readonly pasted?: boolean; readonly again?: string }
   /** Backspace in that message. */
   | { readonly kind: "erase" }
   | { readonly kind: "unused"; readonly key: string; readonly why: KeyNotUsed };
@@ -66,6 +86,13 @@ export type QuestionInput =
 export interface QuestionHost {
   /** How long the question has stood (ms). */
   readonly shownMs: () => number;
+  /**
+   * How long ago the chat went on after a stop (ms), for a question that no key typed meanwhile may answer. Only a stop
+   * takes a key away, never a pause: a laptop that slept, a busy machine.
+   */
+  readonly sinceStopMs?: () => number;
+  /** The chat stood still just now, and the signal that says whether it was stopped may still come. */
+  readonly mayHaveStopped?: () => boolean;
   /** From when on it takes keys: {@link QUESTION_NEW_MS} or more. */
   readonly newForMs: () => number;
   /** Whether text begun before the question is still being typed. */
@@ -74,18 +101,38 @@ export interface QuestionHost {
   readonly typedOn: () => void;
   /** Whether a message that was begun before the question still waits to be sent. */
   readonly begun: () => boolean;
+  /**
+   * A message waits, and Enter came behind `text`. True when that is an answer which a second Enter may give. Else, and for a
+   * host without it, `text` is the end of the message.
+   */
+  readonly asksAgain?: (text: string) => boolean;
   /** Reading time since the same key was pressed before, with no other key in between (ms). */
   readonly sinceSameKey: () => number | undefined;
-  /** The key that answered the question before this one. */
-  readonly answeredLast?: () => string | undefined;
+  /** The key that answered the question before this one, when that was at most `withinMs` ago. */
+  readonly answeredLast?: (withinMs: number) => string | undefined;
   /** Whether `key` is one of the question's own keys now. */
   readonly isKey: (key: string) => boolean;
+  /**
+   * Whether this digit is an answer here, also for somebody who still types a message: the first press of it goes on in
+   * the message, and the same digit again is for the question. Without this it stays text until the typing stops.
+   */
+  readonly answers?: (key: string) => boolean;
+  /** Whether this digit counts sooner when it is tapped ({@link TAP_PAUSE_MS}): an answer for one time that can be taken back. */
+  readonly heardSooner?: (key: string) => boolean;
   /** Returns true when this answered the question: nothing that is left of the read counts. */
   readonly on: (input: QuestionInput) => boolean;
 }
 
-/** A key pressed again after longer than this was let go in between. */
+/** The first repeat of a key that is held down comes this long (ms) after its press at most. */
 const FIRST_REPEAT_MS = 1_000;
+/** The later ones follow each other sooner than this (ms), also in the slowest setting. */
+const REPEAT_MS = 500;
+/** Keys that come this soon after a stop lay in the terminal before it ended: they were typed at the shell. */
+const AFTER_STOP_MS = 300;
+/** After a standstill an answer waits this long for the signal of a stop. Without one it counts. */
+const STOP_SIGNAL_MS = 500;
+/** A digit that went into the message is pressed again for the question after this long; "22" is typed faster. */
+const MEANT_AGAIN_MS = 500;
 /** A paste whose end never came is over after this. */
 const PASTE_STALE_MS = 1_000;
 export const ENTER_KEY = "Enter";
@@ -95,19 +142,23 @@ const DIGIT = /^\d$/u;
 export class QuestionKeys {
   /** What stands on the question. */
   line = "";
+  /** What an Enter gave while a message waited: the next Enter answers with it. */
+  private asked: string | undefined;
   private lineAt = 0;
-  private waiting: { readonly key: string; readonly text: string; readonly mayBeHeld: boolean } | undefined;
+  private waiting: { readonly key: string; readonly text: string; readonly mayBeHeld: boolean; readonly from: number } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** The key that was pressed last, and whether it began at this question. */
-  private down: { readonly key: string; readonly counts: boolean } | undefined;
+  /** The key that was pressed last at this question, whether that press counts, and whether it can be one that is held down. */
+  private down: ({ readonly key: string; readonly counts: boolean } & Held) | undefined;
   /** The key before this one in the same read. */
   private inRead: string | undefined;
   /** An arrow came too early and moved nothing, so the Enter behind it does not take what is marked. */
   private missedMove = false;
   /** The latest key for the window under this question. Another key right behind it is meant for that window too. */
   private forWindow: { readonly key: string; readonly at: number } | undefined;
-  /** A digit that came too early: the start of a sentence when more follows it. */
-  private early: { readonly text: string; readonly at: number } | undefined;
+  /** A digit that came too early: the start of a sentence when more follows it. `text`: what the message has not got yet. */
+  private early: { readonly key: string; readonly text: string; at: number } | undefined;
+  /** A digit that went into the message although it is an answer here, and when it was pressed first. */
+  private inMessage: { readonly key: string; readonly at: number } | undefined;
   private pastingAt: number | undefined;
   private answered = false;
 
@@ -134,11 +185,13 @@ export class QuestionKeys {
   clear(): string {
     const text = this.line + (this.waiting?.text ?? "");
     this.line = "";
+    this.asked = undefined;
     this.stopWaiting();
     this.down = undefined;
     this.missedMove = false;
     this.forWindow = undefined;
     this.early = undefined;
+    this.inMessage = undefined;
     this.pastingAt = undefined;
     this.answered = false;
     return text;
@@ -201,18 +254,24 @@ export class QuestionKeys {
   }
 
   private take(part: Part): void {
-    if (part.kind === "alt") return this.tell({ kind: "unused", key: `Alt+${part.key}`, why: "alt" });
+    if (part.kind === "alt") {
+      this.dropWaiting();
+      return this.tell({ kind: "unused", key: `Alt+${part.key}`, why: "alt" });
+    }
+    if ((this.host.sinceStopMs?.() ?? AFTER_STOP_MS) < AFTER_STOP_MS) return this.typedAtTheShell(part);
     if (isText(part)) {
       const begun = this.begunText(part);
       if (begun !== undefined) return this.toMessage(begun + part.text);
     }
-    if (this.host.shownMs() < this.host.newForMs() || this.stillAtWindow(part) || this.answeredAnother(part)) return this.tooEarly(part);
+    const again = this.meantHere(part);
+    if (!again && (this.host.shownMs() < this.host.newForMs() || this.stillAtWindow(part) || this.answeredAnother(part))) return this.tooEarly(part);
     this.forWindow = undefined;
     if (part.kind === "esc") {
       this.stopWaiting();
       return this.tell({ kind: "esc" });
     }
-    if (this.host.typing()) return this.stillTyping(part);
+    // A key that waits was for this question, so what comes behind it is too.
+    if (!again && this.waiting === undefined && this.host.typing()) return this.stillTyping(part);
     switch (part.kind) {
       case "press":
         return this.pressKey(part.key, part.text);
@@ -245,29 +304,56 @@ export class QuestionKeys {
     const waited = this.waiting;
     const since = this.inRead === key ? 0 : this.host.sinceSameKey();
     const isKey = key === ENTER_KEY || this.host.isKey(key);
-    if (since !== undefined && since < TYPING_PAUSE_MS && isKey && (key === ENTER_KEY || this.line.length === 0)) {
-      // The same press goes on. It counts when it began at this question and was not held down since before.
-      if (this.down?.key === key && this.down.counts && waited?.mayBeHeld !== true) {
-        if (waited !== undefined) this.wait(key, waited.text + text, false);
+    const { goesOn, ...held } = this.behindLast(key, since);
+    const { mayBeHeld } = held;
+    if (goesOn && isKey && (key === ENTER_KEY || this.line.length === 0)) {
+      // The same press goes on. It counts when it began at this question, once that could be read.
+      if (!mayBeHeld) {
+        if (waited !== undefined) this.waitOn(waited, text);
         return;
       }
       this.stopWaiting();
-      this.down = { key, counts: false };
+      this.down = { key, counts: false, ...held };
       return this.tell({ kind: "unused", key, why: "held" });
     }
-    const mayBeHeld = since !== undefined && since < FIRST_REPEAT_MS;
-    this.down = { key, counts: true };
+    this.down = { key, counts: true, ...held };
     if (key === ENTER_KEY) return this.enter(mayBeHeld);
     if (waited !== undefined && DIGIT.test(waited.key) && DIGIT.test(key)) {
       const both = waited.text + text; // "12 files" is a sentence: what follows gets both
       if (this.inRead !== undefined) return this.wait(waited.key, both, waited.mayBeHeld); // "12" in one read
       if (key !== waited.key) return this.wait(key, both, mayBeHeld); // another choice
-      // The same key again can be a number, "111 lines", so it waits its whole time again.
-      return this.wait(key, both, waited.mayBeHeld);
+      return this.waitOn(waited, text);
     }
-    if (DIGIT.test(key) && this.lineIsNoSentence()) this.line = "";
+    // The digit again behind an Enter that did not answer yet: it is meant for the question, and answers alone as ever.
+    if (DIGIT.test(key) && (this.asked === key || this.lineIsNoSentence())) this.setLine("");
     if (!isKey || waited !== undefined || this.line.length > 0) return this.write(text);
     this.wait(key, text, mayBeHeld);
+  }
+
+  /** The same key again: a number, "111 lines", or somebody who taps. The text grows, and the first press is remembered. */
+  private waitOn(waited: { readonly key: string; readonly text: string; readonly from: number }, text: string): void {
+    const sinceFirst = msSince(waited.from);
+    const pause = this.host.heardSooner?.(waited.key) === true ? TAP_PAUSE_MS : KEY_ALONE_MS;
+    const ms = waited.key === ENTER_KEY
+      ? TYPING_PAUSE_MS - sinceFirst
+      : Math.min(Math.max(pause, KEY_ALONE_MS - sinceFirst), TAPS_HEARD_MS - sinceFirst);
+    this.wait(waited.key, waited.text + text, false, Math.max(0, ms), waited.from);
+  }
+
+  /**
+   * What a press is behind the last one of its key, `since` ms before it. A key that is held down comes again too: the first
+   * time after up to a second, then quickly, in the slowest settings twice a second. An Enter that comes slower than quickly
+   * is a press all the same: who goes through several cards taps it at that pace.
+   */
+  private behindLast(key: string, since = Number.POSITIVE_INFINITY): Held & { readonly goesOn: boolean } {
+    const last = this.down?.key === key ? this.down : undefined;
+    const goesOn = since < (last?.sinceBefore === true && key !== ENTER_KEY ? REPEAT_MS : TYPING_PAUSE_MS);
+    // Behind a press that counts, a later one is a tap. Behind one that did not count, or that went to something else, the
+    // key can still be down: then the next repeat says so.
+    // The Enter that answers with what it gave before must not be that Enter, still down.
+    const secondEnter = key === ENTER_KEY && this.asked !== undefined;
+    const mayBeHeld = last?.counts === true && !secondEnter ? goesOn && last.mayBeHeld : since < FIRST_REPEAT_MS;
+    return { goesOn, mayBeHeld, sinceBefore: last === undefined ? mayBeHeld : goesOn && last.sinceBefore };
   }
 
   /** Whether the question has stood for the second moment too, before which no yes goes out. */
@@ -278,11 +364,13 @@ export class QuestionKeys {
   private enter(mayBeHeld: boolean): void {
     const waited = this.waiting;
     const settled = this.settled();
+    const unsure = this.host.mayHaveStopped?.() === true;
+    const pause = unsure ? STOP_SIGNAL_MS : TYPING_PAUSE_MS;
     if (waited !== undefined && waited.key !== ENTER_KEY) {
-      // Behind a message that was begun before the question, "1" and Enter are the end of that message.
-      if (!this.host.begun() && !settled) return this.wait(waited.key, waited.text, waited.mayBeHeld, TYPING_PAUSE_MS);
+      const begun = this.host.begun();
+      if (!begun && (!settled || unsure)) return this.wait(waited.key, waited.text, waited.mayBeHeld, pause);
       this.stopWaiting();
-      return this.tell(this.host.begun() ? { kind: "words", text: waited.text } : { kind: "key", key: waited.key });
+      return begun ? this.behindMessage(waited.text) : this.tell({ kind: "key", key: waited.key });
     }
     this.stopWaiting();
     const words = this.line.trim().length > 0;
@@ -291,12 +379,24 @@ export class QuestionKeys {
       this.missedMove = false;
       return this.tell({ kind: "unused", key: ENTER_KEY, why: "arrow" });
     }
-    if (!settled || (!words && mayBeHeld)) return this.wait(ENTER_KEY, "", mayBeHeld);
+    if (!settled || unsure || ((!words || this.asked !== undefined) && mayBeHeld)) return this.wait(ENTER_KEY, "", mayBeHeld, pause);
     this.answerWithLine();
   }
 
   private answerWithLine(): void {
-    this.tell(this.line.trim().length > 0 ? { kind: "words", text: this.line } : { kind: "enter" });
+    if (this.line.trim().length === 0) return this.tell({ kind: "enter" });
+    const asked = this.asked;
+    if (asked === undefined && this.host.begun()) return this.behindMessage(this.line);
+    this.tell(asked !== undefined && DIGIT.test(asked) ? { kind: "key", key: asked } : { kind: "words", text: this.line });
+  }
+
+  /** Enter behind `text` while a message waits: the end of that message, or an answer. Nothing tells which, so it is asked. */
+  private behindMessage(text: string): void {
+    const said = text.trim();
+    if (this.host.asksAgain?.(said) !== true) return this.tell({ kind: "words", text });
+    this.setLine(text);
+    this.asked = said;
+    this.tell({ kind: "again", text: said });
   }
 
   /** Signs without a letter, or a finished "y" or "n": after a pause a digit is a key again. */
@@ -305,15 +405,18 @@ export class QuestionKeys {
     return !/[\p{L}\p{N}]/u.test(this.line) || (answerInWords(this.line) !== undefined && !/\s$/u.test(this.line));
   }
 
-  private wait(key: string, text: string, mayBeHeld: boolean, ms = key === ENTER_KEY ? TYPING_PAUSE_MS : KEY_ALONE_MS): void {
+  /** `from`: when the key was pressed first. */
+  private wait(key: string, text: string, mayBeHeld: boolean, ms = key === ENTER_KEY ? TYPING_PAUSE_MS : KEY_ALONE_MS, from = Date.now()): void {
     this.stopWaiting();
-    const waiting = { key, text, mayBeHeld };
+    const waiting = { key, text, mayBeHeld, from };
     this.waiting = waiting;
     // On a busy machine the time can be over while the next key is still unread, so read once more first.
     this.timer = setTimeout(() => setImmediate(() => {
       if (this.waiting !== waiting) return;
       this.stopWaiting();
-      if (key === ENTER_KEY) this.answerWithLine();
+      const sinceStop = this.host.sinceStopMs?.() ?? Number.POSITIVE_INFINITY;
+      if (Number.isFinite(sinceStop) && sinceStop <= msSince(from)) this.stopSignalCame(key);
+      else if (key === ENTER_KEY) this.answerWithLine();
       else this.tell({ kind: "key", key });
     }), ms);
     this.host.on({ kind: "line" });
@@ -332,6 +435,7 @@ export class QuestionKeys {
 
   private setLine(line: string): void {
     this.line = line;
+    this.asked = undefined;
     this.lineAt = Date.now();
     this.host.on({ kind: "line" });
   }
@@ -347,23 +451,42 @@ export class QuestionKeys {
     const key = pressedKeyOf(part);
     // An Enter behind a word or a digit that was typed at this question is meant for it, whatever answered the last one.
     if (key === ENTER_KEY && (this.line.length > 0 || this.waiting !== undefined)) return false;
-    return key !== undefined && this.host.shownMs() < SAME_KEY_AGAIN_MS && key === this.host.answeredLast?.();
+    const shown = this.host.shownMs();
+    return key !== undefined && shown < SAME_KEY_AGAIN_MS && key === this.host.answeredLast?.(shown + RIGHT_BEHIND_ANSWER_MS);
+  }
+
+  /** Nobody aimed it at this question. It changes nothing here, so the next key counts as ever. */
+  private typedAtTheShell(part: Part): void {
+    if ((part.kind === "text" || part.kind === "paste") && !isAnswer(part.text)) return this.tell({ kind: "message", text: part.text });
+    this.tell({ kind: "unused", key: pressedKeyOf(part) ?? (part.kind === "esc" ? "Esc" : ""), why: "stop" });
+  }
+
+  /** The signal of a stop came behind an answer: what stands here was typed at the shell as well. */
+  private stopSignalCame(key: string): void {
+    const text = this.line;
+    if (text.length > 0) this.setLine("");
+    if (text.trim().length > 0 && !isAnswer(text)) this.tell({ kind: "message", text });
+    this.tell({ kind: "unused", key, why: "stop" });
   }
 
   private tooEarly(part: Part): void {
     if (part.kind === "erase") return this.tell({ kind: "erase" });
+    const waited = this.waiting?.text ?? "";
+    this.dropWaiting(); // any other key takes it back, also one that is not used
     if (this.host.newForMs() > QUESTION_NEW_MS) this.forWindow = { key: pressedKeyOf(part) ?? part.kind, at: Date.now() };
     this.notHere(part);
     if (isText(part)) {
-      if (this.host.typing() || part.kind !== "press" || !DIGIT.test(part.key)) return this.toMessage(part.text);
-      this.early = { text: part.text, at: Date.now() };
+      if (this.host.typing()) return this.textToMessage(part, waited);
+      if (part.kind !== "press" || !DIGIT.test(part.key)) return this.toMessage(waited + part.text);
+      const before = this.early !== undefined && msSince(this.early.at) < KEY_ALONE_MS ? this.early.text : "";
+      this.early = { key: part.key, text: before + waited + part.text, at: Date.now() };
     }
     this.tell({ kind: "unused", key: pressedKeyOf(part) ?? (part.kind === "esc" ? "Esc" : ""), why: "new" });
   }
 
   private stillTyping(part: Part): void {
     this.notHere(part);
-    if (isText(part)) return this.toMessage(part.text);
+    if (isText(part)) return this.textToMessage(part);
     if (part.kind !== "erase") return this.tell({ kind: "unused", key: pressedKeyOf(part) ?? "", why: "typing" });
     this.host.typedOn();
     this.tell({ kind: "erase" });
@@ -373,26 +496,68 @@ export class QuestionKeys {
   private notHere(part: Part): void {
     if (part.kind === "move") this.missedMove = true;
     const key = pressedKeyOf(part);
-    if (key !== undefined) this.down = { key, counts: false };
+    if (key === undefined) return;
+    const { goesOn: _, ...held } = this.behindLast(key, this.inRead === key ? 0 : this.host.sinceSameKey());
+    this.down = { key, counts: false, ...held };
   }
 
-  private toMessage(text: string): void {
+  private toMessage(text: string, again?: string): void {
+    this.dropWaiting(); // it is a part of this text, or taken back by it
     this.early = undefined;
+    if (again === undefined) this.inMessage = undefined;
+    else if (this.inMessage?.key !== again) this.inMessage = { key: again, at: Date.now() };
     this.host.typedOn();
-    this.tell({ kind: "message", text });
+    this.tell({ kind: "message", text, ...(again === undefined ? {} : { again }) });
   }
 
-  /** The digit that came too early, when `part` goes on with the sentence it began. The same digit again is a new try. */
+  /** Text of somebody who still types a message. `before`: what waited in front of it. */
+  private textToMessage(part: Extract<Part, { readonly text: string }>, before = ""): void {
+    this.toMessage(before + part.text, part.kind === "press" && this.host.answers?.(part.key) === true ? part.key : undefined);
+  }
+
+  /** Whether this is the digit that went into the message, pressed once more: the person means the question. */
+  private meantHere(part: Part): boolean {
+    if (part.kind === "erase" || part.kind === "clear") this.inMessage = undefined; // who corrects the message still writes it
+    const before = this.inMessage;
+    if (before === undefined || !isText(part)) return false;
+    if (part.kind !== "press" || part.key !== before.key) {
+      this.inMessage = undefined;
+      return false;
+    }
+    const since = this.inRead === part.key ? 0 : this.host.sinceSameKey();
+    if ((since !== undefined && since < TYPING_PAUSE_MS) || msSince(before.at) < MEANT_AGAIN_MS || this.host.shownMs() < this.host.newForMs() || this.answeredAnother(part)) return false;
+    this.inMessage = undefined;
+    this.early = { key: part.key, text: "", at: Date.now() }; // "22 files" is a sentence all the same
+    return true;
+  }
+
+  /**
+   * What the message has not got of a sentence that began with a digit, when `part` goes on with it. The same digit again
+   * is a new try, and while a digit waits another one takes its place.
+   */
   private begunText(part: Extract<Part, { readonly text: string }>): string | undefined {
     const early = this.early;
-    if (early === undefined || msSince(early.at) >= KEY_ALONE_MS || early.text === part.text) return undefined;
-    return early.text;
+    if (early === undefined || msSince(early.at) >= KEY_ALONE_MS) return undefined;
+    if (part.kind === "press" && (part.key === early.key || (this.waiting !== undefined && DIGIT.test(part.key)))) {
+      early.at = Date.now();
+      return undefined;
+    }
+    return early.text + (this.waiting?.text ?? "");
   }
 
   private tell(input: QuestionInput): void {
     if (this.host.on(input)) this.answered = true;
   }
 }
+
+/** `mayBeHeld`: the key may be down since an earlier press. `sinceBefore`: since before the question came. */
+interface Held {
+  readonly mayBeHeld: boolean;
+  readonly sinceBefore: boolean;
+}
+
+/** Such a word is for a question. As the begin of a message it would take the Enter of the next answer. */
+const isAnswer = (text: string): boolean => answerInWords(text) !== undefined || saysNo(text) || saysStop(text);
 
 type Part =
   | { readonly kind: "press"; readonly key: string; readonly text: string }

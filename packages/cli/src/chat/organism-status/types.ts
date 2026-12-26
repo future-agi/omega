@@ -14,6 +14,9 @@ export interface OrganismStatusRoutingState {
   readonly societyModeOn?: boolean;
   readonly societyAutoMode?: boolean;
   readonly societyElasticMode?: boolean;
+  /** Set with `/society-config`. */
+  readonly maxAgents?: number;
+  readonly memberCopies?: boolean;
   readonly preferredOrganismTaskTreeRoute?: ChatWorkflowTaskTreeRoute | string;
 }
 

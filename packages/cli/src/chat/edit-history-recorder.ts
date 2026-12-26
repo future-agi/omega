@@ -6,16 +6,12 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync, type BigIntStats } from "node:fs";
 import path from "node:path";
-import {
-  builtInToolCallName,
-  lookupSpelling,
-  type RuntimeMiddleware,
-  type ToolResult,
-} from "@omega/core";
+import { builtInToolCallName, type RuntimeMiddleware, type ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { NOT_IN_WORKSPACE, landsInWorkspace } from "./edit-undo-copy.js";
 import { asksAsLane } from "./lane-approval-origin.js";
+import { placeElsewhere } from "./other-computer.js";
 import { OUTSIDE_FILE } from "./outside-files.js";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
 import { SHELL_TOOL } from "./tui/red-green-shell.js";
@@ -58,8 +54,9 @@ export type FileNow =
 
 /** `itself`: a link counts as a link. Otherwise it stands for the file it names. */
 export function readNow(file: string, itself = false): FileNow {
-  // A path on another computer is not looked at before a yes.
-  if (lookupSpelling(file) === undefined) return { kind: "other", why: UNREADABLE, stamp: "" };
+  // A path on another computer is not looked at before a yes, also behind a link.
+  if (placeElsewhere(itself ? path.dirname(file) : file) !== undefined)
+    return { kind: "other", why: UNREADABLE, stamp: "" };
   let stat: BigIntStats;
   try {
     stat = lstatSync(file, { bigint: true });
@@ -104,7 +101,9 @@ export function undoKeepsDeletedFile(workspaceRoot: string, target: string): boo
  * a link that leads nowhere: a write through it makes the file it names.
  */
 function realFile(file: string, itself: boolean): string | undefined {
-  if (lookupSpelling(file) === undefined) return file; // on another computer: by its text it lies in no workspace
+  const elsewhere = placeElsewhere(itself ? path.dirname(file) : file); // by its text it lies in no workspace
+  if (elsewhere !== undefined)
+    return itself ? path.join(elsewhere, path.basename(file)) : elsewhere;
   try {
     if (itself && lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true)
       return path.join(realExistingPrefix(path.dirname(file))!, path.basename(file));

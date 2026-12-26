@@ -12,8 +12,8 @@ const FRESH_STARTS = 3;
  * So it learns nothing of equal calls while the message waits, and nothing at all once its fresh starts are used up. A
  * circle ends in `no-progress.ts` then, with a last answer and the reason.
  *
- * That holds only for a run that has such a watch (`watchOf`). The same monitor reviews every other run of this chat, of
- * `/delegate`, `/btw` and `/plan` for one, and is the only one that ends it when it goes round in a circle.
+ * That holds only for a run that has such a watch (`watchOf`). Every run of the program gets one (`last-answer.ts`); if one
+ * had none, this monitor would be the only one that ends it, so it is asked for each run anew.
  */
 export function keepLongMessagesGoing(manager: Pick<RuntimeContextManager, "reviewTurn">): void {
   const review = manager.reviewTurn.bind(manager);

@@ -672,8 +672,10 @@ export type BridgePendingInterruptsResult = { readonly checkpointId: string | nu
 /** Exact own-field reply: `{checkpoint_id: string | null, interrupts: [{id: string}]}`, at most 64 ids; anything else is invalid. */
 export function parsePendingInterrupts(value: unknown): BridgePendingInterruptsResult {
   const invalid = { status: "invalid" } as const;
-  const body = historyRecord(value, ["checkpoint_id", "interrupts"]);
-  if (body === undefined) return invalid;
+  // `command_kept: true` stands beside them when the thread holds an update or a goto of a command, for the end of the step.
+  const kept = historyRecord(value, ["checkpoint_id", "interrupts", "command_kept"]);
+  const body = kept ?? historyRecord(value, ["checkpoint_id", "interrupts"]);
+  if (body === undefined || (kept !== undefined && kept.command_kept !== true)) return invalid;
   const checkpointId = body.checkpoint_id;
   if (checkpointId !== null && (typeof checkpointId !== "string" || checkpointId === "")) return invalid;
   const rows = body.interrupts;
@@ -684,7 +686,9 @@ export function parsePendingInterrupts(value: unknown): BridgePendingInterruptsR
     if (row === undefined || typeof row.id !== "string") return invalid;
     interruptIds.push(row.id);
   }
-  return { checkpointId, interruptIds };
+  const answer = { checkpointId, interruptIds };
+  // Beside the type, as only Studio's runs/cut-off-answer.ts reads it.
+  return kept === undefined ? answer : Object.assign(answer, { commandKept: true });
 }
 
 /** A checkpoint reference in a native ThreadState row (langgraph_sdk Checkpoint). */

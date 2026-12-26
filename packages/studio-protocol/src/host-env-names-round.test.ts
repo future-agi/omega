@@ -1,6 +1,6 @@
 // The shared predicate's added classes (R4C names round), matched case-insensitively.
 import { describe, expect, it } from "vitest";
-import { studioHostEnvNameClass, studioHostEnvWriteProblem } from "./manifest.js";
+import { studioHostEnvNameClass, studioHostEnvWriteProblem, studioProjectEnvNameProblem } from "./manifest.js";
 
 describe("studioHostEnvNameClass names round", () => {
   it.each([
@@ -24,6 +24,21 @@ describe("studioHostEnvNameClass names round", () => {
     expect(studioHostEnvWriteProblem("agentcc_api_key", { sessionKey: true })).toContain("(credential redirect)");
     expect(studioHostEnvWriteProblem("AGENTCC_BASE_URL", { sessionKey: true })).toContain("(credential redirect)");
     expect(studioHostEnvWriteProblem("A B", { sessionKey: true })).toContain("(malformed)");
+  });
+
+  it("the path of a Vertex AI key file is admitted under its exact name, and only when the write is a session key's", () => {
+    const admitted = "OMEGA_VERTEX_CREDS";
+    expect(studioHostEnvWriteProblem(admitted, { sessionKey: true })).toBeUndefined();
+    expect(studioHostEnvWriteProblem(admitted)).toContain("(omega)");
+    for (const other of [admitted.toLowerCase(), `${admitted}_2`, "OMEGA_VERTEX_SA", "OMEGA_VERTEX_PROJECT", "OMEGA_HOME", "OMEGA_MODEL"])
+      expect(studioHostEnvWriteProblem(other, { sessionKey: true }), other).toContain("(omega)");
+  });
+
+  it("a project that names a Vertex AI key file in Omega's variable is told the one it can use", () => {
+    for (const name of ["OMEGA_VERTEX_CREDS", "OMEGA_VERTEX_SA"])
+      expect(studioProjectEnvNameProblem(name)).toBe(`env "${name}" is reserved for the host (omega) and cannot be set by a project; a project names its key file in GOOGLE_APPLICATION_CREDENTIALS`);
+    expect(studioProjectEnvNameProblem("GOOGLE_APPLICATION_CREDENTIALS")).toBeUndefined();
+    expect(studioProjectEnvNameProblem("OMEGA_HOME")).toBe('env "OMEGA_HOME" is reserved for the host (omega) and cannot be set by a project');
   });
 
   it("a refusal names the class and carries no value", () => {

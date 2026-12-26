@@ -66,7 +66,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
+  readonly afterDelete: () => Promise<void>; /** What memory keeps of a chat goes with it. */ readonly chatMemory?: ChatMemoryOfDelete; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -231,15 +231,15 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString(); noteDeletedMessages(input.history);
+      const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString(); noteDeletedMessages(input.history); input.chatMemory?.isDeleted(activeSessionId);
       input.history.length = 0;
       await input.afterDelete();
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true, deletedAt });
-      await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt });
-      const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId)); writeOut(input.io, formatDeleteReceipt({
+      await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt, taskTreeReceipts: [], workflowReceipt: null }); // the plans of teams, and how the last turn was routed
+      const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId)), memory = await input.chatMemory?.forget(activeSessionId, deletedAt, parsed.json), rest = await input.sessionStore.get(targetRecordId).catch(() => undefined); writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
-        sessionId: activeSessionId, left, wordsLeft: input.wordsLeft?.(activeSessionId, typed, (await input.sessionStore.get(targetRecordId).catch(() => undefined))?.createdAt),
+        sessionId: activeSessionId, left, memory, tasks: rest === undefined ? 0 : tasksThatStay(rest), wordsLeft: input.wordsLeft?.(activeSessionId, typed, rest?.createdAt),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -1144,14 +1144,14 @@ function formatDeleteReceipt(input: {
   /** The durable record the deletion was applied to. */
   readonly sessionId: string; readonly wordsLeft?: ChatWordsLeft | undefined;
   readonly workflow?: ChatWorkflowCockpitSummary;
-  readonly workflowCleared?: true; readonly left: SavedTracesLeft;
+  readonly workflowCleared?: true; readonly left: SavedTracesLeft; /** What became of what memory had kept of the chat. */ readonly memory?: ForgottenChat | undefined; /** Background tasks of the chat, which stay. */ readonly tasks: number;
 }): string {
   const receipt = {
-    ok: Object.keys(input.left).length === 0,
+    ok: Object.keys(input.left).length === 0 && (input.memory === undefined || input.memory.left === 0),
     transcriptCleared: true, ...input.left,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
-    memoryPreserved: true,
+    memoryPreserved: (input.memory?.erased ?? 0) === 0, ...(input.memory !== undefined ? { memory: chatMemoryFields(input.memory) } : {}), ...(input.tasks > 0 ? { backgroundTasksKept: input.tasks } : {}),
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {}), ...(input.wordsLeft !== undefined ? chatWordsLeftFields(input.wordsLeft) : {})
   };
@@ -1161,7 +1161,7 @@ function formatDeleteReceipt(input: {
   return [
     "",
     `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...savedTracesLeftLines(input.left, input.sessionId),
-    "  /history is now empty for this session. Project memory and files were not deleted.", ...wordsLeftLine(input.wordsLeft),
+    ...(input.memory === undefined ? ["  /history is now empty for this session. Project memory and files were not deleted."] : chatMemoryLines(input.memory)), ...tasksThatStayLine(input.tasks), ...wordsLeftLine(input.wordsLeft),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."
@@ -1854,6 +1854,29 @@ function wordsLeftLine(left: ChatWordsLeft | undefined): string[] {
   return text === undefined ? [] : [`  Not deleted: ${text}`];
 }
 
+/** Memory, for a chat that is deleted (deleted-chat-memory.ts). */
+interface ChatMemoryOfDelete {
+  /** Memory takes nothing more of the work that is under way in the chat. */
+  isDeleted(sessionId: string): void;
+  /** Takes out what memory has of the chat. With `isWhole` the answer comes at the end, however long that is. */
+  forget(sessionId: string, deletedAt: string, isWhole: boolean): Promise<ForgottenChat>;
+}
+
+/** Its background tasks, finished or not: one can have work in its folder that nobody has fetched yet, so they are not deleted. */
+const tasksThatStay = (record: DurableRunRecord): number =>
+  new Set([
+    ...restoreBackgroundTaskRecords(record, { preserveRunning: true }).map(({ id }) => id),
+    ...restoreBackgroundArtifacts(record).map(({ taskId }) => taskId) // what a finished one made has an id of its own
+  ]).size;
+
+const tasksThatStayLine = (count: number): string[] => count === 0 ? [] : [
+  count === 1
+    ? "  1 background task of this chat stays, with what it was asked and what it answers; /tasks shows it."
+    : `  ${count} background tasks of this chat stay, with what they were asked and what they answer; /tasks shows them.`
+];
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { restoreBackgroundArtifacts, restoreBackgroundTaskRecords } from "./session-controls.js";
+import { chatMemoryFields, chatMemoryLines, type ForgottenChat } from "./deleted-chat-memory.js";
 import { TOOL_OUTPUT_DIRECTORY, afterPendingToolOutputs, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { typedWords } from "./steer-delivery.js";

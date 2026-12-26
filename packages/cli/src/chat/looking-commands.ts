@@ -18,6 +18,7 @@ import { lookupSpelling } from "@omega/core";
 import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 import { NO_GIT_PROGRAMS } from "./git-programs.js";
 import { isCommit } from "./git-reads.js";
+import { placeElsewhere } from "./other-computer.js";
 import type { PlainCommand, PlainWord } from "./plain-command-line.js";
 
 /** The folder that is open, with links followed. */
@@ -147,7 +148,8 @@ export function realPlace(target: string): string | undefined {
   for (;;) {
     try {
       if (lookupSpelling(at) !== at) return undefined; // on another computer
-      return path.join(realpathSync(at), ...rest);
+      // A link that leads there says where in its text, and nobody follows it.
+      return path.join(placeElsewhere(at) ?? realpathSync(at), ...rest);
     } catch {
       if (path.dirname(at) === at || exists(at)) return undefined;
       rest.unshift(path.basename(at));
@@ -158,6 +160,7 @@ export function realPlace(target: string): string | undefined {
 
 /** Something of this name is there, also a link that leads nowhere. */
 export function exists(target: string): boolean {
+  if (isBehindFarLink(path.dirname(target))) return true; // nobody looks there, so it counts as there
   try {
     lstatSync(target);
     return true;
@@ -166,7 +169,12 @@ export function exists(target: string): boolean {
   }
 }
 
+/** Whether a link on the way to a place leads to another computer. */
+const isBehindFarLink = (place: string): boolean =>
+  lookupSpelling(place) !== undefined && placeElsewhere(place) !== undefined;
+
 export function isFolder(target: string): boolean {
+  if (isBehindFarLink(target)) return false;
   try {
     return statSync(target).isDirectory();
   } catch {

@@ -66,7 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
-import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
+import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions, chatSkepticPrompt,
@@ -134,8 +134,6 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly trace: TraceSink;
   /** Exact Terminal-Bench release mode only: use OmegaRuntime's real unbounded loop path. */
   readonly unboundedTurns?: boolean;
-  /** The full-screen chat, whose messages have no number of steps (long-message-monitor.ts). */
-  readonly longMessages?: boolean;
   /**
    * The interactive surface's review of the run being verified: its reproducer commands, its
    * red→green evidence when that holds, and the workspace diff (interactive-verification.ts rule 4).
@@ -661,7 +659,7 @@ export function createChatModelSkepticVerifier(options: {
    * nothing was found.
    */
   const check = async (input: AdversarialVerifyInput): Promise<AdversarialVerifyResult> => {
-    const worded = (prompt: string): string => options.compactVerdict === true ? chatSkepticPrompt(input.task, prompt) : prompt;
+    const worded = (prompt: string): string => options.compactVerdict === true ? chatSkepticPrompt(input.task, prompt, input.evidence) : prompt;
     let failure: unknown;
     const generate = async (prompt: string): Promise<string> => {
       try {
@@ -771,7 +769,7 @@ export function createChatModelSkepticVerifier(options: {
           return review;
         };
         if (
-          isConversationalTurn(input.task) &&
+          onlyAsked(input) &&
           !(claimsEffects && hasWorkToCheck(await readReview()))
         ) {
           return {
@@ -1185,9 +1183,6 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const activeRuntimeWiring: OrganWiring = toolForgeEngine === undefined
     ? runtimeWiring
     : { ...runtimeWiring, toolForgeEngine };
-  if (options.longMessages === true && activeRuntimeWiring.contextManager !== undefined) {
-    keepLongMessagesGoing(activeRuntimeWiring.contextManager);
-  }
 
   // Line mode sends forge notes to stdout; the TUI sends only repair receipts to its onMessage transcript.
   // Explicit repairs journal each changed tool and show its receipt even in full-access or JSON mode.
@@ -1595,5 +1590,4 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
 }
 
 // Imported last so the lines above keep their numbers.
-import { keepLongMessagesGoing } from "./long-message-monitor.js";
 import { endWithAnAnswer } from "./last-answer.js";

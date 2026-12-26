@@ -3,7 +3,8 @@
  * (context-manager-monitor.ts, Rule 3).
  *
  * A run of thousands of steps looks at a build or a server many times and fails now and then. So a call is a repeat when it
- * brings nothing new, and a look with a new outcome, a turn that waited, or a failure with new words counts only a little.
+ * brings nothing new, and a look with a new outcome or a turn that waited counts only a little. A failure with new words counts
+ * for a half: a few of them are part of the work, and a run that finds nothing but new failures goes round in a circle too.
  * Clocks in an outcome are no news.
  */
 import { createHash } from "node:crypto";
@@ -20,6 +21,7 @@ const REMEMBERED_OUTCOMES = 20_000;
 const READ_CHARS = 200_000;
 /** What one turn adds to a count, in thousandths. Everything that repeats itself has an end, a look at something that changes a far one. */
 const NOTHING_NEW = 1_000;
+const NEW_FAILURE = 500;
 const A_LITTLE = 100;
 const QUICK_LOOK = 10;
 const PATIENT_LOOK = 1;
@@ -94,7 +96,7 @@ export class RunNews {
       this.withoutProgress = 0;
       this.lastGood = good;
     } else {
-      this.withoutProgress += isNew ? A_LITTLE : weight;
+      this.withoutProgress += isNew && !waited ? NEW_FAILURE : weight;
     }
     if (isNew) this.quietOutcomes.clear();
     // The turn after a wait looks at what was waited for.

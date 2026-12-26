@@ -117,6 +117,7 @@ const BODY_READ_MAX = 40_000_000;
 const PING_MS = 20_000;
 
 const STOPPED = "You stopped this answer.";
+const STOPPED_UNCHECKED = "You stopped this answer before it was checked.";
 
 export function createWebConversations<Login extends WebConversationLogin>(
   options: WebConversationsOptions<Login>,
@@ -232,7 +233,7 @@ export function createWebConversations<Login extends WebConversationLogin>(
         mark = "[this answer was cut off: omega web stopped]";
       } else if (stop.signal.aborted) {
         turn.state = "stopped";
-        turn.notes = [...notes, STOPPED];
+        turn.notes = [...notes, turn.isChecking === true ? STOPPED_UNCHECKED : STOPPED];
         mark = "[the person stopped this answer before it was finished]";
       } else {
         turn.state = "failed";

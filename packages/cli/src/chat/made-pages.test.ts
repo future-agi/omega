@@ -5,6 +5,7 @@ import type { JsonObject, RuntimeMiddlewareToolResultContext } from "@omega/core
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { createMadePages, factsOf, whatWasSeen, withPagesSeen } from "./made-pages.js";
+import { BUILT_BEFORE, NOT_BUILT } from "./made-projects.js";
 import { NO_BROWSER, type PageLook } from "./page-look.js";
 
 type Look = (signal?: AbortSignal) => Promise<string | undefined>;
@@ -47,7 +48,7 @@ function run(
       return (options.found ?? clean)(page);
     },
   });
-  const context = { agent: { id: options.agent ?? CHAT_AGENT_ID }, state: new Map() };
+  let context = { agent: { id: options.agent ?? CHAT_AGENT_ID }, state: new Map() };
   const beforeEnd = (
     middleware as unknown as Record<symbol, (context: unknown) => Look | undefined>
   )[Symbol.for("omega.runtime.before-end")]!;
@@ -62,6 +63,18 @@ function run(
         ...context,
         call,
       } as unknown as RuntimeMiddlewareToolResultContext);
+    },
+    /** A call and the files it writes. */
+    async makes(name: string, args: JsonObject, files: Record<string, string>): Promise<void> {
+      const call = { id: "1", name, arguments: args };
+      const at = { ...context, call } as unknown as RuntimeMiddlewareToolResultContext;
+      expect(await middleware.beforeTool!(call, at)).toBeUndefined();
+      for (const [file, text] of Object.entries(files)) put(file, text);
+      await middleware.afterTool!({ id: "1", name, ok: true, content: "" }, at);
+    },
+    nextMessage(): void {
+      context = { ...context, state: new Map() };
+      beforeEnd(context);
     },
     waits: (): boolean => beforeEnd(context) !== undefined,
     answers: async (): Promise<string | undefined> => await beforeEnd(context)?.(undefined),
@@ -217,14 +230,120 @@ it("tells the model what to say for each end of a look", () => {
   );
 });
 
-it("asks nothing more about a page that opened but needs the internet", async () => {
+it("says once in a chat that a page needs the internet, so nobody saw whether it works", async () => {
   put("index.html");
   const chat = run({
-    found: (page) => ({ ...clean(page), judged: false, seen: ["it loads code"] }),
+    found: (page) => ({ ...clean(page), judged: false, seen: ["it loads code from cdn.example"] }),
   });
   await chat.calls("file_write", { path: "index.html" });
+  const told = await chat.answers();
+  expect(told).toContain("- Seen: it loads code from cdn.example.");
+  expect(told).toMatch(/Omega opened the page but could not try whether it works, and why\.[^\n]*$/u);
+  await chat.calls("edit_file", { path: "index.html" });
   expect(await chat.answers()).toBeUndefined();
   expect(chat.rows.at(-1)).toContain("could not be judged here");
+});
+
+const VITE = '{"scripts":{"build":"vite build"},"devDependencies":{"vite":"^6"}}';
+const SOURCES = { "game/package.json": VITE, "game/index.html": PAGE, "game/src/main.js": "1" };
+const BUILT = { "game/dist/index.html": PAGE, "game/dist/assets/a.js": "1" };
+const MAKE = { command: "mkdir -p game/src && cd game && cat > package.json <<X\n{}\nX\nnpm run build" };
+const inFolder = (name: string, files: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(files).map(([file, text]) => [file.replace(/^game\//u, `${name}/`), text]),
+  );
+const later = (seconds: number, ...files: string[]): void => {
+  for (const file of files)
+    utimesSync(path.join(folder, file), new Date(), new Date(Date.now() + seconds * 1_000));
+};
+
+it("opens the built page of a project it made, in the message that made it and in a later one", async () => {
+  const chat = run();
+  await chat.makes("shell", MAKE, { ...SOURCES, ...BUILT });
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.opened).toEqual([path.join("game", "dist", "index.html")]);
+  // Each state of it is looked at once.
+  expect(chat.waits()).toBe(false);
+  // "go on": the project is still the one that Omega made.
+  chat.nextMessage();
+  expect(chat.waits()).toBe(false);
+  await chat.makes("edit_file", { path: "game/src/main.js" }, { "game/src/main.js": "2" });
+  await chat.makes("shell", { command: "npm run build", cwd: "game" }, BUILT);
+  later(1, "game/src/main.js");
+  later(2, "game/dist/index.html");
+  await chat.answers();
+  expect(chat.opened).toHaveLength(2);
+});
+
+it("does not judge a page that was built before the last change, and says so", async () => {
+  const chat = run();
+  await chat.makes("shell", MAKE, { ...SOURCES, ...BUILT });
+  later(5, "game/src/main.js");
+  expect(await chat.answers()).toContain(
+    `${path.join("game", "index.html")}:\n- It was not opened: ${BUILT_BEFORE}.`,
+  );
+  expect(chat.opened).toEqual([]);
+  later(9, "game/src/main.js");
+  expect(await chat.answers()).toBeUndefined();
+});
+
+it("says that a project it made is not built", async () => {
+  const chat = run();
+  await chat.makes("file_write", { path: "game/package.json" }, SOURCES);
+  expect(await chat.answers()).toContain(`- It was not opened: ${NOT_BUILT}.`);
+});
+
+it("knows a project of its own by its package.json, whatever its name or its words say", async () => {
+  const chat = run();
+  const make = "npm create vite@latest flappy-clone && cd flappy-clone && npm run build";
+  await chat.makes("shell", { command: make }, inFolder("flappy-clone", { ...SOURCES, ...BUILT }));
+  await chat.answers();
+  expect(chat.opened).toEqual([path.join("flappy-clone", "dist", "index.html")]);
+  // Moved by itself it stays its own.
+  await chat.makes("shell", { command: "mv flappy-clone 'my game'" }, inFolder("my game", { ...SOURCES, ...BUILT }));
+  await chat.answers();
+  expect(chat.opened).toHaveLength(2);
+});
+
+it.each([
+  ["was there before", "cd game && npm run build", SOURCES],
+  ["gets its first build tool", "cd game && npm i -D vite && npx vite build", { "game/package.json": "{}" }],
+  ["is a copy of one that was there", "cp -r old game && cd game && npm run build", inFolder("old", SOURCES)],
+  ["was cloned", "git -C . clone https://example.com/game && cd game && npm run build", {}],
+  ["was fetched", "npx degit someone/game game && cd game && npm run build", {}],
+  ["was unpacked", "unzip -q game.zip && cd game && npm run build", {}],
+  ["lies on another branch", "git switch web && npm --prefix game run build", {}],
+])("leaves a project that %s alone", async (_what, command, there) => {
+  for (const [file, text] of Object.entries(there)) put(file, text);
+  const chat = run();
+  await chat.makes("shell", { command }, { ...SOURCES, ...BUILT });
+  expect(chat.waits()).toBe(false);
+});
+
+it("looks at no name on another computer, for nobody has said yes yet", async () => {
+  // Two slashes in front: here the same folder, on Windows a share of a computer called so.
+  const share = `/${path.join(folder, "game")}`;
+  for (const [name, args] of [
+    ["shell", { command: "npm run build", cwd: share }],
+    ["shell", { command: `cd ${share} && npm run build` }],
+    ["shell", { command: `node make.js ${share}` }],
+    ["file_write", { path: `${share}/package.json` }],
+  ] as const) {
+    const chat = run();
+    await chat.makes(name, args, { ...SOURCES, ...BUILT });
+    expect(chat.waits(), JSON.stringify(args)).toBe(false);
+    rmSync(path.join(folder, "game"), { recursive: true });
+  }
+});
+
+it("reads a command that goes to many folders at once", async () => {
+  const chat = run();
+  const names = Array.from({ length: 40 }, (_, at) => `app${at}`);
+  for (const name of names) put(`${name}/index.html`);
+  const command = names.map((name) => `(cd ${name} && npm ci)`).join("; ");
+  const start = performance.now();
+  await chat.makes("shell", { command }, {});
+  expect(performance.now() - start).toBeLessThan(1_000);
 });
 
 it("says once in a chat why no page is opened, and opens pages again when it can", async () => {

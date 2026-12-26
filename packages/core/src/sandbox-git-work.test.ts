@@ -265,14 +265,18 @@ describe("a protected file", () => {
 
   it("stays where it is when the folder is cleaned", async () => {
     const line = "git clean -fdx -e sub";
-    expect(await saysOf(line)).toEqual(["this can lose files that are in no commit"]);
+    expect(await saysOf(line)).toEqual(["this can lose new.txt, which is in no commit"]);
     expect((await sandbox().run(shell(line))).exitCode).toBe(0);
     expect(existsSync(path.join(root, "new.txt"))).toBe(false);
     expect(existsSync(path.join(root, ".env"))).toBe(true);
   });
 
   describe("stays when `git clean` runs, and nothing goes that git alone leaves", () => {
-    const PROTECTED = /(?:^|\/)\.ssh\/|^(?:\.env|secrets)(?:\/|$)/;
+    // On Windows the protected names count in every folder.
+    const PROTECTED =
+      process.platform === "win32"
+        ? /(?:^|\/)(?:\.ssh|\.env|secrets)(?:\/|$)/
+        : /(?:^|\/)\.ssh\/|^(?:\.env|secrets)(?:\/|$)/;
     const FILES = [
       ".env",
       ".npmrc",
@@ -377,7 +381,7 @@ describe("a protected file", () => {
       for (const line of ["git clean --force -d", "git -C sub clean --quiet --exclude x -f"])
         expect((await detailsOf(line)).filter((text) => !text.startsWith("git"))).toEqual([]);
       for (const line of ["git clean -fd", "git clean -i", "echo c | git clean -id"])
-        expect(await saysOf(line), line).toEqual(["this can lose files that are in no commit"]);
+        expect((await saysOf(line)).join(), line).toMatch(/^this can lose .+ in no commit$/);
       for (const line of [
         "yes c | git clean -id",
         "git clean -idx <<< c",
@@ -1234,20 +1238,21 @@ describe("a word that git could take for a commit", () => {
 });
 
 describe("what the person hears before a yes", () => {
-  const files = "changes in your files that are not in a commit";
+  const changes = "your changes of README.md that are in no commit";
   const here = "commits that are only on this branch";
-  const there = "commits that are only on that branch";
+  const over = "commits that are only on the branch it writes over";
   it.each<[string, string]>([
-    ["git checkout -- README.md", `this can lose ${files}`],
-    ["git checkout README.md", `this can lose ${files}`],
-    ["git checkout :/README.md", `this can lose ${files}`],
-    ["git checkout ':(top)README.md'", `this can lose ${files}`],
-    ["git branch -D other", `this can lose ${there}`],
-    ["git clean -fd", "this can lose files that are in no commit"],
+    ["git checkout -- README.md", `this can lose ${changes}`],
+    ["git checkout README.md", `this can lose ${changes}`],
+    ["git checkout :/README.md", `this can lose ${changes}`],
+    ["git checkout ':(top)README.md'", `this can lose ${changes}`],
     [
-      "git fetch origin +main:other",
-      "this can lose commits that are only on the branch it writes over",
+      "git branch -D other",
+      'this can lose the commit "of the other branch", which is only on that branch',
     ],
+    ["git branch -M other", `this can lose ${over}`],
+    ["git clean -fd", "this can lose new.txt, which is in no commit"],
+    ["git fetch origin +main:other", `this can lose ${over}`],
     ["git commit --amend --no-edit", "this writes your last commit anew"],
     ["git branch -d other", "this deletes a branch whose commits another one has too"],
     ["git branch -m other third", "this gives a branch another name"],
@@ -1259,6 +1264,165 @@ describe("what the person hears before a yes", () => {
   ])("%s", async (line, text) => {
     git("remote", "add", "origin", "https://example.com/a.git");
     expect(await saysOf(line)).toEqual([text]);
+  });
+
+  describe("by name, what goes with a command", () => {
+    const stash = (text: string, ...more: string[]): void => {
+      write("README.md", text);
+      git("stash", "-q", ...more);
+    };
+    it("git clean: the files it deletes, wherever it works", async () => {
+      write("sub/a.txt", "a\n");
+      write("deep/down/b.txt", "b\n");
+      write("two words.txt", "c\n");
+      for (const [line, files] of [
+        ["git clean -fd", "deep/, new.txt, sub/a.txt and 1 more, which are"],
+        ["git clean -fdq", "deep/, new.txt, sub/a.txt and 1 more, which are"],
+        ["git status && git clean -f", "new.txt, sub/a.txt, two words.txt, which are"],
+        ["cd sub && git clean -fd", "sub/a.txt, which is"],
+        ["git -C sub clean -fd", "sub/a.txt, which is"],
+        ["cd deep/down && git clean -f ../../new.txt", "new.txt, which is"],
+        ["git clean -f 'two words.txt'", "two words.txt, which is"],
+        ["git clean -fd deep", "deep/, which is"],
+      ])
+        expect(await saysOf(line!), line).toEqual([`this can lose ${files} in no commit`]);
+      expect(await saysOf("git clean -f sub/note.txt")).toEqual([
+        "nothing is there that this would delete",
+      ]);
+      expect(existsSync(path.join(root, "new.txt"))).toBe(true);
+    });
+
+    it("git clean: says when a key goes with a folder", async () => {
+      write("keys/.env", "A=1\n");
+      write("keys/a.txt", "a\n");
+      write("plain/b.txt", "b\n");
+      expect(await saysOf("git clean -fdx")).toEqual([
+        "this can lose keys/ (with .env in it), new.txt, plain/, which are in no commit",
+      ]);
+      expect(await saysOf("git clean -fd plain")).toEqual([
+        "this can lose plain/, which is in no commit",
+      ]);
+    });
+
+    it("git clean: also one that is a repository setting away, and never a protected one", async () => {
+      write("app.log", "x\n");
+      write(".gitignore", ".env\n*.log\n");
+      git("commit", "-qam", "no logs");
+      expect(await saysOf("git clean -f")).toEqual([
+        "this can lose new.txt, which is in no commit",
+      ]);
+      expect(await saysOf("git clean -fx")).toEqual([
+        "this can lose app.log, new.txt, which are in no commit",
+      ]);
+    });
+
+    it("git restore: the files that are changed, and one that git was told not to look at", async () => {
+      write("sub/note.txt", "mine\n");
+      for (const line of ["git restore .", "git checkout -- .", "git restore '*'"])
+        expect(await saysOf(line), line).toEqual([
+          "this can lose your changes of README.md, sub/note.txt that are in no commit",
+        ]);
+      for (const line of ["cd sub && git restore .", "git -C sub restore note.txt"])
+        expect(await saysOf(line), line).toEqual([
+          "this can lose your changes of sub/note.txt that are in no commit",
+        ]);
+      git("restore", "sub/note.txt");
+      expect(await saysOf("git restore sub")).toEqual(["git sees no change there"]);
+      git("update-index", "--assume-unchanged", "sub/note.txt");
+      write("sub/note.txt", "mine\n");
+      expect(await saysOf("git restore sub")).toEqual([
+        "this can lose your changes of sub/note.txt that are in no commit",
+      ]);
+      rmSync(path.join(root, "README.md"));
+      expect(await saysOf("git restore README.md")).toEqual([
+        "this writes README.md again, which is gone here",
+      ]);
+    });
+
+    it("git restore: names what stands in the place of a file or a folder", async () => {
+      const lost = async (line: string, files: string): Promise<void> =>
+        expect((await saysOf(line)).at(-1), line).toBe(
+          `this can lose your changes of ${files} that are in no commit`,
+        );
+      rmSync(path.join(root, "README.md"));
+      mkdirSync(path.join(root, "README.md"));
+      expect(await saysOf("git restore .")).toEqual([
+        "this writes README.md again, which is gone here",
+      ]);
+      write("README.md/x", "x\n");
+      write("README.md/y/.env", "z\n");
+      for (const line of ["git restore .", "git restore README.md", "git checkout -- ."])
+        await lost(line, "README.md/x, README.md/y/.env");
+      rmSync(path.join(root, "README.md"), { recursive: true });
+      git("restore", "README.md");
+      rmSync(path.join(root, "sub"), { recursive: true });
+      write("sub", "a file now\n");
+      for (const line of ["git restore .", "git restore sub/note.txt"]) await lost(line, "sub");
+      expect(await refusalOf("git restore --staged --worktree sub/note.txt")).toContain(
+        "Sandbox command is refused: ",
+      );
+    });
+
+    it("git clean -i: the files, and not the heading that git prints for it", async () => {
+      expect(await saysOf("git clean -id")).toEqual([
+        "this can lose new.txt, which is in no commit",
+      ]);
+    });
+
+    it("git branch -D: the commits that nothing else holds", async () => {
+      git("branch", "third", "other");
+      expect(await saysOf("git branch -D other")).toEqual([
+        "this deletes other, and its commits stand elsewhere too",
+      ]);
+      expect(await saysOf("git branch -D other third")).toEqual([
+        'this can lose the commit "of the other branch", which is only on those branches',
+      ]);
+      const more = git("commit-tree", "-p", "other", "-m", "one more", "other^{tree}");
+      git("update-ref", "refs/heads/other", more);
+      expect(await saysOf("git branch -d -f other")).toEqual([
+        'this can lose the commit "one more", which is only on that branch',
+      ]);
+      git("branch", "-D", "third");
+      expect(await saysOf("git branch -D other")).toEqual([
+        'this can lose 2 commits ("one more" and 1 more) that are only on that branch',
+      ]);
+      git("tag", "kept", "other");
+      expect(await saysOf("git branch -D other")).toEqual([
+        "this deletes other, and its commits stand elsewhere too",
+      ]);
+      expect(await saysOf("git branch -D nothere")).toEqual([
+        "this can lose commits that are only on that branch",
+      ]);
+    });
+
+    it("git stash drop: which one, and what is in it", async () => {
+      expect(await refusalOf("git stash drop")).toContain("there is no such stash");
+      git("stash", "-qu", "-m", "later");
+      const first = '("On main: later"): README.md, new.txt';
+      expect(await saysOf("git stash drop")).toEqual([
+        `this can lose what is in the only stash ${first}`,
+      ]);
+      stash("newer\n");
+      expect(await saysOf("git stash drop")).toEqual([
+        expect.stringMatching(
+          /^this can lose what is in the newest of 2 stashes \("WIP on main: .+ first"\): README\.md$/,
+        ),
+      ]);
+      expect(await saysOf("git stash drop stash@{1}")).toEqual([
+        `this can lose what is in stash@{1}, one of 2 stashes ${first}`,
+      ]);
+      expect(await refusalOf("git stash drop 2")).toContain("there is no such stash");
+    });
+
+    it.each([
+      ["git add new.txt && git clean -fd", "files that are in no commit"],
+      ["echo x > made.txt && git clean -fd", "files that are in no commit"],
+      ["echo x >> sub/note.txt; git restore .", "changes in your files that are not in a commit"],
+      ["git commit -m x; git branch -D other", "commits that are only on that branch"],
+      ["git stash drop && git stash drop", "what is in that stash"],
+    ])("but not where the line itself changes that first: %s", async (line, words) => {
+      expect(await saysOf(line)).toContain(`this can lose ${words}`);
+    });
   });
 
   it.each([
@@ -1316,6 +1480,169 @@ describe("what the person hears before a yes", () => {
     expect(await saysOf("git remote add mirror https://example.com/b.git")).toEqual([
       '"mirror" stands for https://example.com/b.git in this project from now on',
     ]);
+  });
+});
+
+describe("beside a git command that only shows", () => {
+  it.each([
+    "git clean -n && cat .git/config",
+    "git clean -nd; cat .git/config",
+    "git clean -n\ncat .git/config",
+    "git clean -n | cat - .git/config",
+    "git clean --dry-run -fd && grep url ./.git/config",
+    "git -C . clean -n && cat .git/HEAD",
+    "git clean -n && git diff --no-index /dev/null .git/config",
+    "cat .git/config; git clean -n",
+    "cd sub && git clean -n && cat ../.git/config",
+  ])("a line is read like any other: %s", async (line) => {
+    expect(await refusalOf(line)).toContain(".git");
+    await expect(sandbox().run(shell(line))).rejects.toThrow(".git");
+  });
+
+  it("the usual lines run, and nobody is asked", async () => {
+    for (const line of [
+      "git clean -n",
+      "cd sub && git clean -nd",
+      "git clean -nd | head -3",
+      "git clean -n && git status --short",
+      "git status; git clean -n -d && echo done",
+    ]) {
+      expect(await detailsOf(line), line).toEqual([]);
+      expect((await sandbox().run(shell(line))).exitCode, line).toBe(0);
+    }
+    expect((await sandbox().run(shell("git clean -nd | head -3"))).stdout).toContain("new.txt");
+  });
+});
+
+describe("a git command that finds nothing to do", () => {
+  it("says just that, and git says so itself", async () => {
+    git("add", "-A");
+    git("commit", "-qm", "all");
+    for (const [line, reads, says] of [
+      [
+        "git stash",
+        "this puts nothing aside, because nothing is changed",
+        "No local changes to save",
+      ],
+      [
+        "git stash -u && git status",
+        "this puts nothing aside, because nothing is changed",
+        "No local changes to save",
+      ],
+      ["git stash pop", "there is no stash to bring back", "No stash entries found"],
+      ["git stash apply", "there is no stash to bring back", "No stash entries found"],
+      ["git clean -fd", "nothing is there that this would delete", ""],
+    ] as const) {
+      const { unresolved } = await sandbox(true, () => () => undefined).inspectCommand(shell(line));
+      expect(
+        unresolved.map(({ detail }) => detail),
+        line,
+      ).toContain(`git: ${reads}`);
+      const { stdout, stderr } = await sandbox(true, () => () => undefined).run(shell(line));
+      expect(`${stdout}${stderr}`, line).toContain(says);
+    }
+    expect(await refusalOf("git stash pop stash@{3}")).toContain("there is no such stash");
+  });
+
+  it("does nothing without a question when there is something to do by then", async () => {
+    git("add", "-A");
+    git("commit", "-qm", "all");
+    const box = sandbox(true, () => () => undefined);
+    const change = (): void => write("README.md", "changed\n");
+    const putAside = (): void => {
+      change();
+      git("stash", "-q");
+    };
+    for (const [line, meanwhile] of [
+      ["git stash", change],
+      ["git stash pop", putAside],
+      ["git clean -f", () => write("more.txt", "more\n")],
+    ] as const) {
+      git("stash", "clear");
+      await box.inspectCommand(shell(line));
+      meanwhile();
+      const before = git("status", "--short");
+      await expect(box.run(shell(line)), line).rejects.toThrow("the person has to be asked");
+      expect(git("status", "--short"), line).toBe(before);
+      await box.inspectCommand(shell(line));
+      expect((await box.run(shell(line))).exitCode, line).toBe(0);
+      git("reset", "-q", "--hard");
+    }
+  });
+
+  it("asks for each call: another one with the same line takes nothing away and gives nothing", async () => {
+    git("add", "-A");
+    git("commit", "-qm", "all");
+    const line = "git clean -f";
+    const by = (call: string) =>
+      Object.assign(shell(line), { [Symbol.for("omega.sandbox.git-call")]: call });
+    const refused = "the person has to be asked";
+    // The second look finds more, and its person is asked. The first call was not.
+    const one = sandbox();
+    await one.inspectCommand(by("a"));
+    write("more.txt", "more\n");
+    expect((await one.inspectCommand(by("b"))).unresolved).not.toEqual([]);
+    await expect(one.run(shell(line))).rejects.toThrow(refused);
+    expect(existsSync(path.join(root, "more.txt"))).toBe(true);
+    expect((await one.run(shell(line))).exitCode).toBe(0);
+    // Both found nothing, and the first has run already.
+    const two = sandbox();
+    for (const call of ["a", "b", "b"]) await two.inspectCommand(by(call));
+    expect((await two.run(shell(line))).exitCode).toBe(0);
+    write("more.txt", "more\n");
+    await expect(two.run(shell(line))).rejects.toThrow(refused);
+    // One sandbox looks and another one runs.
+    rmSync(path.join(root, "more.txt"));
+    await two.inspectCommand(by("c"));
+    write("more.txt", "more\n");
+    await expect(sandbox().run(shell(line))).rejects.toThrow(refused);
+    // A call that is asked in the end leaves nothing behind.
+    const three = sandbox();
+    rmSync(path.join(root, "more.txt"));
+    await three.inspectCommand(by("a"));
+    write("more.txt", "more\n");
+    await three.inspectCommand(by("a"));
+    expect((await three.run(shell(line))).exitCode).toBe(0);
+  });
+});
+
+describe("an if in which everything only looks", () => {
+  it.each([
+    ["if [ -e new.txt ]; then echo there; else echo gone; fi", "gone\n"],
+    ["if test -f new.txt; then echo there; elif [ -f README.md ]; then echo other; fi", "other\n"],
+    ["[ ! -e new.txt ] && echo gone", "gone\n"],
+    ["if [ -e new.txt ]\nthen\n  echo there\nelse\n  echo gone | head -1\nfi", "gone\n"],
+  ])("stands behind a git clean: %s", async (tail, says) => {
+    const line = `git clean -f && git status --short && ${tail}`;
+    expect(await saysOf(line)).toEqual(["this can lose new.txt, which is in no commit"]);
+    const { exitCode, stdout } = await sandbox().run(shell(line));
+    expect([exitCode, stdout.endsWith(says)], stdout).toEqual([0, true]);
+    expect(existsSync(path.join(root, ".env"))).toBe(true);
+  });
+
+  it("is judged by each of its commands", async () => {
+    const line = "git clean -f && if [ -e a ] && cat b | wc -l\nthen\n  ls c; else echo d; fi";
+    const [outline] = (await detailsOf(line)).filter((text) => text.startsWith("git commands of"));
+    expect(outline!.replace(/\s+/g, " ")).toBe(
+      "git commands of the line: git clean && [ -e a ]; cat b | wc -l; ls c; echo ",
+    );
+  });
+
+  it.each([
+    "if [ -e new.txt ]; then touch x; fi",
+    "if [ -e new.txt ]; then echo x > y; fi",
+    "if [ -e new.txt ]; then echo $X; fi",
+    "if [ -e new.txt ]; then if true; then echo x; fi; fi",
+    "if [ -e new.txt ]; then git clean -fdx; fi",
+    "if [ -e new.txt ]; then echo x; fi | sh",
+    "'if' true; then echo x; fi",
+    "if [ -v 'a[$(touch x)]' ]; then echo x; fi",
+    "if test -v 'a[$(touch x)]'; then echo x; fi",
+    "while true; do echo x; done",
+  ])("is no other one, and then the model gets the command back: %s", async (tail) => {
+    expect(await refusalOf(`git clean -f && ${tail}`)).toContain(
+      "What works after one yes is `git clean -f` in a call of its own, and after it the rest of this line",
+    );
   });
 });
 
@@ -1490,7 +1817,9 @@ describe("what stays closed", () => {
     expect(await refusalOf("git clean -fd")).toContain("keep its files in another folder");
     git("config", "--unset", "core.worktree");
     write(".git/commondir", "../../other/.git");
-    expect(await refusalOf("git add new.txt")).toMatch(/another folder|could not ask git/);
+    expect(await refusalOf("git add new.txt")).toContain(
+      "leads to no repository that belongs to this folder",
+    );
   });
 
   it("runs git without the files a shell reads first, and with no program of the project", async () => {

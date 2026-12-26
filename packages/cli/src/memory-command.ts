@@ -793,7 +793,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   const seen = view === undefined ? undefined : (await rawStore.list(undefined, { identity: tenant })).find((record) => record.id === id); // the file as the named tenant reads it, so a kept org-less record still names --all-tenants
   if (view !== undefined && !memoryCallerMayDelete(seen, { identity: tenant }, tenancy)) store = view;
   // First, so that a delete that is stopped in between never leaves one with nothing to say whose words it has.
-  const playbooks = store === rawStore ? await playbooksToGoWith(rawStore, id) : [];
+  const { playbooks, messages, facts, owners, notes } = store === rawStore ? await playbooksToGoWith(rawStore, id) : { playbooks: [], messages: [], facts: [], owners: [], notes: [] };
   // `--verify` (a.k.a. `--erase`): right-to-be-forgotten erasure — cascade referencing links, redact
   // the audit content (keep a proof hash), and re-read to verify nothing remains, returning a receipt.
   if (args.includes("--verify") || args.includes("--erase")) {
@@ -802,11 +802,12 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
     const before = await textForBackups(rawStore, id);
     const why = { ...(reason !== undefined ? { reason } : {}), ...(requestedBy !== undefined ? { requestedBy } : {}) };
     const others = [];
-    for (const playbook of playbooks) others.push(await verifiablyDeleteMemory(rawStore, playbook.id, { cascadeLinks: !args.includes("--no-cascade"), ...why }));
+    for (const playbook of [...playbooks, ...notes]) others.push(await verifiablyDeleteMemory(rawStore, playbook.id, { cascadeLinks: !args.includes("--no-cascade"), ...why }));
+    const cleaned = await takeOutOfMessages(rawStore, messages, "omega memory delete"), forTeams = [...await forgetForAllTeams(args, facts), ...await keepOutPastTurns(args, owners, facts)];
     const receipt = await verifiablyDeleteMemory(store, id, {
       cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }), ...why
     });
-    const backups = backupCopiesLeft(store === rawStore && (receipt.deleted || before === undefined) ? [before ?? { id }] : []), kept = backups.kept.size > 0;
+    const backups = backupCopiesLeft(store === rawStore && (receipt.deleted || before === undefined) ? [before ?? { id }] : []), kept = backups.kept.size > 0 || !cleaned.verified || cleaned.failed.length > 0 || forTeams.length > 0;
     const shownReceipt = kept ? { ...receipt, verified: false } : receipt, receiptJson = { ...memoryDeletionReceiptToJson(shownReceipt), ...backupCopiesBody(backups) };
     for (const line of backups.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
     // `--receipt-out` keeps the erasure proof as a file an auditor can archive, instead of only printing it.
@@ -816,14 +817,15 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
     }
     output(io, args, {
       store: storePathFromArgs(args),
-      receipt: receiptJson, ...goneWith(playbooks).body,
+      receipt: receiptJson, ...goneWith(playbooks, cleaned, forTeams, notes).body,
       ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(shownReceipt), ...goneWith(playbooks).lines, ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
+    }, [summarizeMemoryDeletionReceipt(shownReceipt), ...goneWith(playbooks, cleaned, forTeams, notes).lines, ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
     return kept ? 3 : Math.max(...[receipt, ...others].map(memoryDeleteEraseExitCode));
   }
-  for (const playbook of playbooks) await rawStore.delete(playbook.id);
+  for (const playbook of [...playbooks, ...notes]) await rawStore.delete(playbook.id);
+  const cleaned = await takeOutOfMessages(rawStore, messages, "omega memory delete"), forTeams = [...await forgetForAllTeams(args, facts), ...await keepOutPastTurns(args, owners, facts)];
   const text = await textForBackups(rawStore, id), deleted = await store.delete(id), backups = tellBackupCopies(deleted, id, text, io);
-  output(io, args, { store: storePathFromArgs(args), id, deleted, ...goneWith(playbooks).body, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`, ...goneWith(playbooks).lines]); return 0; // a plain delete exits 0, an unknown id included
+  output(io, args, { store: storePathFromArgs(args), id, deleted, ...goneWith(playbooks, cleaned, forTeams, notes).body, ...backups }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`, ...goneWith(playbooks, cleaned, forTeams, notes).lines]); return 0; // a plain delete exits 0, an unknown id included
 }
 
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -3501,13 +3503,14 @@ async function memoryDeleteAcrossTenants(
   io: MemoryCommandIo
 ): Promise<void> {
   const actor = { userId: valueAfter(args, "--requested-by")! };
-  const playbooks = await playbooksToGoWith(store, id, (record) => goesAcrossTenants(record, tenant));
-  for (const playbook of playbooks) await store.delete(playbook.id, { allTenants: true, actor });
+  const { playbooks, messages, facts, owners, notes } = await playbooksToGoWith(store, id, (record) => goesAcrossTenants(record, tenant));
+  for (const playbook of [...playbooks, ...notes]) await store.delete(playbook.id, { allTenants: true, actor });
+  const cleaned = await takeOutOfMessages(store, messages, "omega memory delete"), forTeams = [...await forgetForAllTeams(args, facts), ...await keepOutPastTurns(args, owners, facts)];
   const text = await textForBackups(store, id), deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
   const backups = tellBackupCopies(deleted, id, text, io);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
-  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks).body, ...backups }, [`memory ${id} ${outcome}`, ...goneWith(playbooks).lines]);
+  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks, cleaned, forTeams, notes).body, ...backups }, [`memory ${id} ${outcome}`, ...goneWith(playbooks, cleaned, forTeams, notes).lines]);
 }
 
 /**
@@ -4017,11 +4020,40 @@ async function validateMemoryLinkCreateInput(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";
-import { alsoDeletedLine, playbooksOfUsers } from "./playbooks-of-users.js";
-/** The playbooks without a user that go with the record `id` (playbooks-of-users.ts); none when the delete does not take it. */
-async function playbooksToGoWith(store: FileMemoryStore, id: string, goes: (record: MemoryRecord) => boolean = () => true): Promise<readonly MemoryRecord[]> {
+import { alsoDeletedLine, playbooksOfUsers } from "./playbooks-of-users.js"; import { isUserFactRecord, notesOfFacts, turnsOfFacts } from "./chat/memory-operator.js"; import { forgetTurns } from "./chat/deleted-chat-turns.js"; import { onlyRecalled } from "./chat/recalled-facts.js"; import { forgetForTeams, takeOutOfMessages, type CleanedMessages } from "./chat/erase-records.js"; import { openSocietyBrain } from "./society/brain-store.js";
+/**
+ * What goes with the record `id`: the playbooks without a user that were made of it (playbooks-of-users.ts), and its copies in what memory
+ * kept of the `messages` that it had been recalled for (chat/recalled-facts.ts). None when the delete does not take the record.
+ */
+async function playbooksToGoWith(store: FileMemoryStore, id: string, goes: (record: MemoryRecord) => boolean = () => true): Promise<{ readonly playbooks: readonly MemoryRecord[]; readonly messages: readonly MemoryRecord[]; readonly facts: readonly string[]; readonly owners: readonly (string | undefined)[]; /** The notes of earlier tasks with the fact in their request. */ readonly notes: readonly MemoryRecord[] }> {
   const stored = await store.list(undefined, { allTenants: true });
-  return playbooksOfUsers(stored, stored.filter((record) => record.id === id && goes(record)));
+  const going = stored.filter((record) => record.id === id && goes(record));
+  const facts = going.filter(isUserFactRecord), project = ownField(facts[0] ?? {}, "workspaceId");
+  const notes = facts.length === 0 || typeof project !== "string" ? [] : notesOfFacts(stored.filter((record) => sameTenant(record, facts[0]!) && ownField(record, "ownerId") === ownField(facts[0]!, "ownerId")), facts, undefined, { projectId: project });
+  return { notes, playbooks: playbooksOfUsers(stored, going), facts: going.filter(isUserFactRecord).map(({ content }) => content), owners: going.map((record) => ownField(record, "ownerId")), messages: going.filter(isUserFactRecord).flatMap((fact) => stored.filter((record) => record.id !== id && sameTenant(record, fact) && !isUserFactRecord(record) && onlyRecalled(record.content, fact.content))) };
+}
+/** Takes `facts` out of what Omega keeps for teams: of every project, and of the chats of this project that keep it apart (`--solo`). A line for each that it could not change. */
+async function forgetForAllTeams(args: string[], facts: readonly string[]): Promise<readonly string[]> {
+  if (facts.length === 0) return [];
+  const env = process.env, workspaceRoot = path.dirname(path.dirname(path.resolve(storePathFromArgs(args))));
+  const lines = [await forgetForTeams(openSocietyBrain([], { env }), facts), await forgetForTeams(openSocietyBrain(["--solo"], { env, workspaceRoot }), facts)];
+  return lines.filter((line) => line !== undefined);
+}
+/** Keeps the earlier requests with one of `facts` out of every chat (chat/forgotten-turns.ts). A line for those that it could not. */
+async function keepOutPastTurns(args: string[], owners: readonly (string | undefined)[], facts: readonly string[]): Promise<readonly string[]> {
+  if (facts.length === 0) return [];
+  const { defaultTrajectDbStorePath, trajectoryUserId } = await import("./chat/trajectdb-bridge.js"), userId = owners[0] === undefined ? undefined : trajectoryUserId(owners[0]);
+  const files = [defaultTrajectDbStorePath(process.env, userId), path.join(path.dirname(path.resolve(storePathFromArgs(args))), "trajectories.jsonl")], isTurn = turnsOfFacts(facts, undefined, []);
+  try {
+    forgetTurns(files, (turn) => ownField(turn, "userId") === userId && isTurn(turn));
+    return [];
+  } catch (error) {
+    return [`Earlier requests with the same words can still be given to a chat: the file of past turns could not be changed (${error instanceof Error ? error.message : String(error)}).`];
+  }
+}
+/** Whether two records are of the same project and organization. */
+function sameTenant(one: MemoryRecord, other: MemoryRecord): boolean {
+  return ownField(one, "workspaceId") === ownField(other, "workspaceId") && ownField(one, "orgId") === ownField(other, "orgId");
 }
 /** Whether a delete across tenants takes `record`: with no tenant flag any, else the named tenant's own, in the organization it is in when none is named. */
 function goesAcrossTenants(record: MemoryRecord, tenant: MemoryScopeIdentity): boolean {
@@ -4030,7 +4062,11 @@ function goesAcrossTenants(record: MemoryRecord, tenant: MemoryScopeIdentity): b
   return memoryCallerMayDelete(record, { identity: { ...(typeof orgId === "string" ? { orgId } : {}), ...tenant } }, "single-org");
 }
 /** What an answer says of them. */
-const goneWith = (playbooks: readonly MemoryRecord[]) => ({
-  body: playbooks.length === 0 ? {} : { playbooksDeleted: playbooks.map(({ id }) => id) },
-  lines: playbooks.length === 0 ? [] : [alsoDeletedLine(playbooks.length)]
-});
+const goneWith = (playbooks: readonly MemoryRecord[], { cleaned, failed }: CleanedMessages, forTeams: readonly string[], notes: readonly MemoryRecord[]) => {
+  const count = (messages: number): string => `${messages} message${messages === 1 ? "" : "s"}`;
+  return {
+    body: { ...(playbooks.length === 0 ? {} : { playbooksDeleted: playbooks.map(({ id }) => id) }), ...(notes.length === 0 ? {} : { notesDeleted: notes.map(({ id }) => id) }), ...(cleaned.length === 0 ? {} : { messagesCleaned: cleaned.map(({ id }) => id) }), ...(failed.length === 0 ? {} : { messagesFailed: failed.map(({ record }) => record.id) }), ...(forTeams.length === 0 ? {} : { left: forTeams }) },
+    lines: [...(playbooks.length === 0 ? [] : [alsoDeletedLine(playbooks.length)]), ...(notes.length === 0 ? [] : [`also deleted: ${notes.length} note${notes.length === 1 ? "" : "s"} of earlier tasks with it`]), ...(cleaned.length === 0 ? [] : [`also taken out of what memory kept of ${count(cleaned.length)} (their own words stay)`]),
+      ...(failed.length === 0 ? [] : [`NOT taken out of what memory kept of ${count(failed.length)}: ${failed[0]!.reason}. Run the same command again.`]), ...forTeams]
+  };
+};

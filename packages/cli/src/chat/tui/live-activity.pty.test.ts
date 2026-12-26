@@ -469,16 +469,20 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
     }
   }, 600_000);
 
-  it("a background lane shows in the tray with its clock and how to stop it, then ✓; then nothing repaints", async () => {
+  it("a background lane shows as one helper with its clock and the way to it, then that it is done; then nothing repaints", async () => {
     const session = await chatAtComposer();
     try {
       await session.submit("/background BGTASK collect the release notes");
-      await session.until(/◦ task\s+.*BGTASK.*· \d+s/, "the background row", 60_000);
-      expect(await session.viewport()).toContain("/ps to see or stop (k)");
-      await session.until(/✓ task\s+.*BGTASK.*done after \d+s/, "the background finish", 120_000);
-      // Idle: once the ✓ has lingered and gone, nothing repaints.
+      const works = /^ {2}helper {2}Researcher works in the background · \d+s.* +\/team opens it *$/m;
+      await session.until(works, "the background row", 60_000);
+      // Said once: not below the input again.
+      expect(await session.viewport()).not.toMatch(/[◦✓] task\s/);
+      const done = /^ {2}helper {2}Researcher is done · \d+s +\/team shows it *$/m;
+      await session.until(done, "the background finish", 120_000);
+      // Idle: the row stands still, and nothing repaints.
       await sleep(9_000);
-      expect(await session.viewport()).not.toMatch(/✓ task\s+.*BGTASK/);
+      expect(await session.viewport()).toMatch(done);
+      expect(await session.viewport()).not.toMatch(/[◦✓] task\s/);
       const before = session.raw.length;
       await sleep(2_500);
       expect(session.raw.length - before).toBe(0);

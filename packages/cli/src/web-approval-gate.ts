@@ -39,7 +39,7 @@
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
 import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideAsTheShellReads, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
@@ -174,7 +174,7 @@ export function createWebApprovalHandler(
       ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(cwd !== undefined ? { cwd } : {})
-    }) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
+    }) ?? ((outsideWorkspacePathForWorkspace(request, options.workspaceRoot) ?? (structuredTerminalExec ? undefined : await outsideAsTheShellReads({ command: "bash", args: ["-c", command], ...(cwd !== undefined ? { cwd } : {}) }, options.workspaceRoot))) !== undefined ? "outside_workspace_path" : undefined);
     if (escalation !== undefined) {
       return {
         approved: false,

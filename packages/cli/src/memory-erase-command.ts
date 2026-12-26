@@ -254,7 +254,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck.heldBy.get(id) ?? [], recheck.derived.includes(id), firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    notErasedHereLine(withBlocks, transcripts !== undefined, left.text)
+    notErasedHereLine(withBlocks, transcripts !== undefined, left.text, sessionIds.length > 0)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -634,15 +634,14 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
 export const MEMORY_ERASE_USER_DATA_DOCS = omegaDocsUrl("how-to/memory/erase-a-users-data");
 
 /** The trailing line: what this erase leaves, by what it was asked to erase. */
-function notErasedHereLine(blocks: boolean, transcripts: boolean, words: (others: readonly string[]) => string | undefined): string {
-  const text = words([...(blocks ? [] : ["memory blocks"]), ...(transcripts ? [] : ["chat transcripts"])]);
-  if (text !== undefined) return `not erased here: ${text} (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
-  if (blocks && transcripts) return "not erased here: nothing";
-  if (transcripts) return `not erased here: memory blocks (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
-  return blocks
-    ? `not erased here: chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`
-    : `not erased here: memory blocks and chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
+function notErasedHereLine(blocks: boolean, transcripts: boolean, words: (others: readonly string[]) => string | undefined, onlyChats: boolean): string {
+  const others = [...(blocks ? [] : ["memory blocks"]), ...(transcripts ? [] : ["chat transcripts"]), ...(onlyChats ? [KEPT_BESIDE_CHATS] : [])];
+  const text = words(others) ?? (others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)!}` : others[0]);
+  return text === undefined ? "not erased here: nothing" : `not erased here: ${text} (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
 }
+
+/** Of an erase with `--sessions`: it takes the records of the chosen chats, not what the project remembers for all of them. */
+const KEPT_BESIDE_CHATS = "what the project remembers for all its chats, with the same words in its other chats (--workspace-id <project> without --sessions erases that too)";
 
 /** What was typed in the erased chats, or by the erased user, and is still in local files after the erase (chat-words-left.ts). */
 async function wordsLeft(selection: MemoryEraseSelection, records: readonly MemoryRecord[], transcripts: SelectedTranscripts | undefined, storePath: string): Promise<{ readonly fields: JsonObject; readonly text: (others: readonly string[]) => string | undefined }> {

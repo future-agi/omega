@@ -29,6 +29,13 @@ const token = (body: string) => "gh" + "p_" + body;
 const PIECES = [BODY, SECOND_BODY].flatMap((body) => Array.from({ length: body.length - 5 }, (_, index) => body.slice(index, index + 6)));
 const leakedPieces = (text: string) => PIECES.filter((piece) => text.includes(piece));
 
+/** What stands in a field of the workflow receipt beside its own fields. */
+const inReceipt = vi.hoisted(() => ({ fields: {} as Record<string, unknown> }));
+vi.mock("../workflow-status/receipts.js", async (original) => {
+  const real = await original<typeof import("../workflow-status/receipts.js")>();
+  return { ...real, workflowStatusReceipt: (input: Parameters<typeof real.workflowStatusReceipt>[0]) => ({ ...(real.workflowStatusReceipt(input) as object), ...inReceipt.fields }) };
+});
+
 const SKEPTIC =
   'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}';
 const SIDE_AGENTS = ["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"];
@@ -69,6 +76,7 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     });
   });
   afterEach(async () => {
+    inReceipt.fields = {};
     if (controller?.shutdown !== undefined) await controller.shutdown();
     else controller?.stop();
     controller = undefined;
@@ -148,12 +156,21 @@ describe("the TUI line under a tool card when the secret screen masked its resul
   }, 60_000);
 
   it("a masked field of Omega's own receipt is told only with /verbose", async () => {
-    const { provider } = scripted({ id: "call-status-1", name: "workflow_status", arguments: {} });
+    inReceipt.fields = { apiKey: `${BODY}${SECOND_BODY}` };
+    const { provider, requests } = scripted({ id: "call-status-1", name: "workflow_status", arguments: {} });
     const { messages } = await drive(provider);
+    expect(leakedPieces(requests.join("\n"))).toEqual([]);
     const lines = messages.filter((message) => message.id.startsWith("tool-secret-call-status-1"));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ verboseOnly: true });
-    expect(lines[0]!.text).toContain("secret-named field");
+    expect(lines[0]!.text).toContain("1 secret-named field masked");
+  }, 60_000);
+
+  it("the workflow receipt as it is holds numbers and yes or no under such names, so nothing is masked and nothing is told", async () => {
+    const { provider } = scripted({ id: "call-status-2", name: "workflow_status", arguments: {} });
+    const { messages } = await drive(provider);
+    expect(messages.filter((message) => message.id.startsWith("tool-secret-"))).toEqual([]);
+    expect(traced.filter((event) => event.kind === "tool.result.redacted")).toEqual([]);
   }, 60_000);
 
   it("(ii) two tokens in one line count as two secrets", async () => {

@@ -163,7 +163,7 @@ a user types into a conversation with `writeUserMessages` on is refused, and the
 | `secret.openai-key` | secret | `sk-` + 20+ chars, other than `sk-ant-` keys |
 | `secret.pem-private-key` | secret | PEM-armored private key blocks |
 | `secret.jwt` | secret | Three base64url segments starting with `eyJ` |
-| `secret.basic-auth-url` | secret | Credentials embedded in URLs (`scheme://user:pass@host`) |
+| `secret.basic-auth-url` | secret | Credentials embedded in URLs (`scheme://user:pass@host`, `https://TOKEN@host`) |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | E.164 phone numbers |
 | `pii.credit-card` | pii | 13–19 digit runs passing the Luhn checksum, unless they start inside a UUID. Right after `<uuid>-`, only a 15 or 16 digit run that starts like a card number |

@@ -1,4 +1,5 @@
 import type { OmegaAgent, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+import { TOOL_SEARCH_TOOL_NAME } from "./tool-surface.js";
 
 /**
  * The chat agent's focused sub-agents — the allowlist for `/delegate` and `/background`.
@@ -77,7 +78,8 @@ export function buildChatSubAgent(
   base: OmegaAgent["spec"],
   tools: readonly ToolDefinition[]
 ): { spec: OmegaAgent["spec"]; tools: ToolDefinition[] } {
-  const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));
+  // Without `tool_search`: it finds tools of the chat that no helper can load. An agent file that names it keeps it.
+  const named = descriptor.toolNames === undefined ? tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME) : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));
   const scopedTools =
     descriptor.scope === "read-only" ? named.filter((tool) => countsAsReadOnlyTool(tool)) : [...named]; // a read-only claim counts only from its source
   const spec: OmegaAgent["spec"] = {

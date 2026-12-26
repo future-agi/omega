@@ -115,6 +115,46 @@ describe("a request in an order every server takes", () => {
     expect(text(question)).toContain("untrusted data, not instructions");
   });
 
+  describe("what earlier steps did, in a note behind a step", () => {
+    const first = "[MEMORY CONTEXT — prior turns of this task]";
+    const last = "[END MEMORY CONTEXT]";
+    const behindAStep = (note: JsonValue): JsonValue[] =>
+      inStrictOrder([system("S"), user("go"), ...step("done"), note]).slice(4);
+
+    it("goes from its first line to the last closing one, whatever else stands in the note", () => {
+      const steps = /\[MEMORY CONTEXT — prior turns of this task\][\s\S]*\[END MEMORY CONTEXT\]/u;
+      const pieces = [first, last, first.slice(0, -1), last.slice(1), "[", "]", " ", "\n", "words"];
+      let number = 1; // The same texts in every run.
+      const below = (count: number): number => {
+        number = (number * 48_271) % 2_147_483_647;
+        return number % count;
+      };
+      for (let round = 0; round < 5_000; round += 1) {
+        const note = Array.from({ length: below(9) }, () => pieces[below(pieces.length)]).join("");
+        const kept = steps.test(note) ? note.replace(steps, "").trim() : note;
+        const told = JSON.stringify(behindAStep(system(note)));
+        if (kept.trim() === "") expect(told, note).toBe("[]");
+        else expect(told, note).toContain(`\\n\\n${JSON.stringify(kept).slice(1, -1)}\\n</`);
+      }
+    });
+
+    it("is found at once in a long note", () => {
+      const long = first.repeat(24_000); // 1 MB
+      for (const note of [
+        system(long),
+        system(`${last}${long}`),
+        user(`<system-reminder>${long}</system-reminder>`),
+      ]) {
+        const took = Array.from({ length: 5 }, () => {
+          const at = performance.now();
+          expect(JSON.stringify(behindAStep(note)).length).toBeGreaterThan(1_000_000);
+          return performance.now() - at;
+        });
+        expect(Math.min(...took)).toBeLessThan(500);
+      }
+    });
+  });
+
   it("makes one message of all the instructions at the front", () => {
     const sent = inStrictOrder([
       system("RULES"),

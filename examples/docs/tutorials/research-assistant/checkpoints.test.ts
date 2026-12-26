@@ -243,7 +243,7 @@ test("step 4: when every keyless search is refused, the assistant says why there
   const printed = lines(log) as string[];
   assert.deepEqual(printed.slice(0, 2), ["claims: 0 verified, 0 rejected", "brief: none, because no claim was verified"]);
   assert.equal(printed.length, 3);
-  assert.match(printed[2]!, /^search: every web search failed: web_search failed: DuckDuckGo search failed \(Instant Answer HTTP 202, HTML HTTP 202/);
+  assert.match(printed[2]!, /^search: every web search failed: web_search failed: Web search did not run: the free search service did not answer this machine\. /);
   assert.equal(result.brief, undefined);
   assert.ok(searches.length > 0 && searches.every((s) => s.key === null), "only keyless searches ran");
 });

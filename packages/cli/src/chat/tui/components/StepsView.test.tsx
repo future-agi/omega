@@ -48,7 +48,7 @@ function show(
   const listeners = new Set<() => void>();
   const onClose = vi.fn();
   const onCopy = vi.fn(() => "Copied.");
-  const onAgents = vi.fn();
+  const onTeam = vi.fn();
   const view = render(
     <StepsView
       theme={defaultTuiTheme}
@@ -65,7 +65,7 @@ function show(
       rows={options.rows ?? 30}
       onClose={onClose}
       onCopy={onCopy}
-      onAgents={onAgents}
+      onTeam={onTeam}
     />,
   );
   const changed = (): void => {
@@ -79,7 +79,7 @@ function show(
       await pause(key === ESC ? 60 : 15);
     }
   };
-  return { lines, press, changed, onClose, onCopy, onAgents, frame: () => view.lastFrame() ?? "" };
+  return { lines, press, changed, onClose, onCopy, onTeam, frame: () => view.lastFrame() ?? "" };
 }
 
 const chosen = (lines: readonly string[]): string =>
@@ -184,7 +184,7 @@ describe("the list of steps", () => {
     expect(frame()).toContain("Step 7,999 is counted, not kept.");
   }, 30_000);
 
-  it("closes on Ctrl+O, q and Esc, copies the whole output, and Tab goes to the agents", async () => {
+  it("closes on Ctrl+O, q and Esc, copies the whole output, and Tab goes to the team board", async () => {
     for (const key of [CTRL_O, "q", ESC]) {
       const memory = createStepMemory();
       fill(memory, 1, 3);
@@ -195,12 +195,13 @@ describe("the list of steps", () => {
     }
     const memory = createStepMemory();
     fill(memory, 1, 3);
-    const { press, onCopy, onAgents, frame } = show(memory);
+    const { press, onCopy, onTeam, frame } = show(memory);
+    expect(frame()).toContain("Tab team");
     await press("c");
     expect(onCopy).toHaveBeenCalledWith(memory.output(memory.page(2, 1, false)[0]!));
     expect(frame()).toContain("Copied.");
     await press("\t");
-    expect(onAgents).toHaveBeenCalledTimes(1);
+    expect(onTeam).toHaveBeenCalledTimes(1);
   });
 
   it("a click opens the step it hits, a second click closes it, the wheel scrolls", async () => {

@@ -444,10 +444,10 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // out of a leaner agent than the CLI. `buildLocalSurfaceOrgans` is the ONE seam both local
   // surfaces build from, so they cannot drift apart again; the model-skeptic substitution it applies
   // is the same one the terminal declares whenever no isolated verifier sandbox exists.
-  const makeOrgans = () => buildLocalSurfaceOrgans({
+  const runSignal = createWebRunSignal(), makeOrgans = () => buildLocalSurfaceOrgans({
     provider,
     model,
-    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck
+    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck, getRunSignal: runSignal.get
   }); const organs = makeOrgans(); const turnMemory = createWebTurnMemory(() => makeOrgans().embodiment);
   const app = createOmega({
     ...organs, ...turnMemory.organ,
@@ -474,7 +474,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     })),
     approvalRiskThreshold: "high"
   });
-  turnMemory.follow(app.runtime); endWithAnAnswer(app.runtime); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
+  runSignal.follow(app.runtime); turnMemory.follow(app.runtime); endWithAnAnswer(app.runtime); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
   // Declare the agent's tool inventory explicitly as exactly what the runtime registry holds. An
   // undeclared (`undefined`) inventory means "the whole registry" at run time
   // (`ToolRegistry.list(undefined)`), which is the same set in the same order — but it would make
@@ -1718,7 +1718,7 @@ async function webPageTurn(
 // The page's own parts. Here, not at the top or the end, so that the lines around the page keep the numbers the docs cite.
 import { createWebConversations, type WebTurnRequest, type WebTurnResult } from "./web-conversations.js";
 import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
-import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
+import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { createWebRunSignal } from "./web-run-signal.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
 import { createWebPageText, inPageTurn, listenForRefused, pageSaysCheck, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { endWithAnAnswer, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./chat/last-answer.js"; import { createWebViews, type WebView } from "./web-views.js";
 
 export interface WebChatServerHandle {

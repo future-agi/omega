@@ -379,6 +379,7 @@ function BootableChatRoot({
     const ChatAppComp = prepared.ChatAppComponent;
     const CrashBoundary = prepared.CrashBoundaryComponent;
     const draftAtSwap = composerDraft.read();
+    const cursorAtSwap = composerDraft.cursorIn(draftAtSwap);
     const submitsAtSwap = queuedRef.current;
     return (
       <CrashBoundary onCrash={prepared.exitOnCrash}>
@@ -387,6 +388,7 @@ function BootableChatRoot({
           {...(answerFor(seed.themeName) !== undefined ? { theme: resolveTuiTheme(DEFAULT_TUI_THEME_NAME) } : {})}
           keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
+          {...(cursorAtSwap !== undefined ? { initialCursor: cursorAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />

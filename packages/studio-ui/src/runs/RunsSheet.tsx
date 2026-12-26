@@ -8,7 +8,7 @@
 // offered only on a connected, wider page whose store deletes runs, one run at a time, and never while a page is loading (a
 // delete shifts the server's offsets).
 
-import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type Attributes, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactElement, type RefObject } from "react";
+import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type Attributes, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactElement, type RefObject } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioCheckpoint, StudioClient, StudioHistoryPage, StudioRunListItem, StudioRunListPage, StudioRunTotals, StudioTracingProject } from "@omega/studio-protocol/client";
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
@@ -54,7 +54,7 @@ function bringIn(element: HTMLElement | null): void {
 }
 export const shortRunId = (id: string) => id.slice(-8);
 // Each run's one name, read and worked out in a chunk of its own (RunBranchNames.tsx): the sheet is on the first load.
-const RunBranchNames = lazy(() => import("./RunBranchNames.js"));
+const RunBranchNames = lazyPart("The branches' names", async () => (await import("./RunBranchNames.js")).default);
 const NO_PLACES: ReadonlyMap<string, BranchPlace> = new Map();
 /** A finished run's own time and a person's time, in ms; null when its totals do not read. */
 type RunTime = readonly [run: number, wait: number] | null;

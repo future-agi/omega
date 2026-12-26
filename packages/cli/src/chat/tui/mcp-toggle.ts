@@ -9,10 +9,8 @@
  */
 import { createToolSearchTool, type ToolDefinition } from "@omega/core";
 import { markMcpServerDisabledLive, mcpServerToolPrefix } from "../mcp-bridge.js"; import { forgetSessionApprovalsOfServer } from "../session-tool-approvals.js";
-import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "../tool-surface.js";
-
-/** The name `createToolSearchTool` registers under (core tool-search.ts). */
-export const TOOL_SEARCH_TOOL_NAME = "tool_search";
+import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool, TOOL_SEARCH_TOOL_NAME } from "../tool-surface.js";
+export { TOOL_SEARCH_TOOL_NAME };
 
 /**
  * The live tool names bridged from `serverName`. Ownership = MCP-bridged (in `mcpToolNames`) AND

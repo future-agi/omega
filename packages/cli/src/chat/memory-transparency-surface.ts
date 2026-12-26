@@ -48,7 +48,7 @@ import {
   formatLivingMemoryStatusLine,
   type LivingMemoryTelemetry
 } from "./living-memory-bridge.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { SocietyBrain } from "../society/brain.js";
 
 export const TRANSPARENCY_COMMANDS: ReadonlySet<string> = new Set([
   "/memory",
@@ -83,7 +83,7 @@ export interface MemoryTransparencySlashCommandInput {
   readonly sessionId: string;
   readonly agentId: string;
   /** the chat's `--user`. */
-  readonly userId?: string;
+  readonly userId?: string; /** What Omega keeps for its teams. */ readonly getBrain?: () => SocietyBrain | undefined;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -554,7 +554,7 @@ async function handleForget(
       return;
     }
   }
-  const { erased, failed, snapshots, fileLines } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
+  const { erased, failed, snapshots, fileLines, leftLines } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope, { brain: ctx.getBrain?.(), ...(ctx.json ? {} : { tell: (line: string) => writeOut(ctx.io, `  ${line}\n`) }) });
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
@@ -563,7 +563,7 @@ async function handleForget(
     input,
     ctx,
     query: effectiveQuery,
-    erased, ...(fileLines !== undefined ? { fileLines } : {}),
+    erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(leftLines !== undefined ? { leftLines } : {}),
     failed,
     ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope)
   }));
@@ -1602,7 +1602,7 @@ function formatForgetReceipt(input: {
   readonly input: string;
   readonly ctx: TransparencyContext;
   readonly query: string;
-  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]; readonly fileLines?: readonly string[];
+  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]; readonly fileLines?: readonly string[]; readonly leftLines?: readonly string[];
   readonly failed: readonly ForgetFailure[];
   /** Matching records that name a user, which a chat without `--user` neither uses nor erases. */
   readonly ofNamedUsers: number;
@@ -1615,7 +1615,7 @@ function formatForgetReceipt(input: {
       ok: input.failed.length === 0,
       query: input.query,
       count: input.erased.length,
-      erased: input.erased, ...(input.fileLines !== undefined ? { backupCopies: input.fileLines } : {}),
+      erased: input.erased, ...(input.fileLines !== undefined ? { backupCopies: input.fileLines } : {}), ...(input.leftLines !== undefined ? { left: input.leftLines } : {}),
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
       ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
@@ -1643,7 +1643,7 @@ function formatForgetReceipt(input: {
       return `    • ${truncateText(item.content, 120)}${verified}${proof}`;
     }),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
-    ...(input.fileLines ?? []).map((line) => `  ${line}`),
+    ...[...(input.fileLines ?? []), ...(input.leftLines ?? [])].map((line) => `  ${line}`),
     ...namedUsers,
     "  Use /memory to see what remains.",
     ""

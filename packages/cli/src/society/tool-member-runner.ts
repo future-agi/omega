@@ -45,7 +45,7 @@ export interface ToolCapableMemberRuntime {
         response: { readonly usage?: RunOutput["usage"] },
         context: { readonly providerId: string; readonly model: string; readonly route?: ModelProvider["route"] }
       ) => Promise<void> | void;
-    }
+    } & MemberStepHooks
   ): Promise<RunOutput>;
 }
 
@@ -194,10 +194,11 @@ function isRuntimeEvidenceArtifactTool(tool: ToolDefinition): boolean {
 /**
  * Society members may inspect read-only surfaces and may use a low-risk idempotent network reader whose only write is a
  * sandbox-confined evidence artifact; either claim counts only from a source whose hints a read-only set takes (lead ruling
- * 183, `approval-tool-source.ts`), never a forged, team-written, composite or no-provenance tool's. Mutation tools stay out.
+ * 183, `approval-tool-source.ts`), never a forged, team-written, composite or no-provenance tool's. Mutation tools stay out,
+ * and so does `tool_search`: it finds tools of the chat that no member can load.
  */
 export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {
-  return tools.filter((tool) => (isOwnReadOnly(ownField(tool, "annotations")) && countsAsReadOnlyTool(tool)) || (isRuntimeEvidenceArtifactTool(tool) && toolScopeHintsCount(tool)));
+  return tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME).filter((tool) => (isOwnReadOnly(ownField(tool, "annotations")) && countsAsReadOnlyTool(tool)) || (isRuntimeEvidenceArtifactTool(tool) && toolScopeHintsCount(tool)));
 }
 
 /**
@@ -373,7 +374,7 @@ export function createToolCapableElasticMemberRunner(
     const identities = createMemberToolIdentityTracker(), noProgress = createNoProgressWatch(HELPER_STEPS_WITHOUT_NEWS);
     const toolResults: ToolResult[] = [];
     const runInput: RunInput = {
-      input: memberRuntimePrompt(input),
+      input: withTeamNote(memberRuntimePrompt(input), options.nesting),
       sessionId: `${options.sessionId}:elastic:${input.unit.id}`,
       workspaceId: options.workspaceId,
       ...(options.userId !== undefined ? { userId: options.userId } : {}),
@@ -387,7 +388,8 @@ export function createToolCapableElasticMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await options.runtime.run(memberAgent, runInput, {
+    const watched = { ...(options.runId !== undefined ? { runId: options.runId } : {}), memberId: input.memberId ?? input.unit.id, task: input.unit.subtask };
+    const run = await asHelper(watched, () => options.runtime.run(memberAgent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -402,6 +404,7 @@ export function createToolCapableElasticMemberRunner(
         model: context.model,
         ...(context.route !== undefined ? { route: context.route } : {})
       }),
+      ...memberStepHooks(options.watch, watched),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         for (const call of calls) {
@@ -419,9 +422,10 @@ export function createToolCapableElasticMemberRunner(
         const identity = identities.result(result, context);
         await options.onToolResult?.({ unitId: input.unit.id, subtask: input.unit.subtask, result, ...(identity !== undefined ? { identity } : {}) });
         // Scripts have no budget here: their helpers run as before.
-        return laneToolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId);
+        const stop = laneToolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId); return stop ?? noProgressQuestion(noProgress);
       },
-    });
+    }), input.signal);
+    tellResult(options.watch, watched, contentToText(run.content));
     return {
       text: contentToText(run.content),
       toolResults: run.toolResults.length > 0 ? run.toolResults : toolResults,
@@ -452,7 +456,7 @@ export function createToolCapableSocietyMemberRunner(
       ...(askTools.length > 0 || copy !== undefined ? { tools: [...new Set([...(memberAgent.tools ?? []), ...askTools.map((tool) => tool.name), ...(copy?.tools ?? []).map((tool) => tool.name)])] } : {}),
     };
     const runInput: RunInput = {
-      input: fixedSocietyMemberRuntimePrompt(input),
+      input: withTeamNote(fixedSocietyMemberRuntimePrompt(input), options.nesting),
       sessionId: `${options.sessionId}:society:${input.societyId}:${input.subtaskId}:${input.assignee}`,
       workspaceId: options.workspaceId,
       ...(options.userId !== undefined ? { userId: options.userId } : {}),
@@ -467,7 +471,8 @@ export function createToolCapableSocietyMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, runInput, {
+    const watched = { teamId: input.societyId, memberId: input.assignee, partId: input.subtaskId, task: input.objective };
+    const run = await asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -482,6 +487,7 @@ export function createToolCapableSocietyMemberRunner(
         model: context.model,
         ...(context.route !== undefined ? { route: context.route } : {})
       }),
+      ...memberStepHooks(options.watch, watched),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         const plannedAtMs = Date.now();
@@ -516,10 +522,11 @@ export function createToolCapableSocietyMemberRunner(
           ...(identity !== undefined ? { identity } : {}),
         });
         // A steer queued for this member reaches its next model call, after this turn's tool results.
-        const steers = input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content })), stop = options.toolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId);
-        return stop === undefined ? steers : { ...stop, messages: [...(steers ?? []), ...stop.messages] };
+        const steers = input.context.takeSteers?.((context?.turn ?? 0) + 2).map(saidToMember), stop = options.toolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId), question = noProgressQuestion(noProgress);
+        return stop === undefined ? (question.length === 0 ? steers : [...(steers ?? []), ...question]) : { ...stop, messages: [...(steers ?? []), ...stop.messages] };
       },
-    }));
+    })), input.signal);
+    tellResult(options.watch, watched, contentToText(run.content));
     return contentToText(run.content);
   };
 }
@@ -651,5 +658,24 @@ export interface SocietyMemberCopyTools {
   readonly copiesDirectory?: string;
 }
 
+/** A plan can hand a member a part such as "fan out to 1,000 agents": without a tool for it, it looks for one until it is stopped. */
+const NO_TEAM_OF_ITS_OWN =
+  "You cannot start agents, and no search will find a tool for it. If your part asks for a team or for many agents, do that part yourself and return its result.";
+const withTeamNote = (prompt: string, nesting: MemberNestingOptions | undefined): string =>
+  memberNestingTools(nesting).length > 0 ? prompt : `${prompt}\n\n${NO_TEAM_OF_ITS_OWN}`;
+
 // Imported last so the lines above keep their numbers.
-import { createNoProgressWatch, HELPER_STEPS_WITHOUT_NEWS, noProgressStop } from "../chat/no-progress.js";
+import { TOOL_SEARCH_TOOL_NAME } from "../chat/tool-surface.js";
+import { createNoProgressWatch, HELPER_STEPS_WITHOUT_NEWS, noProgressQuestion, noProgressStop } from "../chat/no-progress.js";
+import { saidToMember } from "../chat/steer-delivery.js";
+
+/** A watcher of the helpers' steps, merged into the runner options declared above (declared here so the lines above do not move). */
+export interface CreateToolCapableElasticMemberRunnerOptions {
+  readonly watch?: TeamWatch;
+  /** The run id of the team's events: the members of every elastic team have the same ids. */
+  readonly runId?: string;
+}
+export interface CreateToolCapableSocietyMemberRunnerOptions {
+  readonly watch?: TeamWatch;
+}
+import { asHelper, memberStepHooks, tellResult, type MemberStepHooks, type TeamWatch } from "./member-watch.js";

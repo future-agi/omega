@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5305-5311`, `packages/core/src/models.ts:5504-5513`, `packages/core/src/models.ts:5260`, `packages/core/src/models.ts:5293-5295`, `packages/core/src/models.ts:7286-7306`, `packages/core/src/runtime.ts:12816-12825`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5305-5311`, `packages/core/src/models.ts:5504-5513`, `packages/core/src/models.ts:5260`, `packages/core/src/models.ts:5293-5295`, `packages/core/src/models.ts:7286-7306`, `packages/core/src/runtime.ts:12812-12821`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
 
 </details>
 
@@ -200,7 +200,7 @@ Instructions are fixed for the life of a spec. To change them for one run, pass 
 
 <details><summary>Source</summary>
 
-`runAgent` builds an app from the agent it is given on each call (`packages/core/src/framework.ts:2982-3007`). The system message joins the agent's instructions, the skills' instructions, the recalled context and the agent's learned procedures (`packages/core/src/runtime.ts:11168`).
+`runAgent` builds an app from the agent it is given on each call (`packages/core/src/framework.ts:2982-3007`). The system message joins the agent's instructions, the skills' instructions, the recalled context and the agent's learned procedures (`packages/core/src/runtime.ts:11170`).
 
 </details>
 
@@ -357,7 +357,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1040-1045`, `packages/core/src/runtime.ts:10896`, `packages/core/src/runtime.ts:10922-10927`, `packages/core/src/runtime.ts:10994-11023`.
+`packages/core/src/types.ts:1040-1045`, `packages/core/src/runtime.ts:10896`, `packages/core/src/runtime.ts:10922-10927`, `packages/core/src/runtime.ts:10996-11025`.
 
 </details>
 
@@ -692,7 +692,7 @@ When the run starts, the agent contract compares the list with the kinds the pro
 
 <details><summary>Source</summary>
 
-`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7771-7774`) and the presets are expanded at `packages/core/src/framework.ts:7661-7714`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11168`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5235-5256`). The handoff tool's schema is at `packages/core/src/runtime.ts:11265-11306`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
+`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7771-7774`) and the presets are expanded at `packages/core/src/framework.ts:7661-7714`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11170`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5235-5256`). The handoff tool's schema is at `packages/core/src/runtime.ts:11267-11308`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
 
 </details>
 

@@ -258,7 +258,7 @@ let exitHookInstalled = false;
 function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
-  process.once("exit", () => {
+  process.once("exit", () => { noteProcessIsEnding();
     // Every table, persistent ones included: a persistent table lives across a chat's turns, not across
     // processes (a new chat starts an empty table and cannot reattach), so a job left running here would
     // hold its ports and CPU unseen. This is the only cleanup on a crash or a timed-out shutdown.
@@ -405,6 +405,7 @@ class ShellJobTable implements RunShellJobs {
       if (![...this.jobs.values()].some((other) => other.state === "running")) liveTables.delete(this);
       return;
     }
+    const stopOver = job.orphanGroup === undefined ? undefined : localCommandStopOver(job.orphanGroup.pgid); if (stopOver !== undefined) { void stopOver.then(() => this.settleAfterClose(job)); return; } // it keeps its time to clean up
     if (job.orphanGroup !== undefined) {
       const killed = killRecordedGroup(job.orphanGroup, "SIGKILL");
       job.orphanGroup = undefined;
@@ -423,7 +424,9 @@ class ShellJobTable implements RunShellJobs {
         const group = recordGroup(pgid);
         if (group === undefined) return;
         if (this.closed) {
-          if (!shouldPreserveContainerServices()) killRecordedGroup(group, "SIGKILL");
+          // A command being stopped keeps its time to clean up.
+          const stopOver = localCommandStopOver(pgid), end = (): void => { if (!shouldPreserveContainerServices()) killRecordedGroup(group, "SIGKILL"); };
+          if (stopOver === undefined) end(); else void stopOver.then(end);
         } else this.orphans.push({ group, name });
       }
     };
@@ -435,7 +438,7 @@ class ShellJobTable implements RunShellJobs {
     job.endedBy ??= "kill";
     job.abort.abort(new Error("Stopped by shell_kill."));
     await settleWithin(job.settled, KILL_SETTLE_MS);
-    if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
+    if (job.orphanGroup !== undefined) await localCommandStopOver(job.orphanGroup.pgid); if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
   }
 
   /** Waits for the job to settle, for `ms` to pass or for `signal` to fire, whichever comes first. */
@@ -459,7 +462,7 @@ class ShellJobTable implements RunShellJobs {
     for (const job of running) { job.endedBy ??= "reap"; job.abort.abort(new Error("The run ended.")); }
     const settled = await settleWithin(Promise.all(running.map((job) => job.settled)), timeoutMs);
     let reaped = 0;
-    for (const job of this.jobs.values()) {
+    for (const job of this.jobs.values()) { if (job.orphanGroup !== undefined) await localCommandStopOver(job.orphanGroup.pgid);
       const leftover = job.orphanGroup !== undefined ? killRecordedGroup(job.orphanGroup, "SIGKILL") : [];
       job.orphanGroup = undefined;
       if (job.endedBy !== "reap" && job.endedBy !== "run" && leftover.length === 0) continue;
@@ -471,6 +474,7 @@ class ShellJobTable implements RunShellJobs {
       });
     }
     for (const orphan of this.orphans.splice(0)) {
+      await localCommandStopOver(orphan.group.pgid);
       const killed = killRecordedGroup(orphan.group, "SIGKILL");
       if (killed.length === 0) continue;
       reaped += 1;
@@ -750,3 +754,6 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
     })
   ];
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, stay put.
+import { localCommandStopOver, noteProcessIsEnding } from "./sandbox-orphan-reap.js";

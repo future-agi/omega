@@ -38,8 +38,6 @@ const OTHER_RULE: Readonly<Record<string, string>> = {
   "env-proxy-fetch.ts": "A transport: its caller sets the redirect rule.",
   "futureagi-tracing.ts":
     "Wraps the exporter's fetch; futureagi-exporter.ts sets the redirect rule.",
-  "harness-os/forge/github-app.ts":
-    "The key is sent only as `Authorization`, which Fetch keeps to its host.",
   "model-http-fetch.ts": "The transports themselves; the providers wrap them.",
   "model-key-hint.ts": "Calls only a test's stand-in.",
   "model-transport-proxy.child.ts": "A test's child process.",
@@ -51,7 +49,8 @@ const OTHER_RULE: Readonly<Record<string, string>> = {
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "sdk-codegen.ts": "Text of a generated client, not a request.",
   "transcript-loaders.ts": "Reads public pages, sent without a key.",
-  "vertex-auth.ts": "The token exchange.",
+  "vertex-auth.ts":
+    "Picked once, as the key of the token cache; the exchange goes through sameHostFetch.",
   "watsonx-chat.ts":
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "web-search-providers.ts":

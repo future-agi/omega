@@ -100,7 +100,7 @@ async function share(context: StudioRouteContext): Promise<void> {
   if (live !== undefined && !rotate) throw new StudioProtocolError("share_exists", "This run already has a live share link. Revoke it, or share again with rotate=true to replace it.", 409);
   const days = request.expiresInDays ?? STUDIO_RUN_SHARE_LIMITS.defaultDays;
   let snapshot: string;
-  try { snapshot = redactedSnapshot(await studioRunTraceTree(context.state, runId), context.state.secrets); }
+  try { snapshot = redactedSnapshot(await studioRunTraceTree(context.state, runId, true), context.state.secrets); }
   catch (error) {
     if (error instanceof StudioProtocolError) throw error;
     throw new StudioProtocolError("run_failed", "The run could not be prepared for sharing. Nothing was shared.", 500);

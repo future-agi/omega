@@ -330,7 +330,7 @@ const OTHER_PACKAGES: Readonly<Record<string, string>> = {
   "core/src/sdk-codegen.ts": "9 text",
   "core/src/shell-line-git-config.ts": "1 text",
   "core/src/shell-line-git-subcommands.ts": "3 text",
-  "core/src/shell-line-git.ts": "1 text",
+  "core/src/shell-line-git.ts": "2 text",
   "core/src/shell-line-walks.ts": "1 text",
   "core/src/society-work-directory.ts": "1 text",
   "core/src/spec-grounded-verify.ts": "4 text",

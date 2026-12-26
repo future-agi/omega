@@ -309,7 +309,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                   goal: c.goal,
                   verification: c.executionVerified ? "executed" : "self-assessed",
                   source: c.provenance.source,
-                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}),
+                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}), ...(ownField(provenance, "folder") !== undefined ? { folder: ownField(provenance, "folder")! } : {}),
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
@@ -366,7 +366,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
         return { written: false, reason: failed ? "write failed (lock contention or disk error) — nothing persisted" : "nothing to contribute" };
       }
       return { written: true };
-    },
+    }, ...forgettingInsights(insightsPath, loadInsightsBackend),
   };
 }
 
@@ -425,5 +425,49 @@ function isBrainProvenanceSource(source: unknown): boolean {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import type { FileVerifiedTreeMemoryOptions } from "@omega/core";
-import { BRAIN_PROVENANCE_SOURCES } from "./brain.js";
-import { ownField } from "../own-fields.js";
+import { BRAIN_PROVENANCE_SOURCES, type BrainProvenanceSource } from "./brain.js"; import type { MemoryRecord } from "@omega/core"; import { hasFact } from "../chat/recalled-facts.js"; import { ONE_CHAT } from "../chat/deleted-chat-turns.js";
+import { ownField, regExpTest } from "../own-fields.js";
+
+const SAVED_BY_A_PERSON: BrainProvenanceSource = "assistant-remember-tool";
+
+/** Taking insights out of `file`: those of a deleted chat, but for what a person had saved, and those that have a fact in them. */
+function forgettingInsights(
+  file: string,
+  load: () => Promise<BrainMemoryBackend>,
+): Required<Pick<SocietyBrain, "forgetChat" | "forgetFacts">> {
+  /** Throws when the file cannot be read or written. A brain without one has learned nothing. */
+  const forget = async (matches: (insight: MemoryRecord) => boolean): Promise<number> => {
+    try {
+      if ((await readOwnFile(file)) === "") return 0;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+      throw error;
+    }
+    return withFileStoreLock(file, "society brain insights", async () => {
+      const backend = await load();
+      const going = backend.exportState().entries.filter(({ record }) => matches(record));
+      if (going.length === 0) return 0;
+      backend.erase(going.map(({ record }) => record.id));
+      const text = stringifyRedacted(backend.exportState(), await knownSecretValues());
+      assertHeldSecretAdmission();
+      writeFileAtomicSync(file, text);
+      return going.length;
+    });
+  };
+  return {
+    async forgetChat(chat, deletedAt) {
+      let unclear = 0;
+      const taken = await forget(({ metadata = {}, createdAt }) => {
+        if (ownField(metadata, "sessionId") !== chat.sessionId || createdAt > deletedAt) return false;
+        if (ownField(metadata, "source") === SAVED_BY_A_PERSON) return false;
+        const folder = ownField(metadata, "folder");
+        if (regExpTest(ONE_CHAT, chat.sessionId) || folder === chat.folder) return true;
+        if (folder === undefined) unclear += 1;
+        return false;
+      });
+      return { taken, unclear };
+    },
+    forgetFacts: (facts) =>
+      forget(({ content }) => facts.some((fact) => hasFact(content, fact))),
+  };
+}

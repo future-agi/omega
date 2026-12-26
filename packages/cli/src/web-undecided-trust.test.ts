@@ -1,8 +1,10 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ToolCall } from "@omega/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHttpWebFetchPort, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ToolCall } from "@omega/core";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { createWebChatServer } from "./web-command.js";
 
@@ -18,14 +20,28 @@ const lowRiskShellCall: ToolCall = {
   name: "shell" as ToolCall["name"],
   arguments: { command: "echo synthetic-web-shell-ok" }
 };
-const fetchCall: ToolCall = {
+/** The only destination here: a server of this file on 127.0.0.1 that notes each request. No look-up, nothing leaves the computer. */
+const requests: string[] = [];
+const destination = createServer((request, response) => {
+  requests.push(request.url ?? "");
+  response.end("synthetic-web-page");
+});
+const fetchCall = (): ToolCall => ({
   id: "fixture-fetch",
   name: "web_fetch" as ToolCall["name"],
-  // A loopback literal lets the destination guard reject the fetch without DNS or outbound traffic.
-  arguments: { url: "http://127.0.0.1:1/synthetic-web-probe" }
-};
+  arguments: { url: `http://127.0.0.1:${(destination.address() as AddressInfo).port}/synthetic-web-probe` }
+});
+/** `web_fetch` refuses this computer by itself, before anybody is asked. With this setting it may open the server, as it may open a public address. */
+const OPENED = { webFetchAllowCidrs: ["127.0.0.1/32"] };
 
+beforeAll(async () => {
+  await new Promise<void>((done) => destination.listen(0, "127.0.0.1", done));
+});
+afterAll(async () => {
+  await new Promise<void>((done) => destination.close(() => { done(); }));
+});
 afterEach(() => {
+  requests.length = 0;
   vi.unstubAllEnvs();
   for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -63,7 +79,7 @@ class ScriptedProvider implements ModelProvider {
   }
 }
 
-async function webTurn(trust: "trusted" | undefined, calls: readonly ToolCall[]) {
+async function webTurn(trust: "trusted" | undefined, calls: readonly ToolCall[], settings: Partial<typeof OPENED> = {}) {
   const scratch = mkdtempSync(path.join(tmpdir(), "omega-web-undecided-"));
   scratchDirs.push(scratch);
   const workspace = mkdtempSync(path.join(scratch, "workspace-"));
@@ -79,7 +95,7 @@ async function webTurn(trust: "trusted" | undefined, calls: readonly ToolCall[])
     stderr.push(Buffer.from(chunk).toString("utf8"));
     return true;
   });
-  const server = await createWebChatServer({ workspace, env, provider, toolSelection: "shell,web_fetch" })
+  const server = await createWebChatServer({ workspace, env, provider, toolSelection: "shell,web_fetch", ...settings })
     .finally(() => { capture.mockRestore(); });
   try {
     const response = await fetch(`${server.url}/api/chat`, {
@@ -101,12 +117,29 @@ async function webTurn(trust: "trusted" | undefined, calls: readonly ToolCall[])
 
 describe("omega web directory trust", () => {
   it("an undecided directory reports reduced trust and refuses network reads and shell commands", async () => {
-    const turn = await webTurn(undefined, [fetchCall, shellCall]);
-    expect(turn.toolMessages.get(fetchCall.id)).toContain('"approval":"rejected"');
-    expect(turn.toolMessages.get(fetchCall.id)).toContain("REDUCED (directory trust), and web_fetch is not a read-only action");
+    const turn = await webTurn(undefined, [fetchCall(), shellCall], OPENED);
+    expect(turn.toolMessages.get("fixture-fetch")).toContain('"approval":"rejected"');
+    expect(turn.toolMessages.get("fixture-fetch")).toContain("REDUCED (directory trust), and web_fetch is not a read-only action");
+    expect(requests).toEqual([]);
     expect(turn.toolMessages.get(shellCall.id)).toContain("REDUCED (directory trust), and shell is not a read-only action");
     expect(turn.shellRan).toBe(false);
     expect(turn.notice).toContain("omega web: this directory is running REDUCED (directory trust)");
+  }, 60_000);
+
+  it("an address of this computer that no setting opens: the tool refuses it by itself, and nothing is sent", async () => {
+    const turn = await webTurn(undefined, [fetchCall(), shellCall]);
+    expect(turn.toolMessages.get("fixture-fetch")).toContain("web_fetch failed: Refusing a non-public web destination.");
+    expect(turn.toolMessages.get("fixture-fetch")).not.toContain('"approval"');
+    expect(requests).toEqual([]);
+    expect(turn.toolMessages.get(shellCall.id)).toContain("REDUCED (directory trust), and shell is not a read-only action");
+    expect(turn.shellRan).toBe(false);
+  }, 60_000);
+
+  it("control: with the same setting web_fetch itself reaches the server, so a request would be seen here", async () => {
+    const { arguments: args } = fetchCall();
+    const port = createHttpWebFetchPort({ env: {}, allowCidrs: OPENED.webFetchAllowCidrs });
+    expect(JSON.stringify(await port.fetchPage(args["url"] as string))).toContain("synthetic-web-page");
+    expect(requests).toEqual(["/synthetic-web-probe"]);
   }, 60_000);
 
   it("control: a trusted directory runs a low-risk shell command unattended", async () => {

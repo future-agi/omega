@@ -63,7 +63,7 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
   const exchangeDirectAccess = async (signal?: AbortSignal): Promise<boolean> => {
     await tokenManager.ensureFresh(signal);
     const attempted = tokenManager.getToken();
-    const response = await baseFetch(directAccessUrl(options.instanceUrl), {
+    const response = await tokenRequestFetch(baseFetch)(directAccessUrl(options.instanceUrl), {
       method: "POST",
       headers: {
         authorization: `Bearer ${attempted}`,
@@ -77,7 +77,7 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
       (await tokenManager.refreshOnUnauthorized(attempted, signal))
     ) {
       const refreshed = tokenManager.getToken();
-      const retry = await baseFetch(directAccessUrl(options.instanceUrl), {
+      const retry = await tokenRequestFetch(baseFetch)(directAccessUrl(options.instanceUrl), {
         method: "POST",
         headers: {
           authorization: `Bearer ${refreshed}`,
@@ -146,3 +146,4 @@ export function createGitLabOAuthFetch(options: GitLabOAuthFetchOptions): typeof
     return response;
   }) as typeof fetch;
 }
+import { tokenRequestFetch } from "./token-request-fetch.js";

@@ -20,7 +20,7 @@ import {
 } from "./providers.js";
 
 /** Sends variable changes to the worker running the project's code now (null removes one). */
-/** `options.sessionKeys` is true for every write a session key give or forget makes: only those may name AGENTCC_API_KEY. */
+/** `options.sessionKeys` is true for every write a session key give or forget makes: only those may name AGENTCC_API_KEY or OMEGA_VERTEX_CREDS. */
 export type StudioSessionEnvSink = (values: Readonly<Record<string, string | null>>, options?: { readonly sessionKeys?: boolean }) => Promise<void> | void;
 
 interface Given { readonly variable: string; readonly before: string | undefined; readonly secret: boolean }

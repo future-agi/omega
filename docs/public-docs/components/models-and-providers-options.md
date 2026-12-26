@@ -1258,7 +1258,7 @@ Funding declaration and preservation: `packages/core/src/types.ts:929-930`; `pac
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:931-936`; default and runtime reader: `packages/core/src/models.ts:4625`, `packages/core/src/runtime.ts:12807-12826`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
+Declaration: `packages/core/src/types.ts:931-936`; default and runtime reader: `packages/core/src/models.ts:4625`, `packages/core/src/runtime.ts:12803-12822`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
 
 </details>
 
@@ -1383,7 +1383,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5461`, `packages/core/src/runtime.ts:13052-13057`, `packages/core/src/models.ts:1308-1310`, `packages/core/src/models.ts:2519-2521`, `packages/core/src/models.ts:6329-6335`, `packages/core/src/models.ts:8972-8978`, `packages/core/src/models.ts:9243-9249`, `packages/core/src/models.ts:10419-10430`, `packages/core/src/models.ts:1500-1503`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5461`, `packages/core/src/runtime.ts:13048-13053`, `packages/core/src/models.ts:1308-1310`, `packages/core/src/models.ts:2519-2521`, `packages/core/src/models.ts:6329-6335`, `packages/core/src/models.ts:8972-8978`, `packages/core/src/models.ts:9243-9249`, `packages/core/src/models.ts:10419-10430`, `packages/core/src/models.ts:1500-1503`.
 
 </details>
 
@@ -1403,7 +1403,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2812-2825`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:107`, `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:190-193`, `packages/core/src/prompt-cache.ts:201-207`, `packages/core/src/prompt-cache.ts:214-218`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1183`, `packages/core/src/models.ts:10671-10694`; the write rate: `packages/core/src/model-list-prices.ts:326-329`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1703`, `packages/core/src/models.ts:3298`; Anthropic validation and placement: `packages/core/src/models.ts:4928`, `packages/core/src/models.ts:5307-5316`, `packages/core/src/models.ts:5324-5337`, `packages/core/src/models.ts:5163-5165`.
+The declaration: `packages/core/src/types.ts:2812-2825`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:107`, `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:190-193`, `packages/core/src/prompt-cache.ts:201-207`, `packages/core/src/prompt-cache.ts:214-218`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1183`, `packages/core/src/models.ts:10664-10687`; the write rate: `packages/core/src/model-list-prices.ts:326-329`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1703`, `packages/core/src/models.ts:3298`; Anthropic validation and placement: `packages/core/src/models.ts:4928`, `packages/core/src/models.ts:5307-5316`, `packages/core/src/models.ts:5324-5337`, `packages/core/src/models.ts:5163-5165`.
 
 </details>
 
@@ -1815,7 +1815,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:470-733`. How each provider reads usage: `packages/core/src/models.ts:8839-8907`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6469-6535`; blank content: `packages/core/src/runtime.ts:1017-1026`; the summed usage: `packages/core/src/runtime.ts:4104-4116`; the decline on the result: `packages/core/src/runtime.ts:10313`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11965-12009`. The error: `packages/core/src/runtime.ts:908-943`.
+The types: `packages/core/src/types.ts:470-733`. How each provider reads usage: `packages/core/src/models.ts:8839-8907`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6469-6535`; blank content: `packages/core/src/runtime.ts:1017-1026`; the summed usage: `packages/core/src/runtime.ts:4104-4116`; the decline on the result: `packages/core/src/runtime.ts:10313`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11961-12005`. The error: `packages/core/src/runtime.ts:908-943`.
 
 </details>
 

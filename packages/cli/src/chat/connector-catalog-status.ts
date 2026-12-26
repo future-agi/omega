@@ -80,7 +80,9 @@ function authCounts(): JsonObject {
   for (const connector of CONNECTOR_CATALOG) {
     counts[connector.auth] += 1;
   }
-  return counts;
+  // Under `api_key` the number is masked as a key, and every later command of the message asks, because "a secret was read".
+  const { api_key: withKey, ...others } = counts;
+  return { ...others, "with-key": withKey };
 }
 
 function nextActions(configuredCount: number): string[] {

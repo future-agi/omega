@@ -1,3 +1,4 @@
+import { useOverTheChat } from "../use-over-the-chat.js";
 import { Box, Text, useStdout } from "ink";
 import {
   slashDiscoveryHasCommandCenter,
@@ -306,8 +307,8 @@ export function activeSlashCommandHint(value: string, entries: readonly SlashMen
     return undefined;
   }
   const token = match[1]!.toLowerCase();
-  return entries.find((entry) => entry.name.toLowerCase() === token)
-    ?? entries.find((entry) => (entry.aliases ?? []).some((alias) => alias.toLowerCase() === token));
+  return withTypedHint(value.slice(token.length), entries.find((entry) => entry.name.toLowerCase() === token)
+    ?? entries.find((entry) => (entry.aliases ?? []).some((alias) => alias.toLowerCase() === token)));
 }
 
 export interface SlashMenuKey {
@@ -493,6 +494,7 @@ function footerCandidatesFor(surface: "value" | "file", quickPick: boolean): rea
  */
 export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntries, activeCategory, contextEntry, contextLabel, surface = "command", lockedRows, groupKeys = true }: SlashMenuProps) {
   const { stdout } = useStdout();
+  useOverTheChat(entries.length > 0);
   if (entries.length === 0) {
     return null;
   }
@@ -671,6 +673,7 @@ export interface SlashCommandHintProps extends WithTheme {
 }
 
 export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProps) {
+  useOverTheChat(true);
   const { stdout } = useStdout();
   const preview = buildSlashCommandPreview(entry);
   // X01 — the args card fits the terminal too: its border takes 2 of the menu budget, its rows the rest.
@@ -688,7 +691,7 @@ export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProp
         theme={theme}
         preview={preview}
         label="args"
-        suffix="— keep typing values; Enter sends"
+        suffix={entry.enter !== undefined ? `— ${entry.enter}` : "— keep typing values; Enter sends"}
         {...(Number.isFinite(panelRows) ? { maxRows: Math.max(1, panelRows) } : {})}
         {...(columns !== undefined ? { columns } : {})}
       />
@@ -710,6 +713,7 @@ export interface SlashNoMatchesHintProps extends WithTheme {
  * three suggestions, one footer. No preview card, no legend — recovery should weigh less than the typo.
  */
 export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns, lockedRows }: SlashNoMatchesHintProps) {
+  useOverTheChat(true);
   const suggestionIndex = Math.max(0, Math.min(selected, suggestions.length - 1));
   const nameWidth = suggestions.length > 0 ? Math.min(16, Math.max(...suggestions.map((entry) => entry.name.length))) : 0;
   // Border, the "No command" line, the suggestions and the footer: hold the height only when they fit it.
@@ -847,3 +851,16 @@ export function slashMenuStripFits(terminalBudget: number, lockedRows: number | 
   // The border, the strip, then one row with a line above and below it.
   return budget - 2 - 1 >= 3;
 }
+
+/** Merged into the `SlashMenuEntry` declared above (declared here so the lines above do not move). */
+export interface SlashMenuEntry {
+  /** What Enter does with the values typed so far, when that depends on them. */
+  readonly enter?: string;
+}
+
+/** What stands behind `/team` decides what Enter does. A person's own /team is theirs. */
+function withTypedHint(typed: string, entry: SlashMenuEntry | undefined): SlashMenuEntry | undefined {
+  return entry?.name === "/team" && (entry.source ?? "builtin") === "builtin" ? teamHint(entry, typed) : entry;
+}
+// Imported last so the lines above do not move.
+import { teamHint } from "../team-command.js";

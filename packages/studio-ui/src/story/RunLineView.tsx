@@ -4,7 +4,7 @@
 // other views read); on every other turn it is `turn-status`. A Chat reply shows the same line (ReplyRunLine), read from the
 // same run totals, so a turn reads alike in both views.
 
-import { lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
+import { Suspense, useState, type ReactElement, type ReactNode } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioRunView } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 import { ModelPrice } from "../calls/ModelPrice.js";
@@ -14,7 +14,7 @@ import { useShownTotals } from "../app/useShownTotals.js";
 import { ECHO_NOTICE_TEXT, ECHO_RUN_COST_TEXT } from "./echo-model.js";
 import { runLine, type RunLine } from "./run-line.js";
 
-const LazySwitchModelSheet = lazy(() => import("../add-model/SwitchModelSheet.js").then((found) => ({ default: found.SwitchModelSheet })));
+const LazySwitchModelSheet = lazyPart("Switch to a real model", () => import("../add-model/SwitchModelSheet.js").then((found) => found.SwitchModelSheet), true);
 
 // The part class for the optional chips, so the line keeps one written class per part kind.
 const RUN_LINE_PART = "run-line-part";

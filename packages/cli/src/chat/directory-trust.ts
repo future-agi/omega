@@ -988,6 +988,8 @@ export async function resolveGitRootAsync(
 }
 
 function defaultRunGit(workspaceRoot: string): string | undefined {
+  const byText = repositoryOnDisk(workspaceRoot);
+  if (byText !== undefined) return byText.top;
   try {
     const out = execFileSync("git", [...NO_GIT_PROGRAMS, "rev-parse", "--show-toplevel"], {
       cwd: workspaceRoot,
@@ -1002,6 +1004,8 @@ function defaultRunGit(workspaceRoot: string): string | undefined {
 }
 
 function defaultRunGitAsync(workspaceRoot: string): Promise<string | undefined> {
+  const byText = repositoryOnDisk(workspaceRoot);
+  if (byText !== undefined) return Promise.resolve(byText.top);
   return new Promise((resolve) => {
     execFile(
       "git",
@@ -1118,6 +1122,7 @@ import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
 import { NO_GIT_PROGRAMS } from "./git-programs.js";
+import { repositoryOnDisk } from "./repository-on-disk.js";
 
 /** The directories that a trust decision was ever recorded for, whatever it was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
 export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): readonly string[] {

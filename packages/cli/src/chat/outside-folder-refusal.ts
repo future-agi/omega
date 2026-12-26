@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
 import { ownField } from "../own-fields.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { HOLDS_SECRETS } from "./looking-commands.js";
+import { placeElsewhere } from "./other-computer.js";
 import { LIES_OUTSIDE, ONE_FOLDER_ONLY } from "./own-folder-refusal.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
 import { chatForbiddenPaths } from "./sandbox-policy.js";
@@ -89,30 +90,7 @@ const BY_HAND = "If you want it changed, change it yourself.";
  * a path on another computer is not looked at before a yes. `opened`: folders the person opened, whose shares are in use.
  */
 export function isOnAnotherComputer(file: string, opened: readonly string[]): boolean {
-  if (lookupSpelling(file, opened) === undefined) return true;
-  if (process.platform !== "win32") return false; // there every path is on this computer
-  let at = path.parse(file).root;
-  let names = file.slice(at.length).split(path.sep);
-  for (let links = 0; names.length > 0; ) {
-    const next = path.join(at, names.shift()!);
-    const found = lstatSync(next, { throwIfNoEntry: false });
-    if (found === undefined) return false;
-    if (!found.isSymbolicLink()) {
-      at = next;
-      continue;
-    }
-    // Some links give their target as the system writes it, with `\??\` in front, which path.resolve does not know.
-    const named = readlinkSync(next);
-    const target = path.resolve(
-      at,
-      named.startsWith("\\??\\") ? `\\\\?\\${named.slice(4)}` : named,
-    );
-    links += 1;
-    if (links > 40 || lookupSpelling(target, opened) === undefined) return true;
-    at = path.parse(target).root;
-    names = [...target.slice(at.length).split(path.sep), ...names];
-  }
-  return false;
+  return placeElsewhere(file, opened) !== undefined;
 }
 
 /** The longest path that is shown. The model chooses it, and it stands in a sentence of Omega. */

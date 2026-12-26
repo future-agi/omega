@@ -258,11 +258,11 @@ async function solveMember(
   signal: AbortSignal | undefined,
   memberRunner: ElasticMemberRunner | undefined,
   laneRole: "primary" | "corroborator",
-  statefulToolOwner: boolean, ownsPart = false,
+  statefulToolOwner: boolean, ownsPart = false, memberId?: string,
 ): Promise<SolvedMember> {
   if (memberRunner !== undefined) {
     const out = await memberRunner({
-      question, provider, ...(ownsPart ? { ownsPart } : {}),
+      question, provider, ...(ownsPart ? { ownsPart } : {}), ...(memberId !== undefined ? { memberId } : {}),
       unit,
       laneRole,
       statefulToolOwner,
@@ -483,7 +483,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       if (lastRoundRanWholeTaskUnit) wholeTaskRounds.add(round);
       lastUnits = independentUnits.length > 0
         ? independentUnits
-        : [{ id: "whole", subtask: "Complete the entire task end-to-end." }]; evidence.plan = { units: lastUnits, started: new Set(), finished: new Set(), errors: new Map(), unable: concerns.unable };
+        : [{ id: "whole", subtask: "Complete the entire task end-to-end." }]; evidence.plan = { units: lastUnits, started: new Set(), finished: new Set(), errors: new Map(), unable: concerns.unable }; tellTasks(input, lastUnits.length);
       // Preserve the core engine's empty-decomposition retry contract: an empty response stays
       // empty. The minimum is applied only once the decomposer supplied a real unit.
       return independentUnits;
@@ -508,7 +508,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
           signal,
           input.memberRunner !== undefined ? provider.ledger.elasticMemberRunner(input.memberRunner, participant) : undefined,
           input.splitByParts === true || ctx.index === 0 ? "primary" : "corroborator",
-          ctx.index === 0, input.splitByParts === true,
+          ctx.index === 0, input.splitByParts === true, agentId,
         ));
         // Commit the finding before projecting transient UI events. Later rounds can supersede
         // the accepted candidate, but a stopped run must retain these earlier partial findings.
@@ -786,6 +786,8 @@ export interface ElasticMemberRunnerInput {
   readonly provider?: ElasticChatTurnInput["provider"];
   /** With `splitByParts`: the member owns its part of the request outright (no primary executor, no corroborators). */
   readonly ownsPart?: boolean;
+  /** The id of the member in the turn's events. */
+  readonly memberId?: string;
 }
 
 /**
@@ -856,6 +858,14 @@ interface ElasticExecutionEvidence {
     readonly errors: Map<string, string>;
     readonly unable: ReadonlyMap<string, string>;
   };
+}
+/** Into how many tasks the request was cut, merged into the input declared above (declared here so the lines above keep their numbers). */
+export interface ElasticChatTurnInput {
+  /** Told the number of tasks each time the request is cut into tasks; a new plan takes the place of the one before. */
+  readonly onTasks?: (tasks: number) => void;
+}
+function tellTasks({ onTasks }: ElasticChatTurnInput, tasks: number): void {
+  try { onTasks?.(tasks); } catch { /* observer only */ }
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withSocietyModelRetry } from "./society-model-retry.js"; import { modelRetryEnabled } from "@omega/core";

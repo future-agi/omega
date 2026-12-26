@@ -219,7 +219,7 @@ A value longer than 16,000 characters is cut and ends with `…[truncated N char
 
 <details><summary>Source</summary>
 
-The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:334-493`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
+The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:335-494`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
 
 </details>
 

@@ -12,7 +12,7 @@
 // rejected did not run, so it did not fail, and stays hidden.
 // A stopped ask's row offers Collect (onCollect), which ChatView sends as a message in the same thread.
 
-import { Suspense, lazy, useEffect, useRef, useState, type ReactElement } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioChatAgentMessage, StudioChatMessage, StudioChatNavigation, StudioChatUserMessage, StudioInterrupt, StudioRunStarter } from "@omega/studio-protocol/client";
 import { StartedByLine, startedInGraph, starterNoun } from "../run/StartedBy.js";
 import { runStatusLook } from "../run/status.js";
@@ -38,7 +38,7 @@ import { useComposerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "./viewer-words.js";
 
 // What reviewers said about the latest reply loads on demand, so it adds nothing to the page's first load.
-const ReviewSummary = lazy(() => import("../annotation-queues/ReviewSummary.js").then((found) => ({ default: found.ReviewSummary })));
+const ReviewSummary = lazyPart("What reviewers said", () => import("../annotation-queues/ReviewSummary.js").then((found) => found.ReviewSummary));
 
 export interface TranscriptProps {
   readonly messages: readonly StudioChatMessage[];

@@ -168,7 +168,7 @@ describe("live controller — edit approval card (F4)", () => {
     expect(approvals).toHaveLength(1);
     expect(approvals[0]).toMatchObject({ factor: "git_destructive_local", allowPermanent: false });
     expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once"]);
-    expect(approvals[0]!.yes?.always).toBe("this can lose files that are in no commit");
+    expect(approvals[0]!.yes?.always).toMatch(/^this can lose .*fixture\.txt.*, which (?:is|are) in no commit$/);
     expect(approvalEnterDefault(approvals[0]!)).toBe("deny");
     expect(await readFile(path.join(ws, "fixture.txt"), "utf8")).toBe("preserve fixture\n");
   }, 30_000);

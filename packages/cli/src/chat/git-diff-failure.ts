@@ -13,11 +13,14 @@
  * error message — which also keeps this independent of git's localized output.
  */
 
+import { gitInFolder } from "../own-programs.js";
 import type { GitRunner, ReviewDiffResult } from "./git-diff.js";
 
 export type ReviewDiffFailureCause =
   | "not-a-repository"
   | "git-unavailable"
+  | "git-left-alone"
+  | "git-not-yet"
   | "unresolved-base"
   | "missing-ref"
   | "no-scope"
@@ -27,7 +30,8 @@ export type ReviewDiffFailureCause =
  * Which of the three run-time causes applies. Probes in order of specificity: git present at all,
  * then whether the workspace is inside a work tree.
  */
-export async function classifyGitRunFailure(workspaceRoot: string, run: GitRunner): Promise<ReviewDiffFailureCause> {
+export async function classifyGitRunFailure(workspaceRoot: string, run: GitRunner, gitIs = gitInFolder(workspaceRoot)): Promise<ReviewDiffFailureCause> {
+  if (gitIs !== "open") return gitIs === "closed" ? "git-left-alone" : "git-not-yet";
   try {
     await run(["--version"], workspaceRoot);
   } catch {
@@ -61,6 +65,16 @@ export function formatReviewDiffFailure(result: ReviewDiffResult, workspaceRoot:
       return [
         "/diff needs git, which is not available on this machine.",
         "  Install git. /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
+      ].join("\n");
+    case "git-left-alone":
+      return [
+        "/diff needs git, and Omega does not use git in this folder until you trust it: from here git can go to another computer.",
+        "  /trust changes that. /undo and /rewind work without git."
+      ].join("\n");
+    case "git-not-yet":
+      return [
+        "/diff has to wait: Omega still looks through this folder before it uses git here.",
+        "  Try again in a moment."
       ].join("\n");
     case "unresolved-base":
       return [

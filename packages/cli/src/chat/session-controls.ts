@@ -2277,21 +2277,47 @@ interface TranscriptSaves {
   isEmptied?: boolean;
   /** This window saved the session. One that only opened it has nothing to put back. */
   wrote?: boolean;
+  /** The deletion after which memory has nothing of the session any more, as far as this window knows. */
+  forgottenAt?: string;
 }
 
 /** Messages of a session that was deleted while a window still held them. No save writes one of them again. */
 const deletedMessages = new WeakSet<Message>();
 
+/** A session that was deleted. `isNews`: this window did not know it yet. */
+export interface DeletedSession {
+  readonly sessionId: string;
+  readonly deletedAt: string;
+  readonly isNews: boolean;
+}
+
 interface OpenConversation {
   readonly history: Message[];
   readonly onDeleted: () => void;
+  /** Takes out of memory what it kept of the session. `going`: that goes on by itself, and the chat is given nothing of it. */
+  readonly forget?: ((session: DeletedSession) => Promise<"gone" | "going" | "left">) | undefined;
 }
 
 const openConversations = new WeakMap<DurableRunStore, OpenConversation>();
 
 /** The conversation this window shows and sends. When another window deletes the session, its messages leave it too. */
-export function followDeletion(store: DurableRunStore, history: Message[], onDeleted: () => void): void {
-  openConversations.set(store, { history, onDeleted });
+export function followDeletion(store: DurableRunStore, history: Message[], onDeleted: () => void, forget?: (session: DeletedSession) => Promise<"gone" | "going" | "left">): void {
+  openConversations.set(store, { history, onDeleted, forget });
+}
+
+/**
+ * Memory forgets a deleted session too: once for each deletion, and again as long as something of it is still there. Whether the
+ * chat is given nothing of it any more; undefined for a chat without a memory.
+ */
+async function forget(store: DurableRunStore, record: DurableRunRecord, saves: TranscriptSaves, isNews: boolean): Promise<boolean | undefined> {
+  const open = openConversations.get(store);
+  const deletedAt = deletedAtOf(record);
+  const sessionId = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY);
+  if (open?.forget === undefined || deletedAt === undefined || sessionId === undefined) return undefined;
+  if (!isNews && saves.forgottenAt === deletedAt) return true;
+  const came = await open.forget({ sessionId, deletedAt, isNews }).catch(() => "left" as const);
+  if (came === "gone") saves.forgottenAt = deletedAt;
+  return came !== "left";
 }
 
 /** This window deletes its session: what it held is not written again, also by a save that is already on its way. */
@@ -2324,9 +2350,12 @@ export async function dropWhatWasDeleted(store: DurableRunStore, startRecordId: 
   if (saves.sync === undefined || !canReadModifyWrite(store)) return;
   saves.queue = saves.queue.then(async () => {
     const record = await store.get(recordId).catch(() => undefined);
-    if (record === undefined || deletedAtOf(record) === undefined || deletedAtOf(record) === saves.deletedAt) return;
-    drop(store, [...(saves.messages ?? []), ...(openConversations.get(store)?.history ?? [])].filter((message) => message !== asked));
-    noteDeletedElsewhere(store, recordId);
+    if (record === undefined || deletedAtOf(record) === undefined) return;
+    const isNews = deletedAtOf(record) !== saves.deletedAt;
+    if (isNews) drop(store, [...(saves.messages ?? []), ...(openConversations.get(store)?.history ?? [])].filter((message) => message !== asked));
+    const isForgotten = await forget(store, record, saves, isNews);
+    if (!isNews) return;
+    noteDeletedElsewhere(store, recordId, isForgotten);
     remember(saves, record, [], []);
     saves.isEmptied = true;
   });
@@ -2465,7 +2494,7 @@ async function storeTranscript(
   });
   if (isDeleted) {
     drop(store, save.messages);
-    noteDeletedElsewhere(store, recordId);
+    noteDeletedElsewhere(store, recordId, await forget(store, written, saves, true));
   }
   if (isDeleted || save.deletedAt !== undefined) saves.isEmptied = true;
   if (isDeleted) remember(saves, written, [], []);
@@ -2505,6 +2534,7 @@ export async function saveTranscriptsOnClose(store: DurableRunStore): Promise<vo
     saves.queue = saves.queue.then(async () => {
       if (saves.sync === undefined || saves.wrote !== true) return;
       const record = await store.get(recordId).catch(() => undefined);
+      if (record !== undefined && deletedAtOf(record) !== undefined && deletedAtOf(record) !== saves.deletedAt) await forget(store, record, saves, true);
       if (record === undefined || rowsPutBack(record, saves) === undefined) return;
       await writeTranscript(store, recordId, { messages: saves.messages ?? [], isReplaced: false }, saves);
     });

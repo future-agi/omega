@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
+import { makeRoomForExitListeners } from "../../exit-listeners.js";
 import { formatTuiBackgroundError, formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -650,6 +651,7 @@ export async function prepareChatTuiLaunch(
   io: ChatCommandIo = {},
   hooks?: PrepareChatTuiHooks,
 ): Promise<PreparedChatTuiLaunch> {
+  makeRoomForExitListeners(); // here too: a plain start does not come through chat-command.ts
   // A floating promise that rejects after its caller moved on must not take the session down with
   // Node's default crash dump — log the legible redacted line and keep running (audit finding).
   const disposeRejectionHandler = installTuiUnhandledRejectionHandler();
@@ -903,7 +905,7 @@ export async function prepareChatTuiLaunch(
     beforeExit: exitText.flush,
     output: out,
     input: process.stdin,
-    get alternateScreen() { return altScreen && hooks?.leftAltScreen?.() !== true; },
+    get alternateScreen() { return viewHasOwnScreen() || (altScreen && hooks?.leftAltScreen?.() !== true); },
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
@@ -1160,3 +1162,4 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
 import { addedEndpointChoice, agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 import { startModel } from "../start-default-model.js";
 import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "../line-model-target.js";
+import { viewHasOwnScreen } from "./use-own-screen.js";

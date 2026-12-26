@@ -474,6 +474,19 @@ describe("workflow receipt settled line (the one optional line under a reply)", 
     });
   });
 
+  it("does not call a message failed whose agents did not finish their plan", () => {
+    // Omega had made the game itself and played it, and "failed" stood under its answer.
+    const line = workflowReceiptSettledLine(receipt({
+      routeMode: "organism",
+      source: "classifier",
+      execution: { modelTurn: true, taskTree: { expected: true, toolCalled: true, ok: false } },
+    }));
+    expect(line).toEqual({
+      label: "the agents did not finish their own plan · /verbose for the full report",
+      tone: "warn",
+    });
+  });
+
   it("keeps warn states visible with a pointer to the full report", () => {
     const line = workflowReceiptSettledLine(receipt({
       routeMode: "organism",

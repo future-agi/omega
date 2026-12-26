@@ -53,7 +53,7 @@ function sessionModelKeys(names: readonly string[]): { readonly now: string; rea
   return replaced.size === 0 ? undefined : { now, replaced };
 }
 
-/** Sets (or, with null, removes) variables on `target`. Every name is checked first: a refused one changes nothing. `sessionKeys` admits the exact name AGENTCC_API_KEY, for a message from a session key give or forget; `forgotten` names those that are back as they were before a key was given. */
+/** Sets (or, with null, removes) variables on `target`. Every name is checked first: a refused one changes nothing. `sessionKeys` admits the exact names AGENTCC_API_KEY and OMEGA_VERTEX_CREDS, for a message from a session key give or forget; `forgotten` names those that are back as they were before a key was given. */
 export function applyWorkerEnvValues(values: Readonly<Record<string, string | null>>, target: NodeJS.ProcessEnv = process.env, sessionKeys = false, forgotten: readonly string[] = []): void {
   for (const name of Object.keys(values)) {
     const problem = workerEnvWriteProblem(name, process.platform, sessionKeys);

@@ -373,6 +373,10 @@ export interface ComposerSubmitOptions {
 export interface ComposerDraftStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getPaintedText: () => string;
+  /** Where the cursor stood in this text in the box before, which this one takes the place of. Absent, or another text: its end. */
+  readonly cursorIn?: (text: string) => number | undefined;
+  /** Is told how to ask this box for its text and its cursor. */
+  readonly follow?: (place: () => { readonly text: string; readonly cursor: number }) => void;
 }
 
 const NOOP_SUBSCRIBE = (): (() => void) => () => {};
@@ -1157,7 +1161,8 @@ export const Composer = memo(function Composer({
   const [historyIndex, setHistoryIndexState] = useState(0);
   const cursorRowRef = useRef<DOMElement | null>(null);
   const [cursorOn, setCursorOn] = useState(true);
-  const [cursor, setCursorState] = useState(value.length);
+  const cursorKeptIn = (text: string): number | undefined => (useExternalDraft ? draftStore.cursorIn?.(text) : undefined);
+  const [cursor, setCursorState] = useState(() => cursorKeptIn(value) ?? value.length);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
   // characters, a vim operator — so each keypress must read what the previous one wrote, not what
   // React last painted. `pathEntries` and `cursorOn` are paint-only and stay plain state.
@@ -1213,7 +1218,7 @@ export const Composer = memo(function Composer({
     historyIndex: number;
     /** W5-01 — the live draft parked while history recall borrows the line (see {@link ComposerState}). */
     draft: string | undefined;
-  }>({ value, cursor: value.length, historyIndex: 0, draft: undefined });
+  }>({ value, cursor, historyIndex: 0, draft: undefined });
   // Cursor/history writes go through these so every existing call site keeps the ref in step with
   // the state it sets — the ref is authoritative, the state is for painting.
   const setCursor = (next: number): void => {
@@ -1302,7 +1307,7 @@ export const Composer = memo(function Composer({
   // the Esc steer-flush, the $EDITOR round-trip and the rewind, and none of those used to be
   // undoable: an idle Esc on a long draft, or a double-tapped Esc after the flush had put queued
   // follow-ups back in the composer, destroyed the text with no way back. ⌃⇧Z now restores it.
-  const adoptExternalDraft = (next: string): void => {
+  const adoptExternalDraft = (next: string, at = next.length): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
       editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor, pastes: shownPastes.current });
@@ -1310,7 +1315,7 @@ export const Composer = memo(function Composer({
     shownPastes.current = livePastes();
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
-    setCursor(next.length);
+    setCursor(at);
   };
   // App puts a message that it does not send back while it is submitted. That is the text the box had, so React has no
   // change to tell of, and the next key would find an empty draft.
@@ -1331,8 +1336,13 @@ export const Composer = memo(function Composer({
     }
     // Our own edits are already in the ref and must NOT be clobbered by a lagging render of an
     // older value — hence the list rather than a bare compare.
-    adoptExternalDraft(value);
+    // A box that takes the place of another one with the same text (the first screen's) keeps the cursor of that one.
+    adoptExternalDraft(value, cursorKeptIn(value));
   }, [value]);
+  const follow = useExternalDraft ? draftStore.follow : undefined;
+  useLayoutEffect(() => {
+    follow?.(() => ({ text: draftRef.current.value, cursor: draftRef.current.cursor }));
+  }, [follow]);
   // F2 — App hands a line back together with `messageDraft`. When that lands in the same batch as
   // the composer's own submit-clear, React sees the draft prop UNCHANGED (it is the text that was
   // just submitted), the effect above never runs, and the text is on screen but not in the draft.

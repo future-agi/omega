@@ -27,7 +27,9 @@ export type ComposerPhase =
       /** The changed files that began the reload which stopped it. */
       readonly files?: readonly string[] | undefined;
       /** Cut off while a bridged agent waited on its own question: Continue would not answer it, so only Stop is offered. */
-      readonly answerPending?: boolean }
+      readonly answerPending?: boolean;
+      /** Which step Continue starts again, and what that can do a second time (run/continue-words.ts). */
+      readonly startsAgain?: string | undefined }
   | { readonly kind: "elsewhere"; readonly note: string };
 
 export interface ComposerBarProps {
@@ -97,9 +99,12 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAnd
               </div>
             </>
           ) : (
-            <div className="composer-foot">
-              <button type="button" className="button" data-variant={variant} onClick={onContinue} data-testid="run-action" aria-busy={busy} disabled={busy} title="Continue (⌘↵)">Continue</button>
-            </div>
+            <>
+              {phase.startsAgain !== undefined && <p className="composer-bar-line quiet" data-testid="interrupted-starts-again">{phase.startsAgain}</p>}
+              <div className="composer-foot">
+                <button type="button" className="button" data-variant={variant} onClick={onContinue} data-testid="run-action" aria-busy={busy} disabled={busy} title="Continue (⌘↵)">Continue</button>
+              </div>
+            </>
           )}
         </>
       )}

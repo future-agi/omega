@@ -6,7 +6,7 @@ import {
   pieces,
   ranParts,
   rowWidth,
-  stepsKeyWords,
+  stepsKeyAfter,
   type DoneStep,
   type Run,
   type RunState,
@@ -25,6 +25,7 @@ import {
   shortNames,
   stepTime,
 } from "./step-words.js";
+import { HIDDEN_PATH } from "../sensitive-text-redaction.js";
 import { wrapWords } from "./components/approval-card-text.js";
 
 /** `fault`: the work ended because of a failure. `stopped`: the person stopped it or wrote something else while it paused. */
@@ -81,7 +82,7 @@ function stoppedRows(
 ): readonly string[] {
   const when = `Stopped at ${clockTime(run.restSince ?? now)} after ${longTime(elapsed(run, now))}`;
   const steps = plural(run.steps, "step");
-  const keys = stepsKeyWords(state);
+  const keys = stepsKeyAfter(state);
   const inOneRow = changeWords(run, {
     some: [...(fileNames(run, NAMED_STEPS, room) ?? run.files.counts()), ...ranParts(run)].join(
       ", ",
@@ -109,7 +110,7 @@ function stoppedRows(
     `■ ${pieces([when, beside.join(", ")], room - 2)}`,
     ...inRows([...files, ...below], room - 2).map((row) => `  ${row}`),
   ];
-  const diff = run.files.size > 0 ? "/diff" : undefined;
+  const diff = run.files.inDiff ? "/diff" : undefined;
   return [...rows.slice(0, -1), pieces([rows.at(-1), diff, notes, keys], room)];
 }
 
@@ -134,7 +135,7 @@ function ownStopRows(
   notes: string | undefined,
 ): readonly string[] {
   const did = inRows(doneParts(run, run.files.counts()), room - 2).map((row) => `  ${row}`);
-  const diff = run.files.size > 0 ? "/diff" : undefined;
+  const diff = run.files.inDiff ? "/diff" : undefined;
   return [
     ...ownStopFirst(
       ` after ${plural(run.steps, "step")} in ${longTime(elapsed(run, now))}`,
@@ -142,7 +143,7 @@ function ownStopRows(
       room,
     ),
     ...did.slice(0, -1),
-    pieces([did.at(-1), diff, notes, stepsKeyWords(state)], room),
+    pieces([did.at(-1), diff, notes, stepsKeyAfter(state)], room),
     ...cutOffRows(run, "Cut off and not run again", room),
     ...replacedRows(state, run, room),
     ownStopNext(room),
@@ -234,10 +235,11 @@ function namedSteps(
       `– Not run: ${plural(run.named.length, what)}${reasons.size === 1 ? ` (${[...reasons][0]!})` : ""}`,
     ];
   }
-  if (only?.end.state === "notRun")
-    return [
-      `– Not run: ${fit(only.about, room - cells(only.end.result) - 14)} (${only.end.result})`,
-    ];
+  if (only?.end.state === "notRun") {
+    // The sentence below the row names a file whose path is hidden here.
+    const about = only.about === HIDDEN_PATH && isFileWork(only.kind) ? "a change" : only.about;
+    return [`– Not run: ${fit(about, room - cells(only.end.result) - 14)} (${only.end.result})`];
+  }
   const bad = failed ?? (only?.end.state === "failed" ? only : undefined);
   const result =
     only === undefined || bad !== undefined
@@ -251,7 +253,7 @@ function namedSteps(
       : only.elapsedMs === undefined
         ? undefined
         : stepTime(only.elapsedMs);
-  const facts = [result, took, run.files.size > 0 ? "/diff" : undefined, notes].filter(
+  const facts = [result, took, run.files.inDiff ? "/diff" : undefined, notes].filter(
     (part) => part !== undefined && part !== "",
   );
   // The word "failed" of a single step stands behind the name that may be cut.
@@ -266,8 +268,8 @@ function namedSteps(
   const first = `${mark} ${fit(names, room - 2 - cells(end))}${end}`;
   // The key that opens them, when it takes no room away from what was done.
   const keys =
-    only === undefined
-      ? stepsKeyWords(state)
+    only === undefined || state.facts.team !== undefined
+      ? stepsKeyAfter(state)
       : state.window.key
         ? "Ctrl+O opens it"
         : "/steps opens it";
@@ -294,7 +296,9 @@ function stepNames(steps: readonly DoneStep[], saysFailed: boolean): string {
       end.moved !== undefined
         ? [movedWords(...end.moved)]
         : (kind === "change" || kind === "delete") && end.state !== "notRun"
-          ? shortNames(end.files.length > 0 ? end.files : [about])
+          ? end.outside === true
+            ? [about]
+            : shortNames(end.files.length > 0 ? end.files : [about])
           : [about];
     const names = failed && !undone && saysFailed ? files.map((name) => `${name} (failed)`) : files;
     const same = groups.at(-1);
@@ -331,13 +335,13 @@ function countedSteps(
   // What failed and what was changed matters most, then what ran, then what was read: that goes first when there is no room.
   while (did.length > 1 && cells(`${head} · ${did.join(", ")}`) > room) did.shift();
   const first = did.length === 0 ? head : `${head} · ${did.join(", ")}`;
-  const keys = stepsKeyWords(state);
+  const keys = stepsKeyAfter(state);
   const rows =
     run.files.size === 0
       ? [pieces([first, notes, keys], room)]
       : [
           first,
-          `  ${pieces([(names ?? run.files.counts()).join(", "), "/diff", notes, keys], room - 2)}`,
+          `  ${pieces([(names ?? run.files.counts()).join(", "), run.files.inDiff ? "/diff" : undefined, notes, keys], room - 2)}`,
         ];
   rows.push(...cutOffRows(run, "Cut off and not run again", room));
   if (failed !== undefined) {

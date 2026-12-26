@@ -1,6 +1,7 @@
 import path from "node:path";
 import { lstatSync, realpathSync } from "node:fs";
-import { isPathStrictlyInsideRoot } from "@omega/core";
+import { isPathStrictlyInsideRoot, lookupSpelling } from "@omega/core";
+import { placeElsewhere } from "./other-computer.js";
 
 /**
  * Does the path a file-edit card writes land INSIDE the workspace? The answer rides the approval
@@ -30,9 +31,12 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
 /**
  * The real path of `target`, or — for a file that does not exist yet — of its nearest existing
  * ancestor with the remaining segments re-attached. Undefined when nothing on the way exists.
- * Throws for a link that leads nowhere: a write would create what it names, wherever that is.
+ * Throws for a link that leads nowhere: a write would create what it names, wherever that is. A link to another computer is
+ * read and not followed.
  */
 export function realExistingPrefix(target: string): string | undefined {
+  const elsewhere = lookupSpelling(target) === undefined ? undefined : placeElsewhere(target);
+  if (elsewhere !== undefined) return elsewhere;
   const rest: string[] = [];
   let current = target;
   for (;;) {

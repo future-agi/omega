@@ -116,19 +116,26 @@ export function isDenyTierFactor(factor: string | undefined): boolean {
 
 /** The option a bare, ARMED Enter commits on this card when the person has not moved the highlight. */
 export function approvalEnterDefault(request: ApprovalTierInput): ApprovalEnterDefault {
-  if (request.takeover !== undefined) return "deny";
-  if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes("once")) return "deny";
-  if (request.yes?.always !== undefined) return "deny";
+  return isEditCard(request) && !approvalNeedsCare(request) ? "once" : "deny";
+}
+
+const isEditCard = (request: ApprovalTierInput): boolean =>
+  request.kind === "file_edit" || request.factor?.trim().toLowerCase() === "file_edit";
+
+/** A card that asks each time or that nothing can take back: a delete, something that leaves the machine, a file outside. */
+export function approvalNeedsCare(request: ApprovalTierInput): boolean {
+  if (request.takeover !== undefined) return true;
+  if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes("once")) return true;
+  if (request.yes?.always !== undefined) return true;
   const factor = request.factor?.trim().toLowerCase();
-  if (factor === "file_delete") return "deny";
+  if (factor === "file_delete") return true;
   // Before the edit row: a card whose factor says destructive/egress/irreversible is deny-tier even
   // when its kind says "edit" — the kind never outranks the factor.
-  if (isDenyTierFactor(factor)) return "deny";
+  if (isDenyTierFactor(factor)) return true;
   // A card this terminal's own gate did not raise opens on deny whatever it claims about itself.
-  if (request.fromLocalGate !== true) return "deny";
+  if (request.fromLocalGate !== true) return true;
   // Only the gate knows where the path lands; a card that does not say it is inside is not.
-  const isEdit = request.kind === "file_edit" || factor === "file_edit";
-  return isEdit && request.workspaceContained === true ? "once" : "deny";
+  return isEditCard(request) && request.workspaceContained !== true;
 }
 
 /** Short reason for the tier, for tests and receipts: why Enter picks what it picks on this card. */

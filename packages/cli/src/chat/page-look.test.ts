@@ -105,6 +105,46 @@ describe("which files and pages count", () => {
     }
   });
 
+  it.each([
+    ["/", "/assets/a.js"],
+    ["/game/", "/game/assets/a.js"],
+    ["/", "./assets/a.js"],
+  ])("gives a built page the address it was built for: %s", async (base, asked) => {
+    put({
+      "g/dist/index.html": `<script type="module" src="${asked}"></script>`,
+      "g/dist/assets/a.js": "1",
+      "assets/a.js": "another one",
+    });
+    const served = await serve(folder, path.join("g", "dist", "index.html"), true);
+    const text = async (address: string | URL): Promise<string> =>
+      await (await fetch(address, { headers: { [KEY_HEADER]: served.key } })).text();
+    try {
+      expect(served.address).toBe(served.origin + base);
+      expect(await text(served.address)).toContain(asked);
+      expect(await text(new URL(asked, served.address))).toBe("1");
+      await text(new URL("/assets/gone.js", served.address));
+      expect([...served.missing]).toEqual(["assets/gone.js"]);
+    } finally {
+      served.close();
+    }
+  });
+
+  it("gives a page that somebody wrote in such a folder the files around it", async () => {
+    put({ "build/index.html": "<p>hi</p>", "src/a.js": "1", "shared/b.js": "2" });
+    const served = await serve(folder, path.join("build", "index.html"));
+    try {
+      for (const [asked, text] of [["../src/a.js", "1"], ["/shared/b.js", "2"]] as const) {
+        const answer = await fetch(new URL(asked, served.address), {
+          headers: { [KEY_HEADER]: served.key },
+        });
+        expect(await answer.text()).toBe(text);
+      }
+      expect([...served.missing]).toEqual([]);
+    } finally {
+      served.close();
+    }
+  });
+
   it("gives the browser no key of the person", () => {
     const env = {
       PATH: "/bin",
@@ -206,6 +246,80 @@ describe.skipIf(!opensPages)("looking at a page", { timeout: 90_000 }, () => {
       faults: [],
       seen: ["with D and → held, the picture changes in a way it does not without"],
     });
+  });
+
+  it.each([
+    [STUCK, 1],
+    [WALKS, 0],
+  ])("does not press the pause of a game that runs already, nor take the ring of a button for a movement", async (walks, faults) => {
+    const pause = `<button id="pause" onclick="on = !on">PAUSE</button>`;
+    const page = game(walks)
+      .replace(/<div id="start-card">.*?<\/div>/u, pause)
+      .replace("let on = false", "let on = true")
+      .replace(/document\.querySelector\("#go"\)[^\n]*\n/u, "");
+    put({ "index.html": page });
+    const found = await lookAtPage(folder, "index.html");
+    expect(found.faults).toHaveLength(faults);
+    if (faults > 0) expect(found.faults[0]).toContain("no key moves anything: after a click on it");
+  });
+
+  it("says of a figure that only turns its arm that it cannot tell", async () => {
+    const arm = `<div id="arm" style="position:absolute;top:310px;left:340px;width:30px;height:8px;background:#fff"></div><canvas `;
+    const turns = `${STUCK} for (const [key, left] of [["KeyD", 340], ["KeyA", 270]]) if (keys[key]) arm.style.left = left + "px";`;
+    expect(await look({ "index.html": game(turns).replace("<canvas ", arm) })).toEqual({
+      faults: [],
+      seen: [expect.stringMatching(/^with A and ← held only a small part .* cannot tell/u)],
+    });
+  });
+
+  it.each([
+    ["a sign", `<button>🔇</button><button title="Start game">▶</button>`, 1],
+    ["a picture with a name", `<button>?</button><button><svg width="40" height="40"><title>Play</title></svg></button>`, 1],
+    ["one button that starts and stops", `<button>Start / Pause</button>`, 0],
+    ["words behind the rules", `<button>How to play</button><button>Start</button>`, 1],
+    ["the first of all", `<button>Load level 1</button>`, 0],
+  ])("starts a game by %s", async (_what, buttons, at) => {
+    const page = game(WALKS)
+      .replace(/<div id="start-card">.*?<\/div>/u, buttons)
+      .replace(/document\.querySelector\("#go"\)[^\n]*\n/u, `document.querySelectorAll("button")[${at}].onclick = () => { on = true; };\n`);
+    expect((await look({ "index.html": page })).seen).toEqual([
+      expect.stringContaining("the picture changes"),
+    ]);
+  });
+
+  it.each([
+    ["one step for a key press", `if (keys.KeyD && !me.went) { me.went = true; me.x += 40; }`],
+    ["one small step", `if (keys.KeyD && !me.went) { me.went = true; me.x += 8; }`],
+    ["to one of two places", `if (keys.KeyD) me.x = 360; if (keys.KeyA) me.x = 300;`],
+  ])("does not call a game dead whose figure goes %s", async (_what, walks) => {
+    const page = game(`void [keys.KeyW, keys.KeyS, keys.KeyA]; ${walks}`);
+    expect(await look({ "index.html": page })).toEqual({
+      faults: [],
+      seen: [expect.stringContaining("with D and → held only a small part")],
+    });
+  });
+
+  it.each([
+    ["counts down", `<button>Start</button>`, `button.onclick = () => { button.remove(); setTimeout(() => { on = true; }, 3_000); };`],
+    ["loads first", ``, `setTimeout(() => { document.body.insertAdjacentHTML("beforeend", "<button>Start</button>"); document.querySelector("button").onclick = () => { on = true; }; }, 2_000);`],
+    ["asks for a car", `<button>Start</button>`, `button.onclick = () => { button.outerHTML = "<p>Your car</p><button>Red</button>"; document.querySelector("button").onclick = () => { on = true; }; };`],
+    ["asks for a name and a card", `<input><button>Start</button>`, `button.onclick = () => { if (document.querySelector("input").value === "") return; button.outerHTML = "<div style='width:200px;height:60px;cursor:pointer'>Red</div>"; document.querySelector("div").addEventListener("click", () => { on = true; }); };`],
+    ["waits for a key of its own", ``, `addEventListener("keydown", (e) => { if (e.code === "Digit1") on = true; });`],
+  ])("does not call a game dead that %s before it starts", async (_what, buttons, script) => {
+    const page = game(WALKS)
+      .replace(/<div id="start-card">.*?<\/div>/u, buttons)
+      .replace(/document\.querySelector\("#go"\)[^\n]*\n/u, () => `const button = document.querySelector("button"); ${script}\n`);
+    expect((await look({ "index.html": page })).seen).toEqual([
+      expect.stringContaining("the picture changes in a way"),
+    ]);
+  });
+
+  it("sees a jump that has landed again after a second", async () => {
+    const jumps = `void [keys.KeyA, keys.KeyS, keys.KeyD]; if (keys.KeyW && me.up === undefined) me.up = 40;
+      if (me.up > 0) { me.up -= 1; me.y = 300 - 90 * Math.sin(Math.PI * me.up / 40); }`;
+    expect((await look({ "index.html": game(jumps) })).seen).toEqual([
+      expect.stringContaining("with W and ↑ held"),
+    ]);
   });
 
   it("finds a figure that no key moves, though the cars drive", async () => {

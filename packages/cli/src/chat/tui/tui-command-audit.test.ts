@@ -32,7 +32,7 @@ function spyHandlers(): TuiSubmitHandlers & { calls: Record<string, unknown[]> }
     indicator: mk("indicator") as (n?: string) => void, keys: mk("keys"),
     workflowMode: mk("workflowMode") as (m?: "auto" | "direct" | "organism" | "society" | "elastic") => void,
     societyMode: mk("societyMode") as (m: "toggle" | "on" | "off" | "auto" | "elastic") => void,
-    talk: mk("talk") as (t?: string) => void, processes: mk("processes"), memory: mk("memory"),
+    talk: mk("talk") as (t?: string) => void, team: mk("team") as (job?: string) => void, processes: mk("processes"), memory: mk("memory"),
     memorySearch: mk("memorySearch") as (q?: string) => void,
     remember: mk("remember") as (f: string) => void, forget: mk("forget") as (q?: string) => void,
     correction: mk("correction") as (c: "/correct" | "/learn", p?: string) => void, skills: mk("skills"),

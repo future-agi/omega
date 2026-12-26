@@ -128,6 +128,8 @@ const MEMORY_LOOKUP_ONLY_TOOLS: ReadonlySet<string> = new Set(["recall", "memory
 const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([...MEMORY_LOOKUP_ONLY_TOOLS, "grep", "find_files", "file_list", "file_read", "glob"]);
 
 function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
+  // A request to forget something has the words of it: a note of it would give them to the next chat.
+  if ((input.toolsUsed ?? []).includes("forget")) return false;
   const hasWorkTools = (input.toolsUsed ?? []).some((name) => !MEMORY_LOOKUP_ONLY_TOOLS.has(name));
   const hasFiles = (input.filesChanged?.length ?? 0) > 0;
   const hasLessons = (input.lessons?.length ?? 0) > 0;

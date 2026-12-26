@@ -162,7 +162,7 @@ class GitHubAppProviderImpl implements GitHubAppProvider {
   constructor(options: GitHubAppProviderOptions) {
     this.credentials = options.credentials;
     this.connected = options.connectedRepos ?? [];
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = sameHostFetch(options.fetch ?? fetch, { keyInBody: true });
     this.now = options.now ?? (() => Date.now());
     this.apiBaseUrl = (options.apiBaseUrl ?? "https://api.github.com").replace(/\/+$/, "");
     this.appJwtTtlSeconds = Math.min(options.appJwtTtlSeconds ?? 540, 600);
@@ -342,7 +342,7 @@ export function createGitHubPullRequestPort(
   provider: GitHubAppProvider,
   options: GitHubPullRequestPortOptions = {}
 ): GitHubPullRequestPort {
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetch ?? fetch, { keyInBody: true });
   const apiBaseUrl = (options.apiBaseUrl ?? "https://api.github.com").replace(/\/+$/, "");
   return {
     openDraftPullRequest: async (input: OpenDraftPullRequestInput): Promise<OpenPullRequestResult> => {
@@ -443,3 +443,4 @@ export function parseGitHubRemote(remoteUrl: string): GitHubRepoTarget | undefin
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { isPathSegment, pathSegment } from "../../path-segment.js";
+import { sameHostFetch } from "../../same-host-fetch.js";

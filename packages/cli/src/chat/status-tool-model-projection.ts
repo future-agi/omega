@@ -67,13 +67,12 @@ export function toolingStatusModelProjection(value: JsonValue): JsonValue {
 export function organismStatusModelProjection(value: JsonValue): JsonValue {
   const { source, projected } = common(value);
   if (source.model !== undefined) projected.model = source.model;
+  if (source.agents !== undefined) projected.agents = source.agents;
   if (source.organism !== undefined) projected.organism = source.organism;
   projected.route = pick(source.route, [
     "mode",
     "override",
-    "societyModeOn",
-    "societyAutoMode",
-    "societyElasticMode",
+    "teams",
     "preferredOrganismTaskTreeRoute",
     "recommended",
   ]);

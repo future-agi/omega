@@ -25,7 +25,7 @@ import { appendRefusal, previousContentEvidence, readBeforeWrite, replacedFields
 import { forgetFileContent, hasSeenFile, rememberFileContent, unseenChangeFields } from "./file-last-seen.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
-import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
+import { planTerminalExecCommand, terminalExecArgumentsNeedShell, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js"; import { type CannotRun, lookBeforeAsking } from "./call-cannot-run.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
@@ -471,6 +471,12 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
   const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
+  /** Why terminal_exec does not run a line with these arguments. It is said before anybody is asked, and again when the tool runs. */
+  const refusedLine = (input: JsonObject): CannotRun | undefined => {
+    if (terminalExecShellLines === "shell" || !terminalExecArgumentsNeedShell(input)) return undefined;
+    const plan = planTerminalExecCommand(requiredString(input, "command"), optionalStringArray(input, "args") ?? []);
+    return plan.kind === "shell" ? { error: terminalExecShellLineRefusal(plan.line, plan.construct) } : undefined;
+  };
   const readToolName = options.fileReadToolName ?? "file_read";
   const maxBinaryWriteBytes = resolveBinaryWriteMaxBytes(options.maxBinaryWriteBytes);
   const localPdfConnector = pdfConnector({ maxSourceBytes: EXTRACT_PDF_MAX_BYTES });
@@ -1349,10 +1355,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       }),
       async execute(input, context) {
         const requested = requiredString(input, "command");
+        const refusal = refusedLine(input);
+        if (refusal !== undefined) throw new Error(refusal.error);
         const plan = planTerminalExecCommand(requested, optionalStringArray(input, "args") ?? []);
-        if (plan.kind === "shell" && terminalExecShellLines !== "shell") {
-          throw new Error(terminalExecShellLineRefusal(plan.line, plan.construct));
-        }
         // F7: never hand a whole command line to spawn as ONE argv entry — under seatbelt that is
         // `sandbox-exec: execvp() of 'npm test' failed`. Split words run directly; a shell line runs
         // the way the `shell` tool runs it.
@@ -1424,6 +1429,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       }
     })
   ];
+
+  for (const { name, execute } of tools) if (name === "terminal_exec") lookBeforeAsking(execute, refusedLine);
 
   const enabledTools = options.enableViewImage === true
     ? tools

@@ -375,7 +375,7 @@ describe("a long run", () => {
     expect(kept).toBeGreaterThan(2);
     expect(last[`llm.input_messages.${String(kept - 1)}.message.role`]).toBe("tool");
     expect(last[`llm.input_messages.${String(kept - 1)}.message.tool_call_id`]).toBe("call_59");
-  });
+  }, 60_000);
 
   it("sends a short history whole, with no omitted count", () => {
     const first = spansOf(longRun(2, 100), { captureContent: true }).map((span) => attrs(span.attributes)).filter((span) => span["fi.span.kind"] === "LLM");

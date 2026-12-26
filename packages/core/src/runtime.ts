@@ -3322,7 +3322,7 @@ export class OmegaRuntime {
     }> => {
       // Both callers supply every field; defaults must never consult Object.prototype.
       const activeAdversarialVerify = ownField(policy, "activeAdversarialVerify");
-      const adversarialVerifyGoal = ownField(policy, "goal")!;
+      const asked = askedOfRun(ownField(policy, "goal")!, ownField(policy, "messages")!);
       const turn = ownField(policy, "turn")!;
       const finalizationOnly = ownField(policy, "finalizationOnly")!;
       const messages = ownField(policy, "messages")!;
@@ -3362,7 +3362,7 @@ export class OmegaRuntime {
         const evidence = adversarialVerificationEvidence(messages, toolResults.map(modelBoundResult));
         const approvalRejections = toolResults.filter(toolApprovalWasRejected)
           .map((result) => ({ toolName: result.name, toolCallId: result.id }));
-        const noteOnRefusals = refusalNote(toolResults);
+        const noteOnRefusals = refusalNote(toolResults, false, "at the end");
         const completionClaimIssue = executedCompletionClaimIssue(
           response.content,
           executedCompletionToolEvidence
@@ -3383,7 +3383,7 @@ export class OmegaRuntime {
               refutation: completionClaimIssue.reason
             }
           : await activeAdversarialVerify.verifier.verify({
-              task: adversarialVerifyGoal,
+              ...asked,
               claimedSolution,
               ...(evidence !== undefined ? { evidence } : {}),
               ...(approvalRejections.length > 0 ? { approvalRejections } : {}),
@@ -7605,7 +7605,7 @@ export class OmegaRuntime {
               }
             : this.tools.validateExecution(
                 call.name,
-                { ...call.arguments, callId: call.id },
+                inputOfCall(call.arguments, call.id),
               );
           if (preflightFailure !== undefined) {
             const failure = fileWriteChunkGuidance !== "" && !preflightFailure.error?.includes("split the content into smaller file_write calls")
@@ -8682,7 +8682,7 @@ export class OmegaRuntime {
             // then runs the body once, with that attempt's error capture, and does not retry.
             const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => runtimeToolRateLimited(this, toolDefinition, runSignal, (limited) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
-                { ...runArguments, callId: call.id },
+                inputOfCall(runArguments, call.id),
                 toolContext,
                 {
                   mediaAdmission: toolMediaAdmission,
@@ -8858,7 +8858,7 @@ export class OmegaRuntime {
               // The sandbox command gate and the verification observer cover the whole call, as they do when the registry retries.
               return toolOneKeyAttempts.run(() => withSandboxCommandApprovalGate(sandboxCommandAsk, () => observeVerificationExecution(runCall, async () => {
                 // The registry's own order: an input it refuses (or an unknown tool) is returned once, before any attempt.
-                const invalid = this.tools.validateExecution(call.name, { ...snapshot, callId: call.id });
+                const invalid = this.tools.validateExecution(call.name, inputOfCall(snapshot, call.id));
                 if (invalid !== undefined) return invalid;
                 const tool = this.tools.get(call.name)!;
                 return executeWithToolRetry(toolRetry, tool, { id: call.id, name: call.name, arguments: structuredClone(snapshot) }, toolContext.signal,
@@ -9316,14 +9316,14 @@ export class OmegaRuntime {
             }
           }
         }
-        messages.push(...approvalFollowUps); if (pendingToolResultMessages !== undefined) {
+        messages.push(...approvalFollowUps); noteSaidMeanwhile(messages, [...approvalFollowUps, ...(pendingToolResultMessages ?? []).filter(isMarkedAsSaid)]); if (pendingToolResultMessages !== undefined) {
           messages.push(...pendingToolResultMessages);
         }
         if (steerHandle.hasPending()) {
           // A steer queued while this turn's tools ran reaches the model at its next read: step is the 1-based number of that call.
           const afterTool = outcomes.map((outcome) => outcome.toolResult?.name).filter((name): name is string => name !== undefined).at(-1);
           const folded = steerHandle.deliver(turn + 2, afterTool);
-          for (const content of folded.messages) messages.push({ role: "user", content });
+          const notes = folded.messages.map((content): Message => ({ role: "user", content })); messages.push(...notes); noteSaidMeanwhile(messages, notes);
           for (const steer of folded.steers) {
             await this.trace.record(traceEvent(traceId, runId, "run.steer.delivered", {
               runId, step: turn + 2, afterTool: afterTool ?? null, from: steer.from ?? null
@@ -9812,7 +9812,7 @@ export class OmegaRuntime {
           const progressed = curProgressKey.length > 0 && curProgressKey !== curLastProgressKey;
           const observed = this.curiosity.observeTurn({
             turn,
-            toolSignature: curToolSig,
+            toolSignature: briefStep(curToolSig, (responseToolCalls(response, capturedResponseHandoffs) ?? []).filter((c) => !idsNotRun.has(c.id)), stableToolArgKey),
             progressed,
             repeated,
             toolCount: agent.tools?.length ?? 0
@@ -9929,8 +9929,8 @@ export class OmegaRuntime {
             const call = (responseToolCalls(response, capturedResponseHandoffs) ?? []).find((c) => c.id === outcome.message.toolCallId);
             this.toolSkill.observeToolOutcome({
               toolName: outcome.toolResult.name,
-              ok: outcome.toolResult.ok,
-              argsKey: call !== undefined ? stableToolArgKey(call.arguments) : "",
+              ok: outcome.toolResult.ok && !saysItFailed(outcome.toolResult.content),
+              argsKey: call !== undefined ? briefArguments(stableToolArgKey(call.arguments), call.arguments) : "",
               turn
             });
           }
@@ -10947,6 +10947,8 @@ export class OmegaRuntime {
     if (approvalReason === undefined) {
       return { approved: true, reason: "Approval not required." };
     }
+    const refused = refusedByArguments(tool, call.arguments);
+    if (refused !== undefined) return refused;
     // A JavaScript host can return a non-string (null, false) from approvalRequired. Only undefined means
     // "not required", so anything else that is not a string refuses the call with a reason the host can act on.
     const returned: unknown = approvalReason;
@@ -11914,12 +11916,6 @@ function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObje
   return undefined;
 }
 
-const CALL_ERROR = "call-error";
-function isCallError(decision: ToolApprovalDecision): boolean {
-  const metadata = declaredField(decision, "metadata");
-  return metadata != null && declaredField(metadata, "posture") === CALL_ERROR;
-}
-
 /**
  * The result of a call that the host found unable to work before it asked anybody (`posture: "call-error"`), as the tool would
  * have ended it: with the value that it returns, which holds the error, or with the error that it throws.
@@ -12332,7 +12328,7 @@ async function traceMemoryScopeRefusal(trace: TraceSink, traceId: string, runId:
 }
 
 // Reads that never take a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
-import { declaredField, restrictingField } from "./declared-field.js";
+import { CALL_ERROR, isCallError, refusedByArguments } from "./call-cannot-run.js"; import { declaredField, restrictingField } from "./declared-field.js";
 import { HANDOFF_ROUTE_DISABLED_KEY, handoffRoutePolicy } from "./handoff-route-policy.js";
 import type { ToolApprovalPolicy } from "./types.js";
 /** A tool's annotations as the tool or its class declares them, never `Object.prototype`'s; by rule R (lead ruling 192, below). */
@@ -13431,7 +13427,7 @@ async function recordConversationFactScreen(trace: TraceSink, traceId: string, r
   }));
 }
 
-import { RUN_INPUT_CONTINUATIONS, conversationGoal, conversationSummary, conversationTurnMarks, conversationTurnText, isConversationTurn, marksOfTurn, noteGuardedWindow, rememberConversationUserTurns, requestTurns, rewriteRecordedTurns, textAfterRecalledMemoryBlock, withoutRecalledMemoryBlock } from "./conversation-request.js";
+import { RUN_INPUT_CONTINUATIONS, askedOfRun, isMarkedAsSaid, noteSaidMeanwhile, conversationGoal, conversationSummary, conversationTurnMarks, conversationTurnText, isConversationTurn, marksOfTurn, noteGuardedWindow, rememberConversationUserTurns, requestTurns, rewriteRecordedTurns, textAfterRecalledMemoryBlock, withoutRecalledMemoryBlock } from "./conversation-request.js";
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
@@ -14396,7 +14392,7 @@ function sendBackOf(verdict: AdversarialVerifyResult): string | undefined {
   return typeof own === "string" && own.length > 0 ? own : undefined;
 }
 import { jsonDiffers, jsonToolResult } from "./tool-result-json.js";
-import { untypedInputError } from "./run-call-problems.js";
+import { untypedInputError } from "./run-call-problems.js"; import { briefArguments, briefStep } from "./brief-step.js";
 
 /**
  * Key under which Omega's own chat puts a look at the work on one of its middleware: the chat opens a page it made before it
@@ -14413,3 +14409,10 @@ function beforeEndOf(middleware: readonly RuntimeMiddleware[], context: RuntimeM
   }
   return undefined;
 }
+
+/** A tool can end without throwing and still say in its result that it did not work. */
+function saysItFailed(content: unknown): boolean {
+  return typeof content === "object" && content !== null && !Array.isArray(content) && ownField(content, "ok") === false;
+}
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { inputOfCall } from "./given-call-id.js";

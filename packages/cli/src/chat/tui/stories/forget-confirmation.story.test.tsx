@@ -5,6 +5,7 @@
  * Drives ChatApp through the public forgetUserFact hook (no surface edits).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NOTHING_ERASED } from "../../memory-operator.js";
 import { ChatApp } from "../App.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "../mock-controller.js";
@@ -64,5 +65,19 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     expect(lines[alpha]).toContain(`proof ${"a".repeat(12)}…`);
     expect(lines[bravo]).not.toContain("proof");
     expect(lines[charlie]).not.toContain("proof");
+  });
+
+  it("says that nothing was forgotten, not that memory could not be read, when no erase went through", async () => {
+    const controller = {
+      ...createMockTuiController({ schedule: (fn) => { fn(); } }),
+      forgetUserFact: () => Promise.reject(new Error(NOTHING_ERASED))
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget fact");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("◇  nothing was forgotten"));
+    expect(lastFrame() ?? "").not.toContain("could not read memory");
   });
 });

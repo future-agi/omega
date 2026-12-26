@@ -135,7 +135,7 @@ export async function requestEmailCode(
   email: string,
   fetchImpl: FetchLike
 ): Promise<void> {
-  const response = await fetchImpl(`${normalizeServerUrl(serverUrl)}/auth/start`, {
+  const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/start`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email })
@@ -152,7 +152,7 @@ export async function verifyEmailCode(
   code: string,
   fetchImpl: FetchLike
 ): Promise<SignInResult> {
-  const response = await fetchImpl(`${normalizeServerUrl(serverUrl)}/auth/email/verify`, {
+  const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/email/verify`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, code })
@@ -170,7 +170,7 @@ export async function signInWithPassword(
   password: string,
   fetchImpl: FetchLike
 ): Promise<SignInResult> {
-  const response = await fetchImpl(`${normalizeServerUrl(serverUrl)}/auth/login`, {
+  const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, password })
@@ -193,7 +193,7 @@ export async function fetchAttachment(
   token: RedactedSecret,
   fetchImpl: FetchLike
 ): Promise<Attachment> {
-  const response = await fetchImpl(`${normalizeServerUrl(serverUrl)}/auth/cli/session`, {
+  const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/cli/session`, {
     method: "GET",
     headers: authorizedHeaders(token)
   });
@@ -246,3 +246,12 @@ async function failureMessage(response: Response, fallback: string): Promise<str
   }
   return `${fallback} (HTTP ${response.status})`;
 }
+
+/**
+ * The fetch for every request to a deployment: each carries a password, a code or the session, or brings one back. So a
+ * redirect is followed only on the server's own host, and no other server answers in its place.
+ */
+export function onItsServer(fetchImpl: FetchLike): FetchLike {
+  return sameHostFetch(fetchImpl, { keyInBody: true });
+}
+import { sameHostFetch } from "../same-host-fetch.js";

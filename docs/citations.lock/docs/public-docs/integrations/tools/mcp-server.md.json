@@ -18,16 +18,16 @@
       "packages/core/src/mcp-server-transports.ts:339-341": [{ "text": "function isLoopback(host: string): boolean {", "sha": "88f0dca33d08" }],
       "packages/core/src/mcp-server.ts:184-226": [{ "text": "export function createMcpToolServer(options: McpToolServerOptions): McpToolServer {", "sha": "faf78bd741aa" }],
       "packages/core/src/mcp-server.ts:199-205": [{ "text": "const withheldReason = (tool: ToolDefinition): string | undefined => {", "sha": "ecf011fda766" }],
-      "packages/core/src/mcp-server.ts:249-295": [{ "text": "async function callTool(id: string | number, params: JsonValue | undefined, signal?: AbortSignal, sample?: McpSamplingHandler): Promise<JsonObject> {", "sha": "6549a07478fe" }],
-      "packages/core/src/mcp-server.ts:268-294": [{ "text": "let approval: ToolApprovalDecision | undefined;", "sha": "d043d36eeef6" }],
-      "packages/core/src/mcp-server.ts:289": [{ "text": "const result = jsonToolResult(await registry.execute(tool.name, { ...runArguments, callId }, context, { supportsResultMedia: () => false }));", "sha": "af93589bc8b1" }, { "text": "const result = jsonToolResult(await registry.execute(tool.name, { ...runArguments, callId }, context, { supportsResultMedia: () => false }));", "sha": "af93589bc8b1" }],
+      "packages/core/src/mcp-server.ts:249-295": [{ "text": "async function callTool(id: string | number, params: JsonValue | undefined, signal?: AbortSignal, sample?: McpSamplingHandler): Promise<JsonObject> {", "sha": "a4e5b14703d0" }],
+      "packages/core/src/mcp-server.ts:268-294": [{ "text": "let approval: ToolApprovalDecision | undefined;", "sha": "885b48769fff" }],
+      "packages/core/src/mcp-server.ts:289": [{ "text": "const result = jsonToolResult(await registry.execute(tool.name, inputOfCall(runArguments, callId), context, { supportsResultMedia: () => false }));", "sha": "c626252e061f" }, { "text": "const result = jsonToolResult(await registry.execute(tool.name, inputOfCall(runArguments, callId), context, { supportsResultMedia: () => false }));", "sha": "c626252e061f" }],
       "packages/core/src/mcp-server.ts:297-377": [{ "text": "async function dispatch(id: string | number, method: string, params: JsonValue | undefined, signal?: AbortSignal, sample?: McpSamplingHandler): Promise<JsonObject> {", "sha": "5a17daad3de2" }, { "text": "async function dispatch(id: string | number, method: string, params: JsonValue | undefined, signal?: AbortSignal, sample?: McpSamplingHandler): Promise<JsonObject> {", "sha": "5a17daad3de2" }],
       "packages/core/src/mcp-server.ts:392-400": [{ "text": "try {", "sha": "ed7f8b112ff1" }],
       "packages/core/src/mcp-server.ts:417-439": [{ "text": "/**", "sha": "d918b8061b71" }],
       "packages/core/src/mcp-server.ts:441-459": [{ "text": "/**", "sha": "693caa54be5b" }],
       "packages/core/src/mcp-server.ts:463-490": [{ "text": "function describeTool(tool: ToolDefinition): JsonObject {", "sha": "24550f976000" }],
       "packages/core/src/mcp-server.ts:68-121": [{ "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }, { "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }],
-      "packages/core/src/runtime.ts:11798-11831": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }]
+      "packages/core/src/runtime.ts:11800-11833": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }]
     }
   }
 }

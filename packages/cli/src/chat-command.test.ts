@@ -11633,7 +11633,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
           // count), so a deletion claim can be checked instead of taken on trust.
           removedMessages: expect.any(Number),
           sessionId: expect.any(String),
-          memoryPreserved: true,
+          memoryPreserved: true, memory: { erased: 0, left: 0, savedOnPurpose: 0 }, // what was said is of the chat it was forked from
           workflowCleared: true,
           workflow: expect.objectContaining({
             summary: "task-tree: expected no; called no",

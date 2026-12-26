@@ -20,9 +20,12 @@ import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
 import { parseRunFrame } from "../stream/frames.js";
+import { GraphTasks, ranElsewhere, withLiveGraph } from "./graph-steps.js";
+import { readGraphRun } from "./read-graph.js";
 import { startEntryRun, type RunStartOptions, type RunTarget } from "../threads/run-target.js";
 import { continueWithWords } from "./continue-words.js";
 import { continuedRun, followedRun, runFromView, startingRun, type RunModel } from "./run-model.js";
+import { isRunExecuting } from "./status.js";
 
 /**
  * Why a selected run is not shown: the change stream said it was deleted, the server says a rollback deleted it (its 404
@@ -117,12 +120,19 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         return undefined;
       }
     };
-    // A checkpoint means new outputs: read them, keeping the statuses the stream gave.
+    // A graph that another framework ran is shown with its own steps (read-graph.ts), not with the one step of its record.
+    const showEnded = async (view: StudioRunView): Promise<void> => {
+      const show = (shown: StudioRunView) => { if (!controller.signal.aborted) setModel(runFromView(shown)); };
+      if (ranElsewhere(view)) show((await readGraphRun(connection, view, undefined, (early) => show(early.view))).view); else show(view);
+    };
+    const tasks = new GraphTasks();
+    // A checkpoint, or the end of a step of such a graph, means new outputs: read them, keeping the statuses the stream gave.
     const refreshView = () => {
       clearTimeout(refresh);
       refresh = setTimeout(() => void readView().then((view) => {
-        if (view === undefined || controller.signal.aborted) return;
-        setModel((current) => current === undefined || current.runId !== view.id ? current : { ...current, view });
+        // The record of such a graph that has ended holds one step for all of it: showEnded shows it with the graph's own.
+        if (view === undefined || controller.signal.aborted || (ranElsewhere(view) && !isRunExecuting(view.status))) return;
+        setModel((current) => current === undefined || current.runId !== view.id ? current : { ...current, view: withLiveGraph(view, current.executions ?? [], tasks) });
       }), 50);
     };
     void (async () => {
@@ -133,8 +143,8 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
       // A queued run is followed too: its stream waits until it starts. Followed from the start of its stream, the
       // stream's replay gives its executions again, in order.
       const live = view.status === "running" || view.status === "queued";
-      setModel(live ? followedRun(view) : runFromView(view));
-      if (!live) return;
+      if (!live) { await showEnded(view); return; }
+      setModel(followedRun(withLiveGraph(view, [], tasks)));
       setFollowing(true);
       const stream = connection.api.streamRun(runId, {
         lastEventId: "0",
@@ -142,8 +152,9 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         onFrame: (frame) => {
           setReconnecting(false);
           const event = parseRunFrame(frame);
+          tasks.see(frame);
           setModel((current) => current === undefined ? current : reduceRunEvent(current, event));
-          if (event.kind === "checkpointed") refreshView();
+          if (event.kind === "checkpointed" || (tasks.any && event.kind === "step.finished")) refreshView();
         },
         onReconnect: (_attempt, error) => {
           setReconnecting(true);
@@ -156,7 +167,7 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
         setReconnecting(false);
         readKey.current = latestKey.current;
         const final = await readView();
-        if (final !== undefined && !controller.signal.aborted) setModel(runFromView(final));
+        if (final !== undefined && !controller.signal.aborted) await showEnded(final);
       } catch (error) {
         if (controller.signal.aborted) return;
         // The stream gave up: nothing reconnects it. The gate checks the server; the run is read and followed again.
@@ -219,7 +230,8 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
     if (runId === undefined) return;
     const view = await connection.call((api) => api.cancel(runId));
     // Its answer can come once the page shows another run: it says the cancelled run, never the one shown now.
-    if (shown.current === runId) setModel(runFromView(view));
+    // A graph another framework ran is read whole with its own steps when its stream ends, so its record alone is not shown.
+    if (shown.current === runId && !ranElsewhere(view)) setModel(runFromView(view));
   }), [act, connection, runId]);
 
   // The checkpoint the change stream last named: a view read before a change elsewhere may name an older one.

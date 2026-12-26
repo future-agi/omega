@@ -15,6 +15,7 @@ import {
   CHAT_ORGANISM_FAMILY_TOOL_NAMES,
   isChatBrowserFamilyTool,
   isChatOrganismActionTool,
+  TOOL_SEARCH_TOOL_NAME,
   type ChatToolSurface,
 } from "./tool-surface.js";
 import { isTrivialChatPrompt } from "./trivial-turn.js";
@@ -25,7 +26,6 @@ import { parseChatWorkflowTurnRouteControl } from "./workflow-turn-route.js";
 /** `CHAT_AGENT_ID` (agent-runtime.ts), repeated to keep this wrapper free of the toolkit import graph. */
 export const CHAT_TOOL_SURFACE_AGENT_ID = "omega-chat" as const;
 
-const TOOL_SEARCH_TOOL_NAME = "tool_search";
 const ORGANISM_ENTRY_TOOLS = new Set(["run_task_tree", "dispatch_task_tree", "drive_task_tree", "advance_task_tree"]);
 const CONVERSATIONAL_WITHHELD_CORE_TOOLS = new Set(CHAT_CORE_TOOL_NAMES.filter((name) => name !== TOOL_SEARCH_TOOL_NAME));
 const ALPHA_PARITY_BLOCK_START = "\n\nBefore completing, derive verification cases from the task contract";

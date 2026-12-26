@@ -397,6 +397,8 @@ export interface TuiBrowserLoginTakeover {
 export type TuiApprovalDenyCause = "interrupted" | "timed_out";
 
 export interface TuiApprovalRequest extends K1DisplayCarrier {
+  /** The helper of a team whose run asks: for words on the screen only, no rule and no choice reads it. */
+  readonly askedBy?: WatchedHelper;
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
   /** Display-only count of sensitive spans masked when sanitizing this card for terminal display. */
@@ -708,8 +710,8 @@ export interface ChatTuiController {
   cancelScheduledTask?(id: string): boolean;
   /** The person closes the chat: the running scheduled task is over, not cut off. One that asks or waits its turn is left to the next window. */
   endScheduledRuns?(): void;
-  /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
-  cancelBackgroundTask?(id: string): void;
+  /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). `onlyWhatIsLeft`: the team board says that it stopped, so the chat says only what is left of it. */
+  cancelBackgroundTask?(id: string, onlyWhatIsLeft?: boolean): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
   killProcess?(id: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase V — fire a named event, running any tasks waiting on it (+ downstream chains). */
@@ -882,6 +884,8 @@ export interface TuiEventHandlers {
   onTranscriptLoad?(messages: readonly TuiMessage[]): void;
   /** Canonical SocietyTreeStreamEvent for the incremental board model. */
   onSocietyBoardEvent?(event: SocietyBoardEvent): void;
+  /** What the runs of the helpers themselves report: the steps that really run, and what they ask each other. */
+  onTeamWatch?(event: TeamWatchEvent): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
   /** Canonical society stream event, preserved for board consumers before the legacy tree view is derived. */
@@ -954,3 +958,5 @@ export interface StartAsked {
   readonly unavailable: boolean;
 }
 import type { AccessChoice } from "../ended-access.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { TeamWatchEvent, WatchedHelper } from "../../society/member-watch.js";

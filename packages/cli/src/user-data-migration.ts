@@ -29,7 +29,7 @@ import {
 import { replaceFileSync } from "./replace-file.js";
 import path from "node:path";
 import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/core";
-import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
+import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js"; import { placeElsewhere } from "./chat/other-computer.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js"; import { closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { isInUnusableWorkspace, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
@@ -620,6 +620,12 @@ export async function ensureOmegaUserDataMigrated(
   }
   const warned = newerDataWarning !== undefined ? { newerDataWarning } : {};
 
+  // Nobody has been asked yet, so a project's `.omega` that is a link to another computer is not followed.
+  const workspaceRoot =
+    options.workspaceRoot !== undefined &&
+    placeElsewhere(path.join(options.workspaceRoot, ".omega"), [options.workspaceRoot]) !== undefined
+      ? undefined
+      : options.workspaceRoot;
   const memoryCandidates = new Set<string>();
   if (!homeAlreadyCurrent && homeExists) {
     memoryCandidates.add(path.join(omegaHome, "brain", "memory.json"));
@@ -629,8 +635,8 @@ export async function ensureOmegaUserDataMigrated(
       }
     }
   }
-  if (options.workspaceRoot !== undefined) {
-    const wsOmega = path.join(options.workspaceRoot, ".omega");
+  if (workspaceRoot !== undefined) {
+    const wsOmega = path.join(workspaceRoot, ".omega");
     if (existsSync(wsOmega)) {
       memoryCandidates.add(path.join(wsOmega, "memory.json"));
       memoryCandidates.add(path.join(wsOmega, "chat-memory.json"));
@@ -643,8 +649,8 @@ export async function ensureOmegaUserDataMigrated(
   }
 
   const hasWorkspaceConfig =
-    options.workspaceRoot !== undefined &&
-    isRegularNonSymlinkFile(path.join(options.workspaceRoot, ".omega", "chat.config.json"));
+    workspaceRoot !== undefined &&
+    isRegularNonSymlinkFile(path.join(workspaceRoot, ".omega", "chat.config.json"));
 
   // Fast path: nothing to inspect or migrate.
   if (homeAlreadyCurrent && memoryCandidates.size === 0 && !hasWorkspaceConfig) {

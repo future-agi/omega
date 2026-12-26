@@ -85,7 +85,7 @@ export interface StudioSessionEnvRevisionCandidate {
   /** The complete environment a worker would start with if the revision were committed. */
   readonly effective: NodeJS.ProcessEnv;
   readonly platform?: NodeJS.Platform;
-  /** The revision comes from a session key give or forget: the exact name AGENTCC_API_KEY is admitted. */
+  /** The revision comes from a session key give or forget: the exact names AGENTCC_API_KEY and OMEGA_VERTEX_CREDS are admitted. */
   readonly sessionKeys?: boolean;
 }
 

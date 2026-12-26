@@ -53,11 +53,13 @@ const callerFolder = new AsyncLocalStorage<string | undefined>();
  * the page is written there, so the folder has to be made and kept out of git there too, or it counts as the helper's change.
  */
 export function keepsPagesWithCaller(tool: ToolDefinition): ToolDefinition {
-  return {
-    ...tool,
-    execute: (input, context) =>
-      callerFolder.run(context?.sandbox?.root, () => tool.execute(input, context)),
-  };
+  const execute: ToolDefinition["execute"] = (input, context) =>
+    callerFolder.run(context?.sandbox?.root, () => tool.execute(input, context));
+  // It still runs the tool itself, so what core notes on the tool's own function holds for this one too: which calls cannot
+  // work, whatever anybody answers. Without it the person is asked about them.
+  for (const key of Object.getOwnPropertySymbols(tool.execute))
+    Object.defineProperty(execute, key, Object.getOwnPropertyDescriptor(tool.execute, key)!);
+  return { ...tool, execute };
 }
 
 /**
@@ -71,7 +73,9 @@ export function makeFetchedPageFolder(workspaceRoot: string, page: string): bool
     const root = callerFolder.getStore() ?? workspaceRoot;
     const folder = containedWorkspaceDir(root, path.posix.dirname(page).split("/"));
     if (folder === undefined) return false;
-    const there = lstatSync(path.join(folder, path.posix.basename(page)), { throwIfNoEntry: false });
+    const there = lstatSync(path.join(folder, path.posix.basename(page)), {
+      throwIfNoEntry: false,
+    });
     if (there !== undefined && !there.isFile()) return false;
     try {
       const add = (name: string, text: string): void =>

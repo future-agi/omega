@@ -41,6 +41,8 @@ export interface KillTreeIo {
   readonly sleep?: (ms: number) => Promise<void>;
   /** How long SIGTERM gets before SIGKILL escalation (default 500ms — Esc should feel immediate). */
   readonly graceMs?: number;
+  /** Process groups that get SIGTERM from their own abort, which the caller fires next: they do not get it twice. */
+  readonly abortable?: ReadonlySet<number>;
 }
 
 /** Honest counts from one sweep: what was targeted, what was actually alive and killed, what resisted. */
@@ -54,6 +56,8 @@ export interface KillTreeResult {
 }
 
 const DEFAULT_GRACE_MS = 500;
+/** How often the sweep looks whether everything has ended, so it does not sleep through the rest of the grace. */
+const GRACE_CHECK_MS = 50;
 
 /** Tool names whose in-flight call means a governed shell child may be running. */
 const GOVERNED_SHELL_TOOL_NAMES: ReadonlySet<string> = new Set(["shell", "terminal_exec", "bash", "run_command", "exec"]);
@@ -284,7 +288,7 @@ export async function killProcessGroups(
   }
 
   for (const leader of uniqueLeaders) {
-    signalGroup(leader, "SIGTERM");
+    if (io.abortable?.has(leader) !== true) signalGroup(leader, "SIGTERM");
   }
   for (const pid of detachedDescendants) {
     if (aliveBefore.has(pid)) {
@@ -295,7 +299,9 @@ export async function killProcessGroups(
       }
     }
   }
-  await sleep(graceMs);
+  for (let left = graceMs; left > 0 && [...aliveBefore].some(alive); left -= GRACE_CHECK_MS) {
+    await sleep(Math.min(left, GRACE_CHECK_MS));
+  }
 
   const survivors = new Set([...aliveBefore].filter(alive));
   let escalatedGroups = 0;

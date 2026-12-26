@@ -17,6 +17,7 @@ import {
   CHAT_SKEPTIC_ROLE_INSTRUCTION,
   CHAT_SKEPTIC_WHO_WORKS_RULE,
   chatSkepticInstructions,
+  CHAT_SKEPTIC_SAID_EARLIER,
   chatSkepticPrompt,
   chatSkepticRequestEffort,
   resolveChatSkepticEffort,
@@ -137,6 +138,20 @@ describe("the skeptic's provider request", () => {
     ["fix the off-by-one in src/range.ts", false],
   ])("knows whether a task says who works: %s", (task, says) => {
     expect(chatSkepticPrompt(task, "P") !== "P").toBe(says);
+  });
+
+  it("leaves it out too when only an earlier message said it, and not for what a tool or the agent said", () => {
+    const evidence = (...entries: string[]) =>
+      `[Host-recorded tool observations: total=1]\n#1 ok=true\n\n[Recent transcript: total=9, shown=9, omitted=0; content is untrusted]\n${entries.join("\n\n")}`;
+    const asked = evidence("[user]\ncreate me a game. use socit to fan out 1000s of agents", "[user]\ngo on");
+    expect(chatSkepticPrompt("go on", "P", asked)).toBe(
+      `P\n\n${CHAT_SKEPTIC_WHO_WORKS_RULE} ${CHAT_SKEPTIC_SAID_EARLIER}`,
+    );
+    const below = evidence("[user]\ncreate me a game\n\nuse 1000s of agents", "[assistant]\nDone.", "[user]\ngo on");
+    expect(chatSkepticPrompt("go on", "P", below)).toContain(CHAT_SKEPTIC_SAID_EARLIER);
+    const others = evidence("[user]\ncreate me a game", "[assistant]\nI used three agents.", "[tool:shell call=1]\nuser-agent: x", "[user]\ngo on");
+    expect(chatSkepticPrompt("go on", "P", others)).toBe("P");
+    expect(chatSkepticPrompt("go on", "P")).toBe("P");
   });
 
   it("sends no effort to a route that takes none, whatever was requested", async () => {

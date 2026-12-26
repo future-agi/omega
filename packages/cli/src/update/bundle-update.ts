@@ -204,6 +204,10 @@ export async function performBundleUpdate(input: {
   readonly skipVersion?: string;
   /** Asked right before the swap: false replaces nothing and keeps the verified download for the next run. */
   readonly mayReplace?: () => Promise<boolean>;
+  /** The longest that the whole download may take (an hour when it is not given). */
+  readonly downloadLimitMs?: number;
+  /** How far the download is, for a person who waits. */
+  readonly onDownload?: DownloadProgress;
   readonly env?: NodeJS.ProcessEnv;
   readonly seams?: BundleUpdateSeams;
 }): Promise<BundleUpdateOutcome> {
@@ -249,14 +253,13 @@ export async function performBundleUpdate(input: {
   let bytes: Uint8Array | undefined = await readFile(kept).catch(() => undefined);
   if (bytes === undefined || verifyTarballSha(manifest.sha256, computeSha256(bytes)).kind === "sha-mismatch") {
     try {
-      const response = await fetchImpl(manifest.url, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS * 8) });
-      if (!isAllowedResponseUrl(response.url)) {
-        return { kind: "error", reason: "download refused: redirected to non-https release URL" };
-      }
-      if (!response.ok) {
-        return { kind: "error", reason: `download failed: HTTP ${response.status} for ${manifest.url}` };
-      }
-      bytes = new Uint8Array(await response.arrayBuffer());
+      const limits = { silenceMs: DOWNLOAD_SILENCE_MS, wholeMs: input.downloadLimitMs ?? DOWNLOAD_LIMIT_MS };
+      const loaded = await loadWhole((signal) => fetchImpl(manifest.url, { signal }), limits, (response) => {
+        if (!isAllowedResponseUrl(response.url)) return "download refused: redirected to non-https release URL";
+        return response.ok ? undefined : `download failed: HTTP ${response.status} for ${manifest.url}`;
+      }, input.onDownload);
+      if (typeof loaded === "string") return { kind: "error", reason: loaded };
+      bytes = loaded;
     } catch (error) {
       return { kind: "error", reason: maskCaughtErrorText(error, `download failed: ${(error as Error).message}`) };
     }
@@ -359,5 +362,6 @@ function defaultApplySwap(args: { readonly tarballPath: string; readonly install
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { DOWNLOAD_LIMIT_MS, DOWNLOAD_SILENCE_MS, loadWhole, type DownloadProgress } from "./slow-download.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";
 import { githubChecksumsUrl, githubDownloadBaseUrl, isGitHubReleasesSource, parseGitHubChecksumsManifest } from "./github-release-source.js";

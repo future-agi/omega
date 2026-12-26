@@ -128,6 +128,9 @@ const FORMS = [
   ["git switch 'a`b'", `only the other side has this branch. ${TYPE_IT}`],
   ["git merge rules", "You can type it in a terminal of your own: `git merge rules`"],
   ["git merge 'c;d'", `they can start programs or allow more. ${TYPE_IT}`],
+  ["git clean -fdX", `) alone. ${TYPE_IT}`],
+  ["git clean -fd $PLACE", `leaves the protected files alone in this line. ${TYPE_IT}`],
+  ["git stash clear", `at once, and that is not in the chat yet. ${TYPE_IT}`],
   ...LINES.map((line) => [line, TYPE_IT] as const),
 ] as const;
 it.each([
@@ -170,7 +173,17 @@ it.each([
     "one at a time",
     /^Omega did not run it: git stash runs only .+ Omega can run its commands one after the other\.$/u,
   ],
-  ["git stash pop", "no such stash", /^Omega did not run it: there is no such stash\.$/u],
+  [
+    "env git clean -fd",
+    "one at a time",
+    /^Omega did not run it: with other words around it, git clean could reach protected files\. Omega can run it in a line by itself\.$/u,
+  ],
+  [
+    "git clean -fd && if true; then touch b.txt; fi",
+    "one at a time",
+    /^Omega did not run it: with other words around it, git clean could reach protected files\. Omega can run it in a line by itself\.$/u,
+  ],
+  ["git stash pop stash@{2}", "no such stash", /^Omega did not run it: there is no such stash\.$/u],
   [
     "git merge --abort",
     "nothing to end",

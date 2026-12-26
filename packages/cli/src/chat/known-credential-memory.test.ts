@@ -70,6 +70,8 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
         (!statement.moduleSpecifier.text.endsWith("/known-credential-memory.js") &&
           !statement.moduleSpecifier.text.endsWith("/chat-user-memory.js") &&
           !statement.moduleSpecifier.text.endsWith("/ranked-recall.js") &&
+          !statement.moduleSpecifier.text.endsWith("/own-words-memory.js") &&
+          !statement.moduleSpecifier.text.endsWith("/deleted-chat-memory.js") &&
           !statement.moduleSpecifier.text.endsWith("/chat-memory-policy.js"))) continue;
     const url = new URL(statement.moduleSpecifier.text.replace(/\.js$/, ".ts"), sourceUrl).href;
     const module = await import(/* @vite-ignore */ url) as Record<string, unknown>;

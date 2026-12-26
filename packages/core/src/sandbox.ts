@@ -97,7 +97,7 @@ import {
 import { availableParallelism, tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
-import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openedSpelling, openWorkspaceAt } from "./disk-paths.js"; import { withPlainProgramNames } from "./program-names.js";
+import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openedSpelling, openWorkspaceAt, wayOut } from "./disk-paths.js"; import { withPlainProgramNames } from "./program-names.js";
 import {
   createOmegaWorkerCommandApproval, formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
@@ -713,7 +713,7 @@ export class LocalSandbox implements Sandbox {
   /** The plan of the latest command when the plan is made again for every command. */
   private latestShellPlan: SandboxShellConfinement | undefined;
   private currentTempDirectory: string | undefined; /** The protected paths that are too much to look at before each command. */ private readonly tooMuchToLookAt = new Set<string>(); private readonly knownLinks: KnownLinks = { folders: new Map(), notWatched: new Set(), incomplete: new Map(), unsearched: new Map() };
-  private readonly tempDirectory: SandboxTempDirectory; private readonly gitWork = new GitWorkRunner(() => gitWorkHost(this.root, this.policy, this.antiLeak));
+  private readonly tempDirectory: SandboxTempDirectory; private readonly gitWork = new GitWorkRunner(() => gitWorkHost(this.root, this.policy, this.antiLeak, () => this.describeConfinement()));
   private readonly network: SandboxNetworkConfinement;
   private egressProxy: SandboxEgressProxy | undefined;
 
@@ -951,9 +951,9 @@ export class LocalSandbox implements Sandbox {
   /**
    * Deletes this sandbox's private temp directory. Never throws: a directory it cannot delete is listed
    * in `describeTempDirectory().leftovers`, and the next call tries again, as does process exit. The
-   * sandbox stays usable, and its next command gets a new directory. A command still running loses its
-   * temp directory, so dispose a sandbox after its commands have finished. Without a call, the
-   * directory lasts until the process exits.
+   * sandbox stays usable, and its next command gets a new directory. A command being stopped (its timeout,
+   * an abort) keeps its time to clean up first; one still running loses its temp directory, so dispose a
+   * sandbox after its commands have finished. Without a call, the directory lasts until the process exits.
    */
   async dispose(): Promise<void> {
     await reapLocalSandboxCommandGroups(this); await this.tempDirectory.release();
@@ -1015,7 +1015,7 @@ export class LocalSandbox implements Sandbox {
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this), ...(commandToken === undefined ? {} : { [SANDBOX_COMMAND_TOKEN_ENV]: commandToken }) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
-        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
+        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine), onStop: (pid: number, graceMs: number) => notifySandboxSpawn(command, { stopping: noteLocalSandboxCommandStop(this, pid, command.command, graceMs, command.args) }),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
@@ -1468,7 +1468,7 @@ export class LocalSandbox implements Sandbox {
             protectedTargets,
             protectedPaths: listedPaths(this.root, forbidden),
             protectedNames: [...forbiddenNamesInCommands(protectedNamesOf(this.antiLeak)), ...forbidden],
-            ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
+            ...(protectsGitRepository(this.root, forbidden) ? protectedGitFolder(this.root, this.antiLeak) : {})
           }
         : {})
     }), (reads) => (forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0 ? commandPathRules(this.root, forbidden, this.antiLeak, reads) : {}));
@@ -6357,7 +6357,7 @@ function assertSandboxForbiddenCommandTokens(
 
 interface SpawnOptions {
   /** Kill the command's whole process group when it exits, so nothing it started outlives it (Linux network namespace). */
-  readonly reapGroup?: boolean; /** Told how the child ended (its signal, or null), at `exit`. */ readonly onExit?: (signal: NodeJS.Signals | null) => void; /** How long after SIGTERM (timeout, cancel) the group gets SIGKILL; 1.5 s by default. */ readonly killGraceMs?: number; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists, and the process. */ readonly onSpawn?: (pid: number, child: ChildProcess) => void;
+  readonly reapGroup?: boolean; /** Told how the child ended (its signal, or null), at `exit`. */ readonly onExit?: (signal: NodeJS.Signals | null) => void; /** How long after SIGTERM (timeout, cancel) the group gets SIGKILL; 1.5 s by default. */ readonly killGraceMs?: number; /** Told that group's id and grace just before SIGTERM. */ readonly onStop?: (pid: number, graceMs: number) => void; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists, and the process. */ readonly onSpawn?: (pid: number, child: ChildProcess) => void;
   /** Linux `egress`: gets the parent's end of the channel the command's bridge reads as fd 3, once the child is spawned. */
   readonly channel?: (stream: Duplex) => void;
   readonly command: string;
@@ -6583,25 +6583,25 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       void Promise.all([stdoutObserver.close(), stderrObserver.close()]).then(() => reject(error));
     };
 
+    // SIGTERM once, however many reasons there are to stop (the time limit, then an abort), then SIGKILL after the grace.
+    const stop = (graceMs = options.killGraceMs ?? 1_500): void => {
+      if (forceKillTimer !== undefined) return;
+      if (detached && child.pid !== undefined) options.onStop?.(child.pid, graceMs);
+      terminatingSignal = "SIGTERM";
+      terminateChild(child.pid, detached, "SIGTERM");
+      forceKillTimer = setTimeout(() => {
+        terminatingSignal = "SIGKILL"; terminateChild(child.pid, detached, "SIGKILL");
+      }, graceMs);
+    };
     const timer = options.timeoutMs === 0
       ? undefined
       : setTimeout(() => {
           timedOut = true;
-          terminatingSignal = "SIGTERM";
-          terminateChild(child.pid, detached, "SIGTERM");
-          forceKillTimer = setTimeout(() => {
-            terminatingSignal = "SIGKILL";
-            terminateChild(child.pid, detached, "SIGKILL");
-          }, options.killGraceMs ?? 1_500);
+          stop();
         }, options.timeoutMs);
     const onAbort = () => {
       cancelled = true;
-      terminatingSignal = "SIGTERM";
-      terminateChild(child.pid, detached, "SIGTERM");
-      forceKillTimer = setTimeout(() => {
-        terminatingSignal = "SIGKILL";
-        terminateChild(child.pid, detached, "SIGKILL");
-      }, options.killGraceMs ?? 1_500);
+      stop();
     };
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const cleanup = () => {
@@ -6660,16 +6660,16 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       }
       settled = true;
       cleanup();
-      const output = captured();
+      const output = captured(), isEndedByStop = signal === "SIGKILL" && terminatingSignal === "SIGTERM"; // only the held shell was left
       // Killed by the watchdog: never a success, whatever the wrapper's status.
       const killed = confinementKill === undefined ? undefined : SANDBOX_CONFINEMENT_KILL_MESSAGE[confinementKill];
       const result = {
-        exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? 1,
+        exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? (isEndedByStop ? 143 : 1),
         ...output,
         stderr: cancelled && !output.stderr ? "Command cancelled." : killed !== undefined ? `${output.stderr}${output.stderr === "" || output.stderr.endsWith("\n") ? "" : "\n"}${killed}\n` : output.stderr,
         timedOut,
         timeoutMs: options.timeoutMs,
-        ...(signal !== null ? { signal } : terminatingSignal !== undefined ? { signal: terminatingSignal } : {}),
+        ...(signal !== null && !isEndedByStop ? { signal } : terminatingSignal !== undefined ? { signal: terminatingSignal } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(confinementKill !== undefined ? { confinementKill } : {})
       };
@@ -7553,7 +7553,7 @@ async function fingerprintAntiLeakProtectedPath(
         }
         if (!followsLinks && entry.isSymbolicLink()) throw new Error("a link"); hash.update(entry.name);
         hash.update(":");
-        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths, signal, followsLinks));
+        hash.update((entry.isSymbolicLink() ? stateOfFarLink(childResolved) : undefined) ?? await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths, signal, followsLinks));
         hash.update("|");
       }
     } else if (info.isFile()) {
@@ -7568,6 +7568,12 @@ async function fingerprintAntiLeakProtectedPath(
     }
     throw error;
   }
+}
+
+/** The state of a protected path that is a link to another computer: what stands in the link, because nobody follows it before a yes. */
+function stateOfFarLink(resolved: string): string | undefined {
+  const out = wayOut(resolved);
+  return out === undefined ? undefined : `a link to ${out.place ?? "a place that cannot be read"}`;
 }
 
 const ANTI_LEAK_METADATA_FINGERPRINT_CONCURRENCY = 64;
@@ -7705,6 +7711,11 @@ async function inspectAntiLeakMetadataEntry(
 async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExist: boolean): Promise<string> {
   let current = path.resolve(resolved);
   const missingSuffix: string[] = [];
+  const out = wayOut(current); // a link to another computer is read and not followed
+  if (out !== undefined) {
+    if (out.place === undefined) throw new Error(`Sandbox path has an unresolved symlink component: ${resolved}`);
+    return out.place;
+  }
   while (true) {
     let currentExists = false;
     try {
@@ -7862,7 +7873,7 @@ async function realpathWithNearestExistingAncestor(root: string, resolved: strin
 
 async function realpathIfExists(resolved: string): Promise<string | undefined> {
   try {
-    return await askDisk(resolved, (spelling) => realpath(spelling));
+    return await askDisk(resolved, (spelling) => realpath(spelling), (place) => place);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return undefined;
@@ -8069,15 +8080,15 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import type { ChildProcess } from "node:child_process";
-import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup } from "./sandbox-orphan-reap.js";
+import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, noteLocalSandboxCommandStop, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup, type SandboxCommandStop } from "./sandbox-orphan-reap.js";
 import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
 import { killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
-/** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only; it changes nothing about the command. */
+/** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only: being told changes nothing about the command. */
 const SANDBOX_SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
 /** What a sandbox started for one command. `exited` comes in a second call, as soon as that local process has ended: what is in its group then is what it left. */
-interface SandboxSpawn { readonly pid?: number; readonly containerId?: string; readonly exited?: true }
+interface SandboxSpawn { readonly pid?: number; readonly containerId?: string; readonly exited?: true; /** A local command is being stopped (its time limit, an abort): how long it has, and a way to end it sooner. */ readonly stopping?: SandboxCommandStop }
 /** The observer each own copy of a run command carries (the copy drops symbol fields). */
 const sandboxSpawnObservers = new WeakMap<object, (spawn: SandboxSpawn) => void>();
 function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunCommand): SandboxRunCommand {
@@ -8270,6 +8281,8 @@ function readOnlyPathsNeedCopy(shell: SandboxShellConfinement, confineShell: unk
 }
 
 function realpathOrUndefined(target: string): string | undefined {
+  const out = wayOut(target);
+  if (out !== undefined) return out.place;
   try {
     return realpathSync(target);
   } catch {
@@ -8317,7 +8330,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
 }
 
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
-import { GitWorkRunner } from "./sandbox-git-work.js"; import { withHiddenSignInNote } from "./sandbox-hidden-sign-ins.js"; import { quotedPathPieces, readsGitObjects, WORD_BREAK } from "./shell-line-paths.js";
+import "./own-git.js"; import { GitWorkRunner } from "./sandbox-git-work.js"; import { withHiddenSignInNote } from "./sandbox-hidden-sign-ins.js"; import { quotedPathPieces, readsGitObjects, WORD_BREAK } from "./shell-line-paths.js";
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
 import { createForbiddenNameTest, forbiddenNamesInCommands } from "./forbidden-names.js";
 
@@ -8581,13 +8594,13 @@ async function foldersAbove({ resolved, fingerprint, metadataOnlyPaths, exemptPa
   return above !== fingerprint && await fingerprintAntiLeakProtectedPath(resolved, metadataOnlyPaths, exemptPaths) === inside ? fingerprint : above;
 }
 
-function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Promise<string> {
+async function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Promise<string> {
   if (snapshot.behind !== undefined) return whichFolders(snapshot.resolved);
   if (snapshot.inside !== undefined) return foldersAbove(snapshot, snapshot.inside);
   if (snapshot.since !== undefined) return searchedAfter(snapshot, snapshot.since);
   return snapshot.mountedReadOnly === true
     ? ignoredPathState(snapshot.resolved)
-    : fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
+    : stateOfFarLink(snapshot.resolved) ?? fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
 }
 
 /** Whether a confined command without a mount plan gets no Unix socket: nobody approves it (`unattended`), it runs under `"required"`, or it shares the network of a host where a container runtime listens on an abstract socket. */
@@ -8882,7 +8895,7 @@ const MOST_OUTWARD_LINKS = 100;
 async function linkTarget(root: string, link: string, signal: AbortSignal, unwritable: readonly string[] = [], onGap?: () => void): Promise<string> {
   signal.throwIfAborted();
   const isHeld = (place: string): boolean => unwritable.some((entry) => isPathInsideRoot(entry, place));
-  const target = await realpath(link).catch(() => undefined);
+  const target = await askDisk(link, (each) => realpath(each)).catch(() => undefined); // not to another computer
   if (target !== undefined && isHeld(target)) return HELD_AS_WELL;
   const which = await whichFolders(link);
   if (target === undefined) return which;
@@ -8958,6 +8971,8 @@ function withLinkNotes<T extends { readonly stderr: string }>(result: T, changed
  * before this command or a later one: the kernel refuses every write to it, or {@link changedSince} finds one after the command.
  */
 async function lookAtProtectedPath(resolved: string, metadataOnlyPaths: readonly string[], exemptPaths: readonly string[], look: ProtectedLook | undefined): Promise<Pick<AntiLeakProtectedPathSnapshot, "fingerprint" | "since" | "after">> {
+  const far = stateOfFarLink(resolved);
+  if (far !== undefined) return { fingerprint: far };
   const held = look !== undefined && isUnwritable(resolved, look.unwritable);
   // What a link in a held folder leads to is looked at in {@link heldByKernel}, one after the other: that disk may not answer.
   const inFull = (signal?: AbortSignal): Promise<string> => fingerprintAntiLeakProtectedPath(resolved, metadataOnlyPaths, exemptPaths, signal, !held);
@@ -9199,12 +9214,14 @@ function hidesSignIns(policy: LocalSandboxPolicy, antiLeak: SandboxAntiLeakPolic
     : shell.active && shell.mechanism === "macos-seatbelt";
 }
 
-function gitWorkHost(root: string, policy: LocalSandboxPolicy, antiLeak: SandboxAntiLeakPolicy | undefined): ReturnType<ConstructorParameters<typeof GitWorkRunner>[0]> {
+function gitWorkHost(root: string, policy: LocalSandboxPolicy, antiLeak: SandboxAntiLeakPolicy | undefined, confinement: () => SandboxConfinementReport): ReturnType<ConstructorParameters<typeof GitWorkRunner>[0]> {
   return {
     root,
     policy,
     isProtected: protectsGitRepository(root, ownFieldOf(antiLeak, "forbiddenPaths") ?? []),
     sandbox: (other) => new LocalSandbox(other),
+    isClosed: (folder) => confinement().shell.writeConfinement === "enforced"
+      && ![root, ...(ownField(policy, "extraWritablePaths") ?? [])].some((entry) => typeof entry === "string" && holdsFolder(path.resolve(root, entry), folder)),
     withResult: (error, all) => error instanceof SandboxProtectedPathMutationError && error.commandResult !== undefined
       ? new SandboxProtectedPathMutationError(error.message, error.protectedPath, all(error.commandResult), error.reverted)
       : error
@@ -9215,3 +9232,25 @@ function gitWorkHost(root: string, policy: LocalSandboxPolicy, antiLeak: Sandbox
 function followedLinkRefusal(matched: string, link: string | undefined, instead?: string): string | undefined {
   return link === undefined ? undefined : `Sandbox anti-leak policy forbids command referencing protected path: ${matched}. No word of the command names it: the link ${link} leads there, and the command follows links${instead !== undefined ? `. ${instead}` : ""}`;
 }
+
+/** Whether `folder` is `outer` or lies in it, links followed. */
+function holdsFolder(outer: string, folder: string): boolean {
+  try {
+    const way = path.relative(realpathSync(outer), realpathSync(folder));
+    return way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The repository that a writing `git` command is refused for. Where a person is asked about git commands, that is also the one that a
+ * file `.git` names, and one that the line itself names (`GIT_DIR=`) counts as it.
+ */
+function protectedGitFolder(root: string, antiLeak: SandboxAntiLeakPolicy | undefined): { readonly protectedGitDirectory: string; readonly asksAboutGit?: true } {
+  const usual = path.join(root, ".git");
+  if (!handsOnGitWork(antiLeak)) return { protectedGitDirectory: usual };
+  const store = storeOf(root);
+  return { protectedGitDirectory: store?.isOurs === true ? store.own : usual, asksAboutGit: true };
+}
+import { storeOf } from "./git-store.js"; import { handsOnGitWork } from "./sandbox-git-work.js";

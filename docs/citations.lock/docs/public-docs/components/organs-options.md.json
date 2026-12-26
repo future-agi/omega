@@ -13,7 +13,7 @@
       "packages/agent-harness/src/agent/society.ts:1-9": [{ "text": "// Society mode — one concern: run one task as a SOCIETY whose members all execute through the SAME", "sha": "9991f754e5b1" }],
       "packages/cli/src/chat/interactive-verification.ts:11-20": [{ "text": "* The interactive policy:", "sha": "0b481acd1b81" }],
       "packages/cli/src/chat/interactive-verification.ts:37-41": [{ "text": "export const CHAT_VERIFY_RETRIES_ENV = \"OMEGA_CHAT_VERIFY_RETRIES\";", "sha": "0cd12cdec8ee" }],
-      "packages/cli/src/chat/omega-runtime.ts:404-422": [{ "text": "* composition attestation, so the difference is a stated fact rather than a silent profile swap.", "sha": "c0ba9c9fb40e" }],
+      "packages/cli/src/chat/omega-runtime.ts:402-420": [{ "text": "* composition attestation, so the difference is a stated fact rather than a silent profile swap.", "sha": "c0ba9c9fb40e" }],
       "packages/cli/src/chat/status-organ-catalog.ts:1-11": [{ "text": "export const REQUIRED_OMEGA_STATUS_ORGANS = [", "sha": "d7a816ea0515" }],
       "packages/cli/src/chat/status-organ-catalog.ts:44-46": [{ "text": "export function isStatusOrganToolName(name: string): boolean {", "sha": "260223d734ea" }],
       "packages/core/src/body-cycle.ts:84-160": [{ "text": "*   - `entities`        → survival-pressure assessSurvival", "sha": "1716f80d561f" }],
@@ -77,8 +77,8 @@
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
       "packages/core/src/war-pressure.ts:42-47": [{ "text": "export type PressureRegime =", "sha": "ab662afd9665" }],
-      "packages/core/src/web-search-providers.ts:669": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
-      "packages/core/src/web-search-providers.ts:739-792": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:690": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
+      "packages/core/src/web-search-providers.ts:760-813": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

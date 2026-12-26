@@ -119,12 +119,15 @@ const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
   /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
 
+/** What stands in place of a path such as `~/.ssh/id_rsa`. */
+export const HIDDEN_PATH = "[redacted-local-path]";
+
 /** Non-approval screen redaction: credentials, home paths, URL userinfo, and sensitive local paths. A value that `isStandIn` accepts stays. */
 export function redactVisibleCredentialAndPathText(value: string, isStandIn?: (value: string) => boolean): string {
   return regExpReplace(
     withoutUserinfo(applyRedactionRules(value, REDACTION_RULES, isStandIn), isStandIn),
     SENSITIVE_LOCAL_PATH_REDACT_RE,
-    "[redacted-local-path]",
+    HIDDEN_PATH,
   );
 }
 

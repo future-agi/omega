@@ -41,6 +41,8 @@ it("of a provider's address the user or password, the query and a key in the pat
   expect(of("proxy:swordfish@proxy.example:8080", "OPENAI_PROXY")).toEqual(["swordfish"]);
   for (const filler of [":", ":x", ":x-oauth-basic"])
     expect(of(`https://${KEY}${filler}@models.example/v1`), filler).toContain(KEY);
+  for (const around of [" ", '"', "' ", "\n"])
+    expect(of(`${around}https://${KEY}@models.example/v1${around}`), around).toEqual([KEY]);
   expect(of("https://api.example/v1?access=sword%2Dfish&api-version=2024-10-21")).toEqual([
     "sword%2Dfish",
     "sword-fish",
@@ -89,4 +91,14 @@ it("a header's value is a secret in whatever form the headers stand", () => {
   expect(of('{"X-Key": "swordfish"')).toContain("swordfish");
   for (const short of ["X-Api-Key=abc", '{"X-Api-Key":["abc"]}', "X-Api-Key: abc"])
     expect(of(short), short).toEqual([short]);
+});
+
+it("a long run of blanks or quotes inside a value takes no time", () => {
+  const began = performance.now();
+  for (const sign of ['"', " "]) {
+    const long = sign.repeat(120_000);
+    expect(variableSecrets("OPENAI_BASE_URL", `https://${KEY}@models.example/v1/${long}x`)).toContain(KEY);
+    expect(variableSecrets("ANTHROPIC_CUSTOM_HEADERS", `X-Team: a${long}b`)).toHaveLength(1);
+  }
+  expect(performance.now() - began).toBeLessThan(2_000);
 });

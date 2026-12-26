@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/get-started/why-omega.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/delegate-society-wiring.ts:293-393": [{ "text": "/**", "sha": "a0f59ea9b82c" }],
-      "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:299-403": [{ "text": "/**", "sha": "30dbe5410251" }],
+      "packages/cli/src/chat/subagents.ts:33-51": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/tui/live-controller.ts:1880-1883": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/a2a-client.ts:901": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
       "packages/core/src/delegate-society-tool.ts:597-598": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
@@ -23,7 +23,7 @@
       "packages/core/src/runtime.ts:4025-4038": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "ca2681214647" }],
       "packages/core/src/runtime.ts:4840-4851": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "811f93c2a241" }],
       "packages/core/src/runtime.ts:7316-7347": [{ "text": "const deniedByAgent = deniedToolNames.has(call.name);", "sha": "7252afa47cf9" }],
-      "packages/core/src/runtime.ts:7588-7641": [{ "text": "// ToolRegistry owns schema validation. Run its side-effect-free preflight before approval,", "sha": "820e29c20868" }],
+      "packages/core/src/runtime.ts:7588-7641": [{ "text": "// ToolRegistry owns schema validation. Run its side-effect-free preflight before approval,", "sha": "9b667158d550" }],
       "packages/core/src/runtime.ts:8167-8202": [{ "text": "let approval: ToolApprovalDecision;", "sha": "eac81bfcb0ce" }],
       "packages/core/src/runtime.ts:8354-8395": [{ "text": "// Pre-action authorization (default-OFF). A default-deny lease decided BEFORE the tool runs —", "sha": "4fb0289bf057" }],
       "packages/core/src/runtime.ts:8397-8445": [{ "text": "// P-14 Syscall boundary (DEFAULT-OFF). Authorize the tool's declared capability requirements", "sha": "1a1ad12aab05" }],

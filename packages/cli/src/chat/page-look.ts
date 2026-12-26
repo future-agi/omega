@@ -35,6 +35,8 @@ export interface PageLookOptions {
   /** How long the whole look may take. */
   readonly atMostMs?: number;
   readonly hasBrowser?: () => Promise<boolean>;
+  /** A build wrote this page: what it asks for lies beside it, whatever address it was built for. */
+  readonly isBuilt?: boolean;
 }
 
 export const NO_BROWSER =
@@ -55,8 +57,8 @@ const LOOK_AT_MOST_MS = 45_000;
 const LOAD_AT_MOST_MS = 10_000;
 const WINDOW = { width: 1280, height: 800 };
 const HELD_MS = 1_000;
-/** A figure that only turns on the spot changes a smaller patch of the picture than this, in pixels. */
-const MOVED_PIXELS = 48;
+/** A change of this size is a movement for sure. A smaller one can be an arm or a weapon that only turns. */
+const MOVED_FOR_SURE_PIXELS = 120;
 const DIALOGS_WITHOUT_END = 20;
 /** A larger file is left out: it would fill the memory of the chat. */
 const LARGEST_FILE = 50 * 1024 * 1024;
@@ -192,7 +194,7 @@ async function lookWith(
   const { OmegaPlaywrightBrowserToolsProvider: Browser } = await import(
     "@omega/browser-tools-provider"
   );
-  const served = await serve(root, page);
+  const served = await serve(root, page, options.isBuilt);
   const browser = new Browser({
     headless: true,
     allowedOrigins: [served.origin],
@@ -276,26 +278,55 @@ async function look(
   }
   found.wasSeen = true;
   if (!found.isWhole() || !takesMoves(served.texts())) return;
-  // A menu may take the click on its button, or wait for Enter or the space bar.
-  for (const alsoPress of [[], ["Enter", "Space"]]) {
+  const changes = async (one: Played, other: Played): Promise<Difference[]> => [
+    await difference(judge, one.halfway, other.halfway),
+    await difference(judge, one.picture, other.picture),
+  ];
+  let clicked: string | undefined;
+  const changed = new Set<string>();
+  for (const start of STARTS) {
+    if (start.isPatient === true && changed.size > 0) break;
     const play = (held: readonly string[]): Promise<Played> =>
-      playOnce(tab, open, served, { alsoPress, held }, found);
+      playOnce(tab, open, served, start, held, found);
     const alone = await play([]);
+    if (start.isFirst === true && alone.clicked === clicked) continue;
     const again = await play([]);
-    const itself = await difference(judge, alone.picture, again.picture);
-    if (itself.share > 1) return found.movesByItself();
+    const itself = await changes(alone, again);
+    const most = Math.max(...itself.map(({ share }) => share));
+    if (most > 1) return found.movesByItself();
     for (const [name, held] of MOVES) {
-      const change = await difference(judge, alone.picture, (await play(held)).picture);
-      if (
-        change.share > itself.share * 2 + 0.01 &&
-        Math.max(change.width, change.height) >= MOVED_PIXELS
-      )
+      const more = (await changes(alone, await play(held))).filter(
+        ({ share }) => share > most * 2 + 0.01,
+      );
+      if (more.some(({ width, height }) => Math.max(width, height) >= MOVED_FOR_SURE_PIXELS))
         return found.keyMoves(name);
+      if (more.length > 0) changed.add(name);
     }
-    found.pressed = alone.pressed;
+    if (clicked === undefined) found.pressed = alone.pressed;
+    clicked ??= alone.clicked;
   }
-  found.noKeyMoves = true;
+  if (changed.size === 0) found.noKeyMoves = true;
+  else found.keysChangeLittle([...changed]);
 }
+
+/** A way to start a game. */
+interface Start {
+  readonly alsoPress: readonly string[];
+  /** The first button of all, whatever it says, when none says that it starts. */
+  readonly isFirst?: boolean;
+  /** It loads for a while, asks for more after its first button, or counts down. */
+  readonly isPatient?: boolean;
+}
+/** A menu may take the click on its button, or wait for Enter or the space bar. The later ones are for a game that did nothing. */
+const STARTS: readonly Start[] = [
+  { alsoPress: [] },
+  { alsoPress: ["Enter", "Space"] },
+  { alsoPress: [], isFirst: true },
+  { alsoPress: ["Digit1"], isPatient: true },
+];
+const LOADS_MS = 3_000;
+const COUNTS_DOWN_MS = 5_000;
+const BUTTONS_AFTER_THE_FIRST = 2;
 
 const MOVES: readonly (readonly [name: string, keys: readonly string[]])[] = [
   ["D and →", ["KeyD", "ArrowRight"]],
@@ -304,8 +335,17 @@ const MOVES: readonly (readonly [name: string, keys: readonly string[]])[] = [
   ["S and ↓", ["KeyS", "ArrowDown"]],
 ];
 
+interface Button {
+  readonly x: number;
+  readonly y: number;
+  readonly words: string;
+}
 interface Played {
+  /** While the keys are held: who jumps has often landed again at the end. */
+  readonly halfway: string;
   readonly picture: string;
+  /** Where it was clicked. */
+  readonly clicked: string;
   /** The words on the button that was clicked. */
   readonly pressed: string;
 }
@@ -318,7 +358,8 @@ async function playOnce(
   first: Tab,
   open: (tab: Tab) => Promise<Tab>,
   served: Served,
-  { alsoPress, held }: { readonly alsoPress: readonly string[]; readonly held: readonly string[] },
+  { alsoPress, isFirst = false, isPatient = false }: Start,
+  held: readonly string[],
   found: Findings,
 ): Promise<Played> {
   const tab = await open(await first.context().newPage());
@@ -326,19 +367,39 @@ async function playOnce(
     await found.listen(tab);
     await tab.addInitScript({ content: STILL });
     await load(tab, served);
-    await pass(tab, 300);
-    const button = await tab.evaluate<{ x: number; y: number; words: string } | null>(START_BUTTON);
-    await tab.mouse.click(button?.x ?? WINDOW.width / 2, button?.y ?? WINDOW.height / 2);
-    await pass(tab, 400);
+    await pass(tab, isPatient ? LOADS_MS : 300);
+    const buttonOf = async (which: Which): Promise<Button | null> =>
+      await tab.evaluate<Button | null>(startButton(which));
+    const press = async (button: Button | null): Promise<string> => {
+      const [x, y] = [button?.x ?? WINDOW.width / 2, button?.y ?? WINDOW.height / 2];
+      await tab.mouse.click(x, y);
+      await tab.evaluate(LET_GO_OF_THE_BUTTON);
+      await pass(tab, 400);
+      return `${x},${y}`;
+    };
+    if (isPatient) await tab.evaluate(GIVE_A_NAME);
+    const button =
+      (await buttonOf(isFirst ? "first" : "start")) ?? (isPatient ? await buttonOf("first") : null);
+    const clicked = await press(button);
+    let last = button;
+    for (let more = 0; isPatient && more < BUTTONS_AFTER_THE_FIRST; more += 1) {
+      const next = await buttonOf("any");
+      if (next === null || (next.x === last?.x && next.y === last.y)) break;
+      await press(next);
+      last = next;
+    }
     for (const key of alsoPress) {
       await tab.keyboard.press(key);
       await pass(tab, 200);
     }
+    if (isPatient) await pass(tab, COUNTS_DOWN_MS);
     for (const key of held) await tab.keyboard.down(key);
-    await pass(tab, HELD_MS);
+    await pass(tab, HELD_MS / 2);
+    const halfway = await pictureOf(tab);
+    await pass(tab, HELD_MS / 2);
     const picture = await pictureOf(tab);
     for (const key of held) await tab.keyboard.up(key);
-    return { picture, pressed: button?.words ?? "" };
+    return { halfway, picture, clicked, pressed: button?.words ?? "" };
   } finally {
     await tab.close().catch(() => undefined);
   }
@@ -442,6 +503,13 @@ class Findings {
 
   keyMoves(name: string): void {
     this.said.push(`with ${name} held, the picture changes in a way it does not without`);
+  }
+
+  /** A game that lives may do no more, such as one step to the next lane, so this is no fault. */
+  keysChangeLittle(names: readonly string[]): void {
+    this.said.push(
+      `with ${names.join(", or ")} held only a small part of the picture changes. This look cannot tell whether something moves there or only turns`,
+    );
   }
 
   faults(): string[] {
@@ -554,12 +622,18 @@ interface Served {
 }
 
 /** Gives out files of this folder only, none of them hidden, and only to this computer. */
-export async function serve(root: string, page: string): Promise<Served> {
+export async function serve(root: string, page: string, isBuilt = false): Promise<Served> {
   const missing = new Set<string>();
   const answers = new Set<string>();
   const leftOut = new Set<string>();
   const texts = new Map<string, string>();
   const key = randomBytes(32).toString("hex");
+  /** The file at this address, seen from the folder of the page, without the first `cut` folders of the address. */
+  const beside = (name: string, cut = 0): string | undefined =>
+    fileOf(
+      root,
+      path.posix.join(path.posix.dirname(slashes(page)), name.split("/").slice(cut).join("/")),
+    );
   const server = createServer((request, response) => {
     // Another page or program on this computer may find the port, but gets nothing.
     if (ownField(request.headers, KEY_HEADER) !== key) {
@@ -567,12 +641,13 @@ export async function serve(root: string, page: string): Promise<Served> {
       return;
     }
     const name = nameAsked(ownField(request, "url") ?? "/");
-    // A page that is to lie at the root of its own server asks for "/app.js".
+    // A page that is to lie at the root of its own server asks for "/app.js", and one built for "/game/" for "/game/app.js".
     const file =
       name === undefined
         ? undefined
-        : (fileOf(root, name) ??
-          fileOf(root, path.posix.join(path.posix.dirname(slashes(page)), name)));
+        : isBuilt
+          ? (beside(name) ?? beside(name, 1) ?? beside(name, 2))
+          : (fileOf(root, name) ?? beside(name));
     if (file === undefined) {
       if (name !== undefined && !name.includes("favicon"))
         (TYPES.has(path.extname(name).toLowerCase()) ? missing : answers).add(short(name, 120));
@@ -598,7 +673,10 @@ export async function serve(root: string, page: string): Promise<Served> {
   return {
     origin,
     key,
-    address: `${origin}/${slashes(page).split("/").map(encodeURIComponent).join("/")}`,
+    // A built page may look at its own address, so it gets the one it was built for.
+    address: isBuilt
+      ? `${origin}${builtFor(root, page)}`
+      : `${origin}/${slashes(page).split("/").map(encodeURIComponent).join("/")}`,
     missing,
     answers,
     leftOut,
@@ -608,6 +686,21 @@ export async function serve(root: string, page: string): Promise<Served> {
       server.close();
     },
   };
+}
+
+/** The address a built page expects to lie at: `/`, or `/game/` when it asks for `/game/assets/x.js`. */
+function builtFor(root: string, page: string): string {
+  const text = bodyOf(path.join(root, page))?.toString("utf8") ?? "";
+  for (const [, asked] of text.matchAll(/(?:src|href)=["']\/(?!\/)([^"'?#]+)/gu)) {
+    const folders = asked!.split("/");
+    for (let cut = 0; cut <= 2 && cut < folders.length; cut += 1)
+      if (fileOf(root, path.join(path.dirname(page), ...folders.slice(cut))) !== undefined)
+        return `/${folders
+          .slice(0, cut)
+          .map((folder) => `${folder}/`)
+          .join("")}`;
+  }
+  return "/";
 }
 
 function bodyOf(file: string): Buffer | undefined {
@@ -742,24 +835,46 @@ const PIXELS_OF = `async (data) => {
   return { width, height, data: new Uint32Array(bytes.buffer) };
 }`;
 
-/** The button that starts it, where a click reaches it: one whose words say so. */
-const START_BUTTON = `(() => {
-  const says = /start|play|begin|launch|enter|drive|new game|\\bgo\\b|spiel|\\blos\\b|jouer|commenc|jugar|empezar|iniciar|jogar|gioca|inizia|играть|начать|开始|開始|スタート|시작|खेल|ابدأ/i;
+/**
+ * The button that starts it, where a click reaches it: one whose name says so, then one that says nothing else. The button of
+ * a game that runs already often stops it or belongs to its sound. `isFirst`: the first button of all when none says so.
+ */
+type Which = "start" | "first" | "any";
+const startButton = (which: Which): string => `(() => {
+  const says = /[▶►⏵]|start|play|begin|launch|enter|drive|new game|\\bgo\\b|spiel|\\blos\\b|jouer|commenc|jugar|empezar|iniciar|jogar|gioca|inizia|играть|начать|开始|開始|スタート|시작|खेल|ابدأ/iu;
+  const isOther = /[⏸⏹⏯🔇🔈🔉🔊🔔🔕🎵🎶⚙☰❓❔ℹ✕✖❌🏠↺↻🔄⛶]|^\\W*[?×x]\\W*$|pause|mute|sound|music|setting|option|help|control|credit|save|load|share|full ?screen|exit|quit|close|reset|about/iu;
+  const isNever = /re-?start|pause|how ?-?to|instruction|rules/i;
   const buttons = [...document.querySelectorAll("button, [role=button], input[type=button], input[type=submit], a[href^='#']")];
   const others = [...document.querySelectorAll("[onclick], [id*=start i], [id*=play i], [class*=start i]")];
-  // A button that says it, then another part that does, then the first button of all.
-  for (const [one, any] of [...[...buttons, ...others].map((part) => [part, false]), ...buttons.map((part) => [part, true])]) {
-    const words = (one.innerText || one.value || "").trim();
-    if (!any && !says.test(words) && !says.test(one.id)) continue;
-    if (/re-?start/i.test(words + " " + one.id)) continue;
+  const wordsOf = (one) => (one.innerText || one.value || "").trim();
+  const nameOf = (one) => [wordsOf(one), one.id, one.getAttribute("aria-label"), one.title, one.querySelector("svg title")?.textContent, one.querySelector("img")?.alt].filter(Boolean).join(" ");
+  const isElse = (one) => isOther.test(wordsOf(one)) || isOther.test(nameOf(one));
+  const all = [...buttons, ...others], isRestart = /re-?start/i;
+  const cards = ${which === "any"} ? [...document.body.querySelectorAll("*")].slice(0, 3000).filter((one) => one.onclick !== null || getComputedStyle(one).cursor === "pointer") : [];
+  const wanted = ${which === "first"}
+    ? [...all.filter((one) => says.test(wordsOf(one)) || says.test(one.id)), ...buttons].filter((one) => !isRestart.test(wordsOf(one) + " " + one.id))
+    : [...all.filter((one) => says.test(nameOf(one)) && !isElse(one)), ...buttons.filter((one) => !isElse(one)), ...all.filter((one) => says.test(nameOf(one))), ...cards.filter((one) => !isElse(one))].filter((one) => !isNever.test(nameOf(one)));
+  for (const one of wanted) {
     const box = one.getBoundingClientRect();
     if (box.width < 4 || box.height < 4) continue;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     const top = document.elementFromPoint(x, y);
     if (top === null || !(top === one || one.contains(top))) continue;
-    return { x, y, words: words.slice(0, 60) };
+    return { x, y, words: wordsOf(one).slice(0, 60) };
   }
   return null;
+})()`;
+
+/** Some games ask for a name before they start. */
+const GIVE_A_NAME = `for (const one of document.querySelectorAll("input:not([type]), input[type=text]")) {
+  one.value ||= "Sam";
+  for (const kind of ["input", "change"]) one.dispatchEvent(new Event(kind, { bubbles: true }));
+}`;
+
+/** After a click a button is marked as soon as a key is pressed, and a ring around it is no movement. */
+const LET_GO_OF_THE_BUTTON = `(() => {
+  const one = document.activeElement;
+  if (one !== null && /^(?:A|BUTTON|INPUT|SUMMARY)$/.test(one.tagName)) one.blur();
 })()`;
 
 /** Runs before the page's own scripts: a clock that only moves when it is told to, chance that repeats, a mouse that is held. */

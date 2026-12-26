@@ -16,10 +16,10 @@
       "packages/agent-harness/src/agent/profiles.ts:495-497": [{ "text": "export function societyProfile(overrides: Partial<HarnessProfile> = {}): HarnessProfile {", "sha": "7bfa3d9d47b0" }],
       "packages/agent-harness/src/agent/runtime-composition.ts:22-24": [{ "text": "/** Package-owned composition used by local, managed, and benchmark runtimes. */", "sha": "0ae89db9e8a0" }],
       "packages/agent-harness/src/agent/society.ts:1-9": [{ "text": "// Society mode — one concern: run one task as a SOCIETY whose members all execute through the SAME", "sha": "9991f754e5b1" }],
-      "packages/cli/src/chat/omega-runtime.ts:1172-1185": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "4f7b9579591e" }],
-      "packages/cli/src/chat/omega-runtime.ts:237": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/chat/omega-runtime.ts:311-330": [{ "text": "}", "sha": "57046bf8b13d" }],
-      "packages/cli/src/chat/omega-runtime.ts:486-488": [{ "text": "}", "sha": "406e7d8784ef" }],
+      "packages/cli/src/chat/omega-runtime.ts:1170-1183": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "4f7b9579591e" }],
+      "packages/cli/src/chat/omega-runtime.ts:235": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/chat/omega-runtime.ts:309-328": [{ "text": "}", "sha": "57046bf8b13d" }],
+      "packages/cli/src/chat/omega-runtime.ts:484-486": [{ "text": "}", "sha": "406e7d8784ef" }],
       "packages/core/src/body-cycle.ts:53-73": [{ "text": "/**", "sha": "c661de1151ff" }],
       "packages/core/src/embodiment-profile.ts:416-418": [{ "text": "// --- Wire the organs ------------------------------------------------------", "sha": "3c3fb586ae0c" }],
       "packages/core/src/forge-compile.ts:28-58": [{ "text": "/**", "sha": "74618e181899" }],
@@ -59,14 +59,14 @@
       "packages/core/src/runtime.ts:9471-9477": [{ "text": "// ── Tool-forge: record outcomes + propose on repeated failure (DEFAULT-OFF) ──", "sha": "61d546433ca0" }],
       "packages/core/src/runtime.ts:9573-9595": [{ "text": "if (rotHalted || reliabilityHalted) {", "sha": "8cb8198d3f07" }],
       "packages/core/src/runtime.ts:9627-9795": [{ "text": "// ── Context-manager: per-turn review (DEFAULT-OFF) ──────────────────", "sha": "a6b9568c29bc" }],
-      "packages/core/src/runtime.ts:9797-9938": [{ "text": "// ── Curiosity: observe the turn (DEFAULT-OFF) ───────────────────────", "sha": "4b6724c09115" }],
+      "packages/core/src/runtime.ts:9797-9938": [{ "text": "// ── Curiosity: observe the turn (DEFAULT-OFF) ───────────────────────", "sha": "be0273104a4f" }],
       "packages/core/src/runtime.ts:9850-9856": [{ "text": "const focusText = typeof response.content === \"string\" ? response.content : JSON.stringify(response.content);", "sha": "31bf770670dd" }, { "text": "const focusText = typeof response.content === \"string\" ? response.content : JSON.stringify(response.content);", "sha": "31bf770670dd" }],
       "packages/core/src/spec-grounded-verify.ts:2316-2338": [{ "text": "text = await options.generate([", "sha": "1a27d9e9c6fc" }],
       "packages/core/src/spec-grounded-verify.ts:2916-2948": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "cd5abfa2e7fb" }],
       "packages/core/src/surface-organ-posture.ts:20-45": [{ "text": "// PRECEDENCE, highest first, so an operator's explicit request is never silently overridden:", "sha": "61b27543f7df" }],
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
-      "packages/core/src/web-search-providers.ts:739-792": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:760-813": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

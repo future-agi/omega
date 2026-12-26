@@ -157,6 +157,10 @@ describe("a trace row opened in place", () => {
       .toEqual(expect.stringContaining("Nothing was recorded."));
     expect(wrap(<TraceDetails node={{ ...STEP, error: null, output: { agentId: "a", content: "", learningItems: 0 } }} tree={TREE} actions={{}} />))
       .toEqual(expect.stringContaining("It returned nothing."));
+    // A step without a record, as each step of a Python graph: that nothing was stored does not mean that it returned nothing.
+    const unstored = wrap(<TraceDetails node={{ ...STEP, nodeKind: null, error: null, input: { claim: 7 }, output: null }} tree={TREE} actions={{}} />);
+    expect(unstored).toContain("Nothing was recorded.");
+    expect(unstored).not.toContain("It returned nothing.");
   });
 
   it("a model call: model, tokens, latency, cost with its working, what it was sent and answered, and Try this call when allowed", () => {

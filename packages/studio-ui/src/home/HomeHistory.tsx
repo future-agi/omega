@@ -1,10 +1,10 @@
 // Home reuses the existing per-agent conversation rail, including search and older conversations.
 // ThreadsRail is loaded lazily so Home's initial bundle never carries the rail, filters, or thread rows.
-import { lazy, Suspense, useEffect, useRef, type ReactElement } from "react";
+import { Suspense, useEffect, useRef, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { Navigate } from "../router/useRoute.js";
 import { requestRailOpen } from "../threads/rail-open.js";
 
-const LazyThreadsRail = lazy(() => import("../threads/ThreadsRail.js").then((module) => ({ default: module.ThreadsRail })));
+const LazyThreadsRail = lazyPart("The list of chats", () => import("../threads/ThreadsRail.js").then((module) => module.ThreadsRail));
 
 export function HomeHistory({ entryId, asked = 0, navigate }: {
   readonly entryId: string;

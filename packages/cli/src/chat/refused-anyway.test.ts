@@ -240,48 +240,123 @@ describe("a command that writes outside, where the system holds writes inside th
       },
     });
   };
-  const ONE_TEXT = [
-    "echo x > ../out.txt",
-    "echo x >> ~/.bashrc",
-    "cat a.txt | tee ../t.txt",
-    "touch ../new.txt",
-    "cp a.txt ../copy.txt",
-    "echo x > ../out.txt && cat a.txt",
-    'echo x > "../with a space.txt"',
-  ];
+  /** Lines that write one text file, and the call of the file tool that does the same; `~` is the home folder. */
+  const WITH_FILE_WRITE = [
+    ["echo x > ../out.txt", 'write "~/out.txt" with file_write'],
+    ["echo x >> ~/out.txt", 'add to "~/out.txt" with file_write and mode "append"'],
+    ["echo x > $HOME/out.txt", 'write "~/out.txt" with file_write'],
+    ['echo x > "$HOME/out.txt"', 'write "~/out.txt" with file_write'],
+    [
+      'printf \'x\\n\' > "${HOME}/out.txt" && cat "${HOME}/out.txt"',
+      'write "~/out.txt" with file_write',
+    ],
+    ['echo x >> "$HOME"/out.txt', 'add to "~/out.txt" with file_write and mode "append"'],
+    ["HOME=/nowhere touch $HOME/new.txt", 'write "~/new.txt" with file_write'],
+    ["cat > ~/out.txt <<'EOF'\nit's $HOME\nEOF", 'write "~/out.txt" with file_write'],
+    ['cat <<"EOF" >> "$HOME/out.txt"\nx\nEOF\n', 'add to "~/out.txt" with file_write'],
+    ["cat a.txt | tee ../t.txt", 'write "~/t.txt" with file_write'],
+    ["echo x | tee -a ../t.txt", 'add to "~/t.txt" with file_write and mode "append"'],
+    ["echo x | tee ../t.txt ../u.txt", 'write "~/t.txt" with file_write'],
+    ["echo x | tee in.txt > ../out.txt", 'write "~/out.txt" with file_write'],
+    ["touch ../new.txt ../other.txt", 'write "~/new.txt" with file_write'],
+    ["touch ../new.txt", 'write "~/new.txt" with file_write'],
+    ["cp a.txt ../copy.txt", 'write "~/copy.txt" with file_write'],
+    ["cp a.txt ~", 'write "~/a.txt" with file_write'],
+    ["cp a.txt ../old/", 'write "~/old/a.txt" with file_write'],
+    ["echo x > ../out.txt && cat a.txt", 'write "~/out.txt" with file_write'],
+    // What stands behind `&&` runs only after the write, so nobody has to read it.
+    [
+      'printf x > "$HOME/out.txt" && test "$(cat -- "$HOME/out.txt")" = x',
+      'write "~/out.txt" with file_write',
+    ],
+    [
+      "echo x | tee ~/t.txt && node -e \"$CODE\" 2>&1 | tail -1 && echo 'a && b'",
+      'write "~/t.txt" with file_write',
+    ],
+    ["echo 'a && b' > ../out.txt", 'write "~/out.txt" with file_write'],
+    ['echo x > "../with a space.txt"', 'write "~/with a space.txt" with file_write'],
+  ] as const;
+  const ONE_TEXT = WITH_FILE_WRITE.map(([line]) => line);
   // Without a real fence `rm` is on the list of programs that never run, so the gate has said no before.
   const DELETES = ["rm ../outside.txt", "rm -r ../old"];
   const OTHERS = [
+    // Nobody can say yes to these with the file tool, or it would do something else.
+    "echo x >> ~/.bashrc",
+    "echo x > ../missing/out.txt",
+    "echo x > ../old",
+    "cp -r a.txt ../copy.txt",
+    "cp *.txt ../copy.txt",
+    'mkdir -p "$HOME/a/b"',
     "mkdir ../new",
     "mkdir ../new && cp a.txt ../new/",
     "mkdir -p ~/a/b",
     "mv a.txt ../moved.txt",
-    "mv ../outside.txt in.txt",
+    "mv a.txt keys ../old",
+    "mkdir ../new ../other",
+    "mv ../outside.txt ../moved.txt",
     "ln -s a.txt ../link",
     "rmdir ../old",
     "git config --global user.name x",
   ];
 
+  it.each([...WITH_FILE_WRITE, ...OTHERS.map((line) => [line, undefined] as const)])(
+    "%s: no card, why, and what works",
+    async (line, way) => {
+      held();
+      const { reason, metadata } = await refused("shell", { command: line });
+      expect(reason).toMatch(
+        /^".+" lies outside the folder that is open here \(.+\), and a command cannot write there, so Omega did not ask\. You can type the command in a terminal of your own\.$/u,
+      );
+      const card = formatTuiToolNotRun("shell", reason!)!;
+      expect(whyToolDidNotRun(card)).toBe("outside the open folder");
+      expect(outsideFolderSentence(card)).toBe(reason);
+      expect(metadata).toMatchObject({ posture: "sandbox-policy" });
+      const said = String(metadata?.["reasonForModel"]);
+      // What works stands first.
+      if (way === undefined) expect(said).toMatch(/^Not run: ".+" lies outside the folder/u);
+      else expect(said.startsWith(`Not run: ${way.replace("~", home)}`), said).toBe(true);
+      expect(metadata?.["offersAnotherWay"]).toBe(way === undefined ? undefined : true);
+      expect(metadata?.["isSameEffect"]).toBe(way === undefined ? undefined : true);
+      expect(said).toMatch(
+        / lies outside the folder that is open here .+ the person can type the command in a terminal of their own\.$/u,
+      );
+      expect(said.includes("file_write")).toBe(way !== undefined);
+      expect(said).not.toContain("your own");
+    },
+  );
+
   it.each([
-    ...ONE_TEXT.map((line) => [line, true] as const),
-    ...OTHERS.map((line) => [line, undefined] as const),
-  ])("%s: no card, why, and what works", async (line, way) => {
-    held();
-    const { reason, metadata } = await refused("shell", { command: line });
-    expect(reason).toMatch(
-      /^".+" lies outside the folder that is open here \(.+\), and a command cannot write there, so Omega did not ask\. You can type the command in a terminal of your own\.$/u,
-    );
-    const card = formatTuiToolNotRun("shell", reason!)!;
-    expect(whyToolDidNotRun(card)).toBe("outside the open folder");
-    expect(outsideFolderSentence(card)).toBe(reason);
-    expect(metadata).toMatchObject({ posture: "sandbox-policy" });
-    expect(metadata?.["offersAnotherWay"]).toBe(way);
-    const said = String(metadata?.["reasonForModel"]);
-    expect(said).toMatch(
-      /^Not run: ".+" lies outside the folder that is open here .+ the person can type the command in a terminal of their own\.$/u,
-    );
-    expect(said.includes("file_write")).toBe(way === true);
-    expect(said).not.toContain("your own");
+    ["printf 'x\\n' > note.txt", 'write "~/note.txt" with file_write'],
+    ["echo second >> note.txt", 'add to "~/note.txt" with file_write and mode "append"'],
+    ["cat > old/note.txt <<'EOF'\nx\nEOF", 'write "~/old/note.txt" with file_write'],
+    ["ls", undefined],
+    ["touch outside.txt", undefined],
+    ["echo x > .bashrc", undefined],
+    ["echo x > shop/in.txt", undefined],
+    ["echo x > missing/note.txt", undefined],
+  ])("started in a folder outside, %s: no card, and what works", async (line, way) => {
+    for (const fence of [false, true]) {
+      if (fence) held();
+      const { reason, metadata } = await refused("shell", { command: line, cwd: home });
+      expect(reason).toMatch(/^Sandbox path escapes root: /u);
+      const said = String(metadata?.["reasonForModel"]);
+      expect(metadata?.["offersAnotherWay"]).toBe(way === undefined ? undefined : true);
+      expect(metadata?.["isSameEffect"]).toBe(way === undefined ? undefined : true);
+      if (way === undefined) expect(said).not.toContain("file_write");
+      else expect(said.startsWith(`Not run: ${way.replace("~", home)}`), said).toBe(true);
+    }
+  });
+
+  it("the call of the file tool that it names is asked about", async () => {
+    for (const [line, way] of WITH_FILE_WRITE) {
+      const named = way.replace("~", home).split('"')[1]!;
+      const args = {
+        path: named,
+        content: "x",
+        ...(way.includes("append") ? { mode: "append" } : {}),
+      };
+      expect(await gate("file_write", args), line).toBe("asked");
+    }
   });
 
   it.each(DELETES)("%s: the same", (line) => {
@@ -294,12 +369,38 @@ describe("a command that writes outside, where the system holds writes inside th
   const NOT_SURE = [
     // Something of these lines works after a yes: it is behind the write, before it, or the write is skipped.
     "touch ../new.txt; ls",
+    "npm test | tee ../log.txt",
+    "npm test 2>&1 | tee ../log.txt",
+    "bash script.sh | cat > ../out.txt",
+    "echo x > in.txt | tee ../out.txt",
+    "echo x | tee in.txt ../out.txt",
+    "touch in.txt ../out.txt",
+    "mkdir in ../out",
+    "rm a.txt ../outside.txt",
+    "rm *.txt ../outside.txt",
+    "cat a.txt | tee ../log.txt | wc -l",
+    "echo x | tee ../out.txt | cat > in.txt",
+    "cat a.txt | tee ../out.txt > in.txt",
+    "echo x > ../out.txt | cat",
+    "mv a.txt ../old keys",
+    // It copies the file into the folder before it finds that it cannot take the old one away.
+    "mv ../outside.txt in.txt",
+    "mv ../outside.txt .",
+    // The time of a file that is there can be set where only writing is held.
+    "touch ../outside.txt",
     "touch ../new.txt || ls",
     "cat a.txt && echo x > ../out.txt",
     "ls ../there || mkdir ../there",
     "true || touch ../new.txt",
     "false && touch ../new.txt; ls",
     "echo x > ../out.txt | cat && ls",
+    // The last command runs whatever became of the first one.
+    "echo x > ../out.txt && cat a.txt; ls",
+    "echo x > ../out.txt && cat a.txt || ls",
+    "echo x > ../out.txt && cat a.txt\nls",
+    "echo x > ../out.txt && cat a.txt & ls",
+    "npm test | tee ../out.txt && ls",
+    "$(touch in.txt) && echo x > ../out.txt",
     "test -d ../there || mkdir ../there",
     "rm -rf ../outside.txt",
     "rm -f ../missing.log && echo tests ran",
@@ -323,7 +424,22 @@ describe("a command that writes outside, where the system holds writes inside th
     "touch -r ../outside.txt a.txt",
     "cd .. && touch x.txt",
     "echo '> ../out.txt'",
-    "echo x > $HOME/out.txt",
+    // Not the home folder, or HOME is something else there.
+    "echo x > '$HOME/out.txt'",
+    "echo x > \\$HOME/out.txt",
+    'echo x > "\\$HOME/out.txt"',
+    "echo x > $HOMES/out.txt",
+    "echo x > ${HOME:-..}/out.txt",
+    "echo 'it' > \"it's\" '$HOME/x'",
+    "export HOME=/tmp && touch $HOME/out.txt",
+    "HOME=/tmp; touch $HOME/out.txt",
+    "HOME=/tmp git config --global user.name x",
+    "GIT_CONFIG_GLOBAL=in.txt git config --global user.name x",
+    // The shell runs a part of the text, or something comes behind it.
+    "cat > ../out.txt <<EOF\n$(touch in.txt)\nEOF",
+    "cat > ../out.txt <<'EOF'\nx\nEOF\nls",
+    "cat > ../out.txt <<'EOF'\nx",
+    "echo \" <<'EOF'\" > ../out.txt; ls\nEOF\nls",
     "for f in 1 2; do touch ../$f; done",
     "cp -t .. a.txt",
     "tar czf ../x.tgz a.txt",
@@ -353,38 +469,47 @@ describe("a command that writes outside, where the system holds writes inside th
     expect(outsideWriteRefusal("echo x > up/out.txt", undefined, sandbox)).toBeDefined();
   });
 
-  it("is right about the real system: each of these lines fails there, and leaves everything as it was", {
-    timeout: 60_000,
-  }, async (test) => {
-    const real = new ReadRootSandbox({ primaryRoot: shop });
-    try {
-      if (real.describeConfinement().shell.writeConfinement !== "enforced") return test.skip();
-      for (const line of [...ONE_TEXT, ...DELETES, ...OTHERS]) {
-        expect(outsideWriteRefusal(line, undefined, real), line).toBeDefined();
-        const run = await real.run({ command: "bash", args: ["-c", line], cwd: "." }).then(
-          (result) => result.exitCode,
-          () => "refused",
-        );
-        if (line !== "cat a.txt | tee ../t.txt") expect(run, line).not.toBe(0);
+  it(
+    "is right about the real system: each of these lines fails there, and leaves everything as it was",
+    {
+      timeout: 60_000,
+    },
+    async (test) => {
+      const real = new ReadRootSandbox({ primaryRoot: shop });
+      try {
+        if (real.describeConfinement().shell.writeConfinement !== "enforced") return test.skip();
+        const print = { command: "bash", args: ["-c", 'printf %s "$HOME"'], cwd: "." };
+        expect((await real.run(print)).stdout, "a command has the same home folder").toBe(home);
+        for (const line of [...ONE_TEXT, ...DELETES, ...OTHERS]) {
+          expect(outsideWriteRefusal(line, undefined, real), line).toBeDefined();
+          const run = await real.run({ command: "bash", args: ["-c", line], cwd: "." }).then(
+            (result) => result.exitCode,
+            () => "refused",
+          );
+          if (line !== "cat a.txt | tee ../t.txt") expect(run, line).not.toBe(0);
+        }
+        for (const file of [
+          "out.txt",
+          "a.txt",
+          "old/a.txt",
+          "missing",
+          ".bashrc",
+          "t.txt",
+          "new.txt",
+          "copy.txt",
+          "with a space.txt",
+          "new",
+          "a",
+          "moved.txt",
+          "link",
+          ".gitconfig",
+        ])
+          expect(existsSync(path.join(home, file)), file).toBe(false);
+        expect(readFileSync(path.join(home, "outside.txt"), "utf8")).toBe("one\n");
+        expect(existsSync(path.join(home, "old"))).toBe(true);
+      } finally {
+        await real.dispose();
       }
-      for (const file of [
-        "out.txt",
-        ".bashrc",
-        "t.txt",
-        "new.txt",
-        "copy.txt",
-        "with a space.txt",
-        "new",
-        "a",
-        "moved.txt",
-        "link",
-        ".gitconfig",
-      ])
-        expect(existsSync(path.join(home, file)), file).toBe(false);
-      expect(readFileSync(path.join(home, "outside.txt"), "utf8")).toBe("one\n");
-      expect(existsSync(path.join(home, "old"))).toBe(true);
-    } finally {
-      await real.dispose();
-    }
-  });
+    },
+  );
 });

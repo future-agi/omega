@@ -9,6 +9,7 @@ import {
   type TraceEvent,
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
+import { freeSearchNoticeOnce } from "../chat/free-search-notice.js";
 import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../chat/retry-policy.js";
 import { providerPause, TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
@@ -316,8 +317,11 @@ export async function runChatCommandTurnRuntime(
             input.activity.stop(); layout?.flush();
             writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
             // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
-            const replaced = isInteractiveChatIo(input.io) && input.io.oneShot !== true ? replacedChangeNotice(result.content, "line") : undefined;
+            const person = isInteractiveChatIo(input.io) && input.io.oneShot !== true;
+            const replaced = person ? replacedChangeNotice(result.content, "line") : undefined;
             if (replaced !== undefined) writeOut(input.io, `  ${replaced}\n`);
+            const noSearch = person ? freeSearchNoticeOnce(input.io, result.name, result.content) : undefined;
+            if (noSearch !== undefined) writeOut(input.io, `  ${noSearch}\n`);
             input.activity.set({
               phase: "composing",
               toolCount: toolCalls.length,

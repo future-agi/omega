@@ -3,7 +3,7 @@
 // The chunk is a lazyChunk (app/lazy-chunk.ts): the shell is one sheet in the open modal stack with the loaded drawer,
 // so a modal over it (Schedules) keeps focus and keys while the chunk loads and when it swaps in.
 
-import { lazy, Suspense, type ComponentType, type ReactElement } from "react";
+import { Suspense, type ComponentType, type ReactElement } from "react"; import { lazyPart } from "./lazy-part.js";
 import { DrawerFrame, SheetClose, chunkLine, useDrawerEscape } from "./chunk-frame.js";
 import { importChunk, lazyChunk, type ChunkShellState } from "./lazy-chunk.js";
 import type { DrawerProps, DrawerRegistration } from "./registry.js";
@@ -25,7 +25,7 @@ export function lazyDrawer(input: {
   // A modal drawer (Compare saved points) keeps its Suspense frame: its loaded view takes its own first focus
   // (useModalFocus in CompareDrawer.tsx), so it is not a lazyChunk sheet that defers to a modal over its shell.
   if (modal) {
-    const Loaded = lazy(async () => ({ default: await input.load() }));
+    const Loaded = lazyPart(input.label, input.load, true);
     const ModalFrame = ({ close }: Pick<DrawerProps, "close">): ReactElement =>
       <aside className={`drawer ${input.className}`} role="dialog" aria-modal="true" aria-label={input.label}>
         <header className="drawer-head"><h2 className="panel-title">{input.label}</h2>

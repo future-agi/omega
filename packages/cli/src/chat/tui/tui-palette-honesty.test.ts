@@ -52,7 +52,7 @@ function spyHandlers(): TuiSubmitHandlers & { calls: Record<string, unknown[]> }
     workflowMode: mk("workflowMode") as (m?: "auto" | "direct" | "organism" | "society" | "elastic") => void,
     societyMode: mk("societyMode") as (m: "toggle" | "on" | "off" | "auto" | "elastic") => void,
     talk: mk("talk") as (t?: string) => void,
-    processes: mk("processes"),
+    team: mk("team") as (job?: string) => void, processes: mk("processes"),
     memory: mk("memory"),
     memorySearch: mk("memorySearch") as (q?: string) => void,
     remember: mk("remember") as (f: string) => void,

@@ -41,8 +41,18 @@ const NAMED_BEHIND: ReadonlySet<string> = new Set([
   "regions",
 ]);
 
-/** Of an address its password and user, what its query says, but for the version, and what looks like a key in its path. */
-function addressSecrets(value: string): string[] {
+/** `text` without the signs `before` at its start and `after` at its end. Counted one by one: a long run of them inside costs nothing more. */
+function withoutAround(text: string, before: RegExp, after: RegExp): string {
+  let from = 0;
+  let to = text.length;
+  while (from < to && before.test(text.charAt(from))) from += 1;
+  while (to > from && after.test(text.charAt(to - 1))) to -= 1;
+  return text.slice(from, to);
+}
+
+/** Of an address its password and user, what its query says, but for the version, and what looks like a key in its path. A blank or a quote around it is no part of it. */
+function addressSecrets(written: string): string[] {
+  const value = withoutAround(written, /["'\s]/u, /["'\s]/u);
   const [, authority, path, query] = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)([^?#]*)([^]*)$/iu.exec(
     value,
   )!;
@@ -96,7 +106,7 @@ function headerValues(text: string): string[] {
         ? [line.slice(line.indexOf(":") + 1)]
         : [line, ...line.split(",").map((pair) => pair.slice(pair.indexOf("=") + 1))],
     )
-    .flatMap((value) => [value.trim(), value.replace(/^["'\s]+|["'\s,}]+$/gu, "")])
+    .flatMap((value) => [value.trim(), withoutAround(value, /["'\s]/u, /["'\s,}]/u)])
     .filter((value, at, all) => value !== "" && all.indexOf(value) === at);
 }
 

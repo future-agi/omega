@@ -36,6 +36,8 @@ afterEach(() => {
 
 const PROJECT = { projectId: "shop", sessionId: "s-1", agentId: "omega-chat" };
 type Person = string | undefined;
+/** What a value says. The ids in it are random, and four digits can stand in one by chance. */
+const wordsOf = (value: unknown) => JSON.stringify(value).replace(/mem_[0-9a-f-]{36}/gu, "");
 const scopeOf = (userId: Person) => ({ ...PROJECT, ...(userId !== undefined ? { userId } : {}) });
 /** The memory as the chat of this person has it. */
 const memoryOf = (userId: Person) => withChatUserMemory(new FileMemoryStore(file), userId);
@@ -155,7 +157,7 @@ describe.each(PEOPLE)("/forget of %s", (_who, me, other) => {
     const sorted = (text: string): string[] => text.split("\n").sort();
     expect(sorted(await read(me))).toEqual(sorted(before.me));
     expect(sorted(await read(other))).toEqual(sorted(before.other));
-    if (!before.me.includes("Playbook")) expect(JSON.stringify(restored)).not.toContain("9902");
+    if (!before.me.includes("Playbook")) expect(wordsOf(restored)).not.toContain("9902");
   });
 
   it("is not undone for the playbook when its task cannot be put back", async () => {
@@ -189,7 +191,7 @@ describe.each(PEOPLE)("/forget of %s", (_who, me, other) => {
     const undone = await restoreForgottenRecords(memoryOf(me), snapshots!, scopeOf(me));
     expect(undone.restored).toHaveLength(2);
     expect(undone.failed).toEqual([expect.objectContaining({ content: FORGET_PLAYBOOK_WORDS })]);
-    expect(JSON.stringify(undone)).not.toContain("9902");
+    expect(wordsOf(undone)).not.toContain("9902");
     for (const reader of [me, other, "eve"]) expect(await read(reader)).not.toContain("9902");
   });
 
@@ -209,8 +211,8 @@ describe.each(PEOPLE)("/forget of %s", (_who, me, other) => {
     });
     const undone = await restoreForgottenRecords(memoryOf(me), snapshots!, scopeOf(me));
     expect(undone.failed).toHaveLength(1);
-    expect(JSON.stringify(undone)).not.toContain("9902");
-    expect(JSON.stringify(await new FileMemoryStore(file).list())).not.toContain("9902");
+    expect(wordsOf(undone)).not.toContain("9902");
+    expect(wordsOf(await new FileMemoryStore(file).list())).not.toContain("9902");
   });
 
   it.each(["stays because of an error", "is erased by another window"])(
@@ -235,7 +237,7 @@ describe.each(PEOPLE)("/forget of %s", (_who, me, other) => {
         snapshots!,
         scopeOf(me),
       );
-      if (!mayRead) expect(JSON.stringify([restored, failed])).not.toContain("9902");
+      if (!mayRead) expect(wordsOf([restored, failed])).not.toContain("9902");
       expect((await new FileMemoryStore(file).list()).some(isPlaybook)).toBe(
         what.startsWith("stays"),
       );

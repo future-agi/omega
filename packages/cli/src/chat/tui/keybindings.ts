@@ -51,11 +51,11 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
-      { keys: "⌃O", action: "all steps, also while Omega works (all agents while a team works)" },
+      { keys: "⌃O", action: "all steps, also while Omega works (your helpers when the message has a team)" },
       { keys: "⌃T", action: "transcript pager — full tool output · /copy · /raw" },
       { keys: "⌃X", action: "switch session (resume picker)", rebind: "sessions" },
-      // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.
-      { keys: "⌃A", action: "watch the society — per-member activity (while a society runs)" },
+      // The App's global handler opens the team board, but only on an empty line while helpers work.
+      { keys: "⌃A", action: "see your helpers (on an empty line while they work; /team always)" },
       // W2-18 — the App's global handler steps reasoning effort down/up (routes through /effort).
       { keys: "⌃,", action: "reasoning effort — lower (⌥, also)", rebind: "effort-down" },
       { keys: "⌃.", action: "reasoning effort — deeper (⌥. also)", rebind: "effort-up" }

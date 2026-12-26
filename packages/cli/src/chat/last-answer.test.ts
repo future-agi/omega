@@ -8,10 +8,12 @@ import {
   OmegaRuntime,
   ProviderRegistry,
   RuntimeContextManager,
+  type RuntimeModelResponseHandler,
   type RuntimeToolResultHandler,
   ToolRegistry,
 } from "@omega/core";
 import { describe, expect, it } from "vitest";
+import { createNoProgressWatch, noProgressQuestion, noProgressStop } from "./no-progress.js";
 import { endWithAnAnswer, stoppedInACircle } from "./last-answer.js";
 
 const agent = {
@@ -158,10 +160,106 @@ describe("a run that goes round in a circle", () => {
     ]);
   });
 
-  it("leaves a runtime without a context manager alone", () => {
-    const runtime = new OmegaRuntime({ providers: new ProviderRegistry() });
-    const { run } = runtime;
+  /** A run whose model makes `steps` calls of a tool; `finds` says for which there is a hit. `says` stands beside each call. */
+  async function searching(
+    steps: number,
+    finds: (step: number) => boolean,
+    says = "",
+    toolName = "grep",
+  ) {
+    const requests: ModelRequest[] = [];
+    let step = 0;
+    const model: ModelProvider = {
+      id: "m",
+      supports: ["text", "tool_calling"] as never,
+      async generate(request): Promise<ModelResponse> {
+        requests.push(request);
+        if (request.toolChoice === "none")
+          return { content: "Not found; the old modules are left." };
+        if (step >= steps) return { content: "All done." };
+        step += 1;
+        return {
+          content: says,
+          toolCalls: [{ id: `s-${step}`, name: toolName, arguments: { at: `word ${step}` } }],
+        };
+      },
+    };
+    const tool = defineTool({
+      name: toolName,
+      description: "Searches.",
+      inputSchema: { type: "object", properties: { at: { type: "string" } } },
+      execute: async () =>
+        finds(step) ? { matchCount: 1, matches: `hit ${step}` } : { matchCount: 0 },
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(model),
+      tools: new ToolRegistry().register(tool),
+      maxTurns: 5_000,
+      contextManager: new RuntimeContextManager({
+        // Those of the chat (HARNESS_MONITOR_THRESHOLDS).
+        thresholds: { ...thresholds, stuckRepeatCount: 4, stallTurns: 6, maxFreshStarts: 3 },
+        windowMax: 10_000_000,
+      }),
+    });
     endWithAnAnswer(runtime);
-    expect(runtime.run).toBe(run);
+    const output = await runtime.run({ ...agent, tools: [toolName] }, { input: "find it" });
+    const asked = requests.filter(({ messages }) =>
+      JSON.stringify(messages.at(-1)).includes("steps found nothing. Say in one sentence"),
+    );
+    return {
+      answer: output.content,
+      step,
+      asked: asked.length,
+      stopped: stoppedInACircle(output.id),
+    };
+  }
+
+  it("asks once and then ends a run without a watch of its own whose new steps find nothing", async () => {
+    expect(await searching(400, () => false)).toEqual({
+      answer: "Not found; the old modules are left.",
+      step: 66,
+      asked: 1,
+      stopped: true,
+    });
+  });
+
+  it("lets it go on when its model says what it looks for", async () => {
+    const run = await searching(400, () => false, "It must be in one of the old modules.");
+    expect(run).toEqual({ answer: "All done.", step: 400, asked: 2, stopped: false });
+  });
+
+  it("does not come near a run of a thousand steps that finds something now and then", async () => {
+    const run = await searching(1_000, (step) => step % 30 === 0);
+    expect(run).toEqual({ answer: "All done.", step: 1_000, asked: 0, stopped: false });
+  }, 60_000);
+
+  it("does not end a run of a thousand steps that do their work without a word", async () => {
+    const run = await searching(1_000, () => false, "", "save_row");
+    expect(run).toEqual({ answer: "All done.", step: 1_000, asked: 1, stopped: false });
+  }, 60_000);
+
+  it("lets the words of the model reach the watch of its run, also without a context manager", async () => {
+    const watch = createNoProgressWatch();
+    const search = (word: number): void => {
+      const call = { name: "grep", arguments: { pattern: `w${String(word)}` } };
+      noProgressStop(watch, call, { ok: true, content: { matchCount: 0 } }, 0, "lean-1");
+    };
+    for (let word = 0; word < 50; word += 1) search(word);
+    expect(noProgressQuestion(watch)).toHaveLength(1);
+    const runtime = {
+      run: async (
+        _agent: unknown,
+        _input: unknown,
+        options: { onModelResponse: RuntimeModelResponseHandler },
+      ) => {
+        const said = { content: "It must be in one of the old modules." };
+        await options.onModelResponse(said as never, { runId: "lean-1" } as never);
+        return { id: "lean-1" };
+      },
+    } as never as OmegaRuntime;
+    endWithAnAnswer(runtime);
+    await runtime.run(agent, { input: "find it" });
+    for (let word = 50; word < 200; word += 1) search(word);
+    expect(watch.stopped()).toBe(false);
   });
 });

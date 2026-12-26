@@ -199,8 +199,8 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
 (`packages/core/src/runtime.ts:9765`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12007-12009`);
-`namespace` on shared blocks (`packages/core/src/contexts.ts:713`) and the block binding rules
-(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:206`).
+`namespace` on shared blocks (`packages/core/src/contexts.ts:724`) and the block binding rules
+(`packages/core/src/contexts.ts:726-733`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
 </details>
 
@@ -291,7 +291,7 @@ agents' memories apart, give them different ids.
 <details><summary>Source</summary>
 
 - `packages/memory/src/stores/memory.ts:12199-12207`
-- `packages/core/src/contexts.ts:713`
+- `packages/core/src/contexts.ts:724`
 
 </details>
 

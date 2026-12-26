@@ -242,8 +242,8 @@ function keyText(value: unknown): string | undefined {
 }
 
 function callKey(name: string, input: JsonObject): string {
-  const { callId: _callId, ...args } = input ?? {};
-  return `${name}:${keyText(args) ?? "null"}`;
+  // The model's own arguments, without the id of the call: a `callId` among them belongs to the tool.
+  return `${name}:${keyText(input ?? {}) ?? "null"}`;
 }
 
 // The reader below follows core's `annotationRead` and `harnessApprover` in governance.ts: the tool's own property, or one
@@ -376,7 +376,7 @@ export function createWriteGuard(): WriteGuard {
       return out;
     }
     for (const [key, value] of Object.entries(record)) {
-      if (key === "callId") continue;
+      // A `callId` counts too: these are the model's arguments, without the id of the call.
       if (typeof value === "string" || typeof value === "number" || Array.isArray(value)) {
         add(value);
       }

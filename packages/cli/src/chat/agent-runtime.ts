@@ -6,7 +6,6 @@ import type { Worker } from "node:worker_threads";
 import { startInlineWorker } from "@omega/studio";
 import {
   createCoreAgentToolkit,
-  createWideResearchTool,
   defineTool,
   hardenIntrinsicsSource, modelContextWindow, type JsonValue,
   type MemoryPolicy,
@@ -58,6 +57,7 @@ export {
   type ChatDelegateSocietyWiring,
   type DelegateSocietyMemberBinding,
 } from "./delegate-society-wiring.js";
+import { createWatchedWideResearchTool } from "./watched-wide-research.js";
 
 export interface ChatToolsOptions {
   /** Exact release mode may explicitly disable the normal terminal/shell command deadline. */
@@ -160,7 +160,7 @@ export function chatTools(
     // plan_task_tree and delegate_to_society precedent), with bounds single-sourced from the core
     // fan-out contract. Esc reaches the fan-out through the calling run's own signal, which the core
     // runtime now hands every tool on its execution context — no construction-time signal needed.
-    createWideResearchTool({ provider: orchestrationProvider }),
+    createWatchedWideResearchTool(orchestrationProvider, options.delegateSociety),
     createCooperativeDelegateSocietyTool({
       provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),

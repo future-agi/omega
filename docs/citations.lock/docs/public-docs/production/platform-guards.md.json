@@ -39,8 +39,8 @@
       "packages/core/src/secret-redaction.ts:114-181": [{ "text": "", "sha": "c5855e381a21" }],
       "packages/core/src/secret-redaction.ts:18-35": [{ "text": "*/", "sha": "a0d1e7e7143b" }],
       "packages/core/src/secret-redaction.ts:200-211": [{ "text": "", "sha": "562448fd92bb" }],
-      "packages/core/src/secret-redaction.ts:213-249": [{ "text": "", "sha": "c88163c18722" }],
-      "packages/core/src/secret-redaction.ts:284-290": [{ "text": "*/", "sha": "ab8456eed069" }],
+      "packages/core/src/secret-redaction.ts:213-250": [{ "text": "", "sha": "1bbef11e77a5" }],
+      "packages/core/src/secret-redaction.ts:285-291": [{ "text": "*/", "sha": "ab8456eed069" }],
       "packages/core/src/secret-redaction.ts:46-89": [{ "text": "", "sha": "efb1cc7350f1" }],
       "packages/core/src/secret-redaction.ts:5-17": [{ "text": "", "sha": "4e96a16ca89b" }],
       "packages/core/src/shell-file-writes.ts:40": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]

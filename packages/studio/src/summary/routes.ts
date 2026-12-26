@@ -14,10 +14,21 @@ import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { reviewerNotesForRun, type StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 import { studioRunTotals } from "./run-totals.js";
 
-/** When a wait for a person ended: its decision, the moment the run went on without one, or null while it waits. */
-export function studioWaitEnd(row: StudioInterruptRow): string | null {
-  if (row.resolution !== null) return row.resolution.resolvedAt;
-  return row.status === "withdrawn" ? row.updatedAt : null;
+/**
+ * When each of a run's waits for a person ended: its decision, the moment the run went on without one, or null while it
+ * waits. A question, an approval or a pause point holds the whole run, so it was over at the latest when the run's next
+ * attempt began: its row can say so later (the receipt of the run's own resume call is written when the run has ended) or
+ * not yet (nobody has read the questions since). A tool call's wait holds only its step and ends with its decision.
+ */
+function studioWaitEnds(status: StudioRunStatus, events: ReadonlyArray<{ readonly event: JsonObject }>): (row: StudioInterruptRow) => string | null {
+  const starts = events.flatMap(({ event }) => event.kind === "workflow.started" && typeof event.timestamp === "string" ? [event.timestamp] : []);
+  const stands = status === "waiting" || status === "paused";
+  return (row) => {
+    const ended = row.resolution !== null ? row.resolution.resolvedAt : row.status === "withdrawn" ? row.updatedAt : null;
+    if (row.kind === "tool" || (ended === null && stands)) return ended;
+    const since = Date.parse(studioWaitStart(row)), wentOn = starts.find((at) => Date.parse(at) > since);
+    return wentOn !== undefined && (ended === null || Date.parse(wentOn) < Date.parse(ended)) ? wentOn : ended;
+  };
 }
 
 /** The events a run's core record kept, in order, for a run with no event log. */
@@ -32,6 +43,8 @@ export interface StudioRunTotalsRead {
   readonly status: StudioRunStatus;
   readonly events: ReadonlyArray<{ readonly seq: number; readonly event: JsonObject }>;
   readonly waits: readonly StudioInterruptRow[];
+  /** When a wait of `waits` ended; null while it waits. */
+  readonly waitEnd: (row: StudioInterruptRow) => string | null;
   readonly totals: StudioRunTotals;
   /** The moment the totals were read at (a live run's time runs to it). */
   readonly now: number;
@@ -47,12 +60,13 @@ export async function readStudioRunTotals(state: StudioServerState, runId: strin
   const logged = asked?.events ?? await state.devStore.runStore.events.list(runId);
   // The totals and trace tree group and parse these events before projecting any display text.
   const events = asked !== undefined || logged.length > 0 ? logged : await recordEvents(state, runId);
+  const waitEnd = studioWaitEnds(view.status, events);
   const totals = studioRunTotals({
     runId, status, events, now,
-    waits: waits.map((row) => ({ since: studioWaitStart(row), until: studioWaitEnd(row), nodeId: row.nodeId })),
+    waits: waits.map((row) => ({ since: studioWaitStart(row), until: waitEnd(row), nodeId: row.nodeId })),
     pricedNow: (model) => prices.priceOf(model) !== undefined
   });
-  return { view, status, events, waits, totals, now };
+  return { view, status, events, waits, waitEnd, totals, now };
 }
 
 /** When a wait for a person began: when the run began waiting at it. */

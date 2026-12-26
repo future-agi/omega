@@ -169,7 +169,7 @@ export async function runGroupWithTwoUsers() {
     ] });
     const firstRequests = model.requests.length;
     const restarted = await runTelegramBot({ args, extraEnv, root: first.root, updates: [
-      { from: 43, chat: GROUP, text: "and mine?" },
+      { from: 43, chat: GROUP, text: "and what is mine?" },
       { from: 42, text: "hello in private" },
       { from: 43, chat: GROUP, text: "/sessions" }
     ] });

@@ -104,7 +104,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:677-703`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:679-705`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -123,11 +123,11 @@ Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived 
 
 Sessions belong to the workspace: `/sessions` lists only this project's.
 
-For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps all of them until you delete them with `omega memory delete <id> --erase` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md); `/forget` looks only at remembered facts. Each write rewrites the file, so a large one is slower. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
+For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps them until you use `/delete confirm`, `omega memory delete <id> --erase` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md). `/forget <words>` erases [a fact and its copies](sessions-and-context-details.md#what-forget-erases). A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and names the local files that still hold [what you typed](sessions-and-context-details.md#what-a-deleted-chat-leaves) (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and its memory, and names the local files that still hold [what you typed](sessions-and-context-details.md#what-a-deleted-chat-leaves) (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
 
 An upgrade leaves an older copy in `.omega/chat-sessions.json`; delete it too.
 
@@ -135,7 +135,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:853-854`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:693-715` and `packages/cli/src/connect/known-secret-values.ts:14-55`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:234-238`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:855-856`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:693-715` and `packages/cli/src/connect/known-secret-values.ts:14-55`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:234-238`.
 
 </details>
 
@@ -153,7 +153,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:971-988`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1000-1005` (called at `packages/cli/src/chat/tui/App.tsx:3371-3379`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2756-2767`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:961-978`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:990-995` (called at `packages/cli/src/chat/tui/App.tsx:3325-3333`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2708-2719`.
 
 </details>
 
@@ -187,7 +187,7 @@ If the model loses facts from the summary, run `/compact` again to fold it with 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3590-3591`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1012-1058`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3592-3593`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1012-1058`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -207,7 +207,7 @@ For files in context, several chats in one project and restarts, see [Project in
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:677-703`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1923-2190`.
+Title matching: `packages/cli/src/chat-command.ts:679-705`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1923-2190`.
 
 </details>
 

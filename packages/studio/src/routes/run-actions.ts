@@ -12,6 +12,7 @@ import { busyRunsOf } from "../runs/multitask.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { forkUnderNewGraph, keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
 import { assertNativeHeadForContinue, assertNativeHeadForResume, assertResumeAnswers, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
+import { rememberCut } from "../runs/cut-off-answer.js";
 import { refuseOlderRun } from "../runs/newest-run.js";
 import { refuseRepeatedMessage } from "../runs/answer-messages.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
@@ -188,8 +189,10 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
       if (kind === "continue" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
         // Native head, read while the thread's admission is held and before any claim or dispatch.
         try {
-          await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, await state.devStore.runStore.index.get(runId), runId, threadId, continued!,
+          const entry = await state.devStore.runStore.index.get(runId);
+          const sent = await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, entry, runId, threadId, continued!,
             () => refuseOlderRun(state.devStore, runId, threadId));
+          if (sent !== undefined) await rememberCut(continued!, entry!, sent, state.controls.interrupts);
         } catch (error) { admitted.release?.(); throw error; }
       } else if (kind === "resume" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
         // enforce native-head anchor check on plain /resume for bridged LangGraph runs.

@@ -2,11 +2,11 @@
 // shown, calm rule 9), then its event stream in the modes chosen, Pretty or JSON (EventStream.tsx). A turn still running keeps
 // adding its events as they come.
 
-import { lazy, Suspense, type ReactElement } from "react";
+import { Suspense, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { CopyIds, IdList, type ShownId } from "./CopyText.js";
 
 // The stream view loads when Raw is first opened: the page's first load leaves it out (build/budgets.mjs).
-const EventStream = lazy(() => import("./EventStream.js").then((found) => ({ default: found.EventStream })));
+const EventStream = lazyPart("The list of events", () => import("./EventStream.js").then((found) => found.EventStream));
 
 export function RawEvents({ runId, threadId, traceId }: { readonly runId: string; readonly threadId: string | null; readonly traceId: string | undefined }): ReactElement {
   const ids: ShownId[] = [

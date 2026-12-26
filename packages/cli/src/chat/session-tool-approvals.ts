@@ -91,6 +91,8 @@ export class SessionToolApprovals {
   #together = new Map<string, string>();
   #facts = new CardFacts();
   #outside = new OutsideFiles();
+  /** Other computers, by name: files there that a message names are read without a further question. */
+  #computers = new Set<string>();
   /** Command lines a person said yes to once: the second time, the card offers the same line for the whole chat. */
   #seen = new Set<string>();
 
@@ -282,9 +284,29 @@ export class SessionToolApprovals {
       ...[...this.#commands.values()].map(({ answer }) => `exactly: ${answer}`),
       ...this.editFolders.map((folder) => `edits, new files and renames in ${folder}`),
       ...this.#outside.files.map((file) => `changes to the one file ${file}`),
+      ...this.computers.map((name) => `reading files on ${name} that you name`),
       ...(this.pagesForChat ? ["searches and public pages"] : []),
       ...this.tools.map((tool) => `${tool} (this exact tool call)`),
     ];
+  }
+
+  /** Files on this other computer that a message names are read without a further question. */
+  allowComputer(name: string): void {
+    this.#computers.add(name.toLowerCase());
+  }
+
+  allowsComputer(name: string): boolean {
+    return this.#computers.has(name.toLowerCase());
+  }
+
+  /** The person takes that back, by the name of the computer or by its row in the list. */
+  forgetComputer(named: string): void {
+    const row = /^(?:reading files on )?[\\/]*([^\\/\s]+)(?: that you name)?$/iu.exec(named)?.[1];
+    if (row !== undefined) this.#computers.delete(row.toLowerCase());
+  }
+
+  get computers(): readonly string[] {
+    return [...this.#computers];
   }
 
   /** The tool of each allowed call. */
@@ -302,6 +324,7 @@ export class SessionToolApprovals {
     this.#pages = [];
     this.#facts = new CardFacts();
     this.#outside = new OutsideFiles();
+    this.#computers = new Set();
     this.#seen = new Set();
   }
 
@@ -314,6 +337,7 @@ export class SessionToolApprovals {
     copy.#noes = new Map(this.#noes);
     copy.#facts = this.#facts;
     copy.#outside = this.#outside.copy();
+    copy.#computers = new Set(this.#computers);
     copy.#pages = [...this.#pages];
     copy.#message = this.#message;
     copy.#seen = new Set(this.#seen);

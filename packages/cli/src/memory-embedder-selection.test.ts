@@ -294,6 +294,10 @@ describe("selectMemoryEmbedder — OMEGA_EMBEDDER and its settings", () => {
     await embedder?.embed("hello");
     expect(gateway.received).toHaveLength(1);
     expect(gateway.received[0]!.headers.authorization).toBe("Bearer sk-test");
+    // The same server when the address names the endpoint of a chat.
+    const whole = select({ OPENAI_API_KEY: "sk-test", OPENAI_BASE_URL: `${gateway.url}/v1/chat/completions` });
+    await whole.embedder?.embed("hello");
+    expect(gateway.received.map(({ path }) => path)).toEqual(["/v1/embeddings", "/v1/embeddings"]);
   });
 
   it("uses OMEGA_EMBEDDING_BASE_URL only for the provider OMEGA_EMBEDDER names, where it wins over OPENAI_BASE_URL", async () => {

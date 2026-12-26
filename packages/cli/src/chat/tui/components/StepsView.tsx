@@ -57,8 +57,8 @@ export interface StepsViewProps extends WithTheme {
   readonly rows: number;
   readonly onClose: () => void;
   readonly onCopy: (text: string) => string;
-  /** Tab: the board of agents, while a team works. */
-  readonly onAgents?: () => void;
+  /** Tab: the team board, while there is a team. */
+  readonly onTeam?: () => void;
 }
 
 interface Place {
@@ -79,7 +79,7 @@ export function StepsView({
   rows,
   onClose,
   onCopy,
-  onAgents,
+  onTeam,
 }: StepsViewProps) {
   useSyncExternalStore(subscribe, version);
   const [, again] = useReducer((n: number) => n + 1, 0);
@@ -275,8 +275,8 @@ export function StepsView({
     else if (key.escape || ch === "q") {
       onClose();
       return "closed";
-    } else if (key.tab && onAgents !== undefined) {
-      onAgents();
+    } else if (key.tab && onTeam !== undefined) {
+      onTeam();
       return "closed";
     } else if (key.return) open(chosenRow());
     else if (key.upArrow || ch === "k" || ch === "N") choose(at - 1);
@@ -351,7 +351,7 @@ export function StepsView({
         )}
       />
       <Text color={theme.muted} wrap="truncate-end">
-        {`  ${fit(headline({ draft, found, onlyFailed, source, allOpen, agents: onAgents !== undefined, width: width - 2 }), width - 2)}`}
+        {`  ${fit(headline({ draft, found, onlyFailed, source, allOpen, team: onTeam !== undefined, width: width - 2 }), width - 2)}`}
       </Text>
       <Text> </Text>
       <Box flexDirection="column" ref={listRef}>
@@ -450,10 +450,10 @@ function headline(input: {
   readonly onlyFailed: boolean;
   readonly source: StepSource;
   readonly allOpen: boolean;
-  readonly agents: boolean;
+  readonly team: boolean;
   readonly width: number;
 }): string {
-  const { draft, found, onlyFailed, source, allOpen, agents, width } = input;
+  const { draft, found, onlyFailed, source, allOpen, team, width } = input;
   if (draft !== undefined) return `/${draft}▌  Enter searches · Esc ends it`;
   const lost = source.lost();
   if (found !== undefined) {
@@ -478,7 +478,7 @@ function headline(input: {
       ],
       width,
     );
-  return `/ search · f failed only${agents ? " · Tab agents" : ""}`;
+  return `/ search · f failed only${team ? " · Tab team" : ""}`;
 }
 
 function firstThatFits(forms: readonly string[], width: number): string {

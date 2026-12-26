@@ -34,7 +34,7 @@ const TIMER_RE = /\bset(?:Interval|Timeout)\s*\(/;
  *     - turn-retry.ts               retry backoff wait
  *
  *   Decorative animations NOT routed by W2-12 (motion routing was scoped to Shimmer / StatusBar /
- *   WorkingIndicator / SocietyActivityPanel this packet — these are follow-up candidates):
+ *   WorkingIndicator / the team board this packet — these are follow-up candidates):
  *     - components/ActivityLane.tsx      tool spinner + per-tool elapsed clock
  *     - components/Composer.tsx          composer cursor blink
  *     - components/StreamingAssistant.tsx blinking cursor + paced line-reveal cadence
@@ -75,9 +75,13 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // group), so the screen and raw mode come back with motion off too.
   "suspend-to-shell.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
-  // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
+  // (a member that just started) and must fire with motion off, or the team stands there without its newest helper.
   "society-tree-throttle.ts",
-  // Non-animation: the society wait line's rate limit. Forty refused calls are one update, which must also come with
+  // Non-animation: the team board draws at most about eight times a second however many events come.
+  "use-team-board.ts",
+  // Non-animation: what happens in a team is collected for a moment and then written in one go.
+  "team-log.ts",
+  // Non-animation: the rate limit of the words about waiting requests. Forty refused calls are one update, which must also come with
   // motion off, or the screen says nothing about the wait.
   "society-retry-wait.ts",
   // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
@@ -98,6 +102,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/AccessEndedCard.tsx",
   // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
   "use-shown-at.ts",
+  // Non-animation: notices that the process stood still, so that a key typed while the chat was stopped does not trust
+  // a folder. It must run with motion off too.
+  "components/use-stops.ts",
   // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
   "use-found-logins.ts",
   // Non-animation: looks for a new version, and for a moment in which nobody types, to say so once. Also with motion off.
@@ -139,7 +146,7 @@ const MOTION_ROUTED_COMPONENTS: readonly string[] = [
   "components/Shimmer.tsx",
   "components/StatusBar.tsx",
   "components/WorkingIndicator.tsx",
-  "components/SocietyActivityPanel.tsx",
+  "components/TeamBoard.tsx",
   "components/ApprovalOverlay.tsx",
 ];
 

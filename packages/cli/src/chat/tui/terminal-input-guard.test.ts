@@ -10,6 +10,7 @@ import {
   decodeWin32InputRecord,
   isCtrlCEvent,
   isKittyKeyReleaseEvent,
+  lastAnsweringKey,
   missedAnswerKey,
   nextPressCounts,
   metaPunctuationAsKitty,
@@ -550,6 +551,22 @@ describe("the key that answered a question", () => {
       press("\r");
       press("h");
       expect(got).toEqual(["\r", "h"]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is known for as long as the next question asks for, from its last press", () => {
+    vi.useFakeTimers();
+    try {
+      const { press, off } = heard();
+      answeredWithKey("1");
+      vi.advanceTimersByTime(600);
+      press("1"); // dropped: it still belongs to the answer
+      vi.advanceTimersByTime(900);
+      expect(lastAnsweringKey(900)).toBe("1");
+      expect(lastAnsweringKey(899)).toBeUndefined();
       off();
     } finally {
       vi.useRealTimers();

@@ -10,15 +10,15 @@
 // is drawn empty on every served page, so the words that fill it later are announced. It is a toast (caller-toast.css): fixed, out of
 // the header's row, so the logo, the chip and the ☰ stay where they are; its close button or Escape takes it away.
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "./lazy-part.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { chipTitleWords, chipWords, shortenedByServer } from "../connection/caller-words.js";
 import { initials } from "../connection/caller-initials.js";
 import { Icon } from "../icons/icons.js";
 import "./caller-toast.css";
 
-const KeySwitchedNote = lazy(async () => ({ default: (await import("../connection/KeySwitchedNote.js")).KeySwitchedNote }));
-const CallerPopover = lazy(async () => ({ default: (await import("../connection/CallerPopover.js")).CallerPopover }));
+const KeySwitchedNote = lazyPart("The note about the key", async () => (await import("../connection/KeySwitchedNote.js")).KeySwitchedNote);
+const CallerPopover = lazyPart("Your details", async () => (await import("../connection/CallerPopover.js")).CallerPopover);
 
 export function CallerChip(): ReactElement | null {
   const value = useOptionalConnection();

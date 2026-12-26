@@ -43,6 +43,8 @@ export interface FolderLinks {
   readonly links: readonly FolderLink[];
   /** Links whose end is another one for each process (`/proc/self/cwd/x`): nobody can say here where the command gets. */
   readonly unclear: readonly string[];
+  /** Links to another computer. Nobody has looked at what is there. */
+  readonly far: readonly string[];
   /** Not everything could be looked at: there was no time left, or the disk gave an error. */
   readonly isIncomplete: boolean;
 }
@@ -131,6 +133,7 @@ export async function linksBelowFolder(
 ): Promise<FolderLinks> {
   const links: FolderLink[] = [];
   const unclear: string[] = [];
+  const far: string[] = [];
   let isIncomplete = false;
   // Windows calls another computer for the end of a link to it. Only the command itself may do that, once it runs.
   const realOf = async (place: string): Promise<string | undefined> =>
@@ -138,7 +141,7 @@ export async function linksBelowFolder(
       ? askDisk(place, (each) => realpath(each)).catch(() => undefined)
       : undefined;
   const start = await realOf(root);
-  if (start === undefined) return { links, unclear, isIncomplete };
+  if (start === undefined) return { links, unclear, far, isIncomplete };
   const project = within === undefined ? undefined : await realOf(within);
   const folders: Pending[] = [{ place: start, below: "" }];
   // Links come after the folders: most lead to one that is known by then, and need no look of their own.
@@ -165,14 +168,18 @@ export async function linksBelowFolder(
   };
   const follow = async ({ link, from }: (typeof waiting)[number]): Promise<void> => {
     const below = path.join(from.below, path.basename(link.place));
+    const mayOpen = (): boolean =>
+      [true, false].some((isFolder) => opens({ below, isLink: true, isFolder }));
     if (link.isUnclear === true) {
-      if ([true, false].some((isFolder) => opens({ below, isLink: true, isFolder })))
-        unclear.push(below);
+      if (mayOpen()) unclear.push(below);
       return;
     }
     const isKnown = link.says !== undefined && seen.has(link.says);
     const target = isKnown ? link.says : await realOf(link.place);
-    if (target === undefined) return; // it leads nowhere
+    if (target === undefined) {
+      if (!isOnThisComputer(link.place) && mayOpen()) far.push(below);
+      return; // it leads nowhere on this computer
+    }
     const leadsToFolder =
       isKnown ||
       (await askDisk(target, (each) => stat(each)).then(
@@ -195,11 +202,11 @@ export async function linksBelowFolder(
   };
   while (folders.length > 0 || waiting.length > 0) {
     signal?.throwIfAborted();
-    if (performance.now() > until) return { start, links, unclear, isIncomplete: true };
+    if (performance.now() > until) return { start, links, unclear, far, isIncomplete: true };
     if (folders.length > 0) await Promise.all(folders.splice(-WIDTH).map(list));
     else await Promise.all(waiting.splice(-WIDTH * 4).map(follow));
   }
-  return { start, links, unclear, isIncomplete };
+  return { start, links, unclear, far, isIncomplete };
 }
 
 /**

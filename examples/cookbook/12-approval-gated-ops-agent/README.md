@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11798-11855`). The default threshold: `packages/core/src/runtime.ts:2460`. Validation runs first (`packages/core/src/runtime.ts:7263-7306`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11800-11857`). The default threshold: `packages/core/src/runtime.ts:2460`. Validation runs first (`packages/core/src/runtime.ts:7263-7306`).
 
 </details>
 
@@ -185,7 +185,7 @@ On a denial the tool body does not run. The call becomes a failed tool result wh
 
 <details><summary>Source</summary>
 
-`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2168` and `packages/core/src/types.ts:2188`, with an approval's edited `arguments` at `packages/core/src/types.ts:2836-2843`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11520-11541`.
+`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2168` and `packages/core/src/types.ts:2188`, with an approval's edited `arguments` at `packages/core/src/types.ts:2836-2843`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11522-11543`.
 
 </details>
 
@@ -293,7 +293,7 @@ So a trace store does not collect deploy targets, amounts or message text. Any t
 
 <details><summary>Source</summary>
 
-The default denial when no handler is set: `packages/core/src/runtime.ts:11053`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11870-11880`. The resolved event: `packages/core/src/runtime.ts:11086-11098`.
+The default denial when no handler is set: `packages/core/src/runtime.ts:11055`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11872-11882`. The resolved event: `packages/core/src/runtime.ts:11088-11100`.
 
 </details>
 
@@ -321,7 +321,7 @@ The default denial when no handler is set: `packages/core/src/runtime.ts:11053`.
 
 <details><summary>Source</summary>
 
-The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10921`. The handler is awaited with no catch: `packages/core/src/runtime.ts:11038-11043`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
+The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10921`. The handler is awaited with no catch: `packages/core/src/runtime.ts:11040-11045`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
 
 </details>
 

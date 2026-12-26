@@ -882,12 +882,16 @@ export function answeredWithKey(key: string): void {
   answer = { key: sameOnAnyPad(key), at: Date.now(), again: undefined, mayBeHeld: false };
   sinceAnswer.restart();
   answeredLast = answer.key;
+  answeredLastAt = answer.at;
   missed = undefined;
 }
 
 let answeredLast: string | undefined;
-/** The key that answered the latest question, as a question names its keys. */
-export const lastAnsweringKey = (): string | undefined => (answeredLast === "enter" ? "Enter" : answeredLast);
+/** When that key was pressed last, also behind the answer. */
+let answeredLastAt = Number.NEGATIVE_INFINITY;
+/** The key that answered the latest question, as a question names its keys, when it was pressed at most `withinMs` ago. */
+export const lastAnsweringKey = (withinMs: number): string | undefined =>
+  msSince(answeredLastAt) > withinMs ? undefined : answeredLast === "enter" ? "Enter" : answeredLast;
 
 /** The latest press that was dropped behind an answer. */
 let missed: { readonly key: string; readonly at: number } | undefined;
@@ -922,6 +926,7 @@ function answerRepeats(event: string, since: number): string | true | "wait" | u
     const isNew = answer.key === "enter" ? wasLetGo(answer, event, Math.min(since, sinceAnswer.elapsed())) : since >= (isOnePress(event) ? HELD_ENTER_MS : FIRST_REPEAT_MS);
     if (sinceAnswer.elapsed() < SECOND_TAP_MS || isNew === false) {
       answer.again = undefined;
+      if (answer.key === "enter") answeredLastAt = now;
       missed = { key: "Enter", at: now };
       return true;
     }
@@ -931,7 +936,7 @@ function answerRepeats(event: string, since: number): string | true | "wait" | u
   }
   const key = sameOnAnyPad(pressedKey(event) ?? "");
   if (key !== ESC && key === answer.key && isOneKey(event) && msSince(answer.at, now) < FIRST_REPEAT_MS) {
-    answer.at = now;
+    answer.at = answeredLastAt = now;
     missed = { key, at: now };
     answer.again = event;
     return true;

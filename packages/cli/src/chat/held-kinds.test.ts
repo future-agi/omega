@@ -275,13 +275,143 @@ describe("the switch of each kind of yes", () => {
     whileOpen = undefined;
   });
 
+  it("git: a file or a stash that comes while the card is open is not lost with that yes", async () => {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+    git("add", "notes.txt");
+    git("commit", "-qm", "notes");
+    const stash = (text: string) => {
+      writeFileSync(path.join(root, "notes.txt"), text);
+      git("stash", "-q");
+    };
+    writeFileSync(path.join(root, "a1.txt"), "x\n");
+    stash("one\n");
+    for (const [command, change, first, then] of [
+      [
+        "git clean -f a1.txt a2.txt",
+        () => writeFileSync(path.join(root, "a2.txt"), "x\n"),
+        "this can lose a1.txt, which is in no commit",
+        "this can lose a1.txt, a2.txt, which are in no commit",
+      ],
+      ["git stash drop", () => stash("two\n"), "the only stash (", "the newest of 2 stashes ("],
+    ] as const) {
+      const changes = [change];
+      whileOpen = () => changes.pop()?.();
+      const before = cards.length;
+      expect((await line(command))?.yes?.always).toContain(first);
+      expect(cards.length).toBe(before + 2);
+      expect(cards.at(-1)?.yes?.always).toContain(then);
+    }
+    whileOpen = undefined;
+  });
+
   it("git: under full access the card says what can be lost as well", async () => {
     const card = (command: string) => cardOf("shell", { command }, false, "full-access");
-    expect((await card("git clean -fd"))?.yes?.always).toBe(
-      "this can lose files that are in no commit",
+    expect((await card("git clean -fd"))?.yes?.always).toMatch(
+      /^this can lose .*notes\.txt.*, which are in no commit$/,
     );
     expect((await card("git branch -D other"))?.yes?.always).toContain("this can lose commits");
     expect(await card("git add notes.txt")).toBeUndefined();
+  });
+
+  it.each([
+    "echo x > notes.txt",
+    "printf x >> new.txt",
+    "touch new.txt",
+    "cp notes.txt new.txt",
+    "mv notes.txt new.txt",
+    "sed -i s/x/y/ notes.txt",
+    "rm notes.txt",
+    "find . -name '*.txt' -delete",
+    "node src/a.js",
+    "npm install left-pad",
+    "curl -s example.invalid",
+    "chmod 777 notes.txt",
+    "cat prod.env",
+    "cat ../other.txt",
+    "cat .git/config",
+    "ls .git",
+    "git diff --no-index /dev/null .git/config",
+    "if true; then cat .git/config; fi",
+    "if true; then cat prod.env; fi",
+    "if true; then touch new.txt; fi",
+    "git push",
+  ])(
+    "git: what asks alone asks behind a git command with nothing to do as well: %s",
+    async (tail) => {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+      writeFileSync(path.join(root, "prod.env"), "made up\n");
+      git("add", "-A");
+      git("commit", "-qm", "all");
+      const isAsked = async (command: string): Promise<boolean> => {
+        answers = new SessionToolApprovals();
+        refusals = [];
+        return (await cardOf("shell", { command }, true)) !== undefined || refusals.length > 0;
+      };
+      const alone = await isAsked(tail);
+      for (const head of ["git clean -f", "git stash", "git stash pop"])
+        for (const between of [" && ", "; ", "\n"])
+          for (const command of [`${head}${between}${tail}`, `${tail}${between}${head}`])
+            expect((await isAsked(command)) || !alone, JSON.stringify(command)).toBe(true);
+    },
+    60_000,
+  );
+
+  it("git: nobody is asked in a trusted folder when there is nothing to do", async () => {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+    git("add", "-A");
+    git("commit", "-qm", "all");
+    const lines = [
+      "git stash",
+      "git stash pop",
+      "git clean -fd",
+      "git clean -f && git status --short",
+      "git status && git clean -f",
+    ];
+    for (const command of lines)
+      expect(await cardOf("shell", { command }, true), command).toBeUndefined();
+    expect(await cardOf("shell", { command: "git stash" }, false)).toBeDefined();
+    writeFileSync(path.join(root, "notes.txt"), "mine\n");
+    writeFileSync(path.join(root, "more.txt"), "mine\n");
+    for (const command of lines.filter((line) => line !== "git stash pop"))
+      expect(await cardOf("shell", { command }, true), command).toBeDefined();
+  });
+
+  it("git: a dry run of git clean only shows, so nobody is asked in a trusted folder", async () => {
+    for (const command of [
+      "git clean -n",
+      "git clean --dry-run -fd",
+      "git clean -nfd",
+      "git clean -fdn",
+    ])
+      expect(await cardOf("shell", { command }, true), command).toBeUndefined();
+    for (const command of [
+      "git clean -fd",
+      "git clean -f -e -n",
+      "git clean -fen -d",
+      "git clean -nfd --no-dry-run",
+      "git clean -nfd \$X",
+      "echo --no-dry-run | xargs git clean -nfd",
+    ])
+      expect((await cardOf("shell", { command }, true)) ?? refusals.pop(), command).toBeDefined();
+    // Behind a line break stands a command of its own.
+    for (const between of ["\n", "\r\n", "\n\n", " \n\t", "\r", "\v", "\f"])
+      for (const more of [
+        "mv notes.txt junk",
+        "touch made.txt",
+        "npm install left-pad",
+        "chmod 777 notes.txt",
+      ])
+        for (const command of [
+          `git clean -n${between}${more}`,
+          `git clean -nfd src${between}${more}`,
+        ])
+          expect(
+            (await cardOf("shell", { command }, true)) ?? refusals.pop(),
+            JSON.stringify(command),
+          ).toBeDefined();
   });
 
   it("off, one kind takes nothing from the others", async () => {

@@ -50,7 +50,7 @@ import {
   type ContentPart,
   type JsonObject,
   matchGlob,
-  normalizeSearchGlob,
+  normalizeOpenAIBaseUrl, normalizeSearchGlob,
   type JsonValue,
   type Message,
   type ModelProvider,
@@ -1166,10 +1166,6 @@ function pickNonEmpty(...values: Array<string | undefined>): string | undefined 
   return undefined;
 }
 
-function normalizeBaseUrl(raw: string): string {
-  return raw.trim().replace(/\/+$/u, "");
-}
-
 /** OpenAI's model for an editor session that names none. packages/cli/src/chat/openai-small-model.ts has the same two. */
 const OPENAI_SMALL_MODEL = "gpt-6-luna";
 
@@ -1281,7 +1277,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
-      baseUrl: normalizeBaseUrl(baseUrl),
+      baseUrl: normalizeOpenAIBaseUrl(baseUrl),
       apiKey,
       model: modelName,
       ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
@@ -1294,7 +1290,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
-      baseUrl: normalizeBaseUrl(baseUrl),
+      baseUrl: normalizeOpenAIBaseUrl(baseUrl),
       apiKey,
       model: modelName,
       ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),

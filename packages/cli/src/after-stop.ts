@@ -51,8 +51,7 @@ export function noAnswerAfterStop<
     process.nextTick(() => {
       if (readline.closed === true || !isOpen()) return;
       process.stdout.write(`\n${NOT_ANSWERED}\n`);
-      readline.write(null, { ctrl: true, name: "e" });
-      readline.write(null, { ctrl: true, name: "u" });
+      Object.assign(readline, { line: "", cursor: 0 }); // by its keys readline would write the question once more
       readline.write(null, { name: "return" });
     });
   });

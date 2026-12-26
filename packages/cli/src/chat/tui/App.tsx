@@ -79,19 +79,8 @@ import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
 import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js";
-import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
-import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
-import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
-const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
-import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { tuiSocietyControlOf } from "./society-control.js";
-import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
 
-/** How often the live society board's stall watchdog is checked while members run. */
-const SOCIETY_WATCHDOG_INTERVAL_MS = 15_000;
-import { type SocietyBoardEvent } from "@omega/studio-protocol"; import { SocietyTurnBoard } from "./society-turn-board.js";
-import { CrewStrip } from "./components/CrewStrip.js";
-import { buildCrewStrip } from "./crew-strip.js";
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
 import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
@@ -130,7 +119,7 @@ const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer"
 import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
-import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
+import { NOTHING_ERASED, TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
@@ -222,6 +211,7 @@ import {
   renderSocietyConfigSetReceipt, renderSocietyMemberCopiesSetReceipt,
   renderSocietyModeSetReceipt,
   type TuiSocietyRoutingReceiptMode,
+  WHO_WORKS,
 } from "./society-mode-action.js";
 import { defaultTuiTheme, detectColorCapability, plainTuiTheme, resolveTuiTheme, TUI_THEME_NAMES, TUI_SPINNER_FRAMES, SPINNER_STYLE_NAMES, SPINNER_STYLES, resolveSpinnerFrames, type TuiTheme } from "./theme.js";
 import { applySkin, DEFAULT_SKIN_NAME, resolveSkin, SKIN_NAMES, TUI_SKINS } from "./skin.js";
@@ -393,7 +383,7 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean; /** What the model list of this launch may use instead of the environment. */ readonly modelListEnv?: NodeJS.ProcessEnv;
+  readonly initialDraft?: string; /** Where the cursor stood in it. */ readonly initialCursor?: number; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean; /** What the model list of this launch may use instead of the environment. */ readonly modelListEnv?: NodeJS.ProcessEnv;
   /** Injectable draft persistence for tests; real launches use the per-session file store. */
   readonly composerDraftStore?: ComposerDraftStore;
   /** The first chat screen took keys before this app replaced it: a key meant for that screen must not answer the launch trust card. */
@@ -623,7 +613,7 @@ const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusL
 /** The name of every chat until its session has an id. */
 const STARTING_SESSION_ID = "tui-session";
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, stepsOpen = false, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, stepsOpen = false, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialCursor, composerDraftStore, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -706,7 +696,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryNotifySettingsStore();
   }
   const { exit } = useApp();
-  const { stdout, write: writeAroundFrame, holdFrames } = useStdout();
+  const { stdout, write: writeAroundFrame, holdFrames, whenAnswered, forgetPrinted } = useStdout();
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -864,7 +854,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
     ...(typedFirst
-      ? { initialText: initialDraft }
+      ? { initialText: initialDraft, ...(initialCursor !== undefined ? { initialCursor } : {}) }
       : persistedDraftRef.current.draft !== undefined ? { initialDraft: persistedDraftRef.current.draft } : {}),
     onDraftChange: (draft) => { keepDraft(draft); commandsLook.typed(draft.text); },
   });
@@ -1402,7 +1392,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [transcriptKey, setTranscriptKey] = useState(0);
   // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
-  const clearScreen = (): void => { if (fullscreen) writeAroundFrame(""); else stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
+  const clearScreen = (): void => { if (fullscreen) { writeAroundFrame(""); return; } forgetPrinted(); stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
 
   // W2-04 — the plan/todo checklist anchored under the prompt. Fed ONLY by task-tree execution
   // receipt events (the folded society tree; never model prose) while a plan runs; archived into
@@ -1433,61 +1423,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W2-13 — the `?`-on-empty-composer quick-help sheet: an overlay over the composer that lists the
   // keys live in the CURRENT state + the commands this user under-uses. Mounted like every overlay.
   const [quickHelpOpen, setQuickHelpOpen] = useState(false);
-  // CALM-B — the ⌃A "Society Watch" drill-in: the ONE place per-member detail lives now that the
-  // always-on society view is a single calm line. `societyWatch` accumulates the per-member timeline by
-  // folding EACH throttled society-tree snapshot (a lone snapshot only holds a member's LATEST line);
-  // it resets when the run clears. Mounted like every overlay.
-  const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
-  const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
-  // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
-  // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
-  // same 120 ms trailing window as the tree throttle, so a 5,000-member swarm does not re-render once per event.
-  const societyBoardRef = useRef(new SocietyTurnBoard());
-  const societyBoard = societyBoardRef.current.model;
-  const [, bumpSocietyBoard] = useState(0);
-  const societyBoardRender = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const renderSocietyBoard = (): void => {
-    if (societyBoardRender.current !== undefined) return;
-    societyBoardRender.current = setTimeout(() => {
-      societyBoardRender.current = undefined;
-      bumpSocietyBoard((version) => version + 1);
-    }, SOCIETY_TREE_THROTTLE_MS);
-  };
-  useEffect(() => () => clearTimeout(societyBoardRender.current), []);
-  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
-    societyBoardRef.current.apply(event);
-    renderSocietyBoard();
-  };
-  const hadSocietyTree = useRef(false);
-  useEffect(() => {
-    const tree = state.societyTree;
-    if (tree?.rootId === undefined) {
-      setSocietyWatch(EMPTY_WATCH_LEDGER);
-      if (hadSocietyTree.current) {
-        hadSocietyTree.current = false;
-        societyBoardRef.current = new SocietyTurnBoard();
-        bumpSocietyBoard((version) => version + 1);
-      }
-      setSocietyWatchOpen(false);
-      return;
-    }
-    hadSocietyTree.current = true;
-    setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
-  }, [state.societyTree]);
-  // A swarm that stops producing events triggers no render, so the stall watchdog is also checked on a coarse timer
-  // while the live tree has running members; the summary line then shows the no-progress alarm.
-  const societyRunning = useMemo(
-    () => state.societyTree !== undefined && societyCounts(state.societyTree).running > 0,
-    [state.societyTree],
-  );
-  useEffect(() => {
-    if (!societyRunning) return;
-    const timer = setInterval(() => {
-      societyBoardRef.current.model.updateWatchdog();
-      bumpSocietyBoard((version) => version + 1);
-    }, SOCIETY_WATCHDOG_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [societyRunning]);
+  // The team of a message: who works for whom, what each one does and what they say (/team, use-team-board.ts).
+  const teamMessagesRef = useRef(state.messages);
+  teamMessagesRef.current = state.messages;
+  const team = useTeamBoard({
+    chat: () => draftSessionId,
+    place: teamLogPlaceOf(controller),
+    messages: () => teamMessagesRef.current,
+    control: societyControl,
+    say: (text) => dispatch({ type: "system", text }),
+    copy: (text) => { deliverCopy(text); }, wait: state.status.societyWait,
+    stopAll: () => stopTurnAndFlushHeldWork(), stopLane: (id) => controller.cancelBackgroundTask?.(id, true),
+  });
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -1633,7 +1580,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     editorOpenRef.current = true;
     const edit = editInEditor ?? editLineInEditor;
     try {
-      suspendTerminalForEditor();
+      await new Promise<void>(whenAnswered); suspendTerminalForEditor();
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
       const draftForEditor = expandPastePlaceholders(liveInput(), composerDraft.pastes()).text;
       const edited = await edit(draftForEditor, {
@@ -1662,7 +1609,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Ctrl-Z is a terminal control key, not a composer edit. Leave raw mode and the alternate screen
   // before SIGTSTP so the shell is usable; SIGCONT restores them and forces Ink to repaint the frame.
-  const suspendToShell = (): boolean => suspendTuiToShell({
+  const stopNow = (): boolean => suspendTuiToShell({
     stdout,
     isRawModeSupported,
     setRawMode: (enabled) => { stdin.setRawMode(enabled); },
@@ -1673,7 +1620,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       clearScreen();
       setTranscriptKey((key) => key + 1);
     },
-  });
+  }); const suspendToShell = (): boolean => { let isStopped = true; whenAnswered(() => { isStopped = stopNow(); }); return isStopped; };
 
   useEffect(() => !isRawModeSupported || stdout?.isTTY !== true ? undefined : restoreTuiAfterStop({
     stdout,
@@ -2180,6 +2127,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text, message.failed);
         if (message.ownStop !== undefined) liveActivity.handle.message("system", "", "stopped by itself"); // the status line does not say "done"
+        team.onMessage(message);
         if (message.role === "assistant" && message.id.startsWith("a-final-")) {
           speakIfEnabled(message.text);
         }
@@ -2233,6 +2181,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onStatus: (status) => {
         liveActivity.handle.status(status);
         printRows(tally.status(status));
+        team.onStatus(status);
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
@@ -2284,7 +2233,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         liveActivity.handle.touch();
         flushStream();
         speakIfEnabled(`Approval requested. ${request.command}`);
-        printRows(tally.approval(request.id, request.origin !== undefined && request.origin !== "foreground"));
+        printRows(tally.approval(request.id, request.askedBy !== undefined || (request.origin !== undefined && request.origin !== "foreground")));
         dispatch({ type: "approval", request });
       },
       onApprovalResolved: (id) => {
@@ -2299,11 +2248,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setTranscriptKey((key) => key + 1);
         dispatch({ type: "loadTranscript", messages });
       },
-      onSocietyBoardEvent: (event) => {
-        applySocietyBoardEvent(event);
-      },
+      onSocietyBoardEvent: team.onEvent,
+      onTeamWatch: team.onWatch,
       onSocietyTree: (tree) => {
         flushStream();
+        team.onTree(tree);
         dispatch({ type: "societyTree", tree });
         // W2-04 — fold the execution-event tree into the anchored todo checklist. Only a real
         // decomposition produces a model, so trivial turns never flash a plan line.
@@ -2673,6 +2622,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (!queued.accepted) { dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) }); }
   };
   const decideApproval = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void => {
+    team.onAnswer(request.id, decision);
     approvalSubmission.decide(request, decision, cause);
   };
 
@@ -2725,8 +2675,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
+  const listOpen = pagerOpen || stepsRequested !== undefined || quickHelpOpen || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || gatewayModelPicker !== undefined || toolsExplorer !== undefined || configurator !== undefined || authProvidersOverlay !== undefined;
+  useOverTheChat(listOpen && activeApproval === undefined);
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2790,7 +2742,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       } else if (mouse?.kind === "wheel-down") {
         fsTranscript.scrollBy(-FULLSCREEN_WHEEL_ROWS);
       } else if (mouse?.kind === "click" && !verboseRef.current && isClosingRow(textInRow(liveBudget.rootRef.current, mouse.row))) {
-        setStepsRequested({ kind: "all" });
+        if (team.ownsKey && textInRow(liveBudget.rootRef.current, mouse.row)?.includes("Ctrl+O team") === true) team.openBoard(); else setStepsRequested({ kind: "all" });
       }
       return true; // nothing reaches the composer as text
     },
@@ -2819,11 +2771,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // turn; the wizard keeps its step state only while mounted. Those three keep the keyboard and show
   // the waiting approval as a banner above them instead (see {@link ApprovalWaitingBanner}).
   const approvalHeldBehind = activeApproval !== undefined
-    && (apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || (state.onboarding && !authOverlayOpen));
+    && (apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || team.open || (state.onboarding && !authOverlayOpen));
+  useTeamCards(team, state.approvals, approvalTimeoutMs !== undefined);
+  useQuietEsc(team, overlayActive);
   const approvalShown = activeApproval !== undefined && !approvalHeldBehind;
   // Something else owned the keyboard when the card took over, and the keys on their way were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card waits longer before it takes keys.
-  const approvalOverOtherOverlay = approvalShown && otherOverlayActive;
+  const cardAfterBoard = useCardAfterBoard(team, activeApproval?.id), approvalOverOtherOverlay = approvalShown && (otherOverlayActive || cardAfterBoard);
   // Only the FIRST card of a takeover waits longer. The overlay underneath stays open (so it comes back
   // after the cards), but the person has turned to the cards by then. Cleared once no card is shown.
   const takeoverCardIdRef = useRef<string | undefined>(undefined);
@@ -2863,7 +2817,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && (pagerOpen || stepsRequested !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && (pagerOpen || stepsRequested !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || team.open || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -3319,16 +3273,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       openTranscriptPager();
       return;
     }
-    // All steps, or all agents while a team works. An action that /keymap put on this key keeps it.
+    // The team of the newest message, otherwise all steps. An action that /keymap put on this key keeps it.
     if (key.ctrl && _input === "o" && stepsKey) {
-      if (state.societyTree?.rootId !== undefined) setSocietyWatchOpen(true);
+      if (team.ownsKey) team.openBoard();
       else setStepsRequested({ kind: "all" });
       return;
     }
-    // CALM-B — Ctrl-A: open the Society Watch drill-in, but ONLY while a society is running. Otherwise
-    // the key is inert here and falls through to the composer, which owns ⌃A for line-start.
-    if (key.ctrl && _input === "a" && state.societyTree?.rootId !== undefined) {
-      setSocietyWatchOpen(true);
+    // Ctrl-A opens the team board only while a team of the running message works and nothing is typed. Otherwise the key
+    // falls through to the composer, which owns it for the start of the line.
+    if (key.ctrl && _input === "a" && team.boards.message?.exists === true && liveInput().length === 0) {
+      team.openBoard();
       return;
     }
     // Ctrl-D (EOF) on an empty idle composer exits cleanly, matching `--help` ("End with /exit, /quit or EOF.").
@@ -3409,6 +3363,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (composerClaimedEscSince(escAt) || (!busyRef.current && !controllerBusyRef.current && !pendingTurnSubmitRef.current)) {
             return;
           }
+          // A helper that was stopped cannot go on, so with helpers at work the first Esc asks and the second one stops.
+          if (team.holdsEsc(escAt)) return;
           pendingTurnSubmitRef.current = false;
           stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
@@ -4786,12 +4742,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setSocietyMode(true);
           setSocietyAuto(false);
           controller.setSocietyMode?.(true);
-          note += " (society mode ON.)";
+          note += `\n${WHO_WORKS.on}`;
         }
         if (!SOCIETY_ROLES.includes(t)) {
           note += `\nnote: "${t}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
         }
         dispatch({ type: "system", text: note });
+      },
+      team: (job, word) => {
+        if (job === undefined) { team.typed(word); return; }
+        sendAsMessage(line, teamRequest(job));
       },
       processes: () => {
         setProcessPanelOpen(true);
@@ -4885,7 +4845,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
                 : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n ${line}`).join("")}${undoHint}`
             });
-          }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten"}` }));
+          }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? (error instanceof Error && error.message === NOTHING_ERASED ? NOTHING_ERASED : "could not read memory; nothing was forgotten")}` }));
         };
         if (opts?.confirm === true) {
           const pending = pendingForgetQueryRef.current;
@@ -5665,20 +5625,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** The running rows say what the lines about a team, its plan and its helpers say, also while something covers them. */
   const runRowsSayIt = runRows > 0 && !verbose;
   const runRowsShown = runRowsSayIt && !otherOverlayActive;
+  /** One of them names the team or counts the helpers; the rows of a stop, of a pause and of a small window do not. */
+  const runRowsNameTeam = useSyncExternalStore(tally.subscribe, () => tally.getSnapshot().rows.some((row) => row.team === true));
   const stepsKey = ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "o");
   const plan = todoModel?.source === "live" ? todoModel : undefined;
-  const agentsNeedYou = societyBoard.needsYou.size; // the number at the top of the board that the same key opens
+  const { inRun: teamOfRun } = team;
+  // Background tasks that the row about the team counts are not listed below the input once more.
+  const restOfTray = team.board?.exists === true ? { ...liveActivity.tray, entries: liveActivity.tray.entries.filter(({ id }) => !team.boards.hasTask(id.replace(/^task:/u, ""))) } : liveActivity.tray;
   useEffect(() => {
-    const team = state.societyTree?.rootId === undefined ? undefined : societyCounts(state.societyTree);
-    const refused = state.status.societyWait;
     tally.facts({
       ...(plan !== undefined && plan.totalCount > 1 ? { plan: { done: plan.doneCount, total: plan.totalCount } } : {}),
-      ...(team !== undefined && team.total > 0 ? { team: { working: team.running, done: team.done, failed: team.failed, needYou: agentsNeedYou, again: refused === undefined ? undefined : { calls: refused.calls, at: refused.nextAtMs } } } : {}),
-      helpers: state.status.bgTasks,
+      // The row of the team counts its background tasks, and those of other teams too.
+      ...(teamOfRun !== undefined ? { team: teamOfRun } : { helpers: state.status.bgTasks }),
       ...(sessionCostBudgetUsd !== undefined && state.status.costPriced ? { money: { spent: state.status.costUsd, limit: sessionCostBudgetUsd } } : {}),
       used: { tokens: state.status.usedTokens ?? 0, dollars: state.status.usedUsd },
     });
-  }, [tally, plan, agentsNeedYou, state.societyTree, state.status.societyWait, state.status.bgTasks, state.status.usedTokens, state.status.usedUsd, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
+  }, [tally, plan, teamOfRun, state.status.bgTasks, state.status.usedTokens, state.status.usedUsd, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -5696,12 +5658,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const workflowReceiptPanelVisible =
     workflowReceiptSettled && verbose && workflowReceipt !== undefined && workflowReceiptIsNotable(workflowReceipt);
   // A failed or stopped turn leaves no receipt: the one still held is an earlier turn's.
-  const workflowReceiptLine = workflowReceiptSettled && !verbose && (liveActivity.settle?.outcome ?? "done") === "done"
+  const workflowReceiptLine = workflowReceiptSettled && !verbose && !team.ownsKey /* the row about the team says more */ && (liveActivity.settle?.outcome ?? "done") === "done"
     ? workflowReceiptSettledLine(workflowReceipt)
     : undefined;
-  // W4-01 — the ambient crew strip: one glyph per live society agent, mood from real state. The pure
-  // builder returns undefined for a solo turn (no society / a single agent) → the strip is ZERO height.
-  const crewStrip = useMemo(() => buildCrewStrip(state.societyTree), [state.societyTree]);
+  const teamPhase = useOwnScreen(team.open, { already: fullscreen });
+  /** What stood above the board when it opened: what comes meanwhile is written there when it closes. */
+  const teamChatAbove = useRef<typeof state.messages | undefined>(undefined);
+  if (teamPhase === "chat") teamChatAbove.current = undefined;
+  else teamChatAbove.current ??= state.messages;
   const streamingBodyLineBudget = Math.max(6, rows - 14);
 
   const effectiveStatus: TuiStatus = useMemo(() => {
@@ -5827,6 +5791,38 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // open; keeps the overlay mount below a thin branch in the ternary chain.
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
 
+  // The team board is as high as the window and stands alone on a screen of its own: the chat above it waits as it is.
+  if (teamPhase !== "chat") {
+    return (
+      <TuiCrashBoundary
+        recoverOnce
+        {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+      >
+        <Box ref={liveBudget.rootRef} flexDirection="column">
+          {fullscreen ? null : (
+            <Transcript
+              theme={theme}
+              messages={teamChatAbove.current ?? state.messages}
+              columns={cols}
+              resetKey={transcriptKey}
+              progressGrouping={progressGrouping}
+              {...(verbose ? { outputMax: 1000 } : {})}
+              {...(plain ? { plain: true } : {})}
+              header={brandingHeader}
+            />
+          )}
+          {teamPhase === "view" && team.board !== undefined ? (
+            <TeamBoard
+              theme={theme} board={team.board} view={team.view} columns={cols} rows={rows} motion={motionLevel}
+              model={state.status.model} others={team.boards.boards.length - 1} elsewhere={team.elsewhere} part={team.part}
+              controls={() => societyControl?.available?.() === true} onEffect={team.onEffect}
+            />
+          ) : null}
+        </Box>
+      </TuiCrashBoundary>
+    );
+  }
+
   return (
     <TuiCrashBoundary
       recoverOnce
@@ -5910,24 +5906,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         </Box>
       )}
 
-      {state.societyTree?.rootId !== undefined && (
-        // CALM-B — the DEFAULT society view is now ONE quiet line (SocietySummaryLine); the per-member
-        // detail lives on demand in the ⌃A Society Watch overlay. OMEGA_SOCIETY_TREE keeps the always-on
-        // full multi-line panel for power/debug (`=nested` → the structural tree, else the unified view),
-        // set apart in the bordered highlight panel it always used.
-        env?.OMEGA_SOCIETY_TREE !== undefined ? (
-          <Box flexDirection="column" marginTop={1} marginBottom={1}>
-            <Box borderStyle="round" borderColor={theme.highlight} paddingX={1} flexDirection="column" backgroundColor={theme.panel}>
-              {env?.OMEGA_SOCIETY_TREE === "nested"
-                ? <SocietyTreePanel theme={theme} tree={state.societyTree} />
-                : <SocietyActivityPanel theme={theme} tree={state.societyTree} frames={spinnerFrames} motion={motionLevel} maxRows={streamingBodyLineBudget} />}
-            </Box>
-          </Box>
-        ) : runRowsSayIt ? null : (
-          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
-        )
-      )}
-      {runRowsSayIt ? null : <SocietyWaitLine theme={theme} wait={state.status.societyWait} motion={motionLevel} />}
+      <TeamChatLine
+        theme={theme} team={team} columns={cols} motion={motionLevel}
+        {...(state.status.societyWait !== undefined ? { wait: state.status.societyWait } : {})}
+        // OMEGA_SOCIETY_TREE keeps the whole team above the input while it works.
+        above={env?.OMEGA_SOCIETY_TREE !== undefined ? streamingBodyLineBudget : 0}
+        door={stepsKey && team.ownsKey ? "Ctrl+O" : "/team"} saidAbove={runRowsSayIt && (runRowsNameTeam || approvalShown)}
+      />
       {workflowReceiptPanelVisible ? (
         <Box flexDirection="column" marginTop={1} marginBottom={1}>
           <WorkflowReceiptPanel theme={theme} receipt={workflowReceipt} />
@@ -5955,7 +5940,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         activityLine={activityLineShown}
       />
 
-      {/* F16 — the chrome group below the live block (see the group above); it closes after the crew strip. */}
+      {/* F16 — the chrome group below the live block (see the group above); it closes after the status bar. */}
       <Box flexDirection="column" flexShrink={0}>
       {/* The live activity line stays for the WHOLE busy period, streaming included: phase, elapsed, tokens, retry
           countdowns and "no data for N s" (components/WorkingIndicator.tsx). R20 — the live society panel IS the working
@@ -5987,11 +5972,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             rows
               - (ctrlCExitHint ? 1 : 0)
               - (scheduleDaemonArmed ? 1 : 0)
-              - (crewStrip !== undefined ? 1 : 0)
               - (runRowsShown ? runRows + 1 : 0)
           }
           theme={theme}
-          request={activeApproval}
+          request={activeApproval} askedBy={whoAsks(team, activeApproval)}
           columns={cols}
           pendingCount={state.approvals.length}
           pendingRequests={state.approvals}
@@ -7001,7 +6985,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           rows={Math.max(12, rows - 4)}
           onClose={() => setStepsRequested(undefined)}
           onCopy={(text) => copiedWords(deliverCopy(text))}
-          {...(state.societyTree?.rootId !== undefined ? { onAgents: () => { setStepsRequested(undefined); setSocietyWatchOpen(true); } } : {})}
+          {...(team.board?.exists === true ? { onTeam: () => { setStepsRequested(undefined); team.openBoard(); } } : {})}
         />
       ) : quickHelpOpen ? (
         // W2-13 — the `?`-on-empty-composer sheet: state-aware keys (busy vs idle) + the commands
@@ -7058,19 +7042,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             else { dispatch({ type: "system", text: "Sign-out cancelled — stored credentials were kept." }); }
           }}
         />
-      ) : societyWatchOpen ? (
-        // CALM-B — the ⌃A Society Watch drill-in: per-member subtask · tools · narration · join markers,
-        // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
-        <Suspense fallback={null}><SocietyWatchOverlay
-          theme={theme}
-          board={societyBoard}
-          viewportRows={Math.max(8, rows - 8)}
-          {...(societyControl !== undefined ? { control: societyControl } : {})}
-          ledger={societyWatch}
-          motion={motionLevel}
-          onClose={() => setSocietyWatchOpen(false)}
-          onSteps={() => { setSocietyWatchOpen(false); setStepsRequested({ kind: "all" }); }}
-        /></Suspense>
       ) : (
         <>
           {queuedItems.length > 0 ? (
@@ -7162,7 +7133,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {scheduleDaemonArmed ? (
         <Text color={theme.muted} wrap="truncate-end">{"⏰ daemon armed — schedules fire without this terminal"}</Text>
       ) : null}
-      {!overlayActive && !runRowsShown ? <BackgroundTray theme={theme} tray={liveActivity.tray} columns={cols} motion={motionLevel} onTick={liveActivity.handle.tick} /> : null}
+      {!overlayActive && !runRowsShown ? <BackgroundTray theme={theme} tray={restOfTray} columns={cols} motion={motionLevel} onTick={liveActivity.handle.tick} /> : null}
       {/* A browser or device sign-in that is still waiting: what, for how long, and how to stop it. */}
       {pendingLogin.view !== undefined ? (
         <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
@@ -7188,9 +7159,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
           : {})}
       />
-      {/* W4-01 — the ambient crew strip, pinned under the status area. Only a genuine multi-agent turn
-          (>1 agent) yields a model; a solo turn renders nothing (zero height). */}
-      {crewStrip !== undefined && !runRowsSayIt ? <CrewStrip theme={theme} model={crewStrip} /> : null}
       </Box>{/* end of the chrome group below the live block */}
       </Box>
     </TuiCrashBoundary>
@@ -7260,7 +7228,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
-import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js"; import { savedChatId, useUpdateLine } from "./use-update-line.js";
@@ -7318,6 +7285,7 @@ import { describeLiveActivity } from "./live-activity.js";
 import { createRunTally, type RunTally, type RunTallyOptions } from "./run-status.js";
 import { RunStatus } from "./components/RunStatus.js";
 import { StepsView, stepsRequest, type StepsRequest } from "./components/StepsView.js";
+import { useOverTheChat } from "./use-over-the-chat.js";
 import { changesTheState, createStatusFrames } from "./status-frames.js";
 import { isClosingRow, textInRow } from "./terminal-row.js";
 import { copiedWords, stepsClosedNotice, waitingRow, writeWhileItWorks } from "./run-words.js";
@@ -7326,3 +7294,7 @@ import type { TuiMessage } from "./types.js";
 import { resolveSkillsStorePath } from "../skills-registry.js";
 import { useCommandsLook } from "./places-look.js";
 import { savedChatLine } from "../chat-to-copy.js";
+// The team board, last for the same reason.
+import { TeamBoard, TeamChatLine } from "./components/TeamBoard.js";
+import { teamLogPlaceOf, teamRequest, useCardAfterBoard, useQuietEsc, useTeamBoard, useTeamCards, whoAsks } from "./use-team-board.js";
+import { useOwnScreen } from "./use-own-screen.js";

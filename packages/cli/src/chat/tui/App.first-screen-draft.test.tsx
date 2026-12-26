@@ -25,7 +25,13 @@ const PASTE = "[pasted 30 lines — sent in full]";
 const HINT = "Your unsent line from before is kept: ↑ brings it back.";
 
 /** The app, started with `typed` from the first screen, and `saved` as the unsent draft of its session. */
-async function open(typed: string | undefined, saved?: string, session = "session", held?: string) {
+async function open(
+  typed: string | undefined,
+  saved?: string,
+  session = "session",
+  held?: string,
+  cursor?: number,
+) {
   let handlers: TuiEventHandlers | undefined;
   let failed = false;
   const sent: string[] = [];
@@ -51,7 +57,10 @@ async function open(typed: string | undefined, saved?: string, session = "sessio
         : [[session, { text: saved, pastes, ...(held !== undefined ? { held } : {}) }]],
     ),
   );
-  const props = typed === undefined ? {} : { initialDraft: typed };
+  const props =
+    typed === undefined
+      ? {}
+      : { initialDraft: typed, ...(cursor !== undefined ? { initialCursor: cursor } : {}) };
   const view = render(
     <ChatApp
       controller={controller}
@@ -125,6 +134,22 @@ describe("the message box when the app replaces the first screen", () => {
     expect(box()).toBe("typed now");
     await press(UP, "\r");
     expect(sent).toEqual(["read this: the whole paste\nand this"]);
+  });
+
+  it.each([
+    ["where it stood", 2, "achellob"],
+    ["at the start", 0, "helloacb"],
+    ["at the end, when nobody says where it stood", undefined, "acbhello"],
+  ])("has its cursor %s, so the next letters go there", async (_where, cursor, text) => {
+    const { box, press } = await open("acb", undefined, "session", undefined, cursor);
+    await press("hello");
+    expect(box()).toBe(text);
+  });
+
+  it("puts the cursor behind a text that the chat writes itself", async () => {
+    const { box, press } = await open("acb", "an older line", "session", undefined, 1);
+    await press("\x15", UP, "!"); // Ctrl-U cuts what stands before the cursor
+    expect(box()).toBe("an older line!");
   });
 
   it("shows the earlier line in the box when nothing was typed", async () => {

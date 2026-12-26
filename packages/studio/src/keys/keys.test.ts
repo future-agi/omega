@@ -10,7 +10,7 @@ import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { resetHostLaunchEnvironmentForTest } from "../boundary/host-launch-environment.js";
 import type { StudioProjectEntry } from "../project/types.js";
-import { checkStudioKey, MAX_SERVICE_ACCOUNT_BYTES } from "./key-check.js";
+import { checkStudioKey, MAX_SERVICE_ACCOUNT_BYTES, ownKeyAddress } from "./key-check.js";
 import { entryModels, modelNeedOf } from "./model-need.js";
 import { environmentReady, setupCommandFor, STUDIO_PROVIDERS, studioProvider, studioProviderOfModel } from "./providers.js";
 import { StudioSessionKeys } from "./session-keys.js";
@@ -111,6 +111,27 @@ describe("a key check", () => {
       await checkStudioKey(studioProvider(id)!, "made-up", { ...new StudioSessionKeys({ env: { [name]: "http://127.0.0.1:8/v1" } }).check, fetch: served.fetch });
       expect(served.asked.map((item) => item.url)).toEqual([id === "groq" ? url : "http://127.0.0.1:8/v1/models"]);
     });
+  });
+
+  it("at an address of one's own is named by it, with http:// when nothing hides the key, and only 401 and 403 refuse", async () => {
+    const openai = studioProvider("openai")!, claude = studioProvider("anthropic")!;
+    const named = (env: Record<string, string>, provider = openai) => ownKeyAddress(provider, env);
+    expect(named({})).toBeUndefined();
+    expect(named({ OPENAI_BASE_URL: "https://api.openai.com/v1/" })).toBeUndefined();
+    expect(named({ OPENAI_BASE_URL: "https://gateway.example.com/openai/v1/responses" })).toBe("gateway.example.com");
+    expect(named({ OPENAI_BASE_URL: "http://gateway.example.com:8080/v1" })).toBe("http://gateway.example.com:8080");
+    expect(named({ OPENAI_BASE_URL: "http://api.openai.com/v1" })).toBe("http://api.openai.com");
+    expect(named({ OPENAI_BASE_URL: "https://me:secret@gateway.example.com/v1" })).toBe("gateway.example.com");
+    expect(named({ OPENAI_BASE_URL: "gateway.example.com/v1" })).toBe("the address in OPENAI_BASE_URL");
+    expect(named({ ANTHROPIC_BASE_URL: "https://gateway.example.com" }, claude)).toBe("gateway.example.com");
+    // Runs read no other variable, so no other one is named; and one provider's address says nothing about another's.
+    expect(named({ OPENAI_API_BASE: "https://gateway.example.com/v1", ANTHROPIC_BASE_URL: "https://gateway.example.com" })).toBeUndefined();
+    expect(named({ OPENAI_BASE_URL: "https://gateway.example.com/v1" }, google)).toBeUndefined();
+    expect(named({ OPENAI_BASE_URL: "https://gateway.example.com/v1" }, vertex)).toBeUndefined();
+    const env = { OPENAI_BASE_URL: "https://gateway.example.com/v1" };
+    const at = async (status: number) => checkStudioKey(openai, "k", { fetch: answering(status).fetch, env });
+    for (const status of [401, 403]) expect(await at(status)).toEqual({ outcome: "refused", why: `gateway.example.com refused this key (${status}).` });
+    for (const status of [400, 404]) expect(await at(status)).toEqual({ outcome: "unreachable", why: `gateway.example.com answered ${status}, so the key could not be checked.` });
   });
 
   it("is refused on 400, 401 or 403, and never repeats what the provider said (some echo the key)", async () => {

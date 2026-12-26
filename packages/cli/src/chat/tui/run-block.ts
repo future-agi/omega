@@ -23,6 +23,7 @@ import {
   type RunState,
   type RunningStep,
   type Sentence,
+  type TeamInRun,
   type WrittenCall,
 } from "./run-state.js";
 import {
@@ -47,6 +48,8 @@ export interface BlockRow {
   readonly label: string;
   readonly text: string;
   readonly warn: boolean;
+  /** It says how many helpers are at work. */
+  readonly team?: boolean;
 }
 
 /** A sentence stays this long, the second row this long. */
@@ -87,8 +90,7 @@ export function createRunBlock(
       })
     | undefined;
   let secondRow:
-    | { readonly key: string; readonly shownAt: number; readonly draw: () => BlockRow }
-    | undefined;
+    { readonly key: string; readonly shownAt: number; readonly draw: () => BlockRow } | undefined;
 
   const width = (): number => rowWidth(s.window);
   const labelledRoom = (): number => width() - 2 - LABEL_CELLS;
@@ -171,14 +173,18 @@ export function createRunBlock(
     const who =
       agents === 0
         ? "Waits for your answer"
-        : `${plural(agents, "agent")} ${agents === 1 ? "waits" : "wait"} for your answer`;
+        : `${agents === 1 ? (s.facts.team?.asker ?? "1 helper") : plural(agents, "helper")} ${agents === 1 ? "waits" : "wait"} for your answer`;
     const first = firstRow(
-      `${who} since ${clockTime(since)}${ago}${agents > 0 ? ", the others go on" : ""}`,
+      `${who} since ${clockTime(since)}${ago}${agents > 0 && s.facts.team?.othersWork !== false ? ", the others go on" : ""}`,
       run === undefined ? "" : time(elapsed(run, now())),
     );
     if (run === undefined || s.window.rows < 30) return [first];
     const said =
-      run.said === undefined ? [] : [row("it says", fitSentences(run.said.text, labelledRoom()))];
+      s.facts.team !== undefined && agentsWork()
+        ? [teamRow(s.facts.team)]
+        : run.said === undefined
+          ? []
+          : [row("it says", fitSentences(run.said.text, labelledRoom()))];
     return run.steps === 0 ? [first, ...said] : [first, ...said, soFarRow(run)];
   };
   /** What it said last, as long as the chat itself does not show it. */
@@ -264,11 +270,15 @@ export function createRunBlock(
   const taskWords = (run: Run): string =>
     run.text === "" ? "Working" : `Working on "${fit(oneLine(run.text), 200)}"`;
 
-  /** The agents work, or the call that waits for them runs: the second row is theirs. After that Omega works alone. */
+  /** The team, however large it is: one row. */
+  const teamRow = (team: TeamInRun): BlockRow => ({
+    ...row(...team.words(labelledRoom())),
+    team: true,
+  });
+  /** The helpers work, or the call that waits for them runs: the second row is theirs. After that Omega works alone. */
   const agentsWork = (): boolean =>
     s.facts.team !== undefined &&
-    (s.facts.team.working > 0 ||
-      s.facts.team.again !== undefined ||
+    (s.facts.team.atWork ||
       [...s.running.values()].some((step) => step.own || runsAgents(step.row.tool ?? "")));
 
   /** The call that is written, once that takes longer than a moment. */
@@ -284,28 +294,9 @@ export function createRunBlock(
     return row("writing", callWords(call, labelledRoom() - cells(right) - 2), right);
   };
 
-  /** Row 2: what runs now, or what ran last and how it ended; for a team its numbers. */
+  /** Row 2: what runs now, or what ran last and how it ended; for a team what its board says of it. */
   const workRow = (run: Run): BlockRow => {
-    if (s.facts.team !== undefined && agentsWork()) {
-      const { working, done, failed, again: refused } = s.facts.team;
-      const seconds = Math.max(1, Math.ceil(((refused?.at ?? 0) - now()) / 1000));
-      const again =
-        refused === undefined
-          ? ""
-          : `${plural(refused.calls, "call")} refused, next try in ${seconds}s`;
-      return row(
-        "agents",
-        pieces(
-          [
-            `${count(working)} working`,
-            `${count(done)} done`,
-            failed > 0 ? `${count(failed)} failed` : undefined,
-          ],
-          width(),
-        ),
-        again,
-      );
-    }
+    if (s.facts.team !== undefined && agentsWork()) return teamRow(s.facts.team);
     const live = [...s.running.values()].find((step) => !step.own);
     const last = run.lastWork ?? run.lastStep;
     const call = callBeingWritten();
@@ -332,10 +323,10 @@ export function createRunBlock(
     }
     return secondRow.draw();
   };
-  /** `running`, `npm test`. Before the first agent works they are chosen and the work is split up, which can take minutes. */
+  /** `running`, `npm test`. Before the first helper works they are chosen and the work is split up, which can take minutes. */
   const runningWords = (run: Run, { row: step }: RunningStep): readonly [string, string] =>
     runsAgents(step.tool ?? "") && s.facts.team === undefined && !run.agentsAtWork
-      ? ["preparing", step.what.replace(/^Run agents/u, "agents")]
+      ? ["preparing", step.what.replace(/^Run helpers/u, "helpers")]
       : [step.word, step.what];
   const lastWorkRow = (run: Run): readonly BlockRow[] => {
     const last = run.lastWork ?? run.lastStep;
@@ -401,22 +392,24 @@ export function createRunBlock(
   /** Row 3: how many steps, what changed, and what else is known about how far it is. */
   const soFarRow = (run: Run): BlockRow => {
     const { plan, money, helpers = 0 } = s.facts;
-    return row(
+    const soFar = row(
       "so far",
       pieces(
         [
           plural(run.steps, "step"),
           changedSoFar(run),
-          agentsWork() ? undefined : agentsDone(),
+          // Its helpers are done, and the second row says what Omega does itself.
+          agentsWork() ? undefined : s.facts.team?.ended,
           plan === undefined
             ? undefined
             : `part ${Math.min(plan.done + 1, plan.total)} of ${plan.total}`,
           money === undefined ? usedWords(run) : `${dollars(money.spent)} of ${dollars(money.limit)}`,
-          helpers > 0 ? `${plural(helpers, "helper")} working` : undefined,
+          helpers > 0 ? `${plural(helpers, "helper")} working (/team)` : undefined,
         ],
         labelledRoom(),
       ),
     );
+    return helpers > 0 || s.facts.team !== undefined ? { ...soFar, team: true } : soFar;
   };
   /** A run has no number of steps, so a long one says what it uses. */
   const usedWords = (run: Run): string | undefined => {
@@ -426,17 +419,6 @@ export function createRunBlock(
     if (used.dollars !== undefined && paid >= 0.01) return `${dollars(paid)} so far`;
     const tokens = used.tokens - (run.usedBefore?.tokens ?? 0);
     return tokens < 1000 ? undefined : `${manyWords(tokens)} tokens`;
-  };
-  /** `6 agents done, 1 failed`, while the second row says what Omega does itself. */
-  const agentsDone = (): string | undefined => {
-    const { done = 0, failed = 0 } = s.facts.team ?? {};
-    const parts = [
-      ...(done > 0 ? [`${plural(done, "agent")} done`] : []),
-      ...(failed > 0
-        ? [done > 0 ? `${count(failed)} failed` : `${plural(failed, "agent")} failed`]
-        : []),
-    ];
-    return parts.join(", ") || undefined;
   };
   const changedSoFar = (run: Run): string | undefined => {
     const names = run.files.size <= 3 ? run.files.names().join(", ") : undefined;
@@ -449,17 +431,18 @@ export function createRunBlock(
 
   /** Row 4: whether it needs the person, how to stop it, where all steps are. */
   const needsRow = (run: Run): BlockRow => {
-    const { money } = s.facts;
+    const { money, team } = s.facts;
+    if (team?.asked !== undefined) return lastRow([team.asked(width() - 2)], true);
     const keys = stepsKeyWords(s);
     const shortKeys = stepsKeyWords(s, true);
-    const stop = s.facts.team === undefined ? "Esc stops" : "Esc stops all";
-    const agents = s.facts.team?.needYou ?? 0;
+    const stop = team?.asksFirst === true ? "Esc asks, then stops all" : "Esc stops";
+    const needYou = team?.needYou ?? 0;
     if (money !== undefined && money.spent >= money.limit * 0.9) {
       const spent = `${dollars(money.spent)} of ${dollars(money.limit)} used, it stops at ${dollars(money.limit)}`;
       return lastRow([`${spent} · ${stop} · ${keys}`, `${spent} · ${stop}`, spent], true);
     }
-    if (agents > 0) {
-      const need = `${plural(agents, "agent")} ${agents === 1 ? "needs" : "need"} you`;
+    if (needYou > 0) {
+      const need = `${plural(needYou, "helper")} ${needYou === 1 ? "needs" : "need"} you`;
       return lastRow(
         [`${need} · ${stop} · ${keys}`, `${need} · ${stop} · ${shortKeys}`, need],
         true,
@@ -488,6 +471,8 @@ export function createRunBlock(
       ...hint,
       `Nothing needs you · ${stop} · ${keys}`,
       `Nothing needs you · ${stop} · ${shortKeys}`,
+      // In a narrow window the way to the team stays before the calm words do.
+      ...(team === undefined ? [] : [`${stop} · ${shortKeys}`]),
       `Nothing needs you · ${stop}`,
       stop,
     ]);

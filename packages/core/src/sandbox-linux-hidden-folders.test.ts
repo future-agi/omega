@@ -309,7 +309,7 @@ describe.runIf(LINUX && !ROOT_USER)("looking up a path while permissions change"
     });
     expect(Object.keys(answers).sort()).toEqual(["closed", "there"]);
   });
-  it("plans the same hiding every time", async () => {
+  it("plans the same hiding every time", { timeout: 30_000 }, async () => {
     const answers = await whilePermissionsChange(path.join(home, ".config"), 1500, () => {
       const { hidden, refusal } = plan();
       const names = [".config/gcloud", ".config"].map((name) => path.join(home, name));

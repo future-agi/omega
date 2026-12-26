@@ -194,6 +194,8 @@ export function withChatUserBrain(brain: SocietyBrain, userId: string | undefine
     dir: brain.dir,
     shared: brain.shared,
     recall: (query) => brain.recall(query),
+    ...(brain.forgetChat !== undefined ? { forgetChat: brain.forgetChat.bind(brain) } : {}),
+    ...(brain.forgetFacts !== undefined ? { forgetFacts: brain.forgetFacts.bind(brain) } : {}),
     contribute: async () => ({
       written: false,
       reason: "a chat with --user keeps its words out of the shared brain",

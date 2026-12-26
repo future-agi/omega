@@ -14,7 +14,7 @@ import {
   previousPolicyVersion,
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
-import { projectSemanticGoal } from "./semantic-goal.js";
+import { projectSemanticGoal } from "./semantic-goal.js"; import { notInConversation, ownHitsFirst, ownRecallText, turnRecallQuery } from "./turn-recall-query.js";
 import { reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
@@ -180,7 +180,7 @@ function defaultAssemblyProfile(memory: Pick<MemoryQuery, "retrieval"> | undefin
 
 export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {
   request = expandObservationalMemoryRequest(request); const digestShare = sessionDigestShareOf(request); if (digestShare !== undefined) return assembleWithSessionDigests(request, digestShare); const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };
-  const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);
+  const query = assemblyRecallText(request.options) ?? turnRecallQuery(request.input);
   if (!memoryPolicy.enabled || memoryPolicy.scopes.length === 0) {
     return emptyContextPack(query, request.options);
   }
@@ -256,6 +256,17 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...((() => { const d = canonicalContextDay(ownDataValue(request.options, "currentDate")); return d !== undefined ? { now: d } : resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}; })()),
       limit: searchLimit()
     }; results = await search(primaryQuery);
+    if (assemblyRecallText(request.options) === undefined && query !== projectSemanticGoal(request.input.input)) results = notInConversation(request.input, results);
+    const ownText = assemblyRecallText(request.options) === undefined ? ownRecallText(request.input) : undefined;
+    if (ownText !== undefined) {
+      // An extra search: if it fails, what the wider one found stands.
+      try {
+        const own = await search({ ...primaryQuery, text: ownText }), places = primaryQuery.limit ?? defaultLimit;
+        results = ownHitsFirst(ownText, own, results, Math.min(places, defaultLimit)).slice(0, places);
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+      }
+    }
     // derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
     // the caller asked for specific kinds or tags: then it chose what to recall.
     if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
@@ -4105,7 +4116,7 @@ export async function assembleRepairedContextPack(
     return { pack: await assembleContextPack(request) };
   }
   const { policy, preferred } = request.repairPolicy;
-  const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);
+  const query = assemblyRecallText(request.options) ?? turnRecallQuery(request.input);
   const startedAt = Date.now();
   const refIds = [...new Set(preferred.version.refs.filter((ref) => ref.kind === "record").map((ref) => ref.id))];
   const wanted = new Set(refIds);

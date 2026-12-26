@@ -445,6 +445,17 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removal(checkout)}`);
   });
 
+  it("names the folder of an old checkout whose project is gone: git removes nothing there", async () => {
+    let printed = "";
+    const { checkout, startAgain } = await finished(commitNew, undefined, (text) => { printed += text; });
+    rmSync(path.join(checkout, ".git"));
+    writeFileSync(path.join(checkout, ".git"), `gitdir: ${path.join(folder(), "gone")}/.git/worktrees/bg-1\n`);
+    makeOld(checkout);
+    await startAgain();
+    expect(existsSync(checkout)).toBe(true);
+    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: delete the folder ${checkout}\n`);
+  });
+
   const ignoring = (workspace: string): void => { writeFileSync(path.join(workspace, ".gitignore"), "*.log\n"); git(workspace, "add", "-A"); git(workspace, "commit", "-qm", "ignore"); };
 
   it("a cancel names the patch it saved and the ignored files that no patch holds", async () => {

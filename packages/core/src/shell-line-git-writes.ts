@@ -148,6 +148,10 @@ export function gitSubcommandWritesRepository(subcommand: string, args: readonly
 export interface GitRepositoryTarget {
   readonly chdirs: readonly string[];
   readonly gitDir?: string;
+  /** The line names it with `--git-dir`. */
+  readonly isNamed?: boolean;
+  /** Only the protected repository itself is meant, and none that is stored inside it, such as that of a submodule. */
+  readonly isItself?: boolean;
 }
 
 /**
@@ -188,7 +192,7 @@ export async function gitTargetIsProtected(bases: readonly string[], target: Git
     const gitDir = target.gitDir !== undefined ? await physical(dir, target.gitDir, realPath) : await discoverGitDirectory(dir, kindOf);
     if (gitDir === undefined) continue;
     const actual = await canonicalPath(gitDir, realPath);
-    if (actual === wanted || actual.startsWith(`${wanted}${path.sep}`)) return true;
+    if (actual === wanted || (target.isItself !== true && actual.startsWith(`${wanted}${path.sep}`))) return true;
   }
   return false;
 }

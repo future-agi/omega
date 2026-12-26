@@ -41,6 +41,7 @@ import { ambientBridgeConfigurable } from "./ambient-configurable.js";
 import type { BridgeClient, BridgeRollbackOutcome, BridgeThreadCopyResult } from "./client.js";
 import { BridgeProtocolError, boundedLine, isCheckpointNamespace, isReplayNamespace, type BridgeDescribedEntry, type BridgeFrame, type BridgePause, type BridgePendingInterruptsResult, type BridgeRunRequest, type BridgeSeedResult, type BridgeSeedSuperstep, type BridgeTurn, type BridgeStoreOpRequest, type BridgeStoreOpResult,
   type BridgeNativeThreadState, type BridgeThreadStatesOptions, type BridgeThreadStatesResult } from "./protocol.js";
+import { stoppedBySignal } from "./process.js";
 import { drawnGroupIds, SubgraphStatus } from "./subgraph-status.js";
 import type { BridgeThreadState, BridgeThreadStore } from "./thread-state.js";
 import { readSubgraphCheckpoints, type BridgeSubgraphCheckpointsResult } from "./subgraph-checkpoints.js";
@@ -185,6 +186,8 @@ export function bridgeApp(context: BridgeRunContext, workflow: AgentWorkflow) {
  * process (its thread's checkpoints restored to before the run) before its stream closes; any other abort cancels.
  */
 export const BRIDGE_ROLLBACK_REASON = "StudioRunRollback";
+/** How long a run that a stop signal cut off waits for the server to let go of it. A server's own grace time is shorter. */
+const STOPPED_WAIT_MS = 3_600_000;
 /** After an accepted rollback, how long the run's stream may take to deliver its last frame before it is closed. */
 const ROLLBACK_SETTLE_MS = 5_000;
 
@@ -334,7 +337,10 @@ export async function executeBridgeRun(
   const nativeCheckpointId = from === undefined ? undefined : bridgeReplayCheckpointId(from.checkpoint, context.entry.id, threadId);
   // Identity also serves state-edit-only entries (compile-time interrupts); only a replay-capable entry may replay or fork.
   const replayCapable = identity && context.entry.checkpointReplay === "idle-root-sdk-v1";
-  const replay = replayCapable && nativeCheckpointId !== undefined && !stateEdit && !recoveringEdit;
+  // A Continue behind an answer that the graph has used already (Studio's runs/cut-off-answer.ts): LangGraph's own way to go on from the
+  // thread's state, a run without an input. It answers nothing: a question that waits there is asked again.
+  const goesOn = replayCapable && !stateEdit && !recoveringEdit && forkKind === undefined && isObject(sourceBridge) && sourceBridge.studioGoesOn === true;
+  const replay = replayCapable && nativeCheckpointId !== undefined && !stateEdit && !recoveringEdit && !goesOn;
   // A Studio fork with state edits: one native update_state at the source checkpoint, then native continuation. The
   // edit (values, optional as_node) is carried by the fork's source checkpoint, never by the run's input.
   const forkEdit = forkKind === "state-edit-continue" && isObject(sourceBridge) && isObject(sourceBridge.studioForkEdit)
@@ -359,10 +365,10 @@ export async function executeBridgeRun(
   const forwarded = recoveringEdit || stateEdit ? {} : runBreakpoints;
   const original: JsonValue = freshEdit ? {} : from === undefined ? json(input) : json(Object.hasOwn(from.checkpoint.state, "input") ? from.checkpoint.state.input : null);
   const request: BridgeRunRequest = {
-    runId: id, entryId: context.entry.id, threadId, input: original,
+    runId: id, entryId: context.entry.id, threadId, input: goesOn ? null : original,
     previous: tier === "save" ? before?.previous ?? null : null,
     history: tier === "replay" ? before?.history ?? [] : [],
-    resume: from === undefined && !freshEdit ? null : json(input),
+    resume: (from === undefined && !freshEdit) || goesOn ? null : json(input),
     traceparent: traceparentOf(traceId),
     contentLane: options.studioContentLane !== false,
     ...(identity ? { checkpointIdentity: true as const } : {}),
@@ -380,7 +386,7 @@ export async function executeBridgeRun(
     ...(multitaskStrategy === "reject" || multitaskStrategy === "interrupt" ? { multitaskStrategy } : {}),
     ...(runContext === undefined ? {} : { context: runContext }),
     ...(recursionLimit === undefined ? {} : { recursionLimit }),
-    ...forwarded, ...langGraphAuthUserFields(context.entry, original, options)
+    ...forwarded, ...langGraphAuthUserFields(context.entry, goesOn ? null : original, options)
   };
   // A run that asked for LangGraph's debug parts: EVERY event it stores (the pre-native workflow.started and step.started,
   // the finishing events too) carries `langgraphDebug`, so Studio's tasks/checkpoints/debug frames are LangGraph's own
@@ -658,6 +664,15 @@ export async function executeBridgeRun(
   const accepted = answer === "accepted";
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   if (outcome === undefined) outcome = signal?.aborted === true ? { kind: "cancelled" } : { kind: "error", message: "The agent's process ended the run without a final frame." };
+  // A signal to the whole process group (Ctrl+C, systemd) stops the agent's process at once, while the server still gives its runs time. The
+  // run was cut off then, it did not fail: it ends when the server lets go of it, or with this process, and can go on after a restart.
+  if ((outcome.kind === "error" || outcome.kind === "cancelled") && signal !== undefined && !signal.aborted && stoppedBySignal()) {
+    await new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+      setTimeout(resolve, STOPPED_WAIT_MS).unref();
+    });
+    outcome = { kind: "cancelled" };
+  }
   // Child runs the process never closed end with the run; the saved tree is kept on the final checkpoint.
   await subgraphStatus?.close(outcome.kind === "error" ? { kind: "error", message: boundedLine(outcome.message, context.hidden, 240) } : { kind: outcome.kind });
   const subgraphSaved = subgraphStatus?.saved();

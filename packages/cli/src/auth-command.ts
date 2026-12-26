@@ -2662,7 +2662,7 @@ function claudeTokenContext(io: AuthCommandIo): Pick<ClaudeRouteContext, "out" |
 /** Best-effort lookup of the user's primary OpenCode Console organization ID after device OAuth login. */
 async function fetchOpenCodeOrgId(accessToken: string, fetchImpl: typeof fetch): Promise<string | undefined> {
   try {
-    const resp = await fetchImpl(OPENCODE_CONSOLE_ORGS_URL, {
+    const resp = await tokenRequestFetch(fetchImpl)(OPENCODE_CONSOLE_ORGS_URL, {
       method: "GET",
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -3040,3 +3040,4 @@ function noteChatElsewhere(io: AuthCommandIo, env: NodeJS.ProcessEnv, vendor: Co
 }
 import { signInFailureWords, type SignInFailureWords } from "./connect/sign-in-failure-words.js";
 import { asNewSignIn } from "./connect/shared-renewal.js";
+import { tokenRequestFetch } from "./connect/token-request-fetch.js";

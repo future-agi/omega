@@ -259,9 +259,9 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
         : `Tool ${tool.name} needs approval (${withheldBecause}), and an MCP client cannot answer Omega's approval prompt, ` +
           "so this server does not run it. The server can pass approveTool to decide such calls.");
     }
-    const { callId: _clientCallId, ...input } = args;
+    const { callId: _clientCallId, ...others } = args; const input = takesGivenCallId(tool) ? args : others;
     const callId = `mcp_${String(id)}`;
-    const invalid = registry.validateExecution(tool.name, input);
+    const invalid = registry.validateExecution(tool.name, inputOfCall(input, callId));
     if (invalid !== undefined) return toolError(id, invalid.error ?? `Invalid input for ${tool.name}.`);
     const context = runtimeContext(signal, params.name, sample);
     const reason = approvalReason(tool, threshold, unannotated);
@@ -286,7 +286,7 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
       if (!approval.approved) return toolError(id, `Tool approval was refused${declaredField(approval, "reason") ? `: ${declaredField(approval, "reason")}` : "."}`);
     }
     const runArguments = editedArguments(approval) ?? input; // an approver's own edit, never Object.prototype.arguments
-    const result = jsonToolResult(await registry.execute(tool.name, { ...runArguments, callId }, context, { supportsResultMedia: () => false }));
+    const result = jsonToolResult(await registry.execute(tool.name, inputOfCall(runArguments, callId), context, { supportsResultMedia: () => false }));
     if (approval === undefined || editedArguments(approval) === undefined) return reply(id, mcpToolResult(result));
     // An edited call tells the client what ran, as the runtime tells the model: the envelope is the result.
     const output = result.ok ? result.content ?? null : { ok: false, error: result.error ?? `Tool ${result.name} failed.` };
@@ -535,13 +535,13 @@ async function runNestedCall(
   context: ToolExecutionContext
 ): Promise<NestedToolCallOutcome> {
   const nestedRegistry = nestedCallRegistry(registry, tool);
-  const invalid = nestedRegistry.validateExecution(tool.name, args);
+  const invalid = nestedRegistry.validateExecution(tool.name, inputOfCall(args, `${context.runId}.${sequence}`));
   if (invalid !== undefined) return { ok: false, refused: true, error: invalid.error ?? `Invalid input for ${tool.name}.` };
   const approval = await approveNestedCall(options, threshold, unannotated, tool, args, sequence, context);
   if (!approval.approved) return { ok: false, refused: true, error: approvalRefusal(declaredField(approval, "reason")) }; // a refusal's own reason, never Object.prototype.reason
   const result = await nestedRegistry.execute(
     tool.name,
-    { ...(declaredField(approval, "arguments") ?? args), callId: `${context.runId}.${sequence}` }, // an approver's own edit, never Object.prototype.arguments
+    inputOfCall(declaredField(approval, "arguments") ?? args, `${context.runId}.${sequence}`), // an approver's own edit, never Object.prototype.arguments
     context,
     { supportsResultMedia: () => false, ...(options.toolTimeoutMs !== undefined ? { timeoutMs: options.toolTimeoutMs } : {}) }
   );
@@ -636,3 +636,4 @@ function serverGateOption<K extends "approvalRiskThreshold" | "unannotatedTools"
   return restrictingField(options, key, "The MCP tool server options");
 }
 import { jsonToolResult } from "./tool-result-json.js";
+import { inputOfCall, takesGivenCallId } from "./given-call-id.js";

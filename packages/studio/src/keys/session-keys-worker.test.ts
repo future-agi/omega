@@ -99,6 +99,8 @@ async function dev(
     readonly agent?: string;
     /** The key omega dev is started with. */
     readonly start?: string;
+    /** More of the shell omega dev is started from. */
+    readonly shell?: Readonly<Record<string, string>>;
     /** `env` of omega.studio.json, and of its entry. */
     readonly env?: Readonly<Record<string, string>>;
     readonly entryEnv?: Readonly<Record<string, string>>;
@@ -137,6 +139,7 @@ async function dev(
     OMEGA_FI_TRACING: "off",
     OPENAI_BASE_URL: model.url,
     ...(project.start === undefined ? {} : { OPENAI_API_KEY: project.start }),
+    ...project.shell,
   };
   const host = await StudioWorkerHost.start({
     target: { kind: "project", path: root },
@@ -253,6 +256,42 @@ it.each([
       d: own("d", 2),
       shared: [start, start],
     });
+  },
+  60_000,
+);
+
+/** An agent whose model answers with the name of the key file that core finds for Vertex AI now. */
+const FILE_NAMED = `
+    import { basename } from "node:path";
+    import { agent, createOmega, resolveVertexCredentialsPath } from "@omega/core";
+    const provider = { id: "named", supports: ["text"], generate: async () => ({ content: "uses " + basename(resolveVertexCredentialsPath() ?? "no file") }) };
+    export const desk = agent({ id: "desk", name: "Desk", instructions: "Help.", model: "named", memory: false });
+    export const app = (studio) => createOmega({ agents: [desk], ...studio, providers: [provider] });
+  `;
+
+it.each([
+  ["none of its variables set", {}, "no file"],
+  ["OMEGA_VERTEX_CREDS set", { OMEGA_VERTEX_CREDS: "/keys/shell.json" }, "shell.json"],
+  ["OMEGA_VERTEX_SA set", { OMEGA_VERTEX_SA: "/keys/shell.json" }, "shell.json"],
+  [
+    "GOOGLE_APPLICATION_CREDENTIALS set",
+    { GOOGLE_APPLICATION_CREDENTIALS: "/keys/shell.json" },
+    "shell.json",
+  ],
+] as const)(
+  "a Vertex AI key file given in the page counts from the next run on, with %s in the shell, until it is forgotten",
+  async (_name, shell, before) => {
+    const { host, sessionKeys, run } = await dev(await modelServer(), { agent: FILE_NAMED, shell });
+    const vertex = studioProvider("vertex")!;
+    expect(await run()).toContain(`uses ${before}`);
+    await sessionKeys.give(vertex, "/keys/given.json");
+    expect(await run()).toContain("uses given.json");
+    await host.reload(["agent.mjs"]);
+    expect(await run()).toContain("uses given.json");
+    await sessionKeys.forget(vertex);
+    expect(await run()).toContain(`uses ${before}`);
+    await host.reload(["agent.mjs"]);
+    expect(await run()).toContain(`uses ${before}`);
   },
   60_000,
 );

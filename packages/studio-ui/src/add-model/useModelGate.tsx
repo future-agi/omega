@@ -8,7 +8,7 @@
 // `model-keys`) a send still asks, and the sheet says what the deployment needs, but offers no key to give: the
 // deployment takes credentials from its environment only. A failure card offers no sheet there.
 
-import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactElement } from "react";
+import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { ChunkRetry, SheetClose, chunkLine } from "../app/chunk-frame.js";
 import { importChunk, lazyChunk, type ChunkShellState } from "../app/lazy-chunk.js";
@@ -17,7 +17,7 @@ import { useModalFocus } from "../app/useModalFocus.js";
 import type { GatedAddModelSheetProps } from "./AddModelSheet.js";
 import "./add-model.css";
 
-const LazyDeploymentNeedSheet = lazy(() => import("./DeploymentNeedSheet.js").then((module) => ({ default: module.DeploymentNeedSheet })));
+const LazyDeploymentNeedSheet = lazyPart("What this agent needs", () => import("./DeploymentNeedSheet.js").then((module) => module.DeploymentNeedSheet), true);
 
 /** The Add a model sheet's frame while its chunk is held, or when it did not load: Close stops the send. */
 function AddModelShell({ agent, done, failed, retry, beneath }: GatedAddModelSheetProps & ChunkShellState): ReactElement {

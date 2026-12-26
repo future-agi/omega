@@ -12,22 +12,15 @@ import { refusalWords } from "./refusal-words.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 let root = "";
+let shop = "";
 let sandbox: ReadRootSandbox;
+const git = (...args: readonly string[]) =>
+  execFileSync("git", ["-C", shop, "-c", "user.name=a", "-c", "user.email=a@example.com", ...args]);
 beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-refusal-words-")));
   vi.stubEnv("OMEGA_HOME", path.join(root, "omega-home"));
-  const shop = path.join(root, "shop");
+  shop = path.join(root, "shop");
   mkdirSync(path.join(shop, "secrets"), { recursive: true });
-  const git = (...args: readonly string[]) =>
-    execFileSync("git", [
-      "-C",
-      shop,
-      "-c",
-      "user.name=a",
-      "-c",
-      "user.email=a@example.com",
-      ...args,
-    ]);
   writeFileSync(path.join(shop, "a.txt"), "one\n");
   git("init", "-q", "-b", "main");
   git("add", "a.txt");
@@ -116,16 +109,52 @@ describe("a refused command, through the gate", () => {
 
   it.each([
     ["git worktree add ../w", "write the git commands out in a call of their own"],
+    ["for w in 1 2; do git worktree add ../$w; done", "write the git commands out"],
+    [
+      "for f in a.txt; do git restore $f; done",
+      "write the git commands out in a call of their own",
+    ],
+    ["rm -r a.txt", "Delete one file with file_delete: then the person is asked."],
+    ["rm a.txt b.txt", "Delete one file with file_delete: then the person is asked."],
+    ["rm *.txt", "Delete one file with file_delete: then the person is asked."],
+    ["rm a.txt && ls", "Delete one file with file_delete: then the person is asked."],
     ["cat .git/config", "Use git's own commands for what is in it, such as git log or git status."],
-    ["rm a.txt", "Delete one file with file_delete: then the person is asked."],
     ["find . -name '*.txt' -delete", "Delete one file with file_delete: then the person is asked."],
-  ])("%s: Omega offers another way", async (command, way) => {
+  ])("%s: Omega offers another way, and the model may take it", async (command, way) => {
     const { metadata } = await refusedLine(command);
     const said = String(metadata?.["reasonForModel"]);
     expect(said).toMatch(/^Not run: [^\n]+ The person was not asked\.$/u);
     expect(said).toContain(way);
     expect(said).not.toMatch(/sandbox|policy|operator|anti-leak|--|\/add-dir/iu);
     expect(metadata?.["offersAnotherWay"]).toBe(true);
+    expect(metadata?.["isSameEffect"]).toBeUndefined();
+  });
+
+  it.each([
+    ["rm a.txt", "Delete one file with file_delete: then the person is asked."],
+    ["rm -f 'a.txt'", "Delete one file with file_delete: then the person is asked."],
+    [
+      "for d in new; do git clean -f $d; done",
+      "git clean changes files here, and Omega keeps commands away from some of them. To run it, write the git commands out in a call of their own",
+    ],
+  ])("%s: the other way does the same, and the model is told to take it", async (command, way) => {
+    const { metadata } = await refusedLine(command);
+    expect(String(metadata?.["reasonForModel"])).toContain(way);
+    expect(metadata).toMatchObject({ offersAnotherWay: true, isSameEffect: true });
+  });
+
+  it("another branch while a file is changed: to commit first or to put it aside is for the person to choose", async () => {
+    git("switch", "-q", "other");
+    writeFileSync(path.join(shop, "a.txt"), "other\n");
+    git("commit", "-q", "-am", "two");
+    git("switch", "-q", "main");
+    writeFileSync(path.join(shop, "a.txt"), "not saved in git\n");
+    for (const command of ["git switch other", "git merge other"]) {
+      const { metadata } = await refusedLine(command);
+      expect(metadata?.["reasonForModel"], command).toMatch(/`git commit`|git stash/u);
+      expect(metadata?.["offersAnotherWay"], command).toBe(true);
+      expect(metadata?.["isSameEffect"], command).toBeUndefined();
+    }
   });
 
   it.each([".ssh/id_rsa", ".aws/credentials", ".npmrc"])(
@@ -198,13 +227,25 @@ describe("the words", () => {
   });
 
   it.each([
-    'git add would take "new.txt" into git now, and that was not there when the line was looked at. Run it in a call of its own, so that the person is asked.',
-    "another command has changed what git has here. Try it once more.",
-    "there is no branch nowhere. `git branch --all` lists the names.",
-  ])("a git command that goes in another way: %s", (text) => {
+    [
+      'git add would take "new.txt" into git now, and that was not there when the line was looked at. Run it in a call of its own, so that the person is asked.',
+      true,
+    ],
+    [
+      '"keys" may hold a protected file that these words would take along. Name the files one by one, without a pattern or a folder among them.',
+      true,
+    ],
+    [
+      "Omega cannot promise that git clean leaves the protected files alone in this line. What works after one yes is `git clean` with -f, -d, -x, -i, -e and the names of files, each word written out, in a call of its own. For everything else say so, and that the person can run this command in a terminal of their own.",
+      true,
+    ],
+    ["another command has changed what git has here. Try it once more.", false],
+    ["there is no branch nowhere. `git branch --all` lists the names.", false],
+  ])("a git command that goes in another way: %s", (text, isSame) => {
     expect(refusalWords(`Sandbox command is refused: ${text}`)).toEqual({
       reasonForModel: `Not run: ${text} The person was not asked.`,
       offersAnotherWay: true,
+      ...(isSame ? { isSameEffect: true } : {}),
     });
   });
 

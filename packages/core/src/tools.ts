@@ -634,13 +634,13 @@ export class ToolRegistry {
     if (tool && this.options.validateInput) {
       let snapshotFailed = false;
       let callId: string | undefined;
-      try { input = mutableInputSnapshot(input, (id) => { callId = id; }); captured?.(input); } catch {
+      try { const call = input; input = mutableInputSnapshot(call, (id) => { callId = id; }); keepGivenCallId(call, input); captured?.(input); } catch {
         input = { callId: callId ?? `${name}_invalid` };
         snapshotFailed = true;
       }
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
       const args = Object.assign(Object.create(null), input) as JsonObject;
-      delete args.callId;
+      putGivenCallId(args, tool, input);
       const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, checkedInputSchema(tool));
       if (!validation.valid) {
         return {
@@ -683,7 +683,7 @@ export class ToolRegistry {
       const tool = this.get(name)!;
       if (executionOptions.toolRetry !== undefined) {
         const args = { ...input };
-        delete args.callId;
+        putGivenCallId(args, tool, input);
         const call: ToolCall = { id: inputCallId(input) ?? createId(name), name, arguments: args };
         return await executeWithToolRetry(executionOptions.toolRetry, tool, call, context.signal,
           (toolErrors) => this.executeOnce(tool, name, input, context, { ...executionOptions, toolErrors }, call.id),
@@ -787,7 +787,7 @@ export class ToolRegistry {
       // (e.g. view_image) without polluting its JSON `content`. Collected into ToolResult.media,
       // which the runtime renders as content parts. Byte-identical for tools that never emit.
       const toolCallId = inputCallId(input); const execContext: ToolExecutionContext = {
-        ...context, ...(toolCallId !== undefined ? { toolCallId } : {}),
+        ...context, ...(toolCallId !== undefined ? { toolCallId } : {}), ...givenCallIdInContext(tool, input, context),
         ...(timeout !== undefined ? { signal: timeout.signal } : {}),
         emitMedia: (parts) => {
           // Tool callbacks can outlive the returned Promise (timers, detached event handlers). Once
@@ -935,7 +935,7 @@ export class ToolRegistry {
       if (toolErrors === "raise") throw error;
       if (typeof toolErrors === "function") {
         const args = { ...input };
-        delete args.callId;
+        putGivenCallId(args, tool, input);
         if (toolErrors(error, { id, name, arguments: args }) === "raise") throw error;
       }
       const failed: ToolResult = {
@@ -1096,3 +1096,6 @@ function toolMediaEvictTargets(
       ? ceilings
       : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { givenCallIdInContext, keepGivenCallId, putGivenCallId } from "./given-call-id.js";

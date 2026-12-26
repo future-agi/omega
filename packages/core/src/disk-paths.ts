@@ -2,18 +2,23 @@
  * @module disk-paths
  *
  * Which paths a check may ask the disk about. A path that names another computer (`\\server\share`, `//server/share`,
- * `\\?\UNC\...`) is decided from its text: only the command itself, once it may run, goes there. The one exception is a share
- * a workspace was opened on. On macOS and Linux every path is on this computer.
+ * `\\?\UNC\...`) is decided from its text: only the command itself, once it may run, goes there. The same holds behind a link
+ * that leads there: the link is read, and nobody asks about a path behind it. The one exception is a share a workspace was opened
+ * on. On macOS and Linux every path is on this computer.
  */
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
-import { regExpTest } from "./own-fields.js";
+import { regExpExec, regExpTest } from "./own-fields.js";
 
 /** The shares, as `server\share`, that workspaces were opened on. */
 const workspaceShares = new Set<string>();
 
 /** Two slashes and then something else: how Windows starts a path to another computer or to a device. */
 const NETWORK_OR_DEVICE = /^[\\/]{2}(?![\\/])/;
+
+/** `\??\` at the start of a path names a device too, also when a drive was put before it. No file can have such a name. */
+const DEVICE = /^(?:[A-Za-z]:)?[\\/]+\?\?(?:[\\/]|$)/;
 
 /** A drive path. */
 const DRIVE = /^[A-Za-z]:\\/;
@@ -48,7 +53,9 @@ export function lookupSpelling(
   absolute: string,
   opened: readonly string[] = [],
 ): string | undefined {
-  if (process.platform !== "win32" || !regExpTest(NETWORK_OR_DEVICE, absolute)) return absolute;
+  if (process.platform !== "win32") return absolute;
+  if (regExpTest(DEVICE, absolute)) return undefined;
+  if (!regExpTest(NETWORK_OR_DEVICE, absolute)) return absolute;
   const normal = path.win32.normalize(absolute);
   const plain = withoutDevicePrefix(normal);
   if (regExpTest(DRIVE, plain)) return plain;
@@ -60,59 +67,154 @@ export function lookupSpelling(
     : undefined;
 }
 
+/** So many links Windows follows on the way of one path. Nobody gets behind the next one. */
+const MOST_LINKS = 63;
+
+/** The way of a path that leaves this computer: the place it leads to, unless a link on it cannot be read. */
+export interface WayOut {
+  readonly place: string | undefined;
+}
+
 /**
- * Whether `absolute` lies on this computer, by its text and by the text of each link on its way. Windows follows a link to
- * another computer as soon as somebody asks about a path behind it.
+ * Where a path of this computer goes when a link on its way leads to another one, by the text of the links: Windows follows a
+ * link as soon as somebody asks about a path behind it. Undefined when all of the way is here.
  */
+export function wayOut(
+  absolute: string,
+  lookup: (place: string) => string | undefined = lookupSpelling,
+  platform: NodeJS.Platform = process.platform,
+): WayOut | undefined {
+  if (platform !== "win32") return undefined;
+  let [at, names] = fromTheDisk(path.normalize(absolute));
+  for (let links = 0; names.length > 0; ) {
+    const next = path.join(at, names.shift()!);
+    const text = textOfLink(next);
+    if (text === GONE) return undefined;
+    if (text === undefined) {
+      at = next;
+      continue;
+    }
+    links += 1;
+    if (text === UNREADABLE || links > MOST_LINKS) return { place: undefined };
+    const target = path.resolve(at, deviceSpelling(text));
+    if (lookup(target) === undefined) return { place: path.join(target, ...names) };
+    const [disk, first] = fromTheDisk(target);
+    at = disk;
+    names = [...first, ...names];
+  }
+  return undefined;
+}
+
+/**
+ * Folders that no link led to when they were opened, in small letters: the open folders and the person's own. Nobody asks about
+ * the way to them again, because every path of a check goes through one.
+ */
+const straight = new Set<string>();
+let mostNames = 0;
+function isStraight(folder: string): void {
+  straight.add(folder.toLowerCase());
+  mostNames = Math.max(mostNames, folder.split(path.sep).length);
+}
+let isHomeKnown = false;
+function knowHome(): void {
+  isHomeKnown = true;
+  const home = path.normalize(homedir());
+  try {
+    if (lookupSpelling(home) === home && realpathSync.native(home) === home) isStraight(home);
+  } catch {
+    // no such folder
+  }
+}
+
+/** The disk that a path starts at, or a folder on the way that is {@link straight}, and the names below it. */
+function fromTheDisk(place: string): [from: string, names: string[]] {
+  if (!isHomeKnown) knowHome();
+  const disk = regExpExec(LOCAL_DISK, place)?.[0] ?? path.parse(place).root;
+  const names = place
+    .slice(disk.length)
+    .split(path.sep)
+    .filter((name) => name !== "");
+  let from = disk;
+  let below = 0;
+  for (let at = disk, count = 1; count <= Math.min(names.length, mostNames); count += 1) {
+    at = path.join(at, names[count - 1]!);
+    if (straight.has(at.toLowerCase())) [from, below] = [at, count];
+  }
+  return [from, names.slice(below)];
+}
+
+const GONE = Symbol("nothing has this name");
+const UNREADABLE = Symbol("a link that cannot be read");
+/** What stands in the link at `place`; undefined for anything that is no link, and for what says nothing of itself. */
+function textOfLink(place: string): string | typeof GONE | typeof UNREADABLE | undefined {
+  try {
+    const found = lstatSync(place, { throwIfNoEntry: false });
+    if (found === undefined) return GONE;
+    if (!found.isSymbolicLink()) return undefined;
+  } catch {
+    return undefined;
+  }
+  try {
+    return readlinkSync(place);
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+/** Whether `absolute` lies on this computer, by its text and by the text of each link on its way. */
 export function isOnThisComputer(
   absolute: string,
   lookup: (place: string) => string | undefined = lookupSpelling,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  if (lookup(absolute) !== absolute) return false;
-  if (platform !== "win32") return true;
-  let at = path.parse(absolute).root;
-  let names = absolute.slice(at.length).split(path.sep);
-  try {
-    for (let links = 0; names.length > 0; ) {
-      const next = path.join(at, names.shift()!);
-      const found = lstatSync(next, { throwIfNoEntry: false });
-      if (found === undefined) return true;
-      if (!found.isSymbolicLink()) {
-        at = next;
-        continue;
-      }
-      const target = path.resolve(at, deviceSpelling(readlinkSync(next)));
-      links += 1;
-      if (links > 40 || lookup(target) === undefined) return false;
-      at = path.parse(target).root;
-      names = [...target.slice(at.length).split(path.sep), ...names];
-    }
-  } catch {
-    return false; // what cannot be read is not followed
-  }
-  return true;
+  return lookup(absolute) === absolute && wayOut(absolute, lookup, platform) === undefined;
 }
 /** The target of a link can begin with `\??\`, which is `\\?\` in the words of Windows itself. */
 const deviceSpelling = (target: string): string =>
   target.startsWith("\\??\\") ? `\\\\?\\${target.slice(4)}` : target;
 
-/** `ask` about a path, in its {@link lookupSpelling}; rejects without asking when there is none. */
+/** So long a way counts as it was: one line can name the same path thousands of times. Only the way; the question is asked anew. */
+const RECENT_MS = 100;
+const recent = new Map<string, { readonly out: WayOut | undefined; readonly until: number }>();
+function recentWayOut(spelling: string): WayOut | undefined {
+  if (process.platform !== "win32") return undefined;
+  const now = performance.now();
+  const known = recent.get(spelling);
+  if (known !== undefined && now < known.until) return known.out;
+  if (recent.size >= 1_000) recent.clear();
+  const out = wayOut(spelling);
+  recent.set(spelling, { out, until: now + RECENT_MS });
+  return out;
+}
+
+/**
+ * `ask` about a path, in its {@link lookupSpelling}; rejects without asking when there is none. `away` answers for a path that
+ * goes to another computer through a link, from the place it leads to; without it such a path rejects too.
+ */
 export async function askDisk<T>(
   absolute: string,
   ask: (spelling: string) => Promise<T>,
+  away?: (place: string) => T,
 ): Promise<T> {
   const spelling = lookupSpelling(absolute);
-  if (spelling === undefined) throw new Error("A path on another computer is not looked up.");
+  const out = spelling === undefined ? undefined : recentWayOut(spelling);
+  if (out?.place !== undefined && away !== undefined) return away(out.place);
+  if (spelling === undefined || out !== undefined)
+    throw new Error("A path on another computer is not looked up.");
   return ask(spelling);
 }
 
-/** Notes the share a workspace is on, also behind a drive letter, so that paths on it are looked up as anywhere else. */
+/**
+ * Notes the share a workspace is on, also behind a drive letter, so that paths on it are looked up as anywhere else, and that no
+ * link led to it.
+ */
 export function openWorkspaceAt(root: string): void {
   if (process.platform !== "win32") return;
   const spellings = [root];
   try {
-    spellings.push(realpathSync.native(root));
+    const real = realpathSync.native(root);
+    spellings.push(real);
+    if (real === path.normalize(root)) isStraight(real);
   } catch {
     // a folder that is not there yet
   }

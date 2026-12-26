@@ -80,10 +80,12 @@ function entryDirOf(walked, where) {
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const SHORT_SCOPE = "@omega/";
 /** With one of these npm installs packages that nobody reads in the entry. */
-const STEERS = ["overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies", "pnpm", "packageManager"];
+const STEERS = ["overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies", "pnpm", "packageManager", "devEngines"];
+/** The names an entry's scripts may have, as on the Hub. A package manager starts some others by itself when it installs. */
+const SCRIPTS = ["build", "dev", "format", "lint", "start", "test", "typecheck"];
 /** What decides about the packages beside package.json, by names in small letters: a file system may not tell them apart. */
 const LOCK_FILES = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
-const MANAGER_FILES = new Set([".npmrc", ".yarnrc", ".yarnrc.yml", "pnpm-workspace.yaml", "bunfig.toml"]);
+const MANAGER_FILES = new Set([".npmrc", ".yarnrc", ".yarnrc.yml", "pnpm-workspace.yaml", ".pnpmfile.cjs", ".pnpmfile.mjs", "pnpmfile.js", "package.yaml", "package.json5", "bunfig.toml"]);
 
 /** `ship.libraries` of release/distribution.json, without the scope (rules.test.mjs compares the two). */
 const PUBLISHED = new Set((
@@ -122,6 +124,25 @@ function strangePackages(pkg) {
   return out;
 }
 
+/** R3: the scripts of a package.json, as one message with what to do. */
+function otherScripts(scripts) {
+  if (scripts === undefined) return [];
+  if (!isObject(scripts)) return [["scripts in package.json is no list of names and commands", 'write { "test": "node --test" }, or remove scripts']];
+  const others = Object.keys(scripts).filter((name) => !SCRIPTS.includes(name));
+  if (!others.length) return [];
+  const named = others.slice(0, 5).map((name) => JSON.stringify(name.slice(0, 40))).join(", ") + (others.length > 5 ? ` and ${others.length - 5} more` : "");
+  return [[`scripts in package.json names ${named}; an entry's scripts are called ${SCRIPTS.join(", ")}`, "remove it, or give it one of these names"]];
+}
+
+/** R3: what npm would do with a package.json beside what a review shows, as messages with what to do. */
+function packageProblems(pkg) {
+  return [
+    ...strangePackages(pkg),
+    ...STEERS.filter((field) => pkg?.[field] !== undefined).map((field) => [`${field} in package.json changes which packages npm installs`, `remove ${field}`]),
+    ...otherScripts(pkg?.scripts)
+  ];
+}
+
 const lineCount = (text) => (text.length === 0 ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 
 /** R3: what the entry folder holds. `walked` is walk(entryDir); paths in findings are prefixed by `where`. */
@@ -142,8 +163,7 @@ export function checkFolder(manifest, walked, where, entryDir) {
       pkg = undefined;
     }
     if (pkg?.type !== "module") fail('package.json must set "type": "module"', 'add "type": "module"');
-    for (const [message, fix] of strangePackages(pkg)) fail(message, fix, `${where}/package.json`);
-    for (const field of STEERS) if (pkg?.[field] !== undefined) fail(`${field} in package.json changes which packages npm installs`, `remove ${field}`, `${where}/package.json`);
+    for (const [message, fix] of packageProblems(pkg)) fail(message, fix, `${where}/package.json`);
   }
   const cast = manifest.demo?.cast;
   if (typeof cast === "string" && !present.has(cast)) fail(`${cast} is missing`, `omega hub check ${manifest.id ?? "<id>"} --record`);
@@ -163,6 +183,13 @@ export function checkFolder(manifest, walked, where, entryDir) {
       const kind = LOCK_FILES.has(known) ? "is a lock file" : "has settings of a package manager";
       fail(`${file.rel} ${kind}: it decides which packages are installed, and nobody reads that in a review`, "delete it", at);
       continue;
+    }
+    if (known === "package.json" && file.rel !== "package.json") {
+      try {
+        for (const [message, fix] of packageProblems(JSON.parse(readFileSync(file.abs, "utf8")))) fail(message, fix, at);
+      } catch {
+        fail(`${file.rel} is not valid JSON`, "fix it or delete it", at);
+      }
     }
     if (isImage(file.rel) && file.bytes > LIMITS.imageBytes) fail(`${file.rel} is ${file.bytes} bytes; images are at most ${LIMITS.imageBytes}`, "shrink the image", at);
     else if (!isImage(file.rel) && !isText(file.rel)) fail(`${file.rel} is not a text file or a png, jpg or svg image`, "keep code, data and docs as text", at);

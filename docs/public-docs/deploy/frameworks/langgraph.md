@@ -1024,6 +1024,19 @@ explicit answer, `{ "checkpointId": "<head>", "answer": { "interruptId": "<id>",
 saw: a moved head gets 409, and an id that is not pending gets 409
 `interrupt_not_pending`, both before anything runs.
 
+A run can also be cut off after its question was answered, for example when the
+server restarts while the step still works on the answer. Continue then carries
+it on, and reads in the thread what became of the answer. A question that still
+waits there gets the same answer once more, and the step that asked starts again
+from its beginning, as in LangGraph: what it already did outside the graph can
+happen a second time. When the step had ended, the graph goes on behind it and
+the answer is not sent again. A question that the run was cut off with before it
+could show it, while a step beside it still worked, is asked again and waits for
+its answer. When the server stopped in the moment it took an answer, the thread
+can already be further than the run shows. An answer and Continue are then
+refused with HTTP 409 and nothing is sent; start a run with `input: null` on the
+thread to go on from its state. Nothing continues by itself when the server starts.
+
 Other refusals come from the bridge, after Studio has dispatched the command. An
 `update` key that is not a declared state channel fails the run with
 `invalid_resume_command`. So does a `goto` target that is not a node, on a graph

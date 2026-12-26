@@ -1,10 +1,7 @@
-/** The one line that says a society's model calls are waiting to be sent again. */
+/** What the row about the team says of requests that wait to be sent again. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "ink-testing-library";
 import { ModelProviderHttpError, type ModelRequest } from "@omega/core";
-import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
 import { createSocietyRetryWait, type SocietyRetryWait } from "./society-retry-wait.js";
-import { defaultTuiTheme } from "./theme.js";
 
 const refused = new ModelProviderHttpError("rate limited", 429);
 const call = (signal?: AbortSignal): ModelRequest =>
@@ -61,30 +58,5 @@ describe("the society calls waiting to be sent again", () => {
     wait.onRetry({ attempt: 1, delayMs: 60_000, error: refused, request: call(stop.signal) });
     vi.advanceTimersByTime(200);
     expect(shown.at(-1)).toBeUndefined();
-  });
-});
-
-describe("SocietyWaitLine", () => {
-  const line = (wait: SocietyRetryWait | undefined, motion: "full" | "off" = "full"): string =>
-    (
-      render(<SocietyWaitLine theme={defaultTuiTheme} wait={wait} motion={motion} />).lastFrame() ??
-      ""
-    ).trim();
-
-  it("says how many calls wait, why, and for how long", () => {
-    const nextAtMs = Date.now() + 3_900;
-    expect(line({ calls: 3, reason: "rate limited", nextAtMs })).toBe(
-      "↻ 3 society calls waiting · rate limited, next try in 4s",
-    );
-    expect(line({ calls: 1, reason: "network error", nextAtMs })).toContain(
-      "↻ 1 society call waiting · network error",
-    );
-  });
-
-  it("shows nothing while no call waits, and no frozen countdown with motion off", () => {
-    expect(line(undefined)).toBe("");
-    expect(line({ calls: 3, reason: "rate limited", nextAtMs: Date.now() + 3_900 }, "off")).toBe(
-      "↻ 3 society calls waiting · rate limited, sent again soon",
-    );
   });
 });

@@ -470,7 +470,7 @@ function mapDjangoManagedCredits(
 export async function startGatewayDeviceAuth(
   options: GatewayClientOptions
 ): Promise<GatewayDeviceStartResponse> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const res = await fetchFn(`${base}/v1/auth/device/start`, {
     method: "POST",
@@ -492,7 +492,7 @@ export async function startGatewayDeviceAuth(
 export async function pollGatewayDeviceAuth(
   options: GatewayClientOptions & { readonly deviceCode: string }
 ): Promise<GatewayDevicePollResponse> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const res = await askDeviceServer((signal) =>
     fetchFn(`${base}/v1/auth/device/poll`, {
@@ -524,7 +524,7 @@ export async function pollGatewayDeviceAuth(
 export async function fetchGatewayWhoami(
   options: GatewayClientOptions
 ): Promise<GatewayWhoamiResponse> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const headers = authHeaders(options.accessToken);
 
@@ -599,7 +599,7 @@ const DEFAULT_GATEWAY_LOGOUT_TIMEOUT_MS = 5_000;
 export async function logoutGatewaySession(
   options: GatewayClientOptions & { readonly timeoutMs?: number }
 ): Promise<boolean> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const headers = authHeaders(options.accessToken);
   const timeoutMs = options.timeoutMs ?? DEFAULT_GATEWAY_LOGOUT_TIMEOUT_MS;
@@ -639,7 +639,7 @@ export async function logoutGatewaySession(
 export async function fetchGatewayCredits(
   options: GatewayClientOptions
 ): Promise<GatewayCreditsResponse> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const headers = authHeaders(options.accessToken);
 
@@ -736,7 +736,7 @@ function catalogTools(rows: unknown): GatewayCatalogTool[] {
 export async function fetchGatewayModels(
   options: GatewayClientOptions & { readonly query?: string }
 ): Promise<readonly GatewayCatalogModel[]> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const qs = options.query ? `?q=${encodeURIComponent(options.query)}` : "";
   const res = await fetchFn(`${base}/v1/models${qs}`, {
@@ -753,7 +753,7 @@ export async function fetchGatewayModels(
 export async function searchGatewayTools(
   options: GatewayClientOptions & { readonly query?: string; readonly limit?: number }
 ): Promise<{ readonly total: number; readonly matched: number; readonly tools: readonly GatewayCatalogTool[] }> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = tokenRequestFetch(options.fetchImpl ?? fetch);
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const query = options.query?.trim() ?? "";
   const limit = options.limit ?? 30;
@@ -781,3 +781,4 @@ export async function searchGatewayTools(
 }
 
 import { askDeviceServer, isNoAnswer } from "./connect/device-poll.js";
+import { tokenRequestFetch } from "./connect/token-request-fetch.js";

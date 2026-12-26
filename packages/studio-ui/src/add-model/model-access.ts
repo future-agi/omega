@@ -121,6 +121,12 @@ export interface KeySource {
   readonly where: string;
 }
 
+/** What each provider's key is called, by provider id: with the address of one's own that runs send it to. */
+export async function readKeyLabels(api: StudioClient): Promise<ReadonlyMap<string, string>> {
+  const { providers } = await getModelKeys(api);
+  return new Map(providers.flatMap(({ id, keyLabel }) => typeof keyLabel === "string" ? [[id, keyLabel] as const] : []));
+}
+
 /** The providers with a credential here, in the server's order; read off own fields only (an answer is data, not a prototype). */
 export function keySources(keys: StudioModelKeys): KeySource[] {
   const providers = Object.hasOwn(keys, "providers") && Array.isArray(keys.providers) ? keys.providers : [];

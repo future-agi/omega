@@ -351,7 +351,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       survivalPressure: { enabled: true, ...(Number.isFinite(seats) ? { carryingCapacity: seats } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: opts.perSubtaskMs ?? memberCopiesSubtaskMs(opts) ?? 60_000, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
+    termination: { perSubtaskMs: opts.perSubtaskMs ?? memberCopiesSubtaskMs(opts) ?? SOCIETY_SUBTASK_MS, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
@@ -837,3 +837,13 @@ function unfinishedOf(log: SocietyPlanLog, root: NodeResult): { readonly unfinis
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { createSocietyPlanLog, societyPlanningFailure, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** How long one part of a chat's society may take, unless the caller or its members' copies say otherwise. */
+const SOCIETY_SUBTASK_MS = 60_000;
+
+/** Tells the screen that a team is being put together, with what its way allows: an elastic team's members cannot ask each other. */
+export function teamForming(elastic: boolean, memberCopies = false): Extract<TeamWatchEvent, { readonly kind: "forming" }> {
+  return { kind: "forming", at: Date.now(), talk: !elastic, ...(elastic ? { teamLimitMs: ELASTIC_TEAM_DEADLINE_MS } : memberCopies ? {} : { helperLimitMs: SOCIETY_SUBTASK_MS }) };
+}
+import { ELASTIC_TEAM_DEADLINE_MS } from "./elastic-execution-bound.js";
+import type { TeamWatchEvent } from "./member-watch.js";

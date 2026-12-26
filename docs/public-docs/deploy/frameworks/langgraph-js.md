@@ -101,7 +101,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 - Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:287-305`; `packages/cli/scripts/bundle.mjs:788-816`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:284-297`; `packages/studio/src/project/foreign-sources.ts:371-410`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
-- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:632-644`; `packages/studio-adapter-bridge/src/process.ts:1004-1021`.
+- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:632-644`; `packages/studio-adapter-bridge/src/process.ts:1009-1026`.
 - Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:18-27`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:160-172`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:188-198`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1289-1292`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1304-1340`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:982-992`.
 

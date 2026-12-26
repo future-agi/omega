@@ -44,7 +44,8 @@ export function chatSkepticInstructions(compactVerdict: boolean): string {
     : CHAT_SKEPTIC_ROLE_INSTRUCTION;
 }
 
-const SAYS_WHO_WORKS = /\b(?:(?:sub-?)?agent\w*|helpers?|swarms?|soci\w*t\w*|fan[- ]?out|workers?|team of \d+)\b/iu;
+const SAYS_WHO_WORKS =
+  /\b(?:(?:sub-?)?agent\w*|helpers?|swarms?|soci\w*t\w*|fan[- ]?out|workers?|team of \d+)\b/iu;
 
 /**
  * "Make a game, use 1000s of agents": the check called a finished game wrong for the second half, sent the agent back up to
@@ -61,9 +62,24 @@ export const CHAT_SKEPTIC_WHO_WORKS_RULE =
   '"Thousands of agents were not used", "only a few helpers ran" and "a plan or task tree for them is not finished" are never a flaw. ' +
   "If that is all you find, the verdict is CORRECT. Only one thing about who worked is a flaw: the answer claims more agents than the evidence shows.";
 
-/** The skeptic's prompt for `task`, with {@link CHAT_SKEPTIC_WHO_WORKS_RULE} behind it when the task says who is to work. */
-export function chatSkepticPrompt(task: string, prompt: string): string {
-  return SAYS_WHO_WORKS.test(task) ? `${prompt}\n\n${CHAT_SKEPTIC_WHO_WORKS_RULE}` : prompt;
+/** Behind the rule when the task is only "go on", and an earlier message says who is to do the work. */
+export const CHAT_SKEPTIC_SAID_EARLIER =
+  "All of this holds as well for what an earlier message of the user says about who is to do the work.";
+/** The messages of the person in the transcript that the check reads (core runtime-adversarial-evidence.ts). */
+const BETWEEN_MESSAGES = /\n+(?=\[[^\]\n]{1,80}\]\n)/u;
+
+/**
+ * The skeptic's prompt for `task`, with {@link CHAT_SKEPTIC_WHO_WORKS_RULE} behind it when the task says who is to work, or
+ * when an earlier message in `evidence` does.
+ */
+export function chatSkepticPrompt(task: string, prompt: string, evidence = ""): string {
+  if (SAYS_WHO_WORKS.test(task)) return `${prompt}\n\n${CHAT_SKEPTIC_WHO_WORKS_RULE}`;
+  const transcript = evidence.slice(Math.max(evidence.lastIndexOf("\n[Recent transcript:"), 0));
+  return transcript
+    .split(BETWEEN_MESSAGES)
+    .some((message) => message.startsWith("[user]\n") && SAYS_WHO_WORKS.test(message))
+    ? `${prompt}\n\n${CHAT_SKEPTIC_WHO_WORKS_RULE} ${CHAT_SKEPTIC_SAID_EARLIER}`
+    : prompt;
 }
 
 /**
@@ -101,6 +117,10 @@ export function chatSkepticRequestEffort(
   providerId: string,
 ): ChatNativeReasoningEffort | undefined {
   if (requested === undefined) return undefined;
-  const effort = resolveChatRequestedReasoningEffort({ effort: requested, model: providerId, providerId });
+  const effort = resolveChatRequestedReasoningEffort({
+    effort: requested,
+    model: providerId,
+    providerId,
+  });
   return effort === "" ? undefined : effort;
 }

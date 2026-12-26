@@ -24,11 +24,9 @@ it("a command that asks about text it wrote before takes no yes after a stop, an
   const said = vi.spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     const input = new PassThrough();
+    const output = new PassThrough();
     let isOpen = false;
-    const readline = noAnswerAfterStop(
-      createInterface({ input, output: new PassThrough(), terminal: true }),
-      () => isOpen,
-    );
+    const readline = noAnswerAfterStop(createInterface({ input, output, terminal: true }), () => isOpen);
     const stop = (): void => {
       readline.pause();
       readline.emit("SIGCONT");
@@ -40,9 +38,11 @@ it("a command that asks about text it wrote before takes no yes after a stop, an
     const answer = readline.question("Delete it? [y/N] ");
     input.write("y");
     await new Promise((resolve) => setImmediate(resolve));
+    output.read();
     stop();
     setImmediate(() => input.write("y\r"));
     await expect(answer).resolves.toBe("");
+    expect(String(output.read())).not.toContain("Delete it?"); // readline writes it once by itself, that is enough
     expect(said.mock.calls.flat().join("")).toContain("it is not answered");
     readline.close();
   } finally {

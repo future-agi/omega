@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1352-1355` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
+`packages/core/src/personal-tools.ts:475-479` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8298-8317`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:595-687`) and the check after the command (`packages/core/src/sandbox.ts:8311-8330`).
 
 </details>
 

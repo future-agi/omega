@@ -235,7 +235,10 @@ export function createSecondSignal(
       if (look()) for (const group of groups.keys()) signalGroup(group, "SIGKILL");
       groups.clear();
       handle(false);
-      process.kill(process.pid, signal); // process 1 of a container outlives it, and then stops in the usual way
+      // A part of Omega that holds something for the end of the process handles the signal too, and ends the process by it.
+      // It is called here: a signal sent to it waits for the event loop, and the process could end with code 0 before.
+      if (process.listenerCount(signal) > 0) process.emit(signal, signal);
+      else process.kill(process.pid, signal); // process 1 of a container outlives it, and then stops in the usual way
     };
     controller.abort();
     update();

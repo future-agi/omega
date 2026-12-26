@@ -20,6 +20,7 @@
  * owns the lifecycle (register on Enter-while-busy, drain at the boundary, flush on Esc) and this
  * file owns only the state + framing, so it is unit-testable in isolation.
  */
+import type { Message } from "@omega/core";
 
 /**
  * Who a steer is aimed at: the whole active turn, one society member by role, or one running
@@ -221,6 +222,46 @@ const TURN_STEER_NOTE =
 /** Fold a whole-turn steer into the model's transcript at a tool boundary. */
 export function frameTurnSteer(text: string): string {
   return [`[steering] ${TURN_STEER_NOTE}`, "", text.trim()].join("\n");
+}
+
+/**
+ * The message as it goes into the run: marked as the person's words, so that core tells it from the notes Omega folds in
+ * at the same place, and the check of the answer knows what they asked for since. The mark says which part they typed, too.
+ * What the chat's model or Omega itself sent to a background lane has no mark, and the saved row never has one.
+ */
+export function asSaidMeanwhile({
+  steer,
+  historyMessage,
+}: Pick<SteerDelivery, "steer" | "historyMessage">): Message {
+  if (steer.target.kind === "lane" && steer.target.source !== "operator") return historyMessage;
+  const { length } = historyMessage.content;
+  const typed = historyMessage.content.endsWith(steer.text) ? steer.text.length : length;
+  return {
+    ...historyMessage,
+    metadata: { omegaSaidMeanwhile: true, omegaUserSpan: [length - typed, length, length] },
+  };
+}
+
+/** Words for a member of a team that works. Core frames what another member or a program sent: that is not the person's. */
+export const saidToMember = (content: string): Message => ({
+  role: "user",
+  content,
+  ...(content.startsWith("[untrusted society steer]")
+    ? {}
+    : { metadata: { omegaSaidMeanwhile: true } }),
+});
+
+/** What the person asked for in one turn: their message, and behind it the messages they typed while Omega worked on it. */
+export function askedInTurn(message: string, typed: readonly PendingSteer[]): string {
+  if (typed.length === 0) return message;
+  return [
+    `${message}\n`,
+    "What the user said after that, oldest first, each as one JSON string. Where messages disagree, the newest one counts, also against the first request above.",
+    ...typed.map(({ target, text }, index) => {
+      const words = target.kind === "society" ? `${target.role}: ${text}` : text;
+      return `${index + 1}. ${JSON.stringify(words)}`;
+    }),
+  ].join("\n");
 }
 
 /** What stands in front of a person's words in a saved chat: the frames of a steer to the turn and to a team's member. */

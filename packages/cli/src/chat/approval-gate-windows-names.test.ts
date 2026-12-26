@@ -207,8 +207,10 @@ describe("programs by their Windows names", () => {
     expect(outside(line, undefined, "shell") ?? "").not.toContain("//");
   });
 
-  it("elsewhere such a name is a place of this computer", () => {
+  // The folder of the test has a drive letter there, and no slash at its start.
+  it.skipIf(platform === "win32")("elsewhere such a name is a place of this computer", () => {
     Object.defineProperty(process, "platform", { value: "linux" });
-    expect(outside("//server/share/tool.exe")).toBeUndefined();
+    // With one slash more it is still the file in the folder; Windows would call a computer of that name.
+    expect(outside(`/${root}/x.js`)).toBeUndefined();
   });
 });
