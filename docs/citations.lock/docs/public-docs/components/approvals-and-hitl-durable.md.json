@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/approvals-and-hitl-durable.md": {
-      "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
-      "packages/cli/src/permissions-command.ts:83-92": [{ "text": "return permissionsRevoke(commandArgs);", "sha": "197ee5b8e8db" }],
+      "packages/cli/src/permissions-command.ts:64": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
+      "packages/cli/src/permissions-command.ts:84-93": [{ "text": "return permissionsRevoke(commandArgs);", "sha": "197ee5b8e8db" }],
       "packages/core/src/permissions.ts:606-615": [{ "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"tmp\")}.tmp`;", "sha": "76a45ce7631d" }],
       "packages/core/src/permissions.ts:737-749": [{ "text": "async revokeGrant(id: string, reason = \"Permission grant revoked.\"): Promise<PermissionGrantRecord> {", "sha": "c3d0911e9be4" }],
       "packages/core/src/permissions.ts:755-788": [{ "text": "agentId: runAgentId(context, approval.toolName), // the run's own agent id (PPOLL-GRANTS-c)", "sha": "1d917329dbe5" }],
       "packages/core/src/pre-action-authorization.ts:80-166": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "7f4cc2a53644" }],
-      "packages/core/src/runtime.ts:7054-7095": [{ "text": "? await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: response.content, context, signal: runSignal })", "sha": "6b712898165c" }],
-      "packages/core/src/sandbox.ts:1918": [{ "text": "* pristine-copy grading is the real guarantee. No-op without a policy.", "sha": "e8ad3d8cc93e" }],
-      "packages/core/src/sandbox.ts:686": [{ "text": "* Runs commands and file operations on the host, rooted at `root`. Paths are resolved and checked", "sha": "5e146ab9e7ad" }],
-      "packages/core/src/sandbox.ts:900-925": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "0e86d964853d" }],
+      "packages/core/src/runtime.ts:7058-7099": [{ "text": "? await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: response.content, context, signal: runSignal })", "sha": "6b712898165c" }],
+      "packages/core/src/sandbox.ts:1919": [{ "text": "* pristine-copy grading is the real guarantee. No-op without a policy.", "sha": "e8ad3d8cc93e" }],
+      "packages/core/src/sandbox.ts:687": [{ "text": "* Runs commands and file operations on the host, rooted at `root`. Paths are resolved and checked", "sha": "5e146ab9e7ad" }],
+      "packages/core/src/sandbox.ts:901-926": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "0e86d964853d" }],
       "packages/core/src/types.ts:1919-1930": [{ "text": "| \"delete\"", "sha": "18f263578669" }],
       "packages/core/src/types.ts:2394-2400": [{ "text": "if (error === null || typeof error !== \"object\") return false;", "sha": "a6755f6d7f00" }]
     }

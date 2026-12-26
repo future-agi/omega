@@ -295,13 +295,17 @@ example `{"graphs":{"chosen":"./quickstart.py:agent"},"env":{"APP_MODE":"develop
 Studio stages these values through its existing environment and masking path
 before the first child imports project code, and retains the declared names across
 the automatic environment-discovery restart. Shell values take precedence; both
-declared and effective values join the masking set. Conflicting project and inline
+declared and effective values join the masking set, except `true`, `false` and the settings
+of a model provider or of LangSmith that Omega knows, such as `LANGSMITH_PROJECT`; of an
+address among them only a user or password, its query and a key in its path do. Conflicting project and inline
 declarations follow the existing `env_conflict` policy. Only declared names and
 normal OS passthrough variables are sent initially, not unrelated host variables.
 Maps allow at most 100 valid variable names, string values without NUL, and no
 `OMEGA_*`, `FI_*` or `PYTHON*` names (case-insensitive). The automatic Python bridge
 also refuses `NODE_*`, `LD_*`, `DYLD_*`, `OPENSSL_*`, `PATH` and `GCONV_PATH` before
 staging or spawning, because they can change code loading before Python validation.
+An address such as `OPENAI_BASE_URL` is taken
+([what goes along with a key](../gateway-routing.md#what-goes-along-with-a-providers-key)).
 
 Studio masks declared and effective inline values of at least four characters in
 served HTTP/SSE string content and child logs; shorter inline values are not masked.
@@ -617,7 +621,7 @@ How Studio checks answers on the other paths: [Answer an interrupt](../connect-f
 
 <details><summary>Source</summary>
 
-`sdks/python/omega_bridge/adapters/langgraph.py:173`, `sdks/python/omega_bridge/adapters/langgraph.py:2627-2639`.
+`sdks/python/omega_bridge/adapters/langgraph.py:173`, `sdks/python/omega_bridge/adapters/langgraph.py:2634-2646`.
 
 </details>
 
@@ -1054,6 +1058,14 @@ whatever the edit left to run. On a thread that has a state, `input: null` goes 
 from it, with or without an edit, as LangGraph's `None`; on one without a state it
 fails with `nothing_to_continue`.
 
+LangGraph's own client does the same with `input=None`: `client.runs.wait`, `create`
+and `stream` go on from a breakpoint in a new run, and the run that stopped there ends.
+`client.runs.list` shows that run as `interrupted`; LangGraph's own server shows `success`.
+At an `interrupt()` they give the same question again as `__interrupt__`: nothing runs,
+and the waiting run still takes the answer. Omega's own resume route
+(`/studio/v1/runs/{runId}/resume`) refuses a resume without an answer with 409 instead.
+On a thread that never ran, the client raises LangGraph's `EmptyInputError`.
+
 At a dynamic pause, supply `as_node` or `checkpoint_id` to select this edit
 operation; without either selector an update-only envelope is the Command update
 described above. An edit cannot bypass a refused interrupt. Editing a selected
@@ -1132,7 +1144,7 @@ This corrects the [1.0.0 notes](../../releases/1.0.0.md#corrections-to-100-notes
 
 <details><summary>Source</summary>
 
-`packages/studio/src/fork/routes.ts:192`; unknown and out-of-scope threads: `packages/studio/src/fork/thread-state-read.ts:23-26`, `packages/studio/src/fork/thread-state.ts:38-44`, `packages/studio/src/threads/run-start.ts:68-72`, `packages/studio/src/threads/thread-stamp.ts:19-27`; busy, unconfirmed cleanup and success: `packages/studio/src/fork/thread-state.ts:89-96`, `packages/studio/src/fork/bridge-thread-state.ts:306-309`, `packages/studio/src/fork/bridge-thread-state.ts:351`; body check: `packages/studio-protocol/src/fork.ts:351-364`; non-bridge and other bridge threads: `packages/studio/src/fork/thread-state.ts:54-56`, `packages/studio/src/fork/thread-state.ts:82-84`, `packages/studio/src/fork/thread-state.ts:90`; `values`: `packages/studio/src/fork/thread-state.ts:48-50`; state-editable bridge threads: `packages/studio/src/fork/bridge-thread-state.ts:302-305`, `packages/studio/src/fork/bridge-thread-state.ts:313-315`; lookup: `packages/studio/src/fork/thread-state.ts:130`, `packages/studio/src/fork/thread-state.ts:232-236`, `packages/studio/src/fork/thread-state.ts:266-269`.
+`packages/studio/src/fork/routes.ts:192`; unknown and out-of-scope threads: `packages/studio/src/fork/thread-state-read.ts:23-26`, `packages/studio/src/fork/thread-state.ts:38-44`, `packages/studio/src/threads/run-start.ts:69-73`, `packages/studio/src/threads/thread-stamp.ts:19-27`; busy, unconfirmed cleanup and success: `packages/studio/src/fork/thread-state.ts:89-96`, `packages/studio/src/fork/bridge-thread-state.ts:306-309`, `packages/studio/src/fork/bridge-thread-state.ts:351`; body check: `packages/studio-protocol/src/fork.ts:351-364`; non-bridge and other bridge threads: `packages/studio/src/fork/thread-state.ts:54-56`, `packages/studio/src/fork/thread-state.ts:82-84`, `packages/studio/src/fork/thread-state.ts:90`; `values`: `packages/studio/src/fork/thread-state.ts:48-50`; state-editable bridge threads: `packages/studio/src/fork/bridge-thread-state.ts:302-305`, `packages/studio/src/fork/bridge-thread-state.ts:313-315`; lookup: `packages/studio/src/fork/thread-state.ts:130`, `packages/studio/src/fork/thread-state.ts:232-236`, `packages/studio/src/fork/thread-state.ts:266-269`.
 
 </details>
 
@@ -2073,6 +2085,8 @@ one value-free warning line.
   validation refuses it.
 - Forgetting a thread, and rolling back a checkpoint, use the same fencing as
   SQLite; a rollback journal records the Postgres frontier.
+- A thread goes on only at the server that ran it. Another server on the same database shows its runs
+  and refuses to continue or answer them with 409, as each server also keeps a folder for its threads.
 - `DELETE /omega-bridge/v1/deployment` drops only that deployment's schema, and
   returns 409 `thread_busy` while any run, copy or forget is in flight.
 - Runs on one thread are serialized across bridge processes sharing the
@@ -2656,7 +2670,7 @@ The Python `RemoteGraph` and the JavaScript `remoteGraph` accept the constructor
 
 <details><summary>Source</summary>
 
-Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:148-149`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:49-98`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:893-914`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:110-132`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:200-353`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:169-174`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:398-441`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:389-431`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1584-1622`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
+Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:148-149`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:49-98`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:936-957`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:110-132`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:200-353`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:169-174`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:398-441`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:405-447`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1584-1622`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
 
 </details>
 

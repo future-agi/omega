@@ -32,8 +32,9 @@ export function createShopServer(modelFor = createModel) {
   const waiting = new Map<string, (decision: ToolApprovalDecision) => void>();
   const live = process.env.OMEGA_LIVE_MODEL ? modelFor() : undefined;
 
-  return createServer(async (request, response) => {
-    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+  const answer = async (request: IncomingMessage, response: ServerResponse): Promise<unknown> => {
+    const path = URL.parse(request.url ?? "/", "http://localhost")?.pathname;
+    if (path === undefined) return json(response, 400, { error: "The address cannot be read." });
     if (request.method === "GET" && path === "/") return void response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
     const thread = /^\/threads\/([\w-]+)$/.exec(path)?.[1];
     if (request.method === "GET" && thread) return threads.has(thread) ? json(response, 200, { messages: threads.get(thread) }) : json(response, 404, { error: "No such thread." });
@@ -85,6 +86,14 @@ export function createShopServer(modelFor = createModel) {
         send("error", { message: "The agent could not answer." });
       }
     }
-    response.end();
+    return response.end();
+  };
+
+  // An error in one request ends that request. Without this catch, a client that goes away in the middle ends the server.
+  return createServer((request, response) => {
+    answer(request, response).catch((error) => {
+      if (request.complete) console.error(error);
+      response.destroy();
+    });
   });
 }

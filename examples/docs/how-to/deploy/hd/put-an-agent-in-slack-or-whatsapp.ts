@@ -1,6 +1,7 @@
 // The code behind "Put an agent in Slack or WhatsApp": one HTTP server that takes Slack Events API
 // callbacks and WhatsApp Cloud API webhooks, checks each platform's signature, runs the agent, and
 // sends the answer back through that platform's API.
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { agent, runAgent } from "@omega/core";
 import {
@@ -67,6 +68,9 @@ export function createChannels(
   });
   return registry;
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 // Step 3: serve both from one route: GET is a setup handshake, POST a delivery.
 export function createChannelServer(registry: GatewayWebhookRegistry): Server {

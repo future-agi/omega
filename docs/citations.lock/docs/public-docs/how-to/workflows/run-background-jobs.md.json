@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/workflows/run-background-jobs.md": {
       "packages/cli/src/cli-main.ts:1734-1784": [{ "text": "if (hasFlag(args, \"--durable\")) {", "sha": "1d9f9ee54c35" }],
       "packages/cli/src/cli-main.ts:1735": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
-      "packages/cli/src/cli-main.ts:6088-6198": [{ "text": "async function worker(args: string[]): Promise<number> {", "sha": "e7742b630755" }],
+      "packages/cli/src/cli-main.ts:6088-6198": [{ "text": "async function worker(args: string[]): Promise<number> {", "sha": "d53e1349a88a" }],
       "packages/cli/src/cli-main.ts:6098": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
       "packages/cli/src/cli-main.ts:6210-6216": [{ "text": "function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {", "sha": "814b0857b844" }],
       "packages/core/src/agent-contract.ts:1007-1014": [{ "text": "} catch {", "sha": "94db75ae7fb3" }],

@@ -144,7 +144,7 @@ export function answerToEdit(
     runs.length === 0
       ? []
       : [
-          `Omega may already run ${listed(runs)} here. With 2 it can also change what they run, without asking.`,
+          `Omega may already run ${listed(runs)} here. With 2 it can also change what ${runs.length === 1 ? "it runs" : "they run"}, without asking.`,
         ];
   return {
     covered: false,

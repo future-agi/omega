@@ -302,6 +302,9 @@ const permitted: readonly string[] = [
     // Neither reads input: one says what stood in the composer when the question came, one puts text back behind it.
     "begun | activeIterator | activeIterator?.begunLine?.()",
     "giveBack | activeIterator | activeIterator?.addToParkedLine?.(text)",
+    // Neither reads input: the source keeps what writes the open question, to write it again after Ctrl-Z and `fg`.
+    "read | iterator | AsExpression iterator as ChatPhysicalIterator",
+    "read | activeIterator | activeIterator?.drawsAgain?.(render)",
     "withPrompt | io | io.getControlPromptSignal?.()",
     "createChatInputCoordinator | io | bind confirm io.confirm",
     "confirm | io | io.getControlPromptSignal?.()",
@@ -502,8 +505,9 @@ const permittedWorkerAnswerReaderRoutes = [
   `${workerAnswerReader} | constructor | stdin.data | input.on("data", this.receive)`,
   // Discard a preexisting stream buffer before admitting a new ticket.
   `${workerAnswerReader} | read | stdin.read | this.input.read()`,
-  // The editor is armed after rendering and reads only the private pass-through, not physical stdin.
-  `${workerAnswerReader} | arm | createInterface | createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 })`,
+  // The editor is armed after rendering and reads only the private pass-through, not physical stdin. Its own prompt is empty,
+  // because the question is written again above it after Ctrl-Z and `fg`.
+  `${workerAnswerReader} | arm | createInterface | createInterface({ input: keys, output: stdout, terminal: true, historySize: 0, prompt: "" })`,
   // REPL task input uses the raw iterator only when the governed terminal reader is not active.
   `${cli}code-worker-repl-command.ts | codeWorkerReplStreamLines | stdin.iterate | stdin as unknown as AsyncIterable<string | Buffer>`,
 ];

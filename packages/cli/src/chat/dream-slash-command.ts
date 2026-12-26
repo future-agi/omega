@@ -147,7 +147,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         requireMemory("write");
         const undone = (await dreams.receiptStore.get(dreamId)) ?? (await dreams.history({ limit: 1000, includeUndo: true })).find((receipt) => receipt.dreamId === dreamId);
         if (undone !== undefined && await dreamChangedAnotherUsersMemory(undone, { memory: input.memory, userId })) {
-          const command = `omega memory dream rollback ${dreamId}${dreams.storeFilePath !== undefined ? ` --store ${JSON.stringify(dreams.storeFilePath)}` : ""}`;
+          const command = `omega memory dream rollback ${wordToCopy(dreamId, "DREAM")}${dreams.storeFilePath !== undefined ? ` --store ${quotedToCopy(dreams.storeFilePath) ?? "FILE"}` : ""}`;
           const detail = `This dream changed memories of another user, so it is not undone from this chat. To undo it for every user, run: ${command}`;
           writeOut(input.io, inlineJson ? `${JSON.stringify({ commandError: { token: "/dream", reason: "another-user", args: cleanTokens.join(" "), detail } })}\n` : `Command not run. ${detail}\n`);
           return;
@@ -237,3 +237,4 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
     }
   };
 }
+import { quotedToCopy, wordToCopy } from "../copy-line.js";

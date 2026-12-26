@@ -84,6 +84,8 @@ const summary = () =>
       columns={100}
     />,
   ).lastFrame() ?? "";
+const notice = () =>
+  render(<MessageLine theme={resolveTuiTheme("auto")} message={{ id: "n1", role: "system", text: "⚠ An independent check could not confirm this" }} columns={100} />).lastFrame() ?? "";
 
 describe("a terminal that says nothing, after an earlier start in a window of the other brightness", () => {
   it.each([
@@ -94,7 +96,7 @@ describe("a terminal that says nothing, after an earlier start in a window of th
     ["dark", DARK_GREY],
     ["light", WHITE],
   ] as const)(
-    "remembered %s, now %s: the command, the sent message and what a command did can be read",
+    "remembered %s, now %s: the command, the sent message, what a command did and what Omega says can be read",
     (remembered, window) => {
       setAutoThemeBackground(remembered, undefined, true);
       expect(contrastIn(window, card(), COMMAND), "the command").toBeGreaterThanOrEqual(7);
@@ -105,6 +107,10 @@ describe("a terminal that says nothing, after an earlier start in a window of th
       expect(
         contrastIn(window, summary(), "Ran rm -r build"),
         "what the command did",
+      ).toBeGreaterThanOrEqual(7);
+      expect(
+        contrastIn(window, notice(), "⚠ An independent check"),
+        "what Omega says between the messages",
       ).toBeGreaterThanOrEqual(7);
     },
   );

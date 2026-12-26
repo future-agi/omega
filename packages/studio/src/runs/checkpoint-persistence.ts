@@ -1,7 +1,8 @@
 // Per-attempt durability: one concern. Every runner event of one execution attempt passes through a
 // recorder, synchronously and before any subscriber sees it: the event is appended to the run's event log
 // (giving its seq), the run's steps and checkpoints are tracked, and on every `workflow.checkpointed` the run
-// as of that checkpoint is written to the run index. A crash therefore loses nothing a client was shown.
+// as of that checkpoint is written to the run index. A crash therefore loses nothing a client was shown; a power cut can take
+// the pieces of an answer that streamed since the last event of another kind (runs/event-log.ts isStreamedPiece).
 // With durability `exit` neither the index nor the log keeps a checkpoint until the attempt settles: the log
 // stores such an event without its checkpoint (runs/durability.ts) and gets the full event at the settle, in one
 // transaction with the index, while followers in this server see it in full as it happens. A crash leaves no

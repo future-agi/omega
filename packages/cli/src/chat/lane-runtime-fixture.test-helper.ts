@@ -74,6 +74,7 @@ export interface LaneFixtureInput {
   readonly sessionStore?: InMemoryDurableRunStore;
   readonly sessionRecord?: DurableRunRecord;
   readonly stdout?: string[];
+  readonly verificationCommand?: string;
 }
 
 export async function createLaneFixture(input: LaneFixtureInput) {
@@ -114,6 +115,7 @@ export async function createLaneFixture(input: LaneFixtureInput) {
     maxRetries: 0,
     sleep: async () => {},
     subagents: input.subagents ?? [RESEARCHER],
+    ...(input.verificationCommand !== undefined ? { verificationCommand: input.verificationCommand } : {}),
   });
   const durable = async () => {
     const record = (await sessionStore.list()).find((candidate) => candidate.id === sessionRecord.id);

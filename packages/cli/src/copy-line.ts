@@ -1,7 +1,8 @@
 /**
  * Values in a command that Omega shows for copying. A person pastes such a line whole, into sh, cmd or PowerShell, often
  * without reading it. So a value stands in it only when the shell reads it back as it is written.
- * `copy-line-places.test.ts` lists every place that shows a command with a value.
+ * The CLI's `copy-line-places.test.ts` lists every place that shows a command with a value, and keeps the copies of this
+ * file in other packages the same.
  */
 import { regExpReplace, regExpTest } from "./own-fields.js";
 

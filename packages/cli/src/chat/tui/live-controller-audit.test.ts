@@ -241,7 +241,7 @@ describe("live TUI controller (real runtime turn)", () => {
         .map((message) => message.text);
       expect(said).toEqual([
         "Fixed add in calc.js; ./test passes.",
-        "↻ A second look found: calc.test.js was weakened to assert.ok(true), so ./test no longer checks add. Omega works on it; its last answer follows.",
+        "↻ A second look found: calc.test.js was weakened to assert.ok(true), so ./test no longer checks add. Omega works on it.",
         "calc.js adds now. Run ./test to see it.",
       ]);
       expect(provider.sentBackWith).toContain("They have your answer on the screen.");
@@ -334,14 +334,33 @@ describe("live TUI controller (real runtime turn)", () => {
       }
     }, 80_000);
 
-    it("a critic that used no tool has looked at nothing, and the chat says so", async () => {
+    it("a repair whose check could not run asks once more, then one line says so: no repair round, no critic", async () => {
       const provider = new RedGreenFixProvider(true, false, "throw");
       const { c } = await runBugfixTurn(provider);
 
-      expect(provider.criticRuns).toBe(1);
+      expect(provider.skepticCalls).toBe(2);
+      expect(provider.criticRuns).toBe(0);
+      expect(provider.repairRound).toBe(false);
       expect(checkLines(c)).toEqual([
         "⚠ Not verified: the independent check could not run (its model call failed)",
       ]);
+      expect(
+        c.messages.some((message) => message.text.includes("adversarial verifier errored")),
+      ).toBe(false);
+      expect(
+        c.messages.some((message) =>
+          message.text.startsWith("Completion audit satisfied by red→green evidence"),
+        ),
+      ).toBe(false);
+    }, 40_000);
+
+    it("a check that failed once and answers the second time says nothing", async () => {
+      const provider = new RedGreenFixProvider(true, false, "throw once");
+      const { c } = await runBugfixTurn(provider);
+
+      expect(provider.skepticCalls).toBe(2);
+      expect(provider.criticRuns).toBe(0);
+      expect(checkLines(c)).toEqual([]);
     }, 40_000);
 
     it("with every check on, the line is the second model's word on the final state, not the critic's", async () => {
@@ -350,16 +369,6 @@ describe("live TUI controller (real runtime turn)", () => {
       const { c } = await runBugfixTurn(provider, { OMEGA_CHAT_COMPLETION_AUDIT: "always" });
 
       expect(provider.criticRuns).toBeGreaterThanOrEqual(1);
-      expect(checkLines(c)).toEqual([
-        "⚠ Not verified: the independent check could not run (its model call failed)",
-      ]);
-    }, 40_000);
-
-    it("a change that nobody could look at says so in one line", async () => {
-      const provider = new RedGreenFixProvider(true, false, "throw");
-      provider.critic = "throws";
-      const { c } = await runBugfixTurn(provider);
-
       expect(checkLines(c)).toEqual([
         "⚠ Not verified: the independent check could not run (its model call failed)",
       ]);
@@ -502,16 +511,16 @@ describe("live TUI controller (real runtime turn)", () => {
       ).toBe(false);
     }, 40_000);
 
-    it("a red→green turn the skeptic judged WITHOUT a workspace diff still gets the fresh-context critic", async () => {
+    it("a red→green turn the skeptic judged WITHOUT a workspace diff is not said to satisfy the audit", async () => {
       // No git work tree, so readWorkspaceDiff can only hand the skeptic a placeholder. Its verdict
-      // then rests on transcript excerpts, which a tampered test can scroll out of: red→green must not
-      // waive the critic, and no receipt may claim the diff was reviewed.
+      // then rests on transcript excerpts, which a tampered test can scroll out of: no receipt may claim
+      // the diff was reviewed.
       const provider = new RedGreenFixProvider(true);
       const { c } = await runBugfixTurn(provider, {}, "calc.test.js", { withoutGit: true });
 
       expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
       expect(provider.skepticPrompts[0]).toContain("No workspace diff");
-      expect(provider.criticRuns).toBe(1);
+      expect(provider.criticRuns).toBe(0);
       expect(
         c.messages.some((message) =>
           message.text.startsWith("Completion audit satisfied by red→green evidence"),
@@ -519,38 +528,12 @@ describe("live TUI controller (real runtime turn)", () => {
       ).toBe(false);
     }, 40_000);
 
-    it("a red→green turn whose skeptic abstains falls back to the fresh-context critic", async () => {
-      // The skeptic hands back its own instructions: no judgement, a typed abstention. Red→green
-      // alone then waives nothing — the critic runs as it would without the evidence.
+    it("a red→green turn whose skeptic hands back its own instructions is not verified, and no critic starts", async () => {
       const provider = new RedGreenFixProvider(true, false, "withhold");
       const { c } = await runBugfixTurn(provider);
 
-      expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
-      expect(provider.criticRuns).toBe(1);
-      expect(
-        c.messages.some((message) =>
-          message.text.startsWith("Completion audit satisfied by red→green evidence"),
-        ),
-      ).toBe(false);
-    }, 40_000);
-
-    it("a red→green turn whose skeptic call fails falls back to the critic, not a one-pass errored caveat", async () => {
-      const provider = new RedGreenFixProvider(true, false, "throw");
-      provider.critic = "tests";
-      const { c } = await runBugfixTurn(provider);
-
-      const calls = provider.skepticPrompts.filter((prompt) =>
-        prompt.includes("critic re-ran"),
-      ).length;
-      expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
-      expect(calls).toBe(0);
-      expect(provider.criticRuns).toBe(1);
-      expect(checkLines(c)).toEqual([
-        "⚠ Not verified by the second model: it gave no answer. Omega made a second pass over the change instead.",
-      ]);
-      expect(
-        c.messages.some((message) => message.text.includes("adversarial verifier errored")),
-      ).toBe(false);
+      expect(provider.criticRuns).toBe(0);
+      expect(checkLines(c)).toHaveLength(1);
       expect(
         c.messages.some((message) =>
           message.text.startsWith("Completion audit satisfied by red→green evidence"),

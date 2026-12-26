@@ -23,7 +23,12 @@ function streams(terminal: boolean) {
 }
 
 /** One settled turn that wrote a file, missed another, ran out of rounds and ran no command after its edit. */
-function render(io: Partial<ChatCommandIo>, terminal: boolean, notes: boolean): void {
+function render(
+  io: Partial<ChatCommandIo>,
+  terminal: boolean,
+  notes: boolean,
+  more: object = {},
+): void {
   renderSuccessfulTurnOutput({
     io: { ...io, color: false } as ChatCommandIo,
     json: false,
@@ -64,10 +69,30 @@ function render(io: Partial<ChatCommandIo>, terminal: boolean, notes: boolean): 
     toolCalls: notes ? [{ id: "c1", name: "edit_file", arguments: { path: "a.ts" } }] : [],
     attempt: 1,
     sessionCost: { priced: false, usd: 0 },
+    ...more,
   } as never);
 }
 
 const NOTES = ["Files written and checked: /w/a.ts", "File check failed", "--max-turns allows"];
+
+it("a last answer that is the refused one above it is not printed again, and any other one is", () => {
+  const printed = (more: object): string => {
+    const { text, io } = streams(true);
+    render(io, true, false, more);
+    return text.stdout;
+  };
+  for (const turnRich of [true, false]) {
+    const same = printed({ turnRich, refusedAnswer: "Done.\n" });
+    expect(same).toContain("Omega stays with this answer.");
+    expect(same).not.toContain("Done.");
+    expect(printed({ turnRich, refusedAnswer: "Done!" })).toContain("Done.");
+    expect(printed({ turnRich })).not.toContain("Omega stays");
+  }
+  // A record for a program holds the whole answer.
+  expect(JSON.parse(printed({ json: true, refusedAnswer: "Done." }))).toMatchObject({
+    content: "Done.",
+  });
+});
 
 describe("lines about a turn that are not its answer", () => {
   for (const [name, terminal, oneShot] of [

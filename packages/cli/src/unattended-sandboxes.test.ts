@@ -23,6 +23,7 @@ const PLACES: Record<
   "chat/background-runtime.ts": { made: 2, answers: "asks" },
   "chat/compile-cache-guard.ts": { made: 1, answers: "asks" }, // names the class: it wraps a sandbox made elsewhere
   "chat/forge-sandbox.ts": { made: 1, answers: "nobody" },
+  "chat/lane-compose.ts": { made: 1, answers: "asks" }, // names the class: it wraps the lane's sandbox, made in background-runtime.ts
   "chat/plugin-confinement.ts": { made: 1, answers: "nobody" },
   "chat/read-root-sandbox.ts": { made: 5, answers: "asks" },
   "chat/sandbox-policy.ts": { made: 3, answers: "asks" },

@@ -147,7 +147,7 @@ describe("omega worker with --provider openrouter and --provider-id", { timeout:
     expect(calls[0]!.auth).toBe("Bearer sk-or-test-key");
   });
 
-  it("reports --provider-id and --backend when a queued model mismatches the worker model, then succeeds with --provider-id", async () => {
+  it("leaves a run for another model queued with the command that serves it, and serves one with --provider-id", async () => {
     await writeFile(
       "agent.json",
       JSON.stringify({
@@ -182,17 +182,15 @@ describe("omega worker with --provider openrouter and --provider-id", { timeout:
       "1",
     ]);
     expect(missed.code).toBe(2);
-    expect(missed.stdout).toContain("--provider-id openai/gpt-4o-mini");
-    expect(missed.stdout).toContain("--backend");
-    expect(missed.stdout).not.toContain("createOmega");
-    expect(missed.stdout).not.toContain("registry.register");
+    expect(missed.stderr).toContain(
+      "To run it: omega worker --run-store runs.json --provider openrouter --max-runs 1 --model openai/gpt-4o-mini\n",
+    );
+    expect(missed.stderr).not.toContain("createOmega");
+    expect(missed.stderr).not.toContain("registry.register");
 
     const storedAfterMiss = await (await durableRunStoreFromPath("runs.json")).list();
-    expect(storedAfterMiss[0]!.status).toBe("failed");
-    expect(storedAfterMiss[0]!.error).toContain("--provider-id openai/gpt-4o-mini");
-    expect(storedAfterMiss[0]!.error).toContain("--backend");
-    expect(storedAfterMiss[0]!.error).not.toContain("createOmega");
-    expect(storedAfterMiss[0]!.error).not.toContain("registry.register");
+    expect(storedAfterMiss[0]!.status).toBe("queued");
+    expect(storedAfterMiss[0]!.error).toBeUndefined();
 
     const calls = stubOpenRouterFetch("openrouter ok");
     const queued2 = await runCli([

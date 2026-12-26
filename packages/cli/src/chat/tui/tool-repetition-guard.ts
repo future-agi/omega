@@ -17,31 +17,31 @@ export type ToolRepetitionGuardResponse =
 export function resolveToolRepetitionGuardMode(value: string | undefined): ToolRepetitionGuardMode {
   const setting = String(value ?? "").trim().toLowerCase();
   if (["0", "false", "off"].includes(setting)) return "off";
-  return setting === "advisory" ? "advisory" : "enforce";
+  return setting === "" || setting === "advisory" ? "advisory" : "enforce";
 }
 
 const DEFAULT_MAX_TOOL_CALLS_PER_TURN = 32;
-const MIN_MAX_TOOL_CALLS_PER_TURN = 1;
-const MAX_MAX_TOOL_CALLS_PER_TURN = 256;
 
 /**
- * Resolve the hard runtime budget only for enforce mode. Missing or malformed enforce-mode values
- * use the conservative default; finite numeric overrides are floored and clamped to the supported
- * 1..256 range. Off/advisory modes remain uncapped even when the environment variable is present.
+ * The most tool calls of one message, only when somebody asked for a limit. A message has no number of its own: it ends
+ * with its answer, with Esc, with a budget, or when its steps bring nothing new (`no-progress.ts`).
+ *
+ * `guard` is `OMEGA_TOOL_REPETITION_GUARD`, `value` is `OMEGA_MAX_TOOL_CALLS_PER_TURN`. A number that is set holds exactly,
+ * also when it is set alone; one that cannot be read, or a guard that is switched on without a number, means 32. A guard
+ * that is set to off or advisory lifts the number.
  */
 export function resolveMaxToolCallsPerTurn(
-  mode: ToolRepetitionGuardMode,
+  guard: string | undefined,
   value: string | undefined,
 ): number | undefined {
-  if (mode !== "enforce") return undefined;
+  const isGuardSet = String(guard ?? "").trim().length > 0;
+  const isEnforced = resolveToolRepetitionGuardMode(guard) === "enforce";
+  if (isGuardSet && !isEnforced) return undefined;
   const setting = String(value ?? "").trim();
-  if (setting.length === 0) return DEFAULT_MAX_TOOL_CALLS_PER_TURN;
+  if (setting.length === 0) return isEnforced ? DEFAULT_MAX_TOOL_CALLS_PER_TURN : undefined;
   const parsed = Number(setting);
   if (!Number.isFinite(parsed)) return DEFAULT_MAX_TOOL_CALLS_PER_TURN;
-  return Math.min(
-    MAX_MAX_TOOL_CALLS_PER_TURN,
-    Math.max(MIN_MAX_TOOL_CALLS_PER_TURN, Math.floor(parsed)),
-  );
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, Math.floor(parsed)));
 }
 
 /** A retrieval deadline is absolute: diversity may be labeled, but cannot reopen tools afterward. */
@@ -83,16 +83,33 @@ export function computeCoverageAdvisoryPolicy(
   return materialComputeObserved && researchActivity ? "inject" : "none";
 }
 
-/** Suppress only a later duplicate count-0 checklist; convergence reminders/deadline remain intact. */
+/**
+ * Suppress a later duplicate count-0 checklist, and the notice of the retrieval deadline where no deadline is enforced: it
+ * says that the work is over. Reminders stay as they are.
+ */
 export function shouldDeliverToolRepetitionNotice(
   computeCoverageAlreadyIssued: boolean,
   notice: ToolRepetitionNotice,
+  mode: ToolRepetitionGuardMode,
 ): boolean {
+  if (notice.level === "finalize" && mode !== "enforce") return false;
   return !(
     computeCoverageAlreadyIssued &&
     notice.kind === "post_artifact_compute_convergence" &&
     notice.count === 0
   );
+}
+
+/**
+ * Whether a model that browses is told to answer now because the context is nearly full. Only where the message has a
+ * number of steps: without one the older results make room, and the work goes on.
+ */
+export function asksForAnswerWhenFull(input: {
+  readonly hasStepLimit: boolean;
+  readonly alreadyAsked: boolean;
+  readonly browserResults: number;
+}): boolean {
+  return input.hasStepLimit && !input.alreadyAsked && input.browserResults > 0;
 }
 
 /** Payload-free operator receipt for each model-facing convergence notice. */

@@ -41,14 +41,19 @@ export class OutsideFiles {
     return [...this.#forChat];
   }
 
-  /** The person takes the answer for a file back, by its path or by its name when only one of them has it. */
-  forget(named: string): boolean {
-    if (this.#forChat.delete(named)) return true;
+  /** The files a person can mean with a path or with the end of one. */
+  meant(named: string): readonly string[] {
+    if (this.#forChat.has(named)) return [named];
     const end = named.replace(/^~(?=[\\/])/u, "");
     const isMeant = (file: string): boolean =>
       file.endsWith(end) && (/^[\\/]/u.test(end) || /[\\/]/u.test(file.at(-end.length - 1) ?? ""));
-    const meant = end === "" ? [] : this.files.filter(isMeant);
-    return meant.length === 1 && this.#forChat.delete(meant[0]!);
+    return end === "" ? [] : this.files.filter(isMeant);
+  }
+
+  /** The person takes the answer for a file back, by its path or by its name when only one of them has it. */
+  forget(named: string): boolean {
+    const [file, ...more] = this.meant(named);
+    return file !== undefined && more.length === 0 && this.#forChat.delete(file);
   }
 
   /** One call may write, as it stood on the card. */

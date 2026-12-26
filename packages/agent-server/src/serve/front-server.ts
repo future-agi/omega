@@ -9,7 +9,7 @@
 // answers to the Studio server with that server's own token in place of the one presented. The presented token
 // is checked against a digest, so this server works from `sha256:<hex>` alone.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { maskKnownCredentialValues } from "@omega/core";
 import { isDispatchPath } from "./dispatch-credential.js";
 import { principalIdempotencyKey } from "./dispatch-principal-key.js";
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerOptions, type ServerResponse } from "node:http";
@@ -309,11 +309,11 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
     }
     void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
-      if (!res.headersSent && !res.destroyed) {
+      if (!res.headersSent && !res.destroyed) { const words = wordsForCaller(error);
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
-        else sendError(res, 500, "server_error", error instanceof Error ? error.message : String(error));
+        else sendError(res, 500, "server_error", words);
       }
-      else res.destroy();
+      else { if (!res.destroyed) wordsForCaller(error); res.destroy(); }
     });
   });
   // headersTimeout and requestTimeout are the createServer options above (slow-body cut-off); never overridden here.
@@ -1674,4 +1674,16 @@ function restoreA2aPushWatchers(server: Server, options: FrontServerOptions, env
       };
     }
   });
+}
+
+/**
+ * What a caller reads when a request fails inside this server. Words that Omega wrote for callers stay. Any other text can hold a path
+ * or an address of this machine, so it goes to the log, under a reference that the caller gets.
+ */
+function wordsForCaller(error: unknown): string {
+  if (error instanceof StudioProtocolError) return error.message;
+  const reference = randomUUID().slice(0, 8);
+  const reason = maskKnownCredentialValues(error instanceof Error ? error.message : String(error));
+  process.stderr.write(`omega serve: a request failed (${reference}): ${reason.replace(/\p{Cc}+/gu, " ").slice(0, 500)}\n`);
+  return `The request failed on this server. Its log has the reason under ${reference}.`;
 }

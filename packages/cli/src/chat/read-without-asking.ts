@@ -9,18 +9,20 @@ import path from "node:path";
 import { regExpTest } from "../own-fields.js";
 import { exists, placeIn, realPlace } from "./looking-commands.js";
 
+/** Another version of the first can start programs or allow more. The others only tell Omega how to work. */
+export type ReadHow = "starts" | "tells";
 /** By their way from the top of the project. A folder stands for everything in it. */
-const PLACES: readonly string[] = [
-  ".omega",
-  ".claude",
-  ".agents",
-  ".cursor",
-  ".cursorrules",
-  ".github/copilot-instructions.md",
-  ".mcp.json",
-  "omega.agent.json",
-  "skills-lock.json",
-];
+const PLACES: ReadonlyMap<string, ReadHow> = new Map([
+  [".omega", "starts"],
+  [".mcp.json", "starts"],
+  ["omega.agent.json", "starts"],
+  ["skills-lock.json", "starts"],
+  [".claude", "tells"],
+  [".agents", "tells"],
+  [".cursor", "tells"],
+  [".cursorrules", "tells"],
+  [".github/copilot-instructions.md", "tells"],
+]);
 /** Files that tell Omega what to do, in any folder. */
 const ORDERS = /(?:^|\/)(?:agents|claude|gemini)(?:\.[^/]+)?\.md$/u;
 /** Those at the top, which can be links and can take other files in. */
@@ -45,7 +47,7 @@ const COMMANDS = ["hooks.json", "worktree.json"];
 const MOST = 20_000;
 
 /**
- * Whether Omega reads a file of the project in `root` without a question, by the way of the file from the top. Undefined when
+ * How Omega reads a file of the project in `root` without a question, by the way of the file from the top. No function when
  * that cannot be told: the project has commands of its own that Omega starts, programs are started from the project itself, a
  * link leads to another computer, or there is too much to look at. `isHere`: whether a path, links followed, is on this computer.
  * `cwd`: where Omega was started; the instruction files of each folder on the way there count as well.
@@ -55,30 +57,35 @@ export function readWithoutAsking(
   isHere: (place: string) => boolean,
   searchPath = process.env.PATH ?? "",
   cwd = process.cwd(),
-): ((file: string) => boolean) | undefined {
+): ((file: string) => ReadHow | undefined) | undefined {
   const top = realPlace(path.resolve(root));
   if (top === undefined || !isHere(path.join(top, ".omega"))) return undefined;
   if (COMMANDS.some((name) => exists(path.join(top, ".omega", name)))) return undefined;
-  const places = new Set(PLACES);
+  const places = new Map(PLACES);
   /** Where the link or the entry of the search path at `target` leads, when that is in the project. */
-  const add = (target: string): string | undefined => {
+  const add = (target: string, how: ReadHow): string | undefined => {
     const real = realPlace(target);
     const place = real === undefined ? undefined : placeIn(top, real);
-    if (place === undefined || places.has(place)) return undefined;
-    places.add(place);
+    if (place === undefined || places.get(place) === how || places.get(place) === "starts")
+      return undefined;
+    places.set(place, how);
     return place;
   };
   const ordersHere = [...ORDERS_AT_TOP, ...ordersOnTheWay(top, cwd, isHere)];
-  const waiting = [...PLACES, ...ordersHere];
-  for (const way of waiting) {
+  const waiting: [way: string, how: ReadHow][] = [
+    ...PLACES,
+    ...ordersHere.map((way): [string, ReadHow] => [way, "tells"]),
+  ];
+  for (const [way, how] of waiting) {
     if (waiting.length > MOST) return undefined;
     const at = path.join(top, way);
     if (!isHere(at)) return undefined;
     const kind = lstatSync(at, { throwIfNoEntry: false });
     if (kind?.isSymbolicLink() === true) {
-      const place = add(at);
-      if (place !== undefined) waiting.push(place);
-    } else if (kind?.isDirectory() === true) waiting.push(...linksAndFolders(at, way));
+      const place = add(at, how);
+      if (place !== undefined) waiting.push([place, how]);
+    } else if (kind?.isDirectory() === true)
+      waiting.push(...linksAndFolders(at, way).map((one): [string, ReadHow] => [one, how]));
   }
   const orders = [...ordersHere, ...RULES.flatMap((rules) => filesIn(top, rules))];
   for (const way of orders) {
@@ -86,22 +93,25 @@ export function readWithoutAsking(
     for (const taken of takenIn(top, way)) {
       if (places.has(taken)) continue;
       if (!isHere(path.join(top, taken))) return undefined;
-      places.add(taken);
-      add(path.join(top, taken));
+      places.set(taken, "tells");
+      add(path.join(top, taken), "tells");
       orders.push(taken);
     }
   }
   // `./bin` on the search path: Omega finds programs there.
   const programs = searchPath === "" ? [] : searchPath.split(path.delimiter);
-  for (const entry of programs.map((one) => path.resolve(top, one))) if (isHere(entry)) add(entry);
+  for (const entry of programs.map((one) => path.resolve(top, one)))
+    if (isHere(entry)) add(entry, "starts");
   if (places.has(".")) return undefined;
-  const all = [...places].map((place) => place.toLowerCase());
+  const all = [...places].map(([place, how]) => ({ place: place.toLowerCase(), how }));
   return (file) => {
     const way = file.toLowerCase();
     // A link in the place of a folder above would lead all of it somewhere else.
-    const isOne = (place: string): boolean =>
-      way === place || way.startsWith(`${place}/`) || place.startsWith(`${way}/`);
-    return regExpTest(ORDERS, way) || all.some(isOne);
+    const found = all.filter(
+      ({ place }) => way === place || way.startsWith(`${place}/`) || place.startsWith(`${way}/`),
+    );
+    if (found.some(({ how }) => how === "starts")) return "starts";
+    return found.length > 0 || regExpTest(ORDERS, way) ? "tells" : undefined;
   };
 }
 

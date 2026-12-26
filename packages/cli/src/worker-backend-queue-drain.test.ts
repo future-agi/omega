@@ -152,7 +152,7 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
     expect(stored[0]!.status).toBe("succeeded");
   });
 
-  it("names --provider-id and --backend, not the SDK calls, when the worker's model does not match the run's", async () => {
+  it("leaves a run for another model in the queue and names the command that serves it", async () => {
     await writeFile(
       "other.json",
       JSON.stringify({
@@ -166,27 +166,20 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
     const calls = stubOpenRouterFetch("never sent");
     const missed = await drain("runs.json");
     expect(missed.code).toBe(2);
-    expect(missed.stdout).toContain(
-      "No provider is registered for model 'openai/gpt-4o'. Pass --provider-id openai/gpt-4o on omega worker, or queue the run with --backend <vendor> --model openai/gpt-4o.",
+    expect(missed.stderr).toContain(
+      "needs model 'openai/gpt-4o', and this worker has no provider for it (it serves openrouter:openai/gpt-4o-mini, openai/gpt-4o-mini). The run stays queued.",
     );
-    expect(missed.stdout).toContain(
-      "Hint: no provider serves model 'openai/gpt-4o'. Start omega worker with --provider <kind> --model openai/gpt-4o, or add --provider-id openai/gpt-4o to serve it with this worker's provider.",
+    expect(missed.stderr).toContain(
+      "To run it: omega worker --run-store runs.json --provider openrouter --max-runs 1 --model openai/gpt-4o\n",
     );
-    expect(missed.stdout).not.toContain("createOmega");
-    expect(missed.stdout).not.toContain("registry.register");
     expect(calls).toHaveLength(0);
     const stored = await (await durableRunStoreFromPath("runs.json")).list();
-    expect(stored[0]!.status).toBe("failed");
-    // The stored record keeps the core's message; SDK readers of the store still get the SDK advice.
-    expect(stored[0]!.error).toContain("No provider is registered for model 'openai/gpt-4o'");
+    expect(stored[0]!.status).toBe("queued");
 
     expect((await queue("other.json", "runs-json.json")).code).toBe(0);
     const asJson = await drain("runs-json.json", ["--json"]);
     expect(asJson.code).toBe(2);
-    expect(asJson.stdout).toContain("--provider-id openai/gpt-4o on omega worker");
-    expect(asJson.stdout).toContain("--backend <vendor>");
-    expect(asJson.stdout).not.toContain("createOmega");
-    expect(asJson.stdout).not.toContain("registry.register");
+    expect(JSON.parse(asJson.stdout).exit.waitingRunIds).toHaveLength(1);
   });
 
   it("with an explicit --provider-id serves that id only, so the --model alias never masks it", async () => {
@@ -203,8 +196,8 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
     const calls = stubOpenRouterFetch("never sent");
     const missed = await drain("runs.json", ["--provider-id", "my-router"]);
     expect(missed.code).toBe(2);
-    expect(missed.stdout).toContain(
-      "Hint: no provider serves model 'openai/gpt-4o-mini'. Start omega worker with --provider <kind> --model openai/gpt-4o-mini",
+    expect(missed.stderr).toContain(
+      "To run it: omega worker --run-store runs.json --provider openrouter --max-runs 1 --model openai/gpt-4o-mini\n",
     );
     expect(calls).toHaveLength(0);
 
@@ -245,7 +238,7 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
     expect(calls[0]!.body.model).toBe("openai/gpt-4o-mini");
   });
 
-  it("an echo worker gets no alias: a run for a real model still fails instead of being answered by echo", async () => {
+  it("an echo worker gets no alias: a run for a real model stays queued instead of being answered by echo", async () => {
     await writeFile(
       "agent.json",
       JSON.stringify({
@@ -266,6 +259,6 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
       "1",
     ]);
     expect(missed.code).toBe(2);
-    expect(missed.stdout).toContain("No provider is registered for model 'openai/gpt-4o-mini'.");
+    expect(missed.stderr).toContain("it serves echo). The run stays queued.");
   });
 });

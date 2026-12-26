@@ -317,6 +317,14 @@ describe("the difference between two checkpoints", () => {
     }
   });
 
+  it("steps that core makes when they are read are stored like any others", () => {
+    const plain = loopCheckpoints(6);
+    const late = plain.map((checkpoint) => ({ ...checkpoint, state: Object.defineProperty({ ...checkpoint.state }, "steps", { enumerable: true, configurable: true, get: () => [...checkpoint.state.steps as []] }) }));
+    expect(checkpointTexts(late)).toEqual(checkpointTexts(plain));
+    expect(JSON.stringify(checkpointsFromTexts(checkpointTexts(late)))).toBe(JSON.stringify(plain));
+    expect(JSON.stringify(sharingParts(late[4], late[5]))).toBe(JSON.stringify(plain[5]));
+  });
+
   it("a list sent as one text each comes back the same, in far less", () => {
     const checkpoints = loopCheckpoints(30),
       texts = checkpointTexts(checkpoints);

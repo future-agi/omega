@@ -543,7 +543,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
       let remaining = totalRetryBudgetMs; let sent = 0;
       let replacingReasoning = false;
       // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, apart from the transport retries unless a person named their number.
-      let stallRetried = false;
+      let stallRetried = false; const begunLeft = modelCallBegunLeft(); let begun = 0;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
         throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried || pauseCall.resends > 0) request = refreshProviderRequestMask(request);
         let output: "none" | "reasoning" | "committed" = "none";
@@ -590,7 +590,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const taken = allowance.taken(); attempt += taken; sent += taken + 1;
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
-          lastErr = error;
+          lastErr = error; if (output !== "none") begun += Math.max(1, begunAnswersOf(error)); noteBegunAnswers(error, begun); const begunSpent = output !== "none" && begun > begunLeft;
           // A stall is resent once, and not past a replay veto (one-key evidence, `replaySafe: false`) or a ruling
           // already made by an inner layer (its own retry spent, `attempts` at 2).
           const stalled = yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
@@ -599,7 +599,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: sent }));
             }
-            if (countsSilence && attempt >= maxRetries) throw markModelTransportFinal(error); stallRetried = true; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
+            if ((countsSilence && attempt >= maxRetries) || begunSpent) throw markModelTransportFinal(error); stallRetried = true; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
             replacingReasoning = false;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             // Withdraw whatever the stalled attempt streamed, and carry the status line hosts show while it is sent again.
@@ -641,7 +641,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           if (yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || replacingReasoning ||
               (output === "committed" && !postOutputCutGrant) ||
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
-              (pauses === undefined && attempt >= maxRetries) || !transient(error) || tooLong(error) ||
+              (pauses === undefined && attempt >= maxRetries) || begunSpent || !transient(error) || tooLong(error) ||
               (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput)) || (pause = pauseCall.next(error, callerRequest, askedMs(error), attempt < maxRetries)) === "over" || (pause === undefined && attempt >= maxRetries)) throw markModelTransportFinal(error, attempt + pauseCall.resends > 0); if (pause !== undefined) granted = true;
           const connection = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
           const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, true);
@@ -1377,7 +1377,7 @@ import { createResendAllowance } from "./model-resend-allowance.js";
  * dead time; the jitter keeps concurrent runs that lost their sockets at once from resending in the same millisecond.
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
-import { modelCallRetriesLeft } from "./model-call-resends.js";
+import { begunAnswersOf, modelCallBegunLeft, modelCallRetriesLeft, noteBegunAnswers } from "./model-call-resends.js";
 
 // The waits for a rate limit. Declared last so the lines above keep their numbers.
 /**

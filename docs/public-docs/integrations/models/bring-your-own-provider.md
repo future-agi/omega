@@ -31,7 +31,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 | Conformance kit | yes | One smoke call bound to a one-time phrase, five gates, a report, release evidence and a proof receipt |
 | Ready-made adapters | yes | `@omega/model-chat-provider` (Chat Completions) and `@omega/model-response-provider` (Responses API) |
 | CLI | yes | `omega model smoke`, `omega model conformance`, `omega model kit` and `omega model smoke-suite` |
-| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.13.0<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
+| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.13.1<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
 
 - **Import:** `import { createOmegaModelProviderAdapter, runOmegaModelProviderConformanceKit } from "@omega/model-provider-adapter"`.
 - **Needs:** only a built checkout. The adapter calls your client; the kit calls the adapter.
@@ -281,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6180`, `packages/core/src/runtime.ts:8686-8694`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:4538-4547`.
+The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6184`, `packages/core/src/runtime.ts:8711-8719`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:4539-4548`.
 
 </details>
 
@@ -642,7 +642,7 @@ The test checks that the call went out with `max_tokens: 1024` and was priced, a
 
 <details><summary>Source</summary>
 
-The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:777-826`, `packages/core/src/spend-budget.ts:1055-1075`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1585-1609`, `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4831-4835`.
+The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:777-826`, `packages/core/src/spend-budget.ts:1055-1075`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1585-1609`, `packages/core/src/model-output-reserve.ts:75-77`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4834-4838`.
 
 </details>
 

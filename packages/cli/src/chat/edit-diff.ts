@@ -131,7 +131,8 @@ function renderDiffCard(input: {
   if (maskedSpans > 0) {
     lines.push(`${head}  \u2502 ${formatApprovalMaskedNotice(maskedSpans)}${reset}`);
   }
-  if (lines.length > 15) lines.push(...notes); // those above are off the screen by now
+  // A long line takes several rows of the screen. After more than 15 of them the notes above are out of sight.
+  if (lines.reduce((rows, line) => rows + Math.ceil(line.length / 80), 0) > 15) lines.push(...notes);
   lines.push(`${head}  \u2514 ${sanitizeExternalTerminalText(input.footer)}${reset}`);
   return `\n${lines.join("\n")}\n`;
 }

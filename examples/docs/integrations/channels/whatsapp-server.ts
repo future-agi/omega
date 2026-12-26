@@ -1,11 +1,14 @@
 // The WhatsApp bot as a server you can deploy. In your Meta app, set the callback URL to
 // https://<your host>/gateway/whatsapp/webhook with the same verify token.
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { WHATSAPP_PLATFORM } from "@omega/gateway";
 import { createWhatsAppWebhook } from "./whatsapp.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const registry = createWhatsAppWebhook({

@@ -19,7 +19,7 @@ from pathlib import Path
 import secrets
 import sys
 
-SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
+SELECTION_SHA256 = "0664f471cb7c3dd71c3c188614efb0e22ab212d2f80fcd90d0b4337b22ac7282"
 S = None
 GRAPHS = {"chosen": "./selected.py:agent"}
 LOOP_SOURCE = '''from typing import TypedDict

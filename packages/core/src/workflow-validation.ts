@@ -10,7 +10,7 @@ import { MAX_WORKFLOW_NESTING_DEPTH, WORKFLOW_CHILD_SESSION_PREFIX, childPersist
 import { workflowExpiryConfigIssues } from "./workflow-expiry.js";
 import { isWorkflowLoopEdge } from "./workflow-loop-graph.js";
 import { workflowCycleIssues } from "./workflow-loop-validation.js";
-import { isWorkflowReducer, reduceWorkflowInputs } from "./workflow-reducers.js";
+import { isWorkflowReducer, reduceWorkflowInputs } from "./workflow-reducers.js"; import { workflowConfigWarnings } from "./workflow-path-warnings.js";
 import type { JsonValue } from "./types.js";
 import { ownField } from "./own-fields.js";
 
@@ -342,7 +342,7 @@ function validateWorkflowAtDepth(workflow: AgentWorkflow, depth: number): AgentW
   if (workflow.nodes.length === 0) {
     issues.push({ severity: "error", path: "$.nodes", message: "Workflow must contain at least one node." });
     return issues;
-  }
+  } issues.push(...workflowConfigWarnings(workflow));
 
   const ids = new Map<string, number>();
   workflow.nodes.forEach((node, index) => {

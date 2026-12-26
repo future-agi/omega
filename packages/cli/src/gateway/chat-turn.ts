@@ -45,6 +45,7 @@ export async function createChatTurnRunner(opts: {
 }): Promise<ChatTurnRunner> {
   let acc = "";
   let lastSystem = "";
+  let paused = "";
   let model = "";
   let resolveTurn: ((reply: string) => void) | undefined;
 
@@ -65,6 +66,8 @@ export async function createChatTurnRunner(opts: {
       if (m.role === "assistant") acc = m.text;
       if (m.liveStream === "discard") acc = "";
       if (m.role === "system") lastSystem = m.text;
+      const steps = /^tool-call-cap-/u.test(m.id) ? /\((\d+) call/u.exec(m.text)?.[1] : undefined;
+      if (steps !== undefined) paused = `\n\nI stopped after ${steps} steps, the most for one message here. Write "go on" and I go on.`;
       if (/^failover-\d/u.test(m.id)) opts.onOtherProvider?.(m.text);
     },
     onStreamDelta: (d) => { acc += d; },
@@ -82,6 +85,7 @@ export async function createChatTurnRunner(opts: {
   const runTurn: RunTurn = async ({ text }) => {
     acc = "";
     lastSystem = "";
+    paused = "";
     const reply = await new Promise<string>((resolve) => {
       resolveTurn = resolve;
       controller.submit(text);
@@ -89,7 +93,7 @@ export async function createChatTurnRunner(opts: {
     if (reply.length === 0) return "(no response)";
     const { chat, log } = chatReplyForFailedTurn(reply);
     if (log !== undefined) opts.onFailedTurn?.(log);
-    return chat;
+    return chat + paused;
   };
 
   return { runTurn, model, stop: () => controller.stop() };

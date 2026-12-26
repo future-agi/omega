@@ -291,7 +291,7 @@ Choose the OpenAI-compatible provider for the same request shape as the other Ch
 
 <details><summary>Source</summary>
 
-`packages/core/src/vertex-auth.ts:169-291`, `packages/core/src/vertex-gemini-stream.ts:96-267`. The output cap from declared limits: `packages/core/src/model-output-reserve.ts:72-78`.
+`packages/core/src/vertex-auth.ts:169-291`, `packages/core/src/vertex-gemini-stream.ts:96-267`. The output cap from declared limits: `packages/core/src/model-output-reserve.ts:75-77`.
 
 </details>
 

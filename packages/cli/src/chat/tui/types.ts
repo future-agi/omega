@@ -72,6 +72,8 @@ export interface TuiMessage {
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
+  /** A message that a person sent into a running turn, saved or on the screen: `text` is what they typed. With "/" in front it is no command. */
+  readonly steered?: true;
   /** The provider's bounded reasoning stream, retained after an assistant turn settles. */
   readonly reasoning?: string;
   /** How long the provider spent emitting retained reasoning, when known. */
@@ -105,6 +107,8 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
+  /** Omega ended the work by itself before it was finished, and why, in plain words: the closing row says it. */
+  readonly ownStop?: string;
   /** What failed, in a few words for the status line, when the turn ended with this message. */
   readonly failed?: string;
 }
@@ -117,6 +121,10 @@ export interface TuiTool {
   readonly state: TuiToolState;
   /** Short args/command preview shown on the card header (ST2b). */
   readonly detail?: string;
+  /** All of what `detail` cuts, once, with the event that the call runs. It is there to be read. */
+  readonly whole?: string;
+  /** Tells this very call from every other one (call-word.ts), once, with the event that it runs. It is no text. */
+  readonly call?: string;
   /** The tool's output/result body (ST2c) — rendered truncated under the card. */
   readonly output?: string;
   /** Absolute path to the complete body when the in-memory preview is bounded. */
@@ -128,6 +136,17 @@ export interface TuiTool {
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
+}
+
+/** A call that the model is writing now. A whole file can take minutes, and nothing of it runs before it is complete. */
+export interface TuiToolWriting {
+  /** Another number for another call. */
+  readonly id: number;
+  readonly name: string;
+  /** The file that a writing tool will write, as soon as the model has named it. */
+  readonly file?: string;
+  /** Characters so far of what the call holds, such as the text of the file or the command. */
+  readonly chars: number;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -195,6 +214,9 @@ export interface TuiStatus {
   readonly outputTokens: number;
   readonly costUsd: number;
   readonly costPriced: boolean;
+  /** Used by the chat up to this moment, its helpers included; the dollars only while every call has a known price. */
+  readonly usedTokens?: number;
+  readonly usedUsd?: number | undefined;
   readonly cacheReadInputTokens?: number;
   readonly cacheWriteInputTokens?: number;
   readonly cacheHitRate?: number;
@@ -876,6 +898,8 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /** The model writes a call, piece by piece; undefined when it begins an answer anew. */
+  onToolWriting?(writing: TuiToolWriting | undefined): void;
   /**
    * Text the user sent that did not run, because the session failed to start: put it back into the
    * message box, before what is there now. Called once per text, in the order they were sent.

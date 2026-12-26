@@ -50,7 +50,7 @@
  */
 
 import { FIRST_REPEAT_MS, isEnterRun, pressedKey } from "./held-key.js";
-import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter, type TerminalReplyFilter } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -290,6 +290,8 @@ export interface TerminalInputGuardOptions {
   readonly onMouse?: (event: string) => boolean;
   /** Injectable clock; defaults to `Date.now`, read at each event (so a mocked clock is honoured). */
   readonly now?: () => number;
+  /** Takes the terminal's replies out of the events; one for every screen of a start that asked (background-question.ts). */
+  readonly replies?: TerminalReplyFilter;
 }
 
 export interface TerminalInputGuard {
@@ -308,7 +310,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = createTerminalReplyFilter({ now });
+  const replies = options.replies ?? createTerminalReplyFilter({ now });
   let pasting = false;
   let lastEventAt = 0;
   let lastCtrlCAt = options.firstCtrlCAt;
@@ -442,6 +444,7 @@ export function installTerminalInputGuard(
   emitter: GuardableEmitter,
   guard: TerminalInputGuard,
   onListenerError: (error: unknown) => void,
+  onEnterDropped?: () => void,
 ): () => void {
   const originalEmit = emitter.emit;
   let held: { readonly timer: ReturnType<typeof setTimeout>; readonly queue: string[] } | undefined;
@@ -457,6 +460,44 @@ export function installTerminalInputGuard(
     }
     return listeners.length > 0;
   };
+  const seen = (event: string): void => keyRuns(emitter as unknown as Parameters<typeof keyRuns>[0]).see(event);
+  unused = undefined;
+  /** Hands a key to the handlers. `isAgain`: see {@link wasPressedAgain}. */
+  const pass = (event: string, isAgain = false): boolean => {
+    const key = pressedKey(event) ?? "";
+    latest = { key, since: sincePressed(emitter, key) };
+    if (isAgain) unused = undefined;
+    isPressedAgain = isAgain;
+    notePerson(event);
+    const sent = broadcast(event);
+    isPressedAgain = false;
+    return sent;
+  };
+  /** A press that may be a key held down: it waits until it is known whether it comes again at once. Any other key takes it back. */
+  let waiting: { readonly key: string; readonly event: string; readonly send: (isAlone: boolean) => void; readonly timer: ReturnType<typeof setTimeout> } | undefined;
+  const dropWaitingKey = (): void => {
+    if (waiting === undefined) return;
+    const { key, event, timer } = waiting;
+    clearTimeout(timer);
+    waiting = undefined;
+    seen(event);
+    missed = { key: key === "enter" ? "Enter" : sameOnAnyPad(key), at: Date.now() };
+  };
+  dropWaiting = dropWaitingKey;
+  const waitAlone = (event: string, ms: number, send: (isAlone: boolean) => void): void => {
+    const one = {
+      key: pressedKey(event) ?? "",
+      event,
+      send,
+      // On a busy machine the time can be over while the next key is still unread, so read once more first.
+      timer: setTimeout(() => setImmediate(() => {
+        if (waiting !== one) return;
+        waiting = undefined;
+        send(true);
+      }), ms),
+    };
+    waiting = one;
+  };
   const deliver = (read: string): boolean => {
     let sent = false;
     for (const key of guard.separate(read)) sent = deliverKey(key) || sent;
@@ -467,19 +508,39 @@ export function installTerminalInputGuard(
     if (filtered === undefined) {
       return false;
     }
+    const key = typeof filtered === "string" ? (pressedKey(filtered) ?? "") : ESC;
+    // A report of the terminal, such as a click, says nothing about the key that waits.
+    const first = key === "" && filtered !== PASTE_START_EVENT ? undefined : waiting;
+    if (first !== undefined) {
+      waiting = undefined;
+      clearTimeout(first.timer);
+      if (unused?.key === first.key) unused.mayBeHeld = true; // it did not stay alone, so it does not count
+    }
     if (typeof filtered === "string") {
-      const before = answerRepeats(filtered);
+      const cameAgain = first?.key === key;
+      const before = answerRepeats(filtered, cameAgain ? 0 : sincePressed(emitter, key));
+      if (before !== true) first?.send(false);
       if (before === true) {
-        keyRuns(emitter as unknown as Parameters<typeof keyRuns>[0]).see(filtered);
+        seen(filtered);
+        if (isEnterPress(filtered)) onEnterDropped?.();
         return false;
       }
-      if (before !== undefined) {
-        notePerson(before);
-        broadcast(before);
+      if (before === "wait") {
+        waitAlone(filtered, REPEAT_MS, () => {
+          answer = undefined;
+          pass(filtered);
+        });
+        return true;
       }
-      notePerson(filtered);
-      return broadcast(filtered);
+      if (before !== undefined) pass(before);
+      const again = pressedAgain(filtered, sincePressed(emitter, key));
+      if (again === "wait") {
+        waitAlone(filtered, REPEAT_MS, (isAlone) => pass(filtered, isAlone));
+        return true;
+      }
+      return pass(filtered, again);
     }
+    first?.send(false);
     notePerson(ESC);
     const sent = broadcast(ESC);
     const queue: string[] = [];
@@ -512,6 +573,9 @@ export function installTerminalInputGuard(
   };
   emitter.emit = guardedEmit;
   return () => {
+    clearTimeout(waiting?.timer);
+    waiting = undefined;
+    if (dropWaiting === dropWaitingKey) dropWaiting = undefined;
     if (held !== undefined) {
       clearTimeout(held.timer);
       held = undefined;
@@ -714,11 +778,61 @@ export function splitCoalescedEscape(event: string): string | undefined {
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
 import { questionKey } from "../answer-words.js";
-import { keyRuns } from "./held-key.js";
+import { HELD_ENTER_MS, isEnterPress, isOneKey, isOnePress, keyRuns, REPEAT_MS, SECOND_TAP_MS, sincePressed } from "./held-key.js";
+import { createReadingClock } from "./reading-clock.js";
 import { msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
 
 let lastInputAt = 0;
 let quietBefore = Number.POSITIVE_INFINITY;
+
+/** The key that the handlers got last. `since`: reading time since it was pressed before that, see {@link KeyRuns.sincePressed}. */
+let latest: { readonly key: string; readonly since: number } | undefined;
+let isPressedAgain = false;
+
+/**
+ * A key that a form, a list or a menu did not use because it came too early, or because it is held down; the screen says
+ * so. `at`: when it came last. `mayBeHeld`: it came again sooner than somebody presses who has read that.
+ */
+let unused: { readonly key: string; at: number; mayBeHeld: boolean } | undefined;
+/** After this long every question takes the key by itself. */
+const UNUSED_COUNTS_MS = 5_000;
+
+/** The key that the handlers get now was not used, and the screen says so: the next press of it counts. */
+export function nextPressCounts(): void {
+  if (latest === undefined) return;
+  if (unused?.key === latest.key) unused.at = Date.now();
+  else unused = { key: latest.key, at: Date.now(), mayBeHeld: latest.since < FIRST_REPEAT_MS };
+}
+
+/** Whether the key that the handlers get now may be one that is held down since it was not used. */
+export const mayStillBeHeld = (): boolean => !isPressedAgain && unused?.key === latest?.key && unused?.mayBeHeld === true;
+
+/** Whether the key that the handlers get now was pressed again after the screen said that it was not used. */
+export const wasPressedAgain = (): boolean => isPressedAgain;
+
+/**
+ * Whether a key that comes again was let go in between. A key that is held down comes again too: the first time after up to
+ * a second, then at least twice a second. So within that second it counts only when it does not come again at once
+ * (`"wait"`: for {@link REPEAT_MS}), and one that may be held down has to be let go first. `since`: reading time since it
+ * came before.
+ */
+function wasLetGo(one: { mayBeHeld: boolean }, event: string, since: number): boolean | "wait" {
+  if (since >= FIRST_REPEAT_MS) return true;
+  if (!isOnePress(event) || since < SECOND_TAP_MS) one.mayBeHeld = true;
+  if (one.mayBeHeld) return isOnePress(event) && since >= REPEAT_MS;
+  return "wait";
+}
+
+/** Whether this is another press of the key that was not used. */
+function pressedAgain(event: string, since: number): boolean | "wait" {
+  const key = pressedKey(event);
+  if (unused === undefined || key === undefined) return false;
+  if (key !== unused.key || msSince(unused.at) > UNUSED_COUNTS_MS) {
+    unused = undefined;
+    return false;
+  }
+  return wasLetGo(unused, event, since);
+}
 
 /** When text was last typed for something that is no question of Omega. An Enter ends it. */
 let typedAt = Number.NEGATIVE_INFINITY;
@@ -748,17 +862,25 @@ let questions = 0;
 /** A question is on the screen until the function this returns is called. */
 export function questionOnScreen(): () => void {
   questions += 1;
+  unused = undefined;
+  dropWaiting?.(); // it was pressed before the question: that one says that it was not used
   return () => { questions -= 1; };
 }
 
 export const questionIsOnScreen = (): boolean => questions > 0;
 
-/** The key that answered a question, and when it was pressed last. */
-let answer: { readonly key: string; at: number; again: string | undefined } | undefined;
+/** Takes away a press that still waits; a question that comes up then says so ({@link missedAnswerKey}). */
+let dropWaiting: (() => void) | undefined;
+
+/** The key that answered a question, and when it was pressed last. `mayBeHeld`: an Enter that answered can still be down. */
+let answer: { readonly key: string; at: number; again: string | undefined; mayBeHeld: boolean } | undefined;
+/** Time since that answer in which the app read keys: a second tap that waited while it was busy is still one. */
+const sinceAnswer = createReadingClock(FIRST_REPEAT_MS, () => Date.now());
 
 /** `key` (as {@link pressedKey} names it) answered a question. */
 export function answeredWithKey(key: string): void {
-  answer = { key: sameOnAnyPad(key), at: Date.now(), again: undefined };
+  answer = { key: sameOnAnyPad(key), at: Date.now(), again: undefined, mayBeHeld: false };
+  sinceAnswer.restart();
   answeredLast = answer.key;
   missed = undefined;
 }
@@ -785,17 +907,33 @@ function sameOnAnyPad(key: string): string {
 
 /**
  * Presses of the key that answered a question, held down or pressed again, are not text for the message line that comes
- * back, and an Enter right after the answer does not send what waits there. Returns true for such a press. When other
- * text follows it at once it did begin a text: it is returned then, to be delivered first.
+ * back. Returns true for such a press. When other text follows it at once it did begin a text: it is returned then, to be
+ * delivered first.
+ *
+ * An Enter behind an answer sends what waits in the message line, but not when it is the second tap of the answer
+ * ({@link SECOND_TAP_MS}, from the answer: a press never starts that time again) or an Enter that is held down. Only when an
+ * Enter gave the answer can the next one be the same press, see {@link wasLetGo}. `since`: reading time since the same key
+ * was pressed before.
  */
-function answerRepeats(event: string): string | true | undefined {
+function answerRepeats(event: string, since: number): string | true | "wait" | undefined {
   if (answer === undefined || questions > 0) return undefined;
   const now = Date.now();
+  if (isEnterPress(event)) {
+    const isNew = answer.key === "enter" ? wasLetGo(answer, event, Math.min(since, sinceAnswer.elapsed())) : since >= (isOnePress(event) ? HELD_ENTER_MS : FIRST_REPEAT_MS);
+    if (sinceAnswer.elapsed() < SECOND_TAP_MS || isNew === false) {
+      answer.again = undefined;
+      missed = { key: "Enter", at: now };
+      return true;
+    }
+    if (isNew === "wait") return "wait";
+    answer = undefined;
+    return undefined;
+  }
   const key = sameOnAnyPad(pressedKey(event) ?? "");
-  if (key !== ESC && (key === answer.key || key === "enter") && msSince(answer.at, now) < FIRST_REPEAT_MS) {
+  if (key !== ESC && key === answer.key && isOneKey(event) && msSince(answer.at, now) < FIRST_REPEAT_MS) {
     answer.at = now;
-    missed = { key: key === "enter" ? "Enter" : key, at: now };
-    answer.again = key === "enter" ? undefined : event;
+    missed = { key, at: now };
+    answer.again = event;
     return true;
   }
   const { again, at } = answer;

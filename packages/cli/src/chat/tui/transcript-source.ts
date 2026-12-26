@@ -64,6 +64,7 @@ export interface TranscriptSource {
 function isTurnEcho(message: TuiMessage): boolean {
   return (
     message.role === "assistant" ||
+    message.steered === true ||
     (message.role === "user" && !message.text.startsWith("/") && !message.text.startsWith("!"))
   );
 }
@@ -116,7 +117,8 @@ function reasoningFields(
  * turn: the live view shows the conversation's tail (a `/clear` empties the screen, never the
  * record), so the record's most recent turns pair with the most recent live turn echoes. On a
  * role mismatch the overlay stops (stay honest per-entry rather than guess); saved turns with no
- * live echo left are prepended in record order.
+ * live echo left are prepended in record order. A message sent into a running turn with Ctrl+S has no
+ * row on the screen of that chat: it is listed behind the row it followed. Words written on a card have one.
  */
 export function buildTranscriptEntries(
   live: readonly TuiMessage[],
@@ -135,10 +137,17 @@ export function buildTranscriptEntries(
     }
   });
   const rawByLiveIdx = new Map<number, string>();
+  const steeredBehind = new Map<number, TuiMessage[]>();
   let cursor = recordTurns.length - 1;
   for (let i = liveTurnIdx.length - 1; i >= 0 && cursor >= 0; i -= 1) {
     const liveMessage = live[liveTurnIdx[i]!]!;
-    if (recordTurns[cursor]!.role !== liveMessage.role) {
+    const steered: TuiMessage[] = [];
+    while (liveMessage.steered !== true && recordTurns[cursor]?.steered === true) {
+      steered.unshift(recordTurns[cursor]!);
+      cursor -= 1;
+    }
+    if (steered.length > 0) steeredBehind.set(liveTurnIdx[i]!, steered);
+    if (recordTurns[cursor]?.role !== liveMessage.role) {
       break; // alignment lost — later entries keep their live text, nothing is guessed
     }
     rawByLiveIdx.set(liveTurnIdx[i]!, recordTurns[cursor]!.text);
@@ -152,8 +161,8 @@ export function buildTranscriptEntries(
   const olderHasSummary = older.some((message) => message.compactionSummary !== undefined);
   const entries: TranscriptEntry[] = [];
   let turn = 0;
-  const turnFor = (role: TuiRole, text: string): number | undefined => {
-    if (role !== "user" || text.startsWith("/") || text.startsWith("!")) {
+  const turnFor = (role: TuiRole, text: string, steered = false): number | undefined => {
+    if (role !== "user" || (!steered && (text.startsWith("/") || text.startsWith("!")))) {
       return undefined;
     }
     turn += 1;
@@ -163,7 +172,7 @@ export function buildTranscriptEntries(
     const summary = message.compactionSummary;
     const rawText = summary !== undefined ? summary.text : message.text;
     const role = summary !== undefined ? "system" : message.role;
-    const selectedTurn = turnFor(role, rawText);
+    const selectedTurn = turnFor(role, rawText, message.steered);
     entries.push(
       summary !== undefined
         ? { n: entries.length + 1, role: "system", title: summary.label, rawText, source: "record" }
@@ -213,7 +222,7 @@ export function buildTranscriptEntries(
     }
     const raw = rawByLiveIdx.get(i);
     const rawText = raw ?? message.text;
-    const selectedTurn = turnFor(message.role, rawText);
+    const selectedTurn = turnFor(message.role, rawText, message.steered);
     entries.push({
       n: entries.length + 1,
       role: message.role,
@@ -223,6 +232,15 @@ export function buildTranscriptEntries(
       source: raw !== undefined ? "record" : "live",
       ...reasoningFields(message),
     });
+    for (const { role, text } of steeredBehind.get(i) ?? [])
+      entries.push({
+        n: entries.length + 1,
+        role,
+        title: role,
+        rawText: text,
+        turn: turnFor(role, text, true)!,
+        source: "record",
+      });
   }
   return {
     entries,

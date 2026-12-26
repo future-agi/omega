@@ -688,7 +688,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:331-332`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10763-10766`).
+`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:331-332`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10793-10796`).
 
 </details>
 
@@ -701,7 +701,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-132`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-254`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10751-10790`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:5386-5422`, `packages/memory/src/stores/memory.ts:13384-13409`).
+The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-132`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-254`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10781-10820`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:5386-5422`, `packages/memory/src/stores/memory.ts:13384-13409`).
 
 </details>
 

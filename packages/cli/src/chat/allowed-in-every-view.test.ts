@@ -116,6 +116,7 @@ it.each([
     expect(all(/^ *verbose: .*approvedCommands=([^·]*) ·/gmu)).toEqual([
       stands ? `exactly: ${LINE}` : "",
     ]);
+    expect(/^ *verbose: .*$/mu.exec(out)?.[0].split(LINE)).toHaveLength(stands ? 2 : 1);
     expect(all(/Allowed without asking this session: (.*)/gu)).toEqual([
       stands ? `exactly: ${LINE} (/approve clear ends all of it)` : "none",
     ]);

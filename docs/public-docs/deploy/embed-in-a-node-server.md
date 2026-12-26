@@ -104,8 +104,9 @@ Below: a **custom Node server**, without `omega serve`'s authentication or store
 
 Define the agent once; vendor calls start only when requests run it.
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L3-L12 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L3-L13 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { agent, runAgent } from "@omega/sdk";
@@ -122,7 +123,7 @@ export const support = agent({
 
 `answer` accepts a parsed body and abort signal, returning status and JSON independently of the HTTP framework.
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L14-L22 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L15-L23 -->
 ```ts
 // Step 2: answer one request body. It knows nothing about HTTP.
 export async function answer(body: unknown, signal: AbortSignal) {
@@ -142,7 +143,7 @@ export async function answer(body: unknown, signal: AbortSignal) {
 
 Buffer at most 16 KiB: larger bodies get `413`; invalid JSON gets `400`.
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L24-L40 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L25-L41 -->
 ```ts
 // Step 3: read the request body, with a size limit.
 const MAX_BODY_BYTES = 16 * 1024;
@@ -170,8 +171,11 @@ export async function readJson(req: IncomingMessage) {
 
 Only `POST /chat` reaches the agent. Everything else answers `404` without a model call.
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L42-L62 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L43-L66 -->
 ```ts
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
+
 // Step 4: the HTTP handler and the server.
 export function createAgentServer(): Server {
   return createServer(async (req, res) => {
@@ -202,7 +206,7 @@ export function createAgentServer(): Server {
 
 ### Start the server
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L64-L70 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L68-L74 -->
 ```ts
 export async function main(port = 3000) {
   const server = createAgentServer();
@@ -262,7 +266,7 @@ The test beside the example sends each of these and checks the status, the body 
 
 <details><summary>Source</summary>
 
-With no `providers`, `runAgent` builds the provider from the model string for each call (`packages/core/src/framework.ts:2991-2995`), and provider construction selects the explicit key or the vendor's environment variable (`packages/core/src/models.ts:7238-7239`). An already-aborted `signal` rejects before any model call. The runtime throws the signal's reason when it is an `Error`; otherwise it throws `Error("Runtime run aborted.")` (`packages/core/src/types.ts:1544-1548`, `packages/core/src/runtime.ts:11603-11611`).
+With no `providers`, `runAgent` builds the provider from the model string for each call (`packages/core/src/framework.ts:2991-2995`), and provider construction selects the explicit key or the vendor's environment variable (`packages/core/src/models.ts:7238-7239`). An already-aborted `signal` rejects before any model call. The runtime throws the signal's reason when it is an `Error`; otherwise it throws `Error("Runtime run aborted.")` (`packages/core/src/types.ts:1544-1548`, `packages/core/src/runtime.ts:11635-11643`).
 
 </details>
 

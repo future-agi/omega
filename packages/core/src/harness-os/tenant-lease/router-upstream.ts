@@ -131,14 +131,14 @@ export function attemptUpstream(
           });
         });
         response.on("error", (error) => {
-          resolve({ kind: "failure", detail: `upstream body failed: ${error.message}` });
+          resolve({ kind: "failure", detail: whyItFailed(error) });
         });
       }
     );
     upstream.on("timeout", () => {
-      upstream.destroy(new Error(`upstream timed out after ${timeoutMs}ms`));
+      upstream.destroy(Object.assign(new Error(`the node was silent for ${timeoutMs} ms`), { code: NODE_SILENT }));
     });
-    upstream.on("error", (error) => resolve({ kind: "failure", detail: error.message }));
+    upstream.on("error", (error) => resolve({ kind: "failure", detail: whyItFailed(error) }));
     // A node that switches protocols gives neither a response nor an error.
     upstream.on("upgrade", (_response, socket) => { socket.destroy(); resolve({ kind: "failure", detail: "the node switched protocols" }); });
     upstream.end(body);
@@ -229,4 +229,23 @@ function pipeRest(rest: IncomingMessage, res: ServerResponse): void {
   rest.on("error", () => res.destroy());
   res.on("close", () => rest.destroy());
   rest.pipe(res);
+}
+
+const NODE_SILENT = "OMEGA_NODE_SILENT";
+const REASONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/CERT|ISSUER|SIGNATURE/, "the certificate of the node could not be verified"],
+  [/^ECONNREFUSED$/, "the node refused the connection"],
+  [/^(?:ENOTFOUND|EAI_AGAIN)$/, "the name of the node could not be resolved"],
+  [/^(?:ECONNRESET|EPIPE)$/, "the node broke off the connection"],
+  [/^(?:ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)$/, "the node could not be reached"],
+  [/^HPE_/, "the answer of the node is no valid HTTP"],
+  [/SSL|TLS|^EPROTO$/, "the node could not be reached over TLS"]
+];
+
+/** Why an attempt failed, in the router's own words and with the error's code. The system's text can hold the address of a node. */
+function whyItFailed(error: Error): string {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === NODE_SILENT) return error.message;
+  if (typeof code !== "string" || !/^[A-Z][A-Z0-9_]{1,60}$/.test(code)) return "the request to the node failed";
+  return `${REASONS.find(([form]) => form.test(code))?.[1] ?? "the request to the node failed"} (${code})`;
 }

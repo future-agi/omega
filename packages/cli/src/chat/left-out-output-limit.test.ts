@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
-import { createLeftOutOutputLimitNote } from "./left-out-output-limit.js";
+import { createChatOutputLimit, createLeftOutOutputLimitNote } from "./left-out-output-limit.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 
@@ -202,4 +202,35 @@ describe("an output limit on a service that takes none", () => {
     ).toHaveLength(1);
     expect(stderr).not.toMatch(LINE);
   }, 60_000);
+});
+
+describe("the output limit of a chat with Claude", () => {
+  const inUse = (model: string, vendor = "anthropic") => ({
+    provider: service(true),
+    vendor,
+    model,
+  });
+  afterEach(() => createChatOutputLimit([], {}));
+
+  it("is what its own turns carry, and one line for each model that writes less says so", () => {
+    const { tokens, note } = createChatOutputLimit(["--max-output-tokens", "100000"], {});
+    expect([tokens(inUse("claude-opus-5-6")), note(inUse("claude-opus-5-6"))]).toEqual([
+      100_000,
+      undefined,
+    ]);
+    expect(tokens(inUse("claude-haiku-4-5"))).toBe(64_000);
+    expect(note(inUse("claude-haiku-4-5"))).toBe(
+      "claude-haiku-4-5 writes at most 64,000 tokens in one answer; Omega uses that.",
+    );
+    expect(note(inUse("claude-haiku-4-5"))).toBeUndefined();
+    expect(note(inUse("claude-opus-4-1"))).toContain("claude-opus-4-1 writes at most 32,000");
+  });
+
+  it("is none without a number, and none of this chat's for another service", () => {
+    expect(createChatOutputLimit([], {}).tokens(inUse("claude-opus-5-6"))).toBeUndefined();
+    const { tokens, note } = createChatOutputLimit([], { OMEGA_MAX_OUTPUT_TOKENS: "400000" });
+    expect(tokens(inUse("claude-opus-5-6"))).toBe(128_000);
+    expect(tokens(inUse("anthropic/claude-opus-5.6", "openrouter"))).toBeUndefined();
+    expect(note(inUse("anthropic/claude-opus-5.6", "openrouter"))).toBeUndefined();
+  });
 });

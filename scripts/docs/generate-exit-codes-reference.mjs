@@ -78,7 +78,7 @@ export const SECTIONS = [
         args: ["deploy"],
         expect: 1,
         says: "omega deploy needs a target",
-        note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:865-868`)."
+        note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:866-869`)."
       },
       { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:270`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
@@ -171,7 +171,7 @@ export const SECTIONS = [
         args: ["worker"],
         expect: 0,
         says: "Worker:",
-        note: "With nothing queued, the worker exits at its first empty poll. Codes are defined in `packages/cli/src/worker-exit-code.ts:14`: 0 when every drained run finished, 1 for `--fail-on-idle` with nothing to drain, 2 when a drained run ended `failed`."
+        note: "With nothing queued, the worker exits at its first empty poll. Codes are defined in `packages/cli/src/worker-exit-code.ts:14`: 0 when every drained run finished, 1 for `--fail-on-idle` with nothing to drain, 2 when a drained run ended `failed` or a queued run waits for a provider this worker lacks."
       },
       { args: ["worker", "--fail-on-idle"], expect: 1, says: "Worker:", note: "The same empty store, with idleness treated as an error." }
     ]
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:628-638`, `packages/cli/src/auth-command.ts:1405-1406`, `packages/cli/src/auth-command.ts:1792-1796`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:629-639`, `packages/cli/src/auth-command.ts:1406-1407`, `packages/cli/src/auth-command.ts:1793-1797`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1739-1740`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1740-1741`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -886,7 +886,7 @@ function renderPage(sections) {
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
     "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
-    "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
+    "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run, a queued run it has no provider for, or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",
     "Some commands exit 0 even though the result is negative. They are marked **Exits 0** below. For those, check the output (use `--json` where the command has it), not the exit code.",

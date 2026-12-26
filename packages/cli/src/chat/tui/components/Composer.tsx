@@ -18,7 +18,6 @@ import {
   type TerminalInputEvent
 } from "../terminal-input.js";
 import { useLiveState } from "../live-state.js";
-import { splitPickerChunk, type PickerChunkStep } from "../picker-input.js";
 import { completeSlash } from "../complete.js";
 import {
   describeSlashArgEnter,
@@ -762,19 +761,30 @@ const PLAIN_KEY: InputKey = {
 };
 /** A synthesized Return, used when the terminal coalesced Enter into the text chunk. */
 const RETURN_KEY: InputKey = { ...PLAIN_KEY, return: true };
-/** A synthesized Backspace, for one typed into a text chunk ({@link typedErasures}). */
+/** A synthesized Backspace, for one typed into a text chunk ({@link typedKeys}). */
 const ERASE_KEY: InputKey = { ...PLAIN_KEY, backspace: true };
+/** Ctrl held, for a line key such as Ctrl-U typed into a text chunk ({@link typedKeys}). */
+const CTRL_KEY: InputKey = { ...PLAIN_KEY, ctrl: true };
+
+/** Backspace, and Ctrl with A, E, K, U, W or Y: the keys that move in the line or change it, by the byte each sends. */
+const LINE_KEY = /([\b\x7f\x01\x05\x0b\x15\x17\x19])/u;
 
 /**
- * The keys of a typed chunk that carries Backspace, in order (pure), or undefined when the chunk is to
- * be read whole: no Backspace in it, an escape sequence or a paste marker, or a line break before its
- * end (a paste from a terminal that does not bracket it, where the bytes are content).
+ * The keys of a typed chunk that carries Backspace or another key for the line, in order (pure), or undefined when the
+ * chunk is to be read whole: no such key in it, an escape sequence or a paste marker, or a line break before its end (a
+ * paste from a terminal that does not bracket it, where the bytes are content). What is typed while the chat starts, or
+ * on a slow link, arrives like this.
  */
-export function typedErasures(chunk: string): readonly PickerChunkStep[] | undefined {
-  const typed = chunk.endsWith("\r") ? chunk.slice(0, -1) : chunk;
-  return /[\b\x7f]/u.test(typed) && !/[\r\n\x1b]/u.test(typed) && !carriesPasteMarker(typed)
-    ? splitPickerChunk(chunk)
-    : undefined;
+export function typedKeys(chunk: string): readonly { readonly input: string; readonly key: InputKey }[] | undefined {
+  const sent = chunk.endsWith("\r");
+  const typed = sent ? chunk.slice(0, -1) : chunk;
+  if (chunk.length < 2 || !regExpTest(LINE_KEY, typed) || /[\r\n\x1b]/u.test(typed) || carriesPasteMarker(typed)) return undefined;
+  const keys = typed.split(LINE_KEY).filter((part) => part.length > 0).map((part) => {
+    if (!regExpTest(LINE_KEY, part)) return { input: part, key: PLAIN_KEY };
+    if (part === "\b" || part === "\x7f") return { input: "", key: ERASE_KEY };
+    return { input: String.fromCharCode(part.charCodeAt(0) + 0x60), key: CTRL_KEY }; // \x15 is Ctrl-U
+  });
+  return sent ? [...keys, { input: "\r", key: RETURN_KEY }] : keys;
 }
 
 /** A synthesized Tab, for a Tab a fast typist's terminal delivered inside a text chunk (`/mo⇥`). */
@@ -2269,8 +2279,16 @@ export const Composer = memo(function Composer({
       applyEvents([{ kind: "newline" }], "", NEWLINE_KEY);
       return;
     }
-    const events = decoder.current.push(input);
-    applyEvents(pasteRecoveryActive() ? keepPasteTailInDraft(events, input) : events, input, key);
+    const isWriting = draftRef.current.value.length > 0 && !decoder.current.isPasting();
+    let events = decoder.current.push(input);
+    if (pasteRecoveryActive()) {
+      events = keepPasteTailInDraft(events, input);
+    } else if (isWriting && /[^\r]\n$/u.test(input)) {
+      // On a slow connection ⌃J arrives in one read with the letters before it. It is still ⌃J. Only a whole line into
+      // an empty draft is sent: a program that drives the chat writes it like that.
+      events = events.map((event) => (event.kind === "submit" ? { kind: "newline" } : event));
+    }
+    applyEvents(events, input, key);
     // A terminal that opens a paste and never closes it must not swallow the user's typing forever:
     // arm a short timer that flushes whatever was buffered as a paste.
     if (decoder.current.isPasting()) {
@@ -2284,18 +2302,14 @@ export const Composer = memo(function Composer({
     }
   };
   useInput((input, key) => {
-    // Typing and Backspace read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys they
-    // were typed as.
-    const steps = decoder.current.isPasting() || pasteRecoveryActive() ? undefined : typedErasures(input);
-    if (steps === undefined) {
+    // Typing and Backspace or Ctrl-U read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys
+    // they were typed as.
+    const typed = decoder.current.isPasting() || pasteRecoveryActive() ? undefined : typedKeys(input);
+    if (typed === undefined) {
       onKey(input, key);
       return;
     }
-    for (const step of steps) {
-      if (step.kind === "text") { onKey(step.text, PLAIN_KEY); }
-      else if (step.kind === "erase") { onKey("", ERASE_KEY); }
-      else { onKey("\r", RETURN_KEY); }
-    }
+    for (const step of typed) { onKey(step.input, step.key); }
   });
 
   useEffect(() => {

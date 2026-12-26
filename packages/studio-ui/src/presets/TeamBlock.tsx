@@ -6,6 +6,7 @@ import type { StudioEntryAgent } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, useCallerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { wordToCopy } from "./word-to-copy.js";
 
 export function TeamBlock({ entryId }: { readonly entryId: string }): ReactElement | null {
   const { connection, epoch } = useConnection();
@@ -41,7 +42,7 @@ export function TeamBlock({ entryId }: { readonly entryId: string }): ReactEleme
         ))}
       </ul>
       <RefusedNote reason={refused} className="refused-line" />
-      {next !== undefined && <code>omega team add {next} --entry {entryId}</code>}
+      {next !== undefined && <code>omega team add {wordToCopy(next, "ID")} --entry {wordToCopy(entryId, "ENTRY")}</code>}
       </>}
     </section>
   );

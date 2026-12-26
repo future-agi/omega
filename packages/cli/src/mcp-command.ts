@@ -1,3 +1,4 @@
+import { goOnAfterStop } from "./after-stop.js";
 import { existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
@@ -1323,7 +1324,7 @@ function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | und
 
 /** Default paste-mode reader for `omega mcp login --paste`: prompt on the terminal and read one line. */
 export async function defaultReadPaste(prompt: string, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): Promise<string> {
-  const rl = createInterface({ input, output });
+  const rl = goOnAfterStop(createInterface({ input, output }));
   try {
     return await new Promise<string>((resolve, reject) => {
       const fail = (why: string): void => {

@@ -1,5 +1,6 @@
 // The code behind "Approve tool calls from a web UI": the run streams to the browser, stops at a
 // risky tool call, and goes on when the browser posts the reviewer's decision.
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -86,6 +87,9 @@ export async function decide(req: IncomingMessage, res: ServerResponse, id: stri
 
 // Step 4: stream the run, with the approval handler for this request.
 export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createApprovalServer(timeoutMs?: number): Server {
   return createServer(async (req, res) => {

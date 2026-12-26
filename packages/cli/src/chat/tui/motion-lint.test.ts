@@ -65,6 +65,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // come with motion off too, or the bar below keeps old numbers.
   "status-frames.ts",
   "terminal-background.ts",
+  // Non-animation: the rest between two writes of the saved chat (restAfterWrite in save-pace.ts). It must also end
+  // with motion off, or the newest tool cards are not saved.
+  "tool-output-artifacts.ts",
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
   "terminal-input-guard.ts",
@@ -101,6 +104,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "use-update-line.ts",
   // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
   "components/AuthOverlay.tsx",
+  // Non-animation: the sentence that an Enter did not send the message goes away after four seconds, also with motion off.
+  "components/enter-again.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

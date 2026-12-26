@@ -31,7 +31,7 @@
 // failed, which Studio records as cancelled.
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { maskKnownSecretSpellingsInJson, validateAgainstSchema } from "@omega/core";
+import { maskKnownSecretSpellings, validateAgainstSchema } from "@omega/core";
 import type {
   AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunInput, AgentWorkflowRunOutput, AgentWorkflowStepResult, AgentWorkflowStreamEvent,
   JsonObject, JsonValue, OmegaWorkflowResumeOptions, OmegaWorkflowRunOptions
@@ -124,8 +124,8 @@ function checkpointIdentityCapable(entry: { readonly checkpointReplay?: string; 
 
 /**
  * Native ThreadState rows for a native LangGraph entry with root checkpoint identity. Every row goes through the secret
- * masker with this process's hidden values (bridge.env values, the token) before it leaves the adapter; when masking
- * fails the rows are withheld ("failed"), never passed on unmasked.
+ * masker with this process's hidden values (the secrets of bridge.env, the token) before it leaves the adapter; when masking
+ * fails the rows are withheld ("failed"), never passed on unmasked. Only texts are masked: `true`, a number and null say no secret.
  */
 async function readThreadStates(context: BridgeRunContext, threadId: string, limit: number, options?: BridgeThreadStatesOptions): Promise<BridgeThreadStatesResult> {
   if (!checkpointIdentityCapable(context.entry) || context.entry.framework !== "langgraph" || context.entry.state !== "native") return { status: "unsupported" };
@@ -133,12 +133,18 @@ async function readThreadStates(context: BridgeRunContext, threadId: string, lim
   if (result.status !== "ok") return result;
   const spellings = context.hidden.filter(value => value.length >= 4);
   try {
-    const masked = spellings.length === 0 ? result.states as unknown as JsonValue
-      : maskKnownSecretSpellingsInJson(result.states as unknown as JsonValue, spellings);
-    const text = JSON.stringify(masked);
+    const masked = spellings.length === 0 ? result.states as unknown as JsonValue : maskTexts(result.states as unknown as JsonValue, spellings);
+    const text = JSON.stringify(masked, (_key, value: unknown) => (typeof value === "number" || typeof value === "boolean" ? 0 : value));
     if (spellings.some(value => text.includes(value))) return { status: "failed" };
     return { status: "ok", states: masked as unknown as readonly BridgeNativeThreadState[] };
   } catch { return { status: "failed" }; }
+}
+
+function maskTexts(value: JsonValue, spellings: readonly string[]): JsonValue {
+  if (typeof value === "string") return maskKnownSecretSpellings(value, spellings);
+  if (value === null || typeof value !== "object") return value;
+  return Array.isArray(value) ? value.map((item) => maskTexts(item, spellings))
+    : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, maskTexts(item, spellings)]));
 }
 
 /** The app Studio runs the entry with (runs/executor.ts StudioWorkflowApp). */

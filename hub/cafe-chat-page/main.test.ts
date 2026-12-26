@@ -1,7 +1,7 @@
 // The keyless test `omega hub check` runs: the page is served, each question reaches the right tool,
 // and bad requests get a clear status.
 import assert from "node:assert/strict";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { test } from "node:test";
 import { scriptedModel } from "@omega/core/testing";
 import { demo, exitCodeFor } from "./main.ts";
@@ -38,4 +38,27 @@ test("a failed model turn comes back as its error, and the run exits non-zero", 
   assert.match(answers[0]?.error ?? "", /vendor said 429: slow down/);
   assert.equal(exitCodeFor(answers), 1);
   assert.equal(exitCodeFor((await demo()).answers), 0);
+});
+
+/** Sends `bytes` as they stand; gives what came back. With `leave`, the client goes away after them. */
+function exchange(port: number, bytes: string, leave = false): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => socket.write(bytes, () => leave && setTimeout(() => socket.resetAndDestroy(), 50)));
+    let text = "";
+    socket.on("data", (chunk) => (text += chunk));
+    socket.on("error", () => undefined);
+    socket.on("close", () => setTimeout(() => resolve(text), 50));
+  });
+}
+
+test("a client that goes away in the middle cost the server nothing", async () => {
+  const server = createCafeServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await exchange(port, `POST /chat HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n{"half`, true);
+    assert.match(await exchange(port, "GET /nowhere HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"), /^HTTP\/1\.1 404 /);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

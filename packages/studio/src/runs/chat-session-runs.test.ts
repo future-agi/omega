@@ -32,6 +32,20 @@ describe("chat session runs", () => {
     expect(chatSessionRun({ createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-20T10:01:00.000Z", metadata: { chatSessionId: "bad id" } })).toBeUndefined();
   });
 
+  it("names a session in the command as it is, or in quotes that keep it whole", () => {
+    const at = "2026-11-20T10:00:00.000Z";
+    const command = (chatSessionId: string) =>
+      chatSessionRun({ createdAt: at, updatedAt: at, metadata: { chatSessionId, transcript: [] } })?.chatSession.command;
+    for (const id of ["chat-1f0c2d", "team/plan.v2", "a:b@c+d=e"])
+      expect(command(id)).toBe(`omega chat --session ${id}`);
+    for (const id of ["müller", "a;b", "a'b"]) expect(command(id)).toBe(`omega chat --session "${id}"`);
+    // No quotes keep these in every shell of the system; on Windows the first ones have none either.
+    const single = process.platform === "win32" ? () => "SESSION" : (id: string) => `'${id}'`;
+    for (const id of ["a$b", "a|b", "a&b", "a`b", 'a"b', "a%b"])
+      expect(command(id)).toBe(`omega chat --session ${single(id)}`);
+    for (const id of ["-a", "a'$b"]) expect(command(id)).toBe("omega chat --session SESSION");
+  });
+
   it("puts each session among the runs by start time, newest first, keeping the runs' own order", () => {
     const runs = [item("r3", "2026-11-23T00:00:00.000Z"), item("r1", "2026-11-21T00:00:00.000Z")];
     const sessions = [item("c4", "2026-11-24T00:00:00.000Z"), item("c2", "2026-11-22T00:00:00.000Z"), item("c0", "2026-11-20T00:00:00.000Z")];

@@ -22,6 +22,7 @@
 
 import { AsyncScope } from "../../../async-scope.js";
 import path from "node:path";
+import { ManagedMemoryError } from "@omega/memory";
 
 import {
   OMEGA_CANONICAL_AGENT_CONTROLLER_DEFAULT_ORGAN_PROFILE_ID,
@@ -46,6 +47,7 @@ import {
   OMEGA_FAN_OUT_MAX_CONCURRENCY
 } from "../../../fan-out-limits.js";
 import { createId } from "../../../id.js";
+import { ownField } from "../../../own-fields.js";
 import {
   createManagedObservationTrace,
   observationErrorChain,
@@ -156,6 +158,13 @@ import {
 } from "./workspace-artifacts/options.js";
 import { LIVE_NARRATION_CAP_CHARS } from "./live-narration.js";
 import {
+  MANAGED_RECALL_PROMPT_MARKER,
+  savedRecalledLessons,
+  withOwnSystemTextOfNow,
+  withRecallSpan,
+  withoutOwnSystemText
+} from "./recalled-lessons.js";
+import {
   createBoundedManagedNestedAgentRuntime,
   type ManagedNestedAgentModel,
   type ManagedNestedAgentRunInput,
@@ -233,7 +242,6 @@ const DEFAULT_MAX_CONCURRENT_NESTED_RUNS = OMEGA_FAN_OUT_DEFAULT_CONCURRENCY;
 const MAX_CONCURRENT_NESTED_RUNS = OMEGA_FAN_OUT_MAX_CONCURRENCY;
 export const DEFAULT_MAX_UNRESERVED_TASK_TOKENS = 50_000;
 const AGENT_LOOP_RECALL_TOKEN_BUDGET = 1024;
-const MANAGED_RECALL_PROMPT_MARKER = "## Recalled managed-task lessons";
 
 /** Payload protocol for the per-drive memory-recall observation (see {@link recallManagedTaskLessons}). */
 const MANAGED_RECALL_OBSERVATION_PROTOCOL = "omega-managed-memory-recall/v1";
@@ -1351,11 +1359,15 @@ function trustedWorkspaceRunContext(ctx: ManagedTaskExecutionContext): Pick<RunI
  * Recall through the host-bound scope only. Goal metadata is deliberately unavailable here, so caller-authored
  * fields cannot select another agent, account, or memory scope. Retrieval alone is not validated use and must
  * not call `reinforceMemory`.
+ *
+ * `saved` is what the run was given before it stopped. It stays when the store does not answer now, but not when the
+ * host refuses the read: then the agent may not have it any more.
  */
 async function recallManagedTaskLessons(
   ctx: ManagedTaskExecutionContext,
   goal: string,
-  observations?: ManagedObservationTrace
+  observations?: ManagedObservationTrace,
+  saved?: string
 ): Promise<string | undefined> {
   let packed: MemoryPackedContext;
   const startedAt = Date.now();
@@ -1380,7 +1392,8 @@ async function recallManagedTaskLessons(
       durationMs: Math.max(0, Date.now() - startedAt),
       ...observationErrorChain(error)
     });
-    return undefined;
+    // A refusal is an answer too: it comes as an error of the memory's own kind.
+    return error instanceof ManagedMemoryError || ownField(ctx, "memoryEnabled") === false ? undefined : saved;
   }
   observations?.emit("memory.recalled", {
     protocol: MANAGED_RECALL_OBSERVATION_PROTOCOL,
@@ -2313,10 +2326,7 @@ async function runAgentGoal(
   });
   const checkpoint = checkpointState?.messages;
   const pendingToolTurn = checkpointState?.pendingToolTurn;
-  const recalledLessons = await recallManagedTaskLessons(taskCtx, input.goal, observations);
-  const checkpointCarriesRecall = checkpoint?.some(
-    (message) => message.role === "system" && messageText(message).includes(MANAGED_RECALL_PROMPT_MARKER)
-  ) === true;
+  const recalledLessons = await recallManagedTaskLessons(taskCtx, input.goal, observations, savedRecalledLessons(checkpoint));
   const builtAgentSpec: AgentSpec = {
     ...cfg.buildAgentSpec(ctx.spec, boundedProvider, effectiveToolNames),
     // Never inherit an implicit "all registered skills" or an alternative builder's
@@ -2329,7 +2339,7 @@ async function runAgentGoal(
         ...builtAgentSpec,
         instructions: appendCompletionInstructions(builtAgentSpec.instructions, cfg.completionInstructions)
       };
-  const agentSpec = recalledLessons !== undefined && !checkpointCarriesRecall
+  const agentSpec = recalledLessons !== undefined
     ? { ...baseAgentSpec, instructions: `${baseAgentSpec.instructions}\n\n${recalledLessons}` }
     : baseAgentSpec;
 
@@ -2562,7 +2572,7 @@ async function runAgentGoal(
         nestedAgent,
         {
           input: nestedInput.input,
-          ...(nestedHistory !== undefined && nestedHistory.length > 0 ? { history: [...nestedHistory] } : {}),
+          ...(nestedHistory !== undefined && nestedHistory.length > 0 ? { history: [...withoutOwnSystemText(nestedHistory)] } : {}),
           sessionId: nestedSessionId,
           workspaceId: ctx.workspace.id,
           ...(workspaceRunContext.userId !== undefined ? { userId: workspaceRunContext.userId } : {}),
@@ -2585,7 +2595,7 @@ async function runAgentGoal(
             const assistant = [...messages].reverse().find((message) => message.role === "assistant");
             memberText = assistant === undefined ? memberText : messageText(assistant);
             await persistFinding("running");
-            writeTranscriptCheckpoint(hostStateDir, messages, index + 1, nestedCheckpointScope, undefined, receiptCarry);
+            writeTranscriptCheckpoint(hostStateDir, withRecallSpan(messages, recalledLessons), index + 1, nestedCheckpointScope, undefined, receiptCarry);
             if (nestedControllerInstance.activationSegment !== undefined) {
               organActivation!.commitSegment(nestedControllerInstance.activationSegment, index);
               organActivation!.persistCommitted();
@@ -2608,7 +2618,7 @@ async function runAgentGoal(
   };
 
   // --- run input: history from the durable checkpoint (resume) OR the task's own history ---
-  const history = checkpoint !== undefined && checkpoint.length > 0 ? checkpoint : input.history;
+  const history = checkpoint !== undefined && checkpoint.length > 0 ? withoutOwnSystemText(checkpoint) : input.history;
   const runInput: RunInput = {
     input: input.content === undefined ? input.goal : [{ type: "text", text: input.goal }, ...input.content],
     ...(history !== undefined && history.length > 0 ? { history: [...history] } : {}),
@@ -2662,7 +2672,7 @@ async function runAgentGoal(
       const attribution = checkpointMemberModelAttribution();
       const writePending = (memberModelAttribution: ManagedMemberModelCheckpointState | undefined): void => {
         writePendingTranscriptCheckpoint(
-          hostStateDir, messages, index, undefined, undefined, surfacedReasoningByTurn.get(index),
+          hostStateDir, withRecallSpan(messages, recalledLessons), index, undefined, undefined, surfacedReasoningByTurn.get(index),
           receiptCarry, memberModelAttribution
         );
       };
@@ -2687,14 +2697,14 @@ async function runAgentGoal(
             })()
           };
       writeTranscriptCheckpoint(
-        hostStateDir, messages, index + 1, undefined, activationState, receiptCarry, checkpointMemberModelAttribution()
+        hostStateDir, withRecallSpan(messages, recalledLessons), index + 1, undefined, activationState, receiptCarry, checkpointMemberModelAttribution()
       );
     },
     journal: { store: toolJournal, runId: ctx.task.id, epochId: "root-agent-loop" },
     // The task's declared deliverables hold the root run only (completion-contract.ts).
     ...(input.completionContract !== undefined ? { completionContract: input.completionContract } : {}),
     ...(pendingToolTurn !== undefined && checkpoint !== undefined
-      ? { pendingToolTurn: { index: pendingToolTurn.index, messages: checkpoint } }
+      ? { pendingToolTurn: { index: pendingToolTurn.index, messages: withOwnSystemTextOfNow(checkpoint) } }
       : {}),
     // The resumed run is governed by the receipts of the run it continues, including the ones a
     // compaction folded out of the transcript above before this checkpoint was written.

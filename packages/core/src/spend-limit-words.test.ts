@@ -4,6 +4,7 @@ import {
   createSpendBudgetLedger,
   type OmegaSpendBudgetPolicy,
 } from "./spend-budget.js";
+import { limitReached } from "./spend-limit-words.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
 const request: ModelRequest = {
@@ -107,6 +108,15 @@ describe("what a person reads when a limit stops the work", () => {
     );
     expect(await words(chat({ maxRunTokens: 1_200, ...named }, 5_000, 1).ask())).toMatch(
       /\. Raise the budget \(maxRunTokens\) to go on\.$/,
+    );
+  });
+
+  it("does not ask for a higher limit when it only warns", () => {
+    expect(limitReached({ maxRunTokens: 9_000, mode: "warn" }, "tokens", 61_000)).toBe(
+      "Token limit reached (61,000 of 9,000 used).",
+    );
+    expect(limitReached({ maxRunUsd: 0.003, mode: "warn" }, "usd", 0, 0, "gateway")).toBe(
+      "Cost limit too low ($0.003). The next call to gateway could cost more than that.",
     );
   });
 

@@ -265,6 +265,16 @@ export class SessionToolApprovals {
     return [...ended];
   }
 
+  /** The same for a tool, by its name or by the key of one call of it. */
+  endCalls(named: string): void {
+    for (const [key, { tool }] of this.#calls) if (tool === named || key === named) this.#calls.delete(key);
+  }
+
+  /** Searches and pages ask again. */
+  endPages(): void {
+    this.#pages.length = 0;
+  }
+
   /** Everything allowed for this chat in words, for `/permissions`. */
   get allowed(): readonly string[] {
     return [

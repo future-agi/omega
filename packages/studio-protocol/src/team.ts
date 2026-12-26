@@ -3,6 +3,8 @@
 // membership and every later run of the entry registers that agent so the entry's other agents can ask it. The words a
 // person reads for each answer are made here, so the CLI, the server and the page say the same thing.
 
+import { wordToCopy } from "./word-to-copy.js";
+
 /** Server-written run metadata: a JSON array of the agent ids on the entry's team. A run request that sets it is refused (400 `invalid_run`). */
 export const STUDIO_TEAM_METADATA_KEY = "studioTeam";
 
@@ -37,7 +39,7 @@ export function studioTeamReceipt(name: string, entryLabel: string, added: boole
 
 /** The 404 `agent_not_found` message, with the command that lists what the entry carries. */
 export function studioTeamAgentNotFoundMessage(entryLabel: string, agentId: string, entryId: string): string {
-  return `${entryLabel} carries no agent ${JSON.stringify(agentId)}. Run omega team list --entry ${entryId} to see its agents.`;
+  return `${entryLabel} carries no agent ${JSON.stringify(agentId)}. Run omega team list --entry ${wordToCopy(entryId, "ENTRY")} to see its agents.`;
 }
 
 /** Validate an add body: exactly `{ agentId }`, a non-empty string. */

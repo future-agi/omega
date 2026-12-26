@@ -25,11 +25,14 @@ import { safeTuiDetailText } from "./tui/error-safety.js";
 import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 import { wordToCopy } from "../copy-line.js";
+import { andThen, goOnCommand } from "./go-on-command.js";
 
 /** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
 export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
-export const TURN_SIGN_IN_AGAIN =
-  "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+export function turnSignInAgain(): string {
+  const { command, note } = goOnCommand();
+  return `/login shows how to sign in again. Then \`${command}\` picks this session up.${andThen(note)}`;
+}
 
 function hasStatus(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
@@ -158,7 +161,7 @@ function failureIn190(input: OneShotTurnFailureInput) {
   const saved =
     sessionId === undefined
       ? "  The message was not saved."
-      : `  The message is saved in session ${sessionId}. After the fix, \`${input.resume ?? `omega chat --session ${sessionId}`}\` reopens it.`;
+      : `  The message is saved in session ${sessionId}. After the fix, \`${input.resume ?? goOnCommand({ session: sessionId }).command}\` reopens it.${andThen(input.resumeNote)}`;
   const text = ["", `  ✗ The message failed: ${detail}`, `  Fix: ${fix}`, saved, ""].join("\n");
   return { detail, fix, text };
 }
@@ -216,7 +219,7 @@ export function writeTurnFailureBesideOutput(
   else if (refusedModel !== undefined)
     writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
-    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
+    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${turnSignInAgain()}\n`);
   else {
     const account = accountFailureLines(input.message);
     if (account !== undefined) writeBesideAnswer(io, `  ${account[0]}\n  ${account[1]}\n`);

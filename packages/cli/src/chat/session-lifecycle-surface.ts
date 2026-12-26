@@ -690,7 +690,7 @@ function lastUserInstruction(history: readonly Message[]): string {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index]!;
     if (message.role === "user") {
-      return normalizeHistoryText(historyText(message.content)).trim();
+      return normalizeHistoryText(typedWords(historyText(message.content))).trim();
     }
   }
   return "";
@@ -1067,7 +1067,9 @@ function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
 }
 
 function filterExportableTranscriptHistory(history: readonly Message[]): Message[] {
-  return history.filter((message) => !(message.role === "user" && typeof message.content === "string" && isRuntimeSteeringText(message.content)));
+  return history
+    .filter((message) => !(message.role === "user" && typeof message.content === "string" && isRuntimeSteeringText(message.content)))
+    .map((message) => (message.role === "user" && typeof message.content === "string" ? { ...message, content: typedWords(message.content) } : message));
 }
 
 function formatTranscriptMarkdown(input: {
@@ -1449,7 +1451,7 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
 function historyRowText(message: Message | undefined, labelled = true): string {
   if (message === undefined) return "";
   const text = historyText(message.content);
-  if (!isCompactionSummaryMessage(message)) return text;
+  if (!isCompactionSummaryMessage(message)) return message.role === "user" ? typedWords(text) : text;
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();
   const body = sanitizeExternalTerminalText(readable).trim();
@@ -1854,3 +1856,4 @@ function wordsLeftLine(left: ChatWordsLeft | undefined): string[] {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { TOOL_OUTPUT_DIRECTORY, afterPendingToolOutputs, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
+import { typedWords } from "./steer-delivery.js";

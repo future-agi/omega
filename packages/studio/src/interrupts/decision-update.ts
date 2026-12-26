@@ -7,18 +7,18 @@
 // waiting run's webhook and policy) it ends `cancelled`, superseded by the new run; its webhook hears the new run's end instead.
 
 import { claimWaitingWorkflowRun, releaseWorkflowRunClaim, type JsonObject, type JsonValue } from "@omega/core";
-import { isJsonObject, StudioProtocolError, type RunRecordControl, type StudioResumeRequest } from "@omega/studio-protocol";
+import { isJsonObject, StudioProtocolError, type StudioResumeRequest } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND } from "@omega/studio-adapter-bridge";
 import { planStudioFork } from "../fork/fork-plan.js";
 import { planStateWrite, startStateWrite, type StudioStateWrite } from "../fork/thread-state.js";
 import type { StudioExecution } from "../run-execution.js";
 import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
-import { DECISION_UPDATE_CLAIM_SOURCE, holdForDecisionUpdate } from "../runs/cancel.js"; import { STUDIO_SYSTEM_STOPPER } from "../runs/run-stopper.js";
+import { DECISION_UPDATE_CLAIM_SOURCE, holdForDecisionUpdate } from "../runs/cancel.js";
 import { busyRunsOf } from "../runs/multitask.js";
+import { supersedeWaitingRun } from "../runs/superseded-run.js";
 import { admitOnThread } from "../threads/thread-admission.js";
 import { threadFromRecords } from "../threads/thread-lookup.js";
 import { plannedWithGoto, type StudioNativeGoto } from "./decision-goto.js";
-import { serverRuntime } from "../runs/server-runtime.js";
 
 /**
  * The new run a decision with an update or a goto started: its attempt, its id, and the write it carries (`asNode` only when
@@ -128,18 +128,9 @@ export async function startDecisionUpdate(
         await releaseWorkflowRunClaim(runs, runId, claim.claimId).catch(() => undefined);
         throw error;
       }
-      const supersededAt = new Date().toISOString();
       // A cancel is refused while this run is held, so the waiting run is still waiting here.
-      if (await state.devStore.runStore.index.supersede(runId, supersededAt)) {
-        state.devStore.policies.markSuperseded(runId, started.id, supersededAt); state.devStore.policies.markStopped(runId, studioSupersededStopper(supersededAt));
-        if (state.devStore.runStoreExternal) { await state.devStore.records.policies?.markSuperseded(runId, started.id, supersededAt, serverRuntime(state)); await state.devStore.records.policies?.markStopped(runId, studioSupersededStopper(supersededAt), serverRuntime(state)); }
-      }
+      await supersedeWaitingRun(state, runId, started.id);
       return { execution, runId: started.id, write };
     } finally { unhold(); }
   } finally { releaseThread(); }
-}
-
-/** Studio as the stopper of a waiting run a decision's state update superseded. */
-function studioSupersededStopper(at: string): RunRecordControl {
-  return { action: "cancel", actor: STUDIO_SYSTEM_STOPPER, reason: "superseded", at };
 }

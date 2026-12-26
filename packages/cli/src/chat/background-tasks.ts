@@ -633,10 +633,10 @@ function workflowLaneRows(task: ChatBackgroundTask): string {
     if (task.status === "running") {
       rows.push(approvalCount > 0
         ? `\n      approve : ${workflowLaneApprovalCommand(task.id, approvalCount)}`
-        : `\n      reply   : omega workflow resume ${ref.runId ?? "<run-id>"} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}`);
+        : `\n      reply   : omega workflow resume ${ref.runId === undefined ? "<run-id>" : wordToCopy(ref.runId, "RUN")} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}`);
     } else if (ref.runId !== undefined) {
       // A parked lane that no longer runs (stale or cancelled) is decided from the CLI run store.
-      rows.push(`\n      approve : omega workflow approve ${ref.runId} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${approvalCount > 1 ? " --approval <id>" : ""}`);
+      rows.push(`\n      approve : omega workflow approve ${wordToCopy(ref.runId, "RUN")} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${approvalCount > 1 ? " --approval <id>" : ""}`);
     }
   }
   return rows.join("");
@@ -1081,7 +1081,7 @@ export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessi
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
   return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
-    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+    `${sessionId === undefined ? "" : ` To see or merge it: ${goOnCommand({ session: sessionId }).command}, then /tasks.${andThen(goOnCommand().note)}`}\n`;
 }
 
 function commonFolder(paths: readonly string[]): string {
@@ -1494,4 +1494,17 @@ function lineDiffCounts(oldText: string, newText: string): { readonly removedLin
     addedLines: b.slice(prefix, b.length - suffix).length
   };
 }
-import { quotedToCopy } from "../copy-line.js";
+import { quotedToCopy, wordToCopy } from "../copy-line.js";
+import { andThen, goOnCommand } from "./go-on-command.js";
+
+/** One line for a commit that was made while the checkout was being removed: only the branch has it. */
+export function formatBackgroundBranchKept(id: string, branch: string): string {
+  return `\n  Kept the branch of ${id}: it has a commit that is in no other branch. To bring it into your workspace: git merge ${quotedToCopy(branch) ?? "BRANCH"}\n`;
+}
+
+/** `/resume-task` for a lane whose checkout is being deleted right now. */
+export function formatBackgroundReleasing(task: ChatBackgroundTask, json: boolean): string {
+  return json
+    ? `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, reason: "worktree_releasing", status: task.status } })}\n`
+    : `\n  Not resumed: ${task.id} — its worktree is being released (worktree_releasing, status ${task.status}). Try again in a few seconds.\n`;
+}

@@ -1,3 +1,4 @@
+import { goOnAfterStop } from "./after-stop.js";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth, loadGatewayAuthStrict, resolveGatewayAuthPath, type StoredGatewayAuth } from "./gateway-auth-store.js";
@@ -189,7 +190,7 @@ let sharedMuted = false;
 
 function sharedInterface(): ReturnType<typeof createInterface> {
   if (sharedRl === undefined) {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const rl = goOnAfterStop(createInterface({ input: process.stdin, output: process.stdout, terminal: true }));
     // Mask typed characters when sharedMuted is set; the callback writes the final newline on Enter.
     (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
       if (sharedMuted) {

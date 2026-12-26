@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants, existsSync, rmSync } from "node:fs";
+import { constants, existsSync, rmSync, statSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -241,8 +241,10 @@ export async function prepareBackgroundWorktree(input: {
     created: true
   });
   if (!setup.ok) {
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch, baseRef: startPoint } }).catch(() => false);
-    return { ok: false, reason: formatWorktreeSetupFailure(setup) };
+    let committed = "";
+    const onBranchKept = (): void => { committed = `; a commit made in its checkout is on the branch ${branch}`; };
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch, baseRef: startPoint }, onBranchKept }).catch(() => false);
+    return { ok: false, reason: `${formatWorktreeSetupFailure(setup)}${committed}` };
   }
   return {
     ok: true,
@@ -268,6 +270,8 @@ export async function prepareBackgroundWorktree(input: {
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch" | "baseRef" | "baseCommit">;
+  /** Told when the branch stays because it has commits that no other branch, tag or remote has. */
+  readonly onBranchKept?: () => void;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
@@ -299,12 +303,14 @@ export async function removeBackgroundWorktree(input: {
       // Still in use (e.g. a live process cwd) — the sweep gets another chance later.
     }
   }
-  if (input.worktree.branch.startsWith("omega/chat/")) {
-    // A lane can commit its work, and then only its branch holds it.
-    const committed = await git(["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
-    if (committed === "0") await git(["branch", "-D", input.worktree.branch]);
-  }
   await git(["worktree", "prune"]);
+  if (input.worktree.branch.startsWith("omega/chat/")) {
+    // A lane can commit its work, and then only its branch holds it. So can a person, up to the moment the checkout goes.
+    const { branch, baseCommit, baseRef: base } = input.worktree;
+    const committed = await git(["rev-list", "--count", "--end-of-options", `${baseCommit ?? base}..${branch}`]);
+    if (committed === "0") await git(["branch", "-D", branch]);
+    else if (input.onBranchKept !== undefined && await git(["rev-list", "--max-count=1", branch, "--not", baseCommit ?? base, `--exclude=${branch}`, "--branches", "--tags", "--remotes"])) input.onBranchKept();
+  }
   return removed;
 }
 
@@ -398,7 +404,7 @@ export async function reasonToKeepWorktree(input: {
     read(["symbolic-ref", "--short", "-q", "HEAD"])
   ]);
   if (gitDir === undefined || gitDir.includes("\n") || status === undefined || visited === undefined) return "git cannot say what it holds";
-  if (/^(?:[12u] \S+ S|\? .*\/"?$)/mu.test(status)) return "it holds a changed submodule or a repository of its own";
+  if (/^(?:[12u] \S+ S|\? .*\/"?$)/mu.test(status)) return HOLDS_REPOSITORY;
   if (status !== "" && input.uncommittedSaved !== true) return "it holds changes that are saved nowhere else";
   if (/^[12] [^.]D /mu.test(status)) return "it holds a staged file that is no longer in the folder"; // no diff against the last commit has its text
   // A rebase or merge that stopped can hold the uncommitted files itself (--autostash) while the status is clean.
@@ -408,14 +414,20 @@ export async function reasonToKeepWorktree(input: {
     "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
     ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
     ...(own?.startsWith("omega/chat/") === true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
-  ]), read(["ls-files", "-v", "-z"])]);
+  ]), read(["ls-files", "-v", "--stage", "-z"])]);
   if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
   if (files === undefined) return "git cannot say what it holds";
   // Files git was told not to look at (assume-unchanged, skip-worktree) never show in a status.
-  return files.split("\0").some((file) => /^[a-zS] /u.test(file) && existsSync(path.join(checkout, file.slice(2))))
-    ? "it holds files that git was told not to look at"
-    : undefined;
+  for (const entry of files.split("\0")) {
+    const [, tag = "", mode, file = ""] = /^(.) (\d+) [^\t]+\t(.+)$/su.exec(entry) ?? [];
+    if (/[a-zS]/u.test(tag) && existsSync(path.join(checkout, file))) return "it holds files that git was told not to look at";
+    // A repository that was added from here has its commits in its own folder only. The one of a submodule is a file.
+    if (mode === "160000" && statSync(path.join(checkout, file, ".git"), { throwIfNoEntry: false })?.isDirectory() === true) return HOLDS_REPOSITORY;
+  }
+  return undefined;
 }
+
+const HOLDS_REPOSITORY = "it holds a changed submodule or a repository of its own";
 
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   if (!isBackgroundWorktreePath(worktree.path)) {

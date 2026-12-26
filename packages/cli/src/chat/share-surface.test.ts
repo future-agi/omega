@@ -14,6 +14,7 @@ import {
   startChatShareServer,
   type ChatShareServer
 } from "./share-surface.js";
+import { frameTurnSteer } from "./steer-delivery.js";
 import type { ChatCommandIo } from "./types.js";
 
 const roots: string[] = [];
@@ -58,6 +59,17 @@ describe("shared page", () => {
     expect(page.html).not.toContain("<script");
     expect(page.html).toContain("&lt;script&gt;");
   });
+});
+
+it("a message sent into a running turn stands on the page as the person typed it", () => {
+  const page = renderChatShareHtml({
+    sessionId: "chat-1",
+    workspace: "/w",
+    createdAt: "2026-12-14T00:00:00.000Z",
+    messages: [{ role: "user", content: frameTurnSteer("use blue, not red") }],
+  });
+  expect(page.html).toContain("<h2>You</h2><pre>use blue, not red</pre>");
+  expect(page.html).not.toContain("WHILE you were working");
 });
 
 describe("portable shared page", () => {

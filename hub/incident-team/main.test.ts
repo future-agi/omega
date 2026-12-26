@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runSocietyTree } from "@omega/core";
-import { LOGS, check, createMembers, createPlanner, exitCodeFor, run, story, team, withIncidentContext } from "./main.ts";
+import { scriptedModel, withCallBudget } from "@omega/core/testing";
+import { LOGS, check, createMembers, createPlanner, exitCodeFor, liveTeam, run, story, team, withIncidentContext } from "./main.ts";
 
 test("rejected, a helper team told why, accepted only on the check", async () => {
   const { lines } = await run();
@@ -36,6 +37,23 @@ test("every live member request carries the logs (members never see the charter 
   await (model as { generate(r: unknown): Promise<unknown> }).generate({ agent: {}, messages: [{ role: "user", content: "Name the cause" }], tools: [], modalities: ["text"] });
   assert.match(seen[0] ?? "", /Name the cause/);
   for (const line of LOGS) assert.ok((seen[0] ?? "").includes(line));
+});
+
+test("a live run counts the planner and the members on one budget", async () => {
+  const model = withCallBudget(scriptedModel({ id: "live", turns: [{ content: "one" }, { content: "two" }, { content: "three" }] }), { maxCalls: 2 });
+  const { planner, members } = liveTeam(model);
+  const ask = (who: typeof planner) => who.generate({ agent: {}, messages: [{ role: "user", content: "Go" }], tools: [], modalities: ["text"] } as never);
+  await ask(planner);
+  await ask(members);
+  await assert.rejects(async () => ask(planner));
+  await assert.rejects(async () => ask(members));
+  assert.equal(model.calls, 2);
+});
+
+test("a run that used its whole budget says so", async () => {
+  const { tree } = await run();
+  assert.match(story(tree, 30, 30).at(-1)!, /^the cap of 30 model calls was reached/);
+  assert.match(story(tree, 29, 30).at(-1)!, /^limits: /);
 });
 
 test("a team answer your check did not accept exits non-zero (the omega hub run contract)", async () => {

@@ -80,6 +80,31 @@ function configWrites(args: readonly (string | undefined)[]): boolean {
 }
 
 /**
+ * Whether `git clean <args…>` can delete: always, but for a dry run or a question for help. `-f` is no sign of it, for a setting can stand for that and
+ * `-i` asks instead. `-n` counts where it is an option, and not where it is the value of `-e`.
+ */
+export function gitCleanDeletes(args: readonly (string | undefined)[]): boolean {
+  let deletes = true;
+  for (let at = 0; at < args.length; at += 1) {
+    const text = args[at];
+    if (text === "--") break;
+    if (text === "-h" || text === "--help") return false;
+    if (text === undefined || !text.startsWith("-")) continue;
+    const long = /^--(no-)?([a-z][a-z-]*)(=)?/.exec(text);
+    if (long !== null) {
+      if ("dry-run".startsWith(long[2]!)) deletes = long[1] !== undefined;
+      else if ("exclude".startsWith(long[2]!) && long[1] === undefined && long[3] === undefined)
+        at += 1;
+      continue;
+    }
+    const value = text.indexOf("e", 1);
+    if (text.slice(1, value < 0 ? undefined : value).includes("n")) deletes = false;
+    if (value === text.length - 1) at += 1;
+  }
+  return deletes;
+}
+
+/**
  * Whether `git <subcommand> <args…>` writes the repository. `args` are the words after the subcommand;
  * an undefined word was built at run time.
  */

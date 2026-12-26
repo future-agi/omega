@@ -56,6 +56,7 @@
  * policy is undefined or mode:"none"; LocalSandbox for mode:"local"; DockerSandbox
  * for mode:"docker" — requires image + root).
  */
+import { sandboxRefusal } from "./sandbox-refusal.js";
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
@@ -1827,7 +1828,7 @@ export class LocalSandbox implements Sandbox {
   private resolveInsideRoot(inputPath: string): string {
     const resolved = path.resolve(this.root, inputPath);
     if (!isPathInsideRoot(this.root, resolved)) {
-      throw new Error(`Sandbox path escapes root: ${inputPath}`);
+      throw sandboxRefusal(`Sandbox path escapes root: ${inputPath}`);
     }
     return resolved;
   }
@@ -1844,7 +1845,7 @@ export class LocalSandbox implements Sandbox {
         }
       }
     }
-    throw new Error(`Sandbox path escapes root: ${inputPath}`);
+    throw sandboxRefusal(`Sandbox path escapes root: ${inputPath}`);
   }
 
   private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {
@@ -1862,7 +1863,7 @@ export class LocalSandbox implements Sandbox {
       canonicalizeFromNearestExistingAncestor(resolved, false)
     ]);
     if (!isPathInsideRoot(canonicalRoot, canonicalTarget)) {
-      throw new Error(`Sandbox path escapes root through symlink: ${requested}`);
+      throw sandboxRefusal(`Sandbox path escapes root through symlink: ${requested}`);
     }
     if (mustExist) await canonicalizeFromNearestExistingAncestor(resolved, true);
   }
@@ -2119,7 +2120,7 @@ export class LocalSandbox implements Sandbox {
     } catch {
       // The collector is a side channel; never let it mask the guard.
     }
-    throw new Error(violation.message);
+    throw sandboxRefusal(violation.message);
   }
 }
 
@@ -6350,7 +6351,7 @@ function assertSandboxForbiddenCommandTokens(
     } catch {
       // The collector is a side channel; never let it mask the guard.
     }
-    throw new Error(violation.message);
+    throw sandboxRefusal(violation.message);
   }
 }
 
@@ -6874,7 +6875,7 @@ function dockerWorkspaceCwd(root: string, cwd: string, workspaceRoot = DEFAULT_D
   const resolvedRoot = path.resolve(root);
   const resolved = path.resolve(resolvedRoot, cwd);
   if (resolved !== resolvedRoot && !resolved.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error(`Sandbox path escapes root: ${cwd}`);
+    throw sandboxRefusal(`Sandbox path escapes root: ${cwd}`);
   }
   const relative = path.relative(resolvedRoot, resolved);
   if (!relative) {
@@ -7479,7 +7480,8 @@ async function assertProtectedPathSnapshotsUnchanged(
   const ran = result !== undefined ? `the command ran and exited ${result.exitCode}` : "the command ran", isChats = antiLeak !== undefined && lookLimit(antiLeak) !== undefined; // programs match the words of the other sandboxes
   const changes: { readonly snapshot: AntiLeakProtectedPathSnapshot; readonly message: string; readonly reverted: boolean }[] = [];
   for (const snapshot of snapshots) {
-    const currentFingerprint = await fingerprintOfSnapshotPath(snapshot);
+    // One read that fails is no change yet. A copied path that cannot be read the second time either, such as one with a folder that the command closed, is a changed one.
+    const currentFingerprint = await fingerprintOfSnapshotPath(snapshot).catch((error: unknown) => { if (snapshot.copy === undefined) throw error; return fingerprintOfSnapshotPath(snapshot).catch(() => undefined); });
     if (currentFingerprint === snapshot.fingerprint) continue;
     let outcome = "its changes stay";
     let reverted = false;

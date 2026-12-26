@@ -23,6 +23,7 @@ import { ownField, regExpTest } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
 import { loadSavedWorkflowFile, userWorkflowsDir } from "./saved-workflows.js";
+import { typedWords } from "./steer-delivery.js";
 
 export const CHAT_SHARE_PROTOCOL = "omega-chat-share/v1";
 export const CHAT_SHARE_WORKFLOW_PROTOCOL = "omega-chat-share-workflow/v1";
@@ -139,7 +140,8 @@ export function renderChatShareHtml(input: {
   let turns = 0;
   for (const message of input.messages) {
     if (message.role !== "user" && message.role !== "assistant") continue;
-    const text = contentToText(message.content).trim();
+    const content = contentToText(message.content);
+    const text = (message.role === "user" ? typedWords(content) : content).trim();
     if (text.length === 0) continue;
     if (message.role === "user") turns += 1;
     rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text))}</pre></section>`);

@@ -249,7 +249,8 @@ describe("F4 — edit and write approvals carry the change", () => {
   });
 
   it("an edit that does not match the file says so, then shows the literal change", async () => {
-    const { approve, prompts } = gate({ files: { "src/math.ts": FILE } });
+    // A file with a NUL is no text, and an edit of it is left to the tool. With a text file there is no card, but the tool's error (call-error.test.ts).
+    const { approve, prompts } = gate({ files: { "src/math.ts": `${FILE}\0` } });
     await approve(request("edit_file", { path: "src/math.ts", oldString: "return a * b;", newString: "return a + b;" }, { destructive: true, risk: "high" }));
     const lines = prompts[0]!.detail!.split("\n");
     expect(lines[0]).toMatch(/^! this edit does not match the file/u);

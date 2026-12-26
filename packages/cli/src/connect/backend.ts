@@ -1546,7 +1546,8 @@ function buildProvider(
       ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
-      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      ...claudeOutputOptions(model, options.env ?? process.env, () => options.fetch ?? globalModelFetch())
     });
   }
   if (profile.kind === "openai-responses") {
@@ -1934,7 +1935,7 @@ export { DEFAULT_MODELS, API_KEY_ENV };
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField, regExpTest } from "../own-fields.js";
 // The stream first-byte pause for the pre-header retry wait in fetchWithRefresh.
-import { pauseModelStreamFirstByte } from "@omega/core";
+import { globalModelFetch, pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
 import { createCopilotOAuthFetch } from "./copilot-token-exchange.js";
 import {
@@ -2039,6 +2040,7 @@ import type { AccountSignIn } from "../providers/resolve-selection.js";
 import { keyInsteadOfSignIn, keyInsteadOfSignInLine } from "../sign-in-policy.js";
 import { isThisSignIn, sharedRenewal } from "./shared-renewal.js";
 import { agreedKeyBeside } from "./agreed-key.js";
+import { claudeOutputOptions } from "./claude-output-limit.js";
 
 /** The sign-ins whose last renewal the provider did not answer (`ProviderCredential.renewalCutOff`). */
 const cutOffRenewals = new WeakSet<ConnectCredential>();

@@ -54,7 +54,7 @@ import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orc
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpExec, regExpTest } from "../own-fields.js";
-import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
+import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js"; import { refusalWords } from "./refusal-words.js"; import { outsideWriteRefusal, protectedFileRefusal } from "./refused-anyway.js"; import { errorOfTheCall } from "./call-error.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
@@ -791,6 +791,12 @@ function makeChatApproveToolBase(
         metadata: { posture: "plan" }
       };
     }
+    // A yes does not open a protected file to the file tools, so nobody is asked about it.
+    const kept = await protectedFileRefusal(request, builtIn, sandbox);
+    if (kept !== undefined) {
+      const reason = sandboxPolicyRefusalReason(kept);
+      return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...refusalWords(kept, reason) } };
+    }
     // Omega's file tools refuse a file outside the open folder. A person at this chat can allow a change to exactly one.
     const outside = outsideFolderRefusal(request, builtIn, sandbox, asksAsLane());
     if (outside !== undefined) {
@@ -800,7 +806,7 @@ function makeChatApproveToolBase(
       const ruled = change === undefined || typeof change === "string" ? []
         : [managedSettings.tools, activeProfile?.tools].map((rules) => evaluateManagedToolPolicy(rules, request.toolName, change.file).decision);
       if (change === undefined || typeof change === "string" || ruled.includes("deny")) {
-        return { approved: false, reason: typeof change === "string" ? change : outside, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+        const reason = typeof change === "string" ? change : outside; return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...refusalWords(reason) } };
       }
       const decision = change.offer.covered && !forcedAskByPolicy && !ruled.includes("ask") && !hasHiddenApprovalText([request.toolName, request.arguments])
         ? { approved: true, reason: `Session approval matched changes to ${change.file}.`, reviewerId: CHAT_CONFIRM_REVIEWER }
@@ -809,6 +815,9 @@ function makeChatApproveToolBase(
       if (decision.approved && secondLook.getStore()?.settled === undefined) change.allow();
       return decision;
     }
+    // A yes does not make a call work that names a missing file or a text that is not there: the model gets the tool's own error.
+    const cannotWork = await errorOfTheCall(request, builtIn, sandbox);
+    if (cannotWork !== undefined) return { approved: false, reason: cannotWork.error, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "call-error", ...(cannotWork.returned !== undefined ? { returned: cannotWork.returned } : {}) } };
     // file_delete can lose a file for good: ALWAYS confirm before deleting, and FAIL CLOSED when there is no
     // way to ask (non-interactive, no confirm handler) — unlike a write, a silent delete is unsafe.
     if (builtIn === "file_delete") {
@@ -943,7 +952,7 @@ function makeChatApproveToolBase(
       });
       return confirmOutcome.approved
         ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
-        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
+        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).`, reviewerId: CHAT_CONFIRM_REVIEWER, ...approvalDeclineMetadata(confirmOutcome.cause) };
     }
     if (builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments)) {
       // `escalateFileWrites` without `escalateCommandSubstitution` = the WRITER COMMANDS only
@@ -1173,6 +1182,21 @@ export interface TerminalCommandEscalationOptions {
   readonly cwd?: string;
 }
 
+/** The line of `bash -lc LINE` when `terminal_exec` starts a shell with one. */
+function lineInsideCall(request: ToolApprovalRequest): string | undefined {
+  const plan = builtInToolCallName(request) === "terminal_exec" ? terminalExecPlanOf(request.arguments) : undefined;
+  return plan?.kind === "argv" ? lineOfShell(plan.argv) : undefined;
+}
+
+/** What `find` says of the first of `texts` that it has an answer for. */
+function firstDefined<Found>(texts: readonly string[], find: (text: string) => Found | undefined): Found | undefined {
+  for (const text of texts) {
+    const found = find(text);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 async function approveTerminalCommand(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
@@ -1199,9 +1223,14 @@ async function approveTerminalCommand(
   const cwd = stringField(request.arguments, "cwd");
   const stdin = stringField(request.arguments, "stdin");
   const hiddenInput = hasHiddenApprovalText([rawCommand, cwd, stdin]);
-  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io) ?? (personAnswers(io, isTty) ? placeBehindCd(command, cwd, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io)) : undefined);
-  const stdinEscalated = looksInterpreterWithStdin(command, stdin);
-  const untrustedArtifactEscalated = looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(command), cwd);
+  // `bash -lc LINE` as a program with arguments: the line is rated as a line of the shell tool too, and the stricter of both answers counts.
+  // A very long one is asked about unread: a second rating of it would take too long.
+  const given = options.shellEvaluatesCommand === true ? undefined : lineInsideCall(request), isTooLong = given !== undefined && given.length > LONGEST_RATED_LINE;
+  const inside = isTooLong ? undefined : given, texts = inside === undefined ? [command] : [command, inside];
+  const behindCd = (): string | undefined => firstDefined(texts, (text) => placeBehindCd(text, cwd, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io)));
+  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io) ?? (personAnswers(io, isTty) ? behindCd() : undefined);
+  const stdinEscalated = texts.some((text) => looksInterpreterWithStdin(text, stdin));
+  const untrustedArtifactEscalated = texts.some((text) => looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(text), cwd));
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
@@ -1226,8 +1255,15 @@ async function approveTerminalCommand(
   const inspection = await inspectBeforeApproval(sandbox, request), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
-    // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
-    return { approved: false, reason: sandboxPolicyRefusalReason(refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+    // (persona sim cautious-delete: the answer blamed a prompt the operator never saw). The model reads it in plain words.
+    const reason = sandboxPolicyRefusalReason(refusal);
+    return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...refusalWords(refusal, reason) } };
+  }
+  // Where the system holds the writes of a command inside the open folder, a yes does not let it write outside.
+  const refusedOutside = outsideWriteRefusal(rawCommand, cwd, sandbox);
+  if (refusedOutside !== undefined) {
+    const { reason, ...words } = refusedOutside;
+    return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...words } };
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
@@ -1249,9 +1285,14 @@ async function approveTerminalCommand(
   }));
   const argvLine = git === undefined ? quotedCommandLineFromArgs(request.arguments) : undefined;
   const argvAssessment = argvLine === undefined ? undefined : rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) }));
+  const judgedInside = inside === undefined ? undefined : git?.outline ?? inside;
+  const insideAssessments = judgedInside === undefined ? [] : [
+    rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(judgedInside)),
+    rateLineWhereItRuns(isConfined, () => classifyHardenedCommandRisk({ command: judgedInside, ...(stdin !== undefined ? { stdin } : {}) }))
+  ];
   const assessment = {
-    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
+    level: [hardenedAssessment, ...(argvAssessment === undefined ? [] : [argvAssessment]), ...insideAssessments].reduce((level, one) => maxOmegaRisk(level, one.level), baseAssessment.level),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? []), ...insideAssessments.flatMap((one) => one.factors)])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1261,7 +1302,10 @@ async function approveTerminalCommand(
   // A fence keeps files, not what is sent away: a command of that list asks a person each time. Where nobody can answer, it is decided as without the list.
   const farLine = argvLine ?? command, asksPerson = io.nobodyAnswers !== true && (io.confirm !== undefined || hasInteractiveApprovalInput(io, isTty));
   const farRoot = sandboxScopeFromSandbox(sandbox), asksFar = options.asksFarActs === true && asksPerson;
-  const far = !asksFar ? undefined : (mayActFar(farLine) ? farAct(farLine, await commandsStartedByCall(request, sandbox, farRoot)) : undefined) ?? farActOfScripts(farLine, path.resolve(farRoot ?? process.cwd(), cwd ?? "."));
+  // The readers of far-acts.ts go into the line of a shell themselves, but not behind `wsl`.
+  const farFolder = path.resolve(farRoot ?? process.cwd(), cwd ?? "."), behindWsl = inside !== undefined && /^\S*\bwsl\b/i.test(farLine) ? inside : undefined;
+  const far = !asksFar ? undefined : (mayActFar(farLine) ? farAct(farLine, await commandsStartedByCall(request, sandbox, farRoot)) : undefined)
+    ?? farActOfScripts(farLine, farFolder) ?? (behindWsl === undefined ? undefined : farAct(behindWsl) ?? farActOfScripts(behindWsl, farFolder));
   // The safety net (unclassified destructive shapes, opaque/egress payloads, interpreter stdin code,
   // outside-workspace paths/symlinks, and — per `options` — command substitution and workspace-file
   // writes) only escalates a command that was already auto-approvable; a command rated high/critical
@@ -1270,6 +1314,8 @@ async function approveTerminalCommand(
   const lineEscalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? rateLineWhereItRuns(isConfined, () => terminalCommandEscalation(judged, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) }))
+      ?? (judgedInside === undefined ? undefined : rateLineWhereItRuns(isConfined, () => terminalCommandEscalation(judgedInside, { ...SHELL_LINE_ESCALATIONS, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })))
+      ?? (isTooLong ? "opaque_or_egress_shape" : undefined)
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor ?? factorOfGitWork(git)
     : undefined;
@@ -1296,7 +1342,7 @@ async function approveTerminalCommand(
   };
   const answerText = evaluatedByShell ? command : answerLine;
   const answerToLine = commandAnswers === undefined || answersRoot === undefined || !personAnswers(io, isTty) ? undefined : answerToCommand({
-    root: answersRoot, line: git?.outline ?? answerText, writes: git?.commands, cwd, callId: String(request.callId), key: answerKey, answers: commandAnswers, standing, factor,
+    root: answersRoot, line: git?.outline ?? answerText, writes: git?.commands, leaves: git?.leaves, cwd, callId: String(request.callId), key: answerKey, answers: commandAnswers, standing, factor,
     stopped: far !== undefined || trifectaEgress || hiddenInput || stdin !== undefined || outsidePath !== undefined || untrustedArtifactEscalated || confinedDelete !== undefined
       || unresolved !== undefined || gitStarts.length > 0 || directoryTrustAllowsAutoApprovals?.refused?.() === true,
     kept: () => keptFamilies(durableApprovalRules?.() ?? []),
@@ -1385,7 +1431,7 @@ async function approveTerminalCommand(
     // command than the one on the card. Withheld entirely when `commandAnswers` is undefined (the
     // shell-like path) — nothing this approval decides is for the structured tool.
     ...(keep === undefined ? {} : { onApprovalScope: laneLocalApprovalGrant(keep) }),
-    ...(far !== undefined ? { yes: { ...withoutReason(answer?.card ?? {}), always: factor === FAR_ACT_FACTOR ? far : answer?.card.always ?? far } } : answer === undefined ? (git === undefined || git.says.length === 0 ? {} : { yes: { always: git.says.join("; ") } }) : { yes: offersExactLine && answer.keep === undefined ? { ...withoutReason(answer.card), ...SAME_COMMAND } : answer.card }),
+    ...(far !== undefined ? { yes: { ...withoutReason(answer?.card ?? {}), always: factor === FAR_ACT_FACTOR ? far : answer?.card.always ?? far } } : answer === undefined ? (git === undefined || git.says.length === 0 ? {} : { yes: { always: allSaid(git) } }) : { yes: offersExactLine && answer.keep === undefined ? { ...withoutReason(answer.card), ...SAME_COMMAND } : answer.card }),
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
@@ -1395,6 +1441,8 @@ async function approveTerminalCommand(
         || (!offersExactLine && (answer !== undefined || exactLineInTrust)) ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
+  // What the person changed while the card was open can be lost too: then they read a new card.
+  if (approved && git !== undefined && saysMore(git, readGitWork(await inspectBeforeApproval(sandbox, request)).git)) return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, commandAnswers, durableApprovalRules, directoryTrustAllowsAutoApprovals, options);
   if (answer !== undefined && !approved && cause === "denied") commandAnswers?.noteNo(answer.no.keys, answer.no.label);
   if (approved) { sayYes?.(); answer?.starts?.(); commandAnswers?.noteSeen(answerKey); if (answer !== undefined) commandAnswers?.forgetNo(answer.no.keys);
     return {
@@ -2295,13 +2343,16 @@ export function outsideWorkspacePathForWorkspace(
     const plan = terminalExecPlanOf(request.arguments);
     if (plan?.kind === "argv") {
       programs.push(plan.argv[0] ?? "");
+      // `bash -lc LINE` runs the line as the shell tool does, so its paths are found as in a line of that tool.
+      const inside = lineOfShell(plan.argv);
+      if (inside !== undefined && inside.length <= LONGEST_RATED_LINE) rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(inside), programs));
       rawCandidates.push(...filterCommandArgPathCandidates(plan.argv[0] ?? "", plan.argv.slice(1)));
     }
   } else {
     rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(commandLineFromArgs(request.arguments)), programs));
   }
 
-  for (const raw of rawCandidates) {
+  for (const raw of new Set(rawCandidates)) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
       if (outside !== undefined) return outside;
@@ -3415,6 +3466,11 @@ export function createUntrustedTurnReadTracker(
       }
       return undefined;
     },
+    beforeModel(request, context) {
+      if (!isExcluded(context.agent.id) && request.messages.some(isSettledResultsRow))
+        markEvidence(context.runId, "untrusted", "the result of a background task");
+      return undefined;
+    },
     beforeTool(call, context) {
       if (isExcluded(context.agent.id)) return undefined;
       const sensitiveSource = sensitiveSourceFromCall(call);
@@ -3638,9 +3694,10 @@ function withoutRememberedAnswers(
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js"; import type { TrustOrRefusal } from "./declined-write-gate.js";
-import { answerToCommand, SAME_COMMAND } from "./command-yes.js"; import { HELD } from "./held-kinds.js"; import { answerForGitWork, canLoseWork, factorOfGitWork, ratingBesideGit, readGitWork } from "./git-work-card.js";
+import { answerToCommand, SAME_COMMAND } from "./command-yes.js"; import { HELD } from "./held-kinds.js"; import { allSaid, answerForGitWork, canLoseWork, factorOfGitWork, ratingBesideGit, readGitWork, saysMore } from "./git-work-card.js";
 import { answerToEdit, answerToMoves, isOwnFileMove, type EditAnswer, type MoveCall } from "./edit-yes.js"; import { outsideFolderRefusal } from "./outside-folder-refusal.js"; import { outsideChange, type OutsideChange } from "./outside-file-yes.js";
-import { answerToWeb, type WebAnswer } from "./web-yes.js";
+import { answerToWeb, type WebAnswer } from "./web-yes.js"; import { LONGEST_RATED_LINE, lineOfShell } from "./line-of-shell.js";
+import { isSettledResultsRow } from "./settled-lane-results.js";
 import { changeNextRun } from "./changed-run.js";
 import { keptFamilies } from "./kept-families.js";
 import { withReplacedParts } from "./plain-command-line.js";

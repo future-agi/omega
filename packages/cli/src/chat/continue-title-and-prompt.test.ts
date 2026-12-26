@@ -182,7 +182,7 @@ describe("omega chat --continue with a title and a prompt", () => {
     {
       args: ["--continue", "repair", "the", "bug"],
       exit: 1,
-      says: 'omega chat --continue -p "repair the bug"',
+      says: 'omega chat --continue --model fixture-capture -p "repair the bug"',
     },
     { args: ["--continue", "parser fix", ""], exit: 2 },
     { args: ["--continue", ""], exit: 0, session: "s-last" },
@@ -205,7 +205,7 @@ describe("omega chat --continue with a title and a prompt", () => {
       args: ["--continue", "repair the bug"],
       name: "piped text",
       exit: 1,
-      says: 'Send it as a prompt: omega chat --continue -p "repair the bug"',
+      says: 'Send it as a prompt: omega chat --continue --model fixture-capture -p "repair the bug"',
       stdin: lines("msg"),
     },
     {
@@ -252,12 +252,12 @@ describe("omega chat --continue with a title and a prompt", () => {
     {
       args: ["--continue", "-5 fix"],
       exit: 1,
-      says: 'Send it as a prompt: omega chat --continue -- "-5 fix"',
+      says: 'Send it as a prompt: omega chat --continue --model fixture-capture -- "-5 fix"',
     },
     {
       args: ["--continue", "-5 fix", "do it"],
       exit: 1,
-      says: 'omega chat --continue -- "-5 fix do it"',
+      says: 'omega chat --continue --model fixture-capture -- "-5 fix do it"',
     },
     { args: ["--continue", "--", "-5 fix"], exit: 0, session: "s-last", sent: "-5 fix" },
     // At a terminal.
@@ -325,7 +325,7 @@ describe("omega chat --continue with a title and a prompt", () => {
       tty: true,
       ci,
       exit: 1,
-      says: 'Send it as a prompt: omega chat --continue -p "repair the bug"',
+      says: 'Send it as a prompt: omega chat --continue --model fixture-capture -p "repair the bug"',
     })),
     {
       args: ["--json", "--continue", "repair the bug"],

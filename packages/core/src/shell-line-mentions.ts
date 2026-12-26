@@ -943,11 +943,13 @@ function excludedByOption(words: readonly (string | undefined)[], from: number, 
 /** `:!P` in any git command, and `git clean -n -e P`. */
 function excludedByGit(words: readonly (string | undefined)[], from: number, out: Set<number>): void {
   for (let at = from; at < words.length; at += 1) if (regExpTest(GIT_LEAVES_OUT, words[at] ?? "")) out.add(at);
-  if (words[from] !== "clean") return;
-  for (let at = from + 1; at < words.length; at += 1) {
-    if (regExpTest(/^-[dfinqxX]*e$/, words[at] ?? "")) out.add((at += 1));
+  let verb = from;
+  while (words[verb]?.startsWith("-") === true) verb += regExpTest(/^-[cC]$/, words[verb]!) ? 2 : 1;
+  if (words[verb] !== "clean") return;
+  for (let at = verb + 1; at < words.length; at += 1) {
+    if (regExpTest(/^(?:-[dfinqxX]*e|--exclude)$/, words[at] ?? "")) out.add((at += 1));
     else if (regExpTest(/^--exclude=/, words[at] ?? "")) out.add(at);
-    else if (!regExpTest(/^-[dfinqxX]+$/, words[at] ?? "")) return;
+    else if (!regExpTest(/^(?:-[dfinqxX]+|--(?:dry-run|force|interactive|quiet))$/, words[at] ?? "")) return;
   }
 }
 

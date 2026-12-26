@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
+import { askAgainAfterStop } from "../after-stop.js";
 import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   adoptDirectoryTrustDecision,
@@ -33,8 +34,11 @@ export interface LineModeTrustCardInput {
   readonly write: (text: string) => void;
   /** The question of a start: the answer is not repeated, the start's safety line follows (`startSafetyLine`). A failure is said. */
   readonly atStart?: boolean;
-  /** One answer line; `undefined` for end of input or Ctrl-C. */
-  readonly readAnswer: (question: string) => Promise<string | undefined>;
+  /**
+   * One answer line; `undefined` for end of input or Ctrl-C. `card` writes what the question is about once more, for a
+   * process that goes on after a stop.
+   */
+  readonly readAnswer: (question: string, card: () => void) => Promise<string | undefined>;
 }
 
 /** The answer line's prompt. */
@@ -51,7 +55,7 @@ export const LINE_MODE_TRUST_LATER_NOTE =
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
   const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
-  input.write(wrapOutside([
+  const card = (): void => input.write(wrapOutside([
     `Trust this folder? ${printableName(ceremony.directory)}`,
     `  ${printableName(ceremony.escalation.scopeNote)}`,
     ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${printableName(ceremony.escalation.reason)}`] : []),
@@ -61,9 +65,10 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     "  Enter: run reduced — this session only, answer not saved; asks next launch.",
     ""
   ].join("\n"), terminalColumns()));
+  card();
   let reaskedShortTrust = false;
   for (;;) {
-    const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase(); const no = answerInWords(answer ?? "") === "no";
+    const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION, card))?.trim().toLowerCase(); const no = answerInWords(answer ?? "") === "no";
     if (answer === "p" || answer === "preview") {
       input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
       continue;
@@ -141,7 +146,7 @@ export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: numb
  * for a question that comes up while the chat starts: only what is typed after it is shown counts. `signal` withdraws the
  * question: it has no answer then.
  */
-export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void, options: { readonly freshOnly?: boolean; readonly signal?: AbortSignal } = {}): (question: string) => Promise<string | undefined> {
+export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void, options: { readonly freshOnly?: boolean; readonly signal?: AbortSignal } = {}): (question: string, card?: () => void) => Promise<string | undefined> {
   const readControlLine = io.readControlLine;
   if (readControlLine !== undefined) {
     return async (question) => {
@@ -153,7 +158,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       }
     };
   }
-  return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
+  return async (question, card) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }); endWithClosedTerminal(rl);
     let settled = false;
     const settle = (answer: string | undefined): void => {
@@ -170,6 +175,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
     const open = {};
+    askAgainAfterStop(rl, () => card);
     attachPasteInput(rl, {
       openQuestion: () => open,
       onPaste: ({ text }) => insertPaste(rl, text),

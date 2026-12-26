@@ -1,3 +1,4 @@
+import { goOnAfterStop } from "./after-stop.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createInterface } from "node:readline";
 import { PassThrough, type Writable } from "node:stream";
@@ -230,7 +231,7 @@ class CodeWorkerAnswerReader {
         return { line: "", ending: "eof" };
       }
       if (stdout.destroyed || stdout.writableEnded) return { line: "", ending: "output-error" };
-      answer = this.openTicket(stdout, timeoutMs, signal, kind === "card");
+      answer = this.openTicket(stdout, render, timeoutMs, signal, kind === "card");
     } finally {
       this.admitting = false;
       if (answer === undefined) release?.();
@@ -242,7 +243,7 @@ class CodeWorkerAnswerReader {
     }
   }
 
-  private openTicket(stdout: WorkerStdout, timeoutMs: number | undefined, signal: AbortSignal | undefined, card: boolean): Promise<Answer> {
+  private openTicket(stdout: WorkerStdout, render: () => void, timeoutMs: number | undefined, signal: AbortSignal | undefined, card: boolean): Promise<Answer> {
     return new Promise((resolve) => {
       let keys: PassThrough | undefined;
       let rl: ReturnType<typeof createInterface> | undefined;
@@ -364,7 +365,14 @@ class CodeWorkerAnswerReader {
         // A private editor per ticket resets drafts, undo and partial key sequences. Before this
         // editor exists, input arriving during asynchronous render writes is discarded.
         keys = new PassThrough();
-        rl = createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 });
+        const editor = goOnAfterStop(createInterface({ input: keys, output: stdout, terminal: true, historySize: 0, prompt: "" }));
+        rl = editor;
+        // Other programs wrote on the screen meanwhile: the question is written again, behind readline's own empty prompt.
+        editor.on("SIGCONT", () => process.nextTick(() => {
+          if (rl !== editor || this.active !== ticket || held !== undefined) return;
+          render();
+          stdout.write(editor.line);
+        }));
         rl.on("line", (line) => {
           if (!card) {
             this.early = false;

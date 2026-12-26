@@ -215,7 +215,7 @@ describe("one check for a change (interactive chat)", () => {
   const chat = (task: string) => createImplementationProgressGuard(task, { completionAudit: "proportional" });
   const CRITIC = "[implementation completion continuation]";
 
-  it("adds no gate on the way, with a reproducer or without one, and no critic once the second model judged", () => {
+  it("adds no gate on the way, with a reproducer or without one, and no critic", () => {
     for (const results of [
       [shellRun("npm test", 1), editOf("calc.js"), shellRun("npm test", 0)],
       [editOf("calc.js"), shellRun("npm test", 0)],
@@ -224,30 +224,28 @@ describe("one check for a change (interactive chat)", () => {
     ]) {
       const guard = chat(RED_GREEN_TASK);
       for (const result of results) expect(guard.observe(result)).toBeUndefined();
-      expect(guard.completionContinuation("done", { skepticJudged: true })).toBeUndefined();
+      expect(guard.completionContinuation("done")).toBeUndefined();
       expect(guard.snapshot()).toMatchObject({ completionGateIssued: false, verificationGateIssued: false, completionContinuationIssued: false });
     }
   });
 
-  it("owes the critic only after an order to repair something, tested in the turn, that the second model did not judge", () => {
+  it("knows an order to repair something that was tested in the turn: the second model has to look at it", () => {
     const red = shellRun("npm test", 1);
     const green = shellRun("npm test", 0);
     for (const results of [[red, editOf("calc.js"), green], [red, editOf("calc.js")], [editOf("calc.js"), green]]) {
-      for (const review of [undefined, {}, { skepticJudged: false }]) {
-        const guard = chat(RED_GREEN_TASK);
-        for (const result of results) guard.observe(result);
-        expect(guard.completionContinuation("done", review)?.modelInstruction).toContain(CRITIC);
-        expect(guard.completionContinuation("done", review)).toBeUndefined();
-      }
+      const guard = chat(RED_GREEN_TASK);
+      for (const result of results) guard.observe(result);
+      expect(guard.isTestedRepair()).toBe(true);
+      expect(guard.completionContinuation("done")).toBeUndefined();
     }
     for (const results of [[editOf("calc.js")], [green, editOf("calc.js")], [editOf("calc.js"), red]]) {
       const guard = chat(RED_GREEN_TASK);
       for (const result of results) guard.observe(result);
-      expect(guard.completionContinuation("done", { skepticJudged: false })).toBeUndefined();
+      expect(guard.isTestedRepair()).toBe(false);
     }
   });
 
-  it("never owes it after plain words, but says that code was changed, so that the second model judges it", () => {
+  it("is no tested repair after plain words, but the guard says that code was changed, so that the second model judges it", () => {
     for (const task of [
       "that is wrong, it should return 5",
       "no, it should round down",
@@ -266,7 +264,7 @@ describe("one check for a change (interactive chat)", () => {
       guard.observe(editOf("calc.js"));
       guard.observe(shellRun("npm test", 0));
       expect(guard.hasChangedCode(), task).toBe(true);
-      expect(guard.completionContinuation("done", { skepticJudged: false }), task).toBeUndefined();
+      expect(guard.isTestedRepair(), task).toBe(false);
     }
   });
 
@@ -284,6 +282,7 @@ describe("one check for a change (interactive chat)", () => {
       expect([guard.takesBack(), guard.hasChangedCode()], task).toEqual([true, false]);
       expect(guard.redGreenEvidence(), task).toBeUndefined();
       expect(guard.completionContinuation("done"), task).toBeUndefined();
+      expect(guard.isTestedRepair(), task).toBe(false);
     }
     for (const task of [
       "undo the last change to add.js", "undo that, update the parser to handle commas", "revert that, then set the timeout to 30s in client.js",
@@ -337,7 +336,7 @@ describe("one check for a change (interactive chat)", () => {
       const guard = chat(task);
       for (const path of paths) guard.observe(editOf(path));
       expect(guard.hasChangedCode(), task).toBe(isCode);
-      expect(guard.completionContinuation("done", { skepticJudged: false }), task).toBeUndefined();
+      expect(guard.isTestedRepair(), task).toBe(false);
     }
   });
 
@@ -357,8 +356,8 @@ describe("one check for a change (interactive chat)", () => {
       expect(guard.observe(editOf("parse.js"))).toMatchObject({ level: "completion" });
       expect(guard.observe(shellRun("npm test", 0))).toBeUndefined();
       expect(guard.observe(editOf("parse.js"))).toBeUndefined();
-      expect(guard.completionContinuation("done", { skepticJudged: true })).toBeUndefined();
-      expect(guard.completionContinuation("done", { skepticJudged: false })).toBeDefined();
+      expect(guard.completionContinuation("done")).toBeUndefined();
+      expect(guard.isTestedRepair()).toBe(true);
     }
   });
 
@@ -400,7 +399,7 @@ describe("one check for a change (interactive chat)", () => {
       expect(guard.observe(shellRun("npm test", 0))).toMatchObject({ level: "verification" });
       expect(guard.redGreenEvidence()).toBeUndefined();
       expect(guard.snapshot()).toMatchObject({ completionAudit: "full", redGreen: false });
-      expect(guard.completionContinuation("done", { skepticJudged: true })?.modelInstruction).toContain(CRITIC);
+      expect(guard.completionContinuation("done")?.modelInstruction).toContain(CRITIC);
     }
   });
 });

@@ -22,7 +22,7 @@ import {
   fromLangGraphAssistantCount, fromLangGraphAssistantCreate, fromLangGraphAssistantPatch, fromLangGraphAssistantSearch, fromLangGraphGraphQuery, fromLangGraphLatest, fromLangGraphSubgraphsQuery, fromLangGraphVersionsQuery,
   toLangGraphGraph, toLangGraphSchemas, toLangGraphSubgraphs, fromLangGraphBatchBody, fromLangGraphCancel, fromLangGraphCancelMany, fromLangGraphHistory, fromLangGraphJoinStream, fromLangGraphThreadJoinStream, fromLangGraphRunBody, fromLangGraphRunList,
   fromLangGraphStateAt, fromLangGraphStateCheckpoint, fromLangGraphStateUpdate, fromLangGraphThreadCopy, fromLangGraphThreadCount, fromLangGraphThreadCreateSeed, fromLangGraphThreadPrune, fromLangGraphThreadSearch, fromLangGraphThreadUpdate, isLangGraphPath, LANGGRAPH_INFO, LangGraphRequestError, LANGGRAPH_ERROR_DETAILS, langgraphErrorDetail, langgraphSubjectId, langgraphFilteredRunPage, langgraphRunListPostFilter, langgraphStateUpdateRefusal, langgraphThreadSearchPostFilter, langgraphThreadSearchSelect,
-  langgraphRunStatus, matchLangGraphRoute, searchLangGraphAssistants, toLangGraphAssistant, toLangGraphCheckpoint, createLangGraphFrameTranslator, toLangGraphRun, toLangGraphCreatedRun, langgraphRunLocation, toLangGraphState, toLangGraphThreadInterrupts,
+  langgraphRunStatus, matchLangGraphRoute, searchLangGraphAssistants, toLangGraphAssistant, toLangGraphCheckpoint, createLangGraphFrameTranslator, langgraphRunFailure, toLangGraphRun, toLangGraphCreatedRun, langgraphRunLocation, toLangGraphState, toLangGraphThreadInterrupts,
   fromLangGraphCronCreate, fromLangGraphCronSearch, fromLangGraphCronUpdate, fromLangGraphStoreDelete, fromLangGraphStoreGet, fromLangGraphStoreNamespaces,
   fromLangGraphStorePut, fromLangGraphStoreSearch, toLangGraphCron, projectLangGraphCron, toLangGraphStoreItem,
   toLangGraphThread, langgraphHistoryRows, nativeCheckpointIdOf, type LangGraphAssistantSearch, type LangGraphCommand, type LangGraphErrorHint, type LangGraphPostFilter, type LangGraphThreadSeed
@@ -316,6 +316,16 @@ function uuidShaped(id: string): boolean {
   }
   return true;
 }
+/** For a stored event that says the graph's own values without a question, the seq before it; undefined for every other event. */
+function seqBeforeValues(block: string): string | undefined {
+  if (!block.includes("event: studio.langgraph") || !block.includes('"mode":"values"')) return undefined;
+  const seq = /(?:^|\n)id: ([0-9]{1,15})(?:\n|$)/.exec(block)?.[1], data = /(?:^|\n)data: ([^\n]*)/.exec(block)?.[1];
+  let said: unknown;
+  try { said = field(JSON.parse(data ?? ""), "metadata"); } catch { return undefined; }
+  const ns = field(said, "ns"), values = field(said, "data");
+  return seq === undefined || field(said, "mode") !== "values" || !Array.isArray(ns) || ns.length > 0 || !object(values) || Object.hasOwn(values, "__interrupt__")
+    ? undefined : String(Number(seq) - 1);
+}
 /** Studio's error code, kept only when it is a key of the fixed table: nothing else of the upstream error is read. */
 function upstreamCode(value: unknown): Pick<LangGraphErrorHint, "code"> {
   const code = field(field(value, "error"), "code");
@@ -329,7 +339,8 @@ function answerRefusal(value: unknown): LangGraphErrorHint {
 }
 
 /** Pipes a Studio SSE answer as LangGraph SSE: `metadata` first, every mode frame as `event: <mode>[|<ns>]`, comments kept. */
-function pipeStream(answer: IncomingMessage, res: ServerResponse, runId: string | undefined, threadId: string | undefined, cors: Readonly<Record<string, string>>, lastEventId?: string | string[]): Promise<void> {
+function pipeStream(answer: IncomingMessage, res: ServerResponse, runId: string | undefined, threadId: string | undefined, cors: Readonly<Record<string, string>>, lastEventId?: string | string[],
+  failure?: () => Promise<{ readonly error: string; readonly message: string }>): Promise<void> {
   // Studio owns the lifetime of a thread join, including runs with no frames in the selected modes.
   const thread = runId === undefined;
   res.writeHead(200, { ...cors, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff",
@@ -340,7 +351,7 @@ function pipeStream(answer: IncomingMessage, res: ServerResponse, runId: string 
     ? createLangGraphFrameTranslator(undefined, cursor === undefined ? null : threadEventId(cursor.runId, cursor.seq))
     : createLangGraphFrameTranslator({ runId, ...(threadId === undefined ? {} : { threadId }) });
   return new Promise(resolve => {
-    let buffer = "", finished = false;
+    let buffer = "", finished = false, failed: Promise<void> | undefined;
     const block = (text: string) => {
       const lines = text.split("\n");
       if (lines.every(line => line.startsWith(":"))) { if (!res.write(`${text}\n\n`)) answer.pause(); return; }
@@ -355,6 +366,10 @@ function pipeStream(answer: IncomingMessage, res: ServerResponse, runId: string 
         else if (name === "data") data.push(value);
       }
       const out = translate(event, data.join("\n"), id);
+      if (event === "studio.end" && out !== "" && failure !== undefined) {
+        failed = failure().then(named => { if (!res.destroyed) res.write(`event: error\ndata: ${JSON.stringify(named)}\n\n`); });
+        return;
+      }
       if (out !== "" && !res.write(out)) answer.pause();
     };
     const onDrain = () => { if (!finished) answer.resume(); };
@@ -372,7 +387,8 @@ function pipeStream(answer: IncomingMessage, res: ServerResponse, runId: string 
       res.off("drain", onDrain);
       if (buffer.trim() !== "") block(buffer.trim());
       buffer = "";
-      res.end(); resolve();
+      const close = () => { res.end(); resolve(); };
+      if (failed === undefined) close(); else void failed.then(close, close);
     };
     answer.once("end", () => done());
     answer.once("error", () => { res.off("drain", onDrain); res.destroy(); resolve(); });
@@ -670,8 +686,11 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     }
     return true;
   };
-  /** The seq of a waiting run's last stored event (its raw stream's `studio.replayed`), so a resumed stream sends only what follows. */
-  const lastEventOf = async (id: string): Promise<string> => {
+  /**
+   * The seq of a waiting run's last stored event (its raw stream's `studio.replayed`), so a resumed stream sends only what follows. With
+   * `asked`, the seq before the graph's last values that show no question: a stream from there says those values and then the question.
+   */
+  const lastEventOf = async (id: string, asked = false): Promise<string> => {
     const path = `/studio/v1/runs/${encodeURIComponent(id)}/stream`;
     if (await context.authorize("GET", path) !== undefined) throw new Refusal(404);
     const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 60_000);
@@ -681,17 +700,19 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
       const response = await fetch(`http://${host}:${context.upstream.port}${path}`, { headers, redirect: "error", signal: abort.signal });
       if (response.status !== 200 || response.body === null) throw new Refusal(response.status === 200 ? 502 : response.status);
       const decoder = new TextDecoder();
-      let text = "";
+      let text = "", beforeValues = "0";
+      const see = (blocks: string) => { if (asked) for (const block of blocks.split("\n\n")) beforeValues = seqBeforeValues(block) ?? beforeValues; };
       const reader = response.body.getReader();
       for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
         text += decoder.decode(chunk.value, { stream: true }).replace(/\r\n?/g, "\n");
         const replayed = /(?:^|\n)event: studio\.replayed\ndata: ([^\n]*)\n/.exec(text);
         if (replayed !== null) {
+          see(text.slice(0, replayed.index));
           const last = field(JSON.parse(replayed[1]!), "lastEventId");
-          return typeof last === "string" ? last : "0";
+          return asked ? beforeValues : typeof last === "string" ? last : "0";
         }
         const end = text.lastIndexOf("\n\n");
-        if (end >= 0) text = text.slice(end + 1);
+        if (end >= 0) { see(text.slice(0, end)); text = text.slice(end + 1); }
       }
       throw new Refusal(502);
     } finally { clearTimeout(timer); abort.abort(); }
@@ -727,6 +748,26 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     const resumed = await upstreamCall("POST", `${path}/resume`, { checkpointId: waiting.lastCheckpointId, command: command as Json }, "respond-async");
     if (resumed.status < 200 || resumed.status >= 300 || !object(resumed.value)) throw new Refusal(resumed.status >= 200 && resumed.status < 300 ? 502 : resumed.status, answerRefusal(resumed.value));
     return { id: waiting.id, view: resumed.value, ...(cursor === undefined ? {} : { cursor }) };
+  };
+  /**
+   * LangGraph's `input=None` at a question of a Python LangGraph graph: LangGraph asks the same question again. Here the newest run is the
+   * answer as it is, with its question: nothing runs, nothing counts as an answer, and that run still takes the real one. Undefined when
+   * the ordinary start is the way: no question waits, the run is of another graph, or the caller may not read it. That start goes on
+   * from where the thread stands, and Studio ends the run whose breakpoint it goes on from (runs/superseded-run.ts).
+   */
+  const askedAgain = async (entry: string, follow: "join" | "stream" | undefined): Promise<Awaited<ReturnType<typeof resumeWith>> | undefined> => {
+    const list = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs?limit=1`);
+    const newest = list.status === 200 && object(list.value) ? (list.value as unknown as StudioRunListPage).runs[0] : undefined;
+    if (newest === undefined || newest.status !== "waiting" || newest.entryId !== entry) return undefined;
+    const state = await studio(`/studio/v1/threads/${encodeURIComponent(threadId!)}/state`);
+    const asks = state.status === 200 && field(state.value, "runId") === newest.id ? field(field(state.value, "native"), "interrupts") : undefined;
+    if (!Array.isArray(asks) || asks.length === 0) return undefined;
+    const path = `/studio/v1/runs/${encodeURIComponent(newest.id)}`;
+    if (follow !== undefined && await context.authorize("GET", `${path}/${follow}`) !== undefined) return undefined;
+    const run = await studio(path);
+    const cursor = follow === "stream" ? await lastEventOf(newest.id, true).catch(() => undefined) : undefined;
+    if (run.status !== 200 || !object(run.value) || (follow === "stream" && cursor === undefined)) return undefined;
+    return { id: newest.id, view: run.value, ...(cursor === undefined ? {} : { cursor }) };
   };
   /** An id names an entry's implicit assistant first (as Studio's resolver does: an entry id is never shadowed), else a preset. */
   /**
@@ -789,7 +830,7 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
       && (await context.decisionFilter({ operationId: "listRuns", resource: "runs", action: "search", method: "GET", pathname: "/studio/v1/runs" })).refused === undefined;
     const read = own ? (path: string) => upstreamCall("GET", path) : studio;
     const view = run ?? (await read(`/studio/v1/runs/${encodeURIComponent(id)}`)).value;
-    if (object(view) && ["error"].includes(langgraphRunStatus(view as never))) return { __error__: { error: "RunError", message: "The run failed." } };
+    if (object(view) && ["error"].includes(langgraphRunStatus(view as never))) return { __error__: langgraphRunFailure(view) };
     const state = await read(`/studio/v1/runs/${encodeURIComponent(id)}/state`);
     if (state.status !== 200 || !object(state.value)) return {};
     // A Python LangGraph bridge run: the thread's native channel values, when this run is the thread's newest (the state Studio
@@ -797,7 +838,9 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
     const owner = threadId ?? field(view, "threadId");
     if (typeof owner === "string") {
       const thread = await studio(`/studio/v1/threads/${encodeURIComponent(owner)}/state`);
-      if (thread.status === 200 && object(thread.value) && field(thread.value, "runId") === id) {
+      // An older run that stopped on the way has no final values of its own: as LangGraph's join, it answers the thread's values as they are now.
+      const stopped = ["waiting", "cancelled"].includes(String(field(view, "status")));
+      if (thread.status === 200 && object(thread.value) && (field(thread.value, "runId") === id || stopped)) {
         const native = (thread.value as unknown as StudioThreadState).native;
         // A run that paused at interrupt() answers its channel values and, as LangGraph's wait does, `__interrupt__`: each pending interrupt's id and value.
         if (native !== undefined) return Array.isArray(native.interrupts) && native.interrupts.length > 0 ? { ...(native.values as Json), __interrupt__: native.interrupts as unknown as Json } : native.values as Json;
@@ -962,9 +1005,14 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
         return;
       }
     }
-    if (admission.command !== undefined) {
-      const background = pattern === "/threads/{thread_id}/runs";
-      const resumed = await resumeWith(admission.command, assistant.entry, background ? undefined : stream ? "stream" : "join");
+    const background = pattern === "/threads/{thread_id}/runs", follow = background ? undefined : stream ? "stream" as const : "join" as const;
+    const view = assistant.view;
+    const asked = admission.command === undefined && protocol === undefined && threadId !== undefined && startsRun && body?.input === null
+      && !["checkpointId", "webhook", "afterSeconds"].some(key => Object.hasOwn(body!, key))
+      && (view === undefined ? await isBridgeEntry(assistant.entry) === true : view.kind === "bridge" && Object.hasOwn(view, "framework") && view.framework === "langgraph")
+      ? await askedAgain(assistant.entry, follow) : undefined;
+    if (admission.command !== undefined || asked !== undefined) {
+      const resumed = asked ?? await resumeWith(admission.command!, assistant.entry, follow);
       if (background) { const id = createdId(resumed.view); send(200, toLangGraphCreatedRun(await withRequest(resumed.view) as unknown as StudioRunView), { "content-location": langgraphRunLocation(threadId, id) }); return; }
       const path = `/studio/v1/runs/${encodeURIComponent(resumed.id)}/${stream ? "stream" : "join"}`;
       followed = { id: resumed.id, path, ...(resumed.cursor === undefined ? {} : { cursor: resumed.cursor }) };
@@ -1046,7 +1094,9 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
               const named = view === undefined ? undefined : field(view.value, "threadId");
               if (typeof named === "string") kept = named;
             }
-            await pipeStream(upstream, context.res, id, threadId ?? kept, context.cors);
+            // The failure is named from the run itself: the frames of the chosen modes do not carry it.
+            await pipeStream(upstream, context.res, id, threadId ?? kept, context.cors, undefined,
+              () => upstreamCall("GET", `/studio/v1/runs/${encodeURIComponent(id)}`).then(read => langgraphRunFailure(read.value), () => langgraphRunFailure(undefined)));
             return;
           }
           const { value } = await readAnswer(upstream);

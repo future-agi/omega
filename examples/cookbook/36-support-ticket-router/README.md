@@ -236,7 +236,7 @@ In JSON, the same edges look like this:
 
 <details><summary>Source</summary>
 
-Templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. Edges are matched at `packages/core/src/workflow-scheduling.ts:90-111`, and conditions are evaluated at `packages/core/src/workflow-scheduling.ts:114-162`.
+Templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4965-4973`. Edges are matched at `packages/core/src/workflow-scheduling.ts:90-111`, and conditions are evaluated at `packages/core/src/workflow-scheduling.ts:114-162`.
 
 </details>
 
@@ -286,7 +286,7 @@ The run's `steps` list only the nodes that ran, so the agent steps show who hand
 
 <details><summary>Source</summary>
 
-`equals` compares `JSON.stringify` output at `packages/core/src/workflow-scheduling.ts:193-194`. An unknown agent id fails the node at `packages/core/src/workflow.ts:3177-3180`. The superstep limit defaults to 64 at `packages/core/src/workflow.ts:904`.
+`equals` compares `JSON.stringify` output at `packages/core/src/workflow-scheduling.ts:193-194`. An unknown agent id fails the node at `packages/core/src/workflow.ts:3178-3181`. The superstep limit defaults to 64 at `packages/core/src/workflow.ts:904`.
 
 </details>
 

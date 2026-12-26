@@ -63,6 +63,7 @@ export function createLaneCheckouts(env: NodeJS.ProcessEnv): LaneCheckouts {
   const elsewhere = new Set<string>();
 
   const write = async (checkout: string, working: boolean): Promise<void> => {
+    if (!openHere.has(number)) return; // this chat has closed
     try {
       const folder = await privateGitFolder(checkout);
       if (folder === undefined) return;
@@ -193,7 +194,8 @@ async function markCounts(file: string, running: boolean): Promise<boolean> {
   const here = await thisProcess();
   if (mark.boot !== here.boot || mark.space !== here.space) {
     // The same machine has started again since, so the process is gone. Another one cannot be asked.
-    return isRecent && !(mark.host === here.host && mark.boot !== here.boot);
+    const isSameSystem = mark.host === here.host && mark.boot !== "" && here.boot !== ""; // not Windows beside its WSL
+    return isRecent && !(isSameSystem && mark.boot !== here.boot);
   }
   if (mark.pid === process.pid && mark.started === here.started) {
     return openHere.has(Number(MARK.exec(path.basename(file))?.[2]));

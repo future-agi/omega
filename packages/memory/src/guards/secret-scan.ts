@@ -490,6 +490,48 @@ const phoneNumberDetector: GuardDetector = {
   }
 };
 
+/** The detectors above that know a key by its form alone. */
+const KEY_DETECTORS: ReadonlySet<string> = new Set([
+  "secret.aws-access-key-id", "secret.gcp-api-key", "secret.github-token", "secret.stripe-key", "secret.slack-token", "secret.anthropic-key",
+  "secret.openai-key", "secret.groq-key", "secret.xai-key", "secret.huggingface-token", "secret.jwt"
+]);
+
+/** The keys in `text` that are known by their beginning (secret-key-starts.ts). Those with `sk-` have detectors with a name of their own. */
+function keysByBeginning(text: string): readonly GuardSpan[] {
+  const starts = new Set(regExpMatchAll(text, KEY_START).map(([start]) => start));
+  if (starts.size === 0) return [];
+  return KEY_STARTS.filter(({ start }) => starts.has(start) && !start.startsWith("sk-")).flatMap(({ pattern }) =>
+    regExpMatchAll(text, new RegExp(pattern, "g")).map((match) => ({ start: match.index, end: match.index + match[0].length })));
+}
+
+/**
+ * Keys that are known by their beginning, and any key that stands right behind a sign written with letters, such as a line break as
+ * `\n` in a JSON text: read from there on, it stands at the beginning of a word, which every pattern here asks for.
+ */
+const knownKeyDetector: GuardDetector = {
+  id: "secret.known-key",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const { clean, origin } = stripInvisibleForSecretScan(text);
+    const spans = [...keysByBeginning(clean)];
+    const signs = regExpMatchAll(clean, WRITTEN_SIGN);
+    signs.forEach((sign, at) => {
+      const next = signs[at + 1], from = sign.index + sign[0].length;
+      const rest = clean.slice(from, next === undefined ? undefined : next.index + next[0].length);
+      const named = SECRET_AND_PII_DETECTORS.filter(({ id }) => KEY_DETECTORS.has(id)).flatMap((detector) => detector.scan(rest));
+      for (const span of [...keysByBeginning(rest), ...named.map((finding) => finding.span)]) {
+        if (span !== undefined) spans.push({ start: from + span.start, end: from + span.end });
+      }
+    });
+    return spans.map((span) => ({
+      detector: "secret.known-key",
+      class: "secret" as const,
+      span: mapSpanToOrigin(span.start, span.end, origin),
+      redactedPreview: redactedPreviewOf(clean.slice(span.start, span.end))
+    }));
+  }
+};
+
 /**
  * The built-in secret/PII detector set. Ordered secrets-first so overlapping spans (e.g. a
  * basic-auth URL whose credentials also look like an email) are attributed to the secret class.
@@ -500,7 +542,7 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   // The 40-character secret access key that goes with it (after a key id or a key name, not alone).
   awsSecretAccessKeyDetector,
   // Google API keys.
-  regexDetector("secret.gcp-api-key", "secret", /\bAIza[0-9A-Za-z_-]{35}\b/g),
+  regexDetector("secret.gcp-api-key", "secret", /\bAIza[0-9A-Za-z_-]{35}(?:\b|(?![A-Za-z0-9]))/g),
   // GitHub classic (ghp_/gho_/ghu_/ghs_/ghr_) and fine-grained (github_pat_) tokens.
   regexDetector("secret.github-token", "secret", /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b/g),
   // Stripe live and restricted API keys and webhook signing secrets.
@@ -515,6 +557,7 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   regexDetector("secret.groq-key", "secret", /\bgsk_[A-Za-z0-9]{20,}\b/g),
   regexDetector("secret.xai-key", "secret", /\bxai-[A-Za-z0-9]{20,}\b/g),
   regexDetector("secret.huggingface-token", "secret", /\bhf_[A-Za-z0-9]{30,}\b/g),
+  knownKeyDetector,
   pemPrivateKeyDetector,
   assignedSecretDetector,
   // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`), including line-wrapped or zero-width-padded forms.
@@ -589,7 +632,7 @@ function splitOnNameSeparators(value: string): string[] {
 
 // Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
 // cited lines above keep their numbers.
-import { regExpMatchAll, regExpReplace, regExpTest, regExpTester } from "../internal/own-fields.js";
+import { regExpMatchAll, regExpReplace, regExpTest, regExpTester } from "../internal/own-fields.js"; import { KEY_START, KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
 
 // The per-value checks of the assigned-value detector, each built once through the methods captured at load. A copy per call
 // made a 1 MB text of short assignments cost more than a second.

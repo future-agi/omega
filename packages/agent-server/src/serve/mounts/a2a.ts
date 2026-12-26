@@ -258,7 +258,8 @@ const terminal = (run: StudioRunView) => ["succeeded", "failed", "refused", "int
 const unsupportedTask = () => new A2aFault(200, -32004, "Task cannot accept this message");
 // Studio keeps a run's original input: an answer belongs in the current wait's server-selected resume slot,
 // not request.input (which Studio refuses to replace). Never turn free text into an approval or breakpoint decision.
-function taskResume(run: StudioRunView, input: unknown): StudioResumeRequest {
+// `message` is kept with the answer (Studio's runs/answer-messages.ts): its hash, and the hash of what it said.
+function taskResume(run: StudioRunView, input: unknown, message: readonly [string, string]): StudioResumeRequest {
   const checkpoint = run.checkpoints?.at(-1);
   if (!["waiting", "paused"].includes(run.status) || run.approvals?.length || !checkpoint ||
     checkpoint.id !== run.lastCheckpointId || checkpoint.phase !== "waiting" || checkpoint.nextNodeIds.length !== 1) throw unsupportedTask();
@@ -271,7 +272,13 @@ function taskResume(run: StudioRunView, input: unknown): StudioResumeRequest {
       return Array.from({ length: count }, () => typeof wait.resumeKey === "string" && wait.resumeKey.trim() ? wait.resumeKey : step.nodeId);
     });
   if (waits.length !== 1 || !isJsonValue(input)) throw unsupportedTask();
-  return { checkpointId: checkpoint.id, metadata: { workflowResumes: { [waits[0]!]: input } } };
+  return { checkpointId: checkpoint.id, metadata: { workflowResumes: { [waits[0]!]: input }, studioAnswerMessages: { [message[0]]: message[1] } } };
+}
+/** Whether Studio refused a resume because its message has answered the run already, with the same answer or another; undefined for any other refusal. */
+function repeatedMessage(error: unknown): "same" | "other" | undefined {
+  const details = error instanceof StudioClientError && error.status === 409 ? error.details : undefined;
+  if (!object(details) || !Object.hasOwn(details, "refusal") || details.refusal !== "message_already_answered") return undefined;
+  return Object.hasOwn(details, "sameAnswer") && details.sameAnswer === true ? "same" : "other";
 }
 type ResumeClaim = {
   input: string;
@@ -1256,17 +1263,34 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
         const key = digest([(Object.hasOwn(c, "principal") ? c.principal : undefined) ?? null,
           (Object.hasOwn(params, "tenant") ? params.tenant : undefined) ?? null, routeId, taskId, message.messageId]);
         const fingerprint = digest([run.threadId ?? run.id, input.input]);
+        // The name the run keeps: of the caller only who it is, since its attributes (a token's time) can change between two sends.
+        const caller = Object.hasOwn(c, "principal") ? c.principal : undefined;
+        const kept = digest([caller === undefined ? null : [caller.kind, "id" in caller ? caller.id : null],
+          (Object.hasOwn(params, "tenant") ? params.tenant : undefined) ?? null, routeId, taskId, message.messageId]);
         let claim = claims.get(key);
         if (!claim) {
           // Choose the answer, authorize the write and check draining BEFORE reserving: a refused or drained
           // attempt holds no claim, so it neither fills capacity nor blocks a later authorized retry.
-          const resume = taskResume(run, input.input); // Terminal, active or non-answerable tasks are UnsupportedOperation.
+          let resume: StudioResumeRequest | undefined, unsupported: unknown;
+          try { resume = taskResume(run, input.input, [kept, fingerprint]); } // Terminal, active or non-answerable tasks are UnsupportedOperation.
+          catch (error) { unsupported = error; }
           const refused = await authorize("POST", `/studio/v1/runs/${encodeURIComponent(taskId)}/resume`);
-          if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
-          if (c.draining()) throw new A2aFault(503, -32000, "Server is draining");
+          if (refused !== undefined) throw unsupported ?? new A2aFault(refused, -32000, "Operation not permitted");
+          if (c.draining()) throw unsupported ?? new A2aFault(503, -32000, "Server is draining");
           claim = claims.get(key); // A concurrent duplicate may have reserved while this one awaited.
           if (claim && claim.input !== fingerprint) throw invalid();
+          if (!claim && resume === undefined) {
+            // The task works, has ended or asks something else, maybe because of this very message, taken before a restart or by another server.
+            // Studio knows: a resume at no checkpoint of the run can only be refused, and the refusal says whether this message has answered it.
+            const before = await client.resume(taskId, { checkpointId: "a2a:message", metadata: { studioAnswerMessages: { [kept]: fingerprint } } }, { background: true })
+              .then(() => undefined, repeatedMessage);
+            if (before === "other") throw invalid();
+            if (before === undefined) throw unsupported;
+            claim = { input: fingerprint, settled: true, succeeded: true, createdAt: Date.now(), outcome: Promise.resolve({ ok: true as const }) };
+          }
           if (!claim) {
+            if (resume === undefined) throw unsupported;
+            const answer = resume;
             if (claims.size >= 1024) {
               const now = Date.now();
               for (const [oldKey, oldClaim] of claims) {
@@ -1284,13 +1308,19 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
               succeeded: false,
               createdAt: Date.now(),
               outcome: Promise.resolve().then(async () => {
-                try {
-                  await own(await client.resume(taskId, resume, { background: true }), taskId);
+                for (let wait = 100; ; wait *= 2) try {
+                  await own(await client.resume(taskId, answer, { background: true }), taskId);
                   newClaim.settled = true;
                   newClaim.succeeded = true;
                   return { ok: true as const };
                 } catch (error) {
+                  // The run knows this message: an earlier server, or another one, took it. The task is read as it is now.
+                  const repeated = repeatedMessage(error);
+                  if (repeated === "same") { newClaim.settled = true; newClaim.succeeded = true; return { ok: true as const }; }
+                  // Another server may be taking it at this moment. The resume names its checkpoint, so sent again it answers this question or none.
+                  if (repeated === undefined && error instanceof StudioClientError && error.status === 409 && wait <= 800 && !signal.aborted) { await delay(wait); continue; }
                   newClaim.settled = true;
+                  if (repeated === "other") return { ok: false as const, error: invalid() };
                   if (error instanceof A2aPreDispatchFault) {
                     claims!.delete(key); // Nothing was sent; a later authorized retry may reserve this messageId again.
                     return { ok: false as const, error: error.status === 403 || error.status === 404 ? missing() : error };

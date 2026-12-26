@@ -1,3 +1,4 @@
+import { markRefusedResult } from "./sandbox-refusal.js";
 import type { ToolResult } from "./types.js";
 
 // The value a tool body threw, for a failure the tool registry returned as a result. Kept off the result itself,
@@ -22,6 +23,7 @@ const raisedResultErrors = new WeakMap<ToolResult, { readonly raised: string; re
  */
 export function recordToolResultFailure(result: ToolResult, error: unknown, mask?: (error: unknown) => string): void {
   toolResultFailures.set(result, error);
+  markRefusedResult(result, error);
   const raised = mask === undefined ? undefined : raisedToolErrorMessage(error);
   if (raised !== undefined) raisedResultErrors.set(result, { raised: mask!(raised), screened: result.error });
 }

@@ -1,7 +1,11 @@
 // Send an agent's answer to a browser as it is written: an HTTP handler that turns text deltas into
 // server-sent events. In the browser, `new EventSource("/chat?q=...")` receives them.
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { runAgent } from "@omega/core";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function chatServer(): Server {
   return createServer(async (req, res) => {

@@ -74,9 +74,10 @@ Only the writer uses a model, and only once: the resume after the restart does n
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L19-L35 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L19-L36 -->
 ```js
 import { execFile } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
@@ -97,8 +98,11 @@ import { liveOrScripted } from "@omega/core/testing";
 
 </details>
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L41-L76 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L42-L80 -->
 ```js
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
+
 // 1. The external runtime: any HTTP service that answers the bridge protocol. POST /invoke receives
 //    { protocol, adapterId, invocation: { id, operation, objective, input, ... } } and answers with a
 //    status; GET /status/{id} reports on the job later. This one queues a summary job, finishes it when
@@ -154,7 +158,7 @@ The request body and the status default (`packages/core/src/runtime-adapters.ts:
 
 ### 2. The manifest
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L86-L98 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L90-L102 -->
 ```js
 export function summarizerManifest(baseUrl) {
   return {
@@ -183,7 +187,7 @@ The file check (`packages/cli/src/runtime-adapter-command.ts:989-1006`); the bui
 
 ### 3. The operator flow
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L122-L141 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L126-L145 -->
 ```js
 export async function runOperatorFlow({ dir, token = "demo-token-not-a-secret" }) {
   const runtime = await startSummarizerRuntime({ token });
@@ -233,7 +237,7 @@ The default store (`packages/cli/src/runtime-adapter-command.ts:1174-1176`); `ch
 
 ### 4. An Omega workflow as the runtime
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L143-L167 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L147-L171 -->
 ```js
 // 5. Part B: an Omega graph workflow served as a runtime. A writer agent drafts release notes, a person
 //    approves, the output node publishes the draft. An approval node does not stop the run on "no": it
@@ -268,13 +272,13 @@ An edge with no condition always fires, unless its `kind` is `"fallback"`. Witho
 
 <details><summary>Source</summary>
 
-The approval node (`packages/core/src/workflow.ts:3987-4050`) and its decisions (`packages/core/src/workflow.ts:4033-4052`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`).
+The approval node (`packages/core/src/workflow.ts:3988-4051`) and its decisions (`packages/core/src/workflow.ts:4034-4053`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`).
 
 </details>
 
 ### 5. The provider, and a restart
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L176-L214 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L180-L218 -->
 ```js
 // 6. The provider: an HTTP server on 127.0.0.1 with the same /invoke and /status routes. Its workflow
 //    runs are written to a FileWorkflowRunStore, so restarting it means starting a new one on that file.
@@ -331,7 +335,7 @@ The provider (`packages/workflow-graph-provider/src/index.ts:223-238`); its serv
 
 ### 6. Resume once
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L216-L233 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L220-L237 -->
 ```js
 export async function resumeIfPending({ provider, storePath, waiting, decision }) {
   const { workflowRunId, terminalCheckpointId } = waiting.metadata.responseMetadata;

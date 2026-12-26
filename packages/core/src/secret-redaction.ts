@@ -1,6 +1,6 @@
 import { isAuthUserFieldName } from "./sensitive-field-names.js";
 import { createHash } from "node:crypto";
-import { redactFindings, SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards";
+import { redactFindings, SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards"; import { KEY_START, KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /**
@@ -63,7 +63,7 @@ const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
   // Hugging Face, Slack and Google API keys.
   { shape: "huggingface-token", pattern: /\bhf_[A-Za-z0-9]{30,}\b/ },
   { shape: "slack-token", pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/ },
-  { shape: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { shape: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{35}(?:\b|(?![A-Za-z0-9]))/ },
   // Keys of vendors Omega routes or integrates, by their documented prefixes: Groq, xAI, Fireworks (a body that is
   // not all lowercase, so a `fw_` identifier survives), Together, a Bedrock API key (bearer), Tavily, Pinecone,
   // E2B and Daytona. Unprefixed keys (Cohere, Brave, LiveKit) have no shape: pass their values instead.
@@ -81,12 +81,13 @@ const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
 ]);
 
 /**
- * Token shapes masked inside any string value, whatever its key: the patterns of the named shape table.
+ * Token shapes masked inside any string value, whatever its key: the patterns of the named shape table, and of the keys that are
+ * known by their beginning (secret-key-starts.ts).
  *
  * The list is frozen and its patterns are not global, so `pattern.test(text)` is stateless and safe
  * to call from your own code; `redactSecretValuesInText` builds its own global copies.
  */
-export const SECRET_VALUE_PATTERNS: readonly RegExp[] = Object.freeze(SECRET_VALUE_SHAPES.map(({ pattern }) => pattern));
+export const SECRET_VALUE_PATTERNS: readonly RegExp[] = Object.freeze([...SECRET_VALUE_SHAPES.map(({ pattern }) => pattern), ...KEY_STARTS.map(({ pattern }) => new RegExp(pattern))]);
 
 /**
  * The class of the first token shape in `text`, or undefined when none matches. Each class is a bounded provider pattern (a prefix
@@ -106,9 +107,10 @@ export function secretValueShape(text: string): SecretShapeClass | undefined {
 }
 
 /** Global copies of `SECRET_VALUE_PATTERNS` for `String.replace`, which resets their `lastIndex`. */
-const GLOBAL_SECRET_VALUE_PATTERNS: readonly RegExp[] = SECRET_VALUE_PATTERNS.map(
-  (pattern) => new RegExp(pattern.source, `${pattern.flags}g`)
+const GLOBAL_SECRET_VALUE_PATTERNS: readonly RegExp[] = SECRET_VALUE_SHAPES.map(
+  ({ pattern }) => new RegExp(pattern.source, `${pattern.flags}g`)
 );
+const GLOBAL_KEY_STARTS = KEY_STARTS.map(({ start, pattern }) => ({ start, pattern: new RegExp(pattern, "g") }));
 
 /**
  * Replace every {@link SECRET_VALUE_PATTERNS} match in a string with the redaction marker.
@@ -118,7 +120,25 @@ const GLOBAL_SECRET_VALUE_PATTERNS: readonly RegExp[] = SECRET_VALUE_PATTERNS.ma
  * @returns The text with each token masked, or the same text when nothing matched.
  */
 export function redactSecretValuesInText(text: string, mode: SecretRedactionMode = "placeholder"): string {
+  const out = redactKeys(text, mode);
+  const signs = regExpMatchAll(out, WRITTEN_SIGN);
+  if (signs.length === 0) return out;
+  // Read once more from each key on: there it stands at the beginning of a word.
+  let read = "", from = 0;
+  for (const sign of signs) {
+    const end = sign.index + sign[0].length;
+    read += redactKeys(out.slice(from, end), mode);
+    from = end;
+  }
+  return read + redactKeys(out.slice(from), mode);
+}
+
+function redactKeys(text: string, mode: SecretRedactionMode): string {
   let out = text;
+  const starts = new Set(regExpMatchAll(out, KEY_START).map(([start]) => start));
+  if (starts.size > 0) for (const { start, pattern } of GLOBAL_KEY_STARTS) {
+    if (starts.has(start)) out = replaceSecretShape(out, pattern, (match) => redactedSecretMarker(match, mode));
+  }
   for (const pattern of GLOBAL_SECRET_VALUE_PATTERNS) {
     out = replaceSecretShape(out, pattern, (match) => redactedSecretMarker(match, mode));
   }

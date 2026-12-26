@@ -80,7 +80,7 @@ export interface ServeCronsOptions {
   readonly clock?: () => number;
   readonly tickMs?: number;
   /** Told about a firing the loop could not start. */
-  readonly onError?: (error: unknown) => void;
+  readonly onError?: (error: unknown) => void; /** Told, in one sentence, about a cron whose times the loop skipped because they were more than a minute late. */ readonly onSkipped?: (message: string) => void;
   /** Revision overlap (flag on only): claims fenced by this runtime's admission (revision-staging.ts). */
   readonly revision?: StudioCronSchedulerOptions["revision"];
   /** A managed revision's runtime. On a run store URL every write of its crons is made in its revision gate, so a revision without its lease fires nothing. */
@@ -123,7 +123,7 @@ export function serveCrons(options: ServeCronsOptions): ServeCrons {
   const postgres = shared === undefined ? undefined
     : shared({ ...(options.clock === undefined ? {} : { clock: options.clock }), runs: options.devStore.runs, firingKey, ...(claimant === undefined ? {} : { claimant }),
       ...(options.runtime === undefined ? {} : { runtime: options.runtime }) });
-  const records: StudioCronStoreLike = postgres ?? new StudioCronStore(options.devStore.sqlite, options.clock, options.devStore.runs, firingKey, claimant);
+  const records: StudioCronStoreLike = postgres ?? new StudioCronStore(options.devStore.sqlite, options.clock, options.devStore.runs, firingKey, claimant); if (options.onSkipped !== undefined) tellSkipped(records, options.onSkipped);
   const scheduler = new StudioCronScheduler({
     store: records, fire: serveCronFire(options.upstream, records, options, options.devStore.presets),
     deleteThread: async (threadId) => {
@@ -936,4 +936,38 @@ function withPresetIncarnation(parsedCron: ReturnType<typeof parseStudioCronCrea
     ...parsedCron, runBody: { ...parsedCron.runBody, preset: { ...ref, incarnation } },
     run: { ...parsedCron.run, ...(preset ? { preset: { ...preset, incarnation } } : {}) }
   };
+}
+
+/**
+ * Tells `onSkipped` of each cron whose times the loop skips. The options of the loop are part of the API of @omega/studio, so
+ * the skip is seen where the loop writes it, in the store; the row read after it names the latest time missed and the next one.
+ */
+function tellSkipped(records: StudioCronStoreLike, onSkipped: (message: string) => void): void {
+  const skipMissed = records.skipMissed.bind(records);
+  const say = (before: StudioCronRow, after: StudioCronRow | undefined): void => {
+    if (after !== undefined) onSkipped(cronSkippedLine(before, after));
+  };
+  Object.assign(records, {
+    skipMissed(...args: Parameters<typeof skipMissed>): boolean | Promise<boolean> {
+      const [row] = args;
+      const skipped = skipMissed(...args);
+      // Whatever goes wrong with the line, the skip is written and the loop goes on.
+      if (typeof skipped === "boolean") {
+        try { if (skipped) say(row, records.get(row.id) as StudioCronRow | undefined); } catch { /* no line */ }
+        return skipped;
+      }
+      return skipped.then(async (done) => {
+        try { if (done) say(row, await records.get(row.id)); } catch { /* no line */ }
+        return done;
+      });
+    }
+  });
+}
+
+/** Which cron did not run, when, and when it runs next. */
+function cronSkippedLine(before: StudioCronRow, after: StudioCronRow): string {
+  const first = before.nextRunAt, latest = after.lastSkippedAt ?? first;
+  return `cron ${before.id} (${before.entryId ?? "default entry"}) did not run ${first === latest ? `at ${first}` : `from ${first} to ${latest}`}: ` +
+    `the server was stopped or busy for more than a minute. ${after.nextRunAt === null ? "It has no next run." : `Next run: ${after.nextRunAt}.`} ` +
+    `To run it now: POST ${CRONS_PATH}/${before.id}/run`;
 }

@@ -23,6 +23,7 @@ import { keepReplicaIncarnation, startStudioExecution, type StudioExecutionConte
 import { assertAdapterBreakpoints, assertStudioBreakpoints } from "../runs/breakpoint-source.js";
 import { applyMultitaskStrategy, busyRunsOf } from "../runs/multitask.js";
 import { studioScheduler } from "../runs/schedule.js";
+import { endRunGoneOnFrom } from "../runs/superseded-run.js";
 import type { StudioStoredRunPolicy } from "../runs/durability.js";
 import { withStudioPreset } from "../presets/resolve.js";
 import { assertServerChatTurn } from "../chat/server-turns.js";
@@ -423,8 +424,11 @@ export async function startStudioV1Run(
       // A stateless bridge run that ended at interrupt() kept its pause as a thread: give it a stamped row (K3b, K3-A1).
       const keptStamp = immediateStamp;
       const linkKept = () => { if (threadId === null && bridge && runId !== undefined) linkKeptPauseThread(state, runId, keptStamp); };
-      if (background) { await started.started; void started.completed.then(linkKept, () => undefined); }
-      else { try { await started.completed; linkKept(); } finally { waiting?.done(); } }
+      // A LangGraph run without an input goes on from where the thread's last run waits, so that run ends here.
+      const goneOn = threadId !== null && bridge && sessioned.input === null
+        ? started.started.then((run) => endRunGoneOnFrom(state, threadId, run.id)).catch(() => undefined) : undefined;
+      if (background) { await started.started; await goneOn; void started.completed.then(linkKept, () => undefined); }
+      else { try { await started.completed; await goneOn; linkKept(); } finally { waiting?.done(); } }
     }
   } catch (error) {
     // The run's own error is the answer: a key store that fails here must not replace it (the key expires on its own).

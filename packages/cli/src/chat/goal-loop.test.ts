@@ -8,9 +8,7 @@ import {
   parseGoalLoopBudget,
   parseGoalLoopCommand,
   GOAL_LOOP_BLOCKED_SENTINEL,
-  GOAL_LOOP_DEFAULT_MAX_ITERATIONS,
   GOAL_LOOP_DONE_SENTINEL,
-  GOAL_LOOP_MAX_ITERATIONS,
   GOAL_LOOP_PROTOCOL
 } from "./goal-loop.js";
 import {
@@ -58,12 +56,12 @@ describe("parseGoalLoopCommand — only loop verbs engage (passive /goal <text> 
     expect(parseGoalLoopCommand("/GOAL STOP")).toEqual({ kind: "stop" });
   });
 
-  it("parses /goal run <objective> with the default cap + note when no budget is named", () => {
+  it("parses /goal run <objective> without a number when none is named", () => {
     const cmd = parseGoalLoopCommand("/goal run fix the failing parser test");
     expect(cmd).toEqual({
       kind: "start",
       objective: "fix the failing parser test",
-      budget: { maxIterations: GOAL_LOOP_DEFAULT_MAX_ITERATIONS, maxIterationsDefaulted: true }
+      budget: {}
     });
   });
 
@@ -79,7 +77,7 @@ describe("parseGoalLoopCommand — only loop verbs engage (passive /goal <text> 
     expect(parseGoalLoopCommand('/goal run "fix the parser" --max-iterations 3')).toEqual({
       kind: "start",
       objective: "fix the parser",
-      budget: { maxIterations: 3, maxIterationsDefaulted: false }
+      budget: { maxIterations: 3 }
     });
     expect(parseGoalLoopCommand("/goal run 'single quoted objective'")).toMatchObject({
       objective: "single quoted objective"
@@ -90,18 +88,18 @@ describe("parseGoalLoopCommand — only loop verbs engage (passive /goal <text> 
     expect(parseGoalLoopCommand("/goal run x --max-iterations 8 --max-tokens 20000")).toEqual({
       kind: "start",
       objective: "x",
-      budget: { maxIterations: 8, maxIterationsDefaulted: false, maxTokens: 20000 }
+      budget: { maxIterations: 8, maxTokens: 20000 }
     });
     expect(parseGoalLoopCommand("/goal run x --max-iterations=4 --max-tokens=1000")).toEqual({
       kind: "start",
       objective: "x",
-      budget: { maxIterations: 4, maxIterationsDefaulted: false, maxTokens: 1000 }
+      budget: { maxIterations: 4, maxTokens: 1000 }
     });
   });
 
-  it("clamps --max-iterations to the absolute ceiling", () => {
+  it("holds a large --max-iterations exactly", () => {
     const cmd = parseGoalLoopCommand(`/goal run x --max-iterations 9999`);
-    expect((cmd as { budget: { maxIterations: number } }).budget.maxIterations).toBe(GOAL_LOOP_MAX_ITERATIONS);
+    expect((cmd as { budget: { maxIterations: number } }).budget.maxIterations).toBe(9999);
   });
 
   it("returns start-error for a non-numeric / non-positive budget or unknown flag", () => {
@@ -118,10 +116,10 @@ describe("parseGoalLoopCommand — only loop verbs engage (passive /goal <text> 
 });
 
 describe("parseGoalLoopBudget", () => {
-  it("defaults max-iterations with the defaulted flag set when unnamed", () => {
+  it("sets no limit when none is named", () => {
     const parsed = parseGoalLoopBudget([]);
     expect(parsed.errors).toEqual([]);
-    expect(parsed.value).toEqual({ maxIterations: GOAL_LOOP_DEFAULT_MAX_ITERATIONS, maxIterationsDefaulted: true });
+    expect(parsed.value).toEqual({});
   });
 
   it("never emits maxTokens when unnamed (bounded by iterations only)", () => {
@@ -177,6 +175,24 @@ describe("decideGoalStop — failure wins, then completion signals and budgets",
     expect(decideGoalStop({ outcome: "continue", stalled: true, iterationsCompleted: 2, maxIterations: 5, tokensSpent: 20000, maxTokens: 50000 })).toBe("stalled");
   });
 
+  it("has no end of its own when nobody named a number", () => {
+    expect(decideGoalStop({ outcome: "continue", iterationsCompleted: 10_000, tokensSpent: 9e9 })).toBeUndefined();
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: {}, tokensAtStart: 0 });
+    for (let round = 1; round <= 200; round += 1) {
+      const next = loop.recordSettledIteration({ assistantText: `page ${round} is moved`, toolCalls: 3, tokensNow: round * 1000 });
+      expect(next?.nextPrompt).toContain(`This is autonomous iteration ${round + 1}. Take`);
+    }
+    expect(formatGoalLoopStatus(loop.snapshot())).toContain("  200 iterations done · 200k tokens spent");
+  });
+
+  it("stops when a round ended because its steps brought nothing new", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: {}, tokensAtStart: 0 });
+    const stop = loop.recordSettledIteration({ assistantText: "I tried it again", toolCalls: 40, stalled: true, tokensNow: 10 });
+    expect(stop?.stop?.stopReason).toBe("stalled");
+  });
+
   it("stops at the token budget when set and reached", () => {
     expect(decideGoalStop({ outcome: "continue", iterationsCompleted: 2, maxIterations: 5, tokensSpent: 20000, maxTokens: 20000 })).toBe("token-budget");
     expect(decideGoalStop({ outcome: "continue", iterationsCompleted: 2, maxIterations: 5, tokensSpent: 19999, maxTokens: 20000 })).toBeUndefined();
@@ -184,7 +200,7 @@ describe("decideGoalStop — failure wins, then completion signals and budgets",
 });
 
 describe("createGoalLoop — bounded state machine, real turns, receipted per iteration", () => {
-  const budget = { maxIterations: 3, maxIterationsDefaulted: false } as const;
+  const budget = { maxIterations: 3 } as const;
 
   it("is inactive until started; start arms it and yields the first iteration prompt", () => {
     const loop = createGoalLoop();
@@ -225,7 +241,7 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
 
   it("auto-stops after two consecutive no-tool iterations with a stalled receipt", () => {
     const loop = createGoalLoop();
-    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    loop.start({ objective: "obj", budget: { maxIterations: 10 }, tokensAtStart: 0 });
 
     const first = loop.recordSettledIteration({ assistantText: "Still considering the same step.", toolCalls: 0, tokensNow: 100 });
     expect(first?.action).toBe("continue");
@@ -239,7 +255,7 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
 
   it("stops on near-identical replies even when the turn made a tool call", () => {
     const loop = createGoalLoop();
-    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    loop.start({ objective: "obj", budget: { maxIterations: 10 }, tokensAtStart: 0 });
     const reply = "I checked the same pending state and still cannot identify a concrete next step for this objective.";
     expect(loop.recordSettledIteration({ assistantText: reply, toolCalls: 1, tokensNow: 100 })?.action).toBe("continue");
     const result = loop.recordSettledIteration({ assistantText: reply, toolCalls: 1, tokensNow: 200 });
@@ -272,7 +288,7 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
 
   it("auto-stops on a token budget even before the iteration cap", () => {
     const loop = createGoalLoop();
-    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false, maxTokens: 1000 }, tokensAtStart: 0 });
+    loop.start({ objective: "obj", budget: { maxIterations: 10, maxTokens: 1000 }, tokensAtStart: 0 });
     const r = loop.recordSettledIteration({ assistantText: "kept working", tokensNow: 1200 });
     expect(r?.action).toBe("stop");
     expect(r?.stop?.stopReason).toBe("token-budget");
@@ -331,7 +347,7 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
 });
 
 describe("goal-loop workflow routing — iterations route on the objective, not the scaffold", () => {
-  const budget = { maxIterations: 5, maxIterationsDefaulted: true } as const;
+  const budget = { maxIterations: 5 } as const;
 
   it("returns the objective only for the loop's own pending iteration prompt", () => {
     const loop = createGoalLoop();
@@ -383,24 +399,23 @@ describe("receipt formatting is plain, true, and legible", () => {
     expect(formatGoalTokens(20000)).toBe("20k");
   });
 
-  it("start receipt shows the default-cap note only when defaulted", () => {
+  it("start receipt says that it goes on, and how to set a limit, only when none is named", () => {
     const defaulted = formatGoalLoopStart({
       protocol: GOAL_LOOP_PROTOCOL,
       kind: "start",
       objective: "fix parser",
-      budget: { maxIterations: 5, maxIterationsDefaulted: true }
+      budget: {}
     });
-    expect(defaulted).toContain("(default — name your own with --max-iterations N)");
-    expect(defaulted).toContain("no token cap");
+    expect(defaulted).toContain("it goes on until the goal is met; --max-iterations N or --max-tokens T sets a limit");
     expect(defaulted).toContain("/goal stop");
 
     const named = formatGoalLoopStart({
       protocol: GOAL_LOOP_PROTOCOL,
       kind: "start",
       objective: "x",
-      budget: { maxIterations: 3, maxIterationsDefaulted: false, maxTokens: 20000 }
+      budget: { maxIterations: 3, maxTokens: 20000 }
     });
-    expect(named).not.toContain("default");
+    expect(named).not.toContain("goes on until");
     expect(named).toContain("≤ 20k tokens");
   });
 
@@ -449,13 +464,13 @@ describe("receipt formatting is plain, true, and legible", () => {
 
   it("not-running, status, and start-error copy teach the exact usage", () => {
     expect(formatGoalLoopNotRunning()).toContain("/goal run <objective>");
-    expect(formatGoalLoopStatus({ active: true, objective: "ship it", budget: { maxIterations: 5, maxIterationsDefaulted: false }, iterationsCompleted: 2, tokensSpent: 4000 })).toContain("2/5 iterations done");
+    expect(formatGoalLoopStatus({ active: true, objective: "ship it", budget: { maxIterations: 5 }, iterationsCompleted: 2, tokensSpent: 4000 })).toContain("2/5 iterations done");
     expect(formatGoalLoopStartError("--max-iterations needs a positive whole number (got \"abc\")")).toContain("usage: /goal run <objective>");
   });
 });
 
 describe("current correlated goal acceptance", () => {
-  const budget = { maxIterations: 3, maxIterationsDefaulted: false };
+  const budget = { maxIterations: 3 };
   const start = () => {
     const loop = createGoalLoop();
     loop.start({ objective: "fix parser", budget, tokensAtStart: 0 });
@@ -758,8 +773,8 @@ describe("current correlated goal acceptance", () => {
 
   it("non-verified completion claims still obey iteration and token budgets", () => {
     for (const [limitedBudget, reason] of [
-      [{ maxIterations: 1, maxIterationsDefaulted: false }, "max-iterations"],
-      [{ maxIterations: 3, maxIterationsDefaulted: false, maxTokens: 10 }, "token-budget"]
+      [{ maxIterations: 1 }, "max-iterations"],
+      [{ maxIterations: 3, maxTokens: 10 }, "token-budget"]
     ] as const) {
       const loop = createGoalLoop();
       loop.start({ objective: "fix parser", budget: limitedBudget, tokensAtStart: 0 });

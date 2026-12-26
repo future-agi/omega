@@ -150,6 +150,10 @@ it.each([
     expect(cards).toBe(1);
 
     for (const input of inputs) await send(input);
+    if (!inputs[0]!.startsWith("/approve"))
+      expect(ui.lastFrame()?.replace(/\s+/gu, " ")).toMatch(
+        /Your yes to "edits, new files and renames in .*" no longer counts\./u,
+      );
     await send("change three\r");
     await vi.waitFor(() => expect(cards).toBe(2), { timeout: 20_000 });
     expect(text()).toBe("two\n");

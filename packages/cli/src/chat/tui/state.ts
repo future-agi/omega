@@ -79,7 +79,7 @@ export type TuiEvent =
   | { readonly type: "showModelPicker"; readonly show: boolean }
   | { readonly type: "showCommandPalette"; readonly show: boolean }
   | { readonly type: "onboarding"; readonly show: boolean }
-  | { readonly type: "localEcho"; readonly text: string }
+  | { readonly type: "localEcho"; readonly text: string; readonly steered?: true }
   | { readonly type: "system"; readonly text: string }
   | { readonly type: "clear" }
   | { readonly type: "exit" };
@@ -279,7 +279,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       return { ...state, onboarding: event.show };
     case "localEcho": {
       const flushed = flushToolRun(state);
-      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("u"), role: "user", text: event.text }] };
+      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("u"), role: "user", text: event.text, ...(event.steered === true ? { steered: true as const } : {}) }] };
     }
     case "system": {
       const flushed = flushToolRun(state);

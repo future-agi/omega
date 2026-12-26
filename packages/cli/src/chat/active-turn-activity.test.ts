@@ -5,6 +5,7 @@ import {
   queueActivityCounts
 } from "./active-turn-activity.js";
 import { noteLocalModelWait } from "../connect/local-model-wait.js";
+import { answerCheckWait, noteAnswerCheck } from "./answer-check-wait.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const chunks: string[] = [];
@@ -120,6 +121,12 @@ describe("active turn activity helper", () => {
     endNote();
     activity.set({ phase: "thinking", attempt: 1 });
     expect(out.text()).toContain("turn 3 thinking");
+    expect(out.text()).not.toContain("checking");
+    const endCheck = noteAnswerCheck();
+    activity.set({ phase: "thinking", attempt: 1, detail: "working" });
+    expect(out.text()).toContain("turn 3 checking the answer");
+    endCheck();
+    expect(answerCheckWait()).toBeUndefined();
     activity.stop();
   });
 

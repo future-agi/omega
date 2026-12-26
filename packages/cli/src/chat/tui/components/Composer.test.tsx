@@ -1314,6 +1314,34 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.onSubmit).toHaveBeenCalledWith(sent);
   });
 
+  it.each([
+    ["Ctrl-U cuts the line", "wrong\x15right\r", "right"],
+    ["Ctrl-W cuts the word", "one two\x17three\r", "one three"],
+    ["Ctrl-A and Ctrl-E move to its ends", "abc\x01x\x05y\r", "xabcy"],
+    ["Ctrl-K cuts what stands behind the cursor", "abc\x01\x0bnew\r", "new"],
+    ["Ctrl-Y puts back what was cut", "one two\x17\x19\x19\r", "one twotwo"],
+    ["with Backspace beside them", "wrong\x15rigt\x7fht\r", "right"],
+    ["at the start and at the end of the piece", "\x15right\x05\r", "right"],
+  ])("a key for the line inside typed text is that key: %s", async (_name, keys, sent) => {
+    const view = mount();
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledTimes(1));
+    expect(view.onSubmit).toHaveBeenCalledWith(sent);
+  });
+
+  it("a paste with such a byte in it is read whole, with and without paste markers", async () => {
+    const view = mount();
+    view.stdin.write("kept");
+    await vi.waitFor(() => expect(view.draft()).toBe("kept"));
+    view.stdin.write("one\rtwo\x15three\r");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(view.draft()?.startsWith("kept")).toBe(true);
+    view.stdin.write("\x1b[200~one\x15two\x1b[201~");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(view.draft()?.startsWith("kept")).toBe(true);
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
   it("a multi-line paste without paste markers keeps its text and is not sent", async () => {
     const view = mount();
     view.stdin.write("one\rtwo\x7f\r");

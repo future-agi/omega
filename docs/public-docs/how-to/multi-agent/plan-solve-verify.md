@@ -192,7 +192,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/plan-solve-verify.ts
 
 <details><summary>Source</summary>
 
-A step's `input` template is filled from the workflow state (`packages/core/src/workflow.ts:3682-3684`). `defineTeam` stores its protocol with the graph (`packages/core/src/framework.ts:3813-3816`, `packages/core/src/framework.ts:3855`).
+A step's `input` template is filled from the workflow state (`packages/core/src/workflow.ts:3683-3685`). `defineTeam` stores its protocol with the graph (`packages/core/src/framework.ts:3813-3816`, `packages/core/src/framework.ts:3855`).
 
 </details>
 

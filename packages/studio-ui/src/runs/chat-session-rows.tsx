@@ -37,7 +37,7 @@ export function ChatSessionRow({ run }: { readonly run: StudioChatSessionRunList
       <span className="preset-row-name" data-testid="runs-chat-title">omega chat session</span>
       <span className="runs-row-meta">
         <span className="quiet preset-row-detail" data-testid="runs-chat-meta">Chat from the CLI · <time dateTime={run.createdAt} title={run.createdAt.replace("T", " ").replace(/\.\d+Z$/, " UTC")}>{relativeTime(run.createdAt)}</time> · {chatTurnsWords(session.turns)}</span>
-        <span className="quiet preset-row-detail" data-testid="runs-chat-open">Open it in a terminal: <code>{session.command}</code></span>
+        <span className="quiet preset-row-detail" data-testid="runs-chat-open">Open it in a terminal: <code>{session.command}</code>{session.command.endsWith(" SESSION") && ` · its name: ${run.id}`}</span>
       </span>
     </div>
   </li>;

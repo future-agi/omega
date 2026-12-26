@@ -2,8 +2,18 @@
 import type { LiveActivityView } from "./live-activity.js";
 import type { MotionLevel } from "./motion.js";
 import type { StepRow } from "./step-source.js";
-import { cells, count, longTime, plural, type StepEnd, type StepKind } from "./step-words.js";
-import type { TuiMessage } from "./types.js";
+import {
+  cells,
+  count,
+  fileCounts,
+  longTime,
+  movedWords,
+  plural,
+  shortNames,
+  type StepEnd,
+  type StepKind,
+} from "./step-words.js";
+import type { TuiMessage, TuiTool } from "./types.js";
 
 /** A text of the agent this long is an answer in itself, not a remark between two steps. */
 const LONG_TEXT_CHARS = 240;
@@ -29,6 +39,8 @@ export interface RunFacts {
   readonly team?: TeamCounts | undefined;
   readonly helpers?: number;
   readonly money?: { readonly spent: number; readonly limit: number } | undefined;
+  /** What the chat has used up to now; the dollars only where the price of the model is known. */
+  readonly used?: { readonly tokens: number; readonly dollars?: number | undefined };
 }
 
 export interface RunWindow {
@@ -53,6 +65,9 @@ export class Names {
     if (this.all.size < NAMES_KEPT) this.all.add(name);
     else if (!this.all.has(name)) this.over = true;
   }
+  delete(name: string): void {
+    this.all.delete(name);
+  }
   get size(): number {
     return this.all.size;
   }
@@ -61,9 +76,93 @@ export class Names {
   }
 }
 
+/**
+ * What Omega's own file tools did in a run, by the names the files have now: one that was changed and then deleted counts
+ * as deleted only, one that was changed and then moved as both.
+ */
+export class FileWork {
+  readonly changed = new Names();
+  /** A folder ends with "/". */
+  readonly deleted = new Names();
+  /** The new places; the old ones are in {@link from}. */
+  readonly moved = new Names();
+  private readonly from = new Map<string, string>();
+
+  get size(): number {
+    return this.changed.size + this.deleted.size + this.moved.size;
+  }
+  change(file: string): void {
+    const name = plainPath(file);
+    this.deleted.delete(name);
+    this.changed.add(name);
+  }
+  delete(file: string): void {
+    const name = plainPath(file);
+    const before = this.leave(name);
+    this.changed.delete(name);
+    if (name.endsWith("/"))
+      for (const inside of this.changed.all)
+        if (inside.startsWith(name)) this.changed.delete(inside);
+    this.deleted.add(before ?? name);
+  }
+  move(from: string, to: string): void {
+    const [old, now] = [plainPath(from), plainPath(to)];
+    const first = this.leave(old) ?? old;
+    if (this.changed.all.has(old)) {
+      this.changed.delete(old);
+      this.changed.add(now);
+    }
+    this.deleted.delete(now);
+    if (first === now) return; // it is back where it was
+    this.moved.add(now);
+    if (this.moved.all.has(now)) this.from.set(now, first);
+  }
+  private leave(name: string): string | undefined {
+    const before = this.from.get(name);
+    this.from.delete(name);
+    this.moved.delete(name);
+    return before;
+  }
+  /** `refund.ts, total.ts`, `deleted old.ts`, `moved a.ts to archive/a.ts`: one text for each kind. */
+  names(): readonly string[] {
+    const list = (word: string, names: readonly string[]): readonly string[] =>
+      names.length === 0 ? [] : [`${word}${names.join(", ")}`];
+    const short = shortNames([...this.changed.all, ...this.deleted.all]);
+    return [
+      ...list("changed ", short.slice(0, this.changed.size)),
+      ...list("deleted ", short.slice(this.changed.size)),
+      ...list(
+        "moved ",
+        [...this.moved.all].map((to) => movedWords(this.from.get(to) ?? to, to)),
+      ),
+    ];
+  }
+  /** `changed 3 files`, `deleted 2`, `moved 5`; or `3 files changed`, `2 deleted`, `5 moved`. */
+  counts(wordFirst = true): readonly string[] {
+    const folders = [...this.deleted.all].filter((name) => name.endsWith("/")).length;
+    const deleted =
+      folders === 0
+        ? this.deleted.words("file")
+        : folders === this.deleted.size
+          ? this.deleted.words("folder")
+          : `${this.deleted.words("file")} and folders`;
+    const parts: (readonly [string, string])[] = [];
+    if (this.changed.size > 0) parts.push(["changed", this.changed.words("file")]);
+    if (this.deleted.size > 0) parts.push(["deleted", deleted]);
+    if (this.moved.size > 0) parts.push(["moved", this.moved.words("file")]);
+    return fileCounts(parts, wordFirst);
+  }
+}
+
+function plainPath(file: string): string {
+  return file.replace(/^(?:\.\/)+(?=.)/u, "");
+}
+
 export interface DoneStep {
   readonly kind: StepKind;
   readonly about: string;
+  /** Tells this very call from every other one. Undefined when nobody said it: such a call is never taken for the same. */
+  readonly call: string | undefined;
   readonly end: StepEnd;
   readonly elapsedMs: number | undefined;
 }
@@ -71,6 +170,8 @@ export interface DoneStep {
 export interface RunningStep {
   readonly row: StepRow;
   readonly kind: StepKind;
+  /** What only the first event of the call has. */
+  readonly first: Pick<TuiTool, "whole" | "call">;
   /** Omega's look-up about itself: never named on the running rows. */
   readonly own: boolean;
 }
@@ -92,14 +193,18 @@ export interface Run {
   /** At rest since then; that time does not count. */
   restSince: number | undefined;
   restMs: number;
-  /** The limit of steps for one go, when it paused the run. */
+  /** The limit of steps for one go that somebody set, when it paused the run. */
   stepLimit: number | undefined;
+  /** Steps in a row that brought nothing new, when they paused the run. */
+  stepsWithoutNews: number | undefined;
+  /** What the chat had used when the run began. */
+  usedBefore: RunFacts["used"];
   /** `/goal` works in rounds; they are one run. */
   goal: boolean;
   steps: number;
   ownSteps: number;
   readonly read: Names;
-  readonly changed: Names;
+  readonly files: FileWork;
   readonly times: Record<StepKind, number>;
   /** Calls that a rule or the person said no to. */
   notRun: number;
@@ -111,6 +216,15 @@ export interface Run {
   unseen: number;
   /** The sentence that tells the person why the last of them could not run, and what helps. */
   whyNotRun?: string | undefined;
+  /** Agents have made steps, so they are no longer being prepared. */
+  agentsAtWork: boolean;
+  /** Why Omega ended the work by itself; gone when it goes on all the same. */
+  ownStop: string | undefined;
+  /** Files whose newer version was written over, and how many rows say so by name. */
+  readonly replaced: Names;
+  replacedSaid: number;
+  /** Rows that stand below the answer. */
+  readonly after: TuiMessage[];
   /** The first steps by name; from the fourth on they are only counted. */
   readonly named: DoneStep[];
   lastCommand: DoneStep | undefined;
@@ -119,6 +233,9 @@ export interface Run {
   lastWork: DoneStep | undefined;
   lastStep: DoneStep | undefined;
   cut: { readonly about: string; readonly afterMs: number } | undefined;
+  /** Commands and changes that were cut off: how many, and those that did not run again since. */
+  cutOff: number;
+  readonly leftCutOff: Map<string, DoneStep>;
   /** Commands that failed, and how often without a success in between. */
   readonly failedInARow: Map<string, number>;
   said: Sentence | undefined;
@@ -147,21 +264,41 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     restSince: undefined,
     restMs: 0,
     stepLimit: undefined,
+    stepsWithoutNews: undefined,
+    usedBefore: undefined,
     goal: false,
     steps: 0,
     ownSteps: 0,
     read: new Names(),
-    changed: new Names(),
-    times: { read: 0, search: 0, list: 0, open: 0, run: 0, change: 0, use: 0 },
+    files: new FileWork(),
+    times: {
+      read: 0,
+      search: 0,
+      list: 0,
+      open: 0,
+      run: 0,
+      change: 0,
+      delete: 0,
+      move: 0,
+      copy: 0,
+      use: 0,
+    },
     notRun: 0,
     failed: 0,
     unseen: 0,
+    agentsAtWork: false,
+    ownStop: undefined,
+    replaced: new Names(),
+    replacedSaid: 0,
+    after: [],
     named: [],
     lastCommand: undefined,
     lastChange: undefined,
     lastWork: undefined,
     lastStep: undefined,
     cut: undefined,
+    cutOff: 0,
+    leftCutOff: new Map(),
     failedInARow: new Map(),
     said: undefined,
     unprinted: undefined,
@@ -174,6 +311,13 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     timeRowSaidAt: startedAt,
     heldAnswer: undefined,
   };
+}
+
+export interface WrittenCall {
+  readonly id: number;
+  readonly what: string;
+  readonly chars: number;
+  readonly since: number;
 }
 
 /** Everything the running rows are drawn from. The tally changes it, the drawing only reads it. */
@@ -191,6 +335,8 @@ export interface RunState {
   answered: boolean;
   /** The text that is being written now: its beginning and its length. */
   written: { readonly head: string; readonly chars: number; readonly lines: number };
+  /** The call that is being written now: `index.html`, how much of it came, since when. */
+  call: WrittenCall | undefined;
   /** When the last step or text ended: "thinking" is counted from here. */
   quietSince: number;
   /** Rows that went only into the list and that the closing row has to mention. */
@@ -211,18 +357,35 @@ export function changeWords(
   run: Run,
   words: { readonly some: string; readonly none: string },
 ): string | undefined {
-  if (run.changed.size > 0) return words.some;
+  if (run.files.size > 0) return words.some;
   if (run.unseen === 0) return words.none;
   return ranWords(run);
 }
 
+/** `ran 3 commands, 1 cut off`: nobody knows what the one that was cut off has done. */
 export function ranWords(run: Run): string | undefined {
-  return run.times.run === 0 ? undefined : `ran ${plural(run.times.run, "command")}`;
+  return ranParts(run).join(", ") || undefined;
+}
+
+export function ranParts(run: Run): readonly string[] {
+  return [
+    ...(run.times.run === 0 ? [] : [`ran ${plural(run.times.run, "command")}`]),
+    ...(run.cutOff === 0 ? [] : [`${count(run.cutOff)} cut off`]),
+  ];
 }
 
 /** The time of a run without the time it was at rest. */
 export function elapsed(run: Run, now: number): number {
   return (run.restSince ?? now) - run.startedAt - run.restMs;
+}
+
+/** After this time and more steps than that an old sentence no longer says what is being done. */
+const SENTENCE_HOLDS_MS = 60_000;
+const STEPS_OF_A_SENTENCE = 20;
+
+/** Said long ago, and much was done since. */
+export function isPast(run: Run, sentence: Sentence, now: number): boolean {
+  return now - sentence.at >= SENTENCE_HOLDS_MS && run.steps - sentence.steps > STEPS_OF_A_SENTENCE;
 }
 
 export function isLongText(chars: number, lines: number): boolean {

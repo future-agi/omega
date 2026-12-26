@@ -1519,6 +1519,15 @@ async function runTrigger(args: readonly string[], io: FleetCommandIo): Promise<
   return 1;
 }
 
+/** Whether an argument of `schedule create` asks for a schedule that is off in other words than `--disabled`, such as `--paused` or `--enabled=false`. */
+function asksForOff(arg: string, at: number, args: readonly string[]): boolean {
+  const word = /^[-\u2010-\u2015\u2212]+(no-|not-)?(?:(disabled?|paused?|inactive|suspend(?:ed)?|off)|enabled?|active|on)(?:=(.*))?$/iu.exec(arg);
+  if (word === null || arg === "--disabled") return false;
+  const [, not, off, value] = word;
+  const isFalse = (text: string | undefined): boolean => /^(?:false|0|no|off)$/iu.test(text ?? "");
+  return off !== undefined ? not === undefined && !isFalse(value) : not !== undefined || isFalse(value ?? args[at + 1]);
+}
+
 async function runSchedule(args: readonly string[], io: FleetCommandIo): Promise<number> {
   const action = args[0];
   if (action === undefined || action === "help" || action === "--help" || action === "-h") {
@@ -1547,7 +1556,7 @@ async function runSchedule(args: readonly string[], io: FleetCommandIo): Promise
       writeOut(io, "No schedules found.\n");
       return 0;
     }
-    writeOut(io, `${sanitizeBlock(list.map((s) => `${firstString(s, ["id"]) ?? "-"}  ${firstString(s, ["title", "prompt"]) ?? "-"}  enabled=${String(s.enabled ?? true)}`).join("\n"))}\n`);
+    writeOut(io, `${sanitizeBlock(list.map((s) => `${firstString(s, ["id"]) ?? "-"}  ${firstString(s, ["title", "prompt"]) ?? "-"}  enabled=${String(s.enabled ?? s.paused !== true)}`).join("\n"))}\n`);
     return 0;
   }
 
@@ -1560,12 +1569,17 @@ async function runSchedule(args: readonly string[], io: FleetCommandIo): Promise
     }
     const title = flagValue(rest, "--title");
     const agentId = flagValue(rest, "--agent");
+    // Left out like any option that this command does not know, such a word would make a schedule that runs.
+    if (rest.some(asksForOff)) {
+      writeErr(io, "omega fleet schedule create: write --disabled alone for a paused schedule. Nothing was created.\n");
+      return 2;
+    }
     const enabled = !hasFlag(rest, "--disabled");
     const idempotencyKey = flagValue(rest, "--idempotency-key") ?? randomUUID();
     const res = await trySurfaces(order, async (surface) => {
       if (surface === "studio") {
         return httpRequest(ctx, "POST", "/studio/v1/crons", {
-          body: { schedule: cadence, input: prompt, ...(agentId !== undefined ? { entry: agentId } : {}) },
+          body: { schedule: cadence, input: prompt, ...(agentId !== undefined ? { entry: agentId } : {}), ...(enabled ? {} : { paused: true }) },
           idempotencyKey
         });
       }
@@ -1576,12 +1590,14 @@ async function runSchedule(args: readonly string[], io: FleetCommandIo): Promise
     });
     if (!res.ok) return renderHttpError(ctx, res, "create schedule");
     const obj = unwrapObject(res.value, ["schedule", "cron", "data"]);
-    if (ctx.json) {
-      writeOut(io, `${stringifyTerminalSafeJson(obj, 2)}\n`);
-      return 0;
-    }
-    writeOut(io, `${sanitizeBlock(`Created schedule ${firstString(obj, ["id"]) ?? "-"}`)}\n`);
-    return 0;
+    const id = firstString(obj, ["id"]) ?? "-";
+    writeOut(io, ctx.json ? `${stringifyTerminalSafeJson(obj, 2)}\n` : `${sanitizeBlock(`Created schedule ${id}`)}\n`);
+    if (enabled || obj.enabled === false || obj.paused === true) return 0;
+    const runs = obj.enabled === true || obj.paused === false;
+    writeErr(io, sanitizeLine(runs
+      ? `The server left --disabled out: schedule ${id} runs. Delete it with: omega fleet schedule delete ${wordToCopy(id, "ID")}${suggestedUrl(rest, ctx.url)}`
+      : `The server does not say whether schedule ${id} is off. Look with: omega fleet schedule list${suggestedUrl(rest, ctx.url)}`) + "\n");
+    return runs ? 1 : 0;
   }
 
   if (action === "run") {

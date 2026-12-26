@@ -14,9 +14,9 @@ import {
   cells,
   clockTime,
   count,
-  countLines,
   fit,
   lastLines,
+  linesOf,
   longTime,
   plural,
   spread,
@@ -491,8 +491,13 @@ function keyRow(
   source: StepSource,
   width: number,
 ): string {
-  const lines = chosen === undefined ? 0 : countLines(source.output(chosen) ?? "");
-  const opens = lines > 3 ? `Enter opens all ${count(lines)} lines` : "Enter opens";
+  const { all, kept } = linesOf((chosen === undefined ? undefined : source.output(chosen)) ?? "");
+  const opens =
+    all <= 3
+      ? "Enter opens"
+      : kept === all
+        ? `Enter opens all ${count(all)} lines`
+        : `Enter opens ${count(kept)} of ${count(all)} lines`;
   const below = newer > 0 ? `${plural(newer, "new step")} below, G · ` : "";
   return firstThatFits(
     [

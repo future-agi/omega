@@ -6,10 +6,12 @@
  * - Mistral takes no system message behind a tool result or an assistant message, and up to mistral-common 1.11.0 (April
  *   2026) no user message behind a tool result either (`_validate_message_order`, read on 2026-12-25 in 1.5.0, 1.8.0,
  *   1.11.0, 1.13.1 and main);
- * - the chat templates of some open models, Qwen 3.5 among them, take a system message at the beginning only.
+ * - the chat templates of some open models, Qwen 3.5 among them, take a system message at the beginning only, and some,
+ *   Gemma among them, want user and assistant in turn: they refuse two user messages in a row.
  *
  * {@link inStrictOrder} gives a request a form that all of them take: one system message, the first; every later one inside the
  * user turn it stands behind, marked as Omega's; and between a tool result and a user message a short assistant message.
+ * What background work reported stands in a row of its own in front of the person's message: these two go as one.
  * Behind a tool result the list of what earlier steps did is left out: the conversation shows them, and many templates keep a
  * model's own thinking only behind the last user message, so a user turn at every step would take it away.
  *
@@ -18,7 +20,7 @@
  * as the shorter one did, so a prompt cache still holds.
  */
 import { ownField } from "./own-fields.js";
-import type { JsonObject, JsonValue } from "./types.js";
+import type { JsonObject, JsonValue, Message } from "./types.js";
 
 /**
  * Models that take a system message anywhere, whoever serves them: those only their makers serve, and open ones whose chat
@@ -35,13 +37,22 @@ export interface ChatServer {
   readonly model: string;
 }
 
-/** The messages as `server` takes them. `turnHints`: some of them are hints a host keeps where they were shown. */
+/** Whether a chat has put this row in front of the person's message: what background work reported since the last one. */
+export function isReport({ metadata }: Message): boolean {
+  return metadata != null && ownField(metadata, "omegaSyntheticTurn") === "background-results";
+}
+
+/**
+ * The messages as `server` takes them. `turnHints`: some of them are hints a host keeps where they were shown. `reports`:
+ * one of them is what background work reported.
+ */
 export function inOrderOfServer(
   server: ChatServer,
   messages: JsonValue[],
   turnHints: boolean,
+  reports = false,
 ): JsonValue[] {
-  return takesSystemAnywhere(server, turnHints) ? messages : inStrictOrder(messages);
+  return takesSystemAnywhere(server, turnHints) ? messages : inStrictOrder(messages, reports);
 }
 
 function takesSystemAnywhere(server: ChatServer, turnHints: boolean): boolean {
@@ -71,12 +82,17 @@ const READ = "I have read this result.";
 const EARLIER_STEPS = /\[MEMORY CONTEXT — prior turns of this task\][\s\S]*\[END MEMORY CONTEXT\]/u;
 
 /** The same messages in the form every server takes, or the same array when it has it already. */
-export function inStrictOrder(messages: JsonValue[]): JsonValue[] {
-  if (isStrict(messages)) return messages;
+export function inStrictOrder(messages: JsonValue[], reports = false): JsonValue[] {
+  if (isStrict(messages, reports)) return messages;
   const out: JsonObject[] = [];
   let notes: string[] = [];
   const add = (message: JsonObject): void => {
-    if (message.role === "user" && out.at(-1)?.role === "tool")
+    const before = out.at(-1);
+    if (reports && message.role === "user" && before?.role === "user") {
+      out[out.length - 1] = { ...before, content: joined(before.content, message.content) };
+      return;
+    }
+    if (message.role === "user" && before?.role === "tool")
       out.push({ role: "assistant", content: READ });
     out.push(message);
   };
@@ -116,12 +132,13 @@ export function inStrictOrder(messages: JsonValue[]): JsonValue[] {
 }
 
 /** Whether nothing has to change: one system message at the most, at the front, and no user message behind a tool result. */
-function isStrict(messages: readonly JsonValue[]): boolean {
+function isStrict(messages: readonly JsonValue[], reports: boolean): boolean {
   return messages.every((value, index) => {
     const { role } = value as JsonObject;
     if (role === "system") return index === 0;
     if (role === "developer") return false;
-    return role !== "user" || (messages[index - 1] as JsonObject | undefined)?.role !== "tool";
+    const before = (messages[index - 1] as JsonObject | undefined)?.role;
+    return role !== "user" || (before !== "tool" && !(reports && before === "user"));
   });
 }
 
@@ -161,6 +178,19 @@ function withText(
     ...message,
     content: (where === "before" ? [...texts, ...own] : [...own, ...texts]).join("\n\n"),
   };
+}
+
+/** Two contents as one, the first as it was. */
+function joined(first: JsonValue | undefined, second: JsonValue | undefined): JsonValue {
+  if (!Array.isArray(first) && !Array.isArray(second))
+    return [textOf(first), textOf(second)].filter((text) => text !== "").join("\n\n");
+  const parts = (content: JsonValue | undefined): JsonValue[] =>
+    Array.isArray(content)
+      ? content
+      : textOf(content) === ""
+        ? []
+        : [{ type: "text", text: textOf(content) }];
+  return [...parts(first), ...parts(second)];
 }
 
 function textOf(content: JsonValue | undefined): string {

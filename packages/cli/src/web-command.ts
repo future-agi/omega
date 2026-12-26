@@ -344,7 +344,7 @@ function hostHeaderHostname(host: string): string | undefined {
 /**
  * Why a request to the local web GUI must be refused (HTTP 403), or undefined to serve it. Pure.
  *
- * The GUI runs agent turns with file, shell and web tools and has no authentication, so a page on
+ * The GUI runs agent turns with file, shell and web tools for whoever holds the login, so a page on
  * another site must not be able to drive it. Two checks close the two browser routes:
  *   - DNS rebinding: on a loopback bind, the Host header must name a loopback host (127.0.0.1, localhost,
  *     [::1] or the bind address). A rebinding page's Host is the attacker's own domain. The port is not
@@ -447,7 +447,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const makeOrgans = () => buildLocalSurfaceOrgans({
     provider,
     model,
-    env: options.env ?? process.env, onRefused: pageShowsRefused
+    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck
   }); const organs = makeOrgans(); const turnMemory = createWebTurnMemory(() => makeOrgans().embodiment);
   const app = createOmega({
     ...organs, ...turnMemory.organ,
@@ -474,7 +474,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     })),
     approvalRiskThreshold: "high"
   });
-  turnMemory.follow(app.runtime); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
+  turnMemory.follow(app.runtime); endWithAnAnswer(app.runtime); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
   // Declare the agent's tool inventory explicitly as exactly what the runtime registry holds. An
   // undeclared (`undefined`) inventory means "the whole registry" at run time
   // (`ToolRegistry.list(undefined)`), which is the same set in the same order — but it would make
@@ -1652,10 +1652,11 @@ ${WEB_PAGE_CONVERSATION.script}
 </html>`;
 }
 
-/** What a failed turn says: masked, and short enough to show. */
+/** What a failed turn says, in the words of the terminal where it knows the cause: masked, and short enough to show. */
 function webFailureText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return cutForDisplay(maskCaughtErrorText(error, text), 300);
+  const known = knownChatTurnCause({ message: text, asked: undefined, untrustedCertificate: false })?.what;
+  return cutForDisplay(maskCaughtErrorText(error, known ?? providerFailureWords({ error: text }) ?? text), 300);
 }
 
 /**
@@ -1676,7 +1677,7 @@ async function webPageTurn(
     request.onRefused({ answer: text.settle(answer), note: refusedAnswerLine(flaw) });
     text.beginAgain();
   };
-  const output = await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onRefused }, () => app.runtime.run(
+  const output = await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onChecking: request.onChecking, onRefused }, () => app.runtime.run(
     agent.spec,
     {
       input: buildTurnInput(request.message, request.image),
@@ -1709,7 +1710,7 @@ async function webPageTurn(
   ].join(" · ");
   return {
     answer,
-    notes: [formatVerificationCaveat(output), chatCompletionFileCheck(output, workspaceRoot)?.notice].filter((line) => line !== undefined),
+    notes: [stoppedInACircle(output.id) ? STOPPED_IN_A_CIRCLE : undefined, formatVerificationCaveat(output), chatCompletionFileCheck(output, workspaceRoot)?.notice].filter((line) => line !== undefined),
     ...(meta.length > 0 ? { meta } : {})
   };
 }
@@ -1717,8 +1718,8 @@ async function webPageTurn(
 // The page's own parts. Here, not at the top or the end, so that the lines around the page keep the numbers the docs cite.
 import { createWebConversations, type WebTurnRequest, type WebTurnResult } from "./web-conversations.js";
 import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
-import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js";
-import { createWebPageText, inPageTurn, listenForRefused, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { createWebViews, type WebView } from "./web-views.js";
+import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
+import { createWebPageText, inPageTurn, listenForRefused, pageSaysCheck, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { endWithAnAnswer, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./chat/last-answer.js"; import { createWebViews, type WebView } from "./web-views.js";
 
 export interface WebChatServerHandle {
   /** A new address to open, with a new one-time token. It replaces the last one, and opening it ends the login before it. */
@@ -1795,10 +1796,12 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "",
         "OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given.",
         "",
-        "The GUI has no authentication. Requests whose Host is not 127.0.0.1, localhost or [::1], or",
+        "The printed address signs you in; it works once, for 10 minutes. Press Enter for a new one.",
+        "Without a terminal, --token-file <file> gets its token instead (mode 0600).",
+        "Requests whose Host is not 127.0.0.1, localhost or [::1], or",
         "whose Origin is not this server's own page, are refused with 403 (blocks other websites and",
         "DNS rebinding). --host 0.0.0.0 (or any non-loopback address) is refused unless --allow-remote",
-        "is given; then only the Origin check applies. Use --tls-cert and --tls-key for direct HTTPS.",
+        "is given; then the Host is not checked. Use --tls-cert and --tls-key for direct HTTPS.",
         ""
       ].join("\n")
     );
@@ -1865,18 +1868,18 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   const hostIndex = args.indexOf("--host");
   const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;
   if (host !== undefined && !isLoopbackBindHost(host) && !args.includes("--allow-remote")) {
-    // The GUI runs agent turns with file, shell and web tools and authenticates no one, so binding it
-    // beyond this machine takes an explicit opt-in. Authentication itself is not part of open-source Omega.
+    // The GUI runs agent turns with file, shell and web tools for whoever holds the login, so binding it
+    // beyond this machine takes an explicit opt-in.
     process.stderr.write(
-      `\n  --host ${maskEchoedSpan(host)} is not a loopback address: it would expose the unauthenticated web GUI to the network. ` +
-        "Put your own authentication in front of it and pass --allow-remote, or bind 127.0.0.1.\n"
+      `\n  --host ${maskEchoedSpan(host)} is not a loopback address: it would open omega web to the network. ` +
+        "To do so, pass --allow-remote with --tls-cert and --tls-key, or with a TLS-terminating proxy in front of it. Else bind 127.0.0.1.\n"
     );
     return 1;
   }
   const hasTlsFlags = args.includes("--tls-cert") || args.includes("--tls-key");
   if (host !== undefined && !isLoopbackBindHost(host) && !hasTlsFlags) {
     process.stderr.write(
-      "warning: --allow-remote exposes the unauthenticated web GUI (authenticates no one) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control.\n"
+      "warning: --allow-remote opens omega web to the network over plain HTTP, with no TLS: whoever can read the traffic can take over the login. Use --tls-cert and --tls-key, or put a TLS-terminating proxy in front of it.\n"
     );
   }
   const wsIndex = args.indexOf("--workspace");

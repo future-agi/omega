@@ -16,7 +16,7 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
-import { quotedToCopy, wordToCopy } from "../copy-line.js";
+import { goOnCommand, onNextLine } from "./go-on-command.js";
 
 const HANDOFF_PROTOCOL = "omega-chat-handoff/v0";
 const HANDOFF_ALIASES = ["/handover"] as const;
@@ -122,7 +122,7 @@ export interface ChatHandoffReceipt {
     readonly id: string;
     readonly project: string;
     readonly workspace: string;
-    readonly resumeCommand: string;
+    readonly resumeCommand: string; /** What cannot stand in that command. */ readonly resumeNote?: string;
   };
   readonly runtime: {
     readonly model: string;
@@ -415,6 +415,7 @@ function buildWorkflowAwareHandoffReceipt(input: HandoffSlashCommandInput): Chat
 
 export function buildHandoffReceipt(input: BuildHandoffReceiptInput): ChatHandoffReceipt {
   const backgroundCounts = countBackground(input.context.backgroundTasks);
+  const goOn = goOnCommand({ workspace: input.workspaceRoot, session: input.sessionId });
   return {
     protocol: HANDOFF_PROTOCOL,
     generatedAt: new Date().toISOString(),
@@ -422,7 +423,7 @@ export function buildHandoffReceipt(input: BuildHandoffReceiptInput): ChatHandof
       id: input.sessionId,
       project: input.projectId,
       workspace: input.workspaceRoot,
-      resumeCommand: `omega chat --workspace ${quotedToCopy(input.workspaceRoot) ?? "FOLDER"} --session ${wordToCopy(input.sessionId, "ID")}`
+      resumeCommand: goOn.command, ...(goOn.note !== "" ? { resumeNote: goOn.note } : {})
     },
     runtime: {
       model: input.model,
@@ -984,7 +985,7 @@ export function formatHandoffReceipt(receipt: ChatHandoffReceipt, json: boolean)
     ...(receipt.workflow !== undefined ? [`    workflow        : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
     `    session/project : ${receipt.session.id} / ${receipt.session.project}`,
     `    workspace       : ${receipt.session.workspace}`,
-    `    resume          : ${receipt.session.resumeCommand}`,
+    `    resume          : ${receipt.session.resumeCommand}${onNextLine(receipt.session.resumeNote, "                      ")}`,
     `    model/provider  : ${receipt.runtime.model} / ${receipt.runtime.provider}`,
     `    turns/history   : ${receipt.runtime.turns} turn(s), ${receipt.runtime.historyMessages} message(s)`,
     `    cost            : ${cost}`,

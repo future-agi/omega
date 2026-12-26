@@ -1,5 +1,6 @@
 // Ship to production, step 5: serve the desk over HTTP with a health check, the spend cap and the
 // trace exporter, and flush the traces when the process is asked to stop.
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
@@ -20,6 +21,9 @@ async function readMessage(req: IncomingMessage) {
     return undefined;
   }
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createDeskServer(env = process.env) {
   const exporter = createTraceExporter(env);

@@ -395,7 +395,7 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[],
     (subcommand === "restore" && !isGitRestoreStagedOnly(args, exact)) ||
     (subcommand === "switch" && force) ||
     (subcommand === "reset" && hasGitLongFlagPrefix(args, "--hard", "--ha")) ||
-    (subcommand === "clean" && force) ||
+    (subcommand === "clean" && (gitCleanDeletes(args) || (force && args.some((_, at) => exact?.[at] !== true)))) ||
     (subcommand === "branch" && (hasGitShortFlag(args, "D") || (hasGitShortFlag(args, "d") && force) ||
       (hasGitLongFlagPrefix(args, "--delete", "--de") && force))) ||
     (subcommand === "stash" && (operation === "drop" || operation === "clear")) ||
@@ -1836,3 +1836,6 @@ function scanWrapperOnce(wrapper: WrapperSpec, words: readonly string[], start: 
   byStart.set(start, scan);
   return scan;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { gitCleanDeletes } from "./shell-line-git-writes.js";

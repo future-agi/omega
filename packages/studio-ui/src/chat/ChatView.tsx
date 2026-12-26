@@ -304,7 +304,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
               ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can approve or reject its guarded calls. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
               : <p className="chat-note" data-testid="chat-waiting">Waiting for your decision on guarded calls. Approve or reject them to go on: Reject denies them and the agent carries on without them. <button type="button" className="link-button" onClick={onGraph}>Review request</button></p>)
           : runnable
-            ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} reading={threadId !== undefined && chat.view === undefined}
+            ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} entryId={entryId} reading={threadId !== undefined && chat.view === undefined}
               above={<FreshNote graphRuns={inGraph.graphRuns.length} messages={messages.length} elsewhere={inGraph.graphRuns.filter((run) => run.startedBy !== undefined && !(run.startedBy.kind === "person" && run.startedBy.via === "graph")).length} />} blocked={runBlocked(presets)} />
             : <p className="problem chat-note" role="alert" data-testid="chat-unavailable">
               {appendOnly ? "This Omega Agents entry could not load. Check the project's entry and handle factory."

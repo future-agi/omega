@@ -14,6 +14,8 @@ import { TUI_STRICT_TASK_TOOL_CAP_WITNESS_ENV } from "./live-controller.js";
 import { tuiTurnQueueOf } from "./turn-queue.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers } from "./types.js";
+import { callWord } from "./call-word.js";
+import { createRunTally } from "./run-status.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
@@ -1237,6 +1239,57 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     controller.submit("use a tool");
     await vi.waitFor(() => expect(fired).toContain("ran after the tool"), { timeout: 8_000 });
   }, 30000);
+
+  it.each([
+    ["shell", { command: `echo ${"a".repeat(80)}  &&  echo two` }],
+    ["terminal_exec", { command: "true", args: ["b".repeat(80), "c"] }],
+  ])(
+    "%s: the event that it runs has the whole command, so the screen knows it again",
+    async (name, args) => {
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: {
+          provider: new SingleToolCallProvider(name, args),
+          memory: new InMemoryMemoryStore(),
+          workspace: ws,
+        },
+        args: ["--model", "fixture"],
+        workspaceRoot: ws,
+      });
+      c.handlers.onApproval = (req) => {
+        controller.resolveApproval(req.id, "once");
+      };
+      await controller.start(c.handlers);
+      controller.submit("run it");
+      await vi.waitFor(() => expect(c.tools.some((tool) => tool.state === "ok")).toBe(true), {
+        timeout: 20_000,
+      });
+      const [running, done] = ["running", "ok"].map(
+        (state) => c.tools.find((tool) => tool.state === state)!,
+      );
+      const line = ["command", "args"]
+        .flatMap((key) => (args as Record<string, string | string[]>)[key] ?? [])
+        .join(" ");
+      expect(running!.detail).toHaveLength(60);
+      expect(running!.whole).toBe(line);
+      expect(running!.call).toBe(callWord(name, args));
+
+      // Cut off once, then these very events: nothing is left open.
+      const tally = createRunTally();
+      tally.fitTo({ columns: 110, rows: 40, calm: false, key: true });
+      tally.asked("run it");
+      tally.status({ busy: true, statusLabel: "thinking" });
+      tally.step({ ...running!, id: "cut" });
+      const cut = "Tool was interrupted before it produced a result.";
+      tally.step({ id: "cut", name, state: "failed", detail: running!.detail!, output: cut });
+      tally.step(running!);
+      tally.step(done!);
+      const closing = tally.message({ id: "a-final-1", role: "assistant", text: "Done." })[0]!.text;
+      tally.dispose();
+      expect(closing).toMatch(/^✓ 2 steps in \d+s · ran 1 command, 1 cut off/u);
+    },
+    30000,
+  );
 
   it("does not let a scheduled turn fire another schedule from its own tool event", async () => {
     const fired: string[] = [];

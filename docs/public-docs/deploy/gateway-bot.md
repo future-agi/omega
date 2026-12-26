@@ -170,7 +170,7 @@ Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brai
 
 <details><summary>Source</summary>
 
-The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:153-168`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:209-245`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:75`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:90-92`. Repeats: `packages/gateway/src/runner.ts:24`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:153-168`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:209-245`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:78`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:94-96`. Repeats: `packages/gateway/src/runner.ts:24`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 

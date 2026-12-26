@@ -71,7 +71,7 @@ process.on("message", (message) => {
     const answer = () => {
       const values = message.d?.values ?? {};
       for (const [name, value] of Object.entries(values)) { if (value === null) delete process.env[name]; else process.env[name] = value; }
-      event("env", { names: Object.keys(values).sort() });
+      event("env", { names: Object.keys(values).sort(), ...(message.d?.forgotten === undefined ? {} : { forgotten: message.d.forgotten }) });
       reply(null);
     };
     if (holdEnv !== undefined && existsSync(holdEnv)) {

@@ -94,7 +94,7 @@ Nothing moves a delivery to `expired`: a delivery past its `expiresAt` keeps its
 
 <details><summary>Source</summary>
 
-The store interface and both stores (`packages/core/src/agent-mailbox.ts:291-763`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:1009-1017`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:982-1007`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:103-151`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1328-1333`).
+The store interface and both stores (`packages/core/src/agent-mailbox.ts:291-763`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:1009-1017`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:982-1007`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:104-152`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1328-1333`).
 
 </details>
 
@@ -265,7 +265,7 @@ The lock is a directory next to the file, named after it with `.lock` added. A p
 
 <details><summary>Source</summary>
 
-Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:629-703`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:1019-1036`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:111-151`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
+Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:629-703`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:1019-1036`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:112-152`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
 
 </details>
 
@@ -421,7 +421,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:765-800`), saving and the identity check (`packages/core/src/agent-mailbox.ts:321-330`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:440-443`), the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`) and trimming (`packages/core/src/agent-mailbox.ts:1422-1440`).
+`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:765-800`), saving and the identity check (`packages/core/src/agent-mailbox.ts:321-330`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:440-443`), the guard (`packages/core/src/agent-mailbox-guards.ts:57-80`) and trimming (`packages/core/src/agent-mailbox.ts:1422-1440`).
 
 </details>
 
@@ -782,7 +782,7 @@ Closing touches no delivery: queued work stays claimable, and a claim can still 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:243-248`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`).
+`packages/core/src/agent-mailbox.ts:243-248`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:57-80`).
 
 </details>
 
@@ -1400,7 +1400,7 @@ An unknown delivery id throws `Agent mailbox delivery not found: <id>`. The stor
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:144-152`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:111-151`).
+`packages/core/src/agent-mailbox.ts:144-152`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:112-152`).
 
 </details>
 
@@ -1483,7 +1483,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:81-183`, and the values the stores set (`packages/core/src/agent-mailbox.ts:401-405`, `:675-679`).
+`packages/core/src/agent-mailbox-guards.ts:82-184`, and the values the stores set (`packages/core/src/agent-mailbox.ts:401-405`, `:675-679`).
 
 </details>
 

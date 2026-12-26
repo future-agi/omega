@@ -381,7 +381,9 @@ readinessProbe: { httpGet: { path: "/ok?check_db=1", port: 8080 } }
   exists and starts nothing.
 - `/threads/{id}/runs/wait` and join answer a failed run (or one cancelled by a restart) with
   `{"__error__": {"error": "RunError", "message": "The run failed."}}`. A failed run's stream ends
-  with `event: error`, and closes. The texts are fixed.
+  with `event: error`, and closes. The texts are fixed. One failure has LangGraph's own name: a run of a
+  Python LangGraph graph without an input that has nothing to go on from is
+  `{"error": "EmptyInputError", "message": "Received no input for __start__"}`.
 - Project HTTP middleware (`http.middleware`) wraps LangGraph routes as it wraps the
   Studio operations they reach.
 - `messages-tuple` reads Studio's `messages-tuple` mode through one table row. Each piece
@@ -522,6 +524,25 @@ interrupts wait.
   capability `commandInput: "send-pairs-v1"`. Refused with 422: `graph`
   (`Command.PARENT`), which Studio has no carrier for.
 
+## A run start without an input (`input=None`)
+
+For a Python LangGraph graph a run start whose `input` is absent or null goes on from where
+the thread stands, as with LangGraph's `None`:
+
+- At a breakpoint a new run goes on, with the settings and stops of its own request. The run
+  that stopped there ends: Studio records it as `cancelled`, superseded by the new run, and it
+  keeps the word `interrupted` here (LangGraph says `success`).
+- At a question (`interrupt()`) nothing runs and nothing counts as an answer. The answer is the
+  waiting run with its question: `/runs/wait` and a join say it as `__interrupt__`, `/runs`
+  answers that run, and `/runs/stream` says the graph's values and then the question. As nothing
+  runs, the start's `metadata`, `config` and stops are not used.
+  LangGraph would start a new run id that asks the same question. The waiting run takes the real
+  answer afterwards. A start that also names a checkpoint, a `webhook` or `after_seconds`, and
+  `run.start` of the v3 commands, start a run of their own that asks again. Studio's own
+  `resumeRun` refuses a resume without an answer with 409 instead.
+- With nothing waiting, the thread's values are the answer. On a thread without a state, and
+  without a thread, the run fails with `EmptyInputError`.
+
 ## Stateless runs
 
 `POST /runs*` bodies take the same fields as a thread run plus `on_completion`.
@@ -539,8 +560,9 @@ before any run starts.
 
 `POST /runs/wait` (and `POST /threads/{id}/runs/wait` and a run's `join`) answer a succeeded Python LangGraph
 run with the graph's own final values, exactly what LangGraph returns for the same graph, and `values` in the
-`/runs/stream` answer ends with the same values. No checkpoint id or Omega bookkeeping appears in them. Every other
-entry kind, and a run that did not succeed, keeps Studio's node-output answer or LangGraph's fixed `__error__`.
+`/runs/stream` answer ends with the same values. No checkpoint id or Omega bookkeeping appears in them. A run that waits,
+or that stopped on the way and is over, answers the thread's values as they are now. Every other entry kind keeps
+Studio's node-output answer, and a failed run LangGraph's fixed `__error__`.
 
 ## Thread writes
 

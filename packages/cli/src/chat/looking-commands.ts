@@ -298,25 +298,123 @@ const SAY_THEIR_VERSION = /^(?:node|npm|bun|python3?|pip3?|git|java|ruby|php|den
 /** Words the shell answers itself, wherever a program of that name lies. */
 const OF_THE_SHELL = new Set(["echo", "printf", "pwd", "true", "cd"]);
 
-/** What git shows, and the short options it may be asked with. */
-const GIT_LOOKS: ReadonlyMap<string, RegExp> = new Map([
-  ["status", /^(?:-s|-b|-sb|--short|--branch|--porcelain(?:=\w+)?)$/u],
+/** What git shows, and how it may be asked. */
+interface GitLook {
+  readonly options: RegExp;
+  /** Options whose value may be the next word. */
+  readonly takesValue?: RegExp;
+  /** What its plain words are: commits and files, or text that opens neither. Absent: it takes none. */
+  readonly words?: "places" | "text";
+  /** Words are allowed beside one of these options only: without one, `git tag NAME` makes a tag. */
+  readonly listsWith?: RegExp;
+  /** The option that says what it looks for. Without it the first plain word does. */
+  readonly seeks?: string;
+}
+const gitLook = (
+  options: string,
+  words?: GitLook["words"],
+  more: Omit<GitLook, "options" | "words"> = {},
+): GitLook => ({
+  options: new RegExp(`^(?:${options})$`, "u"),
+  ...(words === undefined ? {} : { words }),
+  ...more,
+});
+const COLOUR = "--no-color|--color=never";
+const STATS = "--(?:stat|name-only|name-status|numstat|shortstat|summary)";
+const SHAPE = "--oneline|--(?:format|pretty|date)=.*";
+const CHOSEN = "since|until|after|before|author|committer|grep|max-count|skip";
+const COMMITS = `-\\d+|-n\\d*|--(?:all|merges|no-merges|first-parent|reverse)|--(?:${CHOSEN})(?:=.*)?`;
+const COUNTED = new RegExp(`^(?:-[nSG]|--(?:${CHOSEN}))$`, "u");
+/** What a format of `branch`, `tag` and `for-each-ref` may ask about a name. Not `raw`: a tag can stand at a file. */
+const ABOUT =
+  "\\*?(?:refname|objectname|objecttype|HEAD|upstream|push|symref|subject|contents:subject|worktreepath|ahead-behind|align|end|if|then|else|color|(?:author|committer|tagger|creator)(?:name|email|date)?)";
+const SORTED = `--sort=[\\w:*,-]+|--format=(?:[^%]|%(?!\\()|%\\(${ABOUT}(?::[^)]*)?\\))*`;
+/** Options with which `branch` and `tag` show some of their names, and never make one. */
+const FILTERS = "--(?:no-)?(?:merged|contains)(?:=.*)?|--points-at(?:=.*)?";
+const FILTER = /^--(?:(?:no-)?(?:merged|contains)|points-at)$/u;
+const GIT_LOOKS: ReadonlyMap<string, GitLook> = new Map([
+  [
+    "status",
+    gitLook(
+      "-s|-b|-sb|--short|--branch|--long|--porcelain(?:=\\w+)?|-u(?:no|normal|all)?|--untracked-files(?:=\\w+)?|--ignored(?:=\\w+)?",
+      "places",
+    ),
+  ],
   [
     "diff",
-    /^(?:--(?:stat|name-only|name-status|cached|staged|check|numstat|shortstat|word-diff|no-color)|-[wbU]\d*)$/u,
+    gitLook(
+      `${STATS}|${COLOUR}|--(?:cached|staged|check|word-diff|quiet|exit-code|merge-base|no-renames|no-ext-diff|ignore-all-space|ignore-space-change|ignore-blank-lines)|--diff-filter=\\w+|-[wbM]|-U\\d*`,
+      "places",
+    ),
   ],
   [
     "log",
-    /^(?:-\d+|-n|-p|--(?:oneline|graph|all|stat|name-only|decorate|no-merges|follow|(?:author|since|until|grep|format|pretty|max-count)=.*))$/u,
+    gitLook(
+      `${COMMITS}|${STATS}|${COLOUR}|${SHAPE}|-[psiSG]|--(?:graph|follow|abbrev-commit|no-patch|date-order|topo-order|no-decorate|decorate(?:=\\w+)?)|--(?:branches|tags|remotes)(?:=.*)?`,
+      "places",
+      { takesValue: COUNTED },
+    ),
   ],
-  ["show", /^(?:--(?:stat|name-only|oneline|no-patch|format=.*|pretty=.*)|-s)$/u],
-  ["branch", /^(?:-a|-r|-v|-vv|--list|--show-current)$/u],
-  ["blame", /^-[we]$/u],
-  ["ls-files", /^-[omst]$/u],
-  ["rev-parse", /^--(?:short|abbrev-ref|show-toplevel|verify)$/u],
-  ["describe", /^--(?:tags|always)$/u],
-  ["remote", /^-v$/u],
+  ["show", gitLook(`${STATS}|${COLOUR}|${SHAPE}|-s|--no-patch|--abbrev-commit`, "places")],
+  // Not `-l`: an older git makes a branch then.
+  [
+    "branch",
+    gitLook(
+      `-a|-r|-v|-vv|--(?:all|remotes|list|show-current)|${COLOUR}|${SORTED}|${FILTERS}`,
+      "text",
+      { takesValue: FILTER, listsWith: new RegExp(`^(?:--list|${FILTERS})$`, "u") },
+    ),
+  ],
+  [
+    "tag",
+    gitLook(`-l|--list|-n\\d*|${COLOUR}|${SORTED}|${FILTERS}`, "text", {
+      takesValue: FILTER,
+      listsWith: new RegExp(`^(?:-l|--list|${FILTERS})$`, "u"),
+    }),
+  ],
+  ["blame", gitLook("-[wes]|-L|-L\\d+,\\+?\\d+|--date=.*", "places", { takesValue: /^-L$/u })],
+  [
+    "ls-files",
+    gitLook(
+      "-[cdiomstu]|--(?:cached|deleted|ignored|modified|others|stage|unmerged|exclude-standard|full-name|error-unmatch)",
+      "places",
+    ),
+  ],
+  [
+    "rev-parse",
+    gitLook(
+      "--(?:short(?:=\\d+)?|abbrev-ref|show-toplevel|show-prefix|verify|quiet|symbolic-full-name|git-dir|is-inside-work-tree)",
+      "places",
+    ),
+  ],
+  ["rev-list", gitLook(`${COMMITS}|--count|--left-right`, "places", { takesValue: COUNTED })],
+  ["merge-base", gitLook("--(?:all|is-ancestor|fork-point)", "places")],
+  // Not `--dirty`: git looks into the repositories inside the project then.
+  ["describe", gitLook("--(?:tags|always|all|long|exact-match|abbrev=\\d+|match=.*)", "places")],
+  ["shortlog", gitLook(`${COMMITS}|-[sne]+`, "places", { takesValue: COUNTED })],
+  ["for-each-ref", gitLook(`--count=\\d+|${SORTED}|${FILTERS}`, "text", { takesValue: FILTER })],
+  [
+    "grep",
+    gitLook(
+      "-[nilcwEFPhHI]+|-[nilcwEFPhHI]*e|-[ABC]\\d*|--(?:line-number|ignore-case|files-with-matches|count|word-regexp|untracked|cached)",
+      "places",
+      { takesValue: /^-(?:[ABC]|[nilcwEFPhHI]*e)$/u, seeks: "e" },
+    ),
+  ],
+  ["check-ignore", gitLook("-[vqn]+|--(?:verbose|quiet|no-index)", "text")],
+  ["remote", gitLook("-v|--verbose")],
+  [
+    "stash list",
+    gitLook(`${COMMITS}|${COLOUR}|${SHAPE}|--stat`, undefined, { takesValue: COUNTED }),
+  ],
+  ["stash show", gitLook(STATS, "text")],
+  ["worktree list", gitLook("-v|--porcelain")],
+  ["remote get-url", gitLook("--push|--all", "text")],
+  ["reflog show", gitLook(`${COMMITS}|${COLOUR}|${SHAPE}`, "text", { takesValue: COUNTED })],
 ]);
+/** Settings that hold no secret. One word behind `git config` reads a setting, two would write it. */
+const SHOWN_SETTINGS =
+  /^(?:user\.(?:name|email)|init\.defaultbranch|core\.(?:autocrlf|editor|eol|filemode|ignorecase)|branch\.[\w./-]+\.(?:remote|merge)|remote\.[\w.-]+\.url|pull\.(?:rebase|ff)|push\.default|commit\.gpgsign)$/iu;
 /**
  * Keys of a project's own git settings that start nothing. Any other key (a program for differences, a filter, another
  * settings file, submodules) and the line asks. Hooks, the file monitor and the pager may be set: Omega switches them
@@ -608,47 +706,88 @@ function lookOfGit(
   folder: OpenFolder,
   program: PlainWord,
   rest: readonly PlainWord[],
-  dir: string,
+  from: string,
 ): LookResult {
-  const [verb, ...more] = rest;
-  const what = verb?.text ?? "";
-  const onlyLists =
-    (what === "stash" || what === "worktree") && more.length === 1 && more[0]!.text === "list";
-  const options = GIT_LOOKS.get(what);
-  if (!onlyLists && options === undefined) return not(`git ${what} does more than look`);
+  // `git --no-pager` and `git -C FOLDER` stand in front of what it does.
+  let dir = from;
+  let at = 0;
+  for (; ["--no-pager", "-C"].includes(rest[at]?.text ?? ""); at += 1) {
+    if (rest[at]!.text !== "-C") continue;
+    at += 1;
+    const to = rest[at];
+    if (to === undefined || to.pattern) return not("git has an option without its value");
+    const found = objectionToPath(folder, dir, to);
+    if (found !== undefined) return not(found);
+    dir = realPlace(path.resolve(dir, to.text))!;
+    if (!isFolder(dir)) return not(`${to.text} is no folder`);
+  }
+  const [verb, ...all] = rest.slice(at);
+  const [second] = all;
+  const isShort = verb?.text === "reflog" && (second === undefined || second.text.startsWith("-"));
+  const two = `${verb?.text} ${isShort ? "show" : second?.text}`;
+  const what = GIT_LOOKS.has(two) ? two : (verb?.text ?? "");
+  const more = what === two && !isShort ? all.slice(1) : all;
+  const look = GIT_LOOKS.get(what);
+  if (look === undefined && what !== "config") return not(`git ${what} does more than look`);
   const top = repositoryOf(folder.root, dir);
   if (top === undefined || !gitStartsNothing(top))
     return not("the git settings of this project can start a program");
-  if (what === "remote" && namesPassword(top)) return not(NAMES_SECRETS);
+  if ((what.startsWith("remote") || what === "config") && namesPassword(top))
+    return not(NAMES_SECRETS);
   const names: PlainWord[] = [];
-  if (!onlyLists) {
-    for (let i = 0; i < more.length; i += 1) {
-      const word = more[i]!;
-      if (word.text === "--") continue;
-      if (word.text.startsWith("-")) {
-        if (!regExpTest(options!, word.text)) return not(`git ${what} has the option ${word.text}`);
-        if (word.text === "-n") i += 1;
-        continue;
-      }
-      if (["branch", "remote", "status"].includes(what))
-        return not(`git ${what} has the word ${word.text}`);
-      names.push(word);
-      // `HEAD:notes.txt` and `:0:notes.txt` are the file `notes.txt` of a commit and of the next one.
-      const file = { ...word, text: regExpReplace(word.text, /^[^:]*:(?:\d:)?/u, "") };
-      const found = file.text === "" ? undefined : objectionToPath(folder, dir, file);
-      if (found !== undefined) return not(found);
+  let lists = look?.listsWith === undefined;
+  let seeks = look?.seeks;
+  let isOption = true;
+  for (let i = 0; look !== undefined && i < more.length; i += 1) {
+    const word = more[i]!;
+    if (word.text === "--") {
+      isOption = false;
+      continue;
     }
+    if (isOption && word.text.startsWith("-")) {
+      if (!regExpTest(look.options, word.text))
+        return not(`git ${what} has the option ${word.text}`);
+      lists ||= regExpTest(look.listsWith!, word.text);
+      const takesNext = look.takesValue !== undefined && regExpTest(look.takesValue, word.text);
+      if (takesNext && more[i + 1]?.text.startsWith("-") === false) i += 1;
+      if (seeks !== undefined && word.text.endsWith(seeks)) seeks = undefined;
+      continue;
+    }
+    if (seeks !== undefined) {
+      seeks = undefined;
+      continue;
+    }
+    if (look.words === undefined) return not(`git ${what} has the word ${word.text}`);
+    names.push(word);
+    if (look.words === "text") continue;
+    // `HEAD:notes.txt` and `:0:notes.txt` are the file `notes.txt` of a commit and of the next one.
+    const file = { ...word, text: regExpReplace(word.text, /^[^:]*:(?:\d:)?/u, "") };
+    const found = file.text === "" ? undefined : objectionToPath(folder, dir, file);
+    if (found !== undefined) return not(found);
+  }
+  if (names.length > 0 && !lists) return not(`git ${what} does more than look`);
+  if (what === "config") {
+    const keys = more.filter(({ text }) => !["--get", "--global", "--local"].includes(text));
+    if (keys.length !== 1 || !regExpTest(SHOWN_SETTINGS, keys[0]!.text))
+      return not("git config does more than look");
   }
   const lines = linesOfGit(what, more, names, dir, rest.at(-1)?.end ?? program.end);
   if (typeof lines === "string") return not(lines);
   const changes: LineChange[] = [{ start: program.end, end: program.end, text: LOOKING_GIT }];
   if (verb !== undefined && (what === "status" || what === "diff"))
     changes.push({ start: verb.end, end: verb.end, text: NOT_INTO_REPOSITORIES });
+  if (verb !== undefined && what === "grep")
+    changes.push({ start: verb.end, end: verb.end, text: " --no-recurse-submodules" });
+  // A setting of the person can make it show the lines of the files.
+  if (second !== undefined && what === "stash show")
+    changes.push({ start: second.end, end: second.end, text: " --stat" });
   return { looks: true, changes: [...changes, ...lines] };
 }
 
 /** Options with which git prints no line of a file. */
-const NO_LINES = /^(?:--(?:stat|name-only|name-status|numstat|shortstat|no-patch)|-s)$/u;
+const NO_LINES = /^(?:--(?:stat|name-only|name-status|numstat|shortstat|summary|no-patch)|-s)$/u;
+/** Options that bring them back, also beside one of those. */
+const LINES = /^(?:-p|-U\d*|--(?:word-diff|check))$/u;
 
 /**
  * What Omega puts into a git command that prints lines of files, so that it leaves out the files that hold secrets; or why
@@ -662,11 +801,12 @@ function linesOfGit(
   end: number,
 ): readonly LineChange[] | string {
   const prints =
-    what === "log"
-      ? words.some(({ text }) => text === "-p")
-      : (what === "diff" || what === "show") &&
-        !words.some(({ text }) => regExpTest(NO_LINES, text));
-  if (!prints) return [];
+    ["grep", "log", "diff", "show"].includes(what) &&
+    (what === "grep" ||
+      words.some(({ text }) => regExpTest(LINES, text)) ||
+      (what !== "log" && !words.some(({ text }) => regExpTest(NO_LINES, text))));
+  // `git show` prints a whole file when a name stands for one, whatever stands beside it.
+  if (!prints && what !== "show") return [];
   if (words.some(({ text }) => text === "--follow"))
     return "a file can have held secrets under another name";
   const cut = words.find(({ text }) => text === "--");
@@ -684,6 +824,7 @@ function linesOfGit(
   const commits = others.flatMap(({ text }) => text.split(/\.{2,3}/u));
   if (!commits.every((one) => one === "" || isCommit(dir, one)))
     return "it names something git has that is no commit";
+  if (!prints) return [];
   const plain = files.every(
     (word) =>
       !word.pattern &&

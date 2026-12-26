@@ -12,7 +12,7 @@ import { PROJECT_CAPABILITIES_FILENAME } from "@omega/core";
 import { STUDIO_ENTRY_ID_PATTERN, type StudioEntryLoadError } from "@omega/studio-protocol";
 import { modelObjectHint } from "./entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind } from "./entry-kinds.js";
-import { readConfinedManifestEnv, StudioEnvironment } from "./env.js";
+import { isAgentAddress, readConfinedManifestEnv, StudioEnvironment } from "./env.js";
 import { jsonEntryModule } from "./init-capabilities.js";
 import { jsonReason, type StudioEntryDeclarationSource, type StudioProjectSource } from "./manifest.js";
 import { loadInitCompanion, type ImportModule, type InitCompanion } from "./init-project.js";
@@ -57,7 +57,7 @@ export async function loadStudioProject(source: StudioProjectSource, options: St
     environment.stage(source.langgraphEnv, "LangGraph env");
     const target = options.env ?? process.env;
     environment.apply(Object.fromEntries(Object.keys(source.langgraphEnv)
-      .filter((name) => Object.hasOwn(target, name) && typeof target[name] === "string")
+      .filter((name) => !isAgentAddress(name) && Object.hasOwn(target, name) && typeof target[name] === "string")
       .map((name) => [name, target[name]!])), "LangGraph effective env");
   }
   // Every entry's env is in place before any entry module runs.

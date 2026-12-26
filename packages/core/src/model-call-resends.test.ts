@@ -17,25 +17,35 @@ import type { RuntimeModelRetryOptions } from "./model-transient-retry.js";
 
 beforeAll(() => void hardenIntrinsics());
 
-type Step = 500 | "cut" | "ok";
+type Step = 500 | 503 | "cut" | "ok" | "silent" | "half-silent";
 const frame = (content: string, finish_reason: string | null = null): Uint8Array =>
   new TextEncoder().encode(
     `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason }] })}\n\n`,
   );
 function reply(step: Step): Response {
-  if (step === 500) return Response.json({ error: { message: "internal error" } }, { status: 500 });
-  const frames = step === "cut" ? [frame("half ")] : [frame("whole"), frame("", "stop")];
+  if (typeof step === "number")
+    return Response.json({ error: { message: "internal error" } }, { status: step });
+  const frames =
+    step === "silent"
+      ? []
+      : step === "cut" || step === "half-silent"
+        ? [frame("half ")]
+        : [frame("whole"), frame("", "stop")];
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const next = frames.shift();
       if (next !== undefined) controller.enqueue(next);
       else if (step === "ok") controller.close();
+      else if (step === "silent" || step === "half-silent") return new Promise<void>(() => {});
       else controller.error(new TypeError("terminated"));
     },
   });
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
-/** A provider whose server takes one of `steps` for each request, the last one from then on; `cut` drops after some text. */
+/**
+ * A provider whose server takes one of `steps` for each request, the last one from then on: `cut` drops after some text,
+ * `silent` sends nothing, `half-silent` goes silent after some text.
+ */
 function standIn(steps: readonly Step[]): { readonly provider: ModelProvider; sent: number } {
   const server = {
     sent: 0,
@@ -44,6 +54,8 @@ function standIn(steps: readonly Step[]): { readonly provider: ModelProvider; se
       baseUrl: "http://127.0.0.1:9/v1",
       model: "m",
       apiKey: "k",
+      firstByteTimeoutMs: 40,
+      streamIdleTimeoutMs: 40,
       fetch: (async () =>
         reply(steps[Math.min(server.sent++, steps.length - 1)]!)) as unknown as typeof fetch,
     }),
@@ -120,5 +132,47 @@ describe("two retry layers over one model call", () => {
     await run(retrying, retry);
     expect((await run(retrying, retry)).content).toBe("whole");
     expect(server.sent).toBe(5);
+  });
+});
+
+// The full screen of `omega chat` runs with this: an answer that has begun is paid for a second time at most once.
+const oncePaid = { maxRetries: 1, resendStreamCutAfterOutput: true };
+describe("an answer that has begun is asked for once more, in all", () => {
+  it.each([
+    [["half-silent", "cut", "ok"], 2, false],
+    [["cut", "half-silent", "ok"], 2, false],
+    [["cut", "cut", "ok"], 2, false],
+    [["half-silent", "silent", "ok"], 2, false],
+    [["half-silent", 503, "cut", "ok"], 3, false],
+    // Refused, or silent before any answer: not a second paid answer.
+    [["cut", "silent", "ok"], 3, true],
+    [["cut", 503, "ok"], 3, true],
+    [["half-silent", 503, "ok"], 3, true],
+    [["silent", "cut", "ok"], 3, true],
+  ] as const)("%j is sent %i times", async (steps, sent, answered) => {
+    for (const layers of [1, 2]) {
+      const server = standIn(steps);
+      // A layer that streams on its own keeps the wrapper under it, as in a chat on the routes only core builds.
+      let provider = wrapped(server.provider, 6);
+      if (layers === 2) {
+        const inner = provider;
+        const layer = Object.create(inner) as ModelProvider;
+        layer.stream = (request) => inner.stream!(request);
+        provider = wrapped(layer, 6);
+      }
+      const outcome = await run(provider, oncePaid).then(
+        (output) => output.content,
+        () => undefined,
+      );
+      expect([server.sent, outcome], `${layers} wrappers`).toEqual([
+        sent,
+        answered ? "whole" : undefined,
+      ]);
+    }
+  });
+  it("a run without that option is not limited by it", async () => {
+    const server = standIn(["half-silent", 503, "ok"]);
+    expect((await run(wrapped(server.provider, 3), {})).content).toBe("whole");
+    expect(server.sent).toBe(3);
   });
 });

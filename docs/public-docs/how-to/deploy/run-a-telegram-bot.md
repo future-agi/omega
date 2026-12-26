@@ -150,7 +150,7 @@ Every id from `--allow` and `TELEGRAM_ALLOWED_USERS` is admitted (`packages/cli/
 
 <details><summary>Source</summary>
 
-One working directory and one turn at a time for every session: `packages/cli/src/gateway/gateway-sessions.ts:12-14`, `packages/cli/src/gateway/gateway-sessions.ts:209-214`, `packages/cli/src/gateway/gateway-sessions.ts:41-54`, `packages/cli/src/gateway/gateway-command.ts:39`. `--allow-all` refusal: `packages/cli/src/gateway/gateway-command.ts:50-57`. Approvals are denied in a DM: `packages/cli/src/gateway/chat-turn.ts:75`.
+One working directory and one turn at a time for every session: `packages/cli/src/gateway/gateway-sessions.ts:12-14`, `packages/cli/src/gateway/gateway-sessions.ts:209-214`, `packages/cli/src/gateway/gateway-sessions.ts:41-54`, `packages/cli/src/gateway/gateway-command.ts:39`. `--allow-all` refusal: `packages/cli/src/gateway/gateway-command.ts:50-57`. Approvals are denied in a DM: `packages/cli/src/gateway/chat-turn.ts:78`.
 
 </details>
 

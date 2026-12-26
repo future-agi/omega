@@ -6,14 +6,15 @@
 
 import type { JsonObject } from "@omega/core";
 import { consumeApprovalDecisions } from "./approval-recovery.js";
-import { StudioApprovalDispatchMismatch, type StudioLoggedEvent } from "./event-log.js";
-import { query, transaction, type PostgresPool, type Transact } from "./postgres-connection.js";
+import { isStreamedPiece, StudioApprovalDispatchMismatch, type StudioLoggedEvent } from "./event-log.js";
+import { BULK_EVENT_KINDS, leavesBulkOut } from "./event-read.js";
+import { inAmbientTransaction, query, transaction, type PostgresPool, type Transact } from "./postgres-connection.js";
 import { StudioRunOwnershipLost } from "./run-index.js";
 import type { StudioRunEventStore } from "./run-store.js";
 
-/** The run's event-log lock, for the rest of the transaction. */
-function lockRunLog(sql: Transact, runId: string): Promise<unknown> {
-  return sql("SELECT pg_advisory_xact_lock(hashtext($1))", [`omega-studio-run-events:${runId}`]);
+/** The run's event-log lock, for the rest of the transaction. `streamed`: a transaction whose commit does not wait for the disk (event-log.ts isStreamedPiece). */
+function lockRunLog(sql: Transact, runId: string, streamed = false): Promise<unknown> {
+  return sql(`SELECT pg_advisory_xact_lock(hashtext($1))${streamed ? ", set_config('synchronous_commit', 'off', true)" : ""}`, [`omega-studio-run-events:${runId}`]);
 }
 
 function eventKind(event: JsonObject): string {
@@ -21,8 +22,8 @@ function eventKind(event: JsonObject): string {
 }
 
 /** One event appended inside the caller's transaction (its own, or a revision gate's): the log lock, the owner fence, the next seq. */
-export async function appendRunEvent(sql: Transact, runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string, ownerRuntime?: string | null): Promise<number> {
-  await lockRunLog(sql, runId);
+export async function appendRunEvent(sql: Transact, runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string, ownerRuntime?: string | null, streamed = false): Promise<number> {
+  await lockRunLog(sql, runId, streamed);
   // The owner fence, holding the row so the owner cannot change before the event and its consumption marker commit.
   // A checkpoint commit also fences the runtime here, instead of waiting for a different runtime's row lock.
   const columns = approvalDispatch === undefined ? "1" : "execution_id, core_claim_id, last_checkpoint_id, input_json";
@@ -68,7 +69,8 @@ export class PostgresStudioRunEventStore implements StudioRunEventStore {
   constructor(private readonly pool: PostgresPool) {}
 
   append(runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string): Promise<number> {
-    return transaction(this.pool, "append a run event", (sql) => appendRunEvent(sql, runId, ownerAttempt, event, approvalDispatch));
+    const streamed = approvalDispatch === undefined && isStreamedPiece(event) && !inAmbientTransaction(this.pool);
+    return transaction(this.pool, "append a run event", (sql) => appendRunEvent(sql, runId, ownerAttempt, event, approvalDispatch, undefined, streamed));
   }
 
   /** `alongside` runs first, inside the transaction: when it throws, no event changes. */
@@ -80,8 +82,9 @@ export class PostgresStudioRunEventStore implements StudioRunEventStore {
   }
 
   async list(runId: string, afterSeq = 0): Promise<StudioLoggedEvent[]> {
+    const without = leavesBulkOut(arguments) ? BULK_EVENT_KINDS : [];
     const result = await query(this.pool, "read run events",
-      "SELECT seq, event_json FROM studio_run_events WHERE run_id = $1 AND seq > $2 ORDER BY seq ASC", [runId, afterSeq]);
+      `SELECT seq, event_json FROM studio_run_events WHERE run_id = $1 AND seq > $2${without.map((_, at) => ` AND kind <> $${String(at + 3)}`).join("")} ORDER BY seq ASC`, [runId, afterSeq, ...without]);
     return result.rows.map((row) => ({ seq: Number(row.seq), event: JSON.parse(String(row.event_json)) as JsonObject }));
   }
 

@@ -1,7 +1,8 @@
 /**
  * Every place where Omega shows a command with a value in it. A person pastes such a line whole, so a value that a project,
  * a model or a server gives goes through copy-line.ts: `wordToCopy`, or `quotedToCopy` for a folder or a file. This test
- * reads the source of the CLI and counts the values that do not. A new one makes it fail, and it names the place.
+ * reads the source of the CLI and of the packages whose sentences a person reads too, and counts the values that do not. A
+ * new one makes it fail, and it names the place.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -35,40 +36,42 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "capability-packs-command.ts": "3 own",
   "channels-check.ts": "1 typed",
   "channels-command.ts": "9 typed",
+  "chat-command/joined-flags.ts": "1 text",
   "chat-command/local-server-offer.ts": "1 own",
   "chat-command/plain-names.ts": "1 own",
   "chat-command/startup.ts": "1 own",
   "chat/allowed-providers.ts": "1 own",
-  "chat/approval-gate.ts": "3 text",
-  "chat/approval-rules.ts": "2 own",
+  "chat/approval-gate.ts": "2 text",
+  "chat/approval-rules.ts": "1 own",
   "chat/approval-sanitize-test-support.ts": "1 text typed",
   "chat/auth-surface.ts": "5 own typed",
   "chat/backend-resolution.ts": "3 own",
-  "chat/background-tasks.ts": "5 own",
+  "chat/background-tasks.ts": "2 own",
   "chat/background-worktree-actions.ts": "1 own",
-  "chat/capability-surface.ts": "13 own",
+  "chat/capability-surface.ts": "12 own",
   "chat/cd-surface.ts": "4 text typed",
   "chat/chat-relaunch.ts": "1 text typed",
+  "chat/chat-to-copy.ts": "1 own",
   "chat/command-families.ts": "3 text",
   "chat/config-surface.ts": "4 own",
   "chat/connectors.ts": "3 own",
   "chat/default-model-notice.ts": "1 own",
   "chat/directory-trust-inventory.ts": "1 own text",
   "chat/dogfood-surface.ts": "4 own",
-  "chat/dream-slash-command.ts": "2 own",
   "chat/git-diff.ts": "4 text typed",
   "chat/git-exec.ts": "1 text",
   "chat/git-programs.ts": "7 own text",
-  "chat/hard-budget.ts": "4 own",
+  "chat/go-on-command.ts": "8 own",
   "chat/key-stores.ts": "1 own",
+  "chat/lane-compose.ts": "4 own",
   "chat/line-signed-out.ts": "1 own",
   "chat/local-workflow-surface.ts": "2 typed",
-  "chat/looking-commands.ts": "5 text",
+  "chat/looking-commands.ts": "6 text",
   "chat/mcp-bridge.ts": "1 own",
   "chat/memory-transparency-surface.ts": "13 own",
   "chat/model-surface.ts": "1 own",
   "chat/onboarding-wizard.ts": "2 own",
-  "chat/one-shot-turn-failure.ts": "6 own",
+  "chat/one-shot-turn-failure.ts": "4 own",
   "chat/orchestration-script-launcher-docker.ts": "4 own text",
   "chat/orchestration-script-launcher.ts": "3 own",
   "chat/orchestration-script-slash.ts": "1 own",
@@ -79,23 +82,20 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "chat/pr-comments-surface.ts": "4 text typed",
   "chat/pr-surface.ts": "1 own text",
   "chat/prompt-workflow-surface.ts": "1 own text",
-  "chat/realtime-status.ts": "21 own",
+  "chat/realtime-status.ts": "20 own",
   "chat/realtime-surface.ts": "1 own",
   "chat/refused-model-advice.ts": "1 own",
   "chat/rewind-checkpoints.ts": "7 own text typed",
   "chat/rewind-surface.ts": "1 own text",
   "chat/run-summary-surface.ts": "5 own",
   "chat/saved-payer.ts": "2 own",
-  "chat/saved-workflow-lane.ts": "3 own",
-  "chat/script-failure-text.ts": "2 own",
-  "chat/session-controls.ts": "2 own",
+  "chat/script-failure-text.ts": "1 own",
   "chat/session-lifecycle-surface.ts": "2 typed",
-  "chat/session-switch.ts": "4 typed",
   "chat/setup-credentials.ts": "1 own",
   "chat/setup-progress.ts": "1 own",
   "chat/setup-surface.ts": "7 own",
   "chat/setup-wizard.ts": "10 own",
-  "chat/startup-remediation-shell.ts": "4 own",
+  "chat/startup-remediation-shell.ts": "3 own",
   "chat/startup-runtime.ts": "3 own",
   "chat/task-source.ts": "1 own text",
   "chat/task-tree-run/until-done.ts": "1 own",
@@ -109,7 +109,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "chat/unnamed-model.ts": "1 own",
   "chat/viz-tool.ts": "1 own text",
   "cli-command-help.ts": "3 own",
-  "cli-main.ts": "13 own",
+  "cli-main.ts": "12 own",
   "cli-origin.ts": "2 own text",
   "cli-subcommand-help.ts": "1 own",
   "code-worker-command.ts": "5 own typed",
@@ -132,7 +132,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "connect/setup-provider-flag.ts": "9 own",
   "connect/store.ts": "2 own",
   "connect/vendor-argument.ts": "4 own",
-  "context-command.ts": "2 own",
+  "context-command.ts": "1 own",
   "crons-command.ts": "1 own",
   "datasets-command.ts": "5 typed",
   "datasets-export-format.ts": "1 own text",
@@ -145,11 +145,11 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "deploy-command.ts": "23 own typed",
   "deploy-connection-output.ts": "3 own",
   "deploy-cron.ts": "9 own typed",
-  "deploy-data.ts": "11 own typed",
+  "deploy-data.ts": "9 own typed",
   "deploy-dockerfile.ts": "4 own",
   "deploy-domains-usage.ts": "1 own",
   "deploy-domains.ts": "5 own",
-  "deploy-env.ts": "5 own",
+  "deploy-env.ts": "4 own",
   "deploy-github-rotate-secret.ts": "5 own text",
   "deploy-github.ts": "14 own",
   "deploy-local-management.ts": "9 own typed",
@@ -175,7 +175,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "family-help-coverage.ts": "8 own text",
   "first-run-checks.ts": "1 own",
   "first-run-command.ts": "2 own typed",
-  "fleet-command.ts": "16 own typed",
+  "fleet-command.ts": "18 own typed",
   "framework-command.ts": "2 own",
   "gaia-command.ts": "1 own text",
   "gaia-dataset.ts": "1 own text",
@@ -206,7 +206,6 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "mcp-command.ts": "13 own",
   "mcp-serve-credential-note.ts": "1 own",
   "memory-command.ts": "17 own typed",
-  "memory-dream-command.ts": "1 own",
   "model-catalog-list.ts": "3 own",
   "model-command.ts": "2 own",
   "models-registry-command.ts": "9 own",
@@ -227,7 +226,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "release-subcommand-flags.ts": "3 own",
   "run-key-lines.ts": "1 own",
   "run-mcp.ts": "6 own text",
-  "runs-command.ts": "8 own",
+  "runs-command.ts": "7 own",
   "runs-compare.ts": "2 typed",
   "runs-cost.ts": "4 own typed",
   "runs-evaluate.ts": "7 typed",
@@ -259,19 +258,112 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "update/checkout-rollback.ts": "5 own",
   "update/daily-check.ts": "2 own",
   "update/other-owner.ts": "2 own",
-  "update/package-manager-update.ts": "23 own text",
+  "update/package-manager-update.ts": "22 own text",
   "update/registry-rollback.ts": "4 own text",
-  "update/staged-install.ts": "7 own text",
+  "update/staged-install.ts": "6 own text",
   "update/start-notice.ts": "7 own text",
   "update/update-command.ts": "26 own text",
   "user-data-migration.ts": "2 own text",
   "web-agent-spec.ts": "2 text",
   "web-command.ts": "2 text",
   "worker-exit-code.ts": "1 typed",
+  "worker-pass-over.ts": "3 own typed",
   "worker-provider-alias.ts": "4 typed",
   "workers-recovery-command.ts": "16 own typed",
   "workflow-approval-display.ts": "7 own",
 };
+
+/** The packages that show commands of their own and hold a copy of copy-line.ts: a package reads no other one's source. */
+const COPIES = ["core", "studio"];
+
+/**
+ * The same for the packages beside the CLI. `kept`: the value went through copy-line.ts or into quotes before the command, or
+ * a pattern in the same file lets only a plain one through.
+ */
+const OTHER_PACKAGES: Readonly<Record<string, string>> = {
+  "agent-server/src/deploy/deps/install-plan.ts": "4 own text",
+  "agent-server/src/deploy/docker-runner.ts": "1 text",
+  "agent-server/src/deploy/image-build.ts": "1 text",
+  "agent-server/src/deploy/local-deploy-secrets.ts": "1 kept",
+  "agent-server/src/deploy/local-docker-front.ts": "5 own",
+  "agent-server/src/deploy/local-docker-list.ts": "2 own",
+  "agent-server/src/deploy/local-docker-ops.ts": "1 own",
+  "agent-server/src/deploy/local-docker-secrets.ts": "11 kept",
+  "agent-server/src/deploy/local-docker.ts": "12 own text",
+  "agent-server/src/deploy/local-record.ts": "1 own",
+  "agent-server/src/deploy/local-revision-mac.ts": "7 kept",
+  "agent-server/src/deploy/local-run-store.ts": "1 own",
+  "agent-server/src/deploy/runtime-image.ts": "2 text",
+  "agent-server/src/deploy/runtime-source.ts": "2 text",
+  "agent-server/src/serve/auth/provider-settings.ts": "1 own",
+  "agent-server/src/serve/mounts/channels-whatsapp-approvals.ts": "3 text",
+  "core/src/baseline-bash-tools.ts": "1 text",
+  "core/src/builder.ts": "3 own text",
+  "core/src/capability-packs.ts": "2 text",
+  "core/src/connectors.ts": "4 own",
+  "core/src/contexts.ts": "47 kept",
+  "core/src/evidence-ledger.ts": "2 text",
+  "core/src/fetch-url-tool.ts": "2 text",
+  "core/src/framework.ts": "26 kept", // lists of words: framework-command.ts quotes each one
+  "core/src/git-commands.ts": "2 text",
+  "core/src/harness-os/deliverables/deck/generator.ts": "1 text",
+  "core/src/harness-os/deliverables/sheet/export.ts": "1 text",
+  "core/src/harness-os/deliverables/store.ts": "1 text",
+  "core/src/harness-os/sandbox-docker/run-args.ts": "1 text",
+  "core/src/harness-os/work-agent/citation-binding.ts": "3 text",
+  "core/src/harness-os/work-agent/proof-pack.ts": "2 text",
+  "core/src/mcp.ts": "2 text",
+  "core/src/model-registry/models-dev-protocol.ts": "1 text",
+  "core/src/models.ts": "2 text",
+  "core/src/plugin-registry.ts": "1 text",
+  "core/src/release-alerts.ts": "4 text",
+  "core/src/router-query-engine.ts": "1 text",
+  "core/src/run-injection-taint.ts": "1 text",
+  "core/src/sandbox-command-risk.ts": "7 text",
+  "core/src/sandbox-docker-preflight.ts": "1 text",
+  "core/src/sandbox-git-work.ts": "3 kept text",
+  "core/src/sandbox-linux-mount-confinement.ts": "3 text",
+  "core/src/sandbox-network-confinement.ts": "3 text",
+  "core/src/sandbox-network-fix.ts": "2 own",
+  "core/src/sandbox.ts": "6 kept text",
+  "core/src/sdk-bindings.ts": "1 text",
+  "core/src/sdk-codegen.ts": "9 text",
+  "core/src/shell-line-git-config.ts": "1 text",
+  "core/src/shell-line-git-subcommands.ts": "3 text",
+  "core/src/shell-line-git.ts": "1 text",
+  "core/src/shell-line-walks.ts": "1 text",
+  "core/src/society-work-directory.ts": "1 text",
+  "core/src/spec-grounded-verify.ts": "4 text",
+  "core/src/spreadsheet-extractor.ts": "1 text",
+  "core/src/sub-question-engine.ts": "2 text",
+  "core/src/testing/live-matrix-vendors.ts": "1 own",
+  "core/src/testing/live-model.ts": "1 own",
+  "core/src/trajectdb.ts": "1 text",
+  "core/src/workflow-loop-validation.ts": "2 text",
+  "core/src/workflow-validation.ts": "1 text",
+  "studio-protocol/src/run-steer.ts": "2 kept",
+  "studio-ui/src/app/DeployPanels.tsx": "3 own",
+  "studio-ui/src/app/EntryView.tsx": "1 text",
+  "studio-ui/src/connection/reconnect-copy.ts": "1 text",
+  "studio-ui/src/run-options/snippet-code.ts": "1 kept",
+  "studio/src/boundary/protected-project-loader.ts": "3 own text",
+  "studio/src/boundary/provider-settings.ts": "1 own",
+  "studio/src/keys/one-key.ts": "2 own",
+  "studio/src/keys/providers.ts": "4 own",
+  "studio/src/module-scope.ts": "3 text",
+  "studio/src/project/entry-loader.ts": "2 text",
+  "studio/src/project/install-name.ts": "2 kept", // module-errors.ts lets only the name of a package through
+  "studio/src/project/module-errors.ts": "1 text",
+  "studio/src/project/thrown-error.ts": "1 kept",
+  "studio/src/receipts/write-receipts.ts": "1 text",
+  "studio/src/worker/typescript.ts": "1 text",
+};
+
+it.each(COPIES)("%s has the same copy-line.ts", (name) => {
+  expect(readFileSync(path.join(SRC, "../..", name, "src/copy-line.ts"), "utf8")).toBe(
+    readFileSync(path.join(SRC, "copy-line.ts"), "utf8"),
+  );
+});
 
 it("sees the values of a command in a template, a sum and a list, and not those of a sentence", () => {
   const source = [
@@ -281,32 +373,53 @@ it("sees the values of a command in a template, a sum and a list, and not those 
     'const d = `omega mcp get ${wordToCopy(name, "NAME")} --file ${quotedToCopy(file) ?? "FILE"}`;',
     "const e = `git -C ${folder} status`;",
     'const f = ["omega mcp add", server, ...flags].join(" ");',
+    "const g = `type \\`${program} ${branch}\\` yourself`;",
+    "const h = <p>Run <code>omega team add {agent} --entry desk</code>, {name}.</p>;",
   ].join("\n");
-  expect(openValues("a.ts", source).map((value) => value.split(" <- ")[1])).toEqual([
+  expect(openValues("a.tsx", source).map((value) => value.split(" <- ")[1])).toEqual([
     "name",
     "model",
     "name",
     "folder",
     "server",
     "...flags",
+    "branch",
+    "agent",
   ]);
 });
 
-it("every value in a command to copy goes through copy-line.ts, or the list says why it need not", () => {
-  const files = readdirSync(SRC, { recursive: true })
+/** The files of `folder` where the count is not the listed one, with what was found there. */
+function wrongCounts(folder: string, listed: Readonly<Record<string, string>>): string[] {
+  const files = readdirSync(folder, { recursive: true })
     .map((file) => String(file).split(path.sep).join("/"))
     .filter(
-      (file) => /\.tsx?$/u.test(file) && !/\.test\.|test-helper|\.d\.ts$|\.generated\./u.test(file),
+      (file) =>
+        /\.tsx?$/u.test(file) &&
+        !/\.test\.|test-helper|\.fixture\.|\.child\.|\.d\.ts$|\.generated\./u.test(file),
     );
-  const found = new Map(
-    files.map((file) => [file, openValues(file, readFileSync(path.join(SRC, file), "utf8"))]),
-  );
-  const wrong = [...new Set([...files, ...Object.keys(OTHER_VALUES)])].sort().flatMap((file) => {
-    const values = found.get(file) ?? [];
-    const listed = OTHER_VALUES[file] ?? "0";
-    return values.length === Number.parseInt(listed, 10)
+  return [...new Set([...files, ...Object.keys(listed)])].sort().flatMap((file) => {
+    const values = files.includes(file)
+      ? openValues(file, readFileSync(path.join(folder, file), "utf8"))
+      : [];
+    const count = listed[file] ?? "0";
+    return values.length === Number.parseInt(count, 10)
       ? []
-      : [`${file}: found ${values.length}, listed ${listed}:\n  ${values.join("\n  ")}`];
+      : [`${file}: found ${values.length}, listed ${count}:\n  ${values.join("\n  ")}`];
   });
-  expect(wrong).toEqual([]);
+}
+
+it("every value in a command to copy goes through copy-line.ts, or the list says why it need not", () => {
+  expect(wrongCounts(SRC, OTHER_VALUES)).toEqual([]);
 }, 60_000);
+
+it.each(["core", "studio", "studio-ui", "studio-protocol", "agent-server"])(
+  "the same in %s",
+  (name) => {
+    const own = `${name}/src/`;
+    const listed = Object.entries(OTHER_PACKAGES).flatMap(([file, count]) =>
+      file.startsWith(own) ? [[file.slice(own.length), count]] : [],
+    );
+    expect(wrongCounts(path.join(SRC, "../..", own), Object.fromEntries(listed))).toEqual([]);
+  },
+  60_000,
+);

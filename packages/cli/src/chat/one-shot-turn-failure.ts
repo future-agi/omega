@@ -30,7 +30,7 @@ export interface OneShotTurnFailureInput {
   /** The session that holds the failed message; undefined when nothing was saved. */
   readonly sessionId?: string;
   /** The shell command that reopens that session on the launch's backend and model (see {@link oneShotFailureContext}). */
-  readonly resume?: string;
+  readonly resume?: string; /** What of the launch cannot stand in that command (go-on-command.ts). */ readonly resumeNote?: string;
   /** True when the connection dropped after part of the answer arrived. */
   readonly answerCut?: boolean;
   /** The command that renews the stored account sign-in of that backend; undefined when it runs on an API key. */
@@ -45,7 +45,7 @@ export interface OneShotTurnFailure {
   readonly fix: string;
   /** Shell commands, in the order to try them. Never a slash command: there is no session to type it into. */
   readonly next: readonly string[];
-  readonly session?: { readonly id: string; readonly resume: string };
+  readonly session?: { readonly id: string; readonly resume: string; readonly note?: string };
 }
 
 const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
@@ -96,7 +96,7 @@ export function classifyOneShotTurnFailure(reply: string, record?: true): OneSho
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
   const kind = input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message, input.record);
-  const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${wordToCopy(input.sessionId, "ID")}`;
+  const resume = input.sessionId === undefined ? undefined : input.resume ?? goOnCommand({ session: input.sessionId }).command, note = input.resumeNote ?? "";
   const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
   const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
   const detail = refused?.detail ?? oneShotFailureDetail(input.message);
@@ -161,14 +161,14 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
     protocol: "omega-chat-one-shot-turn-failure/v0",
     status: "failed",
     summary: kind === "connection-dropped"
-      ? `${cutAnswerHeadline(input.message)} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.`
+      ? `${cutAnswerHeadline(input.message)} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.${andThen(note)}`
       : resume !== undefined
-      ? `The message was not answered, and chat has exited. It is saved: after the fix, ${resume} reopens the session.`
+      ? `The message was not answered, and chat has exited. It is saved: after the fix, ${resume} reopens the session.${andThen(note)}`
       : "The message was not answered, and chat has exited.",
     cause: { kind, detail },
     fix: fixes.fix,
     next: [...fixes.next, ...(resume !== undefined ? [resume] : [])],
-    ...(input.sessionId !== undefined && resume !== undefined ? { session: { id: input.sessionId, resume } } : {})
+    ...(input.sessionId !== undefined && resume !== undefined ? { session: { id: input.sessionId, resume, ...(note !== "" ? { note } : {}) } } : {})
   };
 }
 
@@ -176,14 +176,14 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
 export function formatOneShotTurnFailure(failure: OneShotTurnFailure): string {
   if (failure.cause.kind === "connection-dropped") {
     return ["", `  ✗ ${cutAnswerHeadline(failure.cause.detail)}`, `  Cause: ${failure.cause.detail}`, ...(failure.session !== undefined
-      ? [`  The part shown above is saved in session ${failure.session.id}.`] : ["  The message was not saved."]), `  Next: ${failure.fix}`, ""].join("\n");
+      ? [`  The part shown above is saved in session ${failure.session.id}.${andThen(failure.session.note)}`] : ["  The message was not saved."]), `  Next: ${failure.fix}`, ""].join("\n");
   }
   return [
     "",
     `  ✗ The message failed: ${failure.cause.detail}`,
     `  Fix: ${failure.fix}`,
     ...(failure.session !== undefined
-      ? [`  The message is saved in session ${failure.session.id}. After the fix, \`${failure.session.resume}\` reopens it.`]
+      ? [`  The message is saved in session ${failure.session.id}. After the fix, \`${failure.session.resume}\` reopens it.${andThen(failure.session.note)}`]
       : ["  The message was not saved."]),
     ""
   ].join("\n");
@@ -204,15 +204,14 @@ export function oneShotFailureContext(
   const backend = requestedChatBackend(args);
   const signIn = accountSignInCommand(args, backend, env);
   const saved = !sessionRecordId.startsWith("chat-ephemeral-");
-  const flags = (["--backend", "--model"] as const).flatMap((flag) => {
-    const value = valueAfter(args, flag);
-    return value === undefined ? [] : [flag, quotedToCopy(value) ?? (flag === "--model" ? "MODEL" : "BACKEND")];
+  const goOn = goOnCommand({
+    session: sessionId, route: { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") }
   });
   return {
     ...(backend !== undefined ? { backend } : {}),
     model: modelOnBackend(args, model),
     ...(signIn !== undefined ? { signIn } : {}),
-    ...(saved ? { sessionId, resume: ["omega chat --session", sessionId, ...flags].join(" ") } : {})
+    ...(saved ? { sessionId, resume: goOn.command, ...(goOn.note !== "" ? { resumeNote: goOn.note } : {}) } : {})
   };
 }
 
@@ -265,4 +264,4 @@ function errorPage(flat: string): string | undefined {
 
 import { modelRequestRefusal, modelRequestRefusalAdvice } from "./model-request-refusal.js"; import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
 import { keysForbidden } from "../connect/own-address.js";
-import { quotedToCopy, wordToCopy } from "../copy-line.js";
+import { wordToCopy } from "../copy-line.js"; import { andThen, goOnCommand } from "./go-on-command.js";

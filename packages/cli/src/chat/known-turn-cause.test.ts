@@ -66,7 +66,7 @@ describe("the cause of a failed message", () => {
       "The run stopped: the model's reply reached its output limit 3 times in a row in the middle of a tool call. " +
       "Ask for smaller parts, raise the output limit (maxOutputTokens), or choose another model.";
     const what = "hree replies in a row were cut off before they were complete.";
-    const helps = ["smaller parts", "--max-output-tokens", "kept", "ADAPTIVE_MAX_TOKENS"];
+    const helps = ["smaller parts", "--max-output-tokens", "kept"];
     const once = failed(message, { oneShot: true });
     expect(once.err).toContain(what);
     for (const text of [formatTuiTurnError(new Error(message)), failed(message).err, once.err])
@@ -74,6 +74,20 @@ describe("the cause of a failed message", () => {
     expect(formatTuiTurnError(new Error(message))).toContain("/model");
     expect(once.err).toContain("--model");
     expect(once.err).not.toContain("/model");
+  });
+
+  it("says of ten cut replies that no step between them got anything done", () => {
+    const message =
+      "The run stopped: the model's reply reached its output limit 10 times in the middle of a tool call. " +
+      "Ask for smaller parts, raise the output limit (maxOutputTokens), or choose another model.";
+    const once = failed(message, { oneShot: true });
+    for (const text of [formatTuiTurnError(new Error(message)), failed(message).err, once.err]) {
+      expect(text).toContain(
+        "en replies were cut off before they were complete, and no step between",
+      );
+      expect(text).toContain("smaller parts");
+      expect(text).not.toContain("in a row");
+    }
   });
 
   it("names a model that takes no such files, and leaves what a script reads as it was", () => {

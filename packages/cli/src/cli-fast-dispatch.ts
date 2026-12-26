@@ -360,13 +360,42 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
         return false;
       }
       const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
-      const { tryRunFastChatTui } = await loadWithProductionReact(() => import("./chat/tui/fast-boot.js"));
-      return await tryRunFastChatTui(rest);
+      const { chatStart } = await import("./chat/tui/fast-boot-start.js");
+      const start = await chatStart(rest);
+      if (start.kind !== "screen") return start.kind === "refused";
+      const { askBeforeFirstScreen } = await import("./chat/tui/background-question.js");
+      const question = askBeforeFirstScreen(start.args); // the terminal answers while the chat loads
+      try {
+        const { tryRunFastChatTui } = await loadWithProductionReact(async () => {
+          // Small parts come first. Between two of them the answer is read; from then on Ctrl-C ends a slow start at
+          // once again.
+          for (const load of question === undefined ? [] : FIRST_SCREEN_PARTS) {
+            await load();
+            await waitingInputRead();
+          }
+          return await import("./chat/tui/fast-boot.js");
+        });
+        return await tryRunFastChatTui(rest, { start });
+      } finally {
+        question?.giveUp(); // when the screen did not come
+      }
     }
     return false;
   }
 
   return false;
+}
+
+/** Modules that the first screen of the chat loads anyway, before Ink, which holds the event loop longest. */
+const FIRST_SCREEN_PARTS: readonly (() => Promise<unknown>)[] = [
+  () => import("./chat/tui/themes.js"),
+  () => import("./chat-command/update-notice.js"),
+  () => import("react"),
+];
+
+/** Lets the event loop read once what waits. It takes no time of its own. */
+async function waitingInputRead(): Promise<void> {
+  for (let turn = 0; turn < 2; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

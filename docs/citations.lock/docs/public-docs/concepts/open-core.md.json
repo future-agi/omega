@@ -17,7 +17,7 @@
       "packages/cli/src/os-command.ts:1-8": [{ "text": "// Omega Agent Harness OS - Phase 8F `omega os ...` operator surface.", "sha": "4f767efd32c4" }],
       "packages/cli/src/os-command.ts:80-83": [{ "text": "function localOsServerCommandUnavailable(io: OsCommandIo): number {", "sha": "8718542942bf" }],
       "packages/cli/src/trace-remote.ts:1-9": [{ "text": "/**", "sha": "2926b9226788" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:563": [{ "text": "export function createAgentLoopExecutor(options: AgentLoopExecutorOptions): AgentExecutor {", "sha": "7f2ad01fe8a2" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:571": [{ "text": "export function createAgentLoopExecutor(options: AgentLoopExecutorOptions): AgentExecutor {", "sha": "7f2ad01fe8a2" }],
       "packages/core/src/harness-os/managed/executor.ts:59": [{ "text": "export function createCommandPlanExecutor(): AgentExecutor {", "sha": "b9b0bd8fb19a" }],
       "packages/core/src/harness-os/managed/index.ts:1": [{ "text": "/** Public portable managed-agent contracts, helpers, and executor runtime. */", "sha": "7ddad9cd7ba9" }],
       "packages/core/src/harness-os/managed/spec.ts:39": [{ "text": "export function createManagedAgentSpec(input: ManagedAgentSpecInput, version = 1): ManagedAgentSpec {", "sha": "54ac9bdd7578" }],

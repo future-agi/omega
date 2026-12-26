@@ -1,6 +1,7 @@
 // Cookbook 79: Python `omega-client` SDK end-to-end loopback verification.
 // Keyless and deterministic: run with `node examples/cookbook/79-python-omega-client/index.mjs`.
 import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,9 @@ function runPythonAsync(args, env) {
     child.on("close", (status) => resolveRun({ status, stdout, stderr }));
   });
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 /** Minimal loopback Omega deployment server implementing the /studio/v1 routes used by omega-client. */
 export async function startLoopbackDeployment(expectedToken = DEMO_TOKEN) {

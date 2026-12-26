@@ -123,6 +123,12 @@ The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is
 
 In the full-screen chat the answer to a question is final when the model gives it. After work that changed something, a second model still [checks it](approvals-and-safety.md#checking-work-before-it-finishes). To have a result computed or checked, say so in the message: "use code", "double-check it", "confirm with a second source". Omega then sends a finished answer that holds a computed number, or that rests on one web source, back to the model for at most two more passes. For these checks without asking each time, put `"answerChecks": true` in `.omega/chat.config.json` or your user config; `false` turns them off, also when a message asks. A check costs more model calls and time. When the command for a computed answer is refused, fails or cannot run, the answer stays, and one line says that it was not computed.
 
+## The command that goes on with a chat
+
+At its end, at a cost limit and after a failed `omega chat -p`, a chat names the command that goes on with it. The command repeats the start options that protect or limit the chat, such as `--preaction-deny`, `--sandbox-network`, `--max-budget-usd` and `--effort`, and the ones that say which folder, person and model it is. A repeated cost limit counts from zero.
+
+A sentence beside the command names what is not repeated: the address and key of a workspace server, and settings of the environment such as `OMEGA_PROFILE` and `OMEGA_SANDBOX_NETWORK`. Options that give more rights, such as `--dangerously-allow-all-tools`, are left out, so the next chat asks again. What you changed inside the chat, such as `/mode plan`, is not part of the command.
+
 ## What a deleted chat leaves
 
 `/delete confirm` empties the chat's stored transcript. These stay:

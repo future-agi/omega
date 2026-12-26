@@ -88,7 +88,9 @@ describe("what Omega reads in a project without a question", () => {
     expect(looked).toContain("omega.agent.json");
     const reads = readWithoutAsking(root, here, "")!;
     // Folders on the way to a file of an agent's own are no files that it reads.
-    const others = looked.filter((file) => !reads(file) && !/^packages(?:\/app)?$/.test(file));
+    const others = looked.filter(
+      (file) => reads(file) === undefined && !/^packages(?:\/app)?$/.test(file),
+    );
     expect(others).toEqual([]);
   });
 
@@ -109,7 +111,7 @@ describe("what Omega reads in a project without a question", () => {
       "docs/Agents.md",
       ".github",
     ])
-      expect(reads(file), file).toBe(true);
+      expect(reads(file), file).toBeDefined();
     for (const file of [
       "README.md",
       "src/agents.ts",
@@ -118,7 +120,31 @@ describe("what Omega reads in a project without a question", () => {
       ".gitignore",
       ".omegarc",
     ])
-      expect(reads(file), file).toBe(false);
+      expect(reads(file), file).toBeUndefined();
+  });
+
+  it("tells what can start programs or allow more from what only says how to work", () => {
+    write("AGENTS.md", "@docs/r.md\n");
+    mkdirSync(path.join(root, "bin"));
+    const reads = readWithoutAsking(root, here, path.join(root, "bin"))!;
+    for (const file of [
+      ".omega/models.json",
+      ".mcp.json",
+      "omega.agent.json",
+      "skills-lock.json",
+      "bin/git",
+    ])
+      expect(reads(file), file).toBe("starts");
+    for (const file of [
+      "AGENTS.md",
+      "docs/r.md",
+      "app/CLAUDE.md",
+      ".cursor/rules/a.mdc",
+      ".claude/skills/a/SKILL.md",
+    ])
+      expect(reads(file), file).toBe("tells");
+    // A link there would lead both somewhere else.
+    expect(reads(".github")).toBe("tells");
   });
 
   it("goes along with what such a file takes in, through several steps", () => {
@@ -135,9 +161,9 @@ describe("what Omega reads in a project without a question", () => {
       "..x/y.md",
       "notes.md",
     ])
-      expect(reads(file), file).toBe(true);
+      expect(reads(file), file).toBeDefined();
     for (const file of ["docs/other.md", "not/this.md", "outside.md", "b.c"])
-      expect(reads(file), file).toBe(false);
+      expect(reads(file), file).toBeUndefined();
   });
 
   it.skipIf(process.platform === "win32")(
@@ -149,8 +175,8 @@ describe("what Omega reads in a project without a question", () => {
       symlinkSync("../../notes.txt", path.join(root, "packages", "a", "AGENTS.md"));
       const from = (folder: string) => readWithoutAsking(root, here, "", path.join(root, folder))!;
       for (const file of ["notes.txt", "packages/a/more.txt", "packages/rules/a.md"]) {
-        expect(from("packages/a/src")(file), file).toBe(true);
-        expect(from(".")(file), file).toBe(false);
+        expect(from("packages/a/src")(file), file).toBeDefined();
+        expect(from(".")(file), file).toBeUndefined();
       }
     },
   );
@@ -167,9 +193,9 @@ describe("what Omega reads in a project without a question", () => {
     mkdirSync(path.join(root, "bin"));
     const reads = readWithoutAsking(root, here, `/usr/bin:${path.join(root, "bin")}`)!;
     for (const file of ["config/models.json", "notes/orders.md", "tools/skill/run.sh", "bin/git"])
-      expect(reads(file), file).toBe(true);
+      expect(reads(file), file).toBeDefined();
     for (const file of ["config/other.json", "notes/other.md", "src/a.ts"])
-      expect(reads(file), file).toBe(false);
+      expect(reads(file), file).toBeUndefined();
   });
 
   it.skipIf(process.platform === "win32")("looks at nothing on another computer", () => {

@@ -456,6 +456,94 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
   });
 });
 
+describe("omega fleet schedule create --disabled", () => {
+  it("lists a schedule that a Studio server holds paused as not enabled", async () => {
+    const server = http.createServer((req, res) => {
+      const studio = req.url === "/studio/v1/crons";
+      res.writeHead(studio ? 200 : 404, { "content-type": "application/json" });
+      res.end(JSON.stringify(studio ? { crons: [{ id: "cron_off", paused: true }, { id: "cron_on", paused: false }] } : { error: { code: "not_found", message: "not found" } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const io = captureIo();
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      expect(await fleetCommand(["schedule", "list", "--url", url, "--api-key", "test-key"], io.io)).toBe(0);
+      expect(io.stdout()).toMatch(/cron_off .*enabled=false\ncron_on .*enabled=true\n/u);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it.each([
+    "--disabled=true", "--disable", "\u2014disabled", "--enabled=false", "--enabled false", "--enable=0", "--no-enabled", "--active=no",
+    "--paused", "--paused=true", "--pause", "--inactive", "--off", "--title --paused"
+  ])("creates nothing for %s, which used to make a running schedule", async (typed) => {
+    const io = captureIo();
+    const args = ["schedule", "create", "--prompt", "Report", "--cadence", "1h", "--url", "http://127.0.0.1:9", ...typed.split(" ")];
+    expect(await fleetCommand(args, io.io)).toBe(2);
+    expect(io.stderr()).toContain("write --disabled alone for a paused schedule. Nothing was created.");
+  });
+
+  it.each([
+    [["--disabled"], true],
+    [["--disabled=false"], undefined],
+    [["--paused=false"], undefined],
+    [["--enabled"], undefined],
+    [["--enabled=true"], undefined],
+    [["--enabled", "--json"], undefined],
+    [[], undefined]
+  ])("asks a Studio server for a schedule that %j says is paused", async (extra, paused) => {
+    const bodies: unknown[] = [];
+    const server = http.createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += String(chunk);
+      const studio = req.url === "/studio/v1/crons";
+      if (studio) bodies.push(JSON.parse(body));
+      res.writeHead(studio ? 201 : 404, { "content-type": "application/json" });
+      res.end(JSON.stringify(studio ? { id: "cron_1", paused: bodies.length > 0 && (bodies[0] as { paused?: boolean }).paused === true } : { error: { code: "not_found", message: "not found" } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      const args = ["schedule", "create", "--prompt", "Report", "--cadence", "0 9 * * *", "--url", url, "--api-key", "test-key", ...extra];
+      expect(await fleetCommand(args, captureIo().io)).toBe(0);
+      expect(bodies).toHaveLength(1);
+      expect((bodies[0] as { paused?: boolean }).paused).toBe(paused);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe("omega fleet schedule create --disabled: the server's answer", () => {
+  it.each([
+    [{ id: "cron_1", paused: false }, [], 1, "The server left --disabled out: schedule cron_1 runs. Delete it with: omega fleet schedule delete cron_1 --url URL\n"],
+    [{ schedule: { id: "cron_1", enabled: true } }, ["--json"], 1, "The server left --disabled out: schedule cron_1 runs."],
+    [{ id: "cron_1" }, [], 0, "The server does not say whether schedule cron_1 is off. Look with: omega fleet schedule list --url URL\n"],
+    [{ id: "cron_1;touch here", paused: false }, [], 1, "schedule cron_1;touch here runs. Delete it with: omega fleet schedule delete ID --url URL\n"],
+    [{ id: "cron_1", paused: true }, [], 0, ""],
+    [{ schedule: { id: "cron_1", enabled: false } }, [], 0, ""]
+  ])("%j with %j: exit code %i", async (answer, extra, code, said) => {
+    const server = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify(answer));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const io = captureIo();
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      const args = ["schedule", "create", "--prompt", "Report", "--cadence", "1h", "--disabled", "--url", url, "--api-key", "test-key", ...extra];
+      expect(await fleetCommand(args, io.io)).toBe(code);
+      expect(io.stdout()).toContain("cron_1");
+      if (said === "") expect(io.stderr()).toBe("");
+      else expect(io.stderr()).toContain(said.replace("URL", url));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
 describe("fleet CLI 403 route_not_in_manifest fallback", () => {
   async function startRouteManifestServer(
     osResponse: { readonly status: number; readonly contentType?: string; readonly body: string }

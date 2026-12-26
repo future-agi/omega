@@ -147,7 +147,12 @@ export function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** One finding: `{ rule, code, file, message, fix }`. */
+/** Signs that a terminal obeys, and signs that nobody sees. An entry chooses its own names, and a finding repeats them. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]/gu;
+const writtenOut = (text) =>
+  String(text).replace(UNSEEN, (sign) => Array.from({ length: sign.length }, (_, at) => `\\u${sign.charCodeAt(at).toString(16).padStart(4, "0")}`).join(""));
+
+/** One finding: `{ rule, code, file, message, fix }`, each on one line and with every sign to be seen. */
 export function finding(rule, file, message, fix) {
-  return { rule, code: RULES[rule] ?? rule, file, message, fix: fix ?? "" };
+  return { rule, code: RULES[rule] ?? rule, file: writtenOut(file), message: writtenOut(message), fix: writtenOut(fix ?? "") };
 }

@@ -27,23 +27,28 @@ import { OmegaRuntime, type OmegaRuntimeOptions } from "./runtime.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import type { AgentSpec, Message, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-const REQUEST_CAP = 12;
+const REQUEST_CAP = 48;
 const agent: AgentSpec = {
   id: "writer",
   name: "Writer",
   instructions: "Write.",
   model: "scripted",
-  tools: ["write"],
+  tools: ["write", "look"],
   sandbox: { mode: "none" },
 };
 
-type Reply = "cut" | "whole" | "answer" | "cut thoughts" | "cut words";
+type Reply =
+  "cut" | "whole" | "again" | "look" | "new look" | "answer" | "cut thoughts" | "cut words";
 const replyOf = (reply: Reply, id: string): ModelResponse => {
   if (reply === "answer") return { content: "Done." };
-  const raw = { finishReason: reply === "whole" ? "tool_calls" : "length" };
+  const raw = {
+    finishReason: ["whole", "again", "look", "new look"].includes(reply) ? "tool_calls" : "length",
+  };
   if (reply === "cut thoughts") return { content: "", metadata: { thinkingOnly: true }, raw };
   if (reply === "cut words") return { content: "The report", raw };
-  return { content: "", toolCalls: [{ id, name: "write", arguments: { text: "x" } }], raw };
+  const name = reply === "look" || reply === "new look" ? "look" : "write";
+  const text = reply === "look" || reply === "again" ? "the same" : id;
+  return { content: "", toolCalls: [{ id, name, arguments: { text } }], raw };
 };
 
 /** Plays `replies` in order, then keeps repeating the last one, or the whole play with `again`. */
@@ -80,6 +85,15 @@ function scripted(
         written += 1;
         return { ok: true };
       },
+    }),
+  );
+  tools.register(
+    defineTool({
+      name: "look",
+      description: "Look.",
+      inputSchema: { type: "object", properties: { text: { type: "string" } } },
+      annotations: { readOnly: true },
+      execute: ({ text }) => ({ ok: true, text }),
     }),
   );
   const runtime = new OmegaRuntime({
@@ -203,6 +217,45 @@ describe("three replies in a row cut at the output limit", () => {
       expect([requests.length, written()], replies.join()).toEqual([4, 0]);
     }
   });
+
+  it.each<[Reply[], number]>([
+    // The first look is a step, so the ten count from the cut reply after it.
+    [["cut", "look"], 21],
+    [["cut", "cut", "look"], 17],
+    [["cut", "look", "look"], 31],
+    [["cut", "again"], 21], // the same call of a tool that may change something, such as a shell command that prints a file
+  ])(
+    "end the run after ten when nothing new stands between them: %j",
+    async (replies, requests) => {
+      const play = scripted(replies, {}, true);
+      await expect(play.runtime.run(agent, { input: "Write." })).rejects.toMatchObject({
+        code: "OMEGA_OUTPUT_LIMIT_REPEATED",
+        limit: 10,
+        message: expect.stringContaining(
+          "reached its output limit 10 times in the middle of a tool call",
+        ),
+      });
+      expect(play.requests).toHaveLength(requests);
+    },
+  );
+
+  it.each<[Reply[]]>([
+    [["cut", "whole"]],
+    [["cut", "cut", "whole"]],
+    [["cut", "look", "whole"]],
+    [["cut", "new look"]],
+    [["cut", "look", "look", "look"]],
+  ])(
+    "do not end a run whose steps get something done, or in which few are cut: %j",
+    async (replies) => {
+      const play = scripted(replies, {}, true);
+      const end = await play.runtime
+        .run(agent, { input: "Write." })
+        .catch((error: unknown) => error);
+      expect(String(end)).toContain("too many requests");
+      expect(play.requests.length).toBeGreaterThan(REQUEST_CAP);
+    },
+  );
 
   it("two cut replies change nothing", async () => {
     const { runtime, requests } = scripted(["cut", "cut", "answer"]);

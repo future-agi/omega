@@ -135,9 +135,10 @@ describe("what a line does to the permissions", () => {
       "chat-command.ts": 7,
       "chat/config.ts": 1,
       "chat/operator-state.ts": 1,
-      "chat/safety-controls-surface.ts": 8,
+      "chat/safety-controls-surface.ts": 7,
       "chat/session-permissions.ts": 1,
       "chat/slash-command-composition.ts": 1,
+      "chat/take-back-yes.ts": 1,
       "chat/tui/live-controller.ts": 9,
       "chat/tui/startup-permissions.ts": 3,
     });

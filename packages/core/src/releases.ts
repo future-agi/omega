@@ -12943,15 +12943,15 @@ function teamProtocolRemediationCommands(
       ];
     case "repair_communication_policy":
       return [
-        `omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json --release-id ${scorecard.releaseId}`,
+        `omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json --release-id ${wordToCopy(scorecard.releaseId, "RELEASE")}`,
         "omega release create --workflow-communication-policy communication.policy.json"
       ];
     case "review_runtime_session_communication": {
-      const sessionId = jsonStringArray(scorecard.teamProtocol, "runtimeSessionCommunicationSessionIds")[0] ?? "<sessionId>";
+      const sessionId = jsonStringArray(scorecard.teamProtocol, "runtimeSessionCommunicationSessionIds")[0] ?? "";
       return [
-        `omega runtime-session communication-eval ${sessionId} --server http://127.0.0.1:8787 --adapt --check --json`,
+        `omega runtime-session communication-eval ${wordToCopy(sessionId, "SESSION")} --server http://127.0.0.1:8787 --adapt --check --json`,
         "omega release create --runtime-session-communication-eval runtime-session.communication.json --json",
-        `omega release report ${scorecard.releaseId}`
+        `omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`
       ];
     }
     case "reshape_communication_topology":
@@ -12961,7 +12961,7 @@ function teamProtocolRemediationCommands(
         "omega release create --workflow-communication-profile communication.profile.json --workflow-communication-policy communication.policy.json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -13131,7 +13131,7 @@ function societyGovernanceRemediationCommands(
         "omega release create --workflow-eval-result workflow.eval.json --workflow-communication-profile society-resolution.profile.json --workflow-communication-policy society-resolution.policy.json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -13234,7 +13234,7 @@ function operationalTradeoffRemediationCommands(
     case "restore_tradeoff_evidence":
       return [
         "omega workflow eval workflow.json --suite omega.workflow.eval.json --record-run --save-suite --eval-store .omega/evals.json --json > workflow.eval.json",
-        `omega release report ${scorecard.releaseId} --json > release.scorecard.json`
+        `omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")} --json > release.scorecard.json`
       ];
     case "tighten_correctness_floor":
       return [
@@ -13254,7 +13254,7 @@ function operationalTradeoffRemediationCommands(
         "omega release create --workflow-eval-result workflow.eval.json --policy enterprise --json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -13449,13 +13449,13 @@ function contextDriftRemediationCommands(
       ];
     case "restore_context_identity":
       return [
-        `omega context list --agent-id ${scorecard.agentId} --source runtime --limit 5 --json > context.candidates.json`,
+        `omega context list --agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --source runtime --limit 5 --json > context.candidates.json`,
         "omega context diff --from <driftedContextRecordId> --to <approvedContextRecordId> --json > context.diff.json",
         "omega workflow eval workflow.json --suite omega.workflow.eval.json --record-run --eval-store .omega/evals.json --json > workflow.eval.json"
       ];
     case "reconcile_context_versions":
       return [
-        `omega context list --agent-id ${scorecard.agentId} --limit 10 --json > context.lineage.json`,
+        `omega context list --agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --limit 10 --json > context.lineage.json`,
         "omega context diff --from <previousContextRecordId> --to <currentContextRecordId> --json > context.diff.json",
         "omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> --eval-store .omega/evals.json --fail-on-regression"
       ];
@@ -13478,7 +13478,7 @@ function contextDriftRemediationCommands(
         "omega workflow eval workflow.json --suite omega.workflow.eval.json --record-run --eval-store .omega/evals.json --json > workflow.eval.json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -13691,7 +13691,7 @@ function sharedMemoryLeaseRemediationCommands(
     case "rerun_shared_memory_lease_eval":
       return [
         "omega workflow eval workflow.json --suite omega.workflow.eval.json --record-run --save-suite --eval-store .omega/evals.json --json > workflow.eval.json",
-        `omega release report ${scorecard.releaseId} --json > release.scorecard.json`
+        `omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")} --json > release.scorecard.json`
       ];
     case "harden_shared_memory_lease_policy":
       return [
@@ -13699,7 +13699,7 @@ function sharedMemoryLeaseRemediationCommands(
         "omega workflow communication-policy save --adaptation communication.adapt.json --status promoted --json > communication.policy.json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -13852,7 +13852,7 @@ function shipCockpitRouteDispatchRemediationCommands(
     case "attach_ship_cockpit_route_dispatch":
       return [
         "omega release create --ship-cockpit-route-dispatch ship-cockpit-route-dispatch.json --require-ship-cockpit-route-dispatch --json",
-        `omega release report ${scorecard.releaseId} --json > release.scorecard.json`
+        `omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")} --json > release.scorecard.json`
       ];
     case "repair_ship_cockpit_route_dispatch":
       return [
@@ -13861,7 +13861,7 @@ function shipCockpitRouteDispatchRemediationCommands(
       ];
     case "reassign_ship_cockpit_route_owner":
       return [
-        `omega release report ${scorecard.releaseId} --json > release.scorecard.json`,
+        `omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")} --json > release.scorecard.json`,
         "omega release create --ship-cockpit-route-dispatch ship-cockpit-route-dispatch.owner-reassigned.json --require-ship-cockpit-route-dispatch --json"
       ];
     case "reduce_ship_cockpit_closure_latency":
@@ -13875,7 +13875,7 @@ function shipCockpitRouteDispatchRemediationCommands(
         "omega workflow communication-policy evolve-protocol --workflow-optimization-result ship-cockpit-route-dispatch.optimization-result.json --protocol-id ship-cockpit-route-dispatch --status accepted --queue-learning-reviews --record"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -14008,17 +14008,17 @@ function a2aTrustRemediationCommands(
   switch (action) {
     case "attach_a2a_trust_dispatch":
       return [
-        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${scorecard.releaseId} --signature-rotation-alert-agent-id ${scorecard.agentId} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
+        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${wordToCopy(scorecard.releaseId, "RELEASE")} --signature-rotation-alert-agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
         "omega release create --a2a-trust-dispatch a2a-trust.dispatch.json --require-a2a-trust-ready"
       ];
     case "repair_a2a_trust_dispatch":
       return [
-        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${scorecard.releaseId} --signature-rotation-alert-agent-id ${scorecard.agentId} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
+        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${wordToCopy(scorecard.releaseId, "RELEASE")} --signature-rotation-alert-agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
         "omega release create --a2a-trust-dispatch a2a-trust.dispatch.json --require-a2a-trust-ready"
       ];
     case "remediate_a2a_trust_rotation":
       return [
-        `omega a2a verify-card --card <peer-card-url> --signature-min-active-keys 2 --signature-rotation-alert-release-id ${scorecard.releaseId} --signature-rotation-alert-agent-id ${scorecard.agentId} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
+        `omega a2a verify-card --card <peer-card-url> --signature-min-active-keys 2 --signature-rotation-alert-release-id ${wordToCopy(scorecard.releaseId, "RELEASE")} --signature-rotation-alert-agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --signature-rotation-alert-plan a2a-trust.alerts.json --signature-rotation-alert-sink file:a2a-trust.alerts.jsonl --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
         "omega release create --a2a-trust-dispatch a2a-trust.dispatch.json --require-a2a-trust-ready"
       ];
     case "refresh_a2a_trust_recovery":
@@ -14028,19 +14028,19 @@ function a2aTrustRemediationCommands(
       ];
     case "reconcile_a2a_trust_recovery_drift":
       return [
-        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${scorecard.releaseId} --signature-rotation-alert-agent-id ${scorecard.agentId} --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
-        `omega release a2a-trust-remediation ${scorecard.releaseId} --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --execute --approved --approved-by <owner> --out a2a-trust.recovery.json --json`,
+        `omega a2a verify-card --card <peer-card-url> --signature-rotation-alert-release-id ${wordToCopy(scorecard.releaseId, "RELEASE")} --signature-rotation-alert-agent-id ${wordToCopy(scorecard.agentId, "AGENT")} --signature-rotation-alert-execute --signature-rotation-alert-dispatch --json > a2a-trust.dispatch.json`,
+        `omega release a2a-trust-remediation ${wordToCopy(scorecard.releaseId, "RELEASE")} --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --execute --approved --approved-by <owner> --out a2a-trust.recovery.json --json`,
         "omega release a2a-trust-recovery-rehearse <recoveryId> --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --out a2a-trust.rehearsal.json --json",
         "omega release create --a2a-trust-dispatch a2a-trust.dispatch.json --a2a-trust-recovery a2a-trust.recovery.json --a2a-trust-recovery-rehearsal a2a-trust.rehearsal.json --require-a2a-trust-recovery-no-drift"
       ];
     case "review_a2a_trust_recovery_rollback":
       return [
         "omega release a2a-trust-recoveries --status rolled_back --json",
-        `omega release a2a-trust-remediation ${scorecard.releaseId} --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --execute --approved --approved-by <owner> --out a2a-trust.recovery.json --json`,
+        `omega release a2a-trust-remediation ${wordToCopy(scorecard.releaseId, "RELEASE")} --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --execute --approved --approved-by <owner> --out a2a-trust.recovery.json --json`,
         "omega release a2a-trust-recovery-rehearse <recoveryId> --recovered-a2a-trust-dispatch a2a-trust.dispatch.json --out a2a-trust.rehearsal.json --json"
       ];
     default:
-      return [`omega release report ${scorecard.releaseId}`];
+      return [`omega release report ${wordToCopy(scorecard.releaseId, "RELEASE")}`];
   }
 }
 
@@ -17110,3 +17110,4 @@ function stableStringify(value: JsonValue): string {
   return JSON.stringify(value);
 }
 import { parseJsonOfFile } from "@omega/memory/json-fault";
+import { wordToCopy } from "./copy-line.js";

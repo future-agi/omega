@@ -1,15 +1,12 @@
-import { existsSync, statSync } from "node:fs";
-import os from "node:os";
+import { statSync } from "node:fs";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
 import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
-import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
-import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
+import { type ChatStart, chatStart, ownFlagValue, readJsonSafe, resolveOmegaDir } from "./fast-boot-start.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -23,7 +20,7 @@ import {
   resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth,
   type TuiTheme,
 } from "./theme.js";
-import { configureInstalledThemes } from "./themes.js"; import { drawnColourDepth } from "./drawn-colour-depth.js"; import { backgroundWithoutAsking } from "./terminal-background.js";
+import { configureInstalledThemes } from "./themes.js"; import { answerFor, drawnColourDepth } from "./drawn-colour-depth.js"; import { backgroundWithoutAsking } from "./terminal-background.js"; import { askedBackground } from "./background-question.js";
 import { cliVersion } from "../../cli-version.js";
 import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
@@ -57,6 +54,8 @@ export async function startupFailureText(
   }
 }
 
+export { FAST_BOOT_ALLOWED_BOOL_FLAGS, FAST_BOOT_ALLOWED_VALUE_FLAGS, hasOnlyFastBootAllowedArgs } from "./fast-boot-start.js";
+
 interface QueuedBootSubmit {
   readonly text: string;
   readonly options?: ComposerSubmitOptions;
@@ -64,6 +63,8 @@ interface QueuedBootSubmit {
 
 interface FastBootSeed {
   readonly theme: TuiTheme;
+  /** Its name, to draw it again when the terminal says its background after the first picture. */
+  readonly themeName: string;
   readonly model: string;
   readonly backend?: string;
   readonly tipsEnabled: boolean;
@@ -78,38 +79,12 @@ interface FastBootSeed {
   readonly hasCachedBackground: boolean;
 }
 
-function ownFlagValue(args: readonly string[], flag: string): string | undefined {
-  for (let i = 0; i < args.length; i += 1) {
-    const tok = args[i]!;
-    if (tok === flag && i + 1 < args.length && !args[i + 1]!.startsWith("-")) {
-      return args[i + 1];
-    }
-    if (tok.startsWith(`${flag}=`)) {
-      const val = tok.slice(flag.length + 1);
-      return val.length > 0 ? val : undefined;
-    }
-  }
-  return undefined;
-}
-
 /** Whether the person's message history is still empty (`input-history-store.ts` writes it with the first message). */
 function noMessageSentYet(file: string): boolean {
   try {
     return statSync(file).size === 0;
   } catch {
     return true;
-  }
-}
-
-function readJsonSafe(file: string): Record<string, unknown> | undefined {
-  if (!existsSync(file)) return undefined;
-  try {
-    const parsed = readJsonFileSync(file);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
   }
 }
 
@@ -127,33 +102,11 @@ function addedEndpointSeed(
   return { backend: id, model: defaultModel };
 }
 
-function hasManagedSettingsPresent(env: NodeJS.ProcessEnv): boolean {
-  if (
-    Object.hasOwn(env, "OMEGA_MANAGED_SETTINGS_PATH") &&
-    (env["OMEGA_MANAGED_SETTINGS_PATH"]?.trim().length ?? 0) > 0
-  ) {
-    return true;
-  }
-  if (
-    Object.hasOwn(env, "OMEGA_MANAGED_POLICY_CACHE_PATH") &&
-    (env["OMEGA_MANAGED_POLICY_CACHE_PATH"]?.trim().length ?? 0) > 0
-  ) {
-    return true;
-  }
-  const sysPath =
-    process.platform === "darwin"
-      ? "/Library/Application Support/Omega/managed-settings.json"
-      : process.platform === "win32"
-        ? path.join(env["ProgramData"] ?? "C:\\ProgramData", "Omega", "managed-settings.json")
-        : "/etc/omega/managed-settings.json";
-  return existsSync(sysPath);
-}
-
-function resolveOmegaDir(env: NodeJS.ProcessEnv): string {
-  const override = env["OMEGA_HOME"]?.trim();
-  if (override && override.length > 0) return path.resolve(override);
-  const home = env["HOME"]?.trim();
-  return path.join(home && home.length > 0 ? home : os.homedir(), ".omega");
+/** The palette for the background that the terminal said. */
+function themeForAnswer(themeName: string): TuiTheme {
+  const answer = answerFor(themeName);
+  if (answer !== undefined) setAutoThemeBackground(answer.background, answer.colour);
+  return resolveTuiTheme(themeName);
 }
 
 function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): FastBootSeed {
@@ -177,7 +130,8 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   // The first picture is drawn for the same terminal as the chat that takes its place (entry.tsx), so no colour jumps.
   if (!demo) setAutoThemeBackground(backgroundWithoutAsking(env, prefs?.["backgrounds"]), undefined, backgroundWithoutAsking(env, undefined) === undefined);
   setTuiColourDepth(drawnColourDepth());
-  const theme = resolveTuiTheme(noColor ? "plain" : (savedThemeName ?? DEFAULT_TUI_THEME_NAME));
+  const themeName = noColor ? "plain" : (savedThemeName ?? DEFAULT_TUI_THEME_NAME);
+  const theme = resolveTuiTheme(themeName);
 
   const motionRaw = prefs?.["motion"];
   const motionLevel: MotionLevel =
@@ -242,6 +196,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
 
   return {
     theme,
+    themeName,
     model,
     ...(backend !== undefined ? { backend } : {}),
     tipsEnabled,
@@ -256,128 +211,12 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   };
 }
 
-/** Value flags that fast-boot handles directly; every other value flag steps aside to `chatCommand`. */
-export const FAST_BOOT_ALLOWED_VALUE_FLAGS: ReadonlySet<string> = new Set([
-  "--backend",
-  "--model",
-  "--workspace",
-]);
-
-/** Boolean flags that fast-boot handles directly; every other flag steps aside to `chatCommand`. */
-export const FAST_BOOT_ALLOWED_BOOL_FLAGS: ReadonlySet<string> = new Set([
-  "--tui",
-  "--demo",
-  "--fullscreen",
-  "--plain",
-  "--onboarding",
-  "--getstarted",
-  "--no-onboarding",
-]);
-
-/**
- * Strict flag allowlist for fast-boot: returns `true` only when every argv token is a flag
- * fast-boot explicitly supports (with a non-empty, non-flag value for value flags). Any other
- * flag (such as `--worktree`, `--max-budget-usd`, `--spend-*`, `--verify-*`, `--continue`,
- * `--permission-profile`, unknown typos, positional prompts, or future `chatCommand` flags)
- * returns `false` so `chatCommand` runs its full pre-launch validation and setup before any UI.
- */
-export function hasOnlyFastBootAllowedArgs(args: readonly string[]): boolean {
-  for (let i = 0; i < args.length; i += 1) {
-    const tok = args[i]!;
-    if (!tok.startsWith("--") || tok === "--") {
-      return false;
-    }
-    const eq = tok.indexOf("=");
-    if (eq >= 0) {
-      const flag = tok.slice(0, eq);
-      const val = tok.slice(eq + 1);
-      if (!FAST_BOOT_ALLOWED_VALUE_FLAGS.has(flag) || val.length === 0) {
-        return false;
-      }
-      continue;
-    }
-    if (FAST_BOOT_ALLOWED_BOOL_FLAGS.has(tok)) {
-      continue;
-    }
-    if (FAST_BOOT_ALLOWED_VALUE_FLAGS.has(tok)) {
-      const next = args[i + 1];
-      if (next === undefined || next.length === 0 || next.startsWith("-")) {
-        return false;
-      }
-      i += 1;
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
-
-function readConfiguredBackend(raw: Record<string, unknown> | undefined): string | undefined {
-  if (raw === undefined) return undefined;
-  const chatSection =
-    Object.hasOwn(raw, "chat") &&
-    typeof raw["chat"] === "object" &&
-    raw["chat"] !== null &&
-    !Array.isArray(raw["chat"])
-      ? (raw["chat"] as Record<string, unknown>)
-      : undefined;
-  const candidate =
-    chatSection !== undefined &&
-    Object.hasOwn(chatSection, "backend") &&
-    typeof chatSection["backend"] === "string"
-      ? chatSection["backend"]
-      : Object.hasOwn(raw, "backend") && typeof raw["backend"] === "string"
-        ? raw["backend"]
-        : undefined;
-  const trimmed = candidate?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : undefined;
-}
-
-/**
- * Verify that any explicit `--backend` (or saved chat-config backend) is a built-in catalog
- * backend without loading `@omega/core`. Unknown names (e.g. `--backend nosuchvendor`), custom
- * providers from `OMEGA_PROVIDERS_FILE`, and canonical `<backend>/<model>` forms return `false`
- * so `chatCommand` runs `refuseUnknownChatBackend` before painting any UI.
- */
-function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
-  if (args.includes("--demo")) return true;
-  if (withPlainNames(args, env).changed.length > 0) return false; // `chatCommand` says which name it changed
-  let explicitBackend: string | undefined;
-  for (let i = 0; i < args.length; i += 1) {
-    const tok = args[i]!;
-    if (tok === "--backend") {
-      const val = args[i + 1];
-      if (val === undefined || val.trim().length === 0 || val.startsWith("-")) return false;
-      if (chatProviderCatalogEntryForBackend(val) === undefined) return false;
-      explicitBackend = val;
-      i += 1;
-      continue;
-    }
-    if (tok.startsWith("--backend=")) {
-      const val = tok.slice("--backend=".length);
-      if (val.trim().length === 0 || chatProviderCatalogEntryForBackend(val) === undefined)
-        return false;
-      explicitBackend = val;
-    }
-  }
-  if (explicitBackend !== undefined) return true;
-  const workspaceRoot = path.resolve(ownFlagValue(args, "--workspace") ?? process.cwd());
-  const projectCfg = readJsonSafe(path.join(workspaceRoot, ".omega", "chat.config.json"));
-  const globalCfg = readJsonSafe(path.join(resolveOmegaDir(env), "config.json"));
-  const savedBackend = readConfiguredBackend(projectCfg) ?? readConfiguredBackend(globalCfg);
-  if (
-    savedBackend !== undefined &&
-    chatProviderCatalogEntryForBackend(savedBackend) === undefined
-  ) {
-    return false;
-  }
-  return true;
-}
-
 /** Optional runtime seams for deterministic unit tests of {@link tryRunFastChatTui}. */
 export interface FastBootRuntimeHooks {
   readonly env?: NodeJS.ProcessEnv;
   readonly stdinIsTty?: boolean;
+  /** What the arguments come to, when the caller has it already (cli-fast-dispatch.ts). */
+  readonly start?: ChatStart;
   readonly markOwnsProcess?: () => void;
   readonly startUpdateNotice?: (
     args: readonly string[],
@@ -415,6 +254,12 @@ function BootableChatRoot({
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  // The palette of this screen; an answer about the background that comes while it is up draws it again.
+  const [theme, setTheme] = useState(seed.theme);
+  useEffect(() => {
+    if (prepared !== undefined) return;
+    return askedBackground()?.onAnswer(() => setTheme(themeForAnswer(seed.themeName)));
+  }, [prepared, seed.themeName]);
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
@@ -539,6 +384,7 @@ function BootableChatRoot({
       <CrashBoundary onCrash={prepared.exitOnCrash}>
         <ChatAppComp
           {...prepared.appProps}
+          {...(answerFor(seed.themeName) !== undefined ? { theme: resolveTuiTheme(DEFAULT_TUI_THEME_NAME) } : {})}
           keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
@@ -553,7 +399,7 @@ function BootableChatRoot({
       {seed.firstStart ? (
         <Box marginBottom={1} flexDirection="column">
           <Branding
-            theme={seed.theme}
+            theme={theme}
             model={seed.model}
             sandbox
             cwd={seed.workspaceRoot}
@@ -565,19 +411,19 @@ function BootableChatRoot({
         {hydrationFailure !== undefined ? (
           <Box flexDirection="column" paddingLeft={1}>
             <Text>{hydrationFailure}</Text>
-            <Text color={seed.theme.warn}>Press R to retry startup hydration, or Ctrl-C twice to exit.</Text>
+            <Text color={theme.warn}>Press R to retry startup hydration, or Ctrl-C twice to exit.</Text>
           </Box>
         ) : (
           <>
             {queued.length > 0 ? (
               <Box flexDirection="column" paddingLeft={1}>
                 {queued.slice(0, 4).map((q, i) => (
-                  <Text key={i} color={seed.theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
+                  <Text key={i} color={theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
                 ))}
               </Box>
             ) : null}
             <Composer
-          theme={seed.theme}
+          theme={theme}
           draftStore={composerDraft}
           uncontrolledDraft
           value=""
@@ -599,10 +445,10 @@ function BootableChatRoot({
           columns={cols}
           placeholder="type a task, or /help"
         />
-        {ctrlCHint ? <Text color={seed.theme.warn}>{"press Ctrl-C again to exit"}</Text> : null}
+        {ctrlCHint ? <Text color={theme.warn}>{"press Ctrl-C again to exit"}</Text> : null}
         {/* Same place and rule as the App's tip: above the status bar, hidden while the draft holds text. */}
         <TipsBar
-          theme={seed.theme}
+          theme={theme}
           visible={seed.tipsEnabled && rows > 12}
           draftStore={composerDraft}
           turnCount={0}
@@ -610,7 +456,7 @@ function BootableChatRoot({
           columns={cols}
         />
         <StatusBar
-          theme={seed.theme}
+          theme={theme}
           status={{
             model: seed.model,
             ...(seed.backend !== undefined
@@ -646,41 +492,10 @@ export async function tryRunFastChatTui(
   typedArgs: readonly string[],
   hooks?: FastBootRuntimeHooks,
 ): Promise<boolean> {
-  const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(typedArgs));
-  if (promptText.length > 0) return false; // a prompt is one turn, which chatCommand runs
   const env = hooks?.env ?? process.env;
-  const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
-  if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;
-  if (!shouldRouteToChatTui(rawArgs, {}, stdinIsTty)) return false;
-  if (!hasOnlyFastBootAllowedArgs(rawArgs)) return false;
-
-  // Step aside when managed settings apply so the full managed launch preflight can refuse
-  // blocked `--model` or `--full-access` before Ink mounts (zero-core fast check).
-  if (hasManagedSettingsPresent(env)) {
-    return false;
-  }
-
-  const refusal = chatLaunchError(rawArgs, env);
-  if (refusal !== undefined) {
-    if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
-    else process.stdout.write(refusal.message);
-    process.exitCode = refusal.exitCode;
-    return true;
-  }
-
-  const expandedArgs = expandBackendModelArgument(rawArgs);
-  if (chatPromptArgument(expandedArgs) !== undefined) {
-    return false;
-  }
-  if (!hasFastBootKnownBackend(expandedArgs, env)) {
-    return false;
-  }
-
-  // A key only in the environment is asked about once, in one plain line before the full screen (env-key-question.ts).
-  if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) {
-    const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
-    if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
-  }
+  const start = hooks?.start ?? await chatStart(typedArgs, env, hooks?.stdinIsTty);
+  if (start.kind !== "screen") return start.kind === "refused";
+  const expandedArgs = start.args;
 
   const workspaceNote = openChatWorkspace(expandedArgs);
   if (workspaceNote !== undefined) {
@@ -693,7 +508,13 @@ export async function tryRunFastChatTui(
   (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
 
   await configureInstalledThemes(env);
-  const seed = readFastBootSeed(expandedArgs, env);
+  let seed = readFastBootSeed(expandedArgs, env);
+  const question = askedBackground(); // cli-fast-dispatch.ts asked before it loaded this file
+  if (question !== undefined) {
+    await inputTurn(); // reads what has come by now; the start waits for nothing else
+    seed = { ...seed, theme: themeForAnswer(seed.themeName) };
+    question.handOver(); // Ink reads the keyboard from here on
+  }
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
   }
@@ -793,7 +614,5 @@ export async function tryRunFastChatTui(
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readJsonFileSync } from "../../json-file.js";
 import { waitingInputNotSent } from "./exit-epilogue.js";
-import { withPlainNames } from "../../chat-command/plain-names.js";
 import { plainConfigChoice } from "../config-model-choice.js";

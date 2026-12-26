@@ -403,6 +403,27 @@ export function sqliteWrite<T>(db: SqliteConnection, body: () => T): T {
   }
 }
 
+/**
+ * Runs `body`, one write that a power cut may take back: its commit does not wait for the disk, which costs milliseconds on a
+ * cloud machine. A killed process loses nothing, the file stays sound, and the next write that does wait takes this one with it.
+ * Inside a transaction, that transaction's commit decides, and waits. So does a store without a write-ahead log, which some
+ * network folders refuse: there only the wait keeps the file sound.
+ */
+export function withoutDiskWait<T>(db: SqliteConnection, body: () => T): T {
+  const before = Number(db.prepare("PRAGMA synchronous").get()?.synchronous);
+  let waits = !(before > 1) || !isWal(db) || Reflect.get(db, "isTransaction") === true;
+  if (!waits) try { db.exec("PRAGMA synchronous = NORMAL;"); } catch { waits = true; } // refused inside a transaction, which an older Node does not tell
+  if (waits) return body();
+  try { return body(); } finally { db.exec(`PRAGMA synchronous = ${before};`); }
+}
+
+const walOf = new WeakMap<SqliteConnection, boolean>();
+function isWal(db: SqliteConnection): boolean {
+  const known = walOf.get(db) ?? db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal";
+  walOf.set(db, known);
+  return known;
+}
+
 function beganOwnTransaction(db: SqliteConnection): boolean {
   let holding: boolean | undefined;
   try {

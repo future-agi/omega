@@ -110,8 +110,9 @@ export function createHandlers({ brain, fetch, config = DEMO, events = [] }) {
 // 3. The HTTP server: GET is a registration handshake (answered as plain text when it passes), POST is
 //    a delivery. The registry gets the RAW body, because both platforms sign the exact bytes.
 export function createWebhookServer(registry) {
-  return createServer(async (req, res) => {
-    const url = new URL(req.url, "http://localhost");
+  const answer = async (req, res) => {
+    const url = URL.parse(req.url, "http://localhost");
+    if (url === null) return send(res, { status: 400, body: { ok: false, reason: "bad_request" } });
     const route = /^\/gateway\/([a-z0-9-]+)\/webhook$/.exec(url.pathname);
     if (route === null) return send(res, { status: 404, body: { ok: false, reason: "not_found" } });
     if (req.method === "GET") {
@@ -124,6 +125,14 @@ export function createWebhookServer(registry) {
       return Array.isArray(value) ? value[0] : value;
     };
     send(res, await registry.handle({ platform: route[1], rawBody: Buffer.concat(chunks).toString("utf8"), header }));
+  };
+
+  // An error in one request ends that request. Without this catch, a client that goes away in the middle ends the server.
+  return createServer((req, res) => {
+    answer(req, res).catch((error) => {
+      if (req.complete) console.error(error);
+      res.destroy();
+    });
   });
 }
 

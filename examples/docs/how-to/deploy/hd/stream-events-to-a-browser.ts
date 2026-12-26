@@ -1,5 +1,6 @@
 // The code behind "Stream events to a browser": an agent run sent to a browser as server-sent
 // events.
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -76,6 +77,9 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
 }
 
 export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {

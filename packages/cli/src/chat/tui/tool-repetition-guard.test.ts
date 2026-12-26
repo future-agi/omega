@@ -5,6 +5,7 @@ import {
   type ToolRepetitionDecision,
 } from "@omega/core";
 import {
+  asksForAnswerWhenFull,
   computeCoverageAdvisoryPolicy,
   isRetrievalDeadlineEnforced,
   resolveMaxToolCallsPerTurn,
@@ -47,8 +48,9 @@ const artifactComputeDecision: ToolRepetitionDecision = {
 
 describe("tool repetition guard policy", () => {
   it.each([
-    [undefined, "enforce"],
-    ["", "enforce"],
+    [undefined, "advisory"],
+    ["", "advisory"],
+    ["1", "enforce"],
     ["unexpected", "enforce"],
     ["0", "off"],
     [" FALSE ", "off"],
@@ -58,22 +60,36 @@ describe("tool repetition guard policy", () => {
     expect(resolveToolRepetitionGuardMode(value)).toBe(expected);
   });
 
+  it("has no number of its own, so that a message goes on for as long as it gets on", () => {
+    expect(resolveMaxToolCallsPerTurn(undefined, undefined)).toBeUndefined();
+    expect(resolveMaxToolCallsPerTurn("", " ")).toBeUndefined();
+    expect(resolveMaxToolCallsPerTurn("enforce", undefined)).toBe(32);
+  });
+
   it.each([
-    [undefined, 32],
-    ["", 32],
     ["not-a-number", 32],
     ["0", 1],
     ["-9", 1],
     ["17.9", 17],
     ["256", 256],
-    ["999", 256],
-  ] as const)("resolves enforce-mode max tool calls %j to %s", (value, expected) => {
+    ["5000", 5000],
+    ["1e300", Number.MAX_SAFE_INTEGER],
+  ] as const)("holds a number that somebody set exactly: %j is %s", (value, expected) => {
+    expect(resolveMaxToolCallsPerTurn(undefined, value)).toBe(expected);
     expect(resolveMaxToolCallsPerTurn("enforce", value)).toBe(expected);
   });
 
   it("leaves off and advisory modes uncapped even when an override is present", () => {
     expect(resolveMaxToolCallsPerTurn("off", "12")).toBeUndefined();
     expect(resolveMaxToolCallsPerTurn("advisory", "12")).toBeUndefined();
+  });
+
+  it("does not end the browsing of a message without a number of steps because the context is full", () => {
+    const browsed = { alreadyAsked: false, browserResults: 40 };
+    expect(asksForAnswerWhenFull({ ...browsed, hasStepLimit: false })).toBe(false);
+    expect(asksForAnswerWhenFull({ ...browsed, hasStepLimit: true })).toBe(true);
+    expect(asksForAnswerWhenFull({ ...browsed, hasStepLimit: true, alreadyAsked: true })).toBe(false);
+    expect(asksForAnswerWhenFull({ ...browsed, hasStepLimit: true, browserResults: 0 })).toBe(false);
   });
 
   it("explains how to resume after a tool-call cap", () => {
@@ -131,15 +147,15 @@ describe("tool repetition guard policy", () => {
 
   it("suppresses only a later duplicate count-0 checklist", () => {
     const countZero = artifactComputeDecision.notices[0]!;
-    expect(shouldDeliverToolRepetitionNotice(false, countZero)).toBe(true);
-    expect(shouldDeliverToolRepetitionNotice(true, countZero)).toBe(false);
+    expect(shouldDeliverToolRepetitionNotice(false, countZero, "enforce")).toBe(true);
+    expect(shouldDeliverToolRepetitionNotice(true, countZero, "enforce")).toBe(false);
     for (const count of [3, 5, 8]) {
-      expect(shouldDeliverToolRepetitionNotice(true, { ...countZero, count, threshold: count })).toBe(true);
+      expect(shouldDeliverToolRepetitionNotice(true, { ...countZero, count, threshold: count }, "enforce")).toBe(true);
     }
     expect(shouldDeliverToolRepetitionNotice(true, {
       ...countZero,
       kind: "cross_tool_resource_repetition",
-    })).toBe(true);
+    }, "enforce")).toBe(true);
   });
 
   it("renders payload-free receipts for search and exact-call stagnation", () => {

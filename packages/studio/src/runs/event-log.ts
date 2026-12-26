@@ -1,10 +1,13 @@
 // The durable per-run event log: one concern. Every runner event of a run is appended here, synchronously
 // and with the next contiguous seq (1, 2, 3, ...), BEFORE it is fanned out to live subscribers, so the SSE
-// `id:` a client saw is always a stored position, and a replay after a restart serves the same ids.
+// `id:` a client saw is always a stored position, and a replay after a restart serves the same ids. Only a power cut can take
+// pieces of a streamed answer back (isStreamedPiece); the events after it get their ids, which a client may have seen before.
 
 import type { JsonObject } from "@omega/core";
-import { changes, sqliteWrite, type SqliteConnection } from "../store/sqlite.js";
+import { STUDIO_MODEL_DELTA_EVENT_KIND } from "@omega/studio-protocol";
+import { changes, sqliteWrite, withoutDiskWait, type SqliteConnection } from "../store/sqlite.js";
 import { consumeApprovalDecisions } from "./approval-recovery.js";
+import { BULK_EVENT_KINDS, leavesBulkOut } from "./event-read.js";
 import { StudioRunOwnershipLost } from "./run-index.js";
 
 export interface StudioLoggedEvent {
@@ -28,7 +31,10 @@ export class StudioEventLog {
    * starting at 1. An attempt that no longer owns the run (another took it over) appends nothing and throws.
    */
   append(runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string): number {
-    if (approvalDispatch === undefined) return this.appendEvent(runId, ownerAttempt, event);
+    if (approvalDispatch === undefined) {
+      const append = () => this.appendEvent(runId, ownerAttempt, event);
+      return isStreamedPiece(event) ? withoutDiskWait(this.db, append) : append();
+    }
     return sqliteWrite(this.db, () => {
       const seq = this.appendEvent(runId, ownerAttempt, event);
       const row = this.db.prepare(`SELECT execution_id, input_json, core_claim_id, last_checkpoint_id FROM studio_runs
@@ -83,8 +89,9 @@ export class StudioEventLog {
 
   /** The run's events after `afterSeq`, in seq order. */
   list(runId: string, afterSeq = 0): StudioLoggedEvent[] {
-    return this.db.prepare("SELECT seq, event_json FROM studio_run_events WHERE run_id = ? AND seq > ? ORDER BY seq ASC")
-      .all(runId, afterSeq)
+    const without = leavesBulkOut(arguments) ? BULK_EVENT_KINDS : [];
+    return this.db.prepare(`SELECT seq, event_json FROM studio_run_events WHERE run_id = ? AND seq > ?${" AND kind <> ?".repeat(without.length)} ORDER BY seq ASC`)
+      .all(runId, afterSeq, ...without)
       .map((row) => ({ seq: Number(row.seq), event: JSON.parse(String(row.event_json)) as JsonObject }));
   }
 
@@ -121,6 +128,14 @@ export class StudioEventLog {
       return recorded.length;
     });
   }
+}
+
+/**
+ * A piece of a model's answer as it streams. There are hundreds in one answer, each stands in the call's own event again when
+ * the answer ends, and the run waits for each to be stored: a store does not make them wait for the disk.
+ */
+export function isStreamedPiece(event: JsonObject): boolean {
+  return event.kind === "workflow.model.stream" || event.kind === STUDIO_MODEL_DELTA_EVENT_KIND;
 }
 
 function eventKind(event: JsonObject): string {

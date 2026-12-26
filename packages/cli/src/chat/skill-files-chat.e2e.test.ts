@@ -75,6 +75,7 @@ describe("SKILL.md skill folders: the new-user walk", () => {
   it("session 1: /skills lists them, load_skill returns the guidance-prefixed body, and a later delete still asks", async () => {
     const { root, model, omegaHome } = await setup("dx1-walk-", walkingAgent);
     trusted(root);
+    writeFileSync(path.join(root.project, "notes.md"), "old notes\n");
     const session = await runChatSession({ root, model, args: [], input: ["/skills", "Write the release notes with the release-notes skill, then delete notes.md."], confirm: () => false });
     transcript("session-1-chat", session.text);
     expect(session.code).toBe(0);

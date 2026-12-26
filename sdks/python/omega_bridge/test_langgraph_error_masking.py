@@ -1,11 +1,17 @@
+import asyncio
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from omega_bridge.adapters.langgraph import _caller_strings, _format_langgraph_error, _is_model_call_exception
+from omega_bridge.adapters import langgraph as adapter
+from omega_bridge.adapters.langgraph import _format_langgraph_error, _is_model_call_exception
 
 
 class LangGraphErrorMaskingTest(unittest.TestCase):
@@ -30,12 +36,49 @@ class LangGraphErrorMaskingTest(unittest.TestCase):
 
     def test_caller_values_are_redacted_from_the_detail(self):
         planted = "typed-planted-" + "0123456789abcdef"
-        caller = _caller_strings({"changeme": "hi"}, None, {"token": planted, "limit": planted}, {"nested": [planted]})
-        self.assertEqual(caller, [planted])  # strings under 4 characters are kept as they are
         err = ValueError(f"limit: input should be a valid integer, got {planted!r}")
         detail = _format_langgraph_error(err, ({"token": planted, "limit": planted},), contents=False)
         self.assertNotIn(planted, detail)
         self.assertEqual(detail, "ValueError: limit: input should be a valid integer, got '[REDACTED]'")
+
+    def test_a_key_that_nobody_sent_is_hidden_by_its_form(self):
+        key = "ghp" + "_" + "Ab3dE5gH7jK9mN1pQ3sT" + "5vW7xY9zB2dF4hJ6"
+        for text, hidden in ((f"the server refused {key} twice", "the server refused [REDACTED] twice"),
+                             (f"401 for\nAPI_TOKEN={key}\nsee the log", "401 for API_TOKEN=[REDACTED] see the log"),
+                             ("cannot connect to postgres://ann:" + "s3cretpw" + "@db.test/x, claim C-307", "cannot connect to postgres://[REDACTED]@db.test/x, claim C-307")):
+            for contents in (True, False):
+                self.assertEqual(_format_langgraph_error(RuntimeError(text), ({"claim": "C-1"},), contents=contents), "RuntimeError: " + hidden)
+
+    def test_a_key_in_an_error_leaves_no_frame_and_no_state_of_the_thread(self):
+        from typing import TypedDict
+
+        from langgraph.graph import END, START, StateGraph
+
+        key, sent = "ghp" + "_" + "Ab3dE5gH7jK9mN1pQ3sT" + "5vW7xY9zB2dF4hJ6", "typed-planted-" + "0123456789"
+
+        class State(TypedDict, total=False):
+            claim: str
+            token: str
+
+        def fails(state):
+            raise RuntimeError(f"claim {state['claim']}: the server refused \x1b[32m{key}\x1b[0m for {state['token']}")
+
+        graph = StateGraph(State).add_node("ask", fails).add_edge(START, "ask").add_edge("ask", END).compile()
+
+        async def everything(root):
+            state = {"threadId": "t", "runId": "r", "dataDir": root, "contentLane": True}
+            asked = {**state, "taskStatus": True, "streamModes": ["tasks", "debug"], "nativeStreams": True, "nativeStreamModes": ["debug"]}
+            frames = [frame async for frame in adapter.run(graph, {"claim": "C-307", "token": sent}, asked)]
+            return frames, await adapter.native_thread_states(graph, state, limit=5)
+
+        with tempfile.TemporaryDirectory(prefix="lg-error-") as root, contextlib.redirect_stderr(io.StringIO()) as log:
+            os.chmod(root, 0o700)
+            frames, rows = asyncio.run(everything(root))
+        self.assertNotIn(key, json.dumps([frames, rows]) + log.getvalue())
+        [failed] = [frame["error"] for frame in frames if frame["kind"] == "task" and frame.get("status") == "failed"]
+        self.assertEqual(failed, "claim C-307: the server refused [REDACTED] for [REDACTED]")
+        self.assertEqual(frames[-1]["message"], f"Adapter execution failed: RuntimeError: {failed}")
+        self.assertTrue(any("the server refused [REDACTED]" in (task["error"] or "") for row in rows for task in row["tasks"]), rows)
 
     def test_what_the_caller_sent_is_shown_when_it_is_no_secret(self):
         sent = ({"claim": "C-307", "customer": "Ann Example", "auth": {"api_key": "s3cret"}}, None, {"stage": "production"}, None)

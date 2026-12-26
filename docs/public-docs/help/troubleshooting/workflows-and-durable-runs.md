@@ -80,7 +80,7 @@ Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release ma
 
 <details><summary>Source</summary>
 
-`resolveAgent` (`packages/core/src/workflow.ts:3165-3187`).
+`resolveAgent` (`packages/core/src/workflow.ts:3166-3188`).
 
 </details>
 
@@ -218,7 +218,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-`executeWaitNode` (`packages/core/src/workflow.ts:3936-3985`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4167-4176`).
+`executeWaitNode` (`packages/core/src/workflow.ts:3937-3986`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4201-4210`).
 
 </details>
 
@@ -239,9 +239,28 @@ Error: Checkpoint workflow_checkpoint_<id> references unknown workflow node: rep
 
 <details><summary>Source</summary>
 
-`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4462-4475`).
+`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4513-4526`).
 
 </details>
+
+## `Durable tool step <id> is started; its external effect is indeterminate`
+
+**What you see.** A workflow run that you continue ends `failed` with:
+
+```text
+Durable tool step tool-node-<hash> (workflow step "ship", tool "ship_order") is started; its external effect is indeterminate, so Omega will not execute it again. Check whether the call took effect. If it may run again, go on from this run's last checkpoint, which calls the tool again: under omega serve and omega dev fork it, in your own program pass that checkpoint to app.resumeWorkflow.
+```
+
+**Why.** The run was cut off, or the tool failed, during the call. The tool journal (kept by `omega serve`) has a start and no end.
+
+**Fix.** Check whether the order was shipped. If the call may run again, go on from the run's last checkpoint. This repeats only that step:
+
+- **`omega serve`, `omega dev`:** fork it: `POST /studio/v1/runs/<run id>/fork` with its `checkpointId`. Continue refuses an ended run.
+- **Your own program:** `app.resumeWorkflow` with that checkpoint. On a thread too: the next `runWorkflow` there starts a new run from the first step.
+
+If not, start a new run without it. A tool that may always repeat avoids this error with `annotations: { idempotent: true }`.
+
+**Related:** [Tool nodes in a graph workflow](../../orchestration/durable-runs-options.md#tool-nodes-in-a-graph-workflow) · [Make side effects idempotent](../../how-to/workflows/make-side-effects-idempotent.md) · [Resume after a crash](../../how-to/workflows/resume-after-a-crash.md)
 
 ## `Workflow exceeded max supersteps: <n>`
 

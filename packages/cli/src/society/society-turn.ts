@@ -38,7 +38,7 @@ export interface SocietyChatTurnInput {
   readonly parallelTeams?: readonly string[];
   /** Prior conversation turns (oldest→newest, excluding this request): the context a normal turn has, for follow-ups. */
   readonly history?: readonly SocietyTurnMessage[];
-  /** Why the last turn's FORGED_TOOL markers were refused (`forgedToolRefusalFeedback`); added to the forge guidance. */ readonly forgeFeedback?: string;
+  /** Why the last turn's FORGED_TOOL markers were refused (`forgedToolRefusalFeedback`); added to the forge guidance. */ readonly forgeFeedback?: string; /** What background work reported since the last message, for the members beside the request. Nothing learned from the turn holds it. */ readonly reported?: string;
   /** The always-on machine-local SHARED BRAIN (Phase D). When present, the turn RECALLS prior learnings before
    *  solving and CONTRIBUTES a soft-prior insight after — cross-session, multi-society learning. */
   readonly brain?: SocietyBrain;
@@ -429,7 +429,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   if (input.brain !== undefined) {
     recall = await bound.run(() => input.brain!.recall({ text: input.text }));
     priorKnowledge = formatRecall(recall);
-  }
+  } if (input.reported !== undefined) priorKnowledge = priorKnowledge === undefined ? input.reported : `${priorKnowledge}\n\n${input.reported}`;
 
   // v2/L2 STRUCTURAL SEED — choose the society's starting ROSTER (the actual `roles` formation staffs), preferring:
   //  1. a roster a prior similar task converged on (RECALL → "same kind of task → same proven shape"), else

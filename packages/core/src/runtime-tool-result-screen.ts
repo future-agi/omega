@@ -2,7 +2,7 @@ import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
 import { ownField, regExpExec, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
-import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import { jsonProjection } from "./tool-result-json.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
+import { refusalForModel } from "./sandbox-refusal.js"; import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import { jsonProjection } from "./tool-result-json.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
  * What the runtime does with a tool's result on its way to the model and the trace: the tool's own
@@ -435,7 +435,7 @@ export function projectToolErrorForModel(
   options?: { readonly screenUntrusted?: boolean }
 ): ToolResultProjection {
   // A result the run keeps with the raised text (`toolResultAsRaised`): the model reads the text the screen left.
-  const value: JsonValue = { ok: false, error: toolResultModelError(result) ?? result.error ?? "tool returned an error result" };
+  const value: JsonValue = { ok: false, error: toolResultModelError(result) ?? refusalForModel(result) ?? result.error ?? "tool returned an error result" };
   if (options?.screenUntrusted === false) return { value };
   const source = sourceScreened(toolResultFailure(result));
   if (source === undefined) return screenUntrustedProjection(tool, value);

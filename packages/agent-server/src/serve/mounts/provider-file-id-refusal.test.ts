@@ -170,7 +170,7 @@ describe("A2A same-task continuation refuses providerFileId", () => {
       expect(retry.status).toBe(200);
       await retry.body?.cancel();
       expect(f.posts()).toEqual([expect.objectContaining({ path: "/studio/v1/runs/r1/resume",
-        body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" } } } })]);
+        body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" }, studioAnswerMessages: expect.any(Object) } } })]);
     });
 
     it("refuses message metadata on a continuation", async () => {

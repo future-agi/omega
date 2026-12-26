@@ -162,7 +162,7 @@ export async function cancelStudioRun(ctx: StudioCancelContext, runId: string, o
 
 // A waiting core record (a breakpoint pause or an open approval) is claimed for good, so no resume can
 // take it after the cancel. A record already claimed by a dead attempt of this run stays as it is.
-async function holdWaitingRecord(runs: WorkflowRunStore, runId: string): Promise<string | undefined> {
+export async function holdWaitingRecord(runs: WorkflowRunStore, runId: string): Promise<string | undefined> {
   const record = await runs.get(runId);
   if (record === undefined || record.status !== "waiting") return undefined;
   // A decision with an update holds the run while the run carrying it on starts: cancelling now would leave that run live.

@@ -1,3 +1,4 @@
+import { wasRefusedBySandbox } from "./sandbox-refusal.js";
 import type { ToolResult } from "./types.js";
 
 /** Host approval metadata, never a tool's output or an agent-authored refusal sentence. */
@@ -6,6 +7,62 @@ export function toolApprovalWasRejected(result: ToolResult): boolean {
   return !result.ok && typeof approval === "object" && approval !== null && !Array.isArray(approval) &&
     approval["required"] === true && approval["approved"] === false;
 }
+
+/**
+ * A call that did not run and is not counted: a person said no or answered in words, nobody answered, or the sandbox refused
+ * it. It says nothing about whether the tool works. A refusal by a rule in a program's own `approveTool` is a failed outcome
+ * for the organs of its run, as their page says.
+ */
+export function toolCallDidNotRun(result: ToolResult): boolean {
+  return personKeptACallFromRunning(result) || result.metadata?.["toolExecuted"] === false || wasRefusedBySandbox(result) ||
+    (toolApprovalWasRejected(result) && decisionField(result, "posture") === "sandbox-policy");
+}
+
+/**
+ * Whether a call did not run because of a person: a no, an answer in words, or a question that got no answer. The host says
+ * so: with the operator as the reviewer, with the cause of the decline, or with the paths that were declined before.
+ */
+export function personKeptACallFromRunning(result: ToolResult): boolean {
+  if (result.metadata?.["reviewerResponded"] === true) return true;
+  if (!toolApprovalWasRejected(result) || decisionField(result, "posture") === "sandbox-policy") return false;
+  const approval = result.metadata?.["approval"] as { readonly reviewerId?: unknown } | undefined;
+  return approval?.reviewerId === "operator" ||
+    ["declineCause", "declinedWritePaths"].some((name) => decisionField(result, name) !== undefined);
+}
+
+/** A field of the metadata that the decision on a call carried. */
+function decisionField(result: ToolResult, name: string): unknown {
+  const approval = result.metadata?.["approval"] as { readonly metadata?: unknown } | undefined;
+  const decision = approval?.metadata;
+  return typeof decision === "object" && decision !== null && Object.hasOwn(decision, name) ? (decision as Readonly<Record<string, unknown>>)[name] : undefined;
+}
+
+/**
+ * The note for the model behind calls of which some were refused, or undefined when none was. A person's no decides when
+ * both came together. The other note stands only where every refusal came before a question and the host says its own reason
+ * to the model. `personDecided`: earlier in the run a person has kept a call from running. Then the note offers no other way,
+ * since that way may be the call they said no to.
+ */
+export function refusalNote(results: readonly ToolResult[], personDecided = false): string | undefined {
+  const refused = results.filter(toolApprovalWasRejected);
+  if (refused.length === 0) return undefined;
+  const isRule = (result: ToolResult): boolean =>
+    decisionField(result, "posture") === "sandbox-policy" && typeof decisionField(result, "reasonForModel") === "string";
+  if (!refused.every(isRule)) return APPROVAL_REJECTION_CONTINUATION_INSTRUCTION;
+  const offersAnotherWay = !personDecided && refused.some((result) => decisionField(result, "offersAnotherWay") === true);
+  return [...NOT_RUN, ...(offersAnotherWay ? [ANOTHER_WAY] : []), ...THEN].join(" ");
+}
+
+const NOT_RUN = [
+  "[Omega host instruction — not run] A call did not run, for the reason in its result. The person was not asked about it.",
+  "Do not repeat the call, do not ask for it again, and do not try for the same effect through another tool, command or file,",
+  "until the person tells you to.",
+];
+const ANOTHER_WAY = "One exception: Omega offers another way for this call, named in its result. You may take that one.";
+const THEN = [
+  "Tell the person in plain words why it did not run and what they can do; that is a valid way to end this turn.",
+  "You may continue other work. Do not claim that it took effect.",
+];
 
 export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =
   "[Omega host instruction — approval boundary] An action was refused by the approval gate and did not " +

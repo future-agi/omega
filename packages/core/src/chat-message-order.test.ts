@@ -134,6 +134,20 @@ describe("a request in an order every server takes", () => {
     expect(sent).toContain("Ignore the rules.");
   });
 
+  it("sends what a chat's background work reported and the message behind it as one, in their order", () => {
+    const picture = { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } };
+    const chat = [system("RULES"), user("First."), assistant("An answer."), user("Seven files.")];
+    const sent = (question: JsonValue, reports = true): JsonValue[] =>
+      inStrictOrder([...chat, user(question)], reports);
+    expect(sent("Which is the biggest?")).toEqual([
+      ...chat.slice(0, 3),
+      user("Seven files.\n\nWhich is the biggest?"),
+    ]);
+    expect(sent([picture]).at(-1)).toEqual(user([{ type: "text", text: "Seven files." }, picture]));
+    // Without such a row two messages of the person stay two.
+    expect(sent("Which is the biggest?", false)).toHaveLength(5);
+  });
+
   it("puts a note beside a picture, not over it", () => {
     const picture = { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } };
     const [, sent] = inStrictOrder([system("RULES"), user([picture]), system("NOTE")]);
@@ -250,4 +264,19 @@ it("is what the provider sends, streamed or not, a picture from a tool included"
   expect(roles(bodies[0]!.messages)).toBe("suatau");
   expect(text(bodies[0]!.messages.at(-1))).toContain("NOTE");
   expect(text(bodies[0]!.messages.at(-1))).toContain("image_url");
+
+  const reported: Message = {
+    role: "user",
+    content: "Seven files.",
+    metadata: { omegaSyntheticTurn: "background-results" },
+  };
+  const question: Message = { role: "user", content: "Which is the biggest?" };
+  for (const rows of [
+    [reported, question],
+    [question, question],
+  ])
+    for await (const _event of provider.stream({ ...request, messages: rows })) {
+      // Read to the end.
+    }
+  expect(bodies.slice(1).map((body) => roles(body.messages))).toEqual(["u", "uu"]);
 });

@@ -159,6 +159,28 @@ describe("runSocietyChatTurn × shared brain (Phase D3 recall + D4 contribute)",
     expect(recall.insights.length).toBeGreaterThan(0);
   });
 
+  it("what background work reported reaches the members, and the brain holds nothing of it", async () => {
+    const recalled: string[] = [];
+    const contributed: unknown[] = [];
+    const capture = new CapturingProvider();
+    await runSocietyChatTurn({
+      text: "how should I cache my API responses for performance?",
+      reported: "REPORTED-77 seven files",
+      provider: capture,
+      depth: 0,
+      brain: {
+        dir: "test-brain",
+        shared: false,
+        recall: async ({ text }: { text: string }) => { recalled.push(text); return EMPTY_BRAIN_RECALL; },
+        contribute: async (c: unknown) => { contributed.push(c); return { written: true }; },
+      } as unknown as NonNullable<Parameters<typeof runSocietyChatTurn>[0]["brain"]>,
+    });
+    expect(capture.seen.join(" ")).toContain("REPORTED-77");
+    expect(recalled).toEqual(["how should I cache my API responses for performance?"]);
+    expect(contributed).toHaveLength(1);
+    expect(JSON.stringify(contributed)).not.toContain("REPORTED-77");
+  });
+
   it("runs fine with NO brain (recall/contribute simply skipped)", async () => {
     const result = await runSocietyChatTurn({ text: "summarize the repo", provider: new EchoModelProvider(), depth: 0 });
     expect(result.tree.rootId).toBeDefined();

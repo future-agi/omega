@@ -462,7 +462,7 @@ async function startWithProjectAuth(
       ...(options.crons?.server !== undefined ? { server: options.crons.server } : stamp === null ? {} : { server: `${stamp.name}@${stamp.revision}` }),
       devStore, project: () => worker.project, tokenDigest, auth: boundAuth, runEvents: runEvents.notices !== undefined,
       upstream: studioUpstream, checkRun: (options.env ?? process.env).OMEGA_RUN_SOURCE === "check",
-      onError: (error) => { process.stderr.write(`omega serve: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}\n`); },
+      onError: (error) => { process.stderr.write(`omega serve: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}\n`); }, onSkipped: (message) => { process.stderr.write(`omega serve: ${message}\n`); },
       ...(options.crons?.clock === undefined ? {} : { clock: options.crons.clock }), ...(options.crons?.tickMs === undefined ? {} : { tickMs: options.crons.tickMs })
     });
     custom = await createCustomMount(projectPath, path.dirname(path.resolve(options.storePath)), { layoutH, hostEnvironment: startEnv, hostConfiguration: hostConfig.configuration });
@@ -556,7 +556,7 @@ async function startWithProjectAuth(
   const inner = studio; const stopTelemetry = startAgentServerTelemetryLifecycle({ telemetry: telemetry!, mode: managed !== undefined ? "managed" : "serve", studioPage, disabledGroups: langGraphHttp?.disabled ?? [], langGraphEnabled: langGraphHttp !== undefined, channelCount: slack.length + gmail.length + teams.length + telegram.length + whatsapp.length, mountCount: SERVE_MOUNTS.length + slack.length + gmail.length + teams.length + telegram.length + whatsapp.length + 6, entryKinds: worker.project.entries.map((entry) => entry.kind), authEnabled: authenticate !== undefined || projectAuth !== undefined, storeExternal: store.runStoreExternal, storeLocation: store.location });
   // Notices Studio queued at its start (runs a previous server left running) go out with the rest.
   const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });
-  sender?.start();
+  sender?.start(); if (inner.recoveredRunIds.length > 0) process.stderr.write(`omega serve: ${cutOffRunsLine(inner.recoveredRunIds)}\n`);
   const cronLoop = crons;
   if (!draining) cronLoop.start(); // with a run store URL the loop reads and claims the crons in its database (crons.ts)
   const dreamRunner = dreaming;
@@ -759,3 +759,10 @@ function isLoopbackHost(host: string): boolean {
 }
 
 import { createAgentServerTelemetryMount, startAgentServerTelemetryLifecycle, type AgentServerTelemetryOptions } from "./mounts/telemetry.js";
+
+/** The start line for runs an earlier server left running when it stopped. */
+function cutOffRunsLine(ids: readonly string[]): string {
+  const more = ids.length > 5 ? ` and ${ids.length - 5} more` : "";
+  return `${ids.length === 1 ? "1 run was" : `${ids.length} runs were`} cut off when an earlier server stopped: ${ids.slice(0, 5).join(", ")}${more}. ` +
+    "An interrupted run does not go on by itself: press Continue in Studio, or POST /studio/v1/runs/<run id>/continue. One that stopped before its first checkpoint has to be started again";
+}

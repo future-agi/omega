@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStdin } from "ink";
+import { askedBackground } from "./background-question.js";
 import { keyRuns } from "./held-key.js";
 import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard } from "./terminal-input-guard.js";
 
@@ -22,6 +23,8 @@ export interface TerminalInputGuardHookOptions {
   readonly metaChordIsLive?: (ch: string) => boolean;
   /** See {@link TerminalInputGuardOptions.takesText}. */
   readonly takesText?: () => boolean;
+  /** An Enter right behind the answer to a question was not used: it did not send what stands in the message box. */
+  readonly onEnterDropped?: () => void;
 }
 
 /** What the App can ask of the installed guard. */
@@ -47,7 +50,9 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       return;
     }
     keyRuns(emitter); // from the start, so that a key held down since before a card opened is known there
+    const replies = askedBackground()?.replies; // it goes on from screen to screen: an answer can come while they change
     const guard = createTerminalInputGuard({
+      ...(replies !== undefined ? { replies } : {}),
       exitWindowMs: latest.current.exitWindowMs,
       ...(latest.current.firstCtrlCAt !== undefined ? { firstCtrlCAt: latest.current.firstCtrlCAt } : {}),
       onExit: () => latest.current.onExit(),
@@ -63,7 +68,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       } catch {
         // The reporter must never become the next failure on the input path.
       }
-    });
+    }, () => latest.current.onEnterDropped?.());
     return () => {
       if (installed.current === guard) { installed.current = undefined; }
       uninstall();

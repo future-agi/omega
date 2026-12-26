@@ -372,13 +372,13 @@ export async function retryTransientModelCall<T>(
   }
 ): Promise<T> {
   const { policy, signal, canRetryError, onRetry } = options;
-  let retries = 0;
+  let retries = 0; let begun = 0; // answers of this call that had begun
   for (;;) {
     const allowance = createResendAllowance(policy.enabled ? policy.maxRetries - retries : 0);
     try {
-      return await inModelCallResends(retries, () => allowance.run(runAttempt));
+      return await inPaidCallResends(retries, policy.resendStreamCutAfterOutput ? policy.maxRetries - begun : Number.POSITIVE_INFINITY, () => allowance.run(runAttempt));
     } catch (error) {
-      retries += allowance.taken();
+      retries += allowance.taken(); const began = begunAnswersOf(error) || (isTransportCutInterruption(error) ? 1 : 0);
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
       let errorClass: TransientModelErrorClass | undefined;
@@ -387,7 +387,7 @@ export async function retryTransientModelCall<T>(
         if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
         const dispatched = modelRequestDispatchState(error);
         if (dispatched === true || dispatched === "unknown") throw error;
-        if (isModelTransportRetriesExhausted(error)) throw error;
+        if (isModelTransportRetriesExhausted(error) || (policy.resendStreamCutAfterOutput && begun + began > policy.maxRetries)) throw error;
         // An inner retry wrapper rules a mid-stream transport cut after output final without spending a retry when its own
         // policy does not resend after output. resendStreamCutAfterOutput here opts in to that resend, so this layer may still
         // resend it within its own maxRetries; canRetryError applies the opt-in and the resend vetoes, and spent inner retries are never stacked.
@@ -400,7 +400,7 @@ export async function retryTransientModelCall<T>(
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);
       const delayMs = policy.jitter === "full" ? Math.floor(policy.random() * cap) : cap;
-      retries += 1;
+      retries += 1; begun += began;
       await onRetry?.({ attempt: retries, errorClass, delayMs });
       if (isSignalAborted(signal)) throw error;
       await sleepAbortable(policy.sleep, delayMs, signal);
@@ -408,7 +408,7 @@ export async function retryTransientModelCall<T>(
   }
 }
 // Declared last so the lines above keep their numbers.
-import { inModelCallResends } from "./model-call-resends.js";
+import { begunAnswersOf, inPaidCallResends } from "./model-call-resends.js";
 /**
  * The prototypes `hardenIntrinsics()` freezes with an accessor for `name`, so that `this.name = "MyError"` still works.
  * An error that names itself nowhere below one of them has that error's plain name: nothing hidden, no veto. Read as an

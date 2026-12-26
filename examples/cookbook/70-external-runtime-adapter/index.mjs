@@ -17,6 +17,7 @@
  *     node examples/cookbook/70-external-runtime-adapter/index.mjs
  */
 import { execFile } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
@@ -37,6 +38,9 @@ import { liveOrScripted } from "@omega/core/testing";
 export const ADAPTER_ID = "summarizer_runtime";
 export const CREDENTIAL_REF = "credential:summarizer-token";
 export const REPORT = "Checkout failed for 14 minutes. A bad config push disabled the payment route. We rolled it back.";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 // 1. The external runtime: any HTTP service that answers the bridge protocol. POST /invoke receives
 //    { protocol, adapterId, invocation: { id, operation, objective, input, ... } } and answers with a

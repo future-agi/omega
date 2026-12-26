@@ -407,7 +407,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
       {noticeQueue !== undefined && <> <button type="button" className="link-button" data-testid="runs-notice-review" onClick={() => openStudioDrawer("review", noticeQueue)}>Start reviewing</button></>}</p>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     {!loading && problem === undefined && shown.length === 0 && emptyWords !== undefined && <p className="muted" data-testid="runs-empty">{emptyWords}</p>}
-    {queueCheckFailed && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
+    {queueCheckFailed && !onSharedLink(connection.info) && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
     {countWords !== undefined && (rows.length > 0 || !loading) && <p className="quiet" data-testid="runs-count">{countWords}</p>}
     {/* Two picked runs compare with each other, the older as From: both still in the list. */}
     {!readOnly && picked.length === 2 && picked.every((id) => rows.some((row) => row.id === id)) && <p className="runs-compare-picked"><button type="button" className="button" data-variant="secondary" data-testid="runs-compare-picked"

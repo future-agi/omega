@@ -25,9 +25,10 @@ Refuse every request to your agent endpoint that has no valid bearer token, and 
 <!-- steps -->
 ### Know your callers by the hash of their token
 
-<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L3-L24 -->
+<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L3-L25 -->
 ```ts
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { agent, InMemoryMemoryStore, runAgent, type MemoryStore } from "@omega/core";
@@ -57,7 +58,7 @@ export function callerFor(authorization: string | undefined, callers: ReadonlyMa
 
 ### Give the agent conversation memory
 
-<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L26-L37 -->
+<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L27-L38 -->
 ```ts
 // Step 2: an agent that remembers the conversation.
 export const assistant = agent({
@@ -78,7 +79,7 @@ export const assistant = agent({
 
 ### Check the token before anything else
 
-<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L39-L86 -->
+<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L40-L90 -->
 ```ts
 // Step 3: check the token first, then run as that caller.
 async function readBody(req: IncomingMessage) {
@@ -95,6 +96,9 @@ async function readBody(req: IncomingMessage) {
     return null;
   }
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createProtectedServer(callers: ReadonlyMap<string, Caller>, memory: MemoryStore) {
   return createServer(async (req, res) => {
@@ -137,7 +141,7 @@ export function createProtectedServer(callers: ReadonlyMap<string, Caller>, memo
 
 ### Start the server
 
-<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L88-L93 -->
+<!-- include: examples/docs/how-to/deploy/hd/protect-an-agent-endpoint.ts#L92-L97 -->
 ```ts
 export async function main(port = 3000) {
   const server = createProtectedServer(loadCallers(), new InMemoryMemoryStore()); // (1)
@@ -153,7 +157,7 @@ export async function main(port = 3000) {
 
 <details><summary>Source</summary>
 
-The automatic `session` writes carry the run's `userId` as `ownerId`: `packages/core/src/runtime.ts:9760-9774`, `packages/core/src/runtime.ts:9795-9810`. Recall searches with the run's `userId`, `orgId` and `sessionId`: `packages/core/src/contexts.ts:242-254`. A `session` record needs the same `sessionId` and matching `ownerId` values, including when both owners are absent: `packages/memory/src/stores/memory.ts:12276-12286`.
+The automatic `session` writes carry the run's `userId` as `ownerId`: `packages/core/src/runtime.ts:9789-9803`, `packages/core/src/runtime.ts:9825-9840`. Recall searches with the run's `userId`, `orgId` and `sessionId`: `packages/core/src/contexts.ts:242-254`. A `session` record needs the same `sessionId` and matching `ownerId` values, including when both owners are absent: `packages/memory/src/stores/memory.ts:12276-12286`.
 
 </details>
 

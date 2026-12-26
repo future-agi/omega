@@ -662,11 +662,14 @@ class MinimalTemplateConfig(Assertions):
         for ref in refs:
             self.assert_template_refused_before_import({"graphs": {"agent": ref}})
         # A module that is not in the project, also one Python could import: refused under the graph's own name.
-        for ref in ("os.path:join", "json:loads", "agent.missing:graph", "agent.graph.py:graph"):
+        # A name that ends in .py is read as the path of a file.
+        for ref, missing in (("os.path:join", "The module os.path"), ("json:loads", "The module json"),
+                             ("agent.missing:graph", "The module agent.missing"),
+                             ("agent.graph.py:graph", "./agent.graph.py")):
             files = {**TEMPLATE, "agent/__init__.py": UNIMPORTABLE, "agent/graph.py": UNIMPORTABLE + TEMPLATE_GRAPH}
             with project(config={"graphs": {"agent": ref}}, extras=files) as root:
                 entry, _, _ = REGISTRY.discover(root, REGISTRY.load_adapters())["agent"]
-                self.assertIn("The module " + ref.partition(":")[0] + " is not in this project", str(entry["loadError"][0]))
+                self.assertIn(missing + " is not in this project", str(entry["loadError"][0]))
                 self.assertNotIn("agent", sys.modules)
         # A module or package that resolves outside the project root through a symlink.
         with tempfile.TemporaryDirectory(prefix="langgraph-outside-") as outside:

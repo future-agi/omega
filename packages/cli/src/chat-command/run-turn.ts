@@ -19,7 +19,7 @@ import {
 } from "../chat/stream-records.js";
 import { isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
-import type { RefusedAnswers } from "../chat/refused-answer.js";
+import { withoutSameAnswer, type RefusedAnswers } from "../chat/refused-answer.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
@@ -77,7 +77,7 @@ export interface ChatCommandTurnRuntimeInput {
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
   readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
   /** Set for a person: shows an answer that the second model refused, before the repair round starts. */
-  readonly refusedAnswers?: Pick<RefusedAnswers, "newTurn" | "observe">;
+  readonly refusedAnswers?: Pick<RefusedAnswers, "newTurn" | "observe" | "onScreen">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -198,7 +198,7 @@ export async function runChatCommandTurnRuntime(
             input.activity.set({ phase: "thinking", attempt, detail: "working" });
           }
         },
-        onModelStreamEvent: (event, context) => {
+        onModelStreamEvent: withoutSameAnswer(() => (input.json || input.held !== undefined ? undefined : input.refusedAnswers?.onScreen()), (event, context) => {
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
@@ -300,7 +300,7 @@ export async function runChatCommandTurnRuntime(
               toolCount: toolCalls.length,
             });
           }
-        },
+        }),
         onToolResult: (result) => {
           if (!activeAttempt) {
             return;

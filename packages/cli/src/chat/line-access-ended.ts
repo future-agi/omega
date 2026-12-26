@@ -1,6 +1,5 @@
 import type { ModelProvider } from "@omega/core";
 import { providerCredential, type ProviderCredential } from "../connect/provider-credential.js";
-import { wordToCopy } from "../copy-line.js";
 import { detectAllProviderOptions } from "./custom-providers/options.js";
 import {
   type AccessChoice,
@@ -11,6 +10,7 @@ import {
   SEND_AGAIN,
   withEndedAccess,
 } from "./ended-access.js";
+import { andThen, goOnCommand } from "./go-on-command.js";
 import { assembleMultilineInputLines } from "./input-buffer.js";
 import { keyHomes } from "./key-homes.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./tui/consent-gesture.js";
@@ -160,8 +160,8 @@ export function savedAfterSignIn(
   const verb = isStored && refused !== undefined ? "are" : "is";
   const send = refused === undefined ? "" : ", then /retry sends the message";
   const lost = waiting.length === 0 ? "" : " What you typed after it is not saved.";
-  const goOn = `omega chat --session ${wordToCopy(sessionId, "ID")}`;
-  return `${start} ${verb} saved. To go on: ${goOn}${send}.${lost}`;
+  const { command, note } = goOnCommand({ session: sessionId });
+  return `${start} ${verb} saved. To go on: ${command}${send}.${andThen(note)}${lost}`;
 }
 
 /** Says that on Ctrl+C until the returned function is called. Without another listener Omega ends here, as it would. */

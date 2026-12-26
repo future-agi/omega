@@ -39,11 +39,11 @@
       "packages/studio/src/runs/cancel.ts:89": [{ "text": "const CANCEL_DEADLINE_MS = 30_000;", "sha": "9f8b3b4bbe9f" }],
       "packages/studio/src/script-runs/routes.ts:14-82": [{ "text": "/** The run id in the path: an orchestration-script run id, or 400 naming `runId`. */", "sha": "e821d1642cdc" }],
       "packages/studio/src/script-runs/store.ts:80-88": [{ "text": "/** Appends the event with the next sequence number, unless the run is missing or already holds the most events one run may. */", "sha": "df0e062ce6f5" }],
-      "packages/studio/src/threads/run-start.ts:226": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
-      "packages/studio/src/threads/run-start.ts:525-536": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
-      "packages/studio/src/threads/run-start.ts:54-66": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }],
-      "packages/studio/src/threads/run-start.ts:551-562": [{ "text": "", "sha": "c0746f4c9255" }],
-      "packages/studio/src/threads/run-start.ts:599-610": [{ "text": "const entry = state.entries.get(entryId);", "sha": "8cd2101c9d33" }]
+      "packages/studio/src/threads/run-start.ts:227": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
+      "packages/studio/src/threads/run-start.ts:529-540": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
+      "packages/studio/src/threads/run-start.ts:55-67": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }],
+      "packages/studio/src/threads/run-start.ts:555-566": [{ "text": "", "sha": "c0746f4c9255" }],
+      "packages/studio/src/threads/run-start.ts:603-614": [{ "text": "const entry = state.entries.get(entryId);", "sha": "8cd2101c9d33" }]
     }
   }
 }

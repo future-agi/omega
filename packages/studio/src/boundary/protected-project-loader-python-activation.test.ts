@@ -316,7 +316,8 @@ describe("protected Python automatic optionalEnv activation", () => {
     expect(ports.start.mock.calls[1]![0].source.env).toEqual([name]);
     expect(forwarded[0]).not.toHaveProperty(name);
     expect(forwarded[1]).toHaveProperty(name, "true");
-    expect(beforeImport).toHaveBeenNthCalledWith(2, ["true"]);
+    // `true` is no secret: hidden, it would go from every answer.
+    expect(beforeImport).toHaveBeenNthCalledWith(2, []);
     expect(stopped[0]).toHaveBeenCalledTimes(1);
     for (const excluded of ["FI_CREWAI_UNRELATED", "OMEGA_CREWAI_UNRELATED", "CREWAI_UNRELATED", ...crewaiControls.filter((control) => control !== name)]) {
       expect(forwarded[1]).not.toHaveProperty(excluded);

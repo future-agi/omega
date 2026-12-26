@@ -148,7 +148,9 @@ export const CLOUD_METADATA_HOSTNAMES: ReadonlySet<string> = new Set([
 export function normalizeEgressHost(host: string): string {
   const trimmed = host.trim();
   const unbracketed = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
-  return unbracketed.replace(/\.+$/u, "").toLowerCase();
+  let end = unbracketed.length;
+  while (unbracketed[end - 1] === ".") end -= 1;
+  return unbracketed.slice(0, end).toLowerCase();
 }
 
 /** True when `host` (normalized or raw) is a known cloud instance metadata hostname. */

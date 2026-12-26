@@ -169,8 +169,8 @@ export interface StudioParentCalls {
   listMemory: [{ readonly entryId: string; readonly identity: MemoryScopeIdentity; readonly mutation?: MemoryMutation; readonly search?: { readonly q?: string; readonly mode?: "semantic" | "lexical"; readonly scope?: StudioRunMemory extends { readonly available: true; readonly records: readonly (infer R)[] } ? R extends { readonly scope: infer S } ? S : never : never } }, StudioRunMemory | MemoryMutationResult];
   store: [StudioWorkerStoreCall, StudioWorkerStoreResult];
   shutdown: [Record<string, never>, { readonly errors: readonly string[] }];
-  /** Model keys given this session: variables to set (a string) or remove (null) in the worker's environment. */
-  env: [{ readonly values: Readonly<Record<string, string | null>>; readonly sessionKeys?: boolean }, null];
+  /** Model keys given this session: variables to set (a string) or remove (null) in the worker's environment. `forgotten`: those that are back as they were before. */
+  env: [{ readonly values: Readonly<Record<string, string | null>>; readonly sessionKeys?: boolean; readonly forgotten?: readonly string[] }, null];
   /** Mask-only history from earlier generations; no variable names and no environment writes. */
   maskingHistory: [StudioWorkerSecrets, null];
   /** Try this call: one model call through the entry's own providers; no tool runs (call-try/try-model.ts). */

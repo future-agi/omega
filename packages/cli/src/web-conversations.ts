@@ -33,6 +33,8 @@ export interface WebTurnView {
   /** Lines below the answer: what a check found, what was not done and why. Not part of what the model reads later. */
   notes: string[];
   state: "running" | "done" | "stopped" | "failed";
+  /** The answer is finished and kept back until a check has judged it. */
+  isChecking?: true;
   /** The small print of a finished answer, such as its tokens. */
   meta?: string;
 }
@@ -66,6 +68,8 @@ export interface WebTurnRequest<Login = unknown> {
   readonly onRefused: (refused: WebRefusedAnswer) => void;
   /** The refused answers that were shown, for what the model reads later. */
   readonly onShown: (rows: readonly Message[]) => void;
+  /** The finished answer is being checked, or no longer. */
+  readonly onChecking: (isChecking: boolean) => void;
 }
 
 export interface WebConversationsOptions<Login extends WebConversationLogin> {
@@ -195,6 +199,12 @@ export function createWebConversations<Login extends WebConversationLogin>(
         login,
         onNote: (line) => notes.push(line),
         onShown: (rows) => shown.push(...rows),
+        onChecking: (isChecking) => {
+          if (stop.signal.aborted) return;
+          if (isChecking) turn.isChecking = true;
+          else delete turn.isChecking;
+          tell(conversation, { at, turn });
+        },
         onRefused: (refused) => {
           stop.signal.throwIfAborted(); // what the page does not show, the model is not told either
           turn.earlier = [...(turn.earlier ?? []), refused];
@@ -237,6 +247,7 @@ export function createWebConversations<Login extends WebConversationLogin>(
         content: mark === undefined ? turn.answer : `${turn.answer}\n\n${mark}`.trimStart(),
       });
       conversation.running = undefined;
+      delete turn.isChecking;
       tell(conversation, { at, turn });
       if (isEnding) for (const res of conversation.followers.keys()) letGo(conversation, res);
       work.end();

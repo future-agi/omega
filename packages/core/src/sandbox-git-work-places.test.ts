@@ -240,16 +240,16 @@ describe("a line of git commands with a path on another computer", () => {
     git("config", "core.hooksPath", `${AWAY}/hooks`);
     const work = workOf("git commit --allow-empty -m second");
     expect(work).toMatchObject({ commands: ["git commit"] });
-    const { says, notes } = work as Exclude<typeof work, string | undefined>;
+    const { leaves, notes } = work as Exclude<typeof work, string | undefined>;
     const place = path.join(root, AWAY, "hooks");
-    expect(says).toContain(`the project's own checks (${place}) do not run here`);
+    expect(leaves).toContain(`the project's own checks ("${place}") do not run here`);
     expect(notes[0]!.split(place)).toHaveLength(3);
     expect(looksThere()).toEqual([]);
   });
 
   it.each([
-    [".git/hooks/pre-commit", undefined, ".git/hooks/pre-commit"],
-    ["hk/pre-commit", "hk", "hk/pre-commit"],
+    [".git/hooks/pre-commit", undefined, '".git/hooks/pre-commit"'],
+    ["hk/pre-commit", "hk", '"hk/pre-commit"'],
     [".husky/pre-commit", ".husky/_", "husky"],
   ])("says the same of a hook that is a link to there: %s", (hook, folder, named) => {
     if (folder !== undefined) {
@@ -261,8 +261,8 @@ describe("a line of git commands with a path on another computer", () => {
     looked.length = 0;
     const work = workOf("git commit --allow-empty -m second");
     expect(work).toMatchObject({ commands: ["git commit"] });
-    const { says } = work as Exclude<typeof work, string | undefined>;
-    expect(says).toContain(`the project's own checks (${named}) do not run here`);
+    const { leaves } = work as Exclude<typeof work, string | undefined>;
+    expect(leaves).toContain(`the project's own checks (${named}) do not run here`);
     expect(looksThere()).toEqual([]);
   });
 

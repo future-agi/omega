@@ -16,7 +16,7 @@ import { chatForbiddenPaths } from "./sandbox-policy.js";
 import { hasHiddenApprovalText } from "./terminal-text-sanitizer.js";
 
 /** The arguments of Omega's own file tools that name a file they change. */
-const FILES_OF: Readonly<Record<string, readonly string[]>> = {
+export const FILES_OF: Readonly<Record<string, readonly string[]>> = {
   file_write: ["path"],
   edit_file: ["path"],
   file_delete: ["path"],

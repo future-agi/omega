@@ -78,10 +78,10 @@ describe("chat edit diff", () => {
 });
 
 it("says a note about the place once more below a change that is longer than the screen", () => {
-  const card = (count: number): string =>
+  const card = (count: number, more = ""): string =>
     renderEditDiffCard(
       "/home/ana/todo.txt",
-      { removed: [], added: Array.from({ length: count }, (_, at) => `line ${at}`) },
+      { removed: [], added: Array.from({ length: count }, (_, at) => `line ${at}${more}`) },
       false,
       false,
       false,
@@ -90,7 +90,9 @@ it("says a note about the place once more below a change that is longer than the
       ["outside the open folder shop: /home/ana/todo.txt"],
     );
   expect(card(5).split("outside the open folder")).toHaveLength(2);
-  const rows = card(40).trimEnd().split("\n");
-  expect(rows.at(-2)).toContain("outside the open folder shop: /home/ana/todo.txt");
-  expect(rows.at(-1)).toContain("apply this edit?");
+  for (const long of [card(40), card(1, " and more".repeat(200))]) {
+    const rows = long.trimEnd().split("\n");
+    expect(rows.at(-2)).toContain("outside the open folder shop: /home/ana/todo.txt");
+    expect(rows.at(-1)).toContain("apply this edit?");
+  }
 });

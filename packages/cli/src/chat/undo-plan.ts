@@ -101,6 +101,8 @@ export const isSameUndoPlan = (one: UndoPlan, other: UndoPlan | undefined): bool
 export const UNDO_PLAN_CHANGED =
   "The files changed while the question was open, so nothing was taken back. Send /undo again to see how it is now.";
 export const UNDO_LEFT = "Nothing was taken back.";
+/** The same when the person began a message in place of an answer. */
+export const UNDO_LEFT_FOR_MESSAGE = `${UNDO_LEFT} What you type is your next message, and Enter sends it.`;
 
 /** What /undo leaves of the commands of a message: the files the chat saw them write, and all else they did. */
 export function notesOnCommands(

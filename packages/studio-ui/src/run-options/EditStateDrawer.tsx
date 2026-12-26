@@ -84,12 +84,18 @@ export function EditStateDrawer({ run: given, runId, entryId, close, graph }: Dr
   const nodeId = chosen !== undefined && choices.includes(chosen) ? chosen : choices[0];
   const writable = pageWritable && editStateMenuItem.available(run, lastRunId, idle);
   const title = loading || nodeId === undefined ? "Edit state" : `Edit state: ${nodeId}`;
-  return <EditStateFrame title={title} close={close} busy={loading}>
-    {loading ? <EditStateLine /> : !writable ? <p className="muted">State can be edited when this run has stopped on a writable page.</p> :
+  // From the click on Fork from here the editor stays, whatever the page hears of the run: the fork is the conversation's newest
+  // run at once, so this one could not be edited any more, and its page of what changed was gone before it was read. A fork
+  // that the server refuses lets it go again.
+  const [held, hold] = useState(false);
+  const editor = useRef<ReactElement | undefined>(undefined);
+  if (!held) editor.current = loading || !writable || checkpoint === undefined || nodeId === undefined ? undefined
+    : <StateValues key={`${run!.runId}:${checkpoint.id}:${nodeId}`} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose} channels={channels}
+      threadId={run!.view!.threadId!} runId={run!.runId} close={close} drawerMounted={mounted} refused={refused} graph={graph} hold={hold} />;
+  return <EditStateFrame title={title} close={close} busy={loading && !held}>
+    {editor.current !== undefined ? editor.current : loading ? <EditStateLine /> : !writable ? <p className="muted">State can be edited when this run has stopped on a writable page.</p> :
       checkpoint === undefined ? <p className="muted">This run has no checkpoint after a step with a next step.</p> :
-        nodeId === undefined ? refused.length > 0 ? <RefusedNodes nodes={refused} /> : <p className="muted">No step finished at this checkpoint, so it has no node output to edit.</p> :
-          <StateValues key={`${run!.runId}:${checkpoint.id}:${nodeId}`} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose} channels={channels}
-            threadId={run!.view!.threadId!} runId={run!.runId} close={close} drawerMounted={mounted} refused={refused} graph={graph} />}
+        refused.length > 0 ? <RefusedNodes nodes={refused} /> : <p className="muted">No step finished at this checkpoint, so it has no node output to edit.</p>}
   </EditStateFrame>;
 }
 
@@ -147,7 +153,7 @@ function channelProblem(channel: StudioEntryStateChannel, current: unknown, ente
 /** The editors (by their host's step setter) that have been brought into view and focused once already. */
 const opened = new WeakSet<object>();
 
-export function StateValues({ checkpoint, nodeId, choices, choose, threadId, runId, close, cancel = close, drawerMounted, channels = [], refused = [], graph }: {
+export function StateValues({ checkpoint, nodeId, choices, choose, threadId, runId, close, cancel = close, drawerMounted, channels = [], refused = [], graph, hold }: {
   readonly checkpoint: StudioCheckpoint; readonly nodeId: string; readonly threadId: string; readonly close: () => void;
   /** The run the checkpoint is of: a step output that is not an object (a plain-text input) is forked from it, replaced whole. */
   readonly runId?: string;
@@ -160,6 +166,8 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   readonly refused?: readonly RefusedNode[];
   /** The entry's graph as the page read it: each step to edit goes by its declared label, as the fork panel names it. */
   readonly graph?: DrawerProps["graph"];
+  /** Asks the host to keep these values from the moment a fork is sent; false once the server refused it. */
+  readonly hold?: (keep: boolean) => void;
 }): ReactElement {
   const { connection } = useConnection();
   const [route, navigate] = useRoute();
@@ -291,7 +299,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
       }
       // With only hidden values left, the server writes the step's own output back (asNode alone): nothing is lost.
       const request = parseStudioThreadStateUpdate({ checkpointId: checkpoint.id, asNode: nodeId, ...(plan !== undefined && hidden.length > 0 && Object.keys(values).length === 0 ? {} : { values }) });
-      pending.current = true; setBusy(true);
+      pending.current = true; setBusy(true); hold?.(true);
       // This base client exposes the endpoint through send; keep its authentication and error handling.
       const answer = await connection.call((api) => api.send<StudioThreadStateUpdateResult>("POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/state`, request));
       const sides = editedSides(checkpoint.state, answer.state.values, nodeId);
@@ -304,6 +312,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
       // drawer is told to stay here in the same update as the result, and the page moves once that is shown (below).
       if (active.current && follow !== undefined) follow(answer.run.id);
     } catch (error) {
+      hold?.(false);
       const held = threadBusyOf(error);
       if (held !== undefined) { if (active.current) setHeldBy(held); return; }
       if (active.current) setProblem(refusedActionOnAttempt(error, FORK_REFUSED_ACTION, connection.info, "runs:create") ?? forkProblem(error));
@@ -315,7 +324,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     const edited = plain ? { value: plainText as Json } : parseEdited(text);
     if ("problem" in edited) { setProblem(`${jsonWords("This")} Text goes in double quotes, such as "Where is order 43?".`); return; }
     if (runId === undefined) { setProblem("Open this checkpoint from its run to edit this step's output."); return; }
-    pending.current = true; setBusy(true);
+    pending.current = true; setBusy(true); hold?.(true);
     const savedBreakpoints = breakpoints?.sendable();
     const answer = await connection.call((api) => api.fork(runId, {
       checkpointId: checkpoint.id, patch: [{ nodeId, op: "replace", path: "", value: edited.value as JsonValue }],

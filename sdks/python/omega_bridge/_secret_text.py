@@ -4,6 +4,7 @@ The rules are those of packages/core/src/secret-redaction.ts and secret-text-val
 own code: a value is a secret by the name in front of it or by its form, never because somebody sent it.
 packages/studio-adapter-bridge/src/python-secret-text.test.ts gives both the same lines and compares what is left.
 """
+import bisect
 import json
 import math
 import re
@@ -162,12 +163,90 @@ _NAMED_RULES = (
 _SCHEME = _i(r"(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=-]{8,})")
 _PRIVATE_KEY = re.compile(r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----.*?(?:-----END (?:[A-Z ]+ )?PRIVATE KEY-----|\Z)", re.DOTALL)
 _SHAPES = tuple(re.compile(pattern, re.ASCII) for pattern in (
-    r"\bAIza[0-9A-Za-z_-]{35}\b", r"\bhf_[A-Za-z0-9]{16,}\b", r"\bsk-[A-Za-z0-9][A-Za-z0-9_-]{16,}\b", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+    r"\bAIza[0-9A-Za-z_-]{35}(?:\b|(?![A-Za-z0-9]))", r"\bhf_[A-Za-z0-9]{16,}\b", r"\bsk-[A-Za-z0-9][A-Za-z0-9_-]{16,}\b", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     r"\b(?:[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,})\b", r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{40,})\b",
     r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b", r"\bgsk_[A-Za-z0-9]{40,}\b", r"\bxai-[A-Za-z0-9]{40,}\b", r"\bfw_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{20,}\b",
     r"\btgp_v1_[A-Za-z0-9_-]{20,}", r"\bABSK[A-Za-z0-9+/]{40,}={0,2}", r"\btvly-[A-Za-z0-9-]{20,}", r"\bpcsk_[A-Za-z0-9_]{20,}",
     r"\be2b_[a-f0-9]{20,}\b", r"\bdtn_[a-f0-9]{20,}\b", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
 ))
+# Keys that are known by their beginning: a piece that every one of the row has, and the form. The rows of packages/core/src/secret-key-starts.ts.
+_KEY_STARTS = (
+    ("sk-ant-", r"\bsk-ant-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("sk-proj-", r"\bsk-proj-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("sk-svcacct-", r"\bsk-svcacct-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("sk-admin-", r"\bsk-admin-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("sk-or-", r"\bsk-or-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("sk-lf-", r"\bsk-lf-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("lsv2_", r"\blsv2_(?:pt|sk)_[0-9a-f]{32}_[0-9a-f]{10}(?![A-Za-z0-9])"),
+    ("pplx-", r"\bpplx-[A-Za-z0-9]{48}(?![A-Za-z0-9])"),
+    ("nvapi-", r"\bnvapi-[A-Za-z0-9_-]{60,}"),
+    ("csk-", r"\bcsk-[a-z0-9]{48}(?![A-Za-z0-9])"),
+    ("r8_", r"\br8_[A-Za-z0-9]{37}(?![A-Za-z0-9])"),
+    ("fc-", r"\bfc-[0-9a-f]{32}(?![A-Za-z0-9])"),
+    ("sk_", r"\bsk_[0-9a-f]{48}(?![A-Za-z0-9])"),
+    ("ls__", r"\bls__[0-9a-f]{32}(?![A-Za-z0-9])"),
+    ("jina_", r"\bjina_[A-Za-z0-9_-]{60,}"),
+    ("llx-", r"\bllx-[A-Za-z0-9]{48}(?![A-Za-z0-9])"),
+    ("m0-", r"\bm0-[A-Za-z0-9]{40}(?![A-Za-z0-9])"),
+    ("glpat-", r"\bglpat-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("gldt-", r"\bgldt-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("glrt-", r"\bglrt-(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{20,}"),
+    ("glptt-", r"\bglptt-[0-9a-f]{40}(?![A-Za-z0-9])"),
+    ("glcbt-", r"\bglcbt-[A-Za-z0-9]{1,5}_[A-Za-z0-9_-]{20}(?![A-Za-z0-9])"),
+    ("gloas-", r"\bgloas-[A-Za-z0-9_-]{64}(?![A-Za-z0-9])"),
+    ("npm_", r"\bnpm_[A-Za-z0-9]{36}(?![A-Za-z0-9])"),
+    ("pypi-AgEIcHlwaS5vcmc", r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}"),
+    ("pypi-AgENdGVzdC5weXBpLm9yZw", r"\bpypi-AgENdGVzdC5weXBpLm9yZw[A-Za-z0-9_-]{50,}"),
+    ("dckr_", r"\bdckr_(?:pat|oat)_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{27,}"),
+    (".atlasv1.", r"[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{60,}"),
+    ("HRKU-AA", r"\bHRKU-AA[A-Za-z0-9_-]{58,}"),
+    ("fo1_", r"\bfo1_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{43,}"),
+    ("fm1a_", r"\bfm1a_[A-Za-z0-9+/]{100,}={0,3}"),
+    ("fm1r_", r"\bfm1r_[A-Za-z0-9+/]{100,}={0,3}"),
+    ("fm2_", r"\bfm2_[A-Za-z0-9+/]{100,}={0,3}"),
+    ("dop_v1_", r"\bdop_v1_[0-9a-f]{64}(?![A-Za-z0-9])"),
+    ("doo_v1_", r"\bdoo_v1_[0-9a-f]{64}(?![A-Za-z0-9])"),
+    ("dor_v1_", r"\bdor_v1_[0-9a-f]{64}(?![A-Za-z0-9])"),
+    ("hvs.", r"\bhvs\.(?:[A-Za-z0-9]{24}(?![A-Za-z0-9_(-])|[A-Za-z0-9_-]{90,})"),
+    ("hvb.", r"\bhvb\.[A-Za-z0-9_-]{130,}"),
+    ("dp.", r"\bdp\.(?:pt|ct|sa|scim|audit|st(?:\.[a-z0-9_-]{2,35})?)\.[A-Za-z0-9]{40,}(?![A-Za-z0-9])"),
+    ("tskey-", r"\btskey-[a-z]+-[A-Za-z0-9]{10,}-[A-Za-z0-9]{20,}(?![A-Za-z0-9])"),
+    ("AGE-SECRET-KEY-1", r"\bAGE-SECRET-KEY-1[0-9A-Z]{58}(?![A-Za-z0-9])"),
+    ("ops_eyJ", r"\bops_eyJ[A-Za-z0-9+/]{100,}={0,2}"),
+    ("GOCSPX-", r"\bGOCSPX-[A-Za-z0-9_-]{28}(?![A-Za-z0-9])"),
+    ("ya29.", r"\bya29\.(?:[a-z]\.)?[A-Za-z0-9_-]{60,}"),
+    ("1//0", r"\b1//0[A-Za-z0-9_-]{80,}"),
+    ("AQ.Ab", r"\bAQ\.Ab[A-Za-z0-9_-]{45,}"),
+    ("lin_", r"\blin_(?:api|oauth)_[A-Za-z0-9]{40,}(?![A-Za-z0-9])"),
+    ("secret_", r"\bsecret_[A-Za-z0-9]{43}(?![A-Za-z0-9])"),
+    ("ntn_", r"\bntn_[A-Za-z0-9]{46}(?![A-Za-z0-9])"),
+    ("pat", r"\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64}(?![A-Za-z0-9])"),
+    ("ATATT3", r"\bATATT3[A-Za-z0-9_-]{100,}(?:=[0-9A-F]{8})?"),
+    ("ATCTT3", r"\bATCTT3[A-Za-z0-9_-]{60,}(?:=[0-9A-F]{8})?"),
+    ("apify_api_", r"\bapify_api_[A-Za-z0-9]{36}(?![A-Za-z0-9])"),
+    ("xoxe-", r"\bxoxe-[0-9]-[A-Za-z0-9-]{100,}"),
+    ("xapp-", r"\bxapp-[0-9]-[A-Z0-9]{9,}-[0-9]{9,}-[0-9a-f]{64}(?![A-Za-z0-9])"),
+    (":AA", r"(?<![0-9])[0-9]{8,10}:AA[A-Za-z0-9_-]{33}(?![A-Za-z0-9_-])"),
+    ("figd_", r"\bfigd_[A-Za-z0-9_-]{40,}"),
+    ("PMAK-", r"\bPMAK-[0-9a-f]{24}-[0-9a-f]{34}(?![A-Za-z0-9])"),
+    ("shp", r"\bshp(?:at|ca|pa|ss|ua)_[0-9a-f]{32}(?![A-Za-z0-9])"),
+    ("sq0csp-", r"\bsq0csp-[A-Za-z0-9_-]{43,}"),
+    ("SG.", r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9])"),
+    ("re_", r"\bre_(?=[a-z0-9_]{0,32}[A-Z])[A-Za-z0-9]{8}_[A-Za-z0-9]{24}(?![A-Za-z0-9])"),
+    ("sbp_", r"\bsbp_[0-9a-f]{40}(?![A-Za-z0-9])"),
+    ("sb_secret_", r"\bsb_secret_(?=[a-z_-]{0,40}[A-Z0-9])[A-Za-z0-9_-]{28,}"),
+    ("dapi", r"\bdapi[0-9a-f]{32}(?:-[0-9])?(?![A-Za-z0-9])"),
+    ("phx_", r"\bphx_[A-Za-z0-9]{43,}(?![A-Za-z0-9])"),
+    ("sntrys_eyJ", r"\bsntrys_eyJ[A-Za-z0-9+/=_-]{60,}"),
+    ("sntryu_", r"\bsntryu_[0-9a-f]{64}(?![A-Za-z0-9])"),
+    ("glsa_", r"\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}(?![A-Za-z0-9])"),
+    ("glc_eyJ", r"\bglc_eyJ[A-Za-z0-9+/]{40,}={0,2}"),
+)
+_KEY_FORMS = tuple((start, re.compile(pattern, re.ASCII)) for start, pattern in _KEY_STARTS)
+# A sign that is written with letters and stands right before a key: a written line break, `%3D`, the end of a colour code.
+_WRITTEN_SIGN = re.compile(
+    r"(?:\\[nrtbfv]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2}|\[[0-9;]{0,16}m)"
+    r"(?=(?:sk-|gh[pousr]_|github_pat_|[sr]k_live_|whsec_|AKIA|ASIA|hf_|xox[abposr]-|AIza|gsk_|xai-|fw_|tgp_v1_|ABSK|tvly-|pcsk_|e2b_|dtn_|eyJ|" + "|".join(re.escape(start) for start, _ in _KEY_STARTS) + r")(?=[A-Za-z0-9_+/.-]{12}))", re.ASCII)
 _SECRET_NAME = (r"[A-Za-z0-9_.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key"
                 r"|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128}")
 _ASSIGNED = _i(rf"(?<![A-Za-z0-9_.-])({_SECRET_NAME})([\"']?\s*[:=]\s*[\"']?)([A-Za-z0-9+/_.~!@#$%^&*-]{{8,}}={{0,2}})")
@@ -218,6 +297,15 @@ def _user_option(match):
     return f"{option}{MARK}:" if key else f"{option}{user}:{MARK}"
 
 
+def _hide_keys(text):
+    for start, form in _KEY_FORMS:  # First: the general form of `sk-` would take the beginning of some away.
+        if start in text:
+            text = form.sub(MARK, text)
+    for shape in _SHAPES:
+        text = shape.sub(MARK, text)
+    return text
+
+
 def hide_secrets(text):
     """``text`` with every secret in it replaced by [REDACTED]; ordinary words, numbers and names of things stay."""
     text = _USERINFO.sub(_userinfo, text)
@@ -225,8 +313,12 @@ def hide_secrets(text):
         text = rule.sub(_named, text)
     text = _SCHEME.sub(_behind(_is_real), text)
     text = _PRIVATE_KEY.sub(MARK, text)
-    for shape in _SHAPES:
-        text = shape.sub(MARK, text)
+    text = _hide_keys(text)
+    read, start = [], 0
+    for sign in _WRITTEN_SIGN.finditer(text):  # Once more from each key on: there it stands at the beginning of a word.
+        read.append(_hide_keys(text[start:sign.end()]))
+        start = sign.end()
+    text = "".join([*read, _hide_keys(text[start:])]) if read else text
     text = _COMMAND_LINE.sub(_assigned, _ASSIGNED.sub(_assigned, text))
     text = _NAMED_VALUE.sub(lambda match: match.group(1) + match.group(2) + MARK
                             if _is_short_secret(match.group(1), match.group(3), match.group(2)[-1:] in ("'", '"')) else match.group(0), text)
@@ -300,7 +392,7 @@ def _keys_in(value, shown=None, deployed=False):
 def secrets_sent(*values, shown=None):
     """The secrets among the values a caller sent: a text under a secret's name (4 characters or more), and a piece that looks like a key."""
     found, stack, visited = set(), [(value, False) for value in values], 0
-    while stack and visited < 10_000:
+    while stack and visited < _VALUES:
         value, named = stack.pop()
         visited += 1
         if isinstance(value, str):
@@ -362,3 +454,99 @@ def hide_values(text, values):
                 text = text[:start] + MARK + text[end:]
                 at = text.find(part, start + len(MARK))
     return text
+
+
+_READ = 8_192  # The most of an error's text that is looked at: far more than is shown.
+_VALUES = 100_000  # The most values of a request that are looked at. Of a larger one no error's text is shown at all.
+_CUT = re.compile(r"\.\.\.|…")
+
+
+def _values_in(values):
+    """Every value among ``values``, however deep; None at the end when there are more than are looked at."""
+    stack, visited = list(values), 0
+    while stack:
+        if visited == _VALUES:
+            yield None
+            return
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+        else:
+            yield False if value is None else value
+
+
+def texts_sent(*values):
+    """The texts (4 characters or more) among the values that a caller sent."""
+    return {value for value in _values_in(values) if isinstance(value, str) and len(value) >= 4}
+
+
+def _forms(value):
+    """``value`` as it is, and as repr and JSON write it."""
+    if value.isascii() and value.isprintable() and not re.search(r"[\"'\\]", value):
+        return [value]
+    return list(dict.fromkeys((value, repr(value)[1:-1], json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1])))
+
+
+def _longest(text, forms):
+    """For every place in ``text``, how much of the beginning of one of ``forms`` stands there at most."""
+    forms = sorted(form[:_READ] for form in forms)
+    for at in range(len(text)):
+        rest, longest = text[at:], 0
+        place = bisect.bisect_left(forms, rest)
+        for form in forms[max(place - 1, 0):place + 1]:  # What begins most alike stands beside it in the order.
+            low, high = 0, min(len(form), len(rest))
+            while low < high:
+                middle = (low + high + 1) // 2
+                low, high = (middle, high) if form[low:middle] == rest[low:middle] else (low, middle - 1)
+            longest = max(longest, low)
+        yield longest
+
+
+def _without(text, forms):
+    """``text`` without ``forms``, and without their beginnings and ends: an error of pydantic shows no more of a long value.
+
+    Ten characters are enough to know a beginning; where the text says that it was cut, three. The forms are looked up at the
+    places of the text and not one after another in it: a request can hold 100,000 of them, and no other run goes on meanwhile.
+    """
+    whole = {form for form in forms if len(form) < 2 * _WINDOW}  # Of a longer one the beginning is enough.
+    sizes = {len(form) for form in whole}
+    places = [(at, at + size) for size in sizes for at in range(len(text) - size + 1) if text[at:at + size] in whole]
+    for step in (1, -1):  # An end is a beginning when everything is read backwards.
+        shown, words = text[::step], [form[:_READ] if step == 1 else form[-_READ:][::-1] for form in forms]
+        cuts = [cut.start() for cut in _CUT.finditer(shown)]
+        of_long = _longest(shown, [word for word in words if len(word) >= 2 * _WINDOW])
+        of_short = _longest(shown, [word for word in words if len(word) < 2 * _WINDOW])
+        for at, (long, short) in enumerate(zip(of_long, of_short)):
+            size, cut = max(long, short), bisect.bisect_left(cuts, at + 3)
+            if cut == len(cuts) or cuts[cut] > at + size:
+                size = long if long >= _WINDOW else 0
+            if size:
+                places.append((at, at + size) if step == 1 else (len(text) - at - size, len(text) - at))
+    kept, done = [], 0
+    for start, end in sorted(places):
+        if start > done or not kept:  # Two that touch or overlap become one.
+            kept += [text[done:start], MARK]
+        done = max(done, end)
+    return "".join(kept) + text[done:]
+
+
+def hide_sent(text, sent, environment, contents):
+    """The text of an error without what must not come back through it; "" when that cannot be told.
+
+    With ``contents`` only secrets go: those among ``sent``, the values that a caller sent, and those of the environment. Without,
+    every text of 4 or more characters that was sent goes, and every value of 8 or more of the environment, because a deployed
+    variable cannot be told apart by its name here. A text that stands there cut short, at its beginning or its end, goes too.
+    """
+    if any(value is None for value in _values_in(sent)):
+        return ""
+    if len(text) > _READ:  # The last word may be cut, so it goes.
+        text = text[:_READ].rpartition(" ")[0] or text[:_READ - 400]
+    if contents:
+        values = secrets_sent(*sent, shown=text) | secrets_of_environment(environment, text)
+        text = hide_values(text, values)
+    else:
+        values = texts_sent(*sent) | {value for value in environment.values() if len(value) >= 8}
+    return _without(text, [form for value in values for form in _forms(value)])

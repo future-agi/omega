@@ -5,6 +5,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
+  type ModelStreamEvent,
   type RunInput,
   type ToolApprovalHandler,
   type ToolDefinition,
@@ -309,84 +310,92 @@ describe("interactive chat adversarial verification", () => {
     expect(answered.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifiable_contract" });
   });
 
-  it("a red→green turn whose skeptic call fails is an abstention (no judgement), not a one-pass fail-closed caveat", async () => {
-    const provider = new ScriptedChatProvider(writeFileTool.name, new Error("provider unavailable"));
+  /** A turn that changed a file, with or without red→green, and a model of the check that answers as given. */
+  const changed = async (provider: ScriptedChatProvider, review: Partial<ChatTurnReview> = {}, env: Record<string, string> = {}) => {
     const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
-    const { runtime, agent } = chatRuntime(provider, {}, {
-      turnReview: (run) => (run?.input === foregroundInput ? { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF } : undefined),
+    const { runtime, agent } = chatRuntime(provider, env, {
+      turnReview: (run) => (run?.input === foregroundInput ? { workspaceDiff: TAMPERED_DIFF, ...review } : undefined),
     });
+    return await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
+  };
 
-    const output = await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
+  for (const [label, reply] of [
+    ["fails", new Error("provider unavailable")],
+    ["brings an empty reply", ""],
+    ["brings no content", null],
+  ] as const) {
+    it(`a check whose call ${label} asks once more, and then says that nobody looked: no repair, no judgement`, async () => {
+      for (const review of [{}, { evidence: RED_GREEN }]) {
+        const provider = new ScriptedChatProvider(writeFileTool.name, reply);
+        const output = await changed(provider, review);
 
-    expect(provider.skepticCalls).toBe(1);
-    expect(provider.mainTranscripts.some((transcript) => transcript.includes("[ADVERSARIAL-VERIFY]"))).toBe(false);
-    // The TUI reads `abstained` as "nobody reviewed the diff" and runs the fresh-context critic.
-    expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
-    expect(chatSkepticJudgedRun(output)).toBe(false);
-    expect(formatVerificationCaveat(output)).toBeUndefined();
-  });
-
-  it("without red→green a failed skeptic call keeps its repair budget and ends abstained, with its own caveat", async () => {
-    const provider = new ScriptedChatProvider(writeFileTool.name, new Error("provider unavailable"));
-    const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
-    const { runtime, agent } = chatRuntime(provider, {}, {
-      turnReview: (run) => (run?.input === foregroundInput ? { workspaceDiff: TAMPERED_DIFF } : undefined),
-    });
-
-    const output = await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
-
-    expect(provider.skepticCalls).toBe(CHAT_VERIFY_RETRIES_DEFAULT + 1);
-    // No check ever ran, so nothing was refuted and the run does not count as judged...
-    expect(output.metadata?.adversarialVerification).toMatchObject({
-      status: "abstained",
-      capability: "verifier_judgement",
-      retries: CHAT_VERIFY_RETRIES_DEFAULT,
-    });
-    expect(chatSkepticJudgedRun(output)).toBe(false);
-    // ...but the answer is not verified either, so it never reads like a turn the skeptic accepted.
-    expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
-  });
-
-  // A skeptic reply with no text (empty, or no content at all) made no judgement either. It used to be
-  // parsed as a reply without a verdict: a refutation with the stock flaw, which on a red→green turn
-  // also counted as judged and waived the TUI's fresh-context critic.
-  for (const [label, reply] of [["an empty reply", ""], ["no content", null]] as const) {
-    it(`a red→green turn whose skeptic returns ${label} is an abstention, exactly like a failed call`, async () => {
-      const provider = new ScriptedChatProvider(writeFileTool.name, reply);
-      const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
-      const { runtime, agent } = chatRuntime(provider, {}, {
-        turnReview: (run) => (run?.input === foregroundInput ? { evidence: RED_GREEN, workspaceDiff: TAMPERED_DIFF } : undefined),
-      });
-
-      const output = await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
-
-      expect(provider.skepticCalls).toBe(1);
-      expect(provider.mainTranscripts.some((transcript) => transcript.includes("[ADVERSARIAL-VERIFY]"))).toBe(false);
-      expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
-      expect(output.metadata?.adversarialVerification).not.toHaveProperty("retries");
-      expect(chatSkepticJudgedRun(output)).toBe(false);
-      expect(formatVerificationCaveat(output)).toBeUndefined();
-    });
-
-    it(`without red→green a skeptic that returns ${label} keeps its repair budget and ends abstained, with its own caveat`, async () => {
-      const provider = new ScriptedChatProvider(writeFileTool.name, reply);
-      const foregroundInput = { input: "fix the off-by-one in src/range.ts" };
-      const { runtime, agent } = chatRuntime(provider, {}, {
-        turnReview: (run) => (run?.input === foregroundInput ? { workspaceDiff: TAMPERED_DIFF } : undefined),
-      });
-
-      const output = await runtime.app.runtime.run(agent.spec, foregroundInput, { signal: new AbortController().signal });
-
-      expect(provider.skepticCalls).toBe(CHAT_VERIFY_RETRIES_DEFAULT + 1);
-      expect(output.metadata?.adversarialVerification).toMatchObject({
-        status: "abstained",
-        capability: "verifier_judgement",
-        retries: CHAT_VERIFY_RETRIES_DEFAULT,
-      });
-      expect(chatSkepticJudgedRun(output)).toBe(false);
-      expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
+        expect(provider.skepticCalls).toBe(2);
+        expect(provider.mainTranscripts.some((transcript) => transcript.includes("[ADVERSARIAL-VERIFY]"))).toBe(false);
+        expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
+        expect(chatSkepticJudgedRun(output)).toBe(false);
+        expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
+      }
     });
   }
+
+  it("asks the second time as the chat asks: streamed, without an effort of its own, and its word counts", async () => {
+    for (const [verdict, status] of [["VERDICT: CORRECT", "verified"], ["VERDICT: WRONG\nFLAW: the new branch has no test.", "refuted"]] as const) {
+      const provider = new ScriptedChatProvider(writeFileTool.name, new Error("400: this model is only streamed"));
+      const ways: string[] = [];
+      const { generate } = provider;
+      provider.generate = async function (request) {
+        if (request.agent.id === SKEPTIC_ID) ways.push(`whole ${String(request.reasoningEffort)}`);
+        return await generate.call(this, request);
+      };
+      const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+        if (request.agent.id !== SKEPTIC_ID) {
+          yield { kind: "model.stream.completed", response: await provider.generate(request) };
+          return;
+        }
+        ways.push(`streamed ${String(request.reasoningEffort)}`);
+        for (const content of verdict.match(/[^]{1,9}/gu)!) yield { kind: "model.stream.delta", content };
+        yield { kind: "model.stream.completed", response: { content: verdict } };
+      };
+      const output = await changed(Object.assign(provider, { stream }), { evidence: RED_GREEN });
+
+      expect(ways, verdict).toEqual([expect.stringMatching(/^whole /u), "streamed undefined"]);
+      expect(output.metadata?.adversarialVerification).toMatchObject({ status });
+      expect(chatSkepticJudgedRun(output)).toBe(true);
+    }
+  });
+
+  it("keeps to the way that worked for the rest of the turn", async () => {
+    const provider = new ScriptedChatProvider(writeFileTool.name, new Error("400: this model is only streamed"));
+    let streamed = 0;
+    const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+      const response =
+        request.agent.id === SKEPTIC_ID
+          ? { content: (streamed += 1) === 1 ? "VERDICT: WRONG\nFLAW: the new branch has no test." : "VERDICT: CORRECT" }
+          : await provider.generate(request);
+      yield { kind: "model.stream.completed", response };
+    };
+    const output = await changed(Object.assign(provider, { stream }));
+
+    // The first form is asked once in the turn, not once more after the repair.
+    expect([provider.skepticCalls, streamed]).toEqual([1, 2]);
+    expect(output.metadata?.adversarialVerification).toMatchObject({ status: "verified" });
+  });
+
+  it("does not ask a model again that is at its limit", async () => {
+    for (const error of [new Error("429: too many requests"), new Error("402: insufficient balance"), Object.assign(new Error("slow down"), { [Symbol.for("omega.model-error.named-wait")]: 20_000 })]) {
+      const provider = new ScriptedChatProvider(writeFileTool.name, error);
+      const output = await changed(provider);
+      expect(provider.skepticCalls, error.message).toBe(1);
+      expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
+    }
+  });
+
+  it("asks once and no more when the check answers", async () => {
+    const provider = new ScriptedChatProvider(writeFileTool.name, "VERDICT: CORRECT");
+    const output = await changed(provider);
+    expect(provider.skepticCalls).toBe(1);
+    expect(output.metadata?.adversarialVerification).toMatchObject({ status: "verified" });
+  });
 
   it("names a run the skeptic judged only by a verified or refuted receipt", () => {
     const withReceipt = (adversarialVerification: unknown) => ({ metadata: { adversarialVerification } }) as Parameters<typeof chatSkepticJudgedRun>[0];
@@ -516,35 +525,23 @@ describe("interactive chat adversarial verification", () => {
 
 describe("the one line about a turn's check", () => {
   const receipt = (fields: object) => ({ metadata: { adversarialVerification: fields } }) as never;
-  const noAnswer = receipt({ status: "abstained", capability: "verifier_judgement", retries: 1 });
+  const noAnswer = receipt({ status: "abstained", capability: "verifier_judgement", retries: 0 });
   const FAILED = "⚠ Not verified: the independent check could not run (its model call failed)";
 
-  it("is the second model's objection, whatever else was tried", () => {
-    const refuted = receipt({ status: "refuted", claim: "the test was weakened" });
-    for (const look of [undefined, ...[true, false].flatMap((hasLooked) => [true, false].map((hadNoAnswer) => ({ hasLooked, hadNoAnswer })))]) {
-      expect(turnCheckCaveat(refuted, look)).toBe("⚠ the test was weakened");
-      expect(turnCheckCaveat(receipt({ status: "verified" }), look)).toBeUndefined();
+  it("is the second model's objection, or that it could not look", () => {
+    for (const isRepair of [true, false]) {
+      expect(turnCheckCaveat(receipt({ status: "refuted", claim: "the test was weakened" }), isRepair)).toBe("⚠ the test was weakened");
+      expect(turnCheckCaveat(receipt({ status: "verified" }), isRepair)).toBeUndefined();
+      expect(turnCheckCaveat(noAnswer, isRepair)).toBe(FAILED);
     }
   });
 
-  it("tells once that the second model gave no answer, and what was done instead", () => {
-    expect(turnCheckCaveat(noAnswer, undefined)).toBe(FAILED);
-    expect(turnCheckCaveat(noAnswer, { hasLooked: false, hadNoAnswer: true })).toBe(FAILED);
-    expect(turnCheckCaveat(noAnswer, { hasLooked: true, hadNoAnswer: true })).toBe(
-      "⚠ Not verified by the second model: it gave no answer. Omega made a second pass over the change instead.",
-    );
-  });
-
-  it("says when a check was owed and nobody made it", () => {
+  it("says when a repair was not looked at a second time, and nothing where no check was owed", () => {
     for (const output of [undefined, receipt({ status: "abstained", capability: "verifiable_contract" })]) {
-      expect(turnCheckCaveat(output, { hasLooked: false, hadNoAnswer: false })).toBe("⚠ Not verified: nobody looked at this change a second time.");
+      expect(turnCheckCaveat(output, true)).toBe("⚠ Not verified: nobody looked at this change a second time.");
     }
-  });
-
-  it("says nothing after a critic that stood in, and nothing where no check was owed", () => {
-    expect(turnCheckCaveat(receipt({ status: "abstained", capability: "verifiable_contract" }), { hasLooked: true, hadNoAnswer: false })).toBeUndefined();
     for (const output of [undefined, receipt({ status: "verified" }), receipt({ status: "abstained", capability: "effectful_work" })]) {
-      expect(turnCheckCaveat(output, undefined)).toBeUndefined();
+      expect(turnCheckCaveat(output, false)).toBeUndefined();
     }
   });
 

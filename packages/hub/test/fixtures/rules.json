@@ -17,6 +17,7 @@
     { "rule": "R3", "name": "a code file over 400 lines", "files": { "long.mjs": "REPEAT:export const x = 1;\n:401" } },
     { "rule": "R3", "name": "the recording is missing", "files": { "demo.cast": null } },
     { "rule": "R3", "name": "no package.json saying type module", "files": { "package.json": "{ \"private\": true }\n" } },
+    { "rule": "R3", "name": "a package of Omega by its short name alone", "files": { "package.json": "{ \"private\": true, \"type\": \"module\", \"dependencies\": { \"@omega/core\": \"^1\" } }\n" } },
     { "rule": "R4", "name": "a live model with no .env.example", "manifest": { "models": { "live": [{ "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] }], "maxCalls": 2 }, "keys": [{ "name": "OPENAI_API_KEY", "why": "The auditor's model.", "get": "https://platform.openai.com/api-keys", "for": "live", "secret": true }] }, "files": { "README.md": "# An invoice auditor\n\n## What it does\n\nAudits.\n\n## Run it with no key\n\nRun it.\n\n## Run it with your key\n\nSet the key.\n\n## How it works\n\nIt adds.\n\n## Make it yours\n\nEdit it.\n" } },
     { "rule": "R5", "name": "an import that leaves the entry", "files": { "main.mjs": "import { lines } from \"../shared/lines.mjs\";\nconsole.log(lines());\n" } },
     { "rule": "R5", "name": "an npm package import", "files": { "main.mjs": "import chalk from \"chalk\";\nconsole.log(chalk.green(\"ok\"));\n" } },

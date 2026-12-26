@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,7 @@ import { afterAll, describe, expect, it } from "vitest";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "../../../../..");
 const ENTRY = path.resolve(here, "../../index.ts");
+const BUILT_CLI = path.resolve(here, "../../../dist/index.js");
 const TSX_LOADER = path.join(REPO, "node_modules/tsx/dist/loader.mjs");
 const TSCONFIG = path.resolve(here, "../../../tsconfig.json");
 const DRIVER = path.resolve(here, "../../../scripts/tui-e2e/appearance_pty.py");
@@ -52,6 +53,8 @@ function drive(input: {
   readonly env?: Record<string, string>;
   readonly files?: Record<string, string>;
   readonly osc11?: string;
+  /** The start of the built program without any flag that makes it wait, as most people type it. */
+  readonly ordinary?: boolean;
   /** false: the terminal answers DA1 neither (it answers nothing at all, so the launch waits out its bound). */
   readonly da1?: boolean;
   readonly delay?: number;
@@ -67,7 +70,8 @@ function drive(input: {
     writeFileSync(path.join(root, rel), content);
   }
   const scenario = {
-    argv: [process.execPath, "--import", TSX_LOADER, ENTRY, "chat", "--backend", "echo", "--model", "echo",
+    // A Node flag such as --import, and a flag that has to be asked about, take the longer start.
+    argv: input.ordinary === true ? [process.execPath, BUILT_CLI, "chat", "--backend", "gateway", "--model", "stub-model", "--no-onboarding"] : [process.execPath, "--import", TSX_LOADER, ENTRY, "chat", "--backend", "echo", "--model", "echo",
       "--no-onboarding", "--trust-directory", "trusted"],
     cwd: ws,
     env: {
@@ -83,6 +87,8 @@ function drive(input: {
       OMEGA_MODELS_DEV_REFRESH: "0",
       OMEGA_NO_UPDATE_CHECK: "1",
       NO_UPDATE_NOTIFIER: "1",
+      OMEGA_TELEMETRY: "0",
+      ...(input.ordinary === true ? { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "stub-key-not-a-credential", OMEGA_MODEL: "stub-model" } : {}),
       OMEGA_PRODUCT_ROOT: "/nonexistent-noee",
       FUTURE_AGI_LICENSE_URL: "http://127.0.0.1:9",
       ...input.env,
@@ -240,6 +246,19 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
       backgrounds?: Record<string, string>;
     };
     expect(prefs.backgrounds).toEqual({ Apple_Terminal: "light" });
+  }, 300_000);
+
+  it.each([["at once", 0], ["a second late", 1]])("an ordinary start asks once and waits for nothing; a light window that answers %s", async (_when, delay) => {
+    const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor" }, osc11: WHITE, delay,
+      steps: [["wait", "type a task", 150], ["send", "hello"], ["sleep", 5]] });
+    expect(run.failedWait).toBeNull();
+    expect([run.osc11Queries, run.da1Queries]).toEqual([1, 1]);
+    const set = coloursSet(run.raw).map((colour) => colour.code);
+    // The question goes out before the chat is loaded, so a quick answer is there for the first picture.
+    if (delay === 0) expect([set.includes(LIGHT_CARD.edge), set.includes(NEUTRAL_CARD.edge)]).toEqual([true, false]);
+    expect(run.transcript).toContain("hello");
+    expect(run.transcript).not.toMatch(/11;rgb|ffff|62;22/u);
+    expect(existsSync(path.join(run.home, ".omega", "tui-preferences.json"))).toBe(false);
   }, 300_000);
 
   it("X12 — theme auto over a link that answers 0.7 s late: the answer is never typed into the prompt or sent", async () => {

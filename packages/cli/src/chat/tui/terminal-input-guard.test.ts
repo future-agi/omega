@@ -11,13 +11,16 @@ import {
   isCtrlCEvent,
   isKittyKeyReleaseEvent,
   missedAnswerKey,
+  nextPressCounts,
   metaPunctuationAsKitty,
   modifyOtherKeysAsKitty,
   answeredWithKey,
   normalizeKeypad,
   questionOnScreen,
   splitCoalescedEscape,
+  wasPressedAgain,
 } from "./terminal-input-guard.js";
+import { keyRuns } from "./held-key.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 
 const ESC = "\u001b";
@@ -294,12 +297,12 @@ describe("the number pad", () => {
 });
 
 describe("the key that answered a question", () => {
-  const heard = () => {
+  const heard = (onEnterDropped?: () => void) => {
     const emitter = new EventEmitter();
     const got: string[] = [];
     emitter.on("input", (event: string) => got.push(event));
     const { guard } = guardAt({ t: 1_000 });
-    const off = installTerminalInputGuard(emitter as unknown as Parameters<typeof installTerminalInputGuard>[0], guard, () => undefined);
+    const off = installTerminalInputGuard(emitter as unknown as Parameters<typeof installTerminalInputGuard>[0], guard, () => undefined, onEnterDropped);
     return { got, press: (event: string) => void emitter.emit("input", event), off };
   };
 
@@ -313,6 +316,244 @@ describe("the key that answered a question", () => {
     press("\r");
     expect(got).toEqual(["h", "1", "\r"]);
     off();
+  });
+
+  /** Presses Enter so many ms after an answer, each by its own clock, and says how often it was sent and dropped. */
+  const enters = (key: string, ...at: readonly number[]) => {
+    vi.useFakeTimers();
+    try {
+      const dropped = vi.fn();
+      const { got, press, off } = heard(dropped);
+      answeredWithKey(key);
+      let passed = 0;
+      for (const moment of at) {
+        vi.advanceTimersByTime(moment - passed);
+        passed = moment;
+        press("\r");
+      }
+      vi.advanceTimersByTime(2_000);
+      off();
+      return { sent: got.length, dropped: dropped.mock.calls.length };
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  /** A key held down: the first repeat after `first`, the next ones every `every` ms, let go after three seconds. */
+  const heldDown = (first: number, every: number): number[] =>
+    Array.from({ length: Math.floor((3_000 - first) / every) }, (_, index) => first + index * every);
+
+  it.each([
+    ["1, and Enter a moment later", "1", [320], { sent: 1, dropped: 0 }],
+    ["Enter, and Enter a moment later", "enter", [320], { sent: 1, dropped: 0 }],
+    ["Enter, and Enter half a second later", "enter", [500], { sent: 1, dropped: 0 }],
+    ["Enter, and Enter more than a second later", "enter", [1_100], { sent: 1, dropped: 0 }],
+    ["Enter tapped twice", "enter", [180], { sent: 0, dropped: 1 }],
+    ["Enter tapped twice, and once more", "enter", [180, 800], { sent: 1, dropped: 1 }],
+    ["1 and two impatient Enters", "1", [100, 350], { sent: 1, dropped: 1 }],
+    ["1, then Enter again and again, three times a second", "1", [250, 580, 910], { sent: 2, dropped: 1 }],
+  ] as const)("answered with %s", (_what, key, at, expected) => {
+    expect(enters(key, ...at)).toEqual(expected);
+  });
+
+  it.each([
+    ["the fastest repeat of a Mac", 225, 30],
+    ["the usual one of a Mac", 375, 90],
+    ["a slower one of a Mac", 375, 180],
+    ["a slow one of Windows", 500, 250],
+    ["the slowest one of Windows", 500, 450],
+    ["a slow start", 500, 90],
+    ["the usual one of Linux", 660, 40],
+    ["the usual one of Windows", 500, 33],
+    ["the slowest start of Windows", 1_000 - 1, 33],
+  ])("an Enter that is held down sends nothing: %s", (_what, first, every) => {
+    expect(enters("enter", ...heldDown(first, every)).sent).toBe(0);
+  });
+
+  describe("a key that the screen did not use, and said so", () => {
+    /** Presses `y` at these moments; says for each press that arrived whether it counts as pressed again. */
+    const pressed = (at: readonly number[], during: (emitter: EventEmitter) => void = () => undefined): boolean[] => {
+      vi.useFakeTimers();
+      try {
+        const emitter = new EventEmitter();
+        const { guard } = guardAt({ t: 0 });
+        const off = installTerminalInputGuard(emitter, guard, () => undefined);
+        keyRuns(emitter); // as the App does when it starts
+        const again: boolean[] = [];
+        emitter.on("input", () => {
+          again.push(wasPressedAgain());
+          if (!wasPressedAgain()) nextPressCounts();
+        });
+        let passed = 0;
+        for (const moment of at) {
+          vi.advanceTimersByTime(moment - passed);
+          passed = moment;
+          emitter.emit("input", "y");
+        }
+        during(emitter);
+        vi.advanceTimersByTime(2_000);
+        off();
+        return again;
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it.each([
+      ["counts at once a second later", [0, 1_100], [false, true]],
+      ["counts sooner too, when it does not come again", [0, 600], [false, true]],
+      ["does not count as a second tap", [0, 150], [false, false]],
+      ["counts after a second tap", [0, 150, 700], [false, false, true]],
+      ["counts once", [0, 1_100, 2_200], [false, true, false]],
+    ] as const)("%s", (_what, at, expected) => {
+      expect(pressed(at)).toEqual(expected);
+    });
+
+    it.each([
+      [225, 30],
+      [375, 90],
+      [375, 180],
+      [500, 250],
+      [500, 450],
+      [660, 40],
+    ])("is held down: the first repeat after %i ms, then every %i ms", (first, every) => {
+      const held = [0, ...Array.from({ length: 12 }, (_, index) => first + index * every)];
+      expect(pressed(held)).not.toContain(true);
+      expect(pressed([...held, held.at(-1)! + 600]).filter(Boolean)).toHaveLength(1);
+    });
+
+    it("does not count when another key comes while it waits", () => {
+      expect(pressed([0, 600], (emitter) => {
+        vi.advanceTimersByTime(350);
+        emitter.emit("input", ESC);
+      })).toEqual([false, false, false]);
+    });
+
+    it("is forgotten with another key, and when a question comes up", () => {
+      expect(pressed([0], (emitter) => {
+        for (const key of ["n", "y"]) {
+          vi.advanceTimersByTime(1_100);
+          emitter.emit("input", key);
+        }
+      })).toEqual([false, false, false]);
+      expect(pressed([0, 600], () => {
+        questionOnScreen()();
+        expect(missedAnswerKey()).toBe("y");
+      })).toEqual([false]);
+    });
+  });
+
+  it.each([
+    ["enter", "go on\r"],
+    ["1", "add to v1"],
+  ])("a read that only ends in the key that answered is text: %s, %j", (key, read) => {
+    vi.useFakeTimers();
+    try {
+      const { got, press, off } = heard();
+      answeredWithKey(key);
+      vi.advanceTimersByTime(500);
+      press(read);
+      vi.advanceTimersByTime(2_000);
+      expect(got).toEqual([read]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a second tap that is read late, because the app was busy, sends nothing and is said", () => {
+    vi.useFakeTimers();
+    try {
+      const dropped = vi.fn();
+      const { got, press, off } = heard(dropped);
+      answeredWithKey("1");
+      vi.setSystemTime(Date.now() + 450); // no timer ran meanwhile
+      press("\r");
+      vi.advanceTimersByTime(2_000);
+      expect(got).toEqual([]);
+      expect(dropped).toHaveBeenCalledTimes(1);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an Enter that still waits when a question comes up is not used, and the question can say so", () => {
+    vi.useFakeTimers();
+    try {
+      const { got, press, off } = heard();
+      answeredWithKey("enter");
+      vi.advanceTimersByTime(400);
+      press("\r");
+      vi.advanceTimersByTime(50);
+      const gone = questionOnScreen();
+      expect(missedAnswerKey()).toBe("Enter");
+      vi.advanceTimersByTime(2_000);
+      expect(got).toEqual([]);
+      gone();
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an Enter as two signs, long after the answer, is one press", () => {
+    vi.useFakeTimers();
+    try {
+      const { got, press, off } = heard();
+      answeredWithKey("1");
+      vi.advanceTimersByTime(5_000);
+      press("\r\n");
+      expect(got).toEqual(["\r\n"]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an Enter that is held down while the app is busy sends nothing", () => {
+    vi.useFakeTimers();
+    try {
+      const { got, press, off } = heard();
+      answeredWithKey("enter");
+      for (const [pause, keys] of [
+        [500, "\r"],
+        [40, "\r"],
+        [900, "\r".repeat(22)],
+        [40, "\r"],
+        [700, "\r".repeat(17)],
+      ] as const) {
+        vi.advanceTimersByTime(pause);
+        press(keys);
+      }
+      vi.advanceTimersByTime(2_000);
+      expect(got).toEqual([]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("text and its Enter in one read are a message, also right behind an answer", () => {
+    const { got, press, off } = heard();
+    answeredWithKey("1");
+    press("go on\r");
+    expect(got).toEqual(["go on\r"]);
+    off();
+  });
+
+  it("keys behind an Enter that waits come after it", () => {
+    vi.useFakeTimers();
+    try {
+      const { got, press, off } = heard();
+      answeredWithKey("enter");
+      vi.advanceTimersByTime(400);
+      press("\r");
+      press("h");
+      expect(got).toEqual(["\r", "h"]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the next question can say that such a press was not used, once", () => {

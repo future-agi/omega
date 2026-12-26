@@ -22,8 +22,8 @@ import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { truncateText } from "../../utils.js";
 import { regExpTest } from "../../../own-fields.js";
-import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js";
-import { asConsentKey, terminalQuietBefore } from "../terminal-input-guard.js";
+import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js"; import { notYet } from "./approval-keys.js";
+import { asConsentKey, mayStillBeHeld, terminalQuietBefore, wasPressedAgain } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
@@ -251,6 +251,7 @@ function AuthMenu({
   const [sel, setSel] = useState(0);
   const [typed, setTypedState] = useState(typedBefore);
   const [refused, setRefused] = useState(false);
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   const [leftOut, setLeftOut] = useState(false);
   // Read through refs: burst input can arrive before Ink commits the menu state change.
   const stepRef = useRef<"main" | "oauth-providers">(initialStep);
@@ -311,6 +312,7 @@ function AuthMenu({
     const pastedText = sanitizeStrayPromptText(ch);
     if (marker && pastedText === undefined) { return; }
     setLeftOut(false);
+    setTooEarly(undefined);
     const plain = pastePayload ? undefined : authOverlayAction(ch, key, 0, 0, []);
     const text = pastePayload ? pastedText : plain?.kind === "stray" ? plain.text : undefined;
     if (keyFieldRef.current) {
@@ -333,7 +335,11 @@ function AuthMenu({
         ? { kind: "stray" as const, text: pastedText }
         : { kind: "noop" as const }
       : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
-    const onScreen = Date.now() - shownAtRef.current >= CONSENT_SHORTCUT_ARM_MS;
+    const onScreen = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current, keyHeld: mayStillBeHeld(), again: wasPressedAgain() });
+    if (pressed.kind === "choose" && onScreen && wasPressedAgain()) {
+      act.current(pressed);
+      return;
+    }
     if (pressed.kind === "choose" && openedItself && !navigatedRef.current && onScreen && terminalQuietBefore() >= TYPING_PAUSE_MS) {
       wait(pressed, key.return ? "" : ch);
       return;
@@ -341,6 +347,7 @@ function AuthMenu({
     const early = openedItself && !(navigatedRef.current && onScreen);
     if (pressed.kind === "move" && onScreen) { navigatedRef.current = true; }
     if (pressed.kind === "stray") { navigatedRef.current = false; }
+    if (early && pressed.kind === "choose" && key.return) { setTooEarly(notYet("Enter", mayStillBeHeld() ? CONSENT_SHORTCUT_ARM_MS : 0)); }
     act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
   };
   act.current = (action) => {
@@ -454,7 +461,7 @@ function AuthMenu({
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip(footer)}</Text>
+        <Text color={tooEarly === undefined ? theme.dim : theme.warn} wrap="truncate-end">{clip(tooEarly ?? footer)}</Text>
       </Box>
     </Box>
   );
@@ -497,11 +504,14 @@ export interface SubscriptionTermsCardProps extends WithTheme {
 export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept, onDecline }: SubscriptionTermsCardProps) {
   const answered = useRef(false);
   const shownAtRef = useRef(Date.now());
+  /** Why the last key did not answer. */
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   useInput((ch, inkKey) => {
     if (answered.current) { return; }
     const key = asConsentKey(inkKey);
-    const armed = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current });
+    const armed = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current, keyHeld: mayStillBeHeld(), again: wasPressedAgain() });
     const action = subscriptionTermsAction(ch, key, armed);
+    setTooEarly(action === "noop" && subscriptionTermsAction(ch, key, true) !== "noop" ? notYet(ch, mayStillBeHeld() ? CONSENT_SHORTCUT_ARM_MS : 0) : undefined);
     if (action === "accept") { answered.current = true; onAccept(); }
     else if (action === "decline") { answered.current = true; onDecline(); }
   });
@@ -518,7 +528,7 @@ export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept
         <Text color={theme.muted}>{`your acknowledgment is saved in ${keyHome === undefined ? "~/.omega/connect.json (or $OMEGA_HOME)" : `${keyHome}/connect.json`}; later logins for this vendor do not ask again`}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"y acknowledge and continue · n or esc go back"}</Text>
+        <Text color={tooEarly === undefined ? theme.dim : theme.warn}>{tooEarly ?? "y acknowledge and continue · n or esc go back"}</Text>
       </Box>
     </Box>
   );

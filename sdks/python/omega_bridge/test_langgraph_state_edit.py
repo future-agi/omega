@@ -26,7 +26,7 @@ import sys
 import _pg_reads as P
 from unittest.mock import patch
 
-SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
+SELECTION_SHA256 = "0664f471cb7c3dd71c3c188614efb0e22ab212d2f80fcd90d0b4337b22ac7282"
 IDENTITY_TRANSPORT_SHA256 = "2ba0552923ae501e25b7ba781c87739dc60b6e81725c7cc9d46035ba05c5291a"
 S = IDENTITY_TRANSPORT = None
 GRAPHS = {"chosen": "./selected.py:agent"}

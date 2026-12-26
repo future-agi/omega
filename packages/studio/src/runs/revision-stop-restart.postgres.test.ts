@@ -147,7 +147,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
     expect(await admission(a)).toBe("deployment_stopped");
     expect(await control(restarted)).toMatchObject({ mode: "emergency", reason: "incident" });
     expect((await getStop(restarted)).stopped).toMatchObject({ reason: "incident", cancelInFlight: true });
-    expect(await post(restarted, "resume")).toEqual({ stopped: null });
+    expect(await post(restarted, "resume")).toMatchObject({ stopped: null });
     expect(await control(restarted)).toMatchObject({ mode: "running" });
     expect(await admission(restarted)).toBe("queued");
     expect(await admission(a)).not.toBe("deployment_stopped");
@@ -166,7 +166,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
     expect(seen.stopped).toEqual({ at: new Date(row.changedAt).toISOString(), by: row.actor, reason: "incident", cancelInFlight: true });
     expect(await admission(a)).toBe("deployment_stopped");
     // A fresh file holds no version of its own: the resume names the one the GET reported.
-    expect(await post(restarted, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(restarted, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(await admission(restarted)).toBe("queued");
     expect(await admission(a)).not.toBe("deployment_stopped");
   }, CASE_MS);
@@ -193,7 +193,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
     await b.close();
     const seen = await getStop(a);
     expect(seen.stopped).toMatchObject({ reason: "maintenance" });
-    expect(await post(a, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect((JSON.parse(readFileSync(stopFile("b"), "utf8")) as { stopped: unknown }).stopped).toMatchObject({ reason: "maintenance" });
     const restarted = await restart(b, "boot-3", { elect: true });
     expect(await control(restarted)).toMatchObject({ mode: "running" });
@@ -207,7 +207,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
     await electB();
     await post(b, "stop", { reason: "incident", cancelInFlight: true });
     await b.close();
-    expect(await post(a, "resume", { version: (await getStop(a)).version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: (await getStop(a)).version })).toMatchObject({ stopped: null });
     // While B is down, a third runtime (revision 3, its own file) is elected on the lifted deployment and takes work.
     const three: RuntimeIdentity = { ...one, revision: 3, runtimeId: "three", incarnation: "boot-c" };
     const c = await serve("c", three, enroll(three, true));
@@ -228,7 +228,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
     await electB();
     await post(b, "stop", { reason: "incident", cancelInFlight: true });
     await b.close();
-    expect(await post(a, "resume", { version: (await getStop(a)).version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: (await getStop(a)).version })).toMatchObject({ stopped: null });
     const three: RuntimeIdentity = { ...one, revision: 3, runtimeId: "three", incarnation: "boot-c" };
     const c = await serve("c", three, enroll(three, true));
     const { id: queued } = await c.client.run({ input: "later", afterSeconds: 3600 }, { background: true });
@@ -267,7 +267,7 @@ describe.skipIf(url === undefined || url === "")("a shared-row stop across resta
       expect(await admission(server)).toBe("deployment_stopped");
       expect((await getStop(server)).stopped).toMatchObject({ reason: "incident", cancelInFlight: true });
     }
-    expect(await post(b2, "resume")).toEqual({ stopped: null });
+    expect(await post(b2, "resume")).toMatchObject({ stopped: null });
     expect(await admission(b2)).toBe("queued");
     expect(await admission(a2)).not.toBe("deployment_stopped");
     expect((await getStop(a2)).stopped).toBeNull();

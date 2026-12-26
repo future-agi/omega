@@ -307,6 +307,31 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(result.tree.totalTools).toBe(3);
   });
 
+  it("what background work reported reaches the plan and the members, and is no part of the request", async () => {
+    const provider = new ElasticFixtureProvider(["inspect memory organ", "inspect society organ"]);
+    const contributions: BrainContribution[] = [];
+    const recalled: string[] = [];
+    const judged: string[] = [];
+    const result = await runElasticSocietyChatTurn({
+      text: "compare the two organs",
+      reported: "REPORTED-77 seven files",
+      provider,
+      brain: {
+        dir: "test-brain",
+        shared: false,
+        recall: async ({ text }) => { recalled.push(text); return EMPTY_BRAIN_RECALL; },
+        contribute: async (c) => { contributions.push(c); return { written: true }; },
+      },
+      verifyNode: async ({ goal }) => { judged.push(goal); return { ok: true, reason: "execution passed (bash, exit 0)" }; },
+    });
+    const reads = provider.seen.filter((_, index) => /decomposer|member/u.test(provider.calls[index]!));
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    for (const read of reads) expect(read).toContain("REPORTED-77");
+    expect([recalled, judged]).toEqual([["compare the two organs"], ["compare the two organs"]]);
+    expect(contributions).toHaveLength(1);
+    expect(JSON.stringify([contributions, result.tree])).not.toContain("REPORTED-77");
+  });
+
   it("recalls shared brain context into elastic work and contributes the joined result through the verifier gate", async () => {
     const provider = new ElasticFixtureProvider(["inspect memory organ", "inspect society organ"]);
     const contributions: BrainContribution[] = [];

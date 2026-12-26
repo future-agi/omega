@@ -3,6 +3,7 @@
  * Keyless by default; `--live <vendor:model>` uses keys from your environment and prints their names
  * only. Exit codes: 0 ok, 1 a check or a run failed, 2 a usage error or missing keys, 3 no such entry.
  */
+import { noAnswerAfterStop } from "../after-stop.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -133,7 +134,7 @@ const noCheckoutRun = (id: string) => `running it needs an Omega checkout (git c
 const BARE_REF = /^[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[^\s/]+)?$/;
 
 async function promptYesNo(question: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const rl = noAnswerAfterStop(createInterface({ input: process.stdin, output: process.stdout }));
   try {
     return /^y(?:es)?$/i.test((await rl.question(question)).trim());
   } finally {

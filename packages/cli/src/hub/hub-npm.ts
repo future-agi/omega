@@ -56,7 +56,10 @@ function installedFrom(modules: string, name: string): string | undefined {
     `node_modules/${name}`
   ];
   const from = entry?.resolved;
-  return typeof from === "string" && /^https?:/.test(from) ? from : undefined;
+  // Some registries write the "/" of a scope as %2f.
+  return typeof from === "string" && /^https?:/.test(from)
+    ? from.replaceAll(/%2f/gi, "/")
+    : undefined;
 }
 
 /**
@@ -103,24 +106,17 @@ export function entryPackages(target: string, imports: readonly string[]): Entry
 }
 
 /**
- * The lines that install what `target` imports and start `file`, or undefined when a package is not on npm or
- * the file has a name that a shell would not take as it is.
- * `npm install` alone is enough for a package that the entry's own package.json names by its published name.
+ * The lines that install these packages and start `file`, or undefined when a package is not on npm or the file has a
+ * name that a shell would not take as it is. Each package always stands there with both names, also when the entry's own
+ * package.json has them: a bare `npm install` takes whatever the files of the folder say.
  */
-export function startLines(
-  target: string,
-  names: readonly string[],
-  file: string | null,
-): string[] | undefined {
-  const published = names.map((name) => [name, publishedName(name)] as const);
-  if (file === null || !isPlainPath(file) || published.some(([, npm]) => npm === undefined))
-    return undefined;
-  if (names.length === 0) return [`node ${file}`];
-  const asked = readJson(path.join(target, "package.json")).dependencies;
-  const has = (name: string, npm: string) =>
-    String((asked as Record<string, unknown> | undefined)?.[name] ?? "").startsWith(`npm:${npm}@`);
-  const add = published
-    .filter(([name, npm]) => !has(name, npm as string))
-    .map(([name, npm]) => `"${name}@${alias(npm as string)}"`);
-  return [["npm install", ...add].join(" "), `node ${file}`];
+export function startLines(names: readonly string[], file: string | null): string[] | undefined {
+  const add: string[] = [];
+  for (const name of names) {
+    const published = publishedName(name);
+    if (published === undefined) return undefined;
+    add.push(`"${name}@${alias(published)}"`);
+  }
+  if (file === null || !isPlainPath(file)) return undefined;
+  return add.length === 0 ? [`node ${file}`] : [`npm install ${add.join(" ")}`, `node ${file}`];
 }

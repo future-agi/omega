@@ -255,10 +255,14 @@ The bot's log line (`packages/cli/src/gateway/gateway-command.ts:163`) and the d
 
 **Fix.** Hand the registry the raw body as it arrived, and have the sender sign with `signTimestampedRequest`:
 
-<!-- include: examples/docs/help/troubleshooting/hl2/channels/fix-raw-body.ts#L3-L20 -->
+<!-- include: examples/docs/help/troubleshooting/hl2/channels/fix-raw-body.ts#L3-L24 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { GatewayWebhookRegistry } from "@omega/gateway";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function webhookServer(webhooks: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {

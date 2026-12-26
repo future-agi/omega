@@ -66,7 +66,8 @@ async function readRunViewAs(state: StudioServerState, runId: string, mode: RunV
         view = fromActive(run.snapshot);
         if (mode === "inspection") { events = run.events.slice(); executionId = run.snapshot.executionId; }
       },
-      stored: (stored, logged) => { view = stored; if (mode === "inspection") events = logged; }
+      stored: (stored, logged) => { view = stored; events = logged; },
+      usesEvents: mode === "inspection"
     }, read);
   } catch (error) {
     if (state.devStore.policies.get(runId)?.threadStateError !== undefined && (await runRow(state.devStore.runStore.index, runId))?.status === "failed") {

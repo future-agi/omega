@@ -29,8 +29,8 @@ import {
 import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js"; import { learnImageCosts, withoutMessageImages } from "./request-image-tokens.js";
 import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js"; import { limitReached } from "./spend-limit-words.js";
 import { hasRoomLimit, ranIntoLimit, ROOM_LIMIT_MARK, roomWaitEnd, thinkingRoomOf, thinkingShare } from "./model-thinking-room.js";
-import { DEFAULT_OUTPUT_RESERVE_TOKENS, deriveOutputReserveTokens } from "./model-output-reserve.js";
-import { DEFAULT_MODEL_OUTPUT_ALLOWANCE } from "./default-output-allowance.js";
+import { DEFAULT_OUTPUT_RESERVE_TOKENS, MAX_DERIVED_OUTPUT_RESERVE_TOKENS } from "./model-output-reserve.js"; import { outputReserveTokens } from "./output-reserve-window.js";
+import { DEFAULT_MODEL_OUTPUT_ALLOWANCE, hasChosenOutputCap } from "./default-output-allowance.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-provider-physical-map.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
@@ -160,7 +160,7 @@ export interface OmegaSpendBudgetPolicy {
   readonly maxRunUsd?: number;
   /**
    * Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning).
-   * Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route
+   * Unset in hard mode: derive 1,024–8,192 from a declared output limit, at most a quarter of the window; an undeclared reasoning route
    * gets 8,192, other undeclared routes 1,024. A Claude model that thinks by default or has `thinkingEffort` set gets
    * up to 32,000 but at most a quarter of what is left, or up to 8,192 while a next small call fits, and at most
    * 4,096 once a call was charged all it held because its real use is not known; with too little left for that it gets the 1,024, and the run ends if a
@@ -1596,7 +1596,7 @@ function requestOutputAllowance(
 ): number {
   const defaultAllowance = (request as DefaultAllowanceRequest)[DEFAULT_MODEL_OUTPUT_ALLOWANCE] === true || hasRoomLimit(request);
   const policyAllowance = () => policy.reserveOutputTokens
-    ?? deriveOutputReserveTokens(provider)
+    ?? outputReserveTokens(provider, hasChosenOutputCap(request) && !hasRoomLimit(request), DEFAULT_OUTPUT_RESERVE_TOKENS, MAX_DERIVED_OUTPUT_RESERVE_TOKENS)
     ?? DEFAULT_RESERVE_OUTPUT_TOKENS;
   // An internal default may only tighten the allowance that this ledger would otherwise send.
   // Ordinary explicit caller caps retain their existing precedence, including on main turns.

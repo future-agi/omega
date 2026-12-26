@@ -159,7 +159,7 @@ it.each([
     await isOver("one", 1);
 
     await send("/approve revoke cargo build\r");
-    await shows('Nothing was taken back: no yes in this chat covers "cargo build".');
+    await shows('Nothing was taken back: no yes covers "cargo build".');
     await send("round two\r");
     await isOver("two", 3);
     expect(cards).toBe(1);

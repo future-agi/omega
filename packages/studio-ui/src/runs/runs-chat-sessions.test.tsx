@@ -6,6 +6,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioRunListItem } from "@omega/studio-protocol/client";
+import { ChatSessionRow } from "./chat-session-rows.js";
 import { RunsScreen } from "./RunsSheet.js";
 
 const run: StudioRunListItem = {
@@ -59,6 +60,7 @@ describe("the Runs page lists the saved omega chat sessions", () => {
     expect(words).toContain("Chat from the CLI");
     expect(words).toContain("1 turn");
     expect(words).toContain(`omega chat --session ${SESSION}`);
+    expect(words).not.toContain("its name:");
     // Read-only: nothing to open, pick, or act on.
     expect(rows[0]!.querySelector("button, input")).toBeNull();
     // The run Studio holds keeps its own row; no per-run read names the session.
@@ -67,5 +69,13 @@ describe("the Runs page lists the saved omega chat sessions", () => {
     expect(host!.querySelector('[data-testid="runs-empty"]')).toBeNull();
     // The total counts the session, so no run gets a number from it.
     expect(host!.querySelector('[data-testid="runs-row-label"]')).toBeNull();
+  });
+
+  it("says which chat a row is when the command cannot name it", async () => {
+    const run = { id: "it's $mine", createdAt: "2026-12-01T10:00:00.000Z", chatSession: { kind: "chat", source: "cli", turns: 1, command: "omega chat --session SESSION" } };
+    await mount(<ChatSessionRow run={run as never} />);
+    expect(host!.querySelector('[data-testid="runs-chat-open"]')!.textContent).toBe(
+      "Open it in a terminal: omega chat --session SESSION · its name: it's $mine",
+    );
   });
 });

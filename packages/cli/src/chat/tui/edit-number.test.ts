@@ -13,13 +13,30 @@ import {
 } from "@omega/core";
 import { currentLiveChatSessionRef } from "../session-switch.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { applyTuiEvent, initialTuiState } from "./state.js";
 import { buildTranscriptEntries } from "./transcript-source.js";
-import type { TuiEventHandlers, TuiMessage } from "./types.js";
+import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+
+/** What a person sends into the running turn, by the message that began it. */
+let sentInto: { readonly turn: string; readonly text: string } | undefined;
+let steer: ((text: string) => void) | undefined;
+/** App.tsx: Ctrl+S puts no row on the screen, words written on a card do. */
+let isOnCard = false;
 
 class Model implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   private respond(request: ModelRequest): ModelResponse {
+    const now = sentInto;
+    const asked = request.messages.filter((message) => message.role === "user").at(-1)?.content;
+    if (now !== undefined && asked === now.turn) {
+      sentInto = undefined;
+      steer!(now.text);
+      return {
+        content: "",
+        toolCalls: [{ id: "look", name: "file_list", arguments: { path: "." } }],
+      };
+    }
     return {
       content: request.agent.id.includes("skeptic") ? "VERDICT: CORRECT" : "an answer",
     };
@@ -30,6 +47,8 @@ class Model implements ModelProvider {
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.respond(request);
     yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
     yield { kind: "model.stream.completed", response };
   }
 }
@@ -88,6 +107,13 @@ async function open(args: readonly string[] = []) {
     onExit: () => {},
   } as TuiEventHandlers;
   await live.start(events);
+  steer = (text) => {
+    (live as unknown as { steer(text: string): unknown }).steer(text);
+    if (isOnCard) {
+      const state = { ...initialTuiState({} as TuiStatus), messages: screen };
+      screen = [...applyTuiEvent(state, { type: "localEcho", text, steered: true }).messages];
+    }
+  };
   live.setWorkflowMode?.("direct");
   const send = (text: string) => {
     screen.push({ role: "user", text } as TuiMessage); // App.tsx: dispatch({ type: "localEcho", text })
@@ -181,3 +207,54 @@ it("the same in a chat that is opened again after a plan step", async () => {
     await (w.live.shutdown?.() ?? Promise.resolve(w.live.stop()));
   }
 }, 90_000);
+
+it.each(
+  [
+    "take lib instead",
+    "/src/app.ts is the wrong file take lib instead",
+    "!! use blue not red",
+  ].flatMap((text) => [[text, "Ctrl+S"] as const, [text, "a card"] as const]),
+)(
+  "a message sent into a running turn is listed once with its own number, and so is every other: %s (%s)",
+  async (text, by) => {
+    isOnCard = by === "a card";
+    const first = await open();
+    let id: string;
+    try {
+      await first.wait(() => first.send("plant apples"));
+      sentInto = { turn: "dig the bed", text };
+      await first.wait(() => first.send("dig the bed"));
+      await first.wait(() => first.send("plant pears"));
+      await first.wait(() => first.send("plant plums"));
+      const shown = await first.pager();
+      expect(shown.map((entry) => [entry.turn, entry.rawText])).toEqual([
+        [1, "plant apples"],
+        [2, "dig the bed"],
+        [3, text],
+        [4, "plant pears"],
+        [5, "plant plums"],
+      ]);
+      id = first.sessionId();
+      expect(await first.live.editTranscriptTurn!(5)).toEqual({ ok: true, text: "plant plums" });
+    } finally {
+      await (first.live.shutdown?.() ?? Promise.resolve(first.live.stop()));
+    }
+    const w = await open(["--session", id]);
+    try {
+      await w.wait(() => w.send("plant cherries"));
+      const shown = await w.pager();
+      expect(shown.map((entry) => [entry.turn, entry.rawText])).toEqual([
+        [1, "plant apples"],
+        [2, "dig the bed"],
+        [3, text],
+        [4, "plant pears"],
+        [5, "plant plums"],
+        [6, "plant cherries"],
+      ]);
+      expect(await w.live.editTranscriptTurn!(3)).toEqual({ ok: true, text });
+    } finally {
+      await (w.live.shutdown?.() ?? Promise.resolve(w.live.stop()));
+    }
+  },
+  90_000,
+);

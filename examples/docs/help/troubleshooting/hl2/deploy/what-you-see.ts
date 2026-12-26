@@ -34,16 +34,11 @@ export const CASES: Readonly<Record<string, Case>> = {
       await shell.sh(QUEUE, true);
       const env = `OMEGA_MODEL_BASE_URL=${endpoint.baseUrl} OMEGA_MODEL=local-model`;
       const worker = `${env} omega worker --run-store .omega/runs.sqlite --provider chat-completions`;
-      const failed = await shell.sh(`${worker} --max-runs 1`, true);
-      assert.equal(failed.status, 2);
-      assert.match(failed.output, /No provider is registered for model 'digest-model'/);
-      const corrected = `${worker} --model digest-model --max-runs 1`;
-      const idle = await shell.sh(corrected, true);
-      assert.equal(idle.status, 0);
-      assert.match(idle.output, /Dispatched: 0/);
-      // Failed is terminal. Re-submit the same spec/input into this same store before draining.
-      await shell.sh(QUEUE, true);
-      await shell.sh(corrected);
+      const left = await shell.sh(`${worker} --max-runs 1`, true);
+      assert.equal(left.status, 2);
+      assert.match(left.output, /needs model 'digest-model', and this worker has no provider for it/);
+      // The run is still queued: the worker that runs its model takes it.
+      await shell.sh(`${worker} --model digest-model --max-runs 1`);
     } finally {
       await endpoint.close();
     }

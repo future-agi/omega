@@ -37,6 +37,7 @@ import { renderCommandPalette } from "./command-palette.js";
 import { answerSetupWizard, manualChatInput } from "./control-input.test-helper.js";
 import { formatRecentEditDiffs } from "./diff-surface.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { rememberLaunch } from "./go-on-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
@@ -224,6 +225,9 @@ interface LineModeOptions {
  */
 function normalize(text: string): string {
   return text
+    // /handoff names the OMEGA_ settings of the start, and those are this file's own (go-on-command.test.ts reads the sentence).
+    .replace(/\n *Keep OMEGA_[^\n]* set as now\./g, "")
+    .replace(/,"resumeNote":"Keep OMEGA_[^"]* set as now\."/g, "")
     .replace(/No such file or directory: [^"\s]*/g, "No such file or directory: <path>")
     .split(root).join("<root>")
     .replace(/<root>\/s\d+/g, "<session-dir>")
@@ -371,6 +375,7 @@ async function fullScreenView(line: string): Promise<{ text: string; action: str
     onModelOptions: noop,
     onExit: noop
   };
+  rememberLaunch([], {}); // `omega chat` keeps its options for the command that goes on; the line chats above had other ones.
   const controller = createLiveTuiController({
     io: { provider: new CountingProvider(), memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(), workspace },
     args: ["--model", "fixture", "--no-society-auto"],

@@ -38,6 +38,8 @@ export interface CommandQuestion {
   readonly cwd: string | undefined;
   /** The git commands of the line that write the repository; they stand in it by their name alone. */
   readonly writes?: readonly string[] | undefined;
+  /** What does not run here with these git commands, such as the project's own checks. A yes covers it once it stood on the card. */
+  readonly leaves?: readonly string[] | undefined;
   readonly callId: string;
   /** The key and the text of exactly this command. */
   readonly key: string;
@@ -131,11 +133,14 @@ function judge(
     folder === undefined || kinds === undefined ? undefined : nameOfFolder(folder, kinds.place);
   const always =
     folder === undefined ? undefined : whyAlwaysAsked(folder, line, question.factor, kinds);
+  const leaves = (question.leaves ?? []).join("; ");
   const because = always === undefined ? whyAsked(line, question.factor, kinds) : undefined;
   const card: CardYes = {
     ...(place === undefined ? {} : { place }),
     ...(always === undefined ? {} : { always }),
-    ...(because === undefined ? {} : { because }),
+    ...(because === undefined
+      ? {}
+      : { because: leaves === "" ? because : `${because}, and ${leaves}` }),
   };
   if (question.stopped || always !== undefined) return { changes: [], card };
 
@@ -172,8 +177,12 @@ function judge(
       if (step.kind === "makes" && !answers.allowsEditsOf(step.files, forEdits))
         files.push(...step.files);
       if (step.kind !== "runs") continue;
-      const { family } = step;
-      const match = matchFamily(known, family);
+      const isGit = step.family.name === GIT_COMMANDS;
+      // A yes to git covers what stood on its card: the first line that leaves something else out asks once more.
+      const family = isGit && leaves !== "" ? { ...step.family, print: leaves } : step.family;
+      const given =
+        isGit && leaves === "" ? known.map((yes) => ({ ...yes, print: family.print })) : known;
+      const match = matchFamily(given, family);
       if (match.covered) continue;
       if (open.some(({ name, ranIn }) => name === family.name && ranIn === family.place)) continue;
       open.push({
@@ -188,7 +197,7 @@ function judge(
         ...(family.runs === undefined
           ? {}
           : { text: family.runs.text, file: path.basename(family.runs.file) }),
-        ...(match.changedFrom === undefined ? {} : { before: match.changedFrom }),
+        ...(match.changedFrom === undefined || isGit ? {} : { before: match.changedFrom }),
       });
     }
     const makes = kinds.steps.some(({ kind }) => kind === "makes");
@@ -206,6 +215,14 @@ function judge(
         card,
       };
     const shown: CardYes = { ...card, ...whatRuns(texts) };
+    // With an answer for the chat on the card these are sentences of their own, which both chats print beside it.
+    const leftOut: Pick<CardYes, "because" | "beware"> =
+      leaves === "" || !open.some(({ name }) => name === GIT_COMMANDS)
+        ? {}
+        : {
+            ...(because === undefined ? {} : { because }),
+            beware: question.leaves!.map(asSentence),
+          };
     // A line that also moves or copies replaces the file the next time, and that always asks: no yes to its script would hold.
     const movesToo = kinds.steps.some((step) => step.kind === "makes" && step.output !== true);
     if (
@@ -227,7 +244,9 @@ function judge(
           brief: listed(names),
           note: `Also covered: ${listed(open.map(({ name }) => name))} with plain options and with other files of ${yesFor}${open.some(({ name }) => regExpTest(NAMES_A_FILE, name)) ? ", also after the file has changed" : ""}. Other commands and other folders still ask.`,
           ...(isGits ? yesToGit(yesFor) : {}),
+          ...leftOut,
           beware: [
+            ...(leftOut.beware ?? []),
             ...(standing.fenced || isGits
               ? []
               : [
@@ -265,13 +284,15 @@ function judge(
     if (HELD.sameLine && isHeld && again && (answers.seen(key) || worthKeepingAtOnce(line)))
       return {
         changes: [],
-        card: { ...shown, ...SAME_COMMAND },
+        card: { ...shown, ...SAME_COMMAND, ...leftOut },
         keep: answers.commandOnCard(key, line, standing),
       };
     return { changes: [], card: shown };
   }
   return { changes: [], card };
 }
+
+const asSentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 
 /** Whether a yes to this family counts for the chat: git commands have a switch of their own. */
 const holds = ({ name }: { readonly name: string }): boolean =>

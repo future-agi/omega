@@ -5,6 +5,10 @@ import {
   MAX_DERIVED_OUTPUT_RESERVE_TOKENS,
   deriveOutputReserveTokens
 } from "./model-output-reserve.js";
+import { chatCompletionsModel } from "./framework.js";
+import { ProviderRegistry } from "./models.js";
+import { PidBudgetController } from "./pid-budget-controller.js";
+import { OmegaRuntime, type OmegaRuntimeRunOptions } from "./runtime.js";
 import { createSpendBudgetLedger } from "./spend-budget.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "./types.js";
@@ -57,6 +61,66 @@ describe("deriveOutputReserveTokens", () => {
       expect(deriveOutputReserveTokens(provider({ outputTokens: { value: bad, source: "probe" } }))).toBeUndefined();
     }
   });
+});
+
+describe("the allowance leaves room for the question", () => {
+  const limits = (context: number, output?: number): ModelLimits => ({
+    contextTokens: { value: context, source: "builtin" }, ...(output !== undefined ? { outputTokens: { value: output, source: "builtin" } } : {})
+  });
+
+  it("is never more than a quarter of the window, also when the output limit equals the window", () => {
+    expect(deriveOutputReserveTokens(provider(limits(8_192, 8_192)))).toBe(2_048);
+    expect(deriveOutputReserveTokens(provider(limits(16_384, 15_000)))).toBe(4_096);
+    expect(deriveOutputReserveTokens(provider(limits(32_768, 32_768)))).toBe(8_192);
+    expect(deriveOutputReserveTokens(provider(limits(2_048, 2_048)))).toBe(512);
+  });
+
+  it("holds for a small model that lists no output limit, with and without reasoning", () => {
+    expect(deriveOutputReserveTokens(provider(limits(2_048)))).toBe(512);
+    expect(deriveOutputReserveTokens(provider(limits(8_192)))).toBeUndefined();
+    expect(deriveOutputReserveTokens({ ...provider(limits(16_384)), capabilities: { reasoning: { value: "yes", source: "builtin" } } } as ModelProvider)).toBe(4_096);
+  });
+
+  it("leaves a model with a large window as it was", () => {
+    expect(deriveOutputReserveTokens(provider(limits(1_050_000, 128_000)))).toBe(MAX_DERIVED_OUTPUT_RESERVE_TOKENS);
+  });
+
+  it("sends that allowance and keeps a number the caller set", async () => {
+    const ledger = createSpendBudgetLedger({ policy: { maxRunTokens: 100_000 } });
+    const request: ModelRequest = { agent: { id: "a", name: "A", instructions: "i", model: "test:route", tools: [] }, messages: [{ role: "user", content: "hello" }], modalities: ["text"] };
+    expect((await ledger.reserve(provider(limits(8_192, 8_192)), request)).maxOutputTokens).toBe(2_048);
+    expect((await ledger.reserve(provider(limits(8_192, 8_192)), { ...request, maxOutputTokens: 6_000 })).maxOutputTokens).toBe(6_000);
+  });
+});
+
+describe("a number set for the run, on a model with a small window", () => {
+  /** The `max_tokens` that a run under a spend budget sends to a server whose output limit is 8,192. */
+  async function sent(window: number, options: OmegaRuntimeRunOptions): Promise<number[]> {
+    const caps: number[] = [];
+    const model = chatCompletionsModel({
+      id: "local-small", model: "local-small", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k",
+      limits: { contextTokens: { value: window, source: "user" }, outputTokens: { value: 8_192, source: "user" } },
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        caps.push((JSON.parse(String(init?.body)) as { max_tokens: number }).max_tokens);
+        return Response.json({ id: "c", choices: [{ index: 0, message: { role: "assistant", content: "Done." }, finish_reason: "stop" }], usage: { prompt_tokens: 20, completion_tokens: 2, total_tokens: 22 } });
+      }) as typeof fetch
+    });
+    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(model), streaming: "off", spendBudget: { maxRunTokens: 200_000 } });
+    await runtime.run({ id: "a", name: "A", instructions: "Write.", model: model.id, tools: [], sandbox: { mode: "none" } }, { input: "Go." }, options);
+    return caps;
+  }
+
+  for (const [window, quarter] of [[8_192, 2_048], [16_384, 4_096]] as const) {
+    it(`is sent as it is with a window of ${window}, and only a run without one gets a quarter`, async () => {
+      for (const set of [5_000, 8_000]) {
+        expect(await sent(window, { modelSettings: { maxOutputTokens: set } })).toEqual([set]);
+        expect(await sent(window, { pidBudgetController: new PidBudgetController({ baseMaxOutputTokens: set }) })).toEqual([set]);
+      }
+      expect(await sent(window, {})).toEqual([quarter]);
+      // The controller's built-in cap is a number of Omega's own, not one that somebody set.
+      expect(await sent(window, { pidBudgetController: new PidBudgetController() })).toEqual([quarter]);
+    });
+  }
 });
 
 describe("the hard reservation reaches the wire", () => {

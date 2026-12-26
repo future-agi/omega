@@ -3,6 +3,7 @@ import { screenFailure } from "./plain-screen.js";
 import type { StepRow } from "./step-source.js";
 import {
   STEP_WORDS,
+  endedWord,
   fit,
   isBareFailure,
   plainOutput,
@@ -33,7 +34,7 @@ export function runningRow(tool: TuiTool, place: StepPlace): StepRow {
   const { drawn, ...rest } = place;
   return {
     ...rest,
-    word: STEP_WORDS[stepKind(tool.name)].now,
+    word: STEP_WORDS[stepKind(tool)].now,
     what: fit(stepAbout(tool), ABOUT_CHARS),
     state: "running",
     right: [],
@@ -60,7 +61,7 @@ export function finishedRow(
     readonly readOutput: (file: string) => string | undefined;
   },
 ): FinishedStep {
-  const kind = stepKind(tool.name);
+  const kind = stepKind(tool);
   const read = stepEnd(tool, options.readOutput);
   const end: StepEnd =
     read.state === "cut" && !options.wasRunning
@@ -68,14 +69,12 @@ export function finishedRow(
       : read;
   const elapsedMs = tool.elapsedMs ?? (options.wasRunning ? options.now - started.at : undefined);
   const output = isBareFailure(tool) ? end.tail.join("\n") : outputText(tool);
-  const word =
-    end.state === "notRun" ? "not run" : end.state === "cut" ? "cut off" : STEP_WORDS[kind].past;
   return {
     kind,
     end,
     row: {
       ...started,
-      word,
+      word: endedWord(kind, end.state),
       what: fit(stepAbout(tool), ABOUT_CHARS),
       state: end.state,
       right: rightWords(end, elapsedMs),

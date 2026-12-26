@@ -24,6 +24,8 @@ import { createPlaywrightBrowserSessionProvider } from "./session-provider.js";
 const RUNS = process.platform !== "win32" && chromiumExecutableAvailable();
 /** The limit, one more question before it, and time for the process to go. */
 const IN_TIME_MS = BROWSER_CLOSE_LIMIT_MS + 4_000;
+/** Time for the children of an ended browser to go as well. */
+const GONE_WITHIN_MS = 5_000;
 const cleanups: (() => Promise<unknown> | void)[] = [];
 let site: Server;
 let origin = "";
@@ -66,6 +68,13 @@ function groupRuns(pid: number): boolean {
     return false;
   }
 }
+/**
+ * Nothing of an ended browser runs any more. Its children go a moment after it, which is longer on a busy machine, so this
+ * asks again for a few seconds before it says that something is left.
+ */
+async function expectGone(pid: number): Promise<void> {
+  await expect.poll(() => groupRuns(pid), { timeout: GONE_WITHIN_MS, interval: 50 }).toBe(false);
+}
 function halt(pid: number): void {
   process.kill(pid, "SIGSTOP");
   cleanups.push(() => {
@@ -98,7 +107,7 @@ describe.skipIf(!RUNS)("a browser that hangs while it is left", () => {
     expect(closed.outcome.status).toBe("fulfilled");
     expect(closed.ms).toBeGreaterThan(BROWSER_CLOSE_LIMIT_MS - 100);
     expect(closed.ms).toBeLessThan(IN_TIME_MS);
-    expect(groupRuns(pid)).toBe(false);
+    await expectGone(pid);
 
     await provider.open({ url: origin });
     const next = processOf(browserOf(provider));
@@ -106,7 +115,7 @@ describe.skipIf(!RUNS)("a browser that hangs while it is left", () => {
     expect(await provider.pageTitle()).toBe("Home");
     // The browser that ended says nothing about the new one, and a healthy one closes at once.
     expect((await timed(provider.close())).ms).toBeLessThan(BROWSER_CLOSE_LIMIT_MS);
-    expect(groupRuns(next)).toBe(false);
+    await expectGone(next);
   }, 60_000);
 
   it("does not hold up shutdown(), also when a login state should be saved or a call still runs", async () => {
@@ -138,7 +147,7 @@ describe.skipIf(!RUNS)("a browser that hangs while it is left", () => {
       else expect(ended.outcome.status).toBe("fulfilled");
       expect((await timed(provider.close())).ms).toBeLessThan(IN_TIME_MS);
       expect((await running).ms).toBeLessThan(2 * IN_TIME_MS);
-      expect(groupRuns(pid)).toBe(false);
+      await expectGone(pid);
     }
     expect(saved).toEqual([]);
   }, 90_000);
@@ -156,7 +165,7 @@ describe.skipIf(!RUNS)("a browser that hangs while it is left", () => {
       reason: { message: "stopped by the person" },
     });
     expect(stopped.ms).toBeLessThan(IN_TIME_MS);
-    expect(groupRuns(pid)).toBe(false);
+    await expectGone(pid);
     await provider.open({ url: origin });
     expect(processOf(browserOf(provider))).not.toBe(pid);
   }, 60_000);

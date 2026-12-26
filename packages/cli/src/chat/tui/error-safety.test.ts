@@ -180,13 +180,14 @@ describe("TUI error safety", () => {
 
   it("sanitizes controller startup, turn, tool, cancel, background, and status event surfaces", () => {
     const events = {
-      message: vi.fn(), delta: vi.fn(), tool: vi.fn(), thinking: vi.fn(), status: vi.fn(), approval: vi.fn()
+      message: vi.fn(), delta: vi.fn(), tool: vi.fn(), writing: vi.fn(), thinking: vi.fn(), status: vi.fn(), approval: vi.fn()
     };
     const handlers: TuiEventHandlers = {
       onMessage: events.message,
       onStreamDelta: events.delta,
       onStreamEnd: () => {},
       onTool: events.tool,
+      onToolWriting: events.writing,
       onThinking: events.thinking,
       onStatus: events.status,
       onApproval: events.approval,
@@ -196,12 +197,13 @@ describe("TUI error safety", () => {
     const safe = safeTuiHandlers(handlers);
     safe.onMessage({ id: "startup", role: "system", text: `startup failed: ${POISON}` });
     safe.onStreamDelta(`turn provider body: ${POISON}`);
-    safe.onTool({ id: "tool", name: "network", state: "failed", detail: `cancel ${POISON}`, output: `background ${POISON}` });
+    safe.onTool({ id: "tool", name: "network", state: "failed", detail: `cancel ${POISON}`, whole: `cancel all of ${POISON}`, output: `background ${POISON}` });
+    safe.onToolWriting!({ id: 1, name: "file_write", file: `/tmp/${POISON}`, chars: 1 });
     safe.onThinking({ text: `provider ${POISON}`, streaming: true });
     safe.onStatus({ statusLabel: `cancelled ${POISON}` });
     safe.onApproval({ id: "approval", command: `curl ${POISON}`, risk: POISON, factor: POISON, detail: `+token = "${POISON}"\u001b]0;retitled\u0007`, kind: "file_edit" });
     const nonApproval = JSON.stringify(
-      [events.message, events.delta, events.tool, events.thinking, events.status].flatMap((spy) => spy.mock.calls)
+      [events.message, events.delta, events.tool, events.writing, events.thinking, events.status].flatMap((spy) => spy.mock.calls)
     );
     expect(nonApproval).not.toContain(SECRET);
     expect(nonApproval).not.toContain("oauth-secret-424242");

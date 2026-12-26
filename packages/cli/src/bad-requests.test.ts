@@ -231,7 +231,7 @@ describe("the sources of Omega's servers", () => {
     const root = fileURLToPath(new URL("../../../", import.meta.url));
     const listed = spawnSync(
       "git",
-      ["-C", root, "ls-files", "-z", "--", "packages", "integrations"],
+      ["-C", root, "ls-files", "-z", "--", "packages", "hub", "integrations"],
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
     expect(listed.status, listed.stderr).toBe(0);

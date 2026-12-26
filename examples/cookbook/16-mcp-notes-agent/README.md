@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6165-6229`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6169-6233`).
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11766-11799`; the denial with no handler: `packages/core/src/runtime.ts:11008-11024`. An `isError` result throws: `packages/core/src/mcp.ts:4909-4947`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11798-11831`; the denial with no handler: `packages/core/src/runtime.ts:11038-11054`. An `isError` result throws: `packages/core/src/mcp.ts:4909-4947`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:29`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:782`, written with mode `0600` at `packages/cli/src/mcp-command.ts:918`. The masking: `packages/cli/src/mcp-command.ts:855`. The exit code of `test`: `packages/cli/src/mcp-command.ts:604`.
+The command family: `packages/cli/src/mcp-command.ts:30`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:783`, written with mode `0600` at `packages/cli/src/mcp-command.ts:919`. The masking: `packages/cli/src/mcp-command.ts:856`. The exit code of `test`: `packages/cli/src/mcp-command.ts:605`.
 
 </details>
 

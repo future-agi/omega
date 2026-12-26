@@ -432,7 +432,7 @@ async function runSavedWorkflowLane(lane: {
     await ctx.checkpoint();
     if (approvals.length === 0) {
       // A wait step (or a drained run): replies are given from the CLI in this release.
-      const next = `omega workflow resume ${record.id} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"} --value <reply>`;
+      const next = `omega workflow resume ${wordToCopy(record.id, "RUN")} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"} --value <reply>`;
       execution.settle();
       publish({ ...ref, executionReceipt: execution.snapshot() });
       ctx.notify(`${ctx.taskId} ${descriptor.command} is waiting for a reply — ${next}`);
@@ -510,7 +510,7 @@ export async function continueSavedWorkflowRun(input: {
 }): Promise<WorkflowRunRecord> {
   const { store, record, decision } = input;
   if (decision.kind !== "approval") {
-    throw new Error(`Replies to wait steps are given from the CLI: omega workflow resume ${record.id} --value <reply>.`);
+    throw new Error(`Replies to wait steps are given from the CLI: omega workflow resume ${wordToCopy(record.id, "RUN")} --value <reply>.`);
   }
   const pending = workflowRunApprovalRequests(record);
   const approvalId = decision.approvalId ?? (pending.length === 1 ? pending[0]!.approvalId : undefined);
@@ -791,7 +791,7 @@ async function workflowApproveReceipt(line: string, input: SavedWorkflowSlashInp
   // Not parked in this process (cancelled, or stale after a restart): the stored run is still waiting,
   // and the CLI resumes it from the same run store.
   const cli = ref.runId !== undefined
-    ? `omega workflow approve ${ref.runId} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${args.approvalId !== undefined ? ` --approval ${wordToCopy(approvalId, "ID")}` : ""}${args.reject ? ` --reject --reason ${quotedToCopy(args.reason ?? "") ?? "REASON"}` : ""}`
+    ? `omega workflow approve ${wordToCopy(ref.runId, "RUN")} --run-store ${quotedToCopy(ref.storePath) ?? "FILE"}${args.approvalId !== undefined ? ` --approval ${wordToCopy(approvalId, "ID")}` : ""}${args.reject ? ` --reject --reason ${quotedToCopy(args.reason ?? "") ?? "REASON"}` : ""}`
     : undefined;
   const approvalLabel = workflowLaneApprovalLabel(approval);
   return refuse(

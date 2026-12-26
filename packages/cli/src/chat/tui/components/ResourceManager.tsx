@@ -6,7 +6,8 @@ import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { ownField } from "../../../own-fields.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { asAnswerKey } from "../terminal-input-guard.js";
+import { notYet } from "./approval-keys.js";
+import { asAnswerKey, wasPressedAgain } from "../terminal-input-guard.js";
 import { usePromptClock } from "./use-shown-ms.js";
 
 /** The shared manager's five durable resource surfaces. */
@@ -171,6 +172,8 @@ export function ResourceManager({
   const below = Math.max(0, filtered.length - start - visible.length);
 
   const clock = usePromptClock(confirmId === undefined ? undefined : `delete ${confirmId}`);
+  /** Why the last Enter did not answer that question. */
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   usePickerInput((input, key, pasted) => {
     const currentTabIndex = live.current.tabIndex;
     const currentTab = tabs[currentTabIndex];
@@ -221,9 +224,12 @@ export function ResourceManager({
       // Too early or a held Enter: the question stays, and the next Enter answers it.
       if (
         enter &&
-        !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() })
-      )
+        !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() })
+      ) {
+        setTooEarly(notYet("Enter", clock.shownMs()));
         return;
+      }
+      setTooEarly(undefined);
       sync({ confirmId: undefined });
       const item = currentTab.items.find((candidate) => candidate.id === armed);
       if (!enter || item === undefined) return;
@@ -332,7 +338,7 @@ export function ResourceManager({
               {pendingDelete ? (
                 <Text
                   color={theme.warn}
-                >{`  enter to ${activeTab?.deleteLabel ?? "delete"} · any other key keeps it`}</Text>
+                >{`  ${tooEarly ?? `enter to ${activeTab?.deleteLabel ?? "delete"}`} · any other key keeps it`}</Text>
               ) : null}
             </Text>
           );

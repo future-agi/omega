@@ -1,7 +1,11 @@
 // Fix for 401 invalid_signature: verify the exact bytes the platform sent. Read the raw body and
 // hand it to the registry as it came; a body parsed and re-serialized first no longer matches.
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { GatewayWebhookRegistry } from "@omega/gateway";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function webhookServer(webhooks: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {

@@ -14,6 +14,7 @@ import {
   createChatHardBudgetController,
   goOnWithNewLimit,
 } from "./hard-budget.js";
+import { rememberLaunch } from "./go-on-command.js";
 import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 import { knownTurnFailureHeadline } from "./turn-failure-headlines.js";
 
@@ -97,7 +98,7 @@ describe("a chat goes on after its cost limit", () => {
       expect(sent[1]).toContain("and its rider");
       // The reason stays in the chat, the way on does not: it is done.
       expect(sent[1]).toContain(
-        "Turn failed: Cost limit reached ($0.60 of $0.50 used), so no further call was sent.",
+        "Turn failed: Cost limit reached ($0.60 of $0.50 used), so no further call was sent",
       );
       expect(sent[1]).not.toContain("start again");
     },
@@ -105,24 +106,16 @@ describe("a chat goes on after its cost limit", () => {
   );
 
   it("a person is given --continue, with the options the chat was started with", () => {
-    expect(goOnWithNewLimit([], 10)).toBe(
+    rememberLaunch([], {});
+    expect(goOnWithNewLimit(10)).toBe(
       "This chat is saved. To go on with it, start again with a new limit, which counts from zero: omega chat --continue --max-budget-usd 10",
     );
-    expect(
-      goOnWithNewLimit(
-        [
-          "--model",
-          "gpt-4.1",
-          "--max-budget-usd",
-          "5",
-          "--backend=openai",
-          "--workspace",
-          "my work",
-        ],
-        10,
-      ),
-    ).toMatch(
-      /: omega chat --continue --backend openai --model gpt-4\.1 --workspace "my work" --max-budget-usd 10$/u,
+    rememberLaunch(
+      ["--model", "gpt-4.1", "--max-budget-usd", "5", "--backend=openai", "--workspace", "my work"],
+      {},
+    );
+    expect(goOnWithNewLimit(10)).toMatch(
+      /: omega chat --continue --model gpt-4\.1 --backend openai --workspace "my work" --max-budget-usd 10$/u,
     );
   });
 
@@ -146,10 +139,11 @@ describe("a chat goes on after its cost limit", () => {
   );
 
   it("the full screen says that the limit is reached and gives the command, not another model", () => {
+    rememberLaunch([], {});
     const stop = new ChatHardBudgetExceededError(
       5,
       5.02,
-      `Cost limit reached ($5.02 of $5.00 used), so no further call was sent. ${goOnWithNewLimit([], 10)}`,
+      `Cost limit reached ($5.02 of $5.00 used), so no further call was sent. ${goOnWithNewLimit(10)}`,
     );
     for (const error of [stop, new Error("Model provider openai failed", { cause: stop })]) {
       const lines = formatTuiTurnError(error).split("\n");

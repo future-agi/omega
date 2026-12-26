@@ -10,7 +10,9 @@ import {
   withBuiltInToolIdentity,
   type ToolAnnotations,
   type JsonValue,
+  type Message,
   type ModelProvider,
+  type ModelRequest,
   type ModelResponse,
   type RuntimeMiddleware,
   type ToolApprovalRequest,
@@ -37,6 +39,7 @@ import { createChatOmegaRuntime } from "./omega-runtime.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 import type { PermissionProfile } from "./permission-profiles.js";
+import { settledResultsRow } from "./settled-lane-results.js";
 
 function scriptedProvider(id: string, turns: readonly ModelResponse[]): ModelProvider {
   let index = 0;
@@ -182,6 +185,22 @@ describe("trifecta egress approval", () => {
     agent: { id: "chat-agent" },
     call,
   } as unknown as Parameters<NonNullable<RuntimeMiddleware["beforeTool"]>>[1]);
+
+  it("counts the results of background tasks in front of a message as text from outside, for that turn", async () => {
+    const tracker = createUntrustedTurnReadTracker();
+    const context = middlewareContext({ id: "a", name: "file_read", arguments: {} });
+    const asks = (...messages: Message[]) =>
+      tracker.middleware.beforeModel?.({ messages } as unknown as ModelRequest, context as never);
+    const question: Message = { role: "user", content: "Which is the biggest?" };
+    tracker.middleware.beforeAgent?.({ agentId: "chat-agent", input: "", context: context as never });
+    await asks(question);
+    expect(tracker.hasUntrustedTurnRead()).toBe(false);
+    await asks(settledResultsRow("Seven files."), question);
+    expect(tracker.hasUntrustedTurnRead()).toBe(true);
+    expect(tracker.turnReadEvidence()).toEqual({ untrustedSource: "the result of a background task" });
+    tracker.middleware.beforeAgent?.({ agentId: "chat-agent", input: "", context: context as never });
+    expect(tracker.hasUntrustedTurnRead()).toBe(false);
+  });
 
   it("tracks the first untrusted and sensitive sources and gates outbound shell calls", async () => {
     const tracker = createUntrustedTurnReadTracker();

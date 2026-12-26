@@ -163,6 +163,34 @@ describe("one bad request at the tenant router", () => {
     );
   });
 
+  it("says why a node did not answer, and not where it stands", async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+    const { port: free } = closed.address() as AddressInfo;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    for (const [url, reason] of [
+      [`http://127.0.0.1:${free}`, "the node refused the connection (ECONNREFUSED)"],
+      [`http://127.0.0.1:${await rawNode("hello\r\n\r\n")}`, "the answer of the node is no valid HTTP (HPE_"],
+      [`http://127.0.0.1:${await rawNode("", true)}`, "the node broke off the connection (ECONNRESET)"],
+      [`http://127.0.0.1:${await rawNode("HTTP/1.1 409 C\r\nContent-Length: 9\r\n\r\n{", true)}`, "the node broke off the connection (ECONNRESET)"],
+      [`http://127.0.0.1:${await rawNode("HTTP/1.1 200")}`, "the node was silent for 200 ms"],
+    ] as const) {
+      const port = await routerPort(createTenantRouter({ nodes: [{ name: "a", url }], upstreamTimeoutMs: 200 }));
+      const answer = await exchange(port, get("/tenants/acme/runs"));
+      expect(answer, reason).toMatch(/^HTTP\/1\.1 502 /);
+      expect(answer).toContain(reason);
+      expect(answer.split("\r\n\r\n")[1]).not.toContain("127.0.0.1");
+    }
+  });
+
+  it("closes the connection after a body that is too large, so that no request is sent on it again", async () => {
+    const node = await listen(createServer((_req, res) => { res.end("fine"); }));
+    const port = await routerPort(createTenantRouter({ nodes: [{ name: "a", url: `http://127.0.0.1:${node}` }], maxBodyBytes: 4 }));
+    const answer = await exchange(port, "POST /tenants/acme/runs HTTP/1.1\r\nHost: router\r\nContent-Length: 9\r\n\r\n123456789");
+    expect(answer).toMatch(/^HTTP\/1\.1 413 /);
+    expect(answer).toMatch(/\r\nconnection: close\r\n/i);
+  });
+
   it("closes the client's connection when the node breaks off in the middle", async () => {
     const node = await rawNode("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf", true);
     const port = await routerPort(

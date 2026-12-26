@@ -422,6 +422,20 @@ describe("RuntimeContextManager.reviewTurn", () => {
     expect(last.freshStartMessages).toBeUndefined();
   });
 
+  it("gives every run its own fresh starts, although one manager serves them all", async () => {
+    const mgr = new RuntimeContextManager(baseOptions());
+    const first = stuckReview({ sandboxId: "run-1" });
+    for (let i = 0; i < THRESHOLDS.maxFreshStarts; i++) await mgr.reviewTurn(first);
+    expect((await mgr.reviewTurn(first)).decision.action).toBe("escalate");
+
+    const second = await mgr.reviewTurn(stuckReview({ sandboxId: "run-2" }));
+
+    expect(second.decision.action).toBe("freshStart");
+    expect(second.freshStartBrief?.attemptNumber).toBe(1);
+    expect([second.freshStartsUsed, mgr.freshStartsUsed]).toEqual([1, 1]);
+    expect((await mgr.reviewTurn(first)).decision.action).toBe("escalate");
+  });
+
   it("fires Rule-5 freshStart on low modelConfidence + recallCoverage>0", async () => {
     // Metacognition mock keyed by `${goal}::${lastAction}` → low confidence.
     const meta = createMetacognitionMock({

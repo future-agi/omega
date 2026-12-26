@@ -25,7 +25,7 @@
       "packages/studio/src/runs/crons.ts:154-155": [{ "text": "const count = this.count();", "sha": "5bf1f965a007" }],
       "packages/studio/src/runs/crons.ts:155": [{ "text": "if (count >= STUDIO_CRON_LIMIT) throw new StudioCronError(\"cron_limit\", studioCronLimitSentence(count), 409, { limit: STUDIO_CRON_LIMIT });", "sha": "f583d74e65d1" }],
       "packages/studio/src/runs/crons.ts:431-444": [{ "text": "/** A cron as the API shows it: never its run request (its input), never a token. */", "sha": "d16f97cff6e5" }],
-      "packages/studio/src/threads/run-start.ts:390": [{ "text": "const startAfter = afterSeconds === undefined || afterSeconds === 0 ? undefined : Date.now() + afterSeconds * 1000;", "sha": "454b9c7d94fd" }],
+      "packages/studio/src/threads/run-start.ts:391": [{ "text": "const startAfter = afterSeconds === undefined || afterSeconds === 0 ? undefined : Date.now() + afterSeconds * 1000;", "sha": "454b9c7d94fd" }],
       "packages/studio/src/threads/thread-store.ts:117-122": [{ "text": "/** Records where a run belongs, and tells thread listeners about it (synchronously). */", "sha": "3802a03e19e9" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:1798-1808": [{ "text": "raise client._error(None, \"invalid_request\", \"A run body is a JSON object.\")", "sha": "352315d3221f" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:2164-2165": [{ "text": "return _with_choices(self._c, body, thread_id, choices)", "sha": "c199d16a43cb" }],

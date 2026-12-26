@@ -231,7 +231,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     devRoutes = serveDevRoutes({
       devStore: opened, project: () => worker.project, projectRoot: root, studio: { host: urlHost(args.host), port: studio.port, token: key.key },
       ...(crons === undefined ? {} : { crons }),
-      onError: (error) => options.print?.(`omega dev: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}`)
+      onError: (error) => options.print?.(`omega dev: ${error instanceof Error && error.name === "CronSkipped" ? "" : "a cron firing did not start a run: "}${error instanceof Error ? error.message : String(error)}`)
     });
     // Opt-in only: the key otherwise lives in .omega/studio.key and the printed link.
     if (args.tokenFile !== undefined) removeTokenExport = writeStudioTokenFile(args.tokenFile, server.token);

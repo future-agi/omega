@@ -1,6 +1,6 @@
 // Pure renderers for ask_agent: askResultLines prints one ask result as it happens, askTraceLines prints one run's asks
 // afterwards. Both read only recorded events and results; neither calls the runtime.
-import { ownField } from "./own-fields.js";
+import { quotedToCopy, wordToCopy } from "./copy-line.js"; import { ownField } from "./own-fields.js";
 import type { JsonObject, JsonValue, TraceEvent } from "./types.js";
 
 /** `value`'s own field `key`, absent when `value` is: a recorded event or result is read without asking Object.prototype. */
@@ -210,7 +210,7 @@ export function askTraceLines(events: readonly TraceEvent[], options: { runId: s
   const tries = resolved.length;
   lines.push(`  ${tries} ${tries === 1 ? "try" : "tries"}${partsList.length > 0 ? `: ${partsList.join(", ")}` : ""}; ${maxPerRun !== undefined ? `asks sent: ${madeBefore + sent} of ${maxPerRun}` : `${sent} ${sent === 1 ? "ask" : "asks"} sent`}.`);
   const open = (who: string, id: string | undefined): string[] =>
-    options.traceFile !== undefined && id !== undefined ? [`omega trace get ${id} --trace-file ${options.traceFile}`].map((cmd) => `Open ${who}'s run: ${cmd}`) : [];
+    options.traceFile !== undefined && id !== undefined ? [`omega trace get ${wordToCopy(id, "TRACE")} --trace-file ${quotedToCopy(options.traceFile) ?? "FILE"}`].map((cmd) => `Open ${who}'s run: ${cmd}`) : [];
   lines.push(...open(from, traceId).map((line) => `  ${line}`));
 
   interface Row { ms: number; seq: number; lines: string[] }

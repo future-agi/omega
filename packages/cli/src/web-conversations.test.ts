@@ -295,11 +295,14 @@ describe("the conversations of the omega web page", () => {
     const page = await Page.open(handle, ID);
     await say(handle, "write a function add(a, b) in add.js and a test for it");
     await page.until(() => page.turns[0]?.state === "done");
+    // The page heard of both checks while they went on, and that they are over.
+    expect(page.told.filter(({ turn }) => turn?.isChecking === true)).toHaveLength(2);
+    expect(page.turns[0]).not.toHaveProperty("isChecking");
     expect(page.turns[0]).toMatchObject({
       earlier: [
         {
           answer: "The function is done.",
-          note: "↻ A second look found: there is no test for it. Omega works on it; its last answer follows.",
+          note: "↻ A second look found: there is no test for it. Omega works on it.",
         },
       ],
       answer: "The function is done, and its test passes.",
@@ -331,6 +334,29 @@ describe("the conversations of the omega web page", () => {
     expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain(
       "[the person stopped this answer before it was finished]",
     );
+  });
+
+  it("says a known failure in the words of the terminal, never as the provider's raw answer", async () => {
+    const failing = (message: string): ModelProvider => ({
+      id: "failing-fixture",
+      supports: ["text"],
+      generate: () => Promise.reject(new Error(message)),
+    });
+    const raw = JSON.stringify({ error: { message: "The model `m-1` was retired.", code: 400 } });
+    for (const [message, said] of [
+      [`Model provider gateway failed: 400 ${raw}`, "error: The model `m-1` was retired."],
+      [
+        "Provider m-1 does not support required modalities: image",
+        "error: This model takes no pictures, so the message was not sent.",
+      ],
+      ["something else", "error: something else"],
+    ] as const) {
+      const handle = await start(failing(message));
+      const page = await Page.open(handle, ID);
+      await say(handle, "hello");
+      await page.until(() => page.turns[0]?.state === "failed");
+      expect(page.turns[0]!.notes, message).toEqual([said]);
+    }
   });
 
   it("a failed turn says why, and the conversation goes on", async () => {

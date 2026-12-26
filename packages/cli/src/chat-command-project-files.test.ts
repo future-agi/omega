@@ -163,18 +163,28 @@ async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (s
 describe("omega chat at a terminal leaves the project's files alone after its answer check", () => {
   for (const surface of ["line chat", "-p"] as const) {
     it.each([
-      { name: "refuses twice", verdicts: [REFUSED, REFUSED] },
-      { name: "is rate limited twice", verdicts: [RATE_LIMITED, RATE_LIMITED] },
-      { name: "refuses, then cannot run", verdicts: [REFUSED, RATE_LIMITED] },
-    ])(`${surface}: the check $name`, async ({ verdicts }) => {
+      { name: "refuses twice", verdicts: [REFUSED, REFUSED], isSentBack: true },
+      // At its limit the model judges nothing, so nothing was found: the answer goes out as not verified, and nobody is sent back.
+      {
+        name: "is rate limited twice",
+        verdicts: [RATE_LIMITED, RATE_LIMITED],
+        isSentBack: false,
+      },
+      { name: "refuses, then cannot run", verdicts: [REFUSED, RATE_LIMITED], isSentBack: true },
+    ])(`${surface}: the check $name`, async ({ verdicts, isSentBack }) => {
       const run = await chatAtTerminal(surface, verdicts);
       expect(run.code).toBe(0);
-      expect(run.provider.checks).toBeGreaterThanOrEqual(2);
-      expect(run.provider.rounds).toBeGreaterThanOrEqual(2);
+      // With -p the agent is asked for the project's own tests before its answer is judged, so it works twice in any case.
+      const hasSecondRound = isSentBack || surface === "-p";
+      expect(run.provider.checks).toBeGreaterThanOrEqual(isSentBack ? 2 : 1);
+      expect(run.provider.rounds > 1).toBe(hasSecondRound);
+      if (surface === "line chat")
+        expect(run.text.includes("Not verified")).toBe(verdicts.at(-1) !== REFUSED);
       expect(run.files).toEqual({
         price: `round ${run.provider.rounds}\n`,
-        notes: "# Notes\ncall Ana\n",
-        todo: "buy milk\n",
+        // What the person wrote during the second round.
+        notes: hasSecondRound ? "# Notes\ncall Ana\n" : "# Notes\n",
+        todo: hasSecondRound ? "buy milk\n" : undefined,
       });
     });
   }

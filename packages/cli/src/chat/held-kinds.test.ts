@@ -20,7 +20,7 @@ vi.mock("./shell-confinement-posture.js", async () => ({
   chatShellUnconfined: () => false,
   chatShellConfined: () => true,
 }));
-import { makeChatApproveTool } from "./approval-gate.js";
+import { makeChatApproveTool, renderConfirmGate } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
@@ -31,6 +31,8 @@ let root = "";
 let cards: ChatConfirmRequest[] = [];
 let refusals: string[] = [];
 let answers = new SessionToolApprovals();
+/** What the person does while a card is open. */
+let whileOpen: (() => void) | undefined;
 
 beforeEach(() => {
   for (const kind of Object.keys(held) as Kind[]) held[kind] = true;
@@ -67,6 +69,7 @@ async function cardOf(
       sessionToolApprovals: answers,
       confirm: async (card) => {
         cards.push(card);
+        whileOpen?.();
         void card.onApprovalScope?.("session");
         return true;
       },
@@ -198,8 +201,13 @@ describe("the switch of each kind of yes", () => {
       expect((await line(command))?.yes?.always, command).toBe(
         "this puts the files of the branch next into this folder",
       );
-    expect(await line("git switch agents")).toBeUndefined();
-    expect(refusals.at(-1)).toContain("the branch agents has another version of AGENTS.md");
+    expect((await line("git switch agents"))?.yes?.always).toBe(
+      "this puts the files of the branch agents into this folder; this changes AGENTS.md, which tells Omega how to work",
+    );
+    mkdirSync(path.join(root, ".omega"), { recursive: true });
+    writeFileSync(path.join(root, ".omega", "hooks.json"), "{}\n");
+    expect(await line("git switch next")).toBeUndefined();
+    expect(refusals.at(-1)).toContain("this project has hooks or a setup command of its own");
   });
 
   it("git: a new branch is one of them, and what can lose commits is not", async () => {
@@ -211,6 +219,60 @@ describe("the switch of each kind of yes", () => {
     ] as const)
       expect((await line(command))?.yes?.always, command).toBe(always);
     expect((await line("git branch -D next"))?.yes?.always).toContain("this can lose commits");
+  });
+
+  it("git: says once that the project's own checks do not run, and then a yes holds", async () => {
+    execFileSync("git", ["-C", root, "config", "core.hooksPath", ".husky/_"]);
+    for (const file of [".husky/_/h", ".husky/_/pre-commit", ".husky/pre-commit"]) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), "npm test\n");
+    }
+    const checks =
+      "he project's own checks (husky) do not run here. To run them after the commit: ";
+    const mixed = await line("echo x >> notes.txt; git commit -am x");
+    expect(mixed?.yes?.because).toBe(
+      `this changes the git repository of this project, and t${checks}\`npm test\``,
+    );
+    const shown = (await line("git add notes.txt"))!;
+    const card = shown.yes;
+    expect(card?.because).toBe("this changes the git repository of this project");
+    expect(card?.beware).toEqual([`T${checks}\`npm test\`.`]);
+    // The line chat prints it beside the answer that it belongs to.
+    expect(renderConfirmGate(shown).replace(/\s*\|?\s+/gu, " ")).toContain(`T${checks}`);
+    expect(card?.again).toContain("git commands that lose nothing");
+    for (const command of ["git commit -m y", "git switch -c z", "git add -A && git commit -m z"])
+      expect(await line(command), command).toBeUndefined();
+    // Another command there is another check: the card names it once more.
+    writeFileSync(path.join(root, ".husky", "pre-commit"), "npm run lint\n");
+    expect((await line("git commit -m x"))?.yes?.beware?.[0]).toContain("`npm run lint`");
+    expect(await line("git commit -m x")).toBeUndefined();
+    writeFileSync(path.join(root, ".husky", "post-commit"), "x\n");
+    writeFileSync(path.join(root, ".husky", "_", "post-commit"), "x\n");
+    expect((await line("git commit -m x"))?.yes?.beware?.join()).toContain("does not run here");
+    expect((await line("git push"))?.yes?.always).toBeDefined();
+  });
+
+  it("git: what changed while the card was open stands on a new card", async () => {
+    const change = [() => writeFileSync(path.join(root, "notes.txt"), "mine\n")];
+    execFileSync("git", ["-C", root, "add", "notes.txt"]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "-c",
+      "user.name=n",
+      "-c",
+      "user.email=a@b.c",
+      "commit",
+      "-qm",
+      "notes",
+    ]);
+    whileOpen = () => change.pop()?.();
+    expect((await line("git reset --hard"))?.yes?.always).not.toContain("can lose");
+    expect(cards.at(-1)?.yes?.always).toContain("this can lose your changes of notes.txt");
+    expect(cards.length).toBe(2);
+    await line("git reset --hard");
+    expect(cards.length).toBe(3);
+    whileOpen = undefined;
   });
 
   it("git: under full access the card says what can be lost as well", async () => {

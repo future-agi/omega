@@ -618,7 +618,7 @@ async function resumeRun(
     // save, and only an explicit Continue (which recovers this claim) runs the interrupted run again.
     // Core refused the checkpoint's graph before any step ran (no fingerprint, or a changed graph): nothing happened, so
     // release the claim and answer 409, and the same resume can be retried with allowUnfingerprintedCheckpoint.
-    const graphRefusal = events.length === 0 ? graphChangedRefusal(error) : undefined;
+    const graphRefusal = events.length === 0 ? graphChangedRefusal(error, runId) : undefined;
     if (graphRefusal !== undefined) {
       try { await releaseStudioClaim(store, runId, claim.claimId); }
       catch (cleanupError) { throw new AggregateError([graphRefusal, cleanupError], "Resume refusal and claim release failed"); }
@@ -655,7 +655,7 @@ async function continueRun(
     return await saveStudioContinuation(ctx, continuation, run, events);
   } catch (error) {
     // Core refused the checkpoint's graph before any step ran: release the claim and answer 409.
-    const graphRefusal = events.length === 0 ? graphChangedRefusal(error) : undefined;
+    const graphRefusal = events.length === 0 ? graphChangedRefusal(error, runId) : undefined;
     if (graphRefusal !== undefined) {
       await releaseStudioContinuation(ctx, continuation);
       throw graphRefusal;
@@ -699,9 +699,10 @@ const GRAPH_REFUSAL_CODES = ["workflow_graph_unfingerprinted", "workflow_graph_c
 /**
  * 409 for core's graph refusal of a resume: a `WorkflowGraphChangedError`, or (from a worker, which rebuilds errors with
  * their own name and `code`) an error named `WorkflowGraphChangedError` whose own `code` is one of its two codes. Any
- * other error, whatever its code, is not a refusal. The message is core's fixed text for the code, not the error's own.
+ * other error, whatever its code, is not a refusal. The message is core's fixed text for the code, not the error's own;
+ * for a resume or Continue of run `runId` under a changed graph it names the fork, since those routes take no `allowGraphChange`.
  */
-function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
+function graphChangedRefusal(error: unknown, runId?: string): StudioProtocolError | undefined {
   if (error instanceof Error && ownField(error, "name") === "WorkflowApprovalBindingError") {
     return new StudioProtocolError("invalid_run", error.message, 409, { refusal: "approval_binding_mismatch" });
   }
@@ -709,7 +710,16 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
   const raw: unknown = error instanceof WorkflowGraphChangedError ? error.code : Object.hasOwn(error, "code") ? ownField(error, "code") : undefined;
   const code = GRAPH_REFUSAL_CODES.find((known) => known === raw);
   if (code === undefined) return undefined;
-  return new StudioProtocolError("invalid_run", new WorkflowGraphChangedError(code, "", undefined, undefined).message, 409, { refusal: code });
+  const message = code === "workflow_graph_changed" && runId !== undefined
+    ? `The workflow graph changed since this checkpoint was written. ${forkUnderNewGraph(runId)}`
+    : new WorkflowGraphChangedError(code, "", undefined, undefined).message;
+  return new StudioProtocolError("invalid_run", message, 409, { refusal: code });
+}
+
+/** What to do with a stopped or waiting run whose graph is no longer the project's. */
+export function forkUnderNewGraph(runId: string): string {
+  return "To run it under the new graph, fork its last checkpoint: " +
+    `POST /studio/v1/runs/${runId}/fork with checkpointId, "allowGraphChange": true and "acknowledgeDrift": true. The fork is a new run and asks for its approval again.`;
 }
 
 // Declared last so the line numbers above are unchanged (the docs cite this file by line number).

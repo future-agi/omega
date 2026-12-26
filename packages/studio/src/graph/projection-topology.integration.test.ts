@@ -26,6 +26,7 @@ def load(name, file):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+sys.path.insert(0, os.path.dirname(sys.argv[1]))  # The helper imports a file beside it.
 selection = load("_topology_selection", sys.argv[1])
 topology = load("_topology_oracle", sys.argv[2])
 if selection.digest(sys.argv[1]) != topology.SELECTION_SHA256:
@@ -100,13 +101,13 @@ it.skipIf(!ready)("R25-SDK-ENDPOINT projects the actual compiled Python root gra
       .toEqual(fixture.native.edges.map(edge => [edge.source, edge.target, edge.conditional ? "conditional" : "next", edge.label, null]));
     expect(graph.xray).toEqual({ requested: 16, available: 0 });
     expect(() => assertStudioGraphWords(graph)).not.toThrow();
-    const result = await runStudioAttempt(entry!.body!.fixture!, { input: { input: { total: 2 }, sessionId: "topology-native" } });
+    const result = await runStudioAttempt(entry!.body!.fixture!, { input: { input: { total: 2 }, sessionId: "topology-native" }, onEvent: () => undefined });
     expect(result.status).toBe("succeeded");
     expect(result.output).toEqual({ total: 13 });
     expect(existsSync(path.join(root, "node-called"))).toBe(true);
     expect(existsSync(path.join(root, "route-called"))).toBe(true);
   } finally {
     try { await server?.close(); }
-    finally { try { await host?.dispose(); } finally { rmSync(root, { recursive: true, force: true }); } }
+    finally { try { await host?.close(); } finally { rmSync(root, { recursive: true, force: true }); } }
   }
 }, 180_000);

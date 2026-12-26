@@ -4,7 +4,7 @@
 // models play the planner and the members; the tree, the bidding, the handoffs, the check and the growth
 // are the real runtime.
 import { runSocietyTree, type ModelProvider, type ModelRequest, type SocietyTreeResult } from "@omega/core";
-import { isLive, liveOrScripted } from "@omega/core/testing";
+import { isLive, liveOrScripted, scriptedModel } from "@omega/core/testing";
 
 
 // The logs. Here the SRE's scripted model hands them to the team; your check reads them directly,
@@ -87,13 +87,15 @@ export function work(objective: string, handedOver: string): string {
 
 /** Counts every model call of the run, so the story can report it. */
 export const calls = { n: 0 };
+/** The most model calls of a live run; `omega hub run` takes the number from the manifest. */
+const CAP = Number(process.env.OMEGA_HUB_MAX_CALLS ?? 30);
 
 function lastUserText(request: ModelRequest): string {
   const content = request.messages.filter((message) => message.role === "user").at(-1)?.content ?? "";
   return typeof content === "string" ? content : JSON.stringify(content);
 }
 
-/** A planner and a team model: scripted with no key, the live model when OMEGA_LIVE_MODEL names it. */
+/** The planner's model: scripted with no key, the live model when OMEGA_LIVE_MODEL names it. */
 export function createPlanner() {
   const reply = (request: ModelRequest) => {
     calls.n += 1;
@@ -101,7 +103,7 @@ export function createPlanner() {
     if (goal === undefined) throw new Error("the planner was asked for no goal");
     return { content: JSON.stringify(plan(goal)) };
   };
-  return liveOrScripted({ maxCalls: Number(process.env.OMEGA_HUB_MAX_CALLS ?? 30), scripted: { id: "scripted-planner", turns: Array.from({ length: 30 }, () => reply) } });
+  return liveOrScripted({ maxCalls: CAP, scripted: { id: "scripted-planner", turns: Array.from({ length: 30 }, () => reply) } });
 }
 
 /** What a live member needs and cannot fetch: the logs and the answer format your check reads. */
@@ -125,14 +127,17 @@ export function withIncidentContext<T extends ModelProvider>(model: T): T {
   });
 }
 
+/** Live, the planner and the members are one model with one budget, so the cap holds for the whole run. */
+export const liveTeam = <T extends ModelProvider>(model: T) => ({ planner: model, members: withIncidentContext(model) });
+
+/** The members' model of a run with no key. */
 export function createMembers() {
   const reply = (request: ModelRequest) => {
     calls.n += 1;
     const [objective = "", ...rest] = lastUserText(request).split("\n");
     return { content: work(objective, rest.join("\n")) };
   };
-  const members = liveOrScripted({ maxCalls: Number(process.env.OMEGA_HUB_MAX_CALLS ?? 30), scripted: { id: "scripted-members", turns: Array.from({ length: 60 }, () => reply) } });
-  return isLive() ? withIncidentContext(members) : members;
+  return scriptedModel({ id: "scripted-members", turns: Array.from({ length: 60 }, () => reply) });
 }
 
 type TreeEvent = SocietyTreeResult["events"][number];
@@ -148,7 +153,7 @@ function assignments(events: readonly TreeEvent[], nodeId: string): string {
 }
 
 /** The lines the README prints: each team's answer, your check's verdicts, the growth, the result. */
-export function story(tree: SocietyTreeResult, modelCalls: number): string[] {
+export function story(tree: SocietyTreeResult, modelCalls: number, cap = Infinity): string[] {
   const { events, rootNode, rootResult, metrics } = tree;
   const lines = [`goal: ${rootNode.charter.goal.split("\n")[0]}`, `team: ${assignments(events, rootNode.id)}`];
   let rejection = "";
@@ -177,15 +182,16 @@ export function story(tree: SocietyTreeResult, modelCalls: number): string[] {
   const allowed = rootNode.charter.budget.depthRemaining - 1;
   const deadline = rootResult.terminationReason.includes("maxWallClockMs") ? "stopped at the deadline" : "finished inside the deadline";
   lines.push(`limits: ${metrics.maxDepthReached} of ${allowed} helper levels, ${modelCalls} model calls, ${deadline}`);
+  if (modelCalls >= cap) lines.push(`the cap of ${cap} model calls was reached, so the model got no more questions`);
   return lines;
 }
 
 export async function run() {
   calls.n = 0;
-  const planner = createPlanner();
-  const members = createMembers();
+  const model = createPlanner();
+  const { planner, members } = isLive() ? liveTeam(model) : { planner: model, members: createMembers() };
   const tree = await runIncidentTeam(planner, members);
-  return { tree, lines: story(tree, isLive() ? (planner as unknown as { calls: number }).calls + (members as unknown as { calls: number }).calls : calls.n) };
+  return { tree, lines: isLive() ? story(tree, (model as unknown as { calls: number }).calls, CAP) : story(tree, calls.n) };
 }
 
 /** The exit code of a run: 0 when the team's answer was accepted by your check, 1 when it was not. */

@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/google-gemini.md": {
       "packages/core/src/models.ts:10275-10321": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1345-1347": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
-      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4c2436723a83" }],
+      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "66c9d7347b7f" }],
       "packages/core/src/models.ts:696-959": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "04fbb03904ef" }],
       "packages/core/src/models.ts:6971-6972": [{ "text": "];", "sha": "4ad06d554d5e" }],
       "packages/core/src/models.ts:7222-7239": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-6-luna\"` and no `providers`", "sha": "29b32bf2255c" }],

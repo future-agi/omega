@@ -261,7 +261,7 @@ export function analystApp({ provider, spec, forge, toolSkill, memory, trace }: 
 ```
 
 <!-- annotations -->
-1. The context manager recalls the runbook from memory into each request. When a turn shows trouble, such as the same call twice, it asks the confidence judge; an estimate below `lowConfidence` restarts the attempt from a brief, once (`maxFreshStarts`). The other thresholds are required: compaction at 80% of the window, a consolidation limit this run does not reach, and repeat and stall limits of 4 calls and 8 turns. Those sit above the judge's trigger of 2 identical calls, so the judge decides the fresh start.
+1. The context manager recalls the runbook from memory into each request. When a turn shows trouble, such as the same call twice with the same outcome, it asks the confidence judge; an estimate below `lowConfidence` restarts the attempt from a brief, once (`maxFreshStarts`). The other thresholds are required: compaction at 80% of the window, a consolidation limit this run does not reach, and repeat and stall limits of 4 calls and 8 turns. Those sit above the judge's trigger of 2 identical calls, so the judge decides the fresh start.
 2. The example configures curiosity and pressure. Curiosity processes observed turns and can return an advisory `[CURIOSITY]` hint when its proposal and reward conditions are met. Pressure adds a `[PRESSURE]` hint only in the regimes that call for a change of strategy. In this run that is `freeze-break`, when the same action keeps failing, and the hint asks for a different kind of action.
 3. Tool skill records tool-call outcomes and argument keys. When enough observations meet its thresholds, it can return a `[TOOL-SKILL]` hint. One instance serves the whole week.
 4. The tool forge offers `forge_tool`; with no `selfHeal` it offers no `improve_tool`. `forge_tool` is risk `medium`, below the default approval threshold, so `approvalRequired` sends every call to `forgePolicy` first.
@@ -384,7 +384,7 @@ Each question shows a different organ at work:
 
 <details><summary>Source</summary>
 
-The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4483-4486`, `packages/core/src/runtime.ts:8966-8975`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4764-4778`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
+The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4484-4487`, `packages/core/src/runtime.ts:8991-9000`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4765-4781`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
 
 </details>
 
@@ -607,7 +607,7 @@ At this point the ledger holds three decisions in one hash chain: the tool the a
 
 <details><summary>Source</summary>
 
-A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9512-9550`).
+A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9541-9579`).
 
 </details>
 
@@ -738,7 +738,7 @@ run.finished                      5 tool results
 
 Read the trace turn by turn: `context.reviewed` records context-manager decisions, `context.fresh_start` marks restarts, `pressure.observed` records pressure regimes, and `tool_forge.adopted` marks tool adoption. The trace also shows tool-skill hints, approvals and the completion check.
 
-The judge's call and the tool writer's call go through the same provider, but they are not `model.requested` events of the analyst's run, so the "model calls" counts on this page are the analyst's own. In the whole scripted run the analyst makes 61 requests, the judge 4 and the tool writer 1; the test counts them from the wire.
+The judge's call and the tool writer's call go through the same provider, but they are not `model.requested` events of the analyst's run, so the "model calls" counts on this page are the analyst's own. In the whole scripted run the analyst makes 61 requests, the judge 3 and the tool writer 1; the test counts them from the wire.
 
 <details><summary>Source</summary>
 

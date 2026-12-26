@@ -86,6 +86,20 @@ const chosen = (lines: readonly string[]): string =>
   lines.find((line) => line.startsWith("›")) ?? "";
 
 describe("the list of steps", () => {
+  it("promises only the lines that are there when others were left out because they look alike", async () => {
+    const memory = createStepMemory();
+    fill(memory, 1, 1);
+    const kept = Array.from({ length: 27 }, (_, line) => `line ${line + 1}`);
+    kept.splice(5, 0, "… 374 lines that look alike are left out");
+    const [row] = memory.page(0, 1, false);
+    memory.put({ ...row!, right: ["401 lines · 6.1s"], output: kept.join("\n") });
+    const { press, frame } = show(memory);
+    expect(frame()).toContain("Enter opens 27 of 401 lines");
+    expect(frame()).not.toContain("all 401");
+    await press(ENTER);
+    expect(frame()).toContain("… 374 lines that look alike are left out");
+  });
+
   it("opens on the newest step with the end of its output, and Enter opens all of it", async () => {
     const memory = createStepMemory();
     fill(memory, 1, 200);

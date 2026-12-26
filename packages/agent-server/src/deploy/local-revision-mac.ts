@@ -98,13 +98,13 @@ export function checkDirectory(directory: string, file: string, refused = (reaso
   try { stat = lstatSync(directory); } catch { throw refused("its directory cannot be read"); }
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw refused("its directory is not a directory");
   if (!ownedByMe(stat.uid)) throw refused("its directory is not owned by this user");
-  if ((stat.mode & 0o002) !== 0) throw refused(`its directory is writable by other users; run chmod 700 ${directory}`);
+  if ((stat.mode & 0o002) !== 0) throw refused(`its directory is writable by other users; run chmod 700 ${quoted(directory)}`);
   const groupWritable = (stat.mode & 0o020) !== 0;
   if (groupWritable && privateMode === "require") {
-    throw refused(`its directory is writable by other users; run chmod 700 ${directory}`);
+    throw refused(`its directory is writable by other users; run chmod 700 ${quoted(directory)}`);
   }
   if (!groupWritable && ((stat.mode & 0o077) === 0 || privateMode === "allow-readable")) return;
-  if (privateMode === "require") throw refused(`other users can access its directory; run chmod 700 ${directory}`);
+  if (privateMode === "require") throw refused(`other users can access its directory; run chmod 700 ${quoted(directory)}`);
   let fd: number | undefined;
   try {
     fd = openSync(directory, fsConstants.O_RDONLY | (fsConstants.O_DIRECTORY ?? 0) | (fsConstants.O_NOFOLLOW ?? 0));
@@ -114,8 +114,8 @@ export function checkDirectory(directory: string, file: string, refused = (reaso
   } catch {
     throw refused(
       groupWritable
-        ? `its directory is writable by other users and could not be made private; run chmod 700 ${directory}`
-        : `other users can read its directory and it could not be made private; run chmod 700 ${directory}`
+        ? `its directory is writable by other users and could not be made private; run chmod 700 ${quoted(directory)}`
+        : `other users can read its directory and it could not be made private; run chmod 700 ${quoted(directory)}`
     );
   } finally {
     if (fd !== undefined) try { closeSync(fd); } catch { /* already closed */ }
@@ -143,7 +143,7 @@ function readKeyFile(file: string): Buffer | undefined {
     if (!stat.isFile()) throw new LocalDeployKeyRefused(file, "it is not a regular file");
     if (process.platform !== "win32") {
       if (!ownedByMe(stat.uid)) throw new LocalDeployKeyRefused(file, "it is not owned by this user");
-      if ((stat.mode & 0o077) !== 0) throw new LocalDeployKeyRefused(file, `other users can read or write it; run chmod 600 ${file}`);
+      if ((stat.mode & 0o077) !== 0) throw new LocalDeployKeyRefused(file, `other users can read or write it; run chmod 600 ${quoted(file)}`);
     }
     checkDirectory(path.dirname(file), file);
     const key = parseKey(readFileSync(fd, "utf8").trim());
@@ -255,7 +255,7 @@ function readLedger(file: string): Record<string, string> {
     if (!stat.isFile()) throw new LedgerRefused(file, "it is not a regular file");
     if (process.platform !== "win32") {
       if (!ownedByMe(stat.uid)) throw new LedgerRefused(file, "it is not owned by this user");
-      if ((stat.mode & 0o077) !== 0) throw new LedgerRefused(file, `other users can read or write it; run chmod 600 ${file}`);
+      if ((stat.mode & 0o077) !== 0) throw new LedgerRefused(file, `other users can read or write it; run chmod 600 ${quoted(file)}`);
     }
     checkDirectory(path.dirname(file), file);
     const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
@@ -450,4 +450,9 @@ export function revisionSecretsProven(options: { readonly projectRoot: string; r
     const latest = readLedger(ledger)[ledgerSlot(key, options.projectRoot, options.name, number)];
     return latest === undefined || (latest.length === stored.length && timingSafeEqual(Buffer.from(latest, "hex"), given));
   } catch { return false; }
+}
+
+/** A folder or file in a command to copy, for sh: as it is when it is plain, else whole in quotes. Nothing here is said on Windows. */
+export function quoted(name: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
 }

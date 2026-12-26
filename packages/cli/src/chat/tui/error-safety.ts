@@ -273,6 +273,7 @@ function safeTool(tool: TuiTool): TuiTool {
   return {
     ...tool,
     ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
+    ...(tool.whole !== undefined ? { whole: safeTuiText(tool.whole) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
     ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
@@ -530,6 +531,10 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       flushPendingStream();
       handlers.onTool(safeTool(tool));
     },
+    ...(handlers.onToolWriting === undefined ? {} : {
+      onToolWriting: (writing) => handlers.onToolWriting!(
+        writing?.file === undefined ? writing : { ...writing, file: safeTuiText(writing.file) }),
+    }),
     onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),

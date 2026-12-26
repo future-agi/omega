@@ -38,8 +38,8 @@ function legacyWarnings(warn: ReturnType<typeof vi.spyOn>): number {
   return warn.mock.calls.filter((call) => typeof call[0] === "string" && call[0].startsWith(LEGACY_WARNING)).length;
 }
 
-/** Parks an approval run, then rewrites its stored record (same id) with every checkpoint's graph fingerprint removed. */
-async function setup() {
+/** Parks an approval run, then rewrites its stored record (same id) with every checkpoint's graph fingerprint removed, or replaced by `print`. */
+async function setup(print?: string) {
   const store = new InMemoryWorkflowRunStore();
   const server = await startStudioServer({ token: TOKEN, store, fixture: { workflow } });
   handles.push(server);
@@ -47,14 +47,14 @@ async function setup() {
   const current = (await store.get(parked.id))!;
   const checkpoints = current.run.checkpoints.map((checkpoint) => {
     const { graphFingerprint: _dropped, ...rest } = checkpoint;
-    return rest;
+    return print === undefined ? rest : { ...rest, graphFingerprint: print };
   });
   await store.saveIf(parked.id, (record) => record === undefined ? undefined : {
     workflow: record.workflow, input: record.input, run: { ...record.run, checkpoints }, streamEvents: record.streamEvents,
     ...(record.metadata === undefined ? {} : { metadata: record.metadata }), createdAt: record.createdAt
   });
   const stripped = (await store.get(parked.id))!;
-  expect(stripped.run.checkpoints.every((checkpoint) => !Object.hasOwn(checkpoint, "graphFingerprint"))).toBe(true);
+  expect(stripped.run.checkpoints.every((checkpoint) => checkpoint.graphFingerprint === print)).toBe(true);
   return { store, server, id: parked.id, route: `/studio/v1/runs/${parked.id}/resume`, checkpointId: stripped.run.checkpoints.at(-1)!.id };
 }
 const approve = { nodeId: "gate", approved: true };
@@ -97,6 +97,18 @@ describe("Studio resume of an unfingerprinted checkpoint", () => {
       expect(record?.status).toBe("waiting");
       expect(claimOf(record)).toBeUndefined();
     }
+  });
+
+  it("a resume under a changed graph answers 409 with the fork to send, never a switch the route refuses", async () => {
+    const { store, server, id, route } = await setup("another graph");
+    const checkpointId = (await store.get(id))!.run.checkpoints.at(-1)!.id;
+    const refused = await post(server, route, { checkpointId, approval: approve });
+    const { error } = await refused.json() as { error: { message: string; details: JsonObject } };
+    expect(refused.status).toBe(409);
+    expect(error.details).toEqual({ refusal: "workflow_graph_changed" });
+    expect(error.message).toBe("The workflow graph changed since this checkpoint was written. To run it under the new graph, fork its last checkpoint: "
+      + `POST /studio/v1/runs/${id}/fork with checkpointId, "allowGraphChange": true and "acknowledgeDrift": true. The fork is a new run and asks for its approval again.`);
+    expect((await store.get(id))?.status).toBe("waiting");
   });
 
   it("the worker's remote app sends allowUnfingerprintedCheckpoint in its resume point", async () => {

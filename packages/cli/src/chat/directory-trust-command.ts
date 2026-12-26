@@ -27,6 +27,7 @@
  * undecided again (reduced, and asked at its next launch). Either decision then needs the terminal and the `y`,
  * after the command says so, and the result names where the old log went, as the full-screen interface's ceremony does.
  */
+import { noAnswerAfterStop } from "../after-stop.js";
 import path from "node:path";
 import {
   DIRECTORY_TRUST_THREAT_MODEL,
@@ -88,7 +89,7 @@ function processIo(): TrustDirectoryCommandIo {
     stderr: process.stderr,
     ask: async (question) => {
       const { createInterface } = await import("node:readline/promises");
-      const readline = createInterface({ input: process.stdin, output: process.stdout });
+      const readline = noAnswerAfterStop(createInterface({ input: process.stdin, output: process.stdout }));
       try {
         return await readline.question(question);
       } finally {

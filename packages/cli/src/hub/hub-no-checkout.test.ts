@@ -80,7 +80,7 @@ describe("omega hub without a checkout", () => {
     const add = noCheckout(codeload(requests));
     expect(await hubCommand(["add", entry, "--from", FROM, "--yes"], add.io)).toBe(0);
     expect(readFileSync(path.join(add.hub.work, ".omega", "hub.lock.json"), "utf8")).toContain(FROM);
-    expect(add.text()).toContain(`Next, to start it with plain Node:\n  cd ${entry}\n  npm install\n  node main.mjs\n`);
+    expect(add.text()).toContain(`Next, to start it with plain Node:\n  cd ${entry}\n  npm install "@omega/core@npm:@future-agi/omega-core@^1"\n  node main.mjs\n`);
     expect(add.text()).not.toContain(`Next: omega hub run ${entry}`);
     expect(new Set(requests)).toEqual(new Set(["https://codeload.github.com/future-agi/omega/tar.gz/v1.0.1"]));
   });

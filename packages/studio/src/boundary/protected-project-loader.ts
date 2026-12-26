@@ -10,9 +10,9 @@ import type { JsonObject } from "@omega/core";
 // unwrapped and never becomes an entry diagnostic or a retry. Ordinary module failures (a syntax error, a missing
 // package) stay that entry's named load error, as in the public loader.
 
-import { bridgeChildEnvironment } from "./bridge-child-environment.js"; import { entryEnvironment, ownEnvironmentOf } from "./entry-environment.js"; import { providerSettingSecrets } from "./provider-setting-secrets.js";
+import { bridgeChildEnvironment } from "./bridge-child-environment.js"; import { entryEnvironment, ownEnvironmentOf } from "./entry-environment.js"; import { variableSecrets } from "./provider-setting-secrets.js";
 import { type NameList, addressLeftOut, isProviderAddress, isProviderSetting, keysWithoutTheirSettings, otherHostOf, PROVIDER_KEY_SETTINGS, providerSettingsBeside } from "./provider-settings.js";
-import { followSessionModelKeys, workerSessionEnvironment } from "../worker/worker-env.js";
+import { followSessionModelKeys, workerSessionEnvironment, workerTypedKeys } from "../worker/worker-env.js";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,7 +28,7 @@ import {
 import { modelProviders } from "../project/model-providers.js";
 import { modelObjectHint } from "../project/entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind, type StudioEntryKind } from "../project/entry-kinds.js";
-import { readConfinedManifestEnv, StudioEnvironment } from "../project/env.js";
+import { isAgentAddress, readConfinedManifestEnv, StudioEnvironment } from "../project/env.js";
 import { jsonEntryModule } from "../project/init-capabilities.js";
 import { isJavaScriptBridge, isNodeDiscoveryBridge, isOwnNodeRuntime, isPythonDiscoveryBridge, pythonBridgeRuntimeVariableProblem } from "../project/foreign-sources.js";
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
@@ -256,15 +256,21 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     }
     const inlineExactValues = new Set<string>();
     if (source.langgraphEnv !== undefined) {
+      // Under an operator's list an agent process gets an address from the server alone, one that the list names. Without any its key would go to the provider's own.
+      const address = OPERATOR_PASSTHROUGH === undefined ? undefined : Object.keys(source.langgraphEnv)
+        .find((name) => isAgentAddress(name) && !(OPERATOR_PASSTHROUGH.has(name) && isProviderSetting(name) && ownValue(SERVER_ENVIRONMENT, name) !== undefined));
+      if (address !== undefined) throw new Error(`The env of langgraph.json sets ${address}, and this server's operator decides where an agent's calls go. Set ${address} for the server and name it in ${BRIDGE_ENV_PASSTHROUGH_VARIABLE}, or leave it out of that env.`);
       // Staged, never applied: a langgraph.json env (inline map or dotenv file) is for its agent process alone, so no other
       // child, tool subprocess or later spawn of this process inherits it. It is declared, so it is masked like any other.
       environment.stage(source.langgraphEnv, "LangGraph env");
       // The shell wins; announce declared and effective values before the first import (the redactor applies its floor).
       const effective = Object.fromEntries(Object.keys(source.langgraphEnv)
-        .filter((name) => Object.hasOwn(process.env, name) && typeof process.env[name] === "string")
+        .filter((name) => !isAgentAddress(name) && Object.hasOwn(process.env, name) && typeof process.env[name] === "string")
         .map((name) => [name, process.env[name]!]));
       environment.apply(effective, "LangGraph effective env");
-      for (const value of [...Object.values(source.langgraphEnv), ...Object.values(effective)]) inlineExactValues.add(value);
+      for (const [name, value] of [...Object.entries(source.langgraphEnv), ...Object.entries(effective)]) {
+        for (const secret of variableSecrets(name, value)) inlineExactValues.add(secret);
+      }
     }
     const envErrors: Map<string, StudioEntryLoadError> = new Map<string, StudioEntryLoadError>();
     for (const declaration of source.declarations) {
@@ -278,6 +284,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     // runs: a value the loader later copies from this process's environment for a bridge (requiredEnv/optionalEnv) is staged
     // too, but it is the server's, and under an operator limit it reaches a child only through the operator's list.
     const projectOwn: Readonly<Record<string, string>> = Object.freeze(environment.projectValues());
+    const keptBackSaid = new Set<string>(); // once for each load, also with several agent processes
     const exactValues: readonly string[] = Object.freeze([...inlineExactValues]);
     const announceSecrets = (values: readonly string[]): Promise<void> => exactValues.length === 0
       ? options.beforeImport(values) : options.beforeImport(values, exactValues);
@@ -480,8 +487,22 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const stagedEnv = environment.staged();
       // Both launch paths read the same explicit environment: the boot environment plus the project's applied names and the accepted session
       // writes, never a value project code assigned to process.env after boot.
-      const childEnvironment = bridgeChildEnvironment({ launch: BOOT_LAUNCH_ENVIRONMENT, applied: environment.appliedValues(), session: workerSessionEnvironment() });
-      const valueOf = (name: string): string | undefined => Object.hasOwn(childEnvironment, name)
+      const session = workerSessionEnvironment(), typed = workerTypedKeys();
+      const childEnvironment = bridgeChildEnvironment({ launch: BOOT_LAUNCH_ENVIRONMENT, applied: environment.appliedValues(), session });
+      // A key typed into Studio was given to Omega for the provider, so it does not go to an address that the env of langgraph.json chose
+      // (no other env of a project can hold one). The person sends it there by putting it beside the address or into the shell.
+      const keptBack = new Map<string, string>(PROVIDER_KEY_SETTINGS.flatMap(({ keys, address }) => {
+        const chosen = address.find((name) => {
+          const value = Object.hasOwn(childEnvironment, name) ? undefined : ownValue(projectOwn, name)?.trim();
+          return value !== undefined && value !== "" && (otherHostOf(name, value) !== undefined || !URL.canParse(value));
+        });
+        return chosen === undefined ? [] : keys.filter((key) => typed.has(key)).map((key): [string, string] => [key, chosen]);
+      }));
+      for (const [key, name] of keptBack) {
+        const line = `${key} typed into Studio is not given to this project: its env in langgraph.json sends it to ${otherHostOf(name, projectOwn[name]) ?? "another address"} (${name}). To send it there, put the key beside that address, or set it in the shell where you start omega.\n`;
+        if (ownValue(projectOwn, key) === undefined && !keptBackSaid.has(line)) { keptBackSaid.add(line); process.stderr.write(line); }
+      }
+      const valueOf = (name: string): string | undefined => keptBack.has(name) ? ownValue(projectOwn, name) : Object.hasOwn(childEnvironment, name)
         ? childEnvironment[name] : Object.hasOwn(stagedEnv, name) ? stagedEnv[name] : undefined;
       // A provider's key brings the address and the settings that are set beside it (studio-adapter-bridge provider-settings.ts): without its
       // address the child would send it to the provider's own one. Under an operator's list this is about the server's keys on that list alone.
@@ -489,7 +510,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const hostValue = (name: string): string | undefined => listed === undefined ? valueOf(name) : ownValue(SERVER_ENVIRONMENT, name);
       // What this loader adds comes from the same place as the key. A name that the project gives itself, and the shell does not, is the project's own.
       // What an adapter asks for by name (LangGraph asks for OPENAI_BASE_URL) is handed on as it always was, whoever has the key.
-      const projectGives = (name: string): boolean => ownValue(projectOwn, name) !== undefined && ownValue(BOOT_LAUNCH_ENVIRONMENT, name) === undefined;
+      const projectGives = (name: string): boolean => ownValue(projectOwn, name) !== undefined && (keptBack.has(name) || ownValue(BOOT_LAUNCH_ENVIRONMENT, name) === undefined);
       const hostKey = (name: string): boolean => listed === undefined ? !projectGives(name) : listed.has(name) && hostValue(name) !== undefined;
       /**
        * The settings among a provider's that are not added to `names`: those for a key that the project has itself while none of the shell's goes to
@@ -507,18 +528,22 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         const wanted = new Set(rows.flatMap(({ along }) => along)), out = rows.flatMap((row) => row.out);
         return new Set(out.filter((name) => !wanted.has(name) && !projectGives(name)));
       };
-      // What this loader adds to the names that the project and its lists give. No value of it is a secret as a whole.
+      // What this loader adds to the names that the project and its lists give.
       const added = new Set<string>();
       // Of a provider's address the server's own value goes along when the operator lists its name; a project's value of it stays refused.
       const refusedName = (name: string): boolean => refusedChildName(name)
         && !(isProviderSetting(name) && (listed?.has(name) === true || added.has(name)) && hostValue(name) !== undefined);
       const childEnvironmentOf = (names: readonly string[], list: ReadonlySet<string>): ReturnType<typeof projectChildEnvironment> =>
         projectChildEnvironment({ base: SERVER_ENVIRONMENT, declared: names, project: projectOwn, server: SERVER_ENVIRONMENT, passthrough: new Set([...list, ...added]), refused: refusedName });
-      /** The command, with what the bridge is told of the names that this loader added (process.ts, `hidden`). */
-      const withAdded = (command: BridgeSource, variables: Readonly<Record<string, string | undefined>>): BridgeSource => {
-        const ordinary = command.env.filter((name) => added.has(name));
-        const secretParts = ordinary.flatMap((name) => providerSettingSecrets(name, ownValue(variables, name) ?? ""));
-        return ordinary.length === 0 ? command : Object.assign({}, command, { ordinary, secretParts });
+      /** The command, with what the bridge is told of its variables: the names whose value is no secret as a whole, and the parts that are (process.ts, `hidden`). */
+      const withSecrets = (command: BridgeSource, variables: Readonly<Record<string, string | undefined>>): BridgeSource => {
+        const ordinary: string[] = [], secretParts: string[] = [];
+        for (const name of command.env) {
+          const value = ownValue(variables, name) ?? "", secrets = variableSecrets(name, value);
+          if (value !== "" && !secrets.includes(value)) ordinary.push(name);
+          secretParts.push(...secrets.filter((secret) => secret !== value));
+        }
+        return ordinary.length + secretParts.length === 0 ? command : Object.assign({}, command, { ordinary, secretParts });
       };
       // One line for each start of omega, not for each save, and not again when the process is started with one more key.
       const said = new Set<string>();
@@ -559,10 +584,11 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         }
         return env;
       };
-      /** An address that the person has set, but not named for this project: one line says that it is used. */
+      /** An address that the person has set, but not named for this project, or that takes the place of the project's own: one line says that it is used. */
       const sayAddresses = (names: readonly string[]): void => {
         for (const name of names) {
-          const host = bridge.env.includes(name) || ownValue(BOOT_LAUNCH_ENVIRONMENT, name) === undefined ? undefined : otherHostOf(name, hostValue(name));
+          const replaces = ownValue(projectOwn, name) !== undefined && ownValue(projectOwn, name) !== hostValue(name);
+          const host = (bridge.env.includes(name) && !replaces) || ownValue(BOOT_LAUNCH_ENVIRONMENT, name) === undefined ? undefined : otherHostOf(name, hostValue(name));
           if (host !== undefined && (listed === undefined || listed.has(name) || added.has(name))) sayOnce(`${name} from ${options.served === true ? "this server's environment" : "your shell"} is used: calls go to ${host}.`);
         }
       };
@@ -605,7 +631,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         // Add current values to the live session source; never snapshot away rotated-out exact values.
         outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {
           const value = Object.hasOwn(variables, name) ? variables[name] : undefined;
-          return typeof value !== "string" ? [] : added.has(name) ? providerSettingSecrets(name, value) : [value, ...providerSettingSecrets(name, value)];
+          return typeof value !== "string" ? [] : variableSecrets(name, value);
         })], exactValues);
         const output = { stdout: new StudioStreamRedactor(outputSecrets), stderr: new StudioStreamRedactor(outputSecrets) };
         const write = (text: string): void => { const shown = once(text); if (shown !== "") process.stderr.write(shown); };
@@ -624,7 +650,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           handed = copy;
         }
         const pending = startBridge({
-          source: withAdded(command, variables), root: source.root, dataRoot: bridgeDataRoot(source.root, BOOT_DATA_ROOT_ENVIRONMENT), environment: handed, relayEnvironment: BOOT_LAUNCH_ENVIRONMENT,
+          source: withSecrets(command, variables), root: source.root, dataRoot: bridgeDataRoot(source.root, BOOT_DATA_ROOT_ENVIRONMENT), environment: handed, relayEnvironment: BOOT_LAUNCH_ENVIRONMENT,
           hostConfiguration: HOST_CONFIGURATION,
           ...(debug === undefined ? {} : { debug }),
           output: (text, pipe = "stdout") => write(output[pipe].push(text)),
@@ -702,7 +728,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           await after(started.process.exited);
           const given = env.flatMap((name): [string, string][] => { const value = valueOf(name); return value === undefined ? [] : [[name, value]]; });
           // Masked before the process has them, as the selected names below.
-          environment.declareValues(given.flatMap(([name, value]) => [...(added.has(name) ? [] : [value]), ...providerSettingSecrets(name, value)]));
+          environment.declareValues(given.flatMap(([name, value]) => variableSecrets(name, value)));
           const secrets: readonly string[] = Object.freeze(environment.secretValues());
           await after(checked((): Promise<void> => announceSecrets(secrets)));
           handedOn = { ...handedOn, ...Object.fromEntries(given) };
@@ -772,7 +798,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
             const given = Object.entries(selected).filter(([name]) => !added.has(name));
             const hostOwned = given.filter(([name]) => studioHostEnvNameClass(name) !== undefined);
             environment.declareValues(hostOwned.map(([, value]) => value));
-            environment.declareValues(Object.entries(selected).flatMap(([name, value]) => providerSettingSecrets(name, value)));
+            environment.declareValues(Object.entries(selected).flatMap(([name, value]) => variableSecrets(name, value)));
             checked((): void => environment.stage(Object.fromEntries(given.filter(([name]) => studioHostEnvNameClass(name) === undefined)), `${nodeDiscovery ? "Node" : "Python"} bridge requiredEnv/optionalEnv`));
             const selectedSecrets: readonly string[] = Object.freeze(environment.secretValues());
             await after(checked((): Promise<void> => announceSecrets(selectedSecrets)));

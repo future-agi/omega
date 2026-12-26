@@ -95,7 +95,7 @@ The controller finds a grant by tool name, so one tool's grant also covers a sam
 
 <details><summary>Source</summary>
 
-The controller approves a covered call and queues the rest (`packages/core/src/permissions.ts:755-788`), and `FilePermissionStore` rewrites its file on each change (`packages/core/src/permissions.ts:606-615`). The CLI's default store is `packages/cli/src/permissions-command.ts:63`, and `grants` lists only active grants (`packages/cli/src/permissions-command.ts:83-92`). The controller looks up a call's grants by `toolName` (`activeGrantForToolApproval`, `packages/core/src/permissions.ts:737-749`); no file under `packages/cli/src` calls it or `createPermissionApprovalHandler`.
+The controller approves a covered call and queues the rest (`packages/core/src/permissions.ts:755-788`), and `FilePermissionStore` rewrites its file on each change (`packages/core/src/permissions.ts:606-615`). The CLI's default store is `packages/cli/src/permissions-command.ts:64`, and `grants` lists only active grants (`packages/cli/src/permissions-command.ts:84-93`). The controller looks up a call's grants by `toolName` (`activeGrantForToolApproval`, `packages/core/src/permissions.ts:737-749`); no file under `packages/cli/src` calls it or `createPermissionApprovalHandler`.
 
 </details>
 
@@ -178,7 +178,7 @@ A refused call's result is `ok: false` with `content: { error: "pre-action autho
 
 <details><summary>Source</summary>
 
-The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7054-7095`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
+The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7058-7099`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
 
 </details>
 
@@ -248,6 +248,6 @@ The guard reads the whole line, so `curl` after `&&` is refused like `curl` alon
 
 <details><summary>Source</summary>
 
-`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:900-925`), and reports what the guard could not resolve (`packages/core/src/types.ts:1919-1930`). It is optional on the interface (`packages/core/src/types.ts:2394-2400`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:686`, `packages/core/src/sandbox.ts:1918`). The runtime's tool loop does not call it.
+`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:901-926`), and reports what the guard could not resolve (`packages/core/src/types.ts:1919-1930`). It is optional on the interface (`packages/core/src/types.ts:2394-2400`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:687`, `packages/core/src/sandbox.ts:1919`). The runtime's tool loop does not call it.
 
 </details>

@@ -300,6 +300,7 @@ export class RuntimeToolGuidanceTracker {
   private _executedToolCalls = 0;
   private _nonReadOnlyActionCalls = 0;
   private _successfulNonReadOnlyActionCalls = 0;
+  private readonly steps = new Set<string>(); // by their hash, see stepsForward
   private _errorToolCalls = 0;
   private _lastTurnHadErrors = false;
   private pendingSignal: ToolGuidanceSignal | undefined;
@@ -318,6 +319,14 @@ export class RuntimeToolGuidanceTracker {
 
   get successfulNonReadOnlyActionCalls(): number {
     return this._successfulNonReadOnlyActionCalls;
+  }
+
+  /**
+   * The calls that got something done. A look counts when this run has not seen its result before; any other call, a shell
+   * command that only prints a file included, when the same call has not had the same result before.
+   */
+  get stepsForward(): number {
+    return this.steps.size;
   }
 
   get errorToolCalls(): number {
@@ -419,6 +428,7 @@ export class RuntimeToolGuidanceTracker {
       const argsHash = shortHash(canonicalStringify(item.call.arguments ?? {}));
       const resultHash = shortHash(`${item.result.ok ? "1" : "0"}:${canonicalStringify(item.result.content)}`);
       const key = `${item.call.name}:${argsHash}`;
+      if (!isError) this.steps.add(isReadOnly ? resultHash : `${key}:${resultHash}`);
       const prior = this.history.get(key);
       if (prior === undefined) {
         this.history.set(key, {

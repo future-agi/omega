@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { MigrationPlan } from "../../../migrate/types.js";
 import { cutToCells, padToCells } from "../../cell-width.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { asAnswerKey } from "../terminal-input-guard.js";
+import { notYet } from "./approval-keys.js";
+import { asAnswerKey, wasPressedAgain } from "../terminal-input-guard.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
@@ -61,12 +63,15 @@ export function MigrateWizardOverlay({
 }: MigrateWizardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
   const clock = usePromptClock("migrate");
+  /** Why the last key did nothing. */
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
 
   useInput(
     (ch, inkKey) => {
       const key = asAnswerKey(inkKey, ch);
-      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() });
+      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() });
       const action = migrateWizardAction(ch, key, armed);
+      setTooEarly(action === "noop" && migrateWizardAction(ch, key, true) !== "noop" ? notYet(key.return === true ? "Enter" : ch, clock.shownMs()) : undefined);
       if (action === "close") {
         onClose?.();
       } else if (action === "apply") {
@@ -155,8 +160,8 @@ export function MigrateWizardOverlay({
       ) : null}
 
       <Box marginTop={1}>
-        <Text color={tokens.dim}>
-          {"[d] dry-run preview · [Enter / a] atomic apply · [r] 1-click rollback · [Esc] close"}
+        <Text color={tooEarly === undefined ? tokens.dim : tokens.warn}>
+          {tooEarly ?? "[d] dry-run preview · [Enter / a] atomic apply · [r] 1-click rollback · [Esc] close"}
         </Text>
       </Box>
     </Box>

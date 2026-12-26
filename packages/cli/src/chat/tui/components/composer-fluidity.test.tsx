@@ -320,6 +320,29 @@ describe("newline keys", () => {
     expect(submitted).toEqual([]);
   });
 
+  it("⌃J in one read with the letters before it breaks the line too: half a message is never sent", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("fir");
+    await settle();
+    stdin.write("st\n");
+    await settle();
+    stdin.write("second\n");
+    await settle();
+    stdin.write("third");
+    await vi.waitFor(() => expect(draft(lastFrame())).toBe("first\nsecond\nthird"));
+    expect(submitted).toEqual([]);
+    stdin.write(" line\r"); // Enter in one read with letters sends, as before
+    await vi.waitFor(() => expect(submitted).toEqual(["first\nsecond\nthird line"]));
+  });
+
+  it("a program that writes a whole line with a line feed into an empty draft sends it", async () => {
+    const submitted: string[] = [];
+    const { stdin } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("run the tests\n");
+    await vi.waitFor(() => expect(submitted).toEqual(["run the tests"]));
+  });
+
   it("the idle footer no longer promises ⇧⏎ (a plain CR on most terminals, which SENDS)", () => {
     const frame = render(<Harness />).lastFrame() ?? "";
     expect(frame).toContain("⌃J/⌥⏎ newline");

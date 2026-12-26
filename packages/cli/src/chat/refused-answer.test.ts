@@ -3,6 +3,8 @@ import type { ModelProvider, ModelRequest, TraceEvent } from "@omega/core";
 import { createChatModelSkepticVerifier } from "./omega-runtime.js";
 import {
   createRefusedAnswers,
+  isSameAnswer,
+  withoutSameAnswer,
   refusedAnswerLine,
   SEND_BACK,
   sendBackWords,
@@ -20,6 +22,70 @@ const refusal = (refutation: string, exhausted: boolean): TraceEvent =>
     traceId: "t",
     data: { refutation, exhausted },
   }) as never;
+
+it("the same answer is only the same text", () => {
+  expect(isSameAnswer("Made 3 files.\n", "Made 3 files.")).toBe(true);
+  for (const [last, shown] of [
+    ["Made 4 files.", "Made 3 files."],
+    ["Made 3 files.\nRun ./test.", "Made 3 files."],
+    ["Made 3 files.", undefined],
+    ["", ""],
+  ] as const)
+    expect(isSameAnswer(last, shown), last).toBe(false);
+});
+
+describe("a last answer that comes in pieces, behind a refused one", () => {
+  const SHOWN = "Made 3 files.\nRun ./test.";
+  /** What a chat prints that writes each word as it comes. */
+  const printed = (
+    pieces: readonly string[],
+    end = "model.stream.completed",
+    shown: () => string | undefined = () => SHOWN,
+  ): string => {
+    let text = "";
+    const handle = withoutSameAnswer(shown, (event) => {
+      if (event.kind === "model.stream.delta") text += String(event.content);
+    });
+    handle({ kind: "model.stream.started" });
+    for (const content of pieces) handle({ kind: "model.stream.delta", content });
+    handle({ kind: end as "model.stream.completed" });
+    return text;
+  };
+
+  it("is not printed when it is the same to its end", () => {
+    for (const pieces of [[SHOWN], ["Made ", "3 files.\n", "Run ./test."], ["\n", SHOWN, "\n\n"]])
+      expect(printed(pieces)).toBe("");
+  });
+
+  it("is printed whole when one word is another one, when it goes on, or when it stops short", () => {
+    for (const pieces of [
+      ["Made ", "4 files.\n", "Run ./test."],
+      [SHOWN, "\n", "It has sound."],
+      ["Made 3 ", "files."],
+    ])
+      expect(printed(pieces)).toBe(pieces.join(""));
+    // Words before a tool call are no last answer, and without a refusal nothing is kept back.
+    expect(printed(["Made 3"], "model.stream.tool_call")).toBe("Made 3");
+    expect(printed([SHOWN], undefined, () => undefined)).toBe(SHOWN);
+  });
+
+  it("begins anew with each request, and a draft that was taken back is gone", () => {
+    let text = "";
+    const handle = withoutSameAnswer(
+      () => SHOWN,
+      (event) => {
+        if (event.kind === "model.stream.delta") text += String(event.content);
+      },
+    );
+    handle({ kind: "model.stream.delta", content: "Made 3" });
+    handle({ kind: "model.stream.retracted" });
+    handle({ kind: "model.stream.delta", content: "Other words." });
+    handle({ kind: "model.stream.completed" });
+    handle({ kind: "model.stream.delta", content: SHOWN });
+    handle({ kind: "model.stream.completed" });
+    expect(text).toBe("Other words.");
+  });
+});
 
 describe("a refused answer", () => {
   const start = () => {
@@ -139,7 +205,7 @@ describe("a refused answer", () => {
 
   it("has one line below it, bounded, with no key in it", () => {
     expect(refusedAnswerLine("mul.js still adds")).toBe(
-      "↻ A second look found: mul.js still adds. Omega works on it; its last answer follows.",
+      "↻ A second look found: mul.js still adds. Omega works on it.",
     );
     const key = ["sk", "ant", "api03", "not-a-real-key-0123456789abcdef"].join("-");
     const line = refusedAnswerLine(
@@ -204,6 +270,45 @@ describe("the second model of a surface that shows a refused answer", () => {
       "What they asked for and what they forbade before still holds.",
     );
     expect(verdict[SEND_BACK]).toContain("(a rule of Omega for this step, not of the person)");
+  });
+
+  it("says when it begins to look and when it has ended, also when its call fails, and nothing when it does not look", async () => {
+    const said: string[] = [];
+    const look = async (
+      generate: ModelProvider["generate"],
+      task = "make add.js",
+    ): Promise<void> => {
+      const provider: ModelProvider = {
+        id: "fixture",
+        supports: ["text"],
+        generate: async (request) => {
+          said.push("asks");
+          return await generate(request);
+        },
+      };
+      const { verifier } = createChatModelSkepticVerifier({
+        provider,
+        getProvider: () => provider,
+        getRunSignal: () => undefined,
+        model: "fixture",
+        onCheck: () => {
+          said.push("begins");
+          return () => void said.push("ends");
+        },
+      }) as { verifier: { verify(input: object): Promise<unknown> } };
+      const toolCalls =
+        task === "hello" ? [] : [{ id: "1", name: "file_write", readOnly: false, ok: true }];
+      await verifier.verify({ task, claimedSolution: "Made.", toolCalls });
+    };
+    await look(async () => ({ content: "VERDICT: CORRECT" }));
+    expect(said).toEqual(["begins", "asks", "ends"]);
+    said.length = 0;
+    await look(() => Promise.reject(new Error("no answer")));
+    expect([said.at(0), said.at(-1)]).toEqual(["begins", "ends"]);
+    expect(said.filter((one) => one !== "asks")).toEqual(["begins", "ends"]);
+    said.length = 0;
+    await look(async () => ({ content: "VERDICT: CORRECT" }), "hello");
+    expect(said).toEqual([]);
   });
 
   it("keeps the runtime's sentence where the surface does not show it, and asks as before without a surface", async () => {

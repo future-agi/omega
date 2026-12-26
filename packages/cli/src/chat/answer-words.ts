@@ -152,6 +152,19 @@ export function answerInWords(text: string): "yes" | "no" | undefined {
   return YES_WORDS.has(words) ? "yes" : NO_WORDS.has(words) ? "no" : undefined;
 }
 
+/** Text that can still become a yes or a no when more follows: "ye", "no th". */
+export function mayBecomeAnswer(text: string): boolean {
+  const begun = text
+    .normalize("NFC")
+    .trimStart()
+    .toLowerCase()
+    .replace(/[.!。！]+\s*$/u, "")
+    .replace(/\s+/gu, " ");
+  return [begun, begun.trimEnd()].some((part) =>
+    [...YES_WORDS, ...NO_WORDS].some((word) => word.startsWith(part)),
+  );
+}
+
 const AGREES: ReadonlySet<string> = new Set(
   "yes yeah yep yup ok okay sure allow allowed approve approved accept confirm agreed fine go do run proceed continue".split(
     " ",
@@ -285,9 +298,11 @@ export async function readableAnswer(
   for (let asked = again ? 1 : 0; asked < 3; asked += 1) {
     const why = askAgain;
     let at = Number.POSITIVE_INFINITY;
+    let isDrawnAgain = false; // after a stop of the process
     const answer = await session.readLine((origin) => {
-      if (why === undefined) render(origin);
-      else say(why);
+      if (why === undefined || isDrawnAgain) render(origin);
+      if (why !== undefined) say(why);
+      isDrawnAgain = true;
       at = Date.now();
     });
     if (answer !== undefined && asked === 0 && (session.line?.begun() ?? "").trim().length > 0) {

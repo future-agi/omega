@@ -11572,7 +11572,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Restored 1 turn(s).");
     expect(text).toContain("archive:");
     // W1-12 exit hint: quitting prints a paste-ready resume command for the live session.
-    expect(text).toContain("session saved — resume: omega chat --continue (or --session x-session-controls)");
+    expect(text).toContain("session saved — resume: omega chat --continue --model fixture-capture (or --session x-session-controls)");
     const records = await store.list();
     expect(records.some((record) => record.metadata?.chatSessionId === "child-session")).toBe(true);
   });
@@ -14459,6 +14459,7 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
       provider,
       workspace: PINNED_WORKSPACE,
       // Inject in-memory stores so the snapshot stays deterministic and nothing is written to disk.
+      env: {},
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines(["first ask", "second ask", "/exit", "ignored after quit"])
@@ -14506,7 +14507,7 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
         status: turn=2 | status=ready | model=fixture | session=snap-session | project=omega-chat-fixture-ws | ctx=4msg/0pin | tok=0 | cost=n/a | bg=0
 
       session snap-session ended (2 turns).
-      session saved — resume: omega chat --continue (or --session snap-session)
+      session saved — resume: omega chat --continue --model fixture (or --session snap-session)
       "
     `);
 

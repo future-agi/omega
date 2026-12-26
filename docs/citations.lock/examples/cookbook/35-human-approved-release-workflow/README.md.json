@@ -5,8 +5,8 @@
     "examples/cookbook/35-human-approved-release-workflow/README.md": {
       "examples/cookbook/35-human-approved-release-workflow/index.mjs:46": [{ "text": "return liveOrScripted({ scripted: { id: \"scripted-release-writer\", turns: Array(turns).fill(draftNotes) }, maxCalls: 2 });", "sha": "9bb76381ee91" }],
       "packages/cli/src/cli-main.ts:5086": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "defd43c6c29a" }],
-      "packages/cli/src/cli-main.ts:5149-5189": [{ "text": "// (GATE-RW-212)", "sha": "8bb6a5ffe62c" }],
-      "packages/cli/src/cli-main.ts:5155-5186": [{ "text": "memoryStorePath: input.memoryStorePath,", "sha": "5c8e3f10abcc" }],
+      "packages/cli/src/cli-main.ts:5149-5189": [{ "text": "// (GATE-RW-212)", "sha": "1f9c592bd2c4" }],
+      "packages/cli/src/cli-main.ts:5155-5186": [{ "text": "memoryStorePath: input.memoryStorePath,", "sha": "3c799e673f3c" }],
       "packages/cli/src/cli-main.ts:7763-7841": [{ "text": "sandboxMode,", "sha": "31231493f8e4" }],
       "packages/cli/src/cli-main.ts:9499-9502": [{ "text": "return undefined;", "sha": "380230e139b8" }],
       "packages/cli/src/contract-registries.ts:30-42": [{ "text": "export function createDefaultToolRegistry(): ToolRegistry {", "sha": "4422ea975cce" }],
@@ -16,9 +16,9 @@
       "packages/core/src/framework.ts:5792-5794": [{ "text": "}", "sha": "4a72f0b6ce4e" }],
       "packages/core/src/workflow-runs.ts:613": [{ "text": "export class FileWorkflowRunStore implements WorkflowRunStore {", "sha": "41c9f9e3e012" }],
       "packages/core/src/workflow-runs.ts:972": [{ "text": "export function workflowApprovalQueue(records: readonly WorkflowRunRecord[]): readonly WorkflowApprovalRequest[] {", "sha": "d823a1954178" }],
-      "packages/core/src/workflow.ts:3771-3780": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
-      "packages/core/src/workflow.ts:3987-4050": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
-      "packages/core/src/workflow.ts:4000-4021": [{ "text": "const required = booleanConfig(node, \"required\") ?? true;", "sha": "62a5cc3f5460" }]
+      "packages/core/src/workflow.ts:3772-3781": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
+      "packages/core/src/workflow.ts:3988-4051": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
+      "packages/core/src/workflow.ts:4001-4022": [{ "text": "const required = booleanConfig(node, \"required\") ?? true;", "sha": "62a5cc3f5460" }]
     }
   }
 }

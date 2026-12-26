@@ -1,5 +1,6 @@
 """The lines of packages/core/src/secret-text-values.test.ts, and what a caller sends or an environment holds."""
 import base64
+import json
 import random
 import re
 import sys
@@ -8,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from omega_bridge._secret_text import MARK, hide_secrets, hide_values, is_generated_key, secrets_of_environment, secrets_sent
+from omega_bridge._secret_text import MARK, hide_secrets, hide_sent, hide_values, is_generated_key, secrets_of_environment, secrets_sent, texts_sent
 
 SMALL = "abcdefghijklmnopqrstuvwxyz"
 CHARS = SMALL + SMALL.upper() + "0123456789"
@@ -133,6 +134,59 @@ class SecretText(unittest.TestCase):
         hidden = hide_values(error, secrets_sent({"image": f"data:image/png;base64,{picture}", "note": f"use {key}"}, shown=error))
         self.assertLess(time.perf_counter() - started, 3)
         self.assertNotIn(key, hidden)
+
+    def test_an_error_shows_what_was_sent_but_no_secret_and_without_contents_nothing_of_it(self):
+        token, question = "typed-planted-" + "0123456789abcdef", "Why was the invoice of March for Ann Example refused a second time?"
+        sent = ({"question": question, "n": 7}, None, {"token": token, "limit": token})
+        # pydantic shows the beginning and the end of a long value.
+        text = f"1 validation error: got {token!r}; input_value={question[:24]!r}...{question[-24:]!r}, {question}"
+        self.assertEqual(hide_sent(text, sent, {}, True), text.replace(token, MARK))
+        self.assertEqual(hide_sent(text, sent, {}, False), f"1 validation error: got '{MARK}'; input_value='{MARK}'...'{MARK}', {MARK}")
+        self.assertEqual(hide_sent("no claim C-307 in eu-region-7", ({"id": "C-307"},), {"REGION": "eu-region-7"}, False), f"no claim {MARK} in {MARK}")
+        self.assertEqual(texts_sent({"changeme": "hi"}, None, {"a": token, "b": [token, "four"]}), {token, "four"})
+
+    def test_a_value_that_stands_there_cut_short_is_hidden_too(self):
+        long = "".join(("ab12cd34ef56", "gh78ij90kl12", "mn34op56qr78", "st90uv12wx34", "yz56"))
+        cut = f"input_value='{long[:24]}...{long[-24:]}', input_type=str"
+        for contents in (True, False):
+            self.assertEqual(hide_sent(cut, ({"api_key": long},), {}, contents), f"input_value='{MARK}...{MARK}', input_type=str")
+        # An ordinary text stays with contents; without, three characters beside the cut are enough.
+        text = "input_value={'diagnosis': 'asthma, se...': 'in March'}, id... vere'"
+        sent = ({"diagnosis": "asthma, severe", "note": "id card"},)
+        self.assertEqual(hide_sent(text, sent, {}, True), text)
+        self.assertEqual(hide_sent(text, sent, {}, False), f"input_value={{'diagnosis': '{MARK}...': 'in March'}}, id... vere'")
+
+    def test_a_text_is_hidden_as_json_writes_it(self):
+        value = 'Z\u00fcrich: "Ann\'s" invoice\nof M\u00e4rz'
+        for written in (value, repr(value), json.dumps(value), json.dumps(value, ensure_ascii=False)):
+            self.assertNotIn("rich", hide_sent(f"bad value {written}", ({"note": value},), {}, False), written)
+
+    def test_of_a_request_with_too_many_values_no_text_is_shown(self):
+        many = {"first": "secret words here", "m": ["text"] * 100_000}
+        self.assertEqual(hide_sent("bad: secret words here", (many,), {}, False), "")
+        self.assertEqual(hide_sent("bad: secret words here", (many,), {}, True), "")
+
+    def test_what_was_sent_does_not_hold_up_an_error_without_contents(self):
+        picture, words = "iVBOR" * 1_600_000, [f"word number {n} of the list" for n in range(9_000)]
+        began = time.perf_counter()
+        text = hide_sent("cannot read " + words[17] + ": " + picture[:4_000], (picture, words), {}, False)
+        self.assertLess(time.perf_counter() - began, 5)
+        self.assertEqual(text, f"cannot read {MARK}: {MARK}")
+
+    def test_of_many_texts_that_begin_alike_the_one_that_stands_there_is_hidden_to_its_last_character(self):
+        texts = [f"The word for the door of house {n} is {word} and nobody else knows it" for n, word in enumerate(("amber", "birch", "cedar"))]
+        for shown in ("The word for the door of house 1 is bir...", "The word for the door of house 2 is ced", "...rch and nobody else knows it"):
+            self.assertEqual(hide_sent(f"bad: {shown}", (texts,), {}, False), "bad: " + ("..." if shown[:3] == "..." else "") + MARK + ("..." if shown[-3:] == "..." else ""))
+        # The end of one and the beginning of the next can share characters.
+        self.assertEqual(hide_sent("bad: ...secretabcdefg...", ("my secretabc", "abcdefg yours"), {}, False), f"bad: ...{MARK}...")
+
+    def test_many_texts_do_not_hold_up_an_error_that_is_cut_in_many_places(self):
+        words = [f"word number {n} of the desk" for n in range(50_000)]
+        shown = " ".join(f"{word[:14]}...{word[-9:]}" for word in words[100:400])
+        began = time.perf_counter()
+        text = hide_sent(shown, (words,), {}, False)
+        self.assertLess(time.perf_counter() - began, 10)
+        self.assertNotRegex(text, "word|number|desk")
 
     def test_a_long_text_is_read_in_a_moment(self):
         for piece in ("password=", "password: a1b2c3 ", "--password ", "--a-", "authorization: ", "curl -u a:b1 ", "curl -u ", "mysql ", "://a:b@", "a_token.",

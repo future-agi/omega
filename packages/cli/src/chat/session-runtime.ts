@@ -33,7 +33,7 @@ import {
 
 export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
-import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
+import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js"; import { typedWords } from "./steer-delivery.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { isInteractiveChatIo } from "./terminal-io.js"; import { valueAfter, writeOut } from "./utils.js";
 
@@ -130,7 +130,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
-    .map((message) => message.content);
+    .map((message) => typedWords(message.content));
   const restoredRsiSpec = options.rsiEnabled ? restoreRsiAgentSpec(sessionRecord, options.agent.id) : undefined;
   const restoredTitle = restoreSessionTitle(sessionRecord);
   const restoredUsage = restoreChatUsageAccounting(sessionRecord);

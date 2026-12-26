@@ -319,7 +319,7 @@ describe.each([true, false])("A2A task metadata mount v1=%s", (v1) => {
     const task = await sentTask(await f.rpc(send, { ...params, message, metadata: { source: "replacement" } }));
     expect(task).toMatchObject({ id: "r1", contextId: "t1", metadata: original });
     expect(f.posts()).toEqual([expect.objectContaining({ path: "/studio/v1/runs/r1/resume", prefer: "respond-async",
-      body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" } } } })]);
+      body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" }, studioAnswerMessages: expect.any(Object) } } })]);
     expect(f.state.run.metadata).toEqual({ a2aTask: original, foreign: { private: true } });
     expect((await result(await f.rpc(get, { id: task.id }))).metadata).toEqual(original);
   });

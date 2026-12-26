@@ -1,17 +1,25 @@
 /** "session" on the card of a command: it covers the line that stood on the card, and no other one. */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalSandbox, type JsonObject, type ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { saveApprovalRule } from "./approval-rules.js";
+import { loadApprovalRules, saveApprovalRule } from "./approval-rules.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { askingAsLane, type LaneApprovalScope } from "./lane-approval-origin.js";
 import { createChatOperatorState } from "./operator-state.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
-import { copyPermissions } from "./session-permissions.js";
+import { copyPermissions, readPermissionCommand } from "./session-permissions.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
+import { createPermissionModeSlashCommand } from "./slash-command-composition.js";
 import type { ChatConfirmRequest } from "./types.js";
 
 let folder: string;
@@ -167,7 +175,7 @@ describe("the lists", () => {
       workspaceRoot: folder,
       state: chat,
     });
-    void commands.find(({ name }) => name === "/approve")!.run(line, undefined);
+    void commands.find(({ name }) => name === (/^\/permissions revoke/u.exec(line)?.[0] ?? "/approve"))!.run(line, undefined);
     return out.join("");
   };
 
@@ -241,7 +249,9 @@ describe("the lists", () => {
       answers.outside.allowForChat("/srv/notes/todo.txt");
       answers.outside.allowForChat("/srv/other/todo.txt");
       const said = typed("/approve revoke todo.txt", chat);
-      expect(said).toContain("Nothing was taken back");
+      expect(said).toContain(
+        'Nothing was taken back: 2 files have the name "todo.txt", so give the path of the one you mean.',
+      );
       expect(said).toContain("the one file /srv/notes/todo.txt; changes to the one file /srv/other");
       typed("/approve revoke other/todo.txt", chat);
       expect(answers.outside.files).toEqual(["/srv/notes/todo.txt"]);
@@ -250,25 +260,137 @@ describe("the lists", () => {
     it("says it when no yes covers the words, and takes nothing back", () => {
       const chat = yesTo("npm test");
       const said = typed("/approve revoke npm run build", chat);
-      expect(said).toContain('Nothing was taken back: no yes in this chat covers "npm run build".');
+      expect(said).toContain('Nothing was taken back: no yes covers "npm run build".');
       expect(said).toContain('Still allowed in this chat: "npm test" with plain options');
       expect(answers.commands).toEqual(["npm test"]);
     });
 
-    it("names the saved answer that still covers the command, and full access", () => {
-      vi.stubEnv("OMEGA_HOME", path.join(folder, "omega"));
-      const save = (pattern: string, kind: "command-prefix" | "exact-command"): unknown =>
-        saveApprovalRule({ workspaceRoot: folder, kind, pattern, sessionId: "s" });
-      save(`npm test * @${folder} #${"a".repeat(64)}`, "command-prefix");
-      save("chmod 777 left-pad", "exact-command");
+    it("takes a row of /approve list as it stands there, and leaves the others", () => {
       const chat = yesTo("npm test");
-      expect(typed("/approve revoke npm test", chat)).toMatch(
-        /no longer counts\.\n {2}A saved answer still covers it: \/permissions revoke 1 ends that\./u,
+      chat.approvedCommandPrefixes.push("cargo build");
+      answers.commandOnCard("k", "chmod 777 left-pad", standing)();
+      answers.editsOnCard(folder, standing)();
+      answers.pagesOnCard(standing, true)();
+      answers.onCard(
+        "tool:notes_add#sha256:1",
+        { toolName: "notes_add", arguments: {} } as unknown as ToolApprovalRequest,
+        true,
+      )();
+      const rows = (): string[] =>
+        [...typed("/approve list", chat).matchAll(/^ {4}- (.*)$/gmu)].map(([, row]) => row!);
+      const all = rows();
+      expect(all).toHaveLength(6);
+      for (const [at, row] of all.entries()) {
+        expect(typed(`/approve revoke ${row}`, chat)).toContain("no longer counts.");
+        expect(rows()).toEqual(all.slice(at + 1));
+      }
+    });
+
+    describe("a saved answer", () => {
+      const script = `npm test * @/srv/shop #${"a".repeat(64)}`;
+      const ids = (): number[] => loadApprovalRules(folder).rules.map(({ id }) => id);
+      beforeEach(() => {
+        vi.stubEnv("OMEGA_HOME", path.join(folder, "omega"));
+        const save = (pattern: string, kind: "command-prefix" | "exact-command"): unknown =>
+          saveApprovalRule({ workspaceRoot: folder, kind, pattern, sessionId: "s" });
+        save(script, "command-prefix");
+        save("chmod 777 left-pad", "exact-command");
+        save(`tool:notes_add#sha256:${"b".repeat(64)}`, "exact-command");
+      });
+
+      it("ends with the one of the chat", () => {
+        const chat = yesTo("npm test");
+        const said = typed("/approve revoke npm test", chat);
+        expect(said).toContain(
+          'Your yes to "npm test" no longer counts, in this chat and in later ones.',
+        );
+        expect(ids()).toEqual([2, 3]);
+        expect(JSON.parse(typed("/approve revoke chmod 777 left-pad --json", chat))).toMatchObject({
+          approve: {
+            removed: 1,
+            removedForLaterChats: ["chmod 777 left-pad"],
+            sessionOnly: false,
+            persistent: true,
+          },
+        });
+        expect(typed("/approve revoke cargo build", chat)).toContain("Nothing was taken back");
+        expect(ids()).toEqual([3]);
+        expect(typed("/approve revoke notes_add", chat)).toContain('Your yes to "notes_add" no');
+        expect(ids()).toEqual([]);
+      });
+
+      it("goes only by its whole command, and is counted by /approve list", () => {
+        const chat = yesTo("npm test", "npm run lint");
+        const said = typed("/approve revoke npm", chat);
+        expect(said).toContain('Your yes to "npm run lint" and "npm test" no longer counts.\n');
+        expect(said).toContain(
+          'Still saved for later chats: "npm test" (/permissions revoke 1 ends it).',
+        );
+        expect(ids()).toEqual([1, 2, 3]);
+        expect(typed("/approve revoke npm", chat)).toContain(
+          'Nothing was taken back: no yes in this chat covers "npm".',
+        );
+        expect(typed("/approve list", chat)).toContain(
+          "no session command approvals.\n  3 answers are saved for later chats too: /permissions rules",
+        );
+        expect(typed("/approve clear", chat)).toMatch(
+          /approve: .*cleared=0.*\n(?: {2}workflow.*\n)? {2}3 answers are saved for later chats too: \/permissions rules\n$/u,
+        );
+        expect(ids()).toEqual([1, 2, 3]);
+      });
+
+      it("stays when the command is only tried on a copy of the chat", () => {
+        const chat = yesTo("npm test");
+        const tried = readPermissionCommand("/approve revoke npm test", chat, {
+          workspaceRoot: folder,
+          env: process.env,
+        });
+        expect(tried?.after.approvedToolCalls.commands).toEqual([]);
+        expect(answers.commands).toEqual(["npm test"]);
+        expect(ids()).toEqual([1, 2, 3]);
+      });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "is named when it cannot be taken out",
+        () => {
+          const store = path.join(folder, ".omega");
+          chmodSync(store, 0o500);
+          const said = typed("/approve revoke npm test", yesTo("npm test"));
+          chmodSync(store, 0o700);
+          expect(said).toContain('Your yes to "npm test" no longer counts.\n');
+          expect(said).toContain(
+            'Still saved for later chats: "npm test" (/permissions revoke 1 ends it).',
+          );
+        },
       );
-      expect(typed("/approve revoke chmod 777 left-pad", chat)).toContain(
-        "/permissions revoke 2 ends",
+
+      it("taken back by its number, ends the one of the chat too", () => {
+        const chat = yesTo("npm test", "npm run lint");
+        expect(typed("/permissions revoke 1", chat)).toMatch(
+          /revoked rule #1 — "npm test" prompts again · 2 rules remain\n {2}Your yes to it in this chat ended with it\./u,
+        );
+        expect(answers.commands).toEqual(["npm run lint"]);
+        expect(typed("/permissions revoke 2", chat)).not.toContain("Your yes to it");
+      });
+    });
+
+    it("/mode default says which yes it ends, and what still stands", () => {
+      const chat = yesTo("npm test");
+      answers.editsOnCard(folder, standing)();
+      const out: string[] = [];
+      const stdout = { write: (text: string) => out.push(text) > 0 };
+      const mode = createPermissionModeSlashCommand<undefined>({ stdout }, false, chat);
+      void mode.run("/mode default", undefined);
+      expect(out.join("")).toMatch(
+        /mode → default .*\n {2}Your yes to "edits, new files and renames in .*" no longer counts\.\n {2}Still allowed in this chat: "npm test"/u,
       );
-      expect(typed("/approve revoke cargo build", chat)).not.toContain("saved answer");
+      out.length = 0;
+      void mode.run("/mode default", undefined);
+      expect(out.join("")).not.toContain("no longer counts");
+    });
+
+    it("says that full access still asks nothing", () => {
+      const chat = yesTo("npm test");
       expect(typed("/approve revoke npm test", chat)).not.toContain("Full access");
       chat.permissionMode = "full-access";
       expect(typed("/approve revoke npm test", chat)).toContain(
