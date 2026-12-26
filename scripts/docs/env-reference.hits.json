@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5642,
+    "filesScanned": 5641,
     "variables": 712,
     "documented": 533,
     "undocumented": 179,
@@ -8343,9 +8343,11 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/swarm-command-surface.ts:513"
+        "packages/cli/src/chat/swarm-command-surface.ts:462"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:146"
+      ]
     },
     "OMEGA_SWARM_FABRIC_URL": {
       "group": "Undocumented",
@@ -8355,7 +8357,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/swarm-command-surface.ts:504"
+        "packages/cli/src/chat/swarm-command-surface.ts:454"
       ],
       "literals": []
     },
@@ -8375,7 +8377,7 @@
         "packages/core/src/harness-os/machine/swarm-pool.ts:43"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:146",
+        "packages/cli/src/connect/project-provider-boundary.ts:147",
         "packages/core/src/child-env-scrub.ts:45"
       ]
     },
@@ -8732,7 +8734,7 @@
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:105",
         "packages/bench/src/official-campaign-harbor.ts:1905",
-        "packages/cli/src/connect/project-provider-boundary.ts:147"
+        "packages/cli/src/connect/project-provider-boundary.ts:148"
       ]
     },
     "OMEGA_TB_OAUTH_TOKEN": {
@@ -8750,7 +8752,7 @@
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:103",
         "packages/bench/src/official-campaign-harbor.ts:1903",
-        "packages/cli/src/connect/project-provider-boundary.ts:148"
+        "packages/cli/src/connect/project-provider-boundary.ts:149"
       ]
     },
     "OMEGA_TB_OFFICIAL_RUN": {
@@ -8941,7 +8943,7 @@
         "packages/cli/src/telemetry/detached-flush.ts:35"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:149"
+        "packages/cli/src/connect/project-provider-boundary.ts:150"
       ]
     },
     "OMEGA_TELNYX_MODEL": {
@@ -9092,7 +9094,7 @@
         "packages/studio-ui/src/run-options/snippet-code.ts:31"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:150"
+        "packages/cli/src/connect/project-provider-boundary.ts:151"
       ]
     },
     "OMEGA_TOOL_CALL": {

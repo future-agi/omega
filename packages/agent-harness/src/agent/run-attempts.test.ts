@@ -47,6 +47,8 @@ interface Script {
   readonly usage?: ModelResponse["usage"];
   /** The provider's hard input-token estimate for each call (default 100). */
   readonly estimateTokens?: number;
+  /** A file outside the copies: no reply is given before it is there. */
+  readonly after?: string;
 }
 
 /** Plays a script; each reply reports input tokens that price at `costUsd` (default $0.001) under {@link PRICES}. */
@@ -63,6 +65,7 @@ function scripted(script: Script, log: { starts: number[] }): ModelProvider {
       // A looping script ends by itself after 60 calls, so a run nothing stops still finishes.
       const step = script.steps[call] ?? (script.then === "loop" && call < 60 ? shell(`loop-${call}`, "echo again") : { content: "done" });
       call += 1;
+      while (script.after !== undefined && !existsSync(script.after)) await new Promise((done) => setTimeout(done, 5));
       if (script.delayMs !== undefined) await new Promise((done) => setTimeout(done, script.delayMs));
       const tokens = Math.round((script.costUsd ?? 0.001) * 1_000_000);
       return { ...step, usage: { inputTokens: tokens, outputTokens: 0, totalTokens: tokens, ...script.usage } };
@@ -214,9 +217,11 @@ describe("runAttempts", () => {
   it("stops every attempt once the dollar budget is crossed: no call starts after it, the best so far is kept", async () => {
     const workdir = workdirWith();
     const logs: { starts: number[] }[] = [];
-    const looping = (first: ModelResponse, delayMs: number): Script => ({ steps: [first], then: "loop", costUsd: 0.3, delayMs });
+    const looping = (first: ModelResponse, delayMs: number, after?: string): Script => ({ steps: [first], then: "loop", costUsd: 0.3, delayMs, ...(after === undefined ? {} : { after }) });
+    // The others spend nothing before attempt 0 has written: on a slow machine its command would else be stopped first, and nothing is kept.
+    const written = join(temp("written"), "yes");
     const { result, attempts } = await runAttempts(
-      factoryOf([looping(shell("a", "printf partial > partial.txt"), 1), looping(shell("b", "echo b"), 10), looping(shell("c", "echo c"), 10)], [], logs),
+      factoryOf([looping(shell("a", `printf partial > partial.txt; : > ${written}`), 1), looping(shell("b", "echo b"), 10, written), looping(shell("c", "echo c"), 10, written)], [], logs),
       { taskId: "t", goal: "g", workdir }, { attempts: 3, budgetUsd: 1, budgetMs: 60_000, priceTable: PRICES, graderPaths: [] });
     // Replies cost 0.3 each: the fourth settled reply crosses 1.0, so at most four replies settled and the calls still in flight are cut.
     const calls = logs.reduce((sum, log) => sum + log.starts.length, 0);
@@ -249,7 +254,7 @@ describe("runAttempts", () => {
     const workdir = workdirWith();
     const { attempts } = await runAttempts(
       factoryOf([{ steps: [shell("p", "printf x > partial.txt")], then: "loop", delayMs: 100 }, { steps: [], then: "loop", delayMs: 100 }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 8_000, selectionReserveMs: 2_000, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(2);
     expect(attempts.selectedIndex).toBe(0);
     expect(existsSync(join(workdir, "partial.txt"))).toBe(true);
@@ -302,14 +307,14 @@ describe("runAttempts", () => {
     const workdir = workdirWith();
     const { attempts } = await runAttempts(
       factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 100 }, { steps: [shell("b", "echo b")] }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 8_000, selectionReserveMs: 2_000, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(1);
     expect(attempts.selectedIndex).toBe(1);
     expect(existsSync(join(workdir, "test_ok.sh"))).toBe(false);
     const alone = workdirWith();
     const stoppedOnly = await runAttempts(
       factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 100 }, { steps: [], then: "loop", delayMs: 100 }]),
-      { taskId: "t", goal: "g", workdir: alone }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+      { taskId: "t", goal: "g", workdir: alone }, { attempts: 2, budgetUsd: 5, budgetMs: 8_000, selectionReserveMs: 2_000, priceTable: PRICES, graderPaths: [] });
     expect(stoppedOnly.attempts.budgetStops).toBe(2);
     expect(stoppedOnly.attempts.selectedIndex).toBe(0);
     expect(existsSync(join(alone, "test_ok.sh"))).toBe(true);
@@ -732,12 +737,12 @@ describe("runAttempts: selection, budget and grader-location rules", () => {
     try {
       const workdir = workdirWith();
       const started = Date.now();
-      // Limit 4 s, reserve 2 s: the hard stop is at about 2.2 s and the checks run until 3.5 s. Attempt 0 ignores its signal
-      // and ends at 2.6 s, while attempt 1's slow, failing check is re-run.
-      const slow = [shell("w", "printf 'sleep 1\\nexit 1\\n' > test_slow.sh"), shell("r", "bash test_slow.sh")];
+      // Limit 8 s, reserve 4 s: the hard stop is at about 4.4 s and the checks run until about 7 s. Attempt 0 ignores its signal
+      // and ends at 5.2 s, while attempt 1's slow, failing check is re-run.
+      const slow = [shell("w", "printf 'sleep 2\\nexit 1\\n' > test_slow.sh"), shell("r", "bash test_slow.sh")];
       const factory = factoryOf([{ steps: IDLE }, { steps: slow, then: "loop", delayMs: 20 }]);
-      const { attempts } = await runAttempts((context) => context.index === 0 ? neverEnding({ steps: IDLE }, context, started + 2_600) : factory(context),
-        { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 2_000, priceTable: PRICES, graderPaths: [] });
+      const { attempts } = await runAttempts((context) => context.index === 0 ? neverEnding({ steps: IDLE }, context, started + 5_200) : factory(context),
+        { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 8_000, selectionReserveMs: 4_000, priceTable: PRICES, graderPaths: [] });
       expect(attempts.selectedIndex).toBe(1);
       expect(existsSync(join(workdir, "late.txt"))).toBe(false);
       expect(existsSync(join(workdir, "test_slow.sh"))).toBe(true);

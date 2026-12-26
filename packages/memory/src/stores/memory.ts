@@ -18671,4 +18671,4 @@ function sharedPassContentValue<T>(memo: MemorySearchTokens, name: string, conte
 
 // ---- the joined tokens of a recall query (planMemoryRecallSearch) ----
 // Declared last so the lines above keep their numbers (docs cite them).
-import { separatedRecallTokens } from "./memory-recall-tokens.js";
+import { separatedRecallTokens } from "../lexical/search-tokens.js";

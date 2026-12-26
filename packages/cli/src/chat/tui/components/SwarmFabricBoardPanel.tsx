@@ -132,7 +132,7 @@ export function SwarmCommandRibbonRow({
     ribbon.failedAgents > 0 ? theme.danger : ribbon.activeAgents > 0 ? theme.accent : theme.success;
 
   return (
-    <Box>
+    <Text>
       <Text color={theme.highlight} bold>
         {"⧉ swarm"}
       </Text>
@@ -146,7 +146,7 @@ export function SwarmCommandRibbonRow({
       <Text color={merkleOk ? theme.success : theme.warn}>
         {`  · ◆ merkle:${ribbon.merkleProof.shortRoot} ${merkleOk ? "✓" : "✗"}`}
       </Text>
-    </Box>
+    </Text>
   );
 }
 
@@ -165,7 +165,7 @@ function OrgTreeRow({
   const modelBadge = node.modelTier !== undefined ? ` · ${node.modelTier}` : "";
 
   return (
-    <Box>
+    <Text wrap="truncate-end">
       <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
       <Text color={theme.dim}>{`${indent}${toggleGlyph} `}</Text>
       <Text color={nodeStateColor(theme, node.state)}>{`${nodeStateGlyph(node.state)} `}</Text>
@@ -178,7 +178,7 @@ function OrgTreeRow({
       {node.spendMicroUsd !== undefined ? (
         <Text color={theme.dim}>{` · ${formatMicroUsd(node.spendMicroUsd)}`}</Text>
       ) : null}
-    </Box>
+    </Text>
   );
 }
 
@@ -236,7 +236,7 @@ function MessageRow({
       ? ` [${message.nodeHost}${message.arch !== undefined ? `/${message.arch}` : ""}]`
       : "";
   return (
-    <Box>
+    <Text>
       <Text color={theme.dim}>{`  #${message.seq} `}</Text>
       <Text color={theme.accentBright} bold>
         {message.author}
@@ -247,8 +247,8 @@ function MessageRow({
           {` ${badgeLabel(badge)}`}
         </Text>
       ))}
-      <Text color={theme.text} wrap="truncate-end">{`  ${message.text}`}</Text>
-    </Box>
+      <Text color={theme.text}>{`  ${message.text}`}</Text>
+    </Text>
   );
 }
 
@@ -257,7 +257,7 @@ function WorkerRow({
   worker,
 }: WithTheme & { readonly worker: SwarmWorkerRow }): ReactElement {
   return (
-    <Box>
+    <Text>
       <Text
         color={nodeStateColor(theme, worker.state)}
       >{`  ${nodeStateGlyph(worker.state)} `}</Text>
@@ -269,12 +269,12 @@ function WorkerRow({
       >{` [${worker.provider}/${worker.arch}@${worker.computeNode}]`}</Text>
       <Text color={theme.dim}>{` · ${worker.modelTier}`}</Text>
       {worker.currentTask !== undefined ? (
-        <Text color={theme.muted} wrap="truncate-end">{` · ${worker.currentTask}`}</Text>
+        <Text color={theme.muted}>{` · ${worker.currentTask}`}</Text>
       ) : null}
       {worker.lastTool !== undefined ? (
         <Text color={theme.dim}>{` · ⎿ ${worker.lastTool}`}</Text>
       ) : null}
-    </Box>
+    </Text>
   );
 }
 
@@ -284,7 +284,7 @@ function LeaseRow({
 }: WithTheme & { readonly lease: SwarmFileLeaseRow }): ReactElement {
   const conflictColor = lease.conflictCount > 0 ? theme.danger : theme.dim;
   return (
-    <Box>
+    <Text>
       <Text color={theme.muted}>{`  ⚿ ${lease.pathPattern}`}</Text>
       <Text color={theme.dim}>{` (${lease.mode} · ${lease.holderId})`}</Text>
       {lease.conflictCount > 0 ? (
@@ -292,7 +292,7 @@ function LeaseRow({
           color={conflictColor}
         >{` · ${lease.conflictCount} conflict${lease.conflictCount === 1 ? "" : "s"}`}</Text>
       ) : null}
-    </Box>
+    </Text>
   );
 }
 
@@ -318,12 +318,12 @@ export function SwarmSquadBoardView({
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Box>
+      <Text>
         <Text color={theme.highlight} bold>{`◈ board · ${board.squadLabel}`}</Text>
         <Text color={theme.dim}>
           {`  #${board.lastSeq} · ${board.totalMessages} msg${board.totalMessages === 1 ? "" : "s"} · ${board.workers.length} worker${board.workers.length === 1 ? "" : "s"} · ${board.leases.length} lease${board.leases.length === 1 ? "" : "s"}`}
         </Text>
-      </Box>
+      </Text>
 
       {shownWorkers.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
