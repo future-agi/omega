@@ -606,7 +606,9 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
         return;
       }
 
-      const { client, endpoint } = resolveLiveClient(input, parsed);
+      const resolved = resolveLiveClient(input, parsed);
+      const client = Object.hasOwn(resolved, "client") ? resolved.client : undefined;
+      const endpoint = Object.hasOwn(resolved, "endpoint") ? resolved.endpoint : undefined;
       const source: "live" | "local" = client !== undefined ? "live" : "local";
 
       const fetchSnapshot = async (
