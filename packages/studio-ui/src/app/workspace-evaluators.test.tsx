@@ -92,9 +92,17 @@ describe("workspace Evaluators action", () => {
   it("offers the registry before the agent has any tests", async () => {
     h.hasTests = false;
     mount();
-    expect(labels()).not.toContain("Tests…");
     await select("Evaluators…");
     expect(html()).toContain("answer-check");
+  });
+
+  it("offers Tests… before the agent has any, for the first ones, but not where nothing can be changed", () => {
+    h.hasTests = false;
+    mount();
+    expect(labels()).toContain("Tests…");
+    host!.unmount();
+    mount({ readOnly: true });
+    expect(labels()).not.toContain("Tests…");
   });
 
   const readOnlyPages: Array<{ name: string; overrides: Partial<WorkspaceActionsInput> }> = [

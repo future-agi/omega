@@ -76,7 +76,7 @@ import { nodeStepPlace } from "../graph/map-moment.js";
 import { runTitle } from "../input/composer-shape.js";
 import { startedStep } from "../node-panel/node-record.js";
 import { NodeActionsScope } from "../presets/NodeActions.js";
-import { assistantModel } from "../presets/assistant-words.js";
+import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
 import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
@@ -93,10 +93,10 @@ import { awaitsBridgeAnswer, isRunContinuable, isRunStoppable } from "../run/sta
 import { useShownRun } from "../run/shown-run.js";
 import { ACTION_SETTLE_MS, useRun } from "../run/useRun.js";
 import {
-  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
+  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
-import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
 import { onHistoryAsk, takeHistoryAsk } from "./history-ask.js";
 import { memoryMenuItem } from "../memory/memory-menu.js";
 import { SubagentsRunningReader } from "../subagents/subagent-chip-loader.js";
@@ -364,10 +364,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined; const inspectedRunRef = useRef<string | undefined>(undefined); useEffect(() => { if (readRunId !== undefined && run.model !== undefined && inspectedRunRef.current !== `${readRunId}:${route.step ?? ""}`) { inspectedRunRef.current = `${readRunId}:${route.step ?? ""}`; trackEntryRunInspected(readRunId, route.step, run.model.status); } }, [readRunId, route.step, run.model]); const prevMapOpenRef = useRef<boolean | undefined>(undefined); useEffect(() => { trackEntryMapToggle(prevMapOpenRef.current, mapOpen); prevMapOpenRef.current = mapOpen; }, [mapOpen]);
   const presets = usePresets(entryId);
   const modelChoice = useModelChoice(entryId);
-  // Run settings offer a reasoning effort only where the run's model sends one (an `openai:` model): the chosen one, else the agents'.
-  const reasoning = sendsReasoningEffort(modelChoice.chosen,
-    presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
-    presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);
+  // Run settings offer a reasoning effort only where every model the run's agents run on takes one: the assistant's, the chosen one, else
+  // the agents' own.
+  const reasoning = sendsReasoningEffort(undefined,
+    runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), modelChoice.chosen));
   const [stateless, setStateless] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
   const [help, setHelp] = useState(false);
@@ -941,6 +941,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,
               openShown: () => drawers.openDrawer("edit-state"), openOn: openDrawer
             })].filter((action) => action !== undefined) : []),
+            // The code runs this turn's input again, so it is offered where a turn can be run.
+            ...(runsHere && copyAsCodeMenuItem.available(model) ? [{
+              id: copyAsCodeMenuItem.id, label: copyAsCodeMenuItem.label, group: "turn" as const,
+              available: (id: string) => id === model?.runId,
+              select: () => drawers.openDrawer(copyAsCodeMenuItem.id)
+            }] : []),
             ...[compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, threadHistoryMenuItem].filter((item) => item.available(model)).map((item) => ({
               id: item.id, label: item.label, group: "turn" as const, whileRunning: true as const,
               available: (id: string) => id === model?.runId,

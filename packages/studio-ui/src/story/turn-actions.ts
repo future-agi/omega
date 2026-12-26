@@ -20,6 +20,8 @@ export interface TurnAction {
   readonly available?: (runId: string) => boolean;
   /** Read-only actions may opt in while the turn executes; mutating actions stay hidden. */
   readonly whileRunning?: true;
+  /** Nothing of it is there yet: the ⋯ offers it, the page at rest does not. */
+  readonly menuOnly?: true;
   /** What the turn's own run must be for the action to apply (its status and record), checked on that turn's ⋯. */
   readonly availableFor?: (record: TurnRunRecord | undefined) => boolean;
   /** Words that say why the action cannot be used on this turn now (undefined: it can); the item then shows, disabled, with them. */

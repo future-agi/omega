@@ -1,4 +1,4 @@
-// Run settings' "Reasoning effort": offered only where the run's model sends one (an `openai:` model), with low, medium,
+// Run settings' "Reasoning effort": offered only where the run's model takes one, with low, medium,
 // high and a "not set" choice that sends nothing; the choice made there is what the run request carries.
 // RED first: only symbols the unchanged base has are imported by name; the new decision is read off the module.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -62,7 +62,7 @@ describe("Run settings: Reasoning effort", () => {
     openRunSettings({ reasoning: true });
     expect(html()).toContain('data-testid="option-reasoning-effort"');
     expect(text()).toContain("Reasoning effort");
-    expect(text()).toContain("Sent as the run's reasoning effort. It overrides the agent's and the provider's.");
+    expect(text()).toContain("Sent as the run's reasoning effort. It overrides the agent's and the provider's. On Claude it turns thinking on: the answer may be longer, and a set temperature is not sent.");
     const options = [...html().matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
     expect(options).toEqual(expect.arrayContaining([["", "Not set (agent or provider decides)"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]));
   });
@@ -74,7 +74,24 @@ describe("Run settings: Reasoning effort", () => {
     expect(text()).not.toContain("Reasoning effort");
   });
 
-  it("decides by the run's model: an openai: model shows it, any other hides it", () => {
+  it.each([
+    ["openai:gpt-6.3-astra", true], ["anthropic:claude-opus-4-6", true], ["anthropic:claude-sonnet-4-6-20260217", true], ["anthropic:claude-sonnet-5-6", true],
+    ["anthropic:claude-haiku-5", true], ["google:gemini-2.5-pro", true], ["google:gemini-3-flash", true], ["gemini:gemini-3.5-pro", true],
+    // These answer a request with an effort with an error, or are not known to take one.
+    ["anthropic:claude-opus-4-20250514", false], ["anthropic:claude-opus-4-5", false], ["anthropic:claude-3-7-sonnet-latest", false], ["google:gemini-2.0-flash", false],
+    ["mistral:mistral-large", false], ["ollama:llama3", false],
+    // Google lists only low and high for the first, and no thinking levels, or not all three, for the others.
+    ["google:gemini-3-pro-preview", false], ["gemini:gemini-3-pro-image-preview", false], ["google:gemini-2.5-flash-image", false],
+    ["google:gemini-3.1-flash-lite-image", false], ["google:gemini-2.5-pro-preview-tts", false], ["google:gemini-3.1-pro-preview", true],
+    // Claude on another host is not known to take one.
+    ["openrouter:anthropic/claude-opus-4.6", false], ["bedrock:anthropic.claude-opus-4-6-v1", false], ["vertex:claude-opus-4-6", false]
+  ])("is offered on %s: %s", (model, offered) => {
+    expect(runOptionsModule.sendsReasoningEffort(model, [])).toBe(offered);
+    expect(runOptionsModule.sendsReasoningEffort(undefined, [model, "openai:gpt-6.3-astra"])).toBe(offered);
+    expect(runOptionsModule.sendsReasoningEffort("openai:gpt-6.3-astra", [], [model])).toBe(offered);
+  });
+
+  it("decides by the run's model: an openai: model shows it, one that takes none hides it", () => {
     const decide = (runOptionsModule as Record<string, unknown>).sendsReasoningEffort as ((chosen: string | undefined, agents: readonly string[]) => boolean) | undefined;
     expect(typeof decide).toBe("function");
     expect(decide!("openai:gpt-5", [])).toBe(true);

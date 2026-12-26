@@ -142,6 +142,8 @@ describe.each(e2eEngines())("STUDIO-S2-POLISH in %s (built omega dev; scripted, 
     found["3-menu-390"] = offered;
     expect(offered, "⋯ offers Tests… at 390").toContain("turn-action-tests");
     await page.locator('[data-testid="turn-action-tests"]').click();
+    // A set written by hand is chosen by the person; it ran with this agent before, so nothing is asked.
+    await page.locator('[data-testid="datasets-sheet"] [data-testid="dataset-choice"][data-dataset="polish"]').click();
     await page.waitForSelector('[data-testid="datasets-sheet"] [data-testid="dataset-view"]');
     expect(await page.locator('[data-testid="experiment-start"], [data-testid="dataset-row-remove"]').count(), "at 390 the run form is offered").toBeGreaterThan(0);
     expect(await page.locator('[data-testid="tests-about"]').innerText(), "it no longer sends the viewer to a wider window").not.toContain("wider window");

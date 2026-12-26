@@ -4,7 +4,8 @@
 // sheet (the experiment's results, for the second).
 
 import { lazy, Suspense, useState, type ReactElement } from "react";
-import { studioExperimentProgress, type StudioGraphDocument } from "@omega/studio-protocol/client";
+import type { StudioGraphDocument } from "@omega/studio-protocol/client";
+import { testRunProgress } from "../experiments/stopped.js";
 import { NODE_STATUS_LOOK } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 // The Tests sheet loads the first time it opens, so its code stays out of the first page.
@@ -34,8 +35,9 @@ export function DatasetsLink({ entryId, agent, graph, readOnly = false, chipOnly
   // A row whose run waits for a person holds the experiment up: the chip shows that, not a spinner.
   const waiting = experiment?.status === "running" && experiment.results.some((result) => result.status === "waiting");
   const look = experiment === undefined ? undefined : waiting ? NODE_STATUS_LOOK.waiting
-    : experiment.status === "running" ? NODE_STATUS_LOOK.running : experiment.status === "completed" ? NODE_STATUS_LOOK.done : NODE_STATUS_LOOK.interrupted;
-  const mark = experiment === undefined ? undefined : <StatusMark look={{ ...look!, word: `Tests ${studioExperimentProgress(experiment)}` }} compact />;
+    : experiment.status === "running" ? NODE_STATUS_LOOK.running : experiment.status === "completed" ? NODE_STATUS_LOOK.done
+    : experiment.status === "cancelled" ? NODE_STATUS_LOOK.cancelled : NODE_STATUS_LOOK.interrupted;
+  const mark = experiment === undefined ? undefined : <StatusMark look={{ ...look!, word: `Tests ${testRunProgress(experiment)}` }} compact />;
   return (
     <span className="datasets-link">
       {any && !readOnly && !chipOnly && experiment === undefined && (
